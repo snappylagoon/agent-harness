@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 import { CheckIcon, ChevronDownIcon, SearchIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import type { KeyboardEvent, ReactElement, RefObject } from "react";
+import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,13 +25,16 @@ type Common = {
   readonly id?: string;
   readonly variant?: "popover" | "field";
   readonly clearLabel?: string;
+  readonly extraItems?: readonly PickerItem[];
+  readonly leading?: ReactNode;
+  readonly selectedLabel?: string;
 };
 export type EntityPickerProps =
   | (Common & { readonly multiple?: false; readonly value: string | null; readonly onChange: (id: string) => void })
   | (Common & { readonly multiple: true; readonly value: readonly string[]; readonly onChange: (ids: string[]) => void });
 
 export function EntityPicker(props: EntityPickerProps) {
-  const { kind, disabled, placeholder, trigger, allowUnknown = false, filter, ariaLabel, id, variant = "field", clearLabel } = props;
+  const { kind, disabled, placeholder, trigger, allowUnknown = false, filter, ariaLabel, id, variant = "field", clearLabel, leading, selectedLabel, extraItems } = props;
   const descriptor = KINDS[kind];
   const source = descriptor.useItems();
   const [open, setOpen] = useState(false);
@@ -42,9 +45,10 @@ export function EntityPicker(props: EntityPickerProps) {
   if (source.hidden) {
     return null;
   }
-  const items = filter === undefined ? source.items : source.items.filter(filter);
-  const unknown = unknownOf(values, source.items.map((one) => one.id), allowUnknown && source.status === "success");
-  const nameOf = (one: string): string => source.items.find((row) => row.id === one)?.label ?? one;
+  const all = extraItems === undefined ? source.items : [...extraItems, ...source.items];
+  const items = filter === undefined ? all : all.filter(filter);
+  const unknown = unknownOf(values, all.map((one) => one.id), allowUnknown && source.status === "success");
+  const nameOf = (one: string): string => all.find((row) => row.id === one)?.label ?? one;
   const label = ariaLabel ?? `Choose ${descriptor.noun}`;
 
   const choose = (one: string): void => {
@@ -65,7 +69,8 @@ export function EntityPicker(props: EntityPickerProps) {
   const shown = multiple ? (values.length === 0 ? (placeholder ?? `Choose ${descriptor.noun}s`) : `${values.length} selected`) : values[0] === undefined ? (placeholder ?? `Choose ${descriptor.noun}`) : nameOf(values[0]);
   const face = (
     <>
-      <span className={cn("min-w-0 flex-1 truncate text-left", values.length === 0 && "text-muted-foreground")}>{shown}</span>
+      {leading}
+      <span className={cn("min-w-0 flex-1 truncate text-left", values.length === 0 && "text-muted-foreground")}>{selectedLabel ?? shown}</span>
       <ChevronDownIcon aria-hidden />
     </>
   );

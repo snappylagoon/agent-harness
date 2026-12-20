@@ -115,7 +115,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     private readonly permissions: AiPermissionSettings = {},
     private readonly binding?: TrustedDelegateBinding,
     private readonly toolBoundary?: TrustedDelegateToolBoundary,
-    private readonly catalogHarness?: string,
+    private readonly harnessOverride?: string,
   ) {}
 
   async run(input: Parameters<IAiDelegateRunner["run"]>[0]): Promise<AiDelegateRun> {
@@ -149,10 +149,11 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     if (catalogId !== null) {
       await catalogEntryOf(this.env, catalogId);
     }
+    const useHostAgent = catalogId !== null || (this.harnessOverride !== undefined && boundary === undefined);
     let childEnv: SessionEnv = {
       ...this.env,
       uow: unit,
-      agents: catalogId === null || this.env.agents === null ? new DelegateAgentSource(input.delegate.agent, approver) : new CatalogDelegateSource(this.env.agents, approver),
+      agents: !useHostAgent || this.env.agents === null ? new DelegateAgentSource(input.delegate.agent, approver) : new CatalogDelegateSource(this.env.agents, approver),
     };
     if (boundary) childEnv = { ...childEnv, agents: new ScopedDelegateSource(childEnv.agents!, boundary, childEnv) };
     const scrub = this.env.scrubText ?? undefined;
@@ -198,12 +199,12 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       const parentReasoning =
         (typeof parent.labels.reasoning === "string" && parent.labels.reasoning.trim() !== "" ? parent.labels.reasoning.trim() : null) ??
         (parentTurn !== null ? reasoningOf(parentTurn.snapshot["settings"]) : null);
-      const leadModel = input.model ?? (this.catalogHarness === undefined ? parentModel : null);
+      const leadModel = input.model ?? (this.harnessOverride === undefined ? parentModel : null);
       const switchingModel = input.model !== undefined && input.model !== parentModel;
-      const leadReasoning = switchingModel || this.catalogHarness !== undefined ? null : parentReasoning;
+      const leadReasoning = switchingModel || this.harnessOverride !== undefined ? null : parentReasoning;
       const baseLabels = prepared?.labels ?? parent.labels;
       const childLabels: Record<string, string> = { ...baseLabels };
-      if (this.catalogHarness !== undefined) {
+      if (this.harnessOverride !== undefined) {
         delete childLabels.model;
         delete childLabels.reasoning;
       }
@@ -240,7 +241,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       const references = referencePathsOf(parentConfig);
       const inheritedHarness = boundary
         ? undefined
-        : this.catalogHarness ?? parentConfig.harness ?? (parentTurn?.harness && parentTurn.harness !== HARNESS_NAME ? parentTurn.harness : undefined);
+        : this.harnessOverride ?? parentConfig.harness ?? (parentTurn?.harness && parentTurn.harness !== HARNESS_NAME ? parentTurn.harness : undefined);
       await unit.sessionSettings.add(
         newSessionSettings({
           sessionId: child.id,

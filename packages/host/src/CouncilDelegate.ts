@@ -16,10 +16,10 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
   input.signal.throwIfAborted();
   const member = input.member;
   const conversation = input.mode === CouncilRunMode.Conversation;
-  const harness = member.kind === MemberKind.Agent ? member.harness ?? HARNESS_NAME : HARNESS_NAME;
+  const harness = member.harness ?? HARNESS_NAME;
   const native = harness !== HARNESS_NAME;
   if (native) {
-    if (!conversation || !HARNESS_IDS.some((id) => id === harness) || host.kernel.root.harnessRouter.route(harness).id !== harness) {
+    if (!HARNESS_IDS.some((id) => id === harness) || host.kernel.root.harnessRouter.route(harness).id !== harness) {
       throw new Error("The selected Council harness is unavailable.");
     }
   }
@@ -55,7 +55,7 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
         }
       };
       await validateInUnit(env);
-      if (catalogId !== null && (env.agents === null || env.agentCatalog == null)) throw new Error("Council agents require the catalog session runtime");
+      if (((native || catalogId !== null) && env.agents === null) || (catalogId !== null && env.agentCatalog == null)) throw new Error("Council agents require the host session runtime");
       const parent = await loadSession(env, input.origin.sessionId, input.origin.caller, { action: SessionAction.Run });
       const config = await sessionConfigOf(env, parent);
       const runner = new SessionDelegateRunner({ ...env, delegateLifecycle: null }, { startTurn, executeTurn }, parent.id, input.origin.turnId, null, config.agent?.permissions ?? {}, undefined, native ? undefined : {
@@ -64,13 +64,14 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
         permissions: {},
         validate: () => validateInUnit(env),
         validateInUnit,
-      }, conversation ? harness : undefined);
+      }, conversation || member.harness !== undefined ? harness : undefined);
+      const modelOverride = member.model || undefined;
       const result = await runner.run({
         delegate: {
           name,
           description: "",
           ...(catalogId === null ? {} : { agentId: catalogId }),
-          agent: new AiAgent(name, { model: member.model ?? parent.labels.model ?? INHERIT_MODEL, client: host.client, tools: [] }),
+          agent: new AiAgent(name, { model: modelOverride ?? parent.labels.model ?? INHERIT_MODEL, client: host.client, tools: [] }),
           maxRunning: config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES,
         },
         task: input.prompt,
@@ -79,7 +80,7 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
         approver: null,
         signal: input.signal,
         instructions: input.instructions,
-        ...(member.model === undefined ? {} : { model: member.model }),
+        ...(modelOverride === undefined ? {} : { model: modelOverride }),
         budget: { maxSteps: COUNCIL_MAX_STEPS, maxSeconds: COUNCIL_MAX_SECONDS },
       });
       input.signal.throwIfAborted();

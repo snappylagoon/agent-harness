@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiSignalHarness, AiTurnOutcome, BuiltinTool, WorkspaceAccess, aiHarnessEnd, aiModelFinished, type AiAgentContext } from "@agent-harness/agent";
-import { AiCallerSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, HARNESS_NAME, HarnessId, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
+import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, HARNESS_NAME, HarnessId, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_TYPE, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
 import { SessionTurnState, sessionTurnStateTerminal } from "@agent-harness/sessions";
@@ -156,11 +156,14 @@ test("a Council session uses the selected mounted harness and binds the catalog 
       if (!parsed.ok) throw new Error("Invalid Council agent fixture");
       root.agents.register(id, { definition: parsed.definition, revision: parsed.revision, origin: "user", canEdit: true, path: `${id}.agent.yaml`, requires: { skills: [], mcp: [], tools: [] } }, root);
     }
-    const heard: string[] = [];
+    const heard: { model: string; prompt: string }[] = [];
     class FixtureHarness extends AiSignalHarness {
       override name = HarnessId.Codex;
+      async textSettings(model: string) {
+        return AiResolvedTextSettingsSchema.parse({ modelId: model, maxOutputTokens: 2000 });
+      }
       override async *signals(context: AiAgentContext) {
-        heard.push(context.turn.messages.map(aiMessageText).join("\n"));
+        heard.push({ model: context.settings.modelId, prompt: context.turn.messages.map(aiMessageText).join("\n") });
         yield aiModelFinished(AiTurnSchema.parse({
           message: aiMessageFromText(AiRole.ASSISTANT, "Answer from the selected harness."),
           stopReason: AiStopReason.EndTurn, usage: { inputTokens: 0, outputTokens: 0 },
@@ -173,7 +176,10 @@ test("a Council session uses the selected mounted harness and binds the catalog 
     const scope = { caller, sessionId: session.id };
     expect(await host.runCommand({ ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: {
       roster: JSON.stringify({
-        members: [{ kind: MemberKind.Agent, agentId: "reviewer", harness: HarnessId.Codex }],
+        members: [
+          { kind: MemberKind.Agent, agentId: "reviewer", harness: HarnessId.Codex, model: "review-native" },
+          { kind: MemberKind.Model, harness: HarnessId.Codex, model: "custom-native" },
+        ],
         chair: { kind: MemberKind.Agent, agentId: "chair", harness: HarnessId.Codex },
       }),
     } })).toMatchObject({ ok: true });
@@ -181,9 +187,13 @@ test("a Council session uses the selected mounted harness and binds the catalog 
     await host.startTurn({ ...scope, message: "Review this decision." });
     const item = await until(async () => (await host.getTranscript(scope)).items.find((turn) => sessionTurnStateTerminal(turn.turn.state)));
     expect(item.messages.map(({ message }) => aiMessageText(message)).join("\n")).toContain("Answer from the selected harness.");
-    expect(heard).toEqual([expect.stringContaining("Review this decision."), expect.stringContaining("Answer from the selected harness.")]);
+    expect(heard.slice(0, 2).sort((a, b) => a.model.localeCompare(b.model))).toEqual([
+      { model: "custom-native", prompt: expect.stringContaining("Review this decision.") },
+      { model: "review-native", prompt: expect.stringContaining("Review this decision.") },
+    ]);
+    expect(heard[2]).toMatchObject({ model: "fake:scripted", prompt: expect.stringContaining("Answer from the selected harness.") });
     const children = await host.withReadEnv(async (env) => await env.uow.sessions.childrenOf(session.id, { parentTurnId: item.turn.id }));
-    expect(children.map((child) => child.agentRef).sort()).toEqual(["chair", "reviewer"]);
+    expect(children.map((child) => child.agentRef).sort()).toEqual(["chair", "council-member", "reviewer"]);
   } finally {
     await host.dispose();
   }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, FileTextIcon } from "lucide-react";
 import { COUNCIL_CONTEXT_LIMIT } from "@agent-harness/plugin-council/Ui";
 
 import { Button } from "@/components/ui/button";
@@ -73,7 +73,8 @@ export function CouncilPromptPicker({ title, prompt, disabled, onChange }: Props
     <>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button type="button" variant="outline" aria-label="System prompt" disabled={disabled} className="w-full min-w-0 justify-between" />}>
-          <span className="truncate">{prompt ? "Custom prompt" : "Default prompt"}</span><ChevronDownIcon aria-hidden />
+          <FileTextIcon aria-hidden className="text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-left">{prompt ? "Custom prompt" : "Default prompt"}</span><ChevronDownIcon aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-(--anchor-width)">
           <DropdownMenuItem onClick={() => onChange(undefined)}>Default prompt</DropdownMenuItem>

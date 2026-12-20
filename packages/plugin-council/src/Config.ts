@@ -25,11 +25,12 @@ const address = z.string().trim().min(1).max(240);
 const role = label.optional();
 const configuration = {
   role,
+  harness: z.enum([HARNESS_NAME, ...HARNESS_IDS]).optional(),
   systemPrompt: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
   skills: z.array(address).max(16).optional(),
   tools: z.array(z.enum(COUNCIL_READ_TOOLS)).max(COUNCIL_READ_TOOLS.length).optional(),
 };
-const agentOf = (model: z.ZodString) => z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address, model: model.optional(), harness: z.enum([HARNESS_NAME, ...HARNESS_IDS]).optional(), ...configuration });
+const agentOf = (model: z.ZodString) => z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address, model: model.optional(), ...configuration });
 const memberOf = (model: z.ZodString) => z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(MemberKind.Model), model, ...configuration }),
   agentOf(model),
@@ -41,10 +42,14 @@ export const rosterSchema = z.strictObject({
   members: z.array(boardMemberSchema).min(1).max(COUNCIL_BOARD_MAX_MEMBERS),
   chair: boardMemberSchema,
 });
-const sessionAgent = agentOf(address).omit({ model: true, tools: true });
+const sessionMember = z.discriminatedUnion("kind", [
+  agentOf(address).omit({ tools: true }),
+  z.strictObject({ kind: z.literal(MemberKind.Model), model: z.string().trim().max(240), ...configuration })
+    .omit({ tools: true }).required({ harness: true }),
+]);
 export const sessionRosterSchema = z.strictObject({
-  members: z.array(sessionAgent).min(1).max(COUNCIL_BOARD_MAX_MEMBERS),
-  chair: sessionAgent,
+  members: z.array(sessionMember).min(1).max(COUNCIL_BOARD_MAX_MEMBERS),
+  chair: sessionMember,
 });
 export type CouncilSessionRoster = z.infer<typeof sessionRosterSchema>;
 export const referenceSchema = z.strictObject({
@@ -76,7 +81,11 @@ export function memberTools(member: Member): readonly (typeof COUNCIL_READ_TOOLS
 }
 
 export function usesDelegate(member: Member): boolean {
-  return member.kind === MemberKind.Agent || memberTools(member).length > 0;
+  return member.kind === MemberKind.Agent || usesNativeHarness(member) || memberTools(member).length > 0;
+}
+
+export function usesNativeHarness(member: Member): boolean {
+  return member.harness !== undefined && member.harness !== HARNESS_NAME;
 }
 
 export function builtInPreset(id: string, model: string): Preset | undefined {

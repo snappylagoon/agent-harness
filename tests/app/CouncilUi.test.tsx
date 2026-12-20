@@ -251,13 +251,19 @@ test("New session starts a Council conversation with the selected agent definiti
     fireEvent.click(await within(await view.findByRole("group", { name: "Session type" })).findByRole("button", { name: "Council" }));
     const board = within(await view.findByRole("dialog", { name: "Council" }));
     const member = within(board.getByRole("group", { name: "Member 1" }));
-    expect(board.queryByRole("combobox", { name: "Model" })).toBeNull();
-    fireEvent.click(member.getByRole("combobox", { name: "Catalog agent" }));
+    expect(member.getByRole("combobox", { name: "Skills" })).toBeTruthy();
+    fireEvent.click(member.getByRole("combobox", { name: "Choose agent" }));
+    expect(await view.findByRole("option", { name: "Custom" })).toBeTruthy();
     fireEvent.click(await view.findByRole("option", { name: /code-reviewer/i }));
+    expect(member.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("code-reviewer");
+    expect(member.queryByRole("combobox", { name: "Skills" })).toBeNull();
+    expect(member.queryByRole("button", { name: "System prompt" })).toBeNull();
     fireEvent.click(member.getByRole("button", { name: "Harness" }));
     fireEvent.click(await view.findByRole("menuitemradio", { name: /Claude Code/ }));
+    fireEvent.click(member.getByRole("button", { name: "Model" }));
+    fireEvent.click(await view.findByRole("button", { name: /^Sonnet/ }));
     const chair = within(board.getByRole("group", { name: "Chair" }));
-    fireEvent.click(chair.getByRole("combobox", { name: "Catalog agent" }));
+    fireEvent.click(chair.getByRole("combobox", { name: "Choose agent" }));
     fireEvent.click(await view.findByRole("option", { name: /researcher/i }));
     const box = view.getByLabelText("Message");
     type(box, "Review the release");
@@ -269,7 +275,7 @@ test("New session starts a Council conversation with the selected agent definiti
     expect(run.mock.calls[0]?.[0]).toMatchObject({ sessionId, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true });
     const args = run.mock.calls[0]?.[0]?.arguments as Record<string, string>;
     expect(JSON.parse(args.roster!)).toEqual({
-      members: [{ kind: MemberKind.Agent, agentId: "code-reviewer", harness: HarnessId.ClaudeCode }],
+      members: [{ kind: MemberKind.Agent, agentId: "code-reviewer", harness: HarnessId.ClaudeCode, model: "sonnet" }],
       chair: { kind: MemberKind.Agent, agentId: "researcher", harness: HARNESS_NAME },
     });
     expect(turn.mock.calls[0]?.[0]).toMatchObject({ sessionId, message: "Review the release" });

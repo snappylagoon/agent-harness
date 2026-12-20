@@ -2,7 +2,7 @@
 
 ## Council sessions
 
-Choose **Council** under **New session**. Pick a catalog agent and a harness for each member and the chair. You can also set a prompt and skills on each card. Write the first message in the composer, then select **Send to Council** to save the roster and start the session.
+Choose **Council** under **New session**. Use each card's header to pick **Custom** or an existing agent. **Custom** lets you choose the harness, model, prompt, and skills. Existing agents use their saved prompt and skills, with optional harness and model overrides. Write the first message in the composer, then select **Send to Council** to save the roster and start the session.
 
 Every message in a Council session starts a Council turn with the saved roster, recent Council messages, and the skills and workspace references selected in the composer. The chair's reply appears in that turn under **Message from Council**, with member replies and links to their sessions. Use **Council roster** to edit the agents and choose **Save roster** to apply the changes to subsequent turns. You can stop the current turn or queue a follow-up while the Council works.
 
@@ -12,7 +12,7 @@ The chat shows the model, reported token count, finish time, and duration beneat
 
 ## One-off Council runs
 
-Use `/council` in an open chat or from **New session** to open the Council board above the composer. Add or remove up to six member columns and configure the chair in the bottom row. On each card choose a model or a catalog agent, a system prompt, and skills. The board starts with your saved **Ask** defaults.
+Use `/council` in an open chat or from **New session** to open the Council board above the composer. Add or remove up to six member columns and configure the chair in the bottom row. Use each header to choose **Custom** or an existing agent. The board starts with your saved **Ask** defaults.
 
 Open **Skills** to search and change the card's selections without expanding the board. The **System prompt** menu opens a modal where you can write a prompt or copy an existing prompt into the editor. **Save prompt** applies it to that card for the current run.
 
@@ -31,7 +31,7 @@ Write your question in the chat composer. Text following `/council` stays in the
 
 Choose a chair model and an ordered roster in **Settings → Council**. Edits to the board apply to the current run. Each run saves its question, resolved context, and roster.
 
-Cards with tools and catalog agents run in the internal harness with a confined workspace. Council tools are file read, glob, and grep. Members in child sessions can ask for clarification. A model card with no tools uses a completion through the host catalogue. The chair sees role labels and replies. Run details show identities, child sessions, and reported costs.
+Cards with tools and catalog agents using the internal harness run in a confined workspace. Council tools are file read, glob, and grep. Members in these child sessions can ask for clarification. A custom card using the internal harness without tools uses a completion through the host catalogue. The chair sees role labels and replies. Run details show identities, child sessions, and reported costs.
 
 The chair starts after the members settle or the deadline expires. If too few members reply, Council shows the failure and saves any replies. If the chair fails, retry it with the saved replies. If the answer is ready but hasn't reached the chat, use **Send answer** in the run details. Stopping a chat turn leaves Council running.
 

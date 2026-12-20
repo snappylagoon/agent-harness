@@ -17,6 +17,6 @@ export function activeCouncil(state: RunState): boolean {
 }
 
 export function memberLabel(member: Member): string {
-  const identity = member.kind === MemberKind.Model ? member.model : member.agentId;
+  const identity = member.kind === MemberKind.Model ? member.model || "Custom" : member.agentId;
   return member.role === undefined ? identity : `${member.role} · ${identity}`;
 }

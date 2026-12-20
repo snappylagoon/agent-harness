@@ -2,5 +2,6 @@ export { COUNCIL_ID, COUNCIL_RUN_COMMAND, COUNCIL_REPLY_COMMAND, COUNCIL_QUESTIO
 export type { CouncilReference, CouncilRoster, Member, Preset } from "./Config";
 export { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_TYPE, COUNCIL_ROSTER_ID, sessionRosterSchema } from "./Config";
 export type { CouncilSessionRoster } from "./Config";
+export { usesNativeHarness } from "./Config";
 export { CouncilRunMode, DeliveryState, MemberStatus, CouncilQuestionStatus, RunPhase } from "./Run";
 export type { CouncilQuestion, CouncilRun, MemberState, Reply, RunState } from "./Run";

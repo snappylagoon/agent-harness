@@ -65,6 +65,7 @@ export function InlinePanel({ onClose, children, className }: { readonly onClose
 }
 
 export type ModelPickerProps = {
+  readonly entries?: readonly ModelEntry[] | undefined;
   readonly value: string;
   readonly onChange: (address: string) => void;
   readonly emptyLabel: string;
@@ -86,9 +87,9 @@ export function labelOf(entries: readonly ModelEntry[], value: string, emptyLabe
   return entry === undefined ? { text: value, offered: false } : { text: entry.name, offered: true };
 }
 
-export function ModelPicker({ value, onChange, emptyLabel, defaultAddress, filter, reasoning, disabled, ariaLabel = "Choose model", id, variant = "field", storageKey }: ModelPickerProps) {
+export function ModelPicker({ entries: choices, value, onChange, emptyLabel, defaultAddress, filter, reasoning, disabled, ariaLabel = "Choose model", id, variant = "field", storageKey }: ModelPickerProps) {
   const offerings = useOfferings();
-  const entries = useMemo(() => (offerings.data ?? []).map(entryOf), [offerings.data]);
+  const entries = useMemo(() => choices ?? (offerings.data ?? []).map(entryOf), [choices, offerings.data]);
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);

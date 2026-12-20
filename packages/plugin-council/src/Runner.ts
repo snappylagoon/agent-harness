@@ -3,7 +3,7 @@ import { deferred, newId } from "@agent-harness/core";
 import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
 import { z } from "zod";
 
-import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, presetSchema, sessionRosterSchema, usesDelegate } from "./Config";
+import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, presetSchema, sessionRosterSchema, usesDelegate, usesNativeHarness } from "./Config";
 import type { CouncilReference, CouncilRoster, CouncilSessionRoster, Member } from "./Config";
 import type { CouncilBrief, CouncilPort } from "./Port";
 import { CouncilQuestionStatus, CouncilRunMode, DeliveryState, MemberStatus, RunEventKind, RunPhase, stepRun } from "./Run";
@@ -44,7 +44,7 @@ function limited(value: string, length: number): string {
 }
 
 function memberWithModel(member: Member, model: string | null): Member {
-  if (member.model !== "") return member;
+  if (member.model !== "" || usesNativeHarness(member)) return member;
   if (model === null) throw new Error("Choose a model on the Council card or in the chat composer.");
   return { ...member, model };
 }

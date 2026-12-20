@@ -74,8 +74,7 @@ export type AiOutcome = (typeof AiOutcome)[keyof typeof AiOutcome];
  * Built with `AiNodeOutput.success`, `failed`, `suspended` or `canceled`: a node that waits on nothing cannot suspend, and a
  * failure always says why, because the constructors are the only way to make a member.
  *
- * A plain value, not a zod schema: a node's messages are already validated, and parsing
- * them again would rebuild them.
+ * A plain value keeps the node's already-validated messages intact.
  */
 type AiNodeOutputBase = { readonly messages: readonly AiMessage[] };
 export type AiNodeSucceeded = AiNodeOutputBase & {

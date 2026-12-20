@@ -2,9 +2,8 @@
  * The bindings, and the registry that picks one by a provider's `protocol`.
  *
  * Keyed by protocol, not provider: `bedrock-eu` and `bedrock-us` are two providers over one binding class with two
- * regions. No catalogue lookup and no default model live here; selection stays above. (The Python package imported each
- * binding module only when a provider needed it; here both are imported statically, and a binding builds its SDK client
- * only when it is constructed, so an Ollama-only process still builds no AWS client.)
+ * regions. Model selection stays with the caller. Bindings are imported statically and build their SDK clients at
+ * construction, so an Ollama-only process builds no AWS client.
  */
 
 import { AiClient } from "../Client";

@@ -35,7 +35,7 @@ import { anthropicCodec, openAiChatCodec, openAiResponsesCodec } from "./codecs"
  * Each request is decoded by its path's codec to the canonical form (the transcript's parts, built into a `ChatRequest`), bound to the model it names
  * (`options.routes` maps a name the CLI sends to a `<provider>:<model>` address; any other name is `address`, the turn's
  * own model) through the agent's client, and the answer is encoded back in the same format. So the call is the client's:
- * its region, retries, cache points and reasoning rules, the same as agent-kit's own loop on that model. The CLI cannot
+ * its region, retries, cache points and reasoning rules, the same as the internal loop on that model. The CLI cannot
  * name a model that is not in `routes`: it can never spend on one nobody chose.
  *
  * What the model's capabilities decide, per request:

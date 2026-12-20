@@ -16,7 +16,7 @@ import type { AiTool } from "@agent-harness/core/ToolDefinition";
 /**
  * What every codec of the gateway shares: the canonical request, the codec contract, and a few pure helpers.
  *
- * The gateway has one internal form, agent-kit's own: the stored transcript's parts (system, messages, tools, knobs) on the way
+ * The gateway has one internal form, the Agent Harness transcript: the stored transcript's parts (system, messages, tools, knobs) on the way
  * in, which the gateway builds into the core `ChatRequest` (`toChatRequest`), and `AiStreamEvent` / `AiTurn` / `AiCallError`
  * (what the client's `ChatResult` becomes) on the way out. A codec is a set of pure functions between one wire
  * format and that form; it never calls a model and never touches the network (`Gateway.ts` does).

@@ -25,7 +25,7 @@ import { CONTEXT_CODES, GatewayRequestError, isRecord, sse, str } from "../Codec
 import type { Block, EncodeOptions, GatewayFailure, GatewayRequest, IGatewayCodec } from "../Codec";
 
 /**
- * Anthropic's Messages API as agent-kit's shapes: what Claude Code sends, decoded into a context, and a model's stream,
+ * Anthropic's Messages API as Agent Harness types: what Claude Code sends, decoded into a context, and a model's stream,
  * encoded back as the server-sent events Claude Code reads. Pure: no server and no model call (`Gateway.ts`).
  *
  * Claude Code speaks only this API. On Bedrock it sends Anthropic's own request body, which only Anthropic models take
@@ -68,7 +68,7 @@ const STOP_REASONS: Readonly<Record<string, string>> = {
 
 // ── request ────────────────────────────────────────────────────────────────────
 
-/** A Messages request as agent-kit's shapes. Throws `GatewayRequestError` for one that is not a request. */
+/** A Messages request as Agent Harness types. Throws `GatewayRequestError` for one that is not a request. */
 export function decodeRequest(body: unknown): GatewayRequest {
   try {
     return decode(body);

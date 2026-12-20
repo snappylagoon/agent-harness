@@ -8,7 +8,7 @@ import type { EncodeOptions, GatewayFailure, GatewayRequest, IGatewayCodec } fro
 import { imagePart, limitOf, openAiFailure, openAiRequestError, openAiStatus, samplingKnobs, textOf, toolChoiceOf, toolOf } from "./OpenAiCommon";
 
 /**
- * OpenAI's Chat Completions API as agent-kit's shapes (`POST /v1/chat/completions`): what an OpenAI-compatible client
+ * OpenAI's Chat Completions API as Agent Harness types (`POST /v1/chat/completions`): what an OpenAI-compatible client
  * sends, decoded to the canonical request, and a model's stream encoded as `chat.completion.chunk` events.
  *
  * Notes (sources in `docs/MODEL_GATEWAY.md`):

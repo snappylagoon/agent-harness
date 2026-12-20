@@ -3,7 +3,7 @@
  *
  * The loop's events (`agent/events/Kinds.ts`) say what the agent did, from `request.received` to `turn.ended`. These say
  * what the session did around it: the session made, a request queued and applied, the turn written, taken by a worker,
- * prepared, and stored. Together they are a turn's trace, from the request to the response (`docs/specs/06-sessions.md`):
+ * prepared, and stored. Together they are a turn's trace, from the request to the response:
  *
  *     session.created · request.queued · request.applied · turn.appended · turn.claimed · turn.separator (0 or more)
  *     · skill.loaded (0 or 1) · turn.prepared · <the loop's events> · turn.persisted · session.state_changed

@@ -1,8 +1,7 @@
 /**
  * Iterate the AWS SDK's event stream and stop the model when the consumer stops.
  *
- * The Python version pumped boto3's blocking stream from a worker thread. The JS SDK's stream is an async iterable
- * already, so what remains is the cancel rule: closing this iterator, or aborting the caller's signal, aborts the HTTP
+ * Closing this iterator or aborting the caller's signal aborts the HTTP
  * request through an `AbortController`, which ends the read and tells Bedrock the client is gone.
  */
 

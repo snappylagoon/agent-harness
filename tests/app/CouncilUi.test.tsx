@@ -5,8 +5,8 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { HarnessId } from "@agent-harness/core/Harnesses";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { chat, type } from "./ComposerUi";
-import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_TYPE, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
-import type { CouncilRun, RunState } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
+import type { CouncilBoardPreset, CouncilRun, RunState } from "@agent-harness/plugin-council/Ui";
 import { activeCouncil } from "@agent-harness/app/features/council/Council";
 import { AgentBlockKind, parseAgentBlock } from "@agent-harness/app/features/chat/AgentBlocks";
 import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
@@ -62,9 +62,12 @@ function offerCouncil(client: ReturnType<typeof createDemoBackend>["client"]) {
 test("the composer sends its question and references with the edited Council board", async () => {
   const { client } = createDemoBackend({ validate: true });
   const list = offerCouncil(client);
-  const collection = spyOn(client.pluginData, "collection").mockReturnValue({
-    all: async function* () {}, list: async () => ({ items: [], nextCursor: null }),
-  } as never);
+  const rows: { id: string; data: CouncilBoardPreset }[] = [];
+  const save = mock(async (data: CouncilBoardPreset) => { rows.push({ id: "review-preset", data }); });
+  const collection = spyOn(client.pluginData, "collection").mockImplementation((_plugin, name) => ({
+    all: async function* () { if (name === CouncilCollection.BoardPresets) yield* rows; },
+    create: save,
+  }) as never);
   const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", ok: true, message: "Council running", effects: [] });
   try {
     const ui = await chat(false, [], { connection: { mode: "demo", client, label: "Council fixture", dispose: () => client.close() } });
@@ -82,7 +85,6 @@ test("the composer sends its question and references with the edited Council boa
     fireEvent.click(analyst.getByRole("combobox", { name: "Skills" }));
     fireEvent.click(await ui.view.findByRole("option", { name: /house-style/ }));
     expect(analyst.queryByRole("listbox")).toBeNull();
-    fireEvent.click(analyst.getByRole("combobox", { name: "Skills" }));
     const chair = within(panel.getByRole("group", { name: "Chair" }));
     fireEvent.click(chair.getByRole("button", { name: "System prompt" }));
     fireEvent.click(await ui.view.findByRole("menuitem", { name: "Choose or write prompt…" }));
@@ -94,6 +96,25 @@ test("the composer sends its question and references with the edited Council boa
     expect(prompt.value).toContain("You name conversations");
     type(prompt, "Focus on rollback.");
     fireEvent.click(editor.getByRole("button", { name: "Save prompt" }));
+    fireEvent.click(panel.getByRole("button", { name: "Presets" }));
+    fireEvent.click(await ui.view.findByRole("menuitem", { name: "Save preset…" }));
+    const saveModal = await ui.view.findByRole("dialog", { name: "Save Council preset" });
+    const saveDialog = within(saveModal);
+    type(saveDialog.getByLabelText("Preset name"), "Review setup");
+    fireEvent.click(saveDialog.getByRole("button", { name: "Save preset" }));
+    await waitFor(() => expect(saveModal.isConnected).toBe(false));
+    expect(save).toHaveBeenCalledWith({
+      name: "Review setup",
+      roster: {
+        members: [expect.objectContaining({ role: "Analyst", skills: ["house-style"] }), expect.objectContaining({ role: "Pragmatist" }), expect.objectContaining({ kind: "model" })],
+        chair: expect.objectContaining({ systemPrompt: "Focus on rollback." }),
+      },
+    }, { scopeKind: "user" });
+    fireEvent.click(panel.getByRole("button", { name: "Remove Analyst" }));
+    fireEvent.click(chair.getByRole("button", { name: "System prompt" }));
+    fireEvent.click(await ui.view.findByRole("menuitem", { name: "Default prompt" }));
+    fireEvent.click(panel.getByRole("button", { name: "Presets" }));
+    fireEvent.click(await ui.view.findByRole("menuitem", { name: "Review setup" }));
     type(ui.box, 'Review "C:\\work" with $release-notes');
     expect(run).not.toHaveBeenCalled();
     fireEvent.click(ui.form.getByRole("button", { name: "Send to Council" }));
@@ -103,7 +124,7 @@ test("the composer sends its question and references with the edited Council boa
     const args = input?.arguments as Record<string, string>;
     expect(args.focus).toBe('Review "C:\\work" with $release-notes');
     expect(JSON.parse(args.references!)).toEqual([expect.objectContaining({ kind: "skill", id: "release-notes" })]);
-    expect(JSON.parse(args.roster!)).toMatchObject({ members: [{ role: "Analyst", skills: ["house-style"] }, { role: "Pragmatist" }, { kind: "model" }], chair: { systemPrompt: "Focus on rollback." } });
+    expect(JSON.parse(args.roster!)).toEqual(JSON.parse(JSON.stringify(rows[0]!.data.roster)));
   } finally { cleanup(); list.mockRestore(); collection.mockRestore(); run.mockRestore(); await client.close(); }
 }, 20000);
 

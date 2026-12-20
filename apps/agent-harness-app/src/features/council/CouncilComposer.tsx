@@ -19,6 +19,7 @@ import { ModelPicker } from "../models/ModelPicker";
 import { useHarnessModels } from "../models/UseHarnessModels";
 import { useCouncilAvailable, useCouncilPresets, useCouncilRoster } from "./useCouncil";
 import { CouncilPromptPicker } from "./CouncilPromptPicker";
+import { CouncilBoardPresets } from "./CouncilBoardPresets";
 import { harnessChoices } from "../sessions/HarnessChoices";
 import { useHarnessStatus } from "../settings/UseHarnessStatus";
 
@@ -82,6 +83,15 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
     remove: (id: string) => update((value) => ({ ...value, members: value.members.filter((member) => member.id !== id) })),
     edit: (id: string, definition: Member) => update((value) => ({ ...value, members: value.members.map((member) => member.id === id ? { id, definition } : member) })),
     editChair: (chair: Member) => update((value) => ({ ...value, chair })),
+    loadPreset: (preset: CouncilRoster) => {
+      const restore = (member: Member): Member => {
+        if (!sessionRoster) return catalogOverrides(member);
+        const { tools: _tools, ...definition } = member;
+        return catalogOverrides({ ...definition, harness: definition.harness ?? HARNESS_NAME });
+      };
+      const edited = { members: preset.members.map((member) => ({ id: newId(), definition: restore(member) })), chair: restore(preset.chair) };
+      setDraft((latest) => latest === null || latest.id !== current?.id ? latest : { ...latest, edited });
+    },
   };
 }
 
@@ -92,6 +102,7 @@ export function CouncilComposerControls({ council, disabled, onSave }: { readonl
       <div className="flex items-center justify-between gap-2 pb-2">
         <h2 className="text-sm font-medium">Council</h2>
         <div className="flex items-center gap-2">
+          <CouncilBoardPresets roster={council.ready ? council.setup?.roster ?? null : null} disabled={disabled} onLoad={council.loadPreset} />
           {onSave === undefined ? null : <Button type="button" variant="outline" size="sm" disabled={disabled || !council.ready} onClick={onSave}>Save roster</Button>}
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Cancel Council setup" disabled={disabled} onClick={council.reset}><XIcon aria-hidden /></Button>
         </div>

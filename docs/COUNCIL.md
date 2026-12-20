@@ -4,6 +4,8 @@
 
 Choose **Council** under **New session**. Use each card's header to pick **Custom** or an existing agent. **Custom** lets you choose the harness, model, prompt, and skills. Existing agents use their saved prompt and skills, with optional harness and model overrides. Write the first message in the composer, then select **Send to Council** to save the roster and start the session.
 
+Use **Presets** in the Council header to save the complete member roster and chair under one name. Loading a preset replaces the board. Saved presets are available in Council sessions and one-off runs for your account.
+
 Every message in a Council session starts a Council turn with the saved roster, recent Council messages, and the skills and workspace references selected in the composer. The chair's reply appears in that turn under **Message from Council**, with member replies and links to their sessions. Use **Council roster** to edit the agents and choose **Save roster** to apply the changes to subsequent turns. You can stop the current turn or queue a follow-up while the Council works.
 
 The internal harness uses Council's workspace read tools and supports questions to the person in the chat. Installed harnesses run the selected agent through the host's normal delegate runtime and use their own tool and approval settings.

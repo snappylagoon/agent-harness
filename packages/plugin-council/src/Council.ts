@@ -24,6 +24,7 @@ export default definePlugin({
   async apply(ctx) {
     const data = dataOf(ctx as Context);
     const presets = await data.collection(COUNCIL_ID, { ...manifest, name: CouncilCollection.Presets, scopes: ["user"], api: "read_write" });
+    await data.collection(COUNCIL_ID, { ...manifest, name: CouncilCollection.BoardPresets, scopes: ["user"], api: "read_write" });
     const runs = await data.collection(COUNCIL_ID, { ...manifest, name: CouncilCollection.Runs, scopes: ["session"], api: "read" });
     const rosters = await data.collection(COUNCIL_ID, { ...manifest, name: CouncilCollection.Rosters, scopes: ["session"], api: "read" });
     const lifecycle = ctx.root.get("pluginLifecycle");

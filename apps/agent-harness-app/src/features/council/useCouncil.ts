@@ -1,16 +1,32 @@
 import { useQuery } from "@tanstack/react-query";
-import { COUNCIL_ID, COUNCIL_ROSTER_ID, CouncilCollection, presetSchema, sessionRosterSchema } from "@agent-harness/plugin-council/Ui";
-import type { CouncilRun, CouncilSessionRoster, Preset } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_ID, COUNCIL_ROSTER_ID, CouncilCollection, boardPresetSchema, presetSchema, sessionRosterSchema } from "@agent-harness/plugin-council/Ui";
+import type { CouncilBoardPreset, CouncilRun, CouncilSessionRoster, Preset } from "@agent-harness/plugin-council/Ui";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { usePluginList } from "../chat/Menus";
 
 export const councilKeys = {
   presets: [...keys.commands.plugins, COUNCIL_ID, CouncilCollection.Presets] as const,
+  boardPresets: [...keys.commands.plugins, COUNCIL_ID, CouncilCollection.BoardPresets] as const,
   runs: (sessionId: string) => [...keys.commands.plugins, COUNCIL_ID, CouncilCollection.Runs, sessionId] as const,
   run: (sessionId: string, id: string) => [...councilKeys.runs(sessionId), id] as const,
   roster: (sessionId: string | null) => [...keys.commands.plugins, COUNCIL_ID, CouncilCollection.Rosters, sessionId] as const,
 };
+
+export function useCouncilBoardPresets(enabled: boolean) {
+  const client = useClient();
+  return useQuery({
+    queryKey: councilKeys.boardPresets, enabled, retry: false,
+    queryFn: async () => {
+      const items = [];
+      for await (const row of client.pluginData.collection<CouncilBoardPreset>(COUNCIL_ID, CouncilCollection.BoardPresets).all({ scopeKind: "user" })) {
+        const parsed = boardPresetSchema.safeParse(row.data);
+        if (parsed.success) items.push({ id: row.id, data: parsed.data });
+      }
+      return items.sort((first, second) => first.data.name.localeCompare(second.data.name));
+    },
+  });
+}
 
 export function useCouncilRoster(sessionId: string | null, enabled: boolean) {
   const client = useClient();

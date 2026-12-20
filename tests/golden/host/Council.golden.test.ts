@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { AiSignalHarness, AiTurnOutcome, BuiltinTool, WorkspaceAccess, aiHarnessEnd, aiModelFinished, type AiAgentContext } from "@agent-harness/agent";
 import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, HARNESS_NAME, HarnessId, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
-import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_TYPE, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
+import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
 import { SessionTurnState, sessionTurnStateTerminal } from "@agent-harness/sessions";
 
 import { goldenLabel } from "../support/Titles";
@@ -27,7 +27,7 @@ const caller = AiCallerSchema.parse({ id: "council-tester" });
 const openCouncilHost = (model = "fake:scripted") => createHost({
     plugins: [
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql::memory:" } },
-      { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["council/runs"] } },
+      { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["council/runs", "council/board-presets"] } },
       { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: [{ text: "The test answer.", usage: { input: 108, output: 27 } }] } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
@@ -37,6 +37,23 @@ const openCouncilHost = (model = "fake:scripted") => createHost({
     embedding: "none",
     loops: { embedding: false, files: false, recovery: false, turns: false },
 });
+
+test("Council board presets can be saved before a session and are private to the caller", async () => {
+  const host = await openCouncilHost();
+  try {
+    const scope = { plugin: COUNCIL_ID, collection: CouncilCollection.BoardPresets, scopeKind: "user" } as const;
+    const data = { name: "Review setup", roster: {
+      members: [{ kind: MemberKind.Model, model: "fake:scripted", skills: ["review"] }],
+      chair: { kind: MemberKind.Agent, agentId: "reviewer" },
+    } };
+    const record = await host.pluginDataCreate({ ...scope, caller, data });
+    expect((await host.pluginDataList({ ...scope, caller })).rows).toMatchObject([{ id: record.id, data }]);
+    const other = AiCallerSchema.parse({ id: "other-council-tester" });
+    expect((await host.pluginDataList({ ...scope, caller: other })).rows).toEqual([]);
+  } finally {
+    await host.dispose();
+  }
+}, 20_000);
 
 test(goldenLabel("G66"), async () => {
   const gate = Promise.withResolvers<void>();

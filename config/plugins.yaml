@@ -26,7 +26,7 @@ plugins:
     options: { url: "libsql:./data/agent.db" }
   - id: data
     module: ./packages/plugin-data/src/Data.ts
-    options: { maxRows: 100000, maxBytes: 104857600, ratePerMinute: 600, apiAllow: ["council/presets", "council/runs", "council/rosters"] }
+    options: { maxRows: 100000, maxBytes: 104857600, ratePerMinute: 600, apiAllow: ["council/presets", "council/board-presets", "council/runs", "council/rosters"] }
   - id: council
     module: "@agent-harness/plugin-council/Council"
 

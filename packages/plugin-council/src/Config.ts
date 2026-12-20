@@ -12,7 +12,7 @@ export const COUNCIL_SESSION_TYPE = COUNCIL_ID;
 export const COUNCIL_ROSTER_ID = "roster";
 export const COUNCIL_QUESTION_LIMIT = 4_000;
 export const COUNCIL_CONTEXT_LIMIT = 12_000;
-export const CouncilCollection = { Presets: "presets", Runs: "runs", Rosters: "rosters" } as const;
+export const CouncilCollection = { Presets: "presets", BoardPresets: "board-presets", Runs: "runs", Rosters: "rosters" } as const;
 export const DEFAULT_PRESET = "ask";
 export const MAX_MEMBERS = 8;
 export const COUNCIL_BOARD_MAX_MEMBERS = 6;
@@ -42,6 +42,8 @@ export const rosterSchema = z.strictObject({
   members: z.array(boardMemberSchema).min(1).max(COUNCIL_BOARD_MAX_MEMBERS),
   chair: boardMemberSchema,
 });
+export const boardPresetSchema = z.strictObject({ name: label, roster: rosterSchema });
+export type CouncilBoardPreset = z.infer<typeof boardPresetSchema>;
 const sessionMember = z.discriminatedUnion("kind", [
   agentOf(address).omit({ tools: true }),
   z.strictObject({ kind: z.literal(MemberKind.Model), model: z.string().trim().max(240), ...configuration })

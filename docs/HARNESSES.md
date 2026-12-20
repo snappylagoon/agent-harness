@@ -12,7 +12,9 @@ Each value names the installed model, source field, discovery source, retrieval 
 rows and discovery adapters supply documented limits for their known exact identities (Claude Code models and current
 aliases, Codex account GPT models, Antigravity Gemini/Claude families, Grok models); an identity with no documented
 figures stays unknown, and names never supply a limit.
-Settings > Harnesses shows these quantities on expandable model cards, and the model picker preserves them.
+Settings > Harnesses shows these quantities on expandable model cards, and the model picker preserves them. The
+context meter and session usage use half of a harness model's input ceiling (its prompt limit, else its context window),
+with a minimum of 4,096 tokens, as the session's context budget (`contextWindowOfSession`).
 
 The existing availability event invalidates both status and models after probing or sign-in. Model discovery is
 single-flight per probe. Older probes cannot replace newer pending probes, stale discovery returns the latest

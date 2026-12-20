@@ -29,7 +29,7 @@ import { Overlay, OverlayEventType, reduceOverlay } from "./Overlay";
 import { ChatAside } from "./ChatAside";
 import { ThreadNotice } from "./ThreadNotice";
 import { useAnswer } from "../../features/approvals/Approvals";
-import { contextWindowOf } from "../../features/chat/Adapter";
+import { contextWindowOfSession } from "../../features/chat/ContextWindow";
 import { StableComposerSlot } from "../../features/surfaces/StableComposerSlot";
 import { boxKey, boxSendStore } from "../../modules/ComposerApi";
 import { runSend, startRequest } from "../../features/chat/SendSteps";
@@ -46,6 +46,7 @@ import { CouncilTranscriptRows, useCouncilTranscript } from "../../features/coun
 import { CouncilRunMode } from "@agent-harness/plugin-council/Ui";
 import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
+import { useHarnessModels } from "../../features/models/UseHarnessModels";
 import { useHarnessStatus } from "../../features/settings/UseHarnessStatus";
 import { useFollow } from "../../features/chat/useFollow";
 import { RegenEventKind, RegenKind, isOptimistic, pendingView, requestShown, seededThread, slotKeyOf } from "../../features/chat/RegenBranch";
@@ -159,10 +160,16 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
 
   const labels = session.data?.session.labels;
   const settings = turnSettings(labels);
-  const contextWindow = contextWindowOf(offerings.data?.find((offering) => offering.address === labels?.[MODEL_LABEL]));
   const harnessStatus = useHarnessStatus();
   const sessionSettings = useQuery({ queryKey: keys.sessions.settings(sessionId), queryFn: () => client.sessions.settings.get({ sessionId }), retry: false });
   const activeHarness = effectiveHarness(sessionSettings.data?.settings.effective);
+  const harnessModels = useHarnessModels(activeHarness !== INHERIT_HARNESS);
+  const contextWindow = contextWindowOfSession({
+    model: labels?.[MODEL_LABEL] ?? "",
+    harness: activeHarness,
+    offering: offerings.data?.find((offering) => offering.address === labels?.[MODEL_LABEL]),
+    harnessModels: harnessModels.data?.harnesses,
+  });
   const activeHarnessName = activeHarness === INHERIT_HARNESS ? null : harnessLabel(activeHarness, harnessStatus.data?.harnesses ?? []).name;
 
   const refresh = async (): Promise<void> => {

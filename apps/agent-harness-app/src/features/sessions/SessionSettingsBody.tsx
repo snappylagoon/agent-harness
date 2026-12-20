@@ -13,7 +13,10 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { notifySuccess } from "../../lib/Toast";
-import { contextWindowOf } from "../chat/Adapter";
+import { contextWindowOfSession } from "../chat/ContextWindow";
+import { effectiveHarness } from "../chat/HarnessSelectorModel";
+import { useHarnessModels } from "../models/UseHarnessModels";
+import { INHERIT_HARNESS } from "./HarnessChoices";
 import { ModelSelector } from "../chat/ModelSelector";
 import { useOfferings } from "../models/Offerings";
 import { MODEL_LABEL, choiceOf, withChoice } from "../chat/Settings";
@@ -100,7 +103,14 @@ function Editor({ sessionId, session, settings, onClose, shownTimelineId, onShow
     typeCode: settings.sessionType,
     canWiden: settings.canWiden,
   };
-  const window = contextWindowOf(offerings.data?.find((offering) => offering.address === session.labels[MODEL_LABEL]));
+  const activeHarness = effectiveHarness(settings.effective);
+  const harnessModels = useHarnessModels(activeHarness !== INHERIT_HARNESS);
+  const window = contextWindowOfSession({
+    model: session.labels[MODEL_LABEL] ?? "",
+    harness: activeHarness,
+    offering: offerings.data?.find((offering) => offering.address === session.labels[MODEL_LABEL]),
+    harnessModels: harnessModels.data?.harnesses,
+  });
 
   const save = useMutation({
     mutationFn: () =>

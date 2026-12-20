@@ -45,7 +45,7 @@ test("offering refresh evidence is exact-identity filtered and keeps source fiel
   const provider = AiProviderSchema.parse({ id: "local", protocol: "openai" });
   const model = AiProviderModelSchema.parse({ providerId: "local", id: "exact" });
   const catalogue = new InMemoryCatalogue({ providers: [provider], providerModels: [model] });
-  catalogue.metadataStatus = () => ({ phase: "failed", requestId: 2, nextAttemptAt: 1234, data: [
+  catalogue.metadataStatus = () => ({ phase: "failed", requestId: 2, nextAttemptAt: 1234, error: "provider metadata unavailable", data: [
     { providerId: "local", modelId: "exact", limits: { maxOutputTokens: { value: 32768, source: { url: "https://example.test/models", field: "top_provider.max_completion_tokens", providerId: "local", modelId: "exact", retrievedAt: "2026-12-20T03:00:00.000Z", scope: "top_route" } } } },
     { providerId: "local", modelId: "other", limits: {} },
   ] });

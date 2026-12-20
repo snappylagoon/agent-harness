@@ -21,7 +21,7 @@ describe("raw YAML patch paths become canonical field sources", () => {
     pricing: { prompt: "0.000003", completion: "0.000015" },
   }] }] };
   const providers = { providers: [{ id: "p", protocol: "openai", model_defaults: { overrides: { defaults: { max_output_tokens: 2000 } } }, models: [{ id: "m", lab_model: "lab/m" }] }] };
-  const cases: { list: "models" | "providers" | "links"; id: string; patch: Record<string, unknown>; path: string; source?: string }[] = [
+  const cases: { list: "models" | "providers" | "links"; id: string; patch: Record<string, unknown>; path: string; source?: "model" | "provider_default" | "link" | "user" }[] = [
     { list: "models", id: "lab/m", patch: { context_length: 64000 }, path: "input.max_tokens" },
     { list: "models", id: "lab/m", patch: { top_provider: { max_completion_tokens: 4000 } }, path: "output.max_tokens" },
     { list: "providers", id: "p", patch: { model_defaults: { context_length: 48000 } }, path: "input.max_tokens" },

@@ -125,6 +125,10 @@ export class MikroSessionRequestRepository implements ISessionRequestRepository 
     return await this.unit.rows<SessionRequest>(SessionRequestEntity, { sessionId }, { orderBy: { seq: "desc" }, limit: options.limit ?? 200 });
   }
 
+  async appliedTo(sessionId: string, turnId: string): Promise<readonly SessionRequest[]> {
+    return await this.unit.rows<SessionRequest>(SessionRequestEntity, { sessionId, appliedToTurnId: turnId }, { orderBy: { seq: "asc" } });
+  }
+
   async expired(now: Date, options: { readonly limit: number }): Promise<readonly SessionRequest[]> {
     return await this.unit.rows<SessionRequest>(
       SessionRequestEntity,

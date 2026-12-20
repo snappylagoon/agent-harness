@@ -171,9 +171,7 @@ export async function* executeClaimed(
   try {
     const requests =
       attempt === 1
-        ? (await uow.requests.ofSession(session.id))
-            .filter((each) => each.appliedToTurnId === turnId)
-            .sort((a, b) => a.seq - b.seq)
+        ? await uow.requests.appliedTo(session.id, turnId)
         : [];
     await beforeTheLoop(events, session, turn, {
       firstOfSession: turn.depth === 1 && timeline.parentTimelineId === null,

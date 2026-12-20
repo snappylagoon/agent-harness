@@ -27,5 +27,7 @@ export interface ISessionRequestRepository {
 
   ofSession(sessionId: string, options?: { readonly limit?: number }): Promise<readonly SessionRequest[]>;
 
+  appliedTo(sessionId: string, turnId: string): Promise<readonly SessionRequest[]>;
+
   expired(now: Date, options: { readonly limit: number }): Promise<readonly SessionRequest[]>;
 }

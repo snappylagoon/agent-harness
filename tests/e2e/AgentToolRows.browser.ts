@@ -61,7 +61,7 @@ try {
       const rows = page.locator("[data-tool^=agent_] [data-slot=trace-line], [data-slot=subagent-row] [data-slot=trace-line]");
       await checkNeutral(rows, 6);
       assert.deepEqual(await rows.locator("[data-slot=trace-title]").allTextContents(), [
-        "Starting Builder", "Start Explorer", "Start Reviewer", "Send agent message", "Wait for agent session", "Ask parent agent",
+        "Starting Builder", "Start Explorer", "Start Reviewer", "Send message to Builder", "Wait for agent session", "Ask parent agent",
       ]);
       const drawers = page.locator("[data-slot=work-drawer-trigger]");
       assert.deepEqual(await drawers.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-expanded"))), ["false", "false"]);
@@ -71,8 +71,16 @@ try {
         await page.getByText(/Its session is s2/).waitFor();
         await page.getByRole("button", { name: "Start Reviewer" }).click();
         await page.getByText("The reviewer was unavailable.").waitFor();
-        await page.getByRole("button", { name: "Send agent message" }).click();
+        const send = page.getByRole("button", { name: "Send message to Builder" });
+        const row = send.locator("..");
+        const rowWidth = await row.evaluate((node) => node.getBoundingClientRect().width);
+        const labelWidth = await send.locator("[data-slot=trace-line]").evaluate((node) => node.getBoundingClientRect().width);
+        const clickPosition = { x: rowWidth - 8, y: 8 };
+        assert.ok(clickPosition.x > labelWidth);
+        await send.click({ position: clickPosition });
         await page.getByText("Sent to s2.").waitFor();
+        await send.click({ position: clickPosition });
+        assert.equal(await send.getAttribute("aria-expanded"), "false");
       }
       await proof(live ? "pending-and-running" : "linked-and-failed", theme);
       if (!live) {

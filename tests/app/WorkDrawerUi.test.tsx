@@ -440,14 +440,15 @@ describe("a turn that ended", () => {
 
   test("an agent utility keeps its disclosure and error outside the closed drawer", () => {
     const turn = view({
-      parts: [{ kind: "tool", callId: "c1" }, { kind: "tool", callId: "c2" }],
+      parts: [{ kind: "tool", callId: "c1" }, { kind: "tool", callId: "launch" }, { kind: "tool", callId: "c2" }],
       tools: {
         c1: tool("c1"),
-        c2: tool("c2", { name: "agent_message", input: { to: "s2", text: "Please review" }, status: "failed", isError: true, output: "The agent is unavailable." }),
+        launch: tool("launch", { name: "agent_builder", output: handle }),
+        c2: tool("c2", { name: "agent_message", input: { to: "j1", text: "Please review" }, status: "failed", isError: true, output: "The agent is unavailable." }),
       },
     });
     const { getByRole, getByText } = draw(turn);
-    const trigger = getByRole("button", { name: "Send agent message" });
+    const trigger = getByRole("button", { name: "Send message to Builder" });
     expect(trigger.closest("[data-slot=work-drawer]")).toBeNull();
     expect(trigger.querySelector("[data-tool-icon=alert]")).not.toBeNull();
     expect(trigger.getAttribute("aria-description")).toBe("failed");

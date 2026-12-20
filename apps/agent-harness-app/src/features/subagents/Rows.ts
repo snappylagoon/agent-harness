@@ -13,11 +13,11 @@ export function isAgentTool(name: string): boolean {
   return LAUNCH_TOOLS.has(name) || TALK_TOOLS.has(name);
 }
 
-export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">): string | null {
+export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">, recipientRef = ""): string | null {
   if (LAUNCH_TOOLS.has(name)) return `Start ${agentLabel(name)}`;
   switch (name) {
     case SEND_MESSAGE:
-      return "Send agent message";
+      return `Send message to ${agentLabel(recipientRef)}`;
     case ASK_PARENT:
       return "Ask parent agent";
     case AGENT_SESSION: {

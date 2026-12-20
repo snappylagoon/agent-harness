@@ -126,7 +126,7 @@ export class FirstTitle extends AiNode {
   }
 
   async run(input: AiNodeInput, step: AiGraphStep): Promise<AiNodeOutput> {
-    if (titled(input.context.messages) !== null) {
+    if (input.context.settings.operations?.title?.enabled === false || titled(input.context.messages) !== null) {
       return AiNodeOutput.success();
     }
     return firstSentenceTitle(this.name, step, input.context);

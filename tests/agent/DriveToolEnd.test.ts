@@ -165,7 +165,7 @@ describe("external harness session titles", () => {
     const result = await drive(
       script(
         aiSessionTitled("Investigate harness titles"),
-        aiSessionTitled("Investigate harness titles"),
+        aiSessionTitled("Different title from the harness"),
         aiModelStarted("m1", "antigravity:test"),
         aiModelFinished(answer("done")),
         aiHarnessEnd(AiTurnOutcome.Completed),

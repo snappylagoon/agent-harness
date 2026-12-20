@@ -407,7 +407,7 @@ class Turn {
       return;
     }
     const current = titled(this.context.messages);
-    if (current !== null && current.address !== FIRST_SENTENCE && current.text === text) {
+    if (current !== null && current.address !== FIRST_SENTENCE) {
       return;
     }
     this.context = await recordTitle(this.context, this.step, this.name, text, `harness:${this.name}`);

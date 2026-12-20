@@ -5,7 +5,6 @@ import {
   runOperation,
   standaloneOperationContext,
   type OperationContext,
-  type OperationDefinition,
   type OperationOutcome,
   type AiAgent,
   type AiAgentContext,
@@ -14,7 +13,7 @@ import {
 import type { ExtractInput, TitleInput, TurnSummaryInput } from "@agent-harness/agent/operations/Chat";
 import { aiAgentContextSentMessages } from "@agent-harness/agent/records/Context";
 import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS, PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
-import { OperationDecidedBy, OperationRunStatus, OperationSkipReason, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
+import { OperationDecidedBy, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
 import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
 import { operationHistoryOf } from "../OperationRuns";
@@ -147,13 +146,8 @@ export async function runAfterTurn(
   };
   const context = sideCallContext(env, scope);
   const sent = aiAgentContextSentMessages(agentContext);
-  if (policy.title) {
-    const upgrade = await needsTitle(env, session);
-    const untitled: OperationDefinition<TitleInput, unknown> = {
-      ...AFTERWARDS.title,
-      skip: () => (upgrade ? null : OperationSkipReason.NotNeeded),
-    };
-    await attempt("title", () => runOperation(untitled, { messages: sent, about: "" }, context));
+  if (policy.title && agentContext.settings.operations?.title?.enabled !== false && await needsAutomaticTitle(env, session)) {
+    await attempt("title", () => runOperation<TitleInput, unknown>(AFTERWARDS.title, { messages: sent, about: "" }, context));
   }
   if (policy.memory) {
     const known = [...knownFacts(agentContext.messages), ...givenStatements(agentContext.turn.messages)];
@@ -167,7 +161,7 @@ export async function runAfterTurn(
   }
 }
 
-async function needsTitle(env: SessionEnv, session: Session): Promise<boolean> {
+export async function needsAutomaticTitle(env: SessionEnv, session: Session): Promise<boolean> {
   const current = (await env.uow.sessions.get(session.id)) ?? session;
   if (current.title === null) {
     return true;

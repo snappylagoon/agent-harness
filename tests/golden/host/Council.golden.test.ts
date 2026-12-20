@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiSignalHarness, AiTurnOutcome, BuiltinTool, WorkspaceAccess, aiHarnessEnd, aiModelFinished, type AiAgentContext } from "@agent-harness/agent";
-import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, DEFAULT_PROJECT_AGENT, HARNESS_NAME, HarnessId, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
+import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, DEFAULT_PROJECT_AGENT, HARNESS_NAME, HarnessId, OPERATIONS, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, builtInPreset, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
 import { SessionTurnState, sessionTurnStateTerminal } from "@agent-harness/sessions";
@@ -306,6 +306,9 @@ test.each(["conversation", "background"])("a %s Council runs the configured mode
     if (conversation) {
       expect(item.turn.harness).toBe(HarnessId.Codex);
       expect(await until(async () => (await host.getSession(scope)).session.title ?? undefined)).toBe("Review this decision");
+      const { turn } = await host.generate({ ...scope, message: "Consider the follow-up." });
+      expect((await host.listOperationRuns({ ...scope, turnId: turn.id, operation: OPERATIONS["title.generate"].id })).items).toEqual([]);
+      expect((await host.getSession(scope)).session.title).toBe("Review this decision");
     }
   } finally {
     await host.dispose();

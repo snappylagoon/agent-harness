@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiAgent } from "@agent-harness/agent";
+import { chatGraph } from "@agent-harness/sessions/graphs/Chat";
 import { AiCallerSchema } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { HostOptions, IHost } from "@agent-harness/host";
@@ -230,6 +231,28 @@ describe("running the summary operation by hand", () => {
     expect(request.model).toBe("test:small");
     expect(chatSystemText(request)).toContain("Be brief.");
   });
+});
+
+test("a failed title on the opening turn keeps its first sentence without retrying on the next turn", async () => {
+  const model = new RoutedModel();
+  model.title = "not valid JSON";
+  const { host } = await open({
+    agents: new StaticAgentSource((_session, config, commit) => new AiAgent("agent", {
+      model: "test:m", client: model, commit, graph: chatGraph(config),
+    })),
+  }, { model });
+  const sessionId = await newSession(host);
+  const scope = { caller: ann, sessionId };
+  await host.updateSessionSettings({ ...scope, config: { operations: { title: { enabled: true } } } });
+  const first = await host.generate({ ...scope, message: "Plan the Lisbon trip." });
+  const attempted = model.operationRequests("title").length;
+  expect(attempted).toBeGreaterThan(0);
+  model.title = TITLE;
+  await host.generate({ ...scope, message: "Book the hotel." });
+  expect(model.operationRequests("title")).toHaveLength(attempted);
+  const { items } = await host.listOperationRuns({ ...scope, operation: TITLE_OP });
+  expect(new Set(items.map((run) => run.turnId))).toEqual(new Set([first.turn.id]));
+  expect((await host.getSession(scope)).session.title).toBe("Plan the Lisbon trip");
 });
 
 describe("running the title operation by hand", () => {

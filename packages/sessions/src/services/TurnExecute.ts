@@ -13,7 +13,7 @@ import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { SessionApprover } from "../Answers";
 import { isBuiltAgent } from "../Agents";
 import { holdTurnUnit } from "../TurnUnits";
-import { recordTitleFromInput, runAfterTurn } from "./SessionSideCalls";
+import { needsAutomaticTitle, recordTitleFromInput, runAfterTurn } from "./SessionSideCalls";
 import { fittedTurns } from "../Context";
 import { SessionRefused } from "../Errors";
 import { graphKind } from "../graphs/Kinds";
@@ -21,6 +21,7 @@ import { hydrateTurns } from "../Hydrate";
 import { SessionHookEvents } from "../Hooks";
 import { switchingModel, turnSwitchReason } from "../ModelSwitch";
 import { SessionJournal, journalPolicyOf } from "../Journal";
+import type { JournalPolicy } from "../Journal";
 import { turnServices } from "../TurnServices";
 import { SkillLoadedEventSchema, TurnSeparatorEventSchema } from "../Events";
 import { recallCandidates, recallPolicy } from "../Recall";
@@ -121,11 +122,7 @@ export async function* executeClaimed(
   if (spec !== null && !spec.remembers) {
     config = withoutMemory(config);
   }
-  const turnPolicy = () => ({
-    ...journalPolicyOf(runtime !== null ? graphKind(runtime.graph) : null, config, timeline.id, env.projectTitleForSession?.(session)),
-    memoryTags: turnMemoryTags(request),
-  });
-  let policy = turnPolicy();
+  const firstOfSession = turn.depth === 1 && timeline.parentTimelineId === null;
 
   const turns = [...(await uow.turns.onTimeline(timeline.id, { throughDepth: turn.depth - 1 }))];
   const grouped = hydrateTurns(turns, await uow.messages.ofTurns(turns.map((earlier) => earlier.id)));
@@ -155,6 +152,7 @@ export async function* executeClaimed(
   const holder = turn.claimedBy;
   let response: AiAgentResponse | null = null;
   let journal: SessionJournal | null = null;
+  let journalPolicy: JournalPolicy | null = null;
   let services: ReturnType<typeof turnServices> | null = null;
   let releaseUnit: (() => void) | null = null;
   const tracer: TraceWriter | null =
@@ -180,21 +178,26 @@ export async function* executeClaimed(
         config = workflow.config ?? config;
         runtime = workflow.runtime ?? runtime;
         if (workflow.settings !== undefined) request = { ...request, settings: workflow.settings };
-        policy = turnPolicy();
       }
     }
+    const policy = journalPolicyOf(runtime !== null ? graphKind(runtime.graph) : null, config, timeline.id, env.projectTitleForSession?.(session));
+    const title = firstOfSession && policy.title && await needsAutomaticTitle(env, session);
+    if (!title) {
+      config = { ...config, operations: { ...config.operations, title: { ...config.operations?.title, enabled: false } } };
+    }
+    journalPolicy = { ...policy, title, memoryTags: turnMemoryTags(request) };
     const requests =
       attempt === 1
         ? await uow.requests.appliedTo(session.id, turnId)
         : [];
     await beforeTheLoop(events, session, turn, {
-      firstOfSession: turn.depth === 1 && timeline.parentTimelineId === null,
+      firstOfSession,
       requests,
       queuedAt: request.queuedAt,
       attempt,
       inline: turn.claimedBy === INLINE,
     });
-    journal = new SessionJournal(uow, session, turn, policy, {
+    journal = new SessionJournal(uow, session, turn, journalPolicy, {
       edges: true,
       embeddingModel: sessionEmbeddingOf(env)?.model ?? null,
       screen: env.screen,
@@ -247,7 +250,10 @@ export async function* executeClaimed(
           }
         : config;
     let effective = await turnSettings(env, session, turnConfig, request);
-    if (policy.memory) {
+    if (!title) {
+      effective = { ...effective, operations: { ...effective.operations, title: { ...effective.operations?.title, enabled: false } } };
+    }
+    if (journalPolicy.memory) {
       effective = withFactLabels(effective, await extractionLabelsOf(uow, session.tenant, policy.memoryLabelsMode));
     }
     const explicitApprover = made.approver;
@@ -265,7 +271,7 @@ export async function* executeClaimed(
         caller: request.caller,
         handed: new Set(handed.map(([earlier]) => earlier.id)),
         access: memoryAccess(built),
-        boostTags: policy.memoryTags,
+          boostTags: journalPolicy.memoryTags,
       });
       if (recall !== null && !made.harness.capabilities.graph) {
         const kept = budgeted(recall.candidates, recalling.maxItems, recalling.maxTokens);
@@ -366,7 +372,7 @@ export async function* executeClaimed(
             message: recordedInput, messageId, index: history.length, producedBy: AiMessageSource.Request,
           }, { sessionEvent: false });
         }
-        if (policy.title && effective.operations?.title?.enabled !== false) {
+        if (title && effective.operations?.title?.enabled !== false) {
           await recordTitleFromInput(env, session, sourceJournal, timeline.id, turnId, recordedInput);
         }
       }
@@ -432,7 +438,7 @@ export async function* executeClaimed(
       await failed(env, new StoppedIterating(), { turnId, journal, events, holder, spanId, tracer });
     }
   }
-  if (response === null || agent === null || journal === null) {
+  if (response === null || agent === null || journal === null || journalPolicy === null) {
     return;
   }
   const done: AiAgentResponse = response;
@@ -455,7 +461,7 @@ export async function* executeClaimed(
   await finishTrace(env, spanId, tracer);
   endFeed(env, turnId, closed.state);
   if (!agent.harness.capabilities.graph) {
-    await runAfterTurn(env, agent, done.context, session, policy, journal, turnId);
+    await runAfterTurn(env, agent, done.context, session, journalPolicy, journal, turnId);
   }
   await endEdges(env, turnId);
   yield { kind: "turn_result", turn: closed, response: done, nextTurn } satisfies TurnResult;

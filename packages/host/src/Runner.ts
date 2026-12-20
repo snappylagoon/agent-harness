@@ -1,26 +1,18 @@
 import type { HostLoop } from "@agent-harness/core";
 import type { AuthAuditEvent } from "@agent-harness/plugin-auth";
 
-/** What a loop of the host reports: an event, never a console line. `audit` is the auth seam's: attempts and token changes, never a token (docs/AUTH.md). */
 export type HostEvent =
   | { readonly kind: "audit"; readonly event: AuthAuditEvent }
   | { readonly kind: "ran"; readonly loop: HostLoop; readonly result: unknown }
   | { readonly kind: "failed"; readonly loop: HostLoop; readonly error: unknown }
-  /** A turn note source failed or timed out and was left out of the turn (Notes.ts). */
   | { readonly kind: "note_skipped"; readonly name: string; readonly error: unknown };
 
-/** One scheduled job of the runner: what it does at each tick, and how often. */
 export type RunnerJob = {
   readonly name: HostLoop;
   readonly everySeconds: number;
   readonly tick: () => Promise<unknown>;
 };
 
-/**
- * The supervised background runner: each job ticks on its own interval, one tick at a time, and a tick that throws is
- * reported (`failed`) and does not stop the loop. `stop` ends the waits at once and returns when the tick running now is done.
- * Waits are real timers, not the clock seam: a manual clock that never advances would otherwise spin a loop.
- */
 export class Runner {
   private stopped = false;
 
@@ -34,7 +26,6 @@ export class Runner {
     this.loops.push(this.loop(job));
   }
 
-  /** Run `name`'s next tick now instead of at the end of its wait (no effect while it is ticking). */
   nudge(name: HostLoop): void {
     this.wakers.get(name)?.();
   }

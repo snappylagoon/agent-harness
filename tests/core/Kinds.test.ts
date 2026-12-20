@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { AI_OUTPUT_MODALITIES } from "@agent-harness/core/models/index";
 import { AI_CATEGORIES, AI_SCOPES, ENDPOINT_KIND_LIST, IMPLEMENTED_ENDPOINTS, KINDS, capabilities, kindById, kindByPath, kindsOfCategory } from "@agent-harness/core";
 
-// The 18 reserved paths of plan section 3 (docs/specs/API_SHAPE_PLAN.md).
 const RESERVED_PATHS = [
   "vision/ocr",
   "vision/detections",

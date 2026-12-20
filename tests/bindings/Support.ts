@@ -6,14 +6,11 @@ import type { AiCallError } from "@agent-harness/core/Errors";
 import { AiProviderSchema } from "@agent-harness/core/models/Catalogue";
 import type { AiProvider } from "@agent-harness/core/models/Catalogue";
 
-// What the binding tests share: a fake `fetch` that records each request and answers from a script (never a network, never a
-// real key), the SSE body builders, and a route and request to send.
 
 export type Sent = { readonly url: string; readonly method: string; readonly headers: Record<string, string>; readonly body: string; readonly signal: AbortSignal | undefined };
 
 export type Answer = { readonly status?: number; readonly json?: unknown; readonly text?: string };
 
-/** A fetch that answers each call from `script` in order (the last answer repeats) and records what was sent. */
 export function fakeFetch(...script: Answer[]): { readonly fetch: FetchFunction; readonly sent: Sent[] } {
   const sent: Sent[] = [];
   const fetch: FetchFunction = async (input, init) => {
@@ -28,7 +25,6 @@ export function fakeFetch(...script: Answer[]): { readonly fetch: FetchFunction;
   return { fetch, sent };
 }
 
-/** A fetch whose body is the SSE `text`, delivered a few bytes at a time (a chunk may end inside a line). */
 export function sseFetch(text: string): { readonly fetch: FetchFunction; readonly sent: Sent[] } {
   const sent: Sent[] = [];
   const fetch: FetchFunction = async (input, init) => {
@@ -49,7 +45,6 @@ export function sseFetch(text: string): { readonly fetch: FetchFunction; readonl
   return { fetch, sent };
 }
 
-/** A fetch whose stream sends `first`, then stays open until the request is aborted. */
 export function hangingFetch(first: string): { readonly fetch: FetchFunction; readonly sent: Sent[] } {
   const sent: Sent[] = [];
   const fetch: FetchFunction = async (input, init) => {
@@ -70,7 +65,6 @@ export function hangingFetch(first: string): { readonly fetch: FetchFunction; re
   return { fetch, sent };
 }
 
-/** `data:` lines (and an `event:` line when given), each event ended by a blank line. */
 export function sse(...events: (unknown | { readonly event: string; readonly data: unknown })[]): string {
   return events
     .map((one) => {
@@ -99,7 +93,6 @@ export async function collect(items: AsyncIterable<ChatStreamItem>): Promise<Cha
   return out;
 }
 
-/** The text of every chunk, and the error that ended the stream, if one did. */
 export function textOf(items: readonly ChatStreamItem[]): { readonly text: string; readonly error: AiCallError | undefined; readonly finish: string | null } {
   let text = "";
   let finish: string | null = null;

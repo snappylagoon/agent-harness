@@ -1,8 +1,3 @@
-/**
- * The host methods of a session's own settings (`getSessionSettings`, `updateSessionSettings`): the session layer over its
- * type's, with what the session runs with and the layer each setting comes from (the machinery of `explain`, one key at a time).
- * Functions over the host; `Host.ts` delegates in one line each.
- */
 
 import { diffSessionSettings, getSessionSettings, listSessionSettingsVersions, restoreSessionSettings, updateSessionSettings } from "@agent-harness/sessions/services";
 import type {
@@ -17,23 +12,15 @@ import type { IExplained, SettingLayer } from "../Explain";
 import type { IHost } from "../Host";
 import { isOperator } from "./Config";
 
-/** A session's settings as a caller reads them. */
 export type SessionSettingsView = {
   readonly sessionId: string;
   readonly sessionType: string;
-  /** 0 while the session overrides nothing. */
   readonly version: number;
-  /** The session's own layer: sparse, what it overrides. */
   readonly config: object;
-  /** The version of the type's layer the session inherits, null when the type has none. */
   readonly typeVersion: number | null;
-  /** The value of every setting some layer or the code sets, nested as the schema spells it. */
   readonly effective: object;
-  /** What the session would run with if its own layer set nothing (its type's, else the code's): what a reset gives. */
   readonly inherited: object;
-  /** The layer each dotted key of `effective` came from. */
   readonly sources: Readonly<Record<string, Exclude<SettingLayer, "call">>>;
-  /** Whether the caller may make the session more permissive than its type (an operator). */
   readonly canWiden: boolean;
   readonly createdAt: Date | null;
   readonly createdBy: string | null;
@@ -54,7 +41,6 @@ function setAt(target: Record<string, unknown>, path: readonly string[], value: 
   }
 }
 
-/** The effective settings and their sources, from one `explain` per key of the schema. */
 export function effectiveOf(explain: (key: string) => IExplained): Pick<SessionSettingsView, "effective" | "sources"> {
   const effective: Record<string, unknown> = {};
   const sources: Record<string, Exclude<SettingLayer, "call">> = {};
@@ -69,14 +55,12 @@ export function effectiveOf(explain: (key: string) => IExplained): Pick<SessionS
   return { effective, sources };
 }
 
-/** `version`: show the session's own layer at that version (`effective`, `inherited` and `sources` stay the latest's). */
 export async function getSettingsView(
   host: IHost,
   input: { readonly caller: AiCaller; readonly sessionId: string; readonly version?: number | null },
 ): Promise<SessionSettingsView> {
   const read = await host.withEnv((env) => getSessionSettings(env, input));
   const explain = await host.explainer({ sessionId: input.sessionId, caller: input.caller });
-  // what a reset gives: the type's layer and the agent's, without the session's own
   const below = await host.explainer({ sessionId: input.sessionId, caller: input.caller, skipSession: true });
   return {
     sessionId: read.sessionId,
@@ -104,7 +88,6 @@ export async function listSettingsVersions(host: IHost, input: { readonly caller
   return await host.withEnv((env) => listSessionSettingsVersions(env, input));
 }
 
-/** Put an old version back as a new one, through the update path (the widening guard and the stale check run again); the view of the result. */
 export async function restoreSettings(
   host: IHost,
   input: { readonly caller: AiCaller; readonly sessionId: string; readonly version: number; readonly expectedVersion?: number | null },

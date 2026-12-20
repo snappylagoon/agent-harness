@@ -1,15 +1,3 @@
-// Prompt-cache baseline (docs/specs/CACHE_IMPROVEMENT_PLAN.md, phase C0): an N turn session against a real model, one row per turn.
-//
-//   bun scripts/CacheBaseline.ts <model> [turns=10] [stepTimeoutSeconds=180] [db=examples/.cache-baseline.db]
-//   e.g. AWS_PROFILE=root-dev AWS_REGION=eu-west-1 bun scripts/CacheBaseline.ts bedrock-eu:eu.anthropic.claude-haiku-5-5 10
-//
-// The model is a catalogue address, `<provider id>:<offering id>` (config/model_providers.yaml); a bare `bedrock:` is no provider.
-// It needs the provider's credentials in the environment (AWS for Bedrock). It is not part of any test.
-// A turn that spent no tokens at all failed (the model was refused or the call errored): it is counted, and the script exits 1. Each turn prints its elapsed
-// seconds; a turn that takes longer than the timeout prints `STALE: <step>` and the script exits 1 (AGENTS.md: no silent hangs).
-// Columns: cacheRead, cacheWrite and uncached input are the turn's token counts (`inputTokens` is the uncached input), hit = `cacheHitRate`.
-// Turn 1 is expected to write and read nothing; from turn 2 on `hit` should be high and nearly all of the input should be cacheRead.
-// A unique label in the system text keeps a prompt another run already cached from satisfying the check.
 
 import { existsSync, rmSync } from "node:fs";
 
@@ -30,7 +18,6 @@ const timeoutMs = Number(timeoutArg) * 1000;
 const started = Date.now();
 const elapsed = (): string => `${((Date.now() - started) / 1000).toFixed(1)}s`;
 
-/** A step that does not finish in time is stale: say which, and stop. */
 async function within<T>(step: string, work: PromiseLike<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stale = new Promise<never>((_, reject) => {
@@ -64,7 +51,6 @@ await uow.sessions.save(session);
 await uow.commit();
 console.log(`[${elapsed()}] session ${session.id} on ${model}, ${turns} turns`);
 
-// A system text long enough to pass the model's minimum cacheable size (1024 tokens on most Bedrock Claude models).
 const label = `cache-baseline-${Date.now().toString(36)}`;
 const padding = Array.from({ length: 120 }, (_, n) => `Rule ${n + 1} of ${label}: answer in one short sentence and never repeat the question.`).join("\n");
 const registry = registerHarnesses(AiHarnessRegistry.default());

@@ -12,11 +12,9 @@ import type { IHost } from "../Host";
 export interface HostSelfEditPreparationOptions {
   readonly host: IHost; readonly caller: AiCaller; readonly jobId: string; readonly captureRoot: string;
   readonly exclusive: <T>(jobId: string, attempt: number, action: () => Promise<T>) => Promise<T>;
-  /** Concrete controller/operation native observation and canonical terminal child provenance, supplied by Driver. */
   readonly assertStopped: (job: SelfEditJob, capture: CapturedPreparation, receipt?: SelfEditPreparationReceipt) => Promise<void>;
 }
 
-/** Production composition over the actual Host project/workspace and canonical job owners. */
 export function createHostSelfEditPreparation(input: HostSelfEditPreparationOptions) {
   const options = { ...input, caller: { ...input.caller } }, host = options.host, store = new SelfEditCaptureStore(options.captureRoot);
   const git = trustedWorktreeGit();

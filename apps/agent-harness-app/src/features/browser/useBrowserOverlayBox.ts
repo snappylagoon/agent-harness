@@ -5,7 +5,6 @@ import { createHoldGate } from "../../lib/ResizeHoldGate";
 import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 import type {BrowserOcclusion} from "./Surface";
 const BoxPhase={Hiding:"hiding",Visible:"visible"} as const;
-/** Fixed bars/widgets reserve only their measured overlap. Retain the allocation through moves and stale acknowledgements. */
 export function useBrowserOverlayBox(ref:RefObject<HTMLElement|null>,revision:unknown):CSSProperties{
  const[phase,setPhase]=useState<typeof BoxPhase[keyof typeof BoxPhase]>(()=>hasBrowserSurfaces()?BoxPhase.Hiding:BoxPhase.Visible);
  const allocation=useRef<BrowserOcclusion|null>(null),epoch=useRef(0);
@@ -19,9 +18,8 @@ export function useBrowserOverlayBox(ref:RefObject<HTMLElement|null>,revision:un
    if(hasBrowserSurfaces())setPhase(BoxPhase.Hiding);
    const bounds={x:rect.x,y:rect.y,width:rect.width,height:rect.height};
    const lease=allocation.current??occludeBrowsers(bounds);allocation.current=lease;
-   void lease.update(bounds).then(()=>{if(active&&current===epoch.current){setPhase(BoxPhase.Visible);}}).catch(()=>{ /* Keep the overlay hidden when native hide/close fails. */ });
+   void lease.update(bounds).then(()=>{if(active&&current===epoch.current){setPhase(BoxPhase.Visible);}}).catch(()=>{  });
   };
-  // During a panel drag (lib/ResizeHold.ts) the native views are already hidden once: the box is measured when the drag ends, not per frame.
   const gate=createHoldGate(measure),again=()=>gate.request();
   measure();const observer=new ResizeObserver(again);if(ref.current)observer.observe(ref.current);
   window.addEventListener("resize",again);window.addEventListener("scroll",again,true);

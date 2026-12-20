@@ -4,8 +4,6 @@ import { describe, expect, test } from "bun:test";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { UI_ORIGIN_OTHER, UI_ORIGIN_WINDOWS, UI_SCHEME, uiOriginFor } from "@agent-harness/app/modules/UiOrigin";
 
-// The Content-Security-Policy of the desktop app (src-tauri/tauri.conf.json). Plugin modules load from the `agh-ui` scheme (docs/UI_PLUGINS.md,
-// "Code modules"); only img-src additionally permits owned blob previews; script/connect boundaries remain narrow.
 
 const conf = JSON.parse(readFileSync(new URL(`../../apps/${HARNESS_NAME}-app/src-tauri/tauri.conf.json`, import.meta.url), "utf8")) as {
   app: { security: { csp: string; devCsp: string } };
@@ -24,7 +22,6 @@ const release = directives(conf.app.security.csp);
 const ORIGINS = `${UI_SCHEME}: ${UI_ORIGIN_WINDOWS}`;
 
 const LOOPBACK = "http://127.0.0.1:* http://localhost:*";
-// `blob:` lets the attachment viewer show a PDF from an object URL the page made itself (features/attachments/AttachmentViewer.tsx); script-src stays closed to blob:, so no page can run from one.
 const FRAME_SRC = `${LOOPBACK} blob:`;
 
 describe("the release CSP", () => {

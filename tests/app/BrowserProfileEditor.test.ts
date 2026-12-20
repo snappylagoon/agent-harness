@@ -6,7 +6,6 @@ import {
   emptyAllowListWarning, emptyProfileDraft, isOpen, nameClash, OutdatedReason, outdatedNotice, type ProfileDraft, previewUrl, reduceBrowserProfileEditor,
 } from "@agent-harness/app/features/settings/BrowserProfileEditor";
 
-// The profile editor as a transition table (one row per state and event), then the draft checks and the URL preview.
 
 const draft: ProfileDraft = { name: "News", description: "", mode: "deny_list", patterns: "ads.example.com\n*.tracker.net" };
 const target = { id: "news", revision: "aaaaaaaaaaaa" };

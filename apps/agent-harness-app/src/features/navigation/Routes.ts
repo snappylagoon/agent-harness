@@ -9,7 +9,6 @@ export const GLOBAL_WORKSPACE: WorkspaceScope = { kind: LayoutScopeKind.Global, 
 export const SessionPlacement = { Tab: "center", Left: "left", Right: "right", Above: "top", Below: "bottom" } as const;
 export type SessionPlacement = (typeof SessionPlacement)[keyof typeof SessionPlacement];
 export const sessionDropPath = (sessionId: string, placement: SessionPlacement, near?: string): string => `/sessions/${encodeURIComponent(sessionId)}?placement=${placement}${near === undefined ? "" : `&near=${encodeURIComponent(near)}`}`;
-/** The address of "open these sessions as a grid in one split region beside the focused chat" (`features/layout/SplitGrid.ts`): the first is the route's session, the rest ride as `beside_session`. */
 export const GRID_PARAM = "grid";
 export const sessionsGridPath = (sessionIds: readonly string[]): string | null => sessionIds[0] === undefined ? null : `${sessionDropPath(sessionIds[0], SessionPlacement.Right)}&${GRID_PARAM}=1${sessionIds.slice(1).map((id) => `&beside_session=${encodeURIComponent(id)}`).join("")}`;
 export type WorkspaceSelection = { readonly kind: "session"; readonly sessionId: string } | { readonly kind: "pane"; readonly paneId: string } | { readonly kind: "restore" };
@@ -25,7 +24,6 @@ export const sessionPath = (scope: LayoutScope, sessionId: string): string => `$
 export const panePath = (scope: LayoutScope, paneId: string): string => `${workspacePath(scope)}?pane=${encodeURIComponent(paneId)}`;
 export const newSessionPath = (scope: LayoutScope): string => `${workspacePath(scope)}/new`;
 
-/** Decode once at the route boundary. Invalid escapes are an address error, never a render exception. */
 export function parseWorkspaceRoute(path: string): ParsedWorkspaceRoute {
   try {
     const [pathname, query = ""] = path.split("?");

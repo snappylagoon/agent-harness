@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { generated } from "./Support";
 
-// The image, video, speech and transcription schemas: one minimal valid value and one invalid value each.
 
 const job = { id: "gen-1", polling_url: "https://example.test/jobs/gen-1", status: "pending" };
 

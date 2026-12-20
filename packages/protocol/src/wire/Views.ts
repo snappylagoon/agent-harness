@@ -14,10 +14,6 @@ import { verbatim } from "./Verbatim";
 import { TEXT_SOURCE_KINDS } from "../TextSourceKind";
 import { TERMINAL_CWD_SOURCES, TERMINAL_OPENERS, TERMINAL_SHELL_KINDS, TERMINAL_STATUSES } from "./Terminals";
 
-// The shared wire views (docs/specs/PROTOCOL_CATALOGUE.md, section 3): a record's fields in snake_case, minus the fields the view
-// omits. A member marked `?` in the catalogue "may be null" and is always present: it is `.nullable()` here. A member the service
-// leaves out (`summary`, `notice`, `edges`) is `.optional()`. A shape the catalogue does not spell out (an `AiSuspension`, an
-// `AiToolResult`, `AiModelCapabilities`) is an open map: its keys are never converted.
 
 const str = z.string();
 const nstr = z.string().nullable();
@@ -25,16 +21,13 @@ const int = z.number().int();
 const ts = Timestamp;
 const nts = Timestamp.nullable();
 
-// ── enums ───────────────────────────────────────────────────────────────────────
 
 export const CallerKind = z.enum(["user", "service"]);
 export const SessionState = z.enum(["active", "suspended", "closed"]);
 export const BranchReason = z.enum(["root", "regenerate", "edit"]);
 export const TURN_STATES = ["pending", "running", "awaiting_approval", "awaiting_input", "awaiting_tool", "final_answer", "exhausted", "failed", "canceled", "timed_out"] as const;
-/** What can start a turn besides a person's message; `TurnTrigger` of the core package holds the same values. */
 export const TURN_TRIGGERS = ["job_result"] as const;
 export const TurnState = z.enum(TURN_STATES);
-/** The five terminal states (the last five). */
 export const TERMINAL_TURN_STATES = ["final_answer", "exhausted", "failed", "canceled", "timed_out"] as const;
 export const ToolCallState = z.enum(["pending", "awaiting_reply", "replied", "running", "succeeded", "failed", "denied", "canceled"]);
 export const RequestKind = z.enum(["message", "steer", "answer"]);
@@ -65,7 +58,6 @@ export const FeedbackTrust = z.enum(["verified", "claimed"]);
 export const Rating = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 export const SearchMode = z.enum(["hybrid", "semantic", "keyword", "grep", "glob"]);
 export const ContextReferenceKind = z.enum(["skill", "file", "folder", "image"]);
-/** A pill of the message: its kind, the id its text token names (a skill name, a path) and the label the person saw. */
 export const ContextReference = z.strictObject({
   kind: ContextReferenceKind,
   id: z.string().min(1),
@@ -82,7 +74,6 @@ export const CauseCategory = z.enum(CAUSE_CATEGORIES);
 export const CauseCode = z.enum(CAUSE_CODES);
 export const CallErrorKind = z.enum(CALL_ERROR_KINDS);
 
-// ── caller, session, timeline, turn ─────────────────────────────────────────────
 
 export const Caller = z.object({ id: Id, name: nstr, kind: CallerKind });
 
@@ -110,7 +101,6 @@ export const Session = z.object({
   updated_at: ts,
 });
 
-/** A sub-agent's session with how its work stands: its latest turn's state and times, the session's turns, tokens and cost, how many sessions it started, and the asks that wait for a person. */
 export const SubAgentSession = Session.extend({
   turn_state: TurnState.nullable().meta({ description: "The state of its latest turn on its active timeline; null before it has one" }),
   turn_count: Count,
@@ -122,7 +112,6 @@ export const SubAgentSession = Session.extend({
   pending_approvals: Count.meta({ description: "How many approvals it holds that wait for a person" }),
 });
 
-/** A delegate with what the Delegates pane shows: the first line of its task and the title of the chat that started it. */
 export const DelegateSession = SubAgentSession.extend({
   task: z.string().meta({ description: "The first non-empty line of the delegated task, cut to a few hundred characters" }),
   parent_title: nstr.meta({ description: "The title of the chat that started it; null when that chat has none" }),
@@ -131,7 +120,6 @@ export const DelegateSession = SubAgentSession.extend({
   viewed_at: nts.meta({ description: "When the caller last opened it (`sessions.mark_seen`); null when never" }),
 });
 
-/** One row of `sessions.attention`: the tier of a session and when the host stamped it. */
 export const SessionAttention = z.object({
   session_id: Id,
   tier: z.enum(Object.values(AttentionTier) as [AttentionTier, ...AttentionTier[]]).meta({ description: "How much it asks for attention (docs/AGENT_SESSIONS.md, \"Attention tiers\"): needs_input, recently_done, working, stale or idle" }),
@@ -181,7 +169,6 @@ export const Turn = z.object({
   last_event_at: nts,
   cancel_requested_at: nts,
   cancel_reason: nstr,
-  /** Derived: `cancel_requested_at` set and the state not terminal. */
   cancelling: z.boolean(),
   metadata: StringMap,
   cause_category: CauseCategory.nullable(),
@@ -194,7 +181,6 @@ export const Turn = z.object({
   harness: nstr,
 });
 
-// ── messages ────────────────────────────────────────────────────────────────────
 
 const FileSource = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("uri"), uri: str }),
@@ -203,13 +189,8 @@ const FileSource = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("stored_file"), file_id: Id, sha256: str }),
 ]);
 
-/**
- * Where a text part that is not the person's plain words came from, by name. Absent for typed text. `skill` (a skill body) and `command` (a prompt
- * command's expansion) are read by the model and hidden by a client; `command_line` (the line typed for that command) is shown and never read by the model.
- */
 const TextSource = z.object({ kind: z.enum(TEXT_SOURCE_KINDS), name: str });
 
-/** The parts a client sees; `embedding`, `cache_point` and `extension` are internal and are not sent. */
 export const AiMessagePart = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("text"), text: str, source: TextSource.optional() }),
   z.object({ kind: z.literal("reasoning"), text: str, signature: nstr.optional(), redacted_data: nstr.optional() }),
@@ -225,7 +206,6 @@ export const AiMessage = z.object({
   caller: Caller.nullable().optional(),
 });
 
-/** What a client may send as a message: a string, or an `AiMessage` with `text` parts and `stored_file` file parts. */
 export const MessageInput = z.union([str.min(1), AiMessage]);
 
 export const Message = z.object({ id: Id, turn_id: Id, sequence: Count, message: AiMessage, created_at: ts });
@@ -259,7 +239,6 @@ export const ToolCall = z.object({
 
 const SeparatorChange = z.object({ from: nstr, to: nstr });
 
-/** What changed since the timeline's previous turn: a label drawn before the turn, never a message and never context. Days are `YYYY-MM-DD` of the host's local calendar. */
 export const TurnSeparator = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("settings_changed"), model: SeparatorChange.nullable(), reasoning: SeparatorChange.nullable() }),
   z.object({ kind: z.literal("day_gap"), from_day: str, to_day: str, days: int.min(1) }),
@@ -291,10 +270,8 @@ export const Request = z.object({
   applied_at: nts,
 });
 
-/** The edit lease on a queued request as a reader sees it: `holder_is_me` is the same caller (another tab of the person counts); the lease id is never shown. */
 export const QueueLease = z.object({ holder: str, holder_is_me: z.boolean(), expires_at: ts });
 
-/** A request of the queue as the queue list, the promote and the withdraw show it: the request, its place, whether it was edited or promoted, and its lease. */
 export const QueueItem = Request.extend({
   position: int,
   edited_at: nts,
@@ -304,7 +281,6 @@ export const QueueItem = Request.extend({
 
 export const WaitingOn = z.object({ turn_id: Id.nullable(), state: TurnState.nullable(), since: nts, queue_depth: Count });
 
-// ── files ───────────────────────────────────────────────────────────────────────
 
 export const FileView = z.object({
   id: Id,
@@ -318,7 +294,6 @@ export const FileView = z.object({
   created_at: ts,
   ingest_state: FileIngestState,
   ingest_attempts: Count,
-  /** `screen_failed`, `blob_missing`, `given_up`, or an extractor's code. */
   ingest_error: nstr,
   ingested_at: nts,
   extractor: nstr,
@@ -328,7 +303,6 @@ export const FileView = z.object({
 
 export const FileUnit = z.object({ unit_index: Count, kind: FileUnitKind, label: str, text: str, truncated: z.boolean() });
 
-// ── memory ──────────────────────────────────────────────────────────────────────
 
 export const Fact = z.object({
   id: Id,
@@ -351,7 +325,6 @@ export const Fact = z.object({
   embedding_model: nstr,
 });
 
-/** A label of the tenant's registry, and how many standing facts carry it (`usage`). */
 export const MemoryLabel = z.object({
   id: Id,
   name: str,
@@ -374,7 +347,6 @@ export const Tombstone = z.object({
   created_at: nts,
 });
 
-// ── approvals ───────────────────────────────────────────────────────────────────
 
 export const PendingApproval = z.object({
   id: Id,
@@ -382,7 +354,6 @@ export const PendingApproval = z.object({
   root_session_id: Id,
   raised_session_id: Id,
   raised_turn_id: Id,
-  /** Session ids, root first. */
   path: z.array(Id),
   tool: str,
   input: OpenMap,
@@ -412,9 +383,7 @@ export const Ask = PendingApproval.extend({
   answered_at: nts,
 });
 
-// ── projects ────────────────────────────────────────────────────────────────────
 
-/** A project: a named folder under the projects base that holds one or many repos. `kind` is `coding` when a repo is git. */
 export const Project = z.object({
   id: Id,
   tenant: str,
@@ -427,7 +396,6 @@ export const Project = z.object({
   updated_at: ts.meta({ description: "The compare-and-set token of a write (`expected_updated_at`)" }),
 });
 
-/** One git remote of a repo, read from its url when it parses; `forge` is set when the host is a known forge. */
 export const ProjectRepoRemote = z.object({
   name: str,
   url: str,
@@ -437,7 +405,6 @@ export const ProjectRepoRemote = z.object({
   forge: ForgeId.nullable(),
 });
 
-/** What probing a git repo found. */
 export const ProjectRepoDetected = z.object({
   git_root: str,
   branch: nstr,
@@ -447,7 +414,6 @@ export const ProjectRepoDetected = z.object({
   warning: str.optional().meta({ description: "Why git could not answer, when `probe` is `marker`; redetect upgrades the record once git answers" }),
 });
 
-/** A repo of a project: a folder linked in place (or a clone), with what git said of it. */
 export const ProjectRepo = z.object({
   project_id: Id,
   id: Id,
@@ -460,14 +426,12 @@ export const ProjectRepo = z.object({
   created_at: ts,
 });
 
-/** A person with a role on a project; the owner is implicit and is not a row. */
 export const ProjectPerson = z.object({
   project_id: Id,
   person: str.meta({ description: "The person's id" }),
   role: ProjectRole,
 });
 
-/** What a projects page shows of one project beside its row, read in one call (`projects.summaries`). */
 export const ProjectSummary = z.object({
   project_id: Id,
   repos: z.array(z.object({ name: str, path: str, kind: ProjectRepoKind })).meta({ description: "The project's repos, in order" }),
@@ -476,21 +440,16 @@ export const ProjectSummary = z.object({
   last_active_at: nts.meta({ description: "The latest update of those chats; null with none" }),
 });
 
-/** A folder that is a repo of two or more projects the caller may view, with those projects (`projects.folders.shared`). */
 export const SharedFolder = z.object({
   path: str.meta({ description: "The folder, as the first project that holds it spells it" }),
   projects: z.array(z.object({ id: Id, name: str })).meta({ description: "The projects that hold it (two or more), in the order of `projects.list`" }),
 });
 
-/** A project with its repos, in order. */
 export const ProjectDetail = Project.extend({ repos: z.array(ProjectRepo) });
 
-// ── issues ──────────────────────────────────────────────────────────────────────
 
-/** A person or an agent: an assignee. */
 export const IssueActor = z.object({ kind: IssueActorKind, ref: str.min(1).meta({ description: "A caller id for a person; an agent name or session id for an agent" }) });
 
-/** A link from an issue to the turn that created it (`origin`), picked it up (`worker`) or reviewed it (`reviewer`). */
 export const IssueLink = z.object({
   role: IssueLinkRole,
   session_id: Id,
@@ -500,7 +459,6 @@ export const IssueLink = z.object({
   created_at: ts,
 });
 
-/** An issue (the app's task): a unit of work on a project, optionally on one chat's board. */
 export const Issue = z.object({
   id: Id,
   tenant: str,
@@ -525,7 +483,6 @@ export const Issue = z.object({
   closed_at: nts,
 });
 
-/** One entry of an issue's append-only log. `data` is what the kind needs (`from` and `to`, a label, a comment `text`); its keys are never converted. */
 export const IssueEvent = z.object({
   id: Id,
   issue_id: Id,
@@ -537,7 +494,6 @@ export const IssueEvent = z.object({
   created_at: ts,
 });
 
-/** A terminal: a shell on a pty that the host runs. `head` is the byte offset after the newest output (the cursor of `terminals.attach`). */
 export const Terminal = z.object({
   id: Id,
   title: str,
@@ -558,7 +514,6 @@ export const Terminal = z.object({
   created_at: ts.optional(),
 });
 
-/** A shell the host found, for a picker. */
 export const TerminalShell = z.object({
   id: str,
   kind: z.enum(TERMINAL_SHELL_KINDS),
@@ -567,7 +522,6 @@ export const TerminalShell = z.object({
   args: z.array(str).optional(),
 });
 
-/** One repo of a task folder as found on disk: a git worktree on a branch, or a link to a folder repo. */
 export const WorkspaceRepo = z.object({
   name: str.meta({ description: "The repo's name in the project (the folder inside the task folder)" }),
   kind: ProjectRepoKind,
@@ -577,7 +531,6 @@ export const WorkspaceRepo = z.object({
   unmerged: z.boolean().meta({ description: "The worktree has commits that no default branch or remote has" }),
 });
 
-/** A task folder of a project: `<project>/workspaces/<name>/`, with its repos and the live sessions working in it. */
 export const Workspace = z.object({
   name: str,
   path: str,
@@ -588,7 +541,6 @@ export const Workspace = z.object({
   phase: z.enum(TASK_FOLDER_PHASES).meta({ description: "The life phase: creating, ready, rolling_back, removing, or missing (a session is bound but the folder or its repos are gone)" }),
 });
 
-/** The git state of one repo of a task folder. A null field is not known (detached HEAD, no base recorded, unborn branch). `ahead` and `behind` count commits against `base`, locally. */
 export const WorkspaceStatusRepo = z.object({
   name: str.meta({ description: "The repo's name in the project" }),
   branch: nstr,
@@ -599,7 +551,6 @@ export const WorkspaceStatusRepo = z.object({
   base: nstr.meta({ description: "The branch recorded as the base when the worktree was made" }),
 });
 
-/** The live git state of a task folder. `freshness`: `live` was just read, `cached` is the last value because git was busy or this is the stored snapshot. */
 export const WorkspaceStatus = z.object({
   name: str,
   phase: z.enum(TASK_FOLDER_PHASES),
@@ -607,7 +558,6 @@ export const WorkspaceStatus = z.object({
   repos: z.array(WorkspaceStatusRepo),
 });
 
-/** What `projects.workspaces.create` did for one repo. `mode`: `worktree` (git), `linked` (a junction or symlink), `marker` (a `.link.json` file when links are not allowed) or `skipped`. */
 export const WorkspaceCreatedRepo = z.object({
   name: str,
   kind: ProjectRepoKind,
@@ -626,13 +576,10 @@ export const WorkspaceCreatedRepo = z.object({
   warnings: z.array(str).meta({ description: "What the .worktreeinclude copy and the shared directory links could not do (a refused line, a missing folder, a failed link). They never fail the create" }),
 });
 
-/** The task folder `projects.workspaces.create` made or completed. */
 export const WorkspaceCreated = z.object({ name: str, path: str, repos: z.array(WorkspaceCreatedRepo) });
 
-/** One side of a lineage row: a task folder (`<project id>/<name>`) or a session. */
 export const LineageRef = z.object({ kind: z.enum(LINEAGE_KINDS), id: str });
 
-/** One lineage row: a parent made a child task folder. The parent need not exist any more. */
 export const WorkspaceLineage = z.object({
   id: Id,
   project_id: Id,
@@ -643,7 +590,6 @@ export const WorkspaceLineage = z.object({
   created_at: ts,
 });
 
-// ── jobs, feedback, summaries, usage ────────────────────────────────────────────
 
 export const Job = z.object({
   id: Id,
@@ -665,7 +611,6 @@ export const Job = z.object({
 
 export const Feedback = z.object({
   turn_id: Id,
-  /** Message feedback only. */
   message_id: Id.nullable().optional(),
   reviewed_by: str,
   rating: Rating,
@@ -676,7 +621,6 @@ export const Feedback = z.object({
   updated_at: nts,
 });
 
-/** The count of each rating; the keys are the rating numbers as strings. */
 export const Tally = z.object({ "1": Count, "2": Count, "3": Count });
 
 export const Summary = z.object({
@@ -704,7 +648,6 @@ export const UsageRow = z.object({
   unpriced_turns: Count,
 });
 
-/** TOKENS USED (`tokens`: input plus output of every call; cache tokens apart) and the priced cost: `unpriced_turns` says how many turns the cost leaves out. */
 export const SessionUsage = z.object({
   turns: Count,
   tokens: Count,
@@ -718,13 +661,10 @@ export const SessionUsage = z.object({
 
 const ContextShare = z.object({ tokens: Count });
 
-/** The tool definitions of one MCP server (null `server`: the tools of no server, the built-in ones): how many, their tokens and their share of the input cost. */
 const ContextServerShare = z.object({ server: nstr, tools: Count, tokens: Count, cost_usd: Money.nullable() });
 
-/** The kinds of a request's component (`ContextKind` of core). */
 export const CONTEXT_KINDS = ["system", "skill", "instructions", "memory", "tool_definition", "user", "assistant", "tool_call", "tool_result", "file"] as const;
 
-/** One named part of a request: its tokens (scaled to what the provider counted when it did), the rough estimate, and its share of the input cost. */
 export const ContextComponent = z.object({
   kind: z.enum(CONTEXT_KINDS),
   name: nstr,
@@ -733,24 +673,10 @@ export const ContextComponent = z.object({
   cost_usd: Money.nullable(),
 });
 
-/**
- * THE WORKING FOLDER of a session: where the model's file tools read and write for it. `path` is absolute, and null when the host has no
- * file tool mounted; `exists` is false until a tool first needs the folder (it is made then, not before). For the session's owner.
- */
 export const SessionWorkspace = z.object({ path: nstr, exists: z.boolean() });
 
-/**
- * The project a session works in, and the task folder inside it; `project` is null for a session bound to none. `writer` is the id of
- * the session that may write in the task folder (the earliest bound session that is not closed); null with no task folder or no open writer.
- */
 export const SessionProject = z.object({ project: Project.nullable(), workspace: nstr, writer: nstr });
 
-/**
- * CONTEXT SIZE NOW: the context a timeline would send next, part by part. `source` is `last_request` when the composition stored with
- * the last model call is the base (`total_tokens` is the provider's count when `reported`, else the estimate; `components` add up to it,
- * and `input_cost_usd` is the sum of their costs), and `transcript` when none was stored: the stored messages are measured and
- * `not_recorded` lists what could not be seen (system prompt, skills, tool definitions). `by_kind` is the same numbers by who wrote them.
- */
 export const SessionContext = z.object({
   timeline_id: Id,
   source: z.enum(["last_request", "transcript"]),
@@ -776,7 +702,6 @@ export const SessionContext = z.object({
   by_server: z.array(ContextServerShare).meta({ description: "The tool definitions added up per MCP server (the id before `___`), largest first; the tools of no server are one row with a null `server`" }),
 });
 
-/** One model call of a turn: what it billed and cost, and what its request was made of (null `context` for a call recorded without one). */
 export const TurnCall = z.object({
   message_id: Id,
   purpose: str,
@@ -807,7 +732,6 @@ export const TurnCall = z.object({
   attempt: int.nullable().optional().meta({ description: "The attempt's place in the run's executor chain, from 1; null for the turn's own calls" }),
 });
 
-// ── search hits ─────────────────────────────────────────────────────────────────
 
 export const HistoryHit = z.object({
   kind: z.enum(["edge", "turn_summary", "file_unit"]),
@@ -830,15 +754,11 @@ export const MemoryHit = z.object({
   score: z.number().nullable(),
   relevance: z.number().nullable(),
   similarity: z.number().nullable(),
-  /** Sessions that hold the fact. */
   sources: z.array(Id),
-  /** Every fact it stands for, current first; empty when not collapsed. */
   member_ids: z.array(Id),
 });
 
-// ── models ──────────────────────────────────────────────────────────────────────
 
-/** Prices in USD as decimal strings: per token, then per unit. */
 export const Pricing = z.object({
   prompt: Money.optional(),
   completion: Money.optional(),
@@ -859,7 +779,6 @@ export const Pricing = z.object({
 });
 
 export const ModelOffering = z.object({
-  /** `<provider>:<model>`, split on the first colon. */
   address: str,
   key: nstr,
   provider_id: str,
@@ -883,11 +802,9 @@ export const ModelOffering = z.object({
   discount: z.number().min(0).max(1).nullable(),
   enabled: z.boolean(),
   deprecated: z.boolean(),
-  /** How the model serves a decision call (the host computes it with `decisionEligibility` in core): read it, never recompute it. The protocol does not import core, so the four wire strings are written here once. */
   decision: z.enum(["native", "structured", "plain", "none"]).optional(),
 });
 
-// ── trace ───────────────────────────────────────────────────────────────────────
 
 export const Provenance = z.object({
   kind: str,
@@ -900,7 +817,6 @@ export const Provenance = z.object({
   boot: z.unknown().optional(),
 });
 
-/** `data` is an open map with the builder's own keys (camelCase: `agentRef`, `askId`): never converted. */
 export const TraceNode = z.object({
   id: str,
   kind: TraceNodeKind,
@@ -915,11 +831,9 @@ export const TraceNode = z.object({
   provenance: z.array(Provenance),
 });
 
-// ── session types and settings ──────────────────────────────────────────────────
 
 export const SessionType = z.object({ code: str, name: str, description: nstr, active: z.boolean() });
 
-/** E1: a sparse `SessionConfig` or `AiAgentConfig`, passed through exactly as its schema spells it (camelCase). */
 export const SettingsObject = verbatim(OpenMap, "E1: a sparse SessionConfig or AiAgentConfig, keys as its own schema spells them (camelCase)");
 
 export const TypeSettings = z.object({
@@ -931,7 +845,6 @@ export const TypeSettings = z.object({
   created_by: nstr,
 });
 
-/** One version of a session's own settings layer (`sessions.settings.versions`): sparse, no `runtime`. */
 export const SessionSettingsLayer = z.object({
   session_id: str,
   version: int,
@@ -940,11 +853,6 @@ export const SessionSettingsLayer = z.object({
   created_by: nstr,
 });
 
-/**
- * A session's own layer over its type's, and what the session runs with. `config` is the session's layer (sparse; `{}` and
- * `version` 0 while it overrides nothing), `effective` the value of every setting a layer or the code sets, nested as the
- * schema spells it, and `sources` the layer each dotted key came from. Both keep their own spelling (E1).
- */
 export const SessionSettingsView = z.object({
   session_id: str,
   session_type: str,
@@ -959,11 +867,6 @@ export const SessionSettingsView = z.object({
   created_by: nstr,
 });
 
-/**
- * A session's binding to an agent of the catalogue (docs/AGENTS.md): one row of `session_agents`. `ended_at` is null on the active
- * row; the rows of a session are its history. The snapshot is what the turn ran from, as stored: the normalised definition (camelCase
- * keys, as the file spells them), its instructions as text and the skills by name with the hash they had.
- */
 export const SessionAgentBinding = z.object({
   id: Id,
   session_id: Id,
@@ -976,11 +879,9 @@ export const SessionAgentBinding = z.object({
   ended_at: nts,
 });
 
-// ── host reports ────────────────────────────────────────────────────────────────
 
 export const EmbeddingDescription = str.meta({ description: "A model address or `none`" });
 
-/** `IHostDescription` (`worker` is never sent; `seams` only to a tenant admin). */
 export const HostDescription = z.object({
   storage: str,
   concurrent_units: z.boolean(),
@@ -992,7 +893,6 @@ export const HostDescription = z.object({
   loops: z.array(str),
 });
 
-/** `IHostReport`, its field names in snake_case. */
 export const HostReport = z.object({
   seams: z.array(z.object({ key: str, provider: str, required: z.boolean() })),
   missing: z.array(str),
@@ -1011,7 +911,6 @@ export const HostReport = z.object({
 
 export const SearchModes = z.array(SearchMode);
 
-/** The features of `GET /api/v1/harness/meta` and of `auth.ok`. */
 export const Features = z.object({
   embedding: EmbeddingDescription,
   files: str,
@@ -1031,11 +930,9 @@ export const Explained = z.object({
   offered: z.array(z.object({ layer: z.enum(["code", "file", "type", "agent", "session", "call"]), origin: str, value: z.unknown(), applied: z.boolean() })),
 });
 
-// ── operations ──────────────────────────────────────────────────────────────────
 
 const JsonSchemaObject = verbatim(z.record(z.string(), z.unknown()), "E5: a JSON Schema document, keys as JSON Schema spells them (additionalProperties, anyOf), nothing renamed");
 
-/** One executor of a chain: where a call runs and with what. */
 export const OperationExecutor = z.object({
   endpoint: str.meta({ description: "The kind of endpoint: chat, decision, extraction, embedding, rerank" }),
   model: str.meta({ description: "A model address, or `inherit` for the session's own" }),
@@ -1126,16 +1023,13 @@ export const OperationRun = z.object({
 
 export const OperationRunDetail = OperationRun.extend({ attempts: z.array(OperationAttempt) });
 
-// ── model catalogue (docs/specs/MODELS_EDITING_PLAN.md) ───────────────────────────
 
-/** How a token count was made. Only `estimate` exists: the host has no real tokenizer (`TokenCountMethod` in `packages/core/src/Tokens.ts` is the TypeScript home of the same strings). */
 export const TokenCountMethodWire = z.enum(["estimate"]).meta({ description: "How the count was made: `estimate` (a rough count by character class, never exact). A real tokenizer would add a value here" });
 
 export const ModelCatalogueKind = z.enum(["model", "provider", "link", "lab"]);
 export const ModelCatalogueOrigin = z.enum(["shipped", "user", "patched"]);
 export const ModelCatalogueOpKind = z.enum(["upsert", "unset", "hide", "reset"]);
 
-/** One row of the catalogue: a lab, a model (card), a provider or a link (offering), as the merged layers say. */
 export const ModelCatalogueRow = z.object({
   kind: ModelCatalogueKind,
   id: str.meta({ description: "A lab id, `<lab>/<card id>`, a provider id, or `<provider id>:<wire id>`" }),
@@ -1169,15 +1063,12 @@ export const ModelCatalogueTestResult = z.object({
   checks: z.array(ModelCatalogueCheck),
 });
 
-// ── version history (docs/specs/VERSION_HISTORY_AND_PICKERS_PLAN.md, section 2.3) ────────────────
 
 export const DocumentKindWire = z.enum(DOCUMENT_KINDS).meta({ description: "What is versioned: configuration documents or session-owned automation source (read through its catalogue)" });
 export const VersionSourceWire = z.enum(VERSION_SOURCES).meta({ description: "Where the version came from" });
 
-/** What the save of a file-backed document says about its history: `skipped_too_large` when the live save worked but the version was not recorded. */
 export const HistoryNote = z.enum(["skipped_too_large"]);
 
-/** One version without its content. */
 export const VersionSummary = z.object({
   kind: DocumentKindWire,
   key: str.meta({ description: "The document's key: `<scope>:<slug>` for an agent, `op_<operation>` for a prompt, the name of a skill, the id of an MCP server or of a UI plugin" }),
@@ -1194,7 +1085,6 @@ export const VersionSummary = z.object({
   created_at: ts,
 });
 
-/** One key of a kind, as the key list shows it. */
 export const VersionKeySummary = z.object({
   key: str,
   latest_version: int,
@@ -1202,7 +1092,6 @@ export const VersionKeySummary = z.object({
   updated_at: ts,
 });
 
-/** A version with its content (null for a tombstone or a purged version). */
 export const VersionDocument = VersionSummary.extend({
   content: verbatim(OpenMap, "E4: the stored document, keys as the kind spells them (camelCase)").nullable(),
 });
@@ -1216,7 +1105,6 @@ export const VersionChange = z.object({
 
 export const VersionHunk = z.object({ old_start: int, old_lines: int, new_start: int, new_lines: int, lines: z.array(str) });
 
-/** The result of `versions.diff`: structured changes plus the text hunks of text leaves. */
 export const VersionDiff = z.object({
   from: z.union([int, z.literal("builtin")]).meta({ description: "The version compared from (`builtin` for a prompt's shipped text)" }),
   to: z.union([int, z.literal("builtin")]),
@@ -1225,12 +1113,7 @@ export const VersionDiff = z.object({
   text: z.array(z.object({ path: str, hunks: z.array(VersionHunk) })),
 });
 
-// ── names ───────────────────────────────────────────────────────────────────────
 
-/**
- * The views that appear in many methods get an id, so a generated document names them once (`$ref`) instead of repeating them.
- * `add` registers the schema itself, not a copy.
- */
 const NAMED: Readonly<Record<string, z.ZodType>> = {
   Caller,
   Session,
@@ -1306,16 +1189,10 @@ for (const [id, schema] of Object.entries(NAMED)) {
   z.globalRegistry.add(schema, { id });
 }
 
-// ── delegate results ────────────────────────────────────────────────────────────
 
-/** How a `<delegate_result>` block says the job ended; `DelegateResultStatus` of the agent package holds the same values (a test keeps them equal). */
 export const DELEGATE_RESULT_STATUSES = ["done", "failed", "stopped", "budget", "lost"] as const;
 export const DelegateResultStatus = z.enum(DELEGATE_RESULT_STATUSES);
 
-/**
- * One delegate's result as read from a `<delegate_result>` block in a turn's user message (`parseDelegateResults`). It is not
- * stored apart from the message: a client renders it as a card.
- */
 export const DelegateResult = z.object({
   job_id: Id,
   call_id: nstr,

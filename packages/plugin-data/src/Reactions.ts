@@ -20,19 +20,14 @@ import {
 } from "@agent-harness/sessions";
 import { toChangeEvent } from "./PluginCollection";
 
-/** What an action receives besides the reaction and the event. */
 export type ReactionContext = {
-  /** `reaction:event`: the same for every repeat of one delivery, so an action can drop a repeat (at-least-once). */
   readonly dedupeKey: string;
-  /** The depth a write made by this action must carry (the event's depth plus 1). */
   readonly depth: number;
-  /** The chain id a write made by this action must carry. */
   readonly correlationId: string;
 };
 
 export type ReactionActionResult = { readonly ok: true } | { readonly ok: false; readonly error: string; readonly retryAfterMs?: number };
 export type ReactionActionFn = (reaction: PluginReactionRecord, event: PluginEventRecord, ctx: ReactionContext) => Promise<ReactionActionResult>;
-/** The host supplies the real actions; the dispatcher never calls a plugin or an agent itself. */
 export type ReactionActions = { readonly [K in PluginReactionAction["kind"]]: ReactionActionFn };
 
 export type ReactionWake = { stop(): Promise<void> | void };
@@ -42,14 +37,11 @@ export type ReactionDispatcherOptions = {
   readonly reactions: IPluginReactionRepository;
   readonly data: Pick<IPluginDataRepository, "events" | "eventHead">;
   readonly actions: ReactionActions;
-  /** Starts the wake: calls `onWake` when a `plugin.**` bus event arrives (the host binds a bus consumer). Optional: the sweep alone works. */
   readonly subscribe?: (onWake: () => void) => Promise<ReactionWake> | ReactionWake;
   readonly now?: () => Date;
   readonly newId?: () => string;
   readonly log?: (line: string) => void;
-  /** Milliseconds between sweeps (default 30000; 0 turns the timer off). */
   readonly sweepIntervalMs?: number;
-  /** The most one sweep pass may take before it logs `STALE: reaction sweep` and moves on (default 20000). */
   readonly passTimeoutMs?: number;
   readonly pageSize?: number;
 };
@@ -58,7 +50,6 @@ export const REACTION_SWEEP_INTERVAL_MS = 30_000;
 const DEFAULT_PASS_TIMEOUT_MS = 20_000;
 const DEFAULT_PAGE_SIZE = 100;
 
-/** The meta of a write made by a reaction: depth plus 1 and the chain's correlation id (the loop guard). */
 export function reactionWriteMeta(event: Pick<PluginEventRecord, "depth" | "correlationId" | "id">, reactionId: string, newId: () => string = defaultNewId): PluginWriteMeta & { readonly depth: number; readonly correlationId: string } {
   return { causedBy: { kind: "reaction", id: reactionId }, correlationId: event.correlationId ?? event.id ?? newId(), depth: nextDepth(event) };
 }
@@ -70,12 +61,6 @@ const toDelivery = (record: PluginReactionDeliveryRecord): PluginReactionDeliver
   last_error: record.lastError,
 });
 
-/**
- * Turns change events into deliveries and runs them. States of a delivery (`reduceDelivery`): pending, delivered, dead.
- * A pass reads the events after each enabled reaction's cursor, enqueues one delivery per matching event (unique on
- * reaction and event: the dedupe), moves the cursor, then runs the due deliveries. A crash between an action and the save
- * repeats the action: at-least-once, so an action drops a repeat by `dedupeKey`.
- */
 export class ReactionDispatcher {
   private timer: ReturnType<typeof setInterval> | null = null;
   private wake: ReactionWake | null = null;
@@ -111,7 +96,6 @@ export class ReactionDispatcher {
     await this.running;
   }
 
-  /** One pass, never two at once: a wake during a pass asks for one more pass. Never throws. */
   pass(): Promise<void> {
     if (this.running !== null) {
       this.again = true;
@@ -139,7 +123,6 @@ export class ReactionDispatcher {
     return this.running;
   }
 
-  /** Read the new events of every enabled reaction, then run the due deliveries. */
   async sweep(): Promise<void> {
     const reactions = await this.options.reactions.listReactions(this.options.tenant, { enabled: true });
     for (const reaction of reactions) await this.collect(reaction);
@@ -232,7 +215,6 @@ export class ReactionDispatcher {
     }
   }
 
-  /** A user asks to retry a dead delivery: it goes back to pending with its attempts reset. Whether it changed. */
   async retry(reactionId: string, eventId: string): Promise<boolean> {
     const record = (await this.options.reactions.listDeliveries(reactionId, PluginReactionDeliveryState.Dead)).find((item: PluginReactionDeliveryRecord) => item.eventId === eventId);
     const reaction = await this.options.reactions.getReaction(this.options.tenant, reactionId);
@@ -242,7 +224,6 @@ export class ReactionDispatcher {
     return true;
   }
 
-  /** The dead deliveries of a reaction. */
   listFailures(reactionId: string): Promise<readonly PluginReactionDeliveryRecord[]> {
     return this.options.reactions.listDeliveries(reactionId, PluginReactionDeliveryState.Dead);
   }

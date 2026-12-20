@@ -9,7 +9,6 @@ import type { FetchLike, IMarketplacePolicy } from "./Store";
 
 declare module "@deepseek-ai/cordis" {
   interface Context {
-    /** The marketplace: catalogues, install state (docs/MARKETPLACE.md). The `/plugin:*` commands drive it. */
     marketplace: MarketplaceService;
   }
 }
@@ -18,7 +17,6 @@ export class MarketplaceService extends Service {
   constructor(
     ctx: Context,
     readonly store: MarketplaceStore,
-    /** What the app's Skills tab does (the `marketplace.*` methods): the store and the skill imports, with structured answers. */
     readonly admin: MarketplaceAdmin = new MarketplaceAdmin(store),
   ) {
     super(ctx, "marketplace");
@@ -26,13 +24,9 @@ export class MarketplaceService extends Service {
 }
 
 export interface IMarketplaceOptions {
-  /** Where the marketplaces, the cache and the user-scope install state live. */
   readonly stateDir: string;
-  /** The project whose `project` and `local` scopes the commands may write; left out, only `user`. */
   readonly project?: string;
-  /** What this deployment allows (managed policy): see `IMarketplacePolicy`. */
   readonly policy?: IMarketplacePolicy;
-  /** The network seam of the engine installer (default: the global `fetch`). */
   readonly fetch?: FetchLike;
 }
 
@@ -40,7 +34,6 @@ const text = (name: string, description: string, required: boolean): ICommandArg
 
 const scopeOf = (value: string | number | boolean | undefined): Scope | undefined => (value === Scope.User || value === Scope.Project || value === Scope.Local ? value : undefined);
 
-/** A refusal as a person reads it: the message, and for `needs_trust` what the bundle ships. */
 function refusal(error: unknown): ICommandOutcome {
   if (error instanceof MarketplaceError) {
     return { ok: false, message: `${error.message} [${error.code}]` };
@@ -60,12 +53,6 @@ function shipped(contents: { skills: number; commands: number; scripts: readonly
   return `${parts.join(", ")}${unused.length === 0 ? "" : `; also ships ${unused.join(", ")}, which this harness does not load`}`;
 }
 
-/**
- * Plugin `marketplace` (docs/MARKETPLACE.md): the `marketplace` service and the commands that drive it, `/plugin:marketplace-add`, `/plugin:marketplace-list`,
- * `/plugin:marketplace-update`, `/plugin:marketplace-remove`, `/plugin:list`, `/plugin:inspect`, `/plugin:install`, `/plugin:update`, `/plugin:uninstall`, `/plugin:enable`
- * and `/plugin:disable`. Anything that changes what is installed needs the right to administer the session, and the two that bring code in
- * (`install`, `update`) ask the person to confirm first (`/plugin:inspect` tells them what they would be trusting). Pair it with `bundles-directory` (same `stateDir`).
- */
 export default definePlugin<IMarketplaceOptions>({
   name: "marketplace",
   inject: ["commands"],

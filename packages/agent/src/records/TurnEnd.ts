@@ -7,21 +7,6 @@ import type { AiBudgetDimension as AiBudgetDimensionType } from "./Context";
 import { AiTurnOutcome } from "./Outcome";
 import type { AiSuspension } from "./Suspension";
 
-/**
- * How one turn ended, as ONE discriminated union on `status` that carries exactly the fields the status allows (the rest are
- * the literal `null`). It is the shared shape of the graph's result, the harness's end, the node's output and the response:
- * `{ status: "failed", error: null }` is a type error, not a row that a `superRefine` finds later. The members are flat on
- * purpose, with the same names and `null`s the records always had, so spreading one into a result or a response writes
- * exactly the JSON that was written before.
- *
- * | status | error | exhaustedBy | reason | cause | suspension |
- * |---|---|---|---|---|---|
- * | completed | null | null | null | null | null |
- * | suspended | null | null | what it waits on | null | the suspension |
- * | failed | the error | null | message or null | the label | null |
- * | canceled | null | null | why | the label | null |
- * | exhausted | null | the dimension | `<dimension> spent` | the label | null |
- */
 export type AiTurnCompleted = {
   readonly status: typeof AiTurnOutcome.Completed;
   readonly error: null;
@@ -73,7 +58,6 @@ const COMPLETED: AiTurnCompleted = Object.freeze({
   suspension: null,
 });
 
-/** The constructors: the only way to build an `AiTurnEnd` that the compiler can tell is valid. */
 export const AiTurnEnd = {
   completed: (): AiTurnCompleted => COMPLETED,
   suspended: (suspension: AiSuspension, reason: string): AiTurnSuspended => ({
@@ -110,7 +94,6 @@ export const AiTurnEnd = {
   }),
 } as const;
 
-/** What a caller that only knows the loose fields says: `aiTurnEndOf` sorts them into the member the status allows. */
 export type AiTurnEndParts = {
   readonly error?: AiCallError | null;
   readonly exhaustedBy?: AiBudgetDimensionType | null;
@@ -119,11 +102,6 @@ export type AiTurnEndParts = {
   readonly suspension?: AiSuspension | null;
 };
 
-/**
- * The `AiTurnEnd` of a status and loose parts: the one switch from a status to its member. A part the status does not allow is
- * dropped; one it needs and lacks is filled the way the loop always did (a failed end without an error says the turn failed,
- * an exhausted one without a dimension is `steps`, a cancel without a reason is `canceled`).
- */
 export function aiTurnEndOf(status: AiTurnOutcome, parts: AiTurnEndParts = {}): AiTurnEnd {
   switch (status) {
     case AiTurnOutcome.Completed:

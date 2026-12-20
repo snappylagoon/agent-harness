@@ -5,7 +5,6 @@ import { bindDraftPane, defaultLayout, draftPaneOf, groupsOf, isDraftPane, openD
 import type { LayoutDoc } from "@agent-harness/app/features/layout/Layout";
 import { selectionPath } from "@agent-harness/app/features/navigation/Controller";
 
-// "New session" is a tab of the dock: a draft chat pane (a chat pane with no session). Opening it keeps every open tab; the first message binds it to the session.
 
 const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const withChats = (...ids: string[]): LayoutDoc => ids.reduce((doc, id) => openSessionPane(doc, id, { mode: "open-or-activate", title: id }), defaultLayout(scope));

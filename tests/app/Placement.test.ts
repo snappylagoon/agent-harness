@@ -11,7 +11,6 @@ import { DEFAULT_PANE } from "@agent-harness/app/features/layout/PaneContext";
 import { paneApiFor } from "@agent-harness/app/modules/ModuleEntry";
 import { showTerminalInDoc } from "@agent-harness/app/features/terminal/OpenTerminal";
 
-// Placing a new pane (pure): beside, below, as a tab, in a new group; against the focused group or a given pane; the cap of 8 chat panes; focus.
 
 const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const group = (id: string, tabs: string[]): DockTree => ({ type: "group", id, tabs, active: tabs[0] ?? null });
@@ -20,7 +19,6 @@ const col = (...children: DockTree[]): DockTree => ({ type: "split", direction: 
 const doc = (dock: DockTree, active: string | null, kind: PaneKind = PaneKind.Terminal): LayoutDoc =>
   normalize({ v: 1, scope, dock, panes: Object.fromEntries(groupsOf(dock).flatMap((one) => one.tabs).map((id) => [id, { kind, ...(kind === PaneKind.Chat ? { sessionId: `s-${id}` } : {}) }])), active });
 
-/** The tree as text: `a+b` is a group of two tabs, `row(...)` and `col(...)` are splits. */
 const shape = (tree: DockTree): string => (tree.type === "group" ? tree.tabs.join("+") : `${tree.direction === Axis.Row ? "row" : "col"}(${tree.children.map(shape).join(",")})`);
 const N = { kind: PaneKind.Terminal } as const;
 

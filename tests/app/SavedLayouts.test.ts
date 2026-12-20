@@ -8,7 +8,6 @@ import type { Shape } from "@agent-harness/app/features/layout/SavedLayouts";
 import { applySavedLayout, deleteSavedLayout, getSavedLayouts, resetSavedLayouts, saveLayoutAs } from "@agent-harness/app/features/layout/SavedLayoutsStore";
 import { readPluginState, resetPluginState, writePluginState } from "@agent-harness/app/lib/PluginState";
 
-// Named saved layouts (D13.4): the shape of a doc without its panes, applying one, the list rules and the stored value read defensively.
 
 const scope = { kind: LayoutScopeKind.Project, id: "p1" } as const;
 const group = (id: string, tabs: string[]): DockTree => ({ type: "group", id, tabs, active: tabs[0] ?? null });

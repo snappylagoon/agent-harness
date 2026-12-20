@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { IDLE_SAVE, SaveKind, runSave } from "@agent-harness/app/features/sessions/SaveSteps";
 import type { SaveCalls, SaveState } from "@agent-harness/app/features/sessions/SaveSteps";
 
-// The two-call save of the session settings dialog: layer, then title and labels. A failure of the second leaves the first written.
 
 function fake(options: { failSession?: number } = {}) {
   const log: string[] = [];

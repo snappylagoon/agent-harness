@@ -13,16 +13,6 @@ import { AiClient } from "@agent-harness/core/Client";
 import { ManualClock } from "@agent-harness/core/Clock";
 import { AiProviderSchema, InMemoryCatalogue } from "@agent-harness/core/models/Catalogue";
 
-/**
- * The bytes of the ConverseStream request of the MAIN chat call, through the real agent loop (system, tools, messages, cache
- * points, reasoning replay) with a fake Bedrock runtime. A prompt-cache prefix breaks on one moved byte, so the chat boundary
- * (ChatRequest/ChatResult and the Bedrock converter) must send what the path before the boundary sent.
- *
- * How the files in fixtures/request-bytes-loop/ were captured: this same file was run, with UPDATE_GOLDEN=1, in a worktree at
- * the integration branch before step s7 (feature/unified-api-operations, 74d86a6a), where the binding still built the request
- * from the older context type. The files were committed as they were; the test never overwrites an existing one. Set UPDATE_GOLDEN=1 only to
- * write a file that is missing.
- */
 const DIR = join(import.meta.dir, "fixtures", "request-bytes-loop");
 const PROVIDER = AiProviderSchema.parse({ id: "bedrock-eu", protocol: "bedrock_converse", connection: { region: "eu-west-1" } });
 const MODEL = "bedrock-eu:eu.anthropic.claude-sonnet-4-6";
@@ -40,7 +30,6 @@ const textAnswer = (text: string): Frame[] => [
   { metadata: { usage: USAGE } },
 ];
 
-/** A signed thought, a sentence and a call of the `weather` tool: the model's turn that the next request must replay as it came. */
 const toolAnswer: Frame[] = [
   { messageStart: { role: "assistant" } },
   { contentBlockDelta: { contentBlockIndex: 0, delta: { reasoningContent: { text: "let me check" } } } },
@@ -65,7 +54,6 @@ const weather = tool({
 
 type Scenario = { readonly answers: Frame[][]; readonly tools: boolean; readonly generation: Record<string, unknown>; readonly turns: readonly string[]; readonly bulk?: true };
 
-// A prefix certainly below the model's cache minimum gets no cache point, so the cache scenarios carry a long system text.
 const BULK = "Rule of the house. ".repeat(1500);
 
 const SCENARIOS: Readonly<Record<string, Scenario>> = {
@@ -76,7 +64,6 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
   "forced-tool": { answers: [textAnswer("ok")], tools: true, generation: { text: { toolChoice: { any: false, name: "weather" } } }, turns: ["hello"] },
 };
 
-/** Every ConverseStream request body the scenario sent, in order, as the SDK command held it. */
 async function sentBy(scenario: Scenario): Promise<string> {
   const sent: unknown[] = [];
   let next = 0;

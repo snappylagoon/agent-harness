@@ -9,14 +9,6 @@ import { BuiltinTool } from "./BuiltinNames";
 import { AiToolFailure } from "./Local";
 import type { LocalRuntime } from "./Local";
 
-/**
- * `candidate_view(id, app_url?, path?, mode, selector?, wait_ms?, width?, height?, save_to?)`: the agent looks at a page of a candidate.
- *
- * The candidate's sidecar serves the API only (no web bundle), so the agent serves the app itself (for example `process_start` of the app dev
- * server in the worktree, pointed at the candidate url) and passes its address as `app_url`. The page is opened in a headless Edge or Chrome
- * that is already installed (env `AGH_BROWSER`, or the usual install paths; nothing is downloaded) through `playwright-core`; no browser:
- * `no_browser`. Only the candidate's own url or a `127.0.0.1` / `localhost` `app_url` is opened; the candidate token is in no url and no answer.
- */
 
 export const VIEW_TIMEOUT_MS = 60_000;
 const BODY_CHARS = 20_000;
@@ -28,13 +20,11 @@ export type ViewModeName = (typeof ViewMode)[keyof typeof ViewMode];
 
 export type ConsoleLine = { readonly type: string; readonly text: string };
 
-/** One open page. A driver is a thin wrapper of a real browser; a test gives a fake. */
 export type BrowserPage = {
   onConsole(listener: (line: ConsoleLine) => void): void;
   onPageError(listener: (message: string) => void): void;
   goto(url: string, timeoutMs: number): Promise<void>;
   wait(ms: number): Promise<void>;
-  /** The outerHTML (`html`) or the innerText (`text`) of `selector`, or of the whole document without one. */
   read(selector: string | undefined, kind: "html" | "text"): Promise<string>;
   screenshot(file: string): Promise<void>;
 };
@@ -54,7 +44,6 @@ const BROWSER_PATHS: Readonly<Record<string, () => string[]>> = {
   linux: () => ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge"],
 };
 
-/** The browser to run: env `AGH_BROWSER`, else an installed Edge or Chrome; null when there is none. */
 export function findBrowser(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform, exists: (path: string) => boolean = existsSync): string | null {
   const named = env["AGH_BROWSER"];
   if (named !== undefined && named !== "") {
@@ -63,7 +52,6 @@ export function findBrowser(env: NodeJS.ProcessEnv = process.env, platform: stri
   return (BROWSER_PATHS[platform]?.() ?? []).find(exists) ?? null;
 }
 
-/** The real driver: `playwright-core` over an installed browser. */
 export function playwrightDriver(find: () => string | null = findBrowser): BrowserDriver {
   return {
     async launch(): Promise<BrowserSession> {
@@ -71,7 +59,6 @@ export function playwrightDriver(find: () => string | null = findBrowser): Brows
       if (executablePath === null) {
         throw new AiToolFailure(AiToolErrorKind.Target, "no_browser", "no Edge or Chrome was found: install Microsoft Edge or Google Chrome, or set AGH_BROWSER to the path of one (a browser is never downloaded)");
       }
-      // the compiled sidecar does not embed playwright-core (scripts/BuildSidecar.ts): the import then fails and the tool says so
       const loaded = await import("playwright-core").catch(() => null);
       if (loaded === null) {
         throw new AiToolFailure(AiToolErrorKind.Target, "no_browser_driver", "playwright-core is not available in this build: run candidate_view from an engine started from a source checkout");
@@ -103,10 +90,8 @@ export function playwrightDriver(find: () => string | null = findBrowser): Brows
   };
 }
 
-/** What the tool needs of a candidate: its url, its temp folder and the worktree it was built from. */
 export type ViewTarget = { readonly url: string; readonly folder: string; readonly worktree: string };
 
-/** The url to open: the candidate's own, or a local `app_url`, plus `path` (which can not leave that origin). */
 export function viewUrl(candidateUrl: string, appUrl: string | undefined, path: string | undefined): string {
   const checked = localUrl(appUrl ?? candidateUrl);
   if (!checked.ok) {
@@ -149,7 +134,6 @@ export type ViewInput = {
   readonly saveTo?: string;
 };
 
-/** Open the page, collect what the modes ask, always close the browser; the whole run ends within `timeoutMs`. */
 export async function viewCandidate(driver: BrowserDriver, target: ViewTarget, input: ViewInput, timeoutMs: number = VIEW_TIMEOUT_MS): Promise<string> {
   const url = viewUrl(target.url, input.appUrl, input.path);
   const file = input.modes.includes(ViewMode.Screenshot) ? savePath(target, input.saveTo) : null;
@@ -191,7 +175,6 @@ export async function viewCandidate(driver: BrowserDriver, target: ViewTarget, i
     ]);
   } finally {
     clearTimeout(timer);
-    // `session` is set by `run`, which can still be running after a timeout.
     await (session as BrowserSession | null)?.close().catch(() => undefined);
   }
 }
@@ -201,7 +184,6 @@ export type CandidateViewOptions = {
   readonly timeoutMs?: number;
 };
 
-/** Register `candidate_view`; `targetOf` resolves a handle of this session (another session gets `not_found`). */
 export function registerCandidateView(
   runtime: LocalRuntime,
   targetOf: (conversationId: string | null, id: string) => ViewTarget,

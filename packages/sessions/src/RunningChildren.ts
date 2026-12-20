@@ -1,7 +1,6 @@
 import { SessionState, sessionTurnStateTerminal } from "./records";
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
-/** Rebuild the list from persisted direct children, including pending and suspended work. */
 export async function runningChildren(uow: ISessionUnitOfWork, parentId: string) {
   const children = await uow.sessions.childrenOf(parentId);
   const running = [];

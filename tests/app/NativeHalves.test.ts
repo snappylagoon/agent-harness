@@ -92,12 +92,12 @@ test("dock hidden clears the timer; a hidden bound half unbinds once", async () 
 
 test("a second failure series logs again only after a Bound or a hidden dock", async () => {
   const { w, halves, fire } = world((n) => n === 3);
-  halves.start(); await tick(); await fire(); await fire(); // fail, fail, bound
+  halves.start(); await tick(); await fire(); await fire();
   expect(halves.state("computer").phase).toBe(P.Bound);
   expect(w.logs.length).toBe(1);
-  halves.lost(); halves.start(); await tick(); // fails: a new series after Bound
+  halves.lost(); halves.start(); await tick();
   expect(w.logs.length).toBe(2);
-  await fire(); // fails again: same series
+  await fire();
   expect(w.logs.length).toBe(2);
   w.dock = false; halves.dockChanged(); w.dock = true; halves.start(); await tick();
   expect(w.logs.length).toBe(3);

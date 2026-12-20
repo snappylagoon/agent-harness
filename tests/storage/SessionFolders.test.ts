@@ -11,7 +11,6 @@ afterAll(async () => await store.close());
 const NOW = new Date("2026-12-18T10:00:00Z");
 const row = (sessionId: string, path: string, access = "read") => newSessionFolder({ sessionId, path, access });
 
-/** A committed session; `work` runs in a second unit that is committed (or rolled back) after it. */
 async function world() {
   const first = await store.storage.unitOfWork();
   const { session } = await seedSession(first);

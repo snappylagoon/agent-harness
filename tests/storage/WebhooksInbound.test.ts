@@ -13,7 +13,6 @@ afterAll(() => {
   try {
     rmSync(dir, { recursive: true, force: true });
   } catch {
-    // a temp folder: left for the OS
   }
 });
 

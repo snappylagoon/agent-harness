@@ -1,8 +1,3 @@
-/**
- * An Ollama `/api/chat` answer to a `ChatResult`. The wire facts it encodes: usage is in the final frame only;
- * `done_reason` is `stop` even when the model called a tool, so a tool call is known by `tool_calls`; tool calls arrive
- * whole; thinking is a string with no signature.
- */
 
 import { AiErrorCode } from "../../ErrorCodes";
 import { ChatErrorType, ChatFinishReason, ReasoningDetailType, chatError, fail, ok } from "../Converter";
@@ -16,10 +11,6 @@ const DONE_REASON_LENGTH = "length";
 const TOOL_TYPE = "function";
 const CHAT_OBJECT = "chat.completion";
 
-/**
- * `length` is truncation; a tool call is known by its presence, never by the reason. Ollama reports no stop of its own for a
- * full context window, so a context-window stop is never guessed here.
- */
 export function ollamaFinishReason(doneReason: unknown, calledTools: boolean): ChatFinishReason {
   if (doneReason === DONE_REASON_LENGTH) {
     return ChatFinishReason.Length;
@@ -27,11 +18,6 @@ export function ollamaFinishReason(doneReason: unknown, calledTools: boolean): C
   return calledTools ? ChatFinishReason.ToolCalls : ChatFinishReason.Stop;
 }
 
-/**
- * The usage of a final frame. Ollama counts what it evaluated: `prompt_eval_count` leaves out the part of the prompt it
- * served from its cache (`prompt_eval_cached_count`), and a full hit may leave it out altogether. `null` when the frame
- * carries no count at all: usage is never guessed.
- */
 export function ollamaUsage(frame: OllamaWire, options: { readonly embedding?: boolean } = {}): ChatUsage | null {
   const counted = options.embedding === true ? "prompt_eval_count" in frame : "eval_count" in frame;
   if (!counted) {
@@ -62,7 +48,6 @@ export function ollamaMalformedToolCall(message: string): ChatError {
 
 export type OllamaToolCall = { id: string; type: string; function: { name: string; arguments: string } };
 
-/** One Ollama tool call as the chat shape's; `ids` supplies the id Ollama did not give. */
 export function ollamaToolCall(call: OllamaWire, mint: () => string): Result<OllamaToolCall, ChatError> {
   const fn = ollamaRecord(call["function"]);
   let args: unknown = fn["arguments"] || {};
@@ -79,7 +64,6 @@ export function ollamaToolCall(call: OllamaWire, mint: () => string): Result<Oll
   return ok({ id: String(call["id"] || mint()), type: TOOL_TYPE, function: { name: String(fn["name"]), arguments: JSON.stringify(args) } });
 }
 
-/** The reasoning an Ollama message carries, as a `reasoning` string and its detail. */
 export function ollamaReasoning(thinking: string, index: number): { reasoning: string; reasoning_details: Record<string, unknown>[] } {
   return {
     reasoning: thinking,

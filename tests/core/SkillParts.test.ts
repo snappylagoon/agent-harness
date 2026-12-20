@@ -5,7 +5,6 @@ import { EmbeddingSkipReason, embeddingInputsOf } from "@agent-harness/core/Embe
 import { textInEmbeddingOut } from "@agent-harness/core/models/Capabilities";
 import { transcript } from "@agent-harness/core/operations/Inputs";
 
-// A text part with a `source` is a skill body the host added: sent to the model, not what the person typed.
 
 const skill = { kind: "text", text: "\n\n[Skill: a]\nDo a.\n[/Skill]", source: { kind: "skill", name: "a" } };
 const message = AiMessageSchema.parse({ role: "user", content: [{ kind: "text", text: "hi $a" }, skill] });

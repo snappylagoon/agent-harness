@@ -18,8 +18,6 @@ import type { PickerRow } from "./PickerEntries";
 import { CLOSED, ChoiceKind, PickerEventType, PickerKey, PickerKind, PickerSource, PickerTrigger, choiceOf, commandInDraft, insertToken, isSkillShortcut, pickerKeyOf, pickerRowsOf, reducePicker, settleIndex, withoutToken } from "./PickerState";
 import type { KeyFacts } from "./PickerState";
 
-// The composer's `/` and `$` pickers wired to the box: the state machine (PickerState), the lists (loaded when a picker opens), the keys the box
-// hands over before Enter is looked at, and the popover (a lazy chunk, drawn only while a picker is open).
 
 const ComposerContextMenuPicker = lazy(() => import("./ComposerContextMenuPicker"));
 
@@ -30,7 +28,6 @@ const clearTimer = (timer: RefObject<ReturnType<typeof setTimeout> | null>): voi
   }
 };
 
-/** The load state of the lists a picker shows together: loading if any is, failed if any failed, else loaded (empty when all are). */
 function listState(lists: readonly Parameters<typeof loadState>[0][]): LoadState {
   const states = lists.map(loadState);
   if (states.includes(LoadState.Loading)) return LoadState.Loading;
@@ -50,31 +47,22 @@ const factsOf = (event: KeyboardEvent<HTMLElement>): KeyFacts => ({
 export type UsePickerOptions = {
   readonly sessionId: string | null;
   readonly box: RefObject<ComposerBoxHandle | null>;
-  /** The element the popover sits above (the whole input group). */
   readonly anchor: HTMLElement | null;
   readonly draft: string;
   readonly setDraft: (text: string) => void;
-  /** Run a command line now (the choice of a command that needs no arguments). `keepDraft`: the token was in the middle of the text, so the rest of the draft stays. The landing uses the same command path; a missing callback only inserts text. */
   readonly run?: (text: string, keepDraft: boolean) => void;
 };
 
 export type UsePicker = {
-  /** The paths picked in this box (`@file` and `@folder` rows), with whether each is a folder: what the pills validate a path token against. */
   readonly picked: ReadonlyMap<string, boolean>;
-  /** Props for the message box: the combobox attributes while a picker is open. */
   readonly boxProps: Record<string, string | boolean | undefined>;
   readonly onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
-  /** The same for a box that is not a textarea: the new text and the caret in it. */
   readonly onText: (text: string, caret: number) => void;
-  /** Only the caret moved (no text change): a picker whose token the caret left closes. */
   readonly onCaret: (text: string, caret: number) => void;
-  /** True when the picker took the key (the box then does nothing with it). */
   readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => boolean;
   readonly onBlur: () => void;
-  /** The message is going: whatever picker is open is done. */
   readonly close: () => void;
   readonly popover: ReactNode;
-  /** A picker is open (the context menu decides whether it may be drawn). */
   readonly open: boolean;
 };
 
@@ -93,7 +81,6 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
   const after = useRef<number | null>(null);
   const report = useCallback((ids: { readonly item: string; readonly list: string } | null): void => setActive((before) => (before?.item === ids?.item && before?.list === ids?.list ? before : ids)), []);
   const open = state.kind === PickerKind.Open ? state : null;
-  // The `/` list holds the commands and the skills (`/skill:` and `/cmd:` narrow it); `$` and the shortcut hold the skills.
   const wantsCommands = open?.trigger === PickerTrigger.Commands && open.scope !== MentionScope.Skills;
   const wantsSkills = open?.trigger === PickerTrigger.Skills || (open?.trigger === PickerTrigger.Commands && open.scope !== MentionScope.Commands);
   const commands = useCommandList(sessionId, wantsCommands);
@@ -110,7 +97,6 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
   const index = open === null ? -1 : settleIndex(open.index, selectable);
   const status = listState(open?.trigger === PickerTrigger.Mention ? [] : [...(wantsCommands ? [commands] : []), ...(wantsSkills ? [skills] : [])]);
 
-  /** The one way the search moves: the reducer answers, the hook runs the effect (the wait timer, the request, a cancel). */
   const step = useCallback(
     (event: SearchEvent): void => {
       const { state: next, effect } = reduceSearch(searchRef.current, event);
@@ -129,7 +115,7 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       const { ticket, query, scope } = effect;
       const id = latest.current.sessionId;
       if (id === null) {
-        step({ type: SearchEventType.Loaded, ticket, items: [] }); // no session, no folders to search
+        step({ type: SearchEventType.Loaded, ticket, items: [] });
         return;
       }
       const kind = scope === MentionScope.Files ? "file" : scope === MentionScope.Folders ? "folder" : null;
@@ -141,7 +127,6 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
     [client, queries],
   );
 
-  // The picker is the source of the search: a new `@` query starts a wait, anything else (or no picker) ends it.
   const mention = open?.trigger === PickerTrigger.Mention ? open : null;
   const mentionScope = mention?.scope;
   const mentionQuery = mention?.query;
@@ -154,7 +139,6 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
   }, [mentionScope, mentionQuery, step]);
   useEffect(() => () => clearTimer(timer), []);
 
-  // The caret goes after an inserted token once React has put the new text in the box.
   useEffect(() => {
     if (after.current !== null && box.current !== null) {
       box.current.focus();
@@ -168,7 +152,6 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       if (open === null || !row.selectable) {
         return;
       }
-      // A command line runs only from the start of the message: a token with text before it is "in the middle".
       const leading = open.source === PickerSource.Shortcut || draft.slice(0, open.anchor).trim() === "";
       const caret = open.source === PickerSource.Shortcut ? open.anchor : (box.current?.selectionStart ?? draft.length);
       const choice = choiceOf(open.trigger, row, how, run !== undefined, leading);
@@ -210,7 +193,6 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
     [open, box, draft, setDraft, run],
   );
 
-  /** Arrows, Enter, Tab and Esc of an open picker; the same for the box and for the shortcut's search box. */
   const keyOf = (event: KeyboardEvent<HTMLElement>): boolean => {
     if (open === null) {
       return false;
@@ -254,11 +236,9 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       dispatch({ type: PickerEventType.ShortcutOpened, caret: box.current?.selectionStart ?? draft.length });
       return true;
     }
-    // A picker opened by the shortcut lives in its own search box.
     return open !== null && open.source === PickerSource.Typed ? keyOf(event) : false;
   };
 
-  /** The names of the commands and skills, when both lists are already cached (no request is made for them); undefined until then. */
   const knownNames = (): readonly string[] | undefined => {
     const commandItems = queries.getQueryData<readonly { readonly name: string }[]>(keys.commands.list(sessionId));
     const skillItems = queries.getQueryData<readonly { readonly name: string }[]>(keys.commands.skills);

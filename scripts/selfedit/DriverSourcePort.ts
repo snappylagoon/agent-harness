@@ -1,4 +1,3 @@
-/** Production Source effect binding; construction callbacks supply private metadata and canonical reads, never grants. */
 import { isDeepStrictEqual } from "node:util";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { selfEditCallerOf, SelfEditParentPolicyState, SelfEditPhase } from "@agent-harness/core";
@@ -16,7 +15,6 @@ type Execution = Extract<SelfEditDriverExecution, { kind: "self_edit" }>;
 type Reference = { path: string; digest: string };
 export function assertDriverSourceScope(job: SelfEditJob, envelope: SourceWorkerEnvelope, intent: SelfEditOperationIntent, execution: Execution, registeredPolicy: Reference): void {
   selfEditCallerOf(job);
-  // The Worker reads only a private per-job copy that must carry the registered policy digest and live below this job's root.
   const jobRoot = resolve(join(envelope.custody.roots.deploymentRoot, "jobs", envelope.jobId)), rel = isAbsolute(envelope.policy.path) ? relative(jobRoot, resolve(envelope.policy.path)) : "..";
   if (envelope.policy.digest !== registeredPolicy.digest || !rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error("driver_source_scope_unconfirmed");
   if (envelope.jobId !== job.jobId || envelope.startAttempt !== job.attempt || envelope.tenant !== job.tenant || envelope.deploymentId !== job.target.deploymentId ||
@@ -28,7 +26,6 @@ export function assertDriverSourceScope(job: SelfEditJob, envelope: SourceWorker
     : job.parentPolicy.state !== SelfEditParentPolicyState.Captured) throw new Error("driver_source_policy_unconfirmed");
 }
 
-/** Fixed registered Source references only. The caller cannot supply a different runtime or approval callback per job. */
 export function bindDriverSourcePort(input: { execution: SelfEditDriverExecution;
   envelope(read: DriverCanonicalRead, signal: AbortSignal): Promise<Reference>;
   readCanonical: SelfEditDriverPorts["readCanonical"] }): SelfEditDriverPorts["source"] {
@@ -43,7 +40,6 @@ export function bindDriverSourcePort(input: { execution: SelfEditDriverExecution
       const intent = await readSourceWorkerOperation(envelope.operation.intent, envelope.operation.directory);
       const registered = sourceWorkerConfigSchema.parse(await readSourceWorkerReference(execution.configuration)).source.policy;
       assertDriverSourceScope(read.job, envelope, intent, execution, registered);
-      // Envelope construction may await filesystem/native helpers. Reread before dispatch, then Source repeats its own canonical CAS/policy checks.
       const current = await readCanonical(read.job.jobId, signal, { sessionId: read.job.sessionId, attempt: read.job.attempt }); signal.throwIfAborted();
       if (!isDeepStrictEqual(current.job, read.job)) throw new Error();
       const completed = await runDriverSourceWorker({ execution, envelope: reference, deadline: Date.parse(read.job.deadline), signal });

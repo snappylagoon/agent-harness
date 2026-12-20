@@ -1,13 +1,9 @@
 import type { DemoTurn } from "./Backend";
 import { money } from "./Context";
 
-// The accounting of the demo world: every demo turn is one model call that reported 120 input and 40 output tokens and cost $0.0004 (the
-// input a part of it, the output the rest), so the numbers of the meter, the turn options, the header and the usage screens come from one
-// place and agree, as the host's do. The composition of a call is estimated from the demo agent's parts and scaled to the 120 reported.
 
 export const DEMO_INPUT_TOKENS = 120;
 export const DEMO_OUTPUT_TOKENS = 40;
-/** The part of a demo request the model caches: the first turn of a session writes it, every later turn reads it back. */
 export const DEMO_CACHED_TOKENS = 80;
 
 export function demoCache(depth: number): { cacheReadTokens: number; cacheWriteTokens: number } {
@@ -20,7 +16,6 @@ export type DemoComponent = { kind: string; name: string | null; tokens: number;
 
 const tokens = (text: string): number => Math.ceil(text.length / 4);
 
-/** `weights` fitted to `total` by largest remainder: whole numbers that add up to it. */
 function apportion(weights: readonly number[], total: number): number[] {
   const sum = weights.reduce((acc, weight) => acc + weight, 0);
   if (sum === 0) {
@@ -39,7 +34,6 @@ function apportion(weights: readonly number[], total: number): number[] {
   return whole;
 }
 
-/** What the demo agent's last request was made of, for a timeline whose turns are `turns`: estimated, then scaled to what was reported. */
 export function demoComposition(turns: readonly DemoTurn[]): { components: DemoComponent[]; estimated: number } {
   const sum = (pick: (turn: DemoTurn) => number): number => turns.reduce((total, turn) => total + pick(turn), 0);
   const estimates: [string, string | null, number][] = [

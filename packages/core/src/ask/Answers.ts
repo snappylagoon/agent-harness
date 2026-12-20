@@ -12,24 +12,13 @@ import {
   type AiQuestionAsk,
 } from "./Asks";
 
-/**
- * What a person answers, and the check that stands between an answer and anything that uses it.
- *
- * An answer steers a run, so it is never taken on trust. `checkAnswer(ask, answer)` verifies it against the ask it
- * answers: every chosen id exists, a single-choice question has one reply, every required question has one, the person's
- * own text is there when they chose to write it and fits its limit, and nothing answers a question that was not asked.
- * A decline is an answer too (the person chose not to answer); that nobody answered in time, or that the run was
- * canceled, is not an answer and is not represented here (see `Hold.ts`).
- */
 export const AiAnswerOutcome = {
   Answered: "answered",
-  /** The person chose not to answer. */
   Declined: "declined",
 } as const;
 export type AiAnswerOutcome = (typeof AiAnswerOutcome)[keyof typeof AiAnswerOutcome];
 export const AiAnswerOutcomeSchema = z.enum([AiAnswerOutcome.Answered, AiAnswerOutcome.Declined]);
 
-/** The reply to one question: the options chosen, and the person's own text if they wrote one. */
 export const AiReplySchema = z
   .strictObject({
     questionId: z.string().min(1),
@@ -42,17 +31,14 @@ export const AiReplySchema = z
   .readonly();
 export type AiReply = z.infer<typeof AiReplySchema>;
 
-/** A person's answer to one ask. For an approval, `approved` and `reason`; for questions, `replies`. */
 export const AiAnswerSchema = z
   .strictObject({
     askId: z.string().min(1),
-    /** Left out (`null`), it is the caller's: the loop fills it in. */
     by: z.string().min(1).nullable().default(null),
     at: z.date(),
     outcome: AiAnswerOutcomeSchema.default(AiAnswerOutcome.Answered),
     approved: z.boolean().nullable().default(null),
     reason: z.string().default(""),
-    /** An approved permission: for how long (no longer than it was asked for). */
     duration: AiApprovalDurationSchema.nullable().default(null),
     replies: z
       .array(AiReplySchema)
@@ -70,7 +56,6 @@ export const AiAnswerSchema = z
   .readonly();
 export type AiAnswer = z.infer<typeof AiAnswerSchema>;
 
-/** An answer that does not fit its ask; `problems` lists each. */
 export class AiAnswerInvalid extends Error {
   readonly problems: readonly string[];
 
@@ -81,7 +66,6 @@ export class AiAnswerInvalid extends Error {
   }
 }
 
-/** `answer`, once it is known to answer `ask`; else `AiAnswerInvalid` naming everything wrong with it. */
 export function checkAnswer(
   ask: AiApprovalAsk | AiQuestionAsk,
   answer: AiAnswer,
@@ -107,7 +91,6 @@ export function checkAnswer(
   return answer;
 }
 
-/** What an approval's answer must be: yes or no, no replies, and, when approved for a duration, one no wider than asked. */
 function approvalProblems(ask: AiApprovalAsk, answer: AiAnswer): string[] {
   const problems: string[] = [];
   if (answer.approved === null) {
@@ -167,7 +150,6 @@ function replyProblems(ask: AiQuestionAsk, answer: AiAnswer, limits: AiAskLimits
     }
   }
   for (const question of ask.questions) {
-    // a place on disk may always be declined: the person may have no such folder, or not want to say
     if (question.required && question.kind !== AiQuestionKind.Path && !replied.has(question.id)) {
       problems.push(`${repr(question.id)} is required and not answered`);
     }

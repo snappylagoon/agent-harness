@@ -20,7 +20,6 @@ test.each([
   expect(driverReleaseDecision(intent, { phase, acceptedUserWrites, releaseConfirmed })).toBe(expected);
 });
 
-// Metadata guard controls only. The ordinary case reaches a refusing owner; no synthetic native release is injected.
 test.each(["ordinary", "nonterminal", "bootstrap", "api_fixture", "job", "session", "attempt", "manifest", "not_committed", "changed_job", "wrong_stop"])("admission release %s is scoped before acquiring native authority", async fault => {
   const read = readOf(advance(fault === "nonterminal" ? 9 : 13)), job = read.job;
   let offer: ManagedDesktopOffer = { version: 1, clientTier: "desktop", owner: { pid: 7, createdAt: "12345" }, sourceGeneration: 1, leaseGeneration: 1,

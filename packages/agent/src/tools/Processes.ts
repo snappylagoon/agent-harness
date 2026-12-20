@@ -25,30 +25,11 @@ import { SECRET_ENV_NAMES } from "./ShellRules";
 import { toolCallContext } from "./Workspaces";
 import type { ToolCallContext } from "./Workspaces";
 
-/**
- * Long-lived processes a session starts and comes back to: `process_start`, `process_stop`, `process_list`, `process_status`.
- *
- *     process_start(command, name?, workdir?, env?)  -> {id, pid, logFile, name}
- *     process_stop(id, grace_seconds?)               -> {id, exited, killed, exitCode}
- *     process_list()                                 -> the session's processes with their state
- *     process_status(id)                             -> state, pid, exit code, uptime and the last lines of its log
- *
- * Unlike `bash`, the process outlives the call: its stdout and stderr go to a log file (under `process-logs` in the session's working folder
- * unless the caller of `ProcessRegistry.start` names one; `log_read` reads it), and its stdin stays open, a pipe, so that closing it is a
- * way to ask the process to end. The command runs in the platform's shell with the environment of `bash` (no secrets) plus the `env` the
- * model gave, minus any name that looks like a credential.
- *
- * A process belongs to the session that started it: another session neither lists, reads nor stops it. `process_stop` closes stdin, waits up to
- * the grace period, then kills the whole tree (`killTree`). When the session ends (`endSession`) or the runtime is closed on the host's
- * shutdown (`aclose`), every process of it is killed.
- */
 
-/** The default name is this prefix and the id. */
 export const PROCESS_NAME_PREFIX = `${HARNESS_NAME}-candidate-`;
 const DEFAULT_GRACE_SECONDS = 10;
 const MAX_GRACE_SECONDS = 60;
 const MAX_PER_SESSION = 8;
-/** How long a killed tree is waited for. */
 const KILL_WAIT_MS = 5_000;
 const STATUS_LINES = 20;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -62,10 +43,8 @@ export type ProcessSpec = {
   readonly shell: ShellSpec;
   readonly command: string;
   readonly cwd: string;
-  /** The log file; absolute. */
   readonly logFile: string;
   readonly name?: string;
-  /** Added to the scrubbed environment as given (the host's own callers may pass what the tool refuses). */
   readonly env?: Readonly<Record<string, string>>;
 };
 
@@ -97,12 +76,10 @@ type Entry = {
 
 const sessionKey = (conversationId: string | null): string => conversationId ?? "";
 
-/** The processes of one runtime, by session. */
 export class ProcessRegistry {
   private readonly entries = new Map<string, Entry>();
   private readonly logs = new Set<string>();
 
-  /** Start a process; resolves once it has a pid (rejects when the shell cannot be started). */
   async start(spec: ProcessSpec): Promise<ProcessInfo> {
     const session = sessionKey(spec.conversationId);
     if ([...this.entries.values()].filter((one) => one.session === session && !one.exited).length >= MAX_PER_SESSION) {
@@ -120,7 +97,6 @@ export class ProcessRegistry {
         env: { ...scrubbedEnvironment(), ...spec.env },
         stdio: ["pipe", log, log],
         windowsHide: true,
-        // a process group of its own on Unix, so the whole tree can be killed by the group
         detached: process.platform !== "win32",
       });
     } finally {
@@ -132,7 +108,6 @@ export class ProcessRegistry {
     }).catch((error: unknown) => {
       throw new AiToolFailure(AiToolErrorKind.Target, "shell_unavailable", shellUnavailableText(spec.shell, spec.cwd, error));
     });
-    // a write to a closed stdin is not a crash of the host
     child.stdin?.on("error", () => undefined);
     const entry: Entry = {
       id,
@@ -159,12 +134,10 @@ export class ProcessRegistry {
     return this.info(entry);
   }
 
-  /** Count `path` among the process logs (a log a host's own caller made for a process it runs). */
   adopt(path: string): void {
     this.logs.add(resolveReal(path));
   }
 
-  /** Whether `path` (real) is the log of a process this registry started. */
   ownsLog(path: string): boolean {
     return this.logs.has(path);
   }
@@ -184,19 +157,16 @@ export class ProcessRegistry {
     return { ...this.info(entry), lastLines };
   }
 
-  /** Close stdin, wait up to `graceMs` for the process to end by itself, then kill its tree. */
   async stop(conversationId: string | null, id: string, graceMs: number): Promise<StopResult> {
     const entry = this.find(conversationId, id);
     return this.end(entry, graceMs);
   }
 
-  /** Kill everything the session started, at once. */
   async endSession(conversationId: string | null): Promise<void> {
     const mine = [...this.entries.values()].filter((one) => one.session === sessionKey(conversationId) && !one.exited);
     await Promise.all(mine.map((one) => this.end(one, 0)));
   }
 
-  /** Kill everything: the runtime's end. */
   async closeAll(): Promise<void> {
     await Promise.all([...this.entries.values()].filter((one) => !one.exited).map((one) => this.end(one, 0)));
   }
@@ -208,7 +178,6 @@ export class ProcessRegistry {
     try {
       entry.child.stdin?.end();
     } catch {
-      // the pipe is closed already
     }
     if (graceMs > 0) {
       await Promise.race([entry.done, new Promise<void>((done) => setTimeout(done, graceMs).unref())]);
@@ -243,13 +212,11 @@ export class ProcessRegistry {
 }
 
 export type ProcessToolOptions = {
-  /** The one-writer check (`WriterGate.ts`), run first by `process_start`. */
   readonly gate?: WriteGate;
   readonly shell: ShellSpec;
   readonly checkouts?: (call: ToolCallContext) => readonly TaskCheckout[];
 };
 
-/** The `env` of a call: valid names only, and none that looks like a credential. */
 function allowedEnv(env: Readonly<Record<string, string>> | undefined): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(env ?? {})) {
@@ -263,7 +230,6 @@ function allowedEnv(env: Readonly<Record<string, string>> | undefined): Record<s
 
 const json = (value: unknown): string => JSON.stringify(value, null, 2);
 
-/** Register the four process tools on `runtime`, over `registry`. */
 export function registerProcessTools(runtime: LocalRuntime, workspaceOf: (context: AiToolContext) => Workspace, registry: ProcessRegistry, options: ProcessToolOptions, serving: ReadonlySet<string>): void {
   const serve = <S extends z.ZodObject>(declaration: AiToolOptions<S>): void => {
     if (serving.has(declaration.name)) {

@@ -7,35 +7,24 @@ import { followAlways, safeMode } from "./Store";
 
 declare module "@deepseek-ai/cordis" {
   interface Events {
-    /** A manifest file was refused (a bad entry, or the folder could not be read): the last good version of that file keeps serving. */
     "ui/refused"(refusal: IUiRefusal): void;
   }
 }
 
-/** What `ui/refused` carries: the file and why, named. */
 export interface IUiRefusal {
   readonly path: string;
   readonly message: string;
 }
 
 export interface IUiDirectoryOptions {
-  /** A folder of manifest files (`*.json`, `*.yaml`, `*.yml`). */
   readonly directory?: string;
-  /** More of the same. */
   readonly directories?: readonly string[];
-  /** Make the folders when they are not there (the desktop's user folder is made on first use). Default false: a missing folder is an error. */
   readonly create?: boolean;
-  /**
-   * Follow the folders with the plugin's own watcher even when the kernel does not watch (`kernel.watch()`): the desktop engine never does.
-   * Default false: the kernel decides.
-   */
   readonly watch?: boolean;
 }
 
-/** The folder read when neither `directory` nor `directories` is given (the desktop app sets it to `<app data>/ui`). */
 export const UI_DIR_ENV = "AGENT_HARNESS_UI_DIR";
 
-/** One entry of a file: its local id and the manifest (the file's object without `id`). */
 export interface IUiFileEntry {
   readonly id: string;
   readonly manifest: Readonly<Record<string, unknown>>;
@@ -46,10 +35,6 @@ const LOCAL_ID = /^[a-z0-9_.-]+$/;
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/**
- * Read one manifest file: an object, or a list of objects, each with an `id` and the fields of a manifest entry
- * (docs/specs/UI_SLOTS.md). A file is good as a whole or refused as a whole, with every problem named.
- */
 export function loadUiFile(path: string): readonly IUiFileEntry[] {
   let parsed: unknown;
   try {
@@ -97,19 +82,12 @@ const manifestFiles = (directory: string): string[] =>
     .map((entry) => join(resolve(directory), entry.name))
     .sort();
 
-/**
- * Plugin `ui-directory`: reads the manifest files of a folder (`config/ui/`, or `AGENT_HARNESS_UI_DIR` when no folder is given) and registers their entries in `ui`, owned by this plugin's row
- * id. While the kernel watches, an edit is applied in place: a file that still reads replaces its entries at once; one that no longer reads
- * is refused (named in `ui/refused`, and its last good entries keep serving). An id used by two files belongs to the first file by name; the
- * second is refused.
- */
 export default definePlugin<IUiDirectoryOptions>({
   name: "ui-directory",
   inject: ["ui"],
   capabilities: [PluginCapability.ContributeUi],
   apply(ctx, options) {
     if (safeMode()) {
-      // safe mode (AGENT_HARNESS_SAFE_MODE=1): nothing a person or the agent wrote is served
       return;
     }
     const given = [...(options.directory === undefined ? [] : [options.directory]), ...(options.directories ?? [])];
@@ -130,7 +108,6 @@ export default definePlugin<IUiDirectoryOptions>({
     const files = new LastGoodSet<string, readonly IUiFileEntry[], IUiRefusal>({ announce, same: (held, next) => JSON.stringify(held) === JSON.stringify(next) });
     const registered = new Map<string, { readonly value: readonly IUiFileEntry[]; readonly removers: (() => void)[] }>();
 
-    // one pass: the files that read, and the ones refused (a repeated id across files is a refusal of the later file)
     const readAll = (): { good: Map<string, readonly IUiFileEntry[]>; refused: Map<string, IUiRefusal> } => {
       const good = new Map<string, readonly IUiFileEntry[]>();
       const refused = new Map<string, IUiRefusal>();

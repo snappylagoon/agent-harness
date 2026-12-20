@@ -10,7 +10,6 @@ import { COMPUTER_CAPABILITIES, ComputerPlugin, computerToolAccess, computerTool
 
 import { FakeComputerEngine, fakeComputerPort } from "../fixtures/computer-fake/Engine";
 
-// `computer-tools` (c2): the plugin mounts bundled with both capabilities, registers one entry and lists the described tools. The row is off in the shipped configs.
 
 const MODULE = "@agent-harness/plugin-computer-tools/Tools";
 const NAMES = Object.keys(computerToolDescriptions);
@@ -26,7 +25,6 @@ const rowOf = (file: string): { id: string; module: string; enabled?: boolean } 
   const rows = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config", file), "utf8")) as { plugins: { id: string; module: string; enabled?: boolean }[] }).plugins;
   return rows.find((row) => row.id === ComputerPlugin.Name)!;
 };
-// The shipped row is off; the test turns it on to mount the module the row names.
 const mount = async (file: string): Promise<IKernel> => {
   const { enabled: _off, ...row } = rowOf(file);
   kernel = await bootHarness({ plugins: [row] as never });

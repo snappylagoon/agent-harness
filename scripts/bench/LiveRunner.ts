@@ -1,7 +1,3 @@
-/**
- * The live runner of the bench: one fresh in-process host on Bedrock per run (tests/golden/files/Live.ts), a new session, the seeded
- * folder, one message with the approvals approved, then the checker. Only entered without `--fake`, with `LIVE=1` (it spends tokens).
- */
 import { BENCH_TASKS, seedFolder } from "../../tests/golden/bench/Tasks";
 import { ARMS, dialectKind, RUN_TIMEOUT_MS } from "./Pure";
 import type { RunResult, RunSpec } from "./Pure";

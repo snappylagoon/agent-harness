@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { SettingsCategory, SettingsFact, SettingsGroup, SettingsRow } from "@agent-harness/app/features/settings/Group";
 
-// The grouped rows of the settings pages: a category with a title and a lighter description, one joined group, each row a label at the left and its inputs at the right.
 
 const page = renderToStaticMarkup(
   <SettingsCategory title="Limits" description="What one turn may spend.">

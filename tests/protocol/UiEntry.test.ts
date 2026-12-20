@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { UI_CONTRACT, UI_ICONS, UI_LIMITS, UI_SLOT_BINDINGS, UI_SLOT_CARDINALITY, UI_SLOT_IDS, UI_SLOT_KINDS, UI_SLOT_SINCE, uiEntryProblems, uiSlotCatalog, uiUnknownSlotProblem, type UiSlotScope } from "@agent-harness/protocol/wire/Ui";
 
-// The manifest validator (docs/specs/UI_SLOTS.md): one row per rule. A good entry per slot first, then each way an entry is refused.
 
 const button = { slot: "chat.turn.assistant.actions", order: 10, kind: "button", label: "Pin", icon: "pin", action: { type: "command", name: "pin", args: { turn: "${turn.id}" } } };
 const link = { slot: "app.nav.item", order: 70, kind: "link", label: "Docs", icon: "book-open", url: "https://example.com/docs" };

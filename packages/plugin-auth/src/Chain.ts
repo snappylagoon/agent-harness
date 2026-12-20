@@ -11,18 +11,9 @@ import { parseApiToken } from "./Token";
 export type AuthInit = {
   readonly clock: Pick<IClock, "now">;
   readonly lockout?: LockoutLimit;
-  /** Told of every attempt (`auth.succeeded`, `auth.failed`); asked at each use. */
   readonly emit?: () => AuthAuditSink | null;
 };
 
-/**
- * The chain: the first authenticator that recognises the credential decides. A token that none recognises (a wrong shape, an
- * unknown kind) is `auth_invalid`, never a fall through to the next authenticator and never anonymous.
- *
- * Failures (`auth_invalid` only: an expired or revoked token was a right secret) are counted per source address and per token id
- * over a sliding window; a key that used its failures is refused `auth_invalid` without any authenticator running (no hashing).
- * Every attempt is an audit event, with the token id when its shape was right and never the token.
- */
 export class Auth implements IAuth {
   private readonly failures: FailureCounter;
 
@@ -41,7 +32,6 @@ export class Auth implements IAuth {
     try {
       this.init.emit?.()?.(event);
     } catch {
-      // a listener that throws must not decide a login
     }
   }
 

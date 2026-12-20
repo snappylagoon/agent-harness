@@ -9,7 +9,6 @@ import type { HostOptions, IHost } from "@agent-harness/host";
 import { InboundHeader, sign, verify } from "@agent-harness/webhooks";
 import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/UnitOfWork";
 
-// The host serves the webhooks.* methods over its bus, store and secret store: a published event reaches a local server signed, the secret is shown once.
 
 const KEY = "ab".repeat(32);
 type Received = { headers: Headers; body: string };
@@ -68,7 +67,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

@@ -4,12 +4,9 @@ import type { ToolView } from "../../feed/Reducer";
 import { asArray, asDict, asString } from "../../lib/Json";
 import { QUESTION_TOOL } from "./ComposerContextMenuAsk";
 
-// The small version of the composer's approval and question cards, inside a tool's trace (slot `chat.turn.part.tool`): while the ask waits it
-// points at the composer; once it is answered it says what the person decided or replied. Read-only.
 
 const NOTE = "text-xs text-muted-foreground";
 
-/** An approval's line: waiting, denied (with the reason) or approved (by whom). Nothing when the call needed no one's yes. */
 export function TurnPartToolApproval({ tool }: { readonly tool: ToolView }): ReactNode {
   if (tool.status === "awaiting_approval") {
     return <p className={NOTE} data-ask-summary="approval">Waiting for your approval in the composer.</p>;
@@ -22,7 +19,6 @@ export function TurnPartToolApproval({ tool }: { readonly tool: ToolView }): Rea
 
 type Answered = { readonly question: string; readonly line: string };
 
-/** What the result of `ask_user_question` says each question got: the titles chosen and the person's own words, or "skipped". */
 export function answersOf(output: string | null): readonly Answered[] | null {
   if (output === null) {
     return null;
@@ -46,7 +42,6 @@ export function answersOf(output: string | null): readonly Answered[] | null {
   });
 }
 
-/** A question's lines: waiting, or each question with the answer it got. */
 export function TurnPartToolQuestion({ tool }: { readonly tool: ToolView }): ReactNode {
   if (tool.name !== QUESTION_TOOL) {
     return null;

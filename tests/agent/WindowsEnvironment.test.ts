@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { chooseShell } from "@agent-harness/agent/tools/Shell";
 import { completeWindowsEnvironment, envValue, expandVariables, parseRegQuery } from "@agent-harness/agent/tools/WindowsEnvironment";
 
-// A Windows process started with almost no environment (the managed desktop's engine) still gets a shell, with no install and no PATH.
 
 const ROOT = "C:\\Windows";
 

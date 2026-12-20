@@ -23,7 +23,6 @@ const full = { mode: AiPermissionMode.Bypass };
 
 async function writeWithChild(options: {
   tool: typeof BuiltinTool.FileWrite | typeof BuiltinTool.Bash;
-  /** The op of `file_write` (default `write`). */
   op?: FileWriteOp;
   parent?: AiPermissionSettings;
   child?: AiPermissionSettings;

@@ -4,7 +4,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { FOCUS_DEBOUNCE_MS, createDebounce } from "@agent-harness/app/features/projects/TaskFolderFocus";
 import type { Timers } from "@agent-harness/app/features/projects/TaskFolderFocus";
 
-// A fake clock: `at(ms)` moves time and runs the timers that fall due.
 function clock() {
   let now = 0;
   let next = 1;

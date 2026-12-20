@@ -1,5 +1,3 @@
-// The server shape (spike 3): one Bun.serve on a random loopback port with a REST route and a WebSocket, a token from the environment
-// (constant-time compare), GET /healthz, a feed with a cursor, and a clean shutdown on a signal, on stdin close and on POST /api/v1/harness/shutdown.
 import { createHash, timingSafeEqual } from "node:crypto";
 
 export interface IEvent {
@@ -10,15 +8,11 @@ export interface IEvent {
 
 export interface IServeOptions {
   readonly token: string;
-  /** An unauthenticated page at GET / (the browser check); the token comes in the URL hash, which a browser never sends. */
   readonly page?: string;
-  /** Extra REST routes after the token check: `POST /api/v1/harness/x`. */
   readonly routes?: Record<string, (req: Request) => Response | Promise<Response>>;
-  /** Called once on shutdown, before the process exits. */
   readonly onShutdown?: () => Promise<void>;
 }
 
-/** Constant-time token check: compare digests of equal length, so neither the length nor the prefix leaks. */
 export function sameToken(given: string, expected: string): boolean {
   const a = createHash("sha256").update(given).digest();
   const b = createHash("sha256").update(expected).digest();
@@ -26,7 +20,6 @@ export function sameToken(given: string, expected: string): boolean {
 }
 
 const bearer = (req: Request): string => (req.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
-/** A browser WebSocket cannot set headers: the token travels as the subprotocol `bearer.<token>` (never in the URL). */
 const protocolToken = (req: Request): string | undefined =>
   (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((s) => s.trim()).find((s) => s.startsWith("bearer."));
 
@@ -77,7 +70,6 @@ export function startServer(options: IServeOptions) {
     },
     websocket: {
       open(ws) {
-        // replay what the client missed (seq above its cursor), then it is live: one loop, no gap, no duplicate
         for (const event of feed) if (event.seq > ws.data.cursor) ws.send(JSON.stringify(event));
         sockets.add(ws);
       },
@@ -93,12 +85,10 @@ export function startServer(options: IServeOptions) {
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
   process.on("SIGBREAK", () => void shutdown("SIGBREAK"));
-  // the parent (the Tauri shell) closing our stdin is the portable "stop": there is no SIGTERM on Windows
   process.stdin.on("end", () => void shutdown("stdin"));
   process.stdin.on("close", () => void shutdown("stdin"));
   process.stdin.resume();
 
-  // an internal timeout so a spike never hangs
   const limit = Number(process.env.SPIKE_MAX_SECONDS ?? 120);
   const stale = setTimeout(() => {
     console.log(`STALE: server ran ${limit}s without shutdown`);

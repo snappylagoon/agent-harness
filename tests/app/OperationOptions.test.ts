@@ -8,7 +8,6 @@ import { optionFieldsOf, parseOption, readOption, setOptionAt } from "@agent-har
 import type { OptionKind } from "@agent-harness/app/features/settings/OperationOptions";
 import { withView } from "@agent-harness/app/features/settings/SessionsView";
 
-// The pure parts of the Operations view: the typed options a card draws from a JSON Schema, and the address of a view.
 
 const catalogue = demoCatalogue() as unknown as OperationCatalogue;
 

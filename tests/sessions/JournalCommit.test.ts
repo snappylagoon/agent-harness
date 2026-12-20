@@ -33,7 +33,6 @@ import { made, runEvent } from "./RunSupport";
 const at = new Date(Date.UTC(2026, 0, 1, 12, 0, 0));
 const later = (seconds: number): Date => new Date(at.getTime() + seconds * 1000);
 
-/** The part of a unit of work the journal touches, kept in memory. */
 class FakeUnit {
   commits = 0;
   rollbacks = 0;
@@ -411,7 +410,6 @@ describe("the heartbeat", () => {
     const seen: string[] = [];
     journal.startHeartbeat(0.02, () => new Date(), { poll: 0.01, onCancel: (reason) => seen.push(reason) });
     unit.liveness = { state: SessionTurnState.Running, cancelReason: "stop" };
-    // the poll sees the stop request: wait for that, not for a guessed time
     const stop = Date.now() + 8000;
     while (seen.length === 0 && Date.now() < stop) {
       await Bun.sleep(5);

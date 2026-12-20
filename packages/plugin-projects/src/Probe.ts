@@ -6,25 +6,16 @@ import type { GitRunner } from "./Git";
 import type { GitRunnerLike } from "./GitAsync";
 
 export interface IProbeOptions {
-  /** Each git call is killed after this long (default 5 s); a timeout is `indeterminate`. */
   readonly timeoutMs?: number;
   readonly runGit?: GitRunner;
 }
 
-/**
- * What a folder is to git.
- * - `repo`: inside a working tree. `root` is the top level, `branch` is null when detached or unborn, `mainCheckout` is the main working tree of a linked worktree (else null).
- * - `not-repo`: git says it is not a working tree. `bare` is true for a bare repository (reported as not a work tree).
- * - `indeterminate`: git could not answer. `why` says whether git was not found or timed out. `marker` is the nearest folder above with a `.git` file or folder, found by a scan that runs only here.
- * - `error`: git refused (`dubious ownership`): the message is git's, never reported as not-repo; the safe.directory override is not passed.
- */
 export type ProbeResult =
   | { readonly kind: "repo"; readonly root: string; readonly branch: string | null; readonly defaultBranch: string | null; readonly linkedWorktree: boolean; readonly mainCheckout: string | null }
   | { readonly kind: "not-repo"; readonly bare: boolean }
   | { readonly kind: "indeterminate"; readonly marker: string | null; readonly why: IndeterminateWhy }
   | { readonly kind: "error"; readonly message: string };
 
-/** Why git did not answer: it was not found, or it timed out. */
 export const IndeterminateWhy = { NotFound: "not_found", TimedOut: "timed_out" } as const;
 export type IndeterminateWhy = (typeof IndeterminateWhy)[keyof typeof IndeterminateWhy];
 
@@ -41,19 +32,15 @@ export function markerAbove(path: string): string | null {
 }
 
 export interface IProbeAsyncOptions {
-  /** Each git call is killed after this long (default 5 s); a timeout is `indeterminate`. */
   readonly timeoutMs?: number;
-  /** A sync or an async runner; the result is awaited. */
   readonly runGit?: GitRunnerLike;
 }
 
-/** The `repo` answer from the git answers; shared by `probeGit` and `probeGitAsync`. */
 function repoResult(common: string, gitDir: string, root: string, branch: string | null, defaultBranch: string | null): ProbeResult {
   const linkedWorktree = normalizePath(common) !== normalizePath(gitDir);
   return { kind: "repo", root, branch, defaultBranch, linkedWorktree, mainCheckout: linkedWorktree ? (basename(common) === ".git" ? dirname(common) : common) : null };
 }
 
-/** The answer for a failed git call; shared by `probeGit` and `probeGitAsync`. */
 function failureResult(error: unknown, path: string): ProbeResult {
   const message = messageOf(error);
   if (/dubious ownership|safe\.directory/i.test(message)) return { kind: "error", message };
@@ -92,7 +79,6 @@ export function probeGit(path: string, options: IProbeOptions = {}): ProbeResult
   }
 }
 
-/** `probeGit` with an awaited runner: the same answer, and the event loop is free while git runs. */
 export async function probeGitAsync(path: string, options: IProbeAsyncOptions = {}): Promise<ProbeResult> {
   const run: GitRunnerLike = options.runGit ?? defaultRunGit;
   const git = async (args: readonly string[]): Promise<string> => await run(args, path, { timeoutMs: options.timeoutMs ?? 5_000 });

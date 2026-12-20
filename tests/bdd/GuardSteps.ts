@@ -11,16 +11,13 @@ import { World } from "./World";
 import { WORK_PREFIX } from "./WorkDirs";
 import { newBarrier, releaseWhenReady } from "../db/Barrier";
 
-// Invariants of the project that were unit tests, kept as scenarios: the name is spelled in one place, and what two real
-// processes do to one SQLite file (docs/SQLITE.md).
 
 const ROOT = join(import.meta.dir, "..", "..");
-// the library packages that were src/ (the kernel and the storage drivers name harness ids in comments and were never scanned)
 const LIBRARY = ["core", "agent", "harnesses", "sessions", "storage"];
 
 function files(dir: string): string[] {
   return readdirSync(dir)
-    .filter((entry) => !entry.startsWith(WORK_PREFIX)) // scratch sandboxes of running or interrupted scenarios
+    .filter((entry) => !entry.startsWith(WORK_PREFIX))
     .flatMap((entry) => {
       const path = join(dir, entry);
       return statSync(path).isDirectory() ? files(path) : [path];
@@ -31,16 +28,11 @@ steps.step("the project's name is spelled in one place", () => {
   const offenders = [...LIBRARY.flatMap((name) => files(join(ROOT, "packages", name, "src"))), ...files(join(ROOT, "tests"))]
     .filter((path) => /\.(ts|feature)$/.test(path))
     .filter((path) => !path.endsWith(join("core", "src", "Identity.ts")))
-    // the workspace package scope (`@agent-harness/kernel`) is package metadata, renamed with package.json
     .filter((path) => readFileSync(path, "utf8").replaceAll(`@${HARNESS_NAME}/`, "").includes(HARNESS_NAME))
     .map((path) => relative(ROOT, path));
-  // renaming is one constant (packages/core/src/Identity.ts), plus package.json and the README
   expect(offenders).toEqual([]);
 });
 
-// The unit path (no kernel: a unit of work over a file or memory, a manual clock) builds its env with the factory; everything that boots
-// a kernel asks the host (`packages/host`), whose env follows the registries and seams. The two-process live demos (LiveSession, LiveEscalation) open a store of their
-// own with no kernel and are unit-path too.
 const UNIT_PATH: readonly string[] = [
   "packages/sessions/src/",
   "tests/sessions/",
@@ -67,7 +59,6 @@ steps.step("the session environment is built by hand only in the unit-path files
   expect(offenders).toEqual([]);
 });
 
-// ── two real OS processes on one SQLite-family file ────────────────────────────────────────────────────────────────────
 
 type Report = { readonly who: string; readonly committed: readonly string[]; readonly errors: Readonly<Record<string, number>> };
 type Race = { readonly reports: Report[]; readonly stored: number; readonly rounds: number };
@@ -82,7 +73,6 @@ steps.step(
     const dir = mkdtempSync(join(tmpdir(), "multi-"));
     world.cleanups.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
     expect(orm).toBe("mikro");
-    // a server store is a schema of its own on a database of its own; a file store is a file
     const server = database === "postgres" ? await provision() : null;
     if (server !== null) {
       world.asyncCleanups.push(async () => await server.stop?.());
@@ -93,7 +83,6 @@ steps.step(
     const setup = await openStorage(url, scope);
     await setup.createSchema();
     await setup.close();
-    // both workers open the store first and start their rounds together (tests/db/Barrier.ts): the race must overlap
     const barrier = newBarrier(dir);
     const children = ["a", "b"].map((who) =>
       Bun.spawn(["bun", WORKER, url, mode, String(rounds), who, schema], { stdout: "pipe", stderr: "pipe", env: { ...process.env, BARRIER_DIR: barrier, ...(mode === "deferred" ? { BARRIER_ROUNDS: "2" } : {}) } }),
@@ -139,9 +128,7 @@ steps.step("no transaction failed and none was lost", (world: World) => {
   expect(race.stored).toBe(2 * race.rounds);
 });
 
-// ── the schema's names: snake_case in the database, camelCase in code ────────────────────────────────────────────────────
 
-// lower case words joined by single underscores: `session_turn_edges`, `turn_id`, `ix_session_memory_tombstones_boundary`
 const SNAKE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 
 steps.step("every table, column and index of the schema is spelled in snake_case", async (world: World) => {
@@ -158,10 +145,8 @@ steps.step("every table, column and index of the schema is spelled in snake_case
     const objects = database
       .query("SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
       .all() as { type: string; name: string; tbl_name: string }[];
-    // a guard that saw no table guards nothing
     expect(objects.filter((object) => object.type === "table").length).toBeGreaterThan(20);
     for (const object of objects) {
-      // an index the engine names itself for a constraint has no name of ours
       if (object.type === "index" && object.name.startsWith("sqlite_autoindex")) {
         continue;
       }
@@ -180,24 +165,17 @@ steps.step("every table, column and index of the schema is spelled in snake_case
   } finally {
     database.close();
   }
-  // a name that is not snake_case is renamed in its entity (packages/storage/src/orm/mikro/Entities*.ts), never excused here
   expect(offenders).toEqual([]);
 });
 
-// ── bun test must only run our own tests ─────────────────────────────────────────────────────────────────────────────────
 
 steps.step("bun test is scoped to our own tests folder", () => {
-  // `bun test` finds *.test.ts anywhere under the working directory, including third-party clones in references/ and
-  // experiments in spikes/, whose tests must never run here (a clone's test suite once ran by accident)
   const config = readFileSync(join(ROOT, "bunfig.toml"), "utf8");
   expect(config).toMatch(/^\[test\]\s*$/m);
   expect(config).toMatch(/^root\s*=\s*"tests"\s*$/m);
 });
 
-// ── a package never imports itself by name, except a plugin's helper ─────────────────────────────────────────────────────
 
-// docs/PACKAGES.md, layer rule 1. A plugin entry is bundled privately by the reloader, so a class several entries share lives in a
-// helper module that the entries import by their own package name (one external, shared instance: `instanceof` holds).
 const PACKAGES = join(ROOT, "packages");
 
 function packageNames(): { readonly dir: string; readonly name: string }[] {
@@ -206,7 +184,6 @@ function packageNames(): { readonly dir: string; readonly name: string }[] {
     .map((dir) => ({ dir, name: (JSON.parse(readFileSync(join(PACKAGES, dir, "package.json"), "utf8")) as { name: string }).name }));
 }
 
-/** The files that are entries: a row of the plugins file names them, or the kernel would take them as a plugin (`apply` or a default export). */
 function isEntry(path: string, rows: ReadonlySet<string>): boolean {
   const source = readFileSync(path, "utf8");
   return (

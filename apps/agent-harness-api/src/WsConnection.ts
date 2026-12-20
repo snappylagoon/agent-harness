@@ -1,7 +1,5 @@
 import type { ApiCaller } from "./Auth";
 
-// The state of one WebSocket connection, as a union with one transition function (`wsStep`) and one routing function (`wsRoute`).
-// Ws.ts reads the phase after every await, so a socket that closed meanwhile never gets an answer, a subscription or an auth.ok.
 
 export type WsConn =
   | { readonly kind: "unauthenticated" }
@@ -17,17 +15,14 @@ export type WsConnEvent =
   | { readonly kind: "close" }
   | { readonly kind: "closed" };
 
-/** What the server does with an incoming frame. */
 export type WsRoute = "hello" | "refuse" | "serve" | "drop";
 
-/** The compiler proves a switch covers every case; this is the runtime half. */
 function assertNever(value: never, what = "value"): never {
   throw new Error(`unhandled ${what}: ${JSON.stringify(value)}`);
 }
 
 export const WS_START: WsConn = { kind: "unauthenticated" };
 
-/** A frame in each phase: the first authenticates, one during the await is refused, an authenticated one is served, a dying socket's is dropped. */
 export function wsRoute(conn: WsConn): WsRoute {
   switch (conn.kind) {
     case "unauthenticated":
@@ -44,7 +39,6 @@ export function wsRoute(conn: WsConn): WsRoute {
   }
 }
 
-/** An event that does not apply to the phase leaves it as it is. */
 export function wsStep(conn: WsConn, event: WsConnEvent): WsConn {
   switch (conn.kind) {
     case "closed":

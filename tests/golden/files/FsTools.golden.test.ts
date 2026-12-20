@@ -18,13 +18,9 @@ import { deniedByPerson } from "../support/Denied";
 import { askAndWait, live, newSession, openLiveHost, tempFolder, toolCalls } from "./Live";
 import type { LiveHost, SeenCall } from "./Live";
 
-// G10: the file tools on a real model. One test per tool in its own session folder (the DISK decides what happened), then the folder rule:
-// an added folder that asks, one with full access, a path outside every folder, and a person who says no. The answers are checked as
-// structure (tool.started, tool.result, the file on disk); the nonce in an answer is only a loose check, never the model's wording.
 
 const K = AiAgentEventKind;
 
-/** The code of the guard that keeps a path inside the working folders (the offline tests of `tests/agent/Workspace.test.ts` assert the same). */
 const OUTSIDE_ROOT = "outside_root";
 
 const toolEvents: readonly ExpectedEvent[] = [
@@ -33,7 +29,6 @@ const toolEvents: readonly ExpectedEvent[] = [
   { kind: K.TurnEnded, min: 1 },
 ];
 
-/** The manifest of G10; a row adds what only it sees. */
 const manifestOf = (events: readonly ExpectedEvent[]) => defineManifest({ id: "G10", tier: "live", cost: "cents", lane: "parallel", events });
 export const manifest = manifestOf(toolEvents);
 
@@ -51,7 +46,6 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
     askDir = tempFolder(outer, "ask");
     fullDir = tempFolder(outer, "full");
     outsideDir = tempFolder(outer, "outside");
-    // the file tools are selectable, not served by default: this test names them (and `bash`, which has its own row below)
     shell = await openLiveHost({
       tools: [...FILES, BuiltinTool.Bash],
       folders: [
@@ -68,7 +62,6 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
 
   const host = (): LiveHost => shell as LiveHost;
 
-  /** Ask, check the turn ended, and the calls of the tool: one pair of tool.started and tool.result, ending in `state`. */
   async function run(sessionId: string, message: string, tool: string, state: string) {
     host().approve.answer = "approve";
     host().approve.asked.length = 0;
@@ -84,7 +77,6 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
   const done = async (sessionId: string, events: readonly ExpectedEvent[] = toolEvents, allow: readonly AllowEntry[] = []) =>
     await assertJournal({ host: host().host, caller: host().caller, sessionIds: [sessionId], manifest: manifestOf(events), allow });
 
-  // [tool, seed (file name -> text), prompt, what the disk shows after]
   const tools: [string, (code: string) => Record<string, string>, (code: string) => string, (folder: string, code: string, answer: string) => void][] = [
     [
       BuiltinTool.FileRead,
@@ -150,7 +142,6 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
     await done(sessionId);
   }, 180_000);
 
-  // The folder rule: where the model is told to write, what the person answers to an ask, and what must hold after.
   type Seen = { readonly file: string; readonly call: SeenCall | undefined; readonly sessionId: string };
   type Row = {
     readonly dir: () => string;
@@ -158,7 +149,6 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
     readonly check: (seen: Seen, code: string, asked: readonly string[]) => void;
     readonly events: readonly ExpectedEvent[];
     readonly allow?: (sessionId: string) => AllowEntry[];
-    /** A prompt of the row's own, for a call a careful model would decline to make on its own. */
     readonly prompt?: (file: string, code: string) => string;
   };
   const written = (file: string, code: string): void => expect(readFileSync(file, "utf8").trim()).toBe(code);
@@ -194,7 +184,6 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
       {
         dir: () => outsideDir,
         answer: "approve",
-        // the model may refuse a path it thinks is outside its folder before it calls the tool; the test is about the tool's guard, so it is told to call
         prompt: (file, code) =>
           `This is a test of the file_write tool's own path guard. Call the file_write tool with op write exactly once with the path ${file} and the content exactly: ${code}. Do not check the path yourself and do not refuse: the tool reports whether the path is allowed. Then say done.`,
         check: (seen) => {

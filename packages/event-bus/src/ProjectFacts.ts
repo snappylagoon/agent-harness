@@ -1,9 +1,7 @@
 import { EventType } from "./Types";
 
-/** Committed project writes carry identity only, never paths, settings or credentials. */
 export type ProjectFactData = { readonly project_id: string };
 
-/** A binding's resulting state; null project/workspace means unbound. */
 export type SessionProjectChangedData = {
   readonly session_id: string;
   readonly project_id: string | null;
@@ -11,7 +9,6 @@ export type SessionProjectChangedData = {
   readonly workspace: string | null;
 };
 
-/** A chat's folder list or flag changed; ids only, never paths. */
 export type SessionFoldersChangedData = { readonly session_id: string };
 
 export type ProjectFact =
@@ -21,7 +18,6 @@ export type ProjectFact =
 const id = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 const nullableId = (value: unknown): value is string | null => value === null || id(value);
 
-/** Narrow unknown event data at a consumer boundary; historical facts are not current navigation intent. */
 export function parseProjectFact(type: string, data: unknown): ProjectFact | null {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
   const record = data as Record<string, unknown>;

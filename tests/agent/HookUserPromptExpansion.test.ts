@@ -19,7 +19,6 @@ const billing = AiSkillSchema.parse({
   files: { "rates.md": "x" },
 });
 
-/** A turn that calls the `skills` tool with `skillName`, with an observer on `user_prompt_expansion`. */
 async function run(skillName: string | null, skills = [billing]) {
   const generator = new ScriptedGenerator(
     ...(skillName === null ? [answer("done")] : [toolCall("skills", { input: { skill_name: skillName } }), answer("done")]),

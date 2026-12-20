@@ -1,7 +1,3 @@
-/**
- * What a `client` command asks of the app: the app maps each id to what it does (open a view, change a view setting). Spelled once here;
- * `commands.run` returns the id as `client_action`, and `commands.list` shows it. docs/COMMANDS.md lists what each means.
- */
 export const ClientAction = {
   NewSession: "new_session",
   EditLastMessage: "edit_last_message",

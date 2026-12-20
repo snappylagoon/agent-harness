@@ -7,8 +7,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL } from "@agent-harness/plugin-models";
 
-// `models-tools`: the agent reads the catalogue (`model_catalogue`), edits its user layer (`model_edit`) and tests a connection (`model_edit` op `test`), with the logic
-// of the app's `model_catalogue.*` methods.
 
 const ROOT = resolve(import.meta.dir, "..", "..");
 const CARD = "anthropic/claude-haiku-5-5";
@@ -37,7 +35,6 @@ async function boot(): Promise<{ kernel: IKernel; user: string; urls: string[] }
         id: "models-tools",
         module: "@agent-harness/plugin-models/Tools",
         options: {
-          // the network and the AWS chain are fakes: no real profile, no real request
           connection: {
             fetch: async (url: string) => {
               urls.push(String(url));

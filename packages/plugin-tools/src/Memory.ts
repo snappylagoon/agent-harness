@@ -15,27 +15,8 @@ import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/Un
 import { searchTools } from "@agent-harness/sessions/SearchTools";
 import { turnUnitOf } from "@agent-harness/sessions";
 
-/**
- * What a plugins file says to mount the search tools (`memory` and `session`, each with ops `search` and `read`):
- * the facts of one tenant, as far as `scope` lets the agent see them, and the turns of that tenant's sessions the caller may
- * view. The person a call is for is the caller of the tool call (the session's owner); a call only narrows what `scope` and the
- * deployment's access policy reach, never widens it, and the store filters by tenant, owner and visibility itself.
- *
- *     - id: memory
- *       module: ./packages/plugin-tools/src/Memory.ts
- *       options:
- *         tenant: acme                                           # left out: the `tenant` seam's (default `default`)
- *         scope: { agentRefs: [support-bot] }                    # the most the agent may see of facts; none: every agent's
- *
- * The embedding model is not an option here: it is the `embedding` seam's (`plugin-seams/Embedding`), the one home of it, and
- * the plugin waits until that seam is mounted. The mode is logged once at startup: `none` offers the search modes `keyword`,
- * `grep` and `glob`; a model adds `hybrid` and `semantic` (the default mode is `hybrid` with a model, `keyword` without). The
- * access policy is the `access` seam's (owner-only while none is mounted). A change of the embedding seam re-applies the plugin.
- */
 export const MemoryToolOptionsSchema = z.strictObject({
-  /** The tenant whose facts and sessions the tools read; left out: the `tenant` seam's. */
   tenant: z.string().min(1).optional(),
-  /** The most the agent may see of the tenant's facts: each field narrows, a field left out leaves it open. */
   scope: z
     .strictObject({
       agentRefs: z.array(z.string()).nullable().optional(),
@@ -45,18 +26,13 @@ export const MemoryToolOptionsSchema = z.strictObject({
       teamRefs: z.array(z.string()).nullable().optional(),
     })
     .default(() => ({})),
-  /** The least relevance (0 to 1) a fact needs to come back from `memory` (op `search`) when the call names none; left out: 0.4 for words, and with an embedding the floor measured for that model (0.12 to 0.42, `search/RelevanceFloors.ts`). */
   minRelevance: z.number().min(0).max(1).optional(),
-  /** How long one search may take, in seconds (2 by default). */
   searchTimeoutSeconds: z.number().gt(0).max(60).optional(),
-  /** How long a tool waits for its answer, in seconds (10 by default). */
   timeoutSeconds: z.number().gt(0).optional(),
-  /** Put before each tool's registry id (`memory` (op `search`) ...). */
   prefix: z.string().optional(),
 });
 export type MemoryToolOptions = z.input<typeof MemoryToolOptionsSchema>;
 
-/** The storage seam as this plugin uses it: a unit of work, and whether each unit has a connection of its own. */
 interface IStorageSeam {
   unitOfWork(): Promise<ISessionUnitOfWork>;
 }
@@ -69,10 +45,6 @@ function storageOf(ctx: Context): IStorageSeam {
   return seam as IStorageSeam;
 }
 
-/**
- * Plugin `tools-memory`: the search tools, registered once. It reads the storage seam as it is at each call (a swapped
- * store is followed), the model client from the registries as they are at each call, and logs the embedding mode it was given.
- */
 export default definePlugin<MemoryToolOptions>({
   name: "tools-memory",
   inject: ["tools", "embedding"],
@@ -85,10 +57,8 @@ export default definePlugin<MemoryToolOptions>({
     console.info(
       `tools-memory: embedding ${embedding === null ? "none, search modes keyword, grep, glob" : `${embedding.model}, search modes hybrid, semantic, keyword, grep, glob`}`,
     );
-    // one client for the plugin's life: it reads the registries at each call, and rebuilds a binding whose provider was replaced
     const client = registryClient(ctx.root);
     const host = {
-      // the seam as it is at each call: the modes the tools offer are those of this apply, and a change of the seam re-applies it
       get embedding() {
         return embeddingNow();
       },
@@ -98,7 +68,6 @@ export default definePlugin<MemoryToolOptions>({
         return client;
       },
     };
-    // the conversation of the call being run: inside a turn, the tools read through the turn's own unit (a second one would wait for its lease)
     const calling = new AsyncLocalStorage<string | null | undefined>();
     const open = async (): Promise<LookupUnit> => {
       const turnUnit = turnUnitOf(calling.getStore());
@@ -107,7 +76,6 @@ export default definePlugin<MemoryToolOptions>({
       }
       const storage = storageOf(ctx);
       const uow = await storage.unitOfWork();
-      // a store that leases a connection per unit needs it back; one that shares a unit (a file) must not end the turn's own
       return { uow, release: async () => await uow.commit() };
     };
     const runtimes = searchTools({

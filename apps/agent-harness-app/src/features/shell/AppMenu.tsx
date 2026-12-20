@@ -8,10 +8,6 @@ import { tauriWindowApi } from "../../native/WindowApi";
 
 export const APP_MENU_TEXT = { trigger: "Application menu", quit: "Quit Agent Harness" } as const;
 
-/**
- * What the native "File" menu held, now that the window has no menu bar: one "..." button with the same items. Today the menu has one item, Quit, which sends the
- * event the tray's Quit sends (the managed quit path then runs). It has no shortcut, so nothing else changes. Without Tauri it draws nothing.
- */
 export function AppMenu({ api: given, className }: { api?: WindowApi | null; className?: string }) {
   const api = useMemo(() => (given === undefined ? tauriWindowApi() : given), [given]);
   if (api === null) return null;

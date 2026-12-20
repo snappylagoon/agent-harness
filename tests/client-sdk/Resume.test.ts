@@ -6,8 +6,6 @@ import type { AgentClient } from "@agent-harness/client-sdk/index";
 import { authOk, fakeWebSocket, tick } from "./Stubs";
 import type { Frame, ServerSocket } from "./Stubs";
 
-// Resume rules of a socket subscription against a fault-injecting server: what each connection does is a script, indexed by the
-// connection number. `after` of every subscribe is recorded.
 
 const FAST = { initialMs: 1, maxMs: 2, jitter: 0 };
 
@@ -140,7 +138,6 @@ describe("the bounded queue", () => {
     const stream = open(sdk, "sessions.watch", {}, { maxQueue: 3 });
     await tick(30);
     const first = await stream.next();
-    // 1..3 queued, 4 overflowed (gap), 5..6 queued, 7 overflowed (gap), 8..9 queued, 10 overflowed: one gap is left
     expect(first.value).toEqual({ kind: "gap", floor: 9, head: 10 });
     expect(stream.cursor).toBe("10");
     await stream.close();

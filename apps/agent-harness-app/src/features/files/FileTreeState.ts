@@ -1,20 +1,3 @@
-// The state machine of the project file explorer (right sidebar, Files tab): one pure reducer, no I/O. The component dispatches events and runs the
-// reads the state asks for (every folder in `Loading` is read once); a result comes back as an event stamped with the root and the generation it was
-// asked under, so an answer for an old root or from before a refresh is dropped.
-//
-// Folder load status (per path):   Idle --Expand--> Loading --ChildrenLoaded--> Loaded
-//                                                    Loading --ChildrenFailed--> Failed --Expand (retry)--> Loading
-//                                  Loaded --Refresh--> Loading (the old entries stay shown) ; SelectRoot / Refresh drop what is not open.
-//
-// | Event          | Effect                                                                                                   |
-// | SelectRoot     | another root: everything resets and the root folder starts loading; the same root: no change             |
-// | Expand         | the path opens; an Idle or Failed folder starts loading (so a retry is an Expand)                         |
-// | Collapse       | the path closes; its loaded children are kept                                                            |
-// | CollapseAll    | every path closes (the root stays)                                                                       |
-// | ChildrenLoaded | the entries are stored, unless the root or the generation is stale                                       |
-// | ChildrenFailed | the folder is Failed with the message, unless stale                                                      |
-// | Refresh        | a new generation: the root and the open folders load again, the others are forgotten                     |
-// | Filter / Select / ToggleHidden | the text, the selected row, and whether dot entries show                                         |
 
 export type FileEntryKind = "dir" | "file" | "link";
 export type FileEntry = { readonly name: string; readonly path: string; readonly kind: FileEntryKind };
@@ -23,7 +6,6 @@ export const FolderStatus = { Idle: "idle", Loading: "loading", Loaded: "loaded"
 
 export type FolderState =
   | { readonly status: typeof FolderStatus.Idle }
-  /** `stale`: the entries of the generation before a refresh, shown until the new answer comes. */
   | { readonly status: typeof FolderStatus.Loading; readonly stale?: readonly FileEntry[] }
   | { readonly status: typeof FolderStatus.Loaded; readonly entries: readonly FileEntry[]; readonly truncated: boolean }
   | { readonly status: typeof FolderStatus.Failed; readonly message: string };
@@ -120,10 +102,8 @@ export function fileTreeReducer(state: FileTreeState, event: FileTreeEvent): Fil
   }
 }
 
-/** The folders that must be read now: every one in `Loading`. */
 export const pendingFolders = (state: FileTreeState): string[] => Object.entries(state.folders).filter(([, folder]) => folder.status === FolderStatus.Loading).map(([path]) => path);
 
-// ---- rows -------------------------------------------------------------------------------------------------------------------------------------
 
 export const RowKind = { Folder: "folder", File: "file", Status: "status" } as const;
 
@@ -136,7 +116,6 @@ export const isHidden = (name: string): boolean => name.startsWith(".");
 
 const matches = (name: string, filter: string): boolean => name.toLowerCase().includes(filter.toLowerCase());
 
-/** The rows of the tree as shown: expanded folders open, dot entries only when asked, and with a filter every loaded name that matches plus the folders above it. */
 export function visibleRows(state: FileTreeState): TreeRow[] {
   const rows: TreeRow[] = [];
   if (state.root === null) {
@@ -145,7 +124,6 @@ export function visibleRows(state: FileTreeState): TreeRow[] {
   const filter = state.filter.trim();
   const expanded = new Set(state.expanded);
 
-  // does a loaded folder hold a name that matches, at any depth
   const holdsMatch = (path: string): boolean => {
     const folder = folderOf(state, path);
     const entries = folder.status === FolderStatus.Loaded ? folder.entries : folder.status === FolderStatus.Loading ? (folder.stale ?? []) : [];
@@ -192,11 +170,9 @@ export function visibleRows(state: FileTreeState): TreeRow[] {
   return rows;
 }
 
-// ---- keyboard ---------------------------------------------------------------------------------------------------------------------------------
 
 export const TreeKey = { Up: "ArrowUp", Down: "ArrowDown", Left: "ArrowLeft", Right: "ArrowRight", Home: "Home", End: "End", Enter: "Enter" } as const;
 
-/** What a key does at the selected row: move the selection, or emit a tree event. Only the rows that are items (folders and files) take part. */
 export function keyAction(rows: readonly TreeRow[], selected: string | null, key: string): FileTreeEvent | null {
   const items = rows.filter((row): row is Exclude<TreeRow, { kind: typeof RowKind.Status }> => row.kind !== RowKind.Status);
   if (items.length === 0) {

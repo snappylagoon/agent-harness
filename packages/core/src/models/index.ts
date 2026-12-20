@@ -1,4 +1,3 @@
-/** Model identity: the catalogue of labs, providers and models, and what each one accepts and produces. */
 
 export {
   AI_INPUT_MODALITIES,

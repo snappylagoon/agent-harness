@@ -4,7 +4,6 @@ import { PluginReactionDeliveryState as S } from "@agent-harness/core";
 import { newPluginReaction, newPluginReactionDelivery } from "@agent-harness/sessions/records/index";
 import { fresh } from "../db/support";
 
-// Reaction bindings and deliveries (docs/STORAGE.md, "Plugin reaction tables") on the store the tests run on.
 
 const ACTION = { kind: "webhook", url: "https://x.test/h", secret_ref: "r" } as const;
 const binding = (id: string) => newPluginReaction({ id, tenant: "t1", plugin: "notes", collection: "note", ops: ["create"], action: ACTION, createdBy: "u1" });

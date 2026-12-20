@@ -12,8 +12,6 @@ import { ComputerProfileEditorDialog } from "./ComputerProfileEditorDialog";
 import { useComputerProfiles, useDeleteComputerProfile } from "./ComputerProfiles";
 import { useIsOperator } from "./SettingsSidebar";
 
-// The allowed applications list of Settings > Computer (docs/COMPUTER.md): the named allow and deny lists of windows an agent may use. Every caller reads it; only an operator
-// (config:admin) sees New, Edit and Delete. The editor is ComputerProfileEditorDialog, driven by the reducer held here.
 
 export function ComputerProfilesSection() {
   const operator = useIsOperator();
@@ -24,7 +22,6 @@ export function ComputerProfilesSection() {
   const remove = useDeleteComputerProfile(() => setRemoving(null));
   const rows = sortProfiles(list.data ?? []);
   const shown = filterProfiles(rows, search);
-  // a refetched list that no longer says what the draft was opened on (changed, or gone) outdates the draft still being written
   const target = editor.kind === ComputerProfileEditorKind.Editing ? editor.target : null;
   const seenRevision = target === null ? null : (list.data?.find((one) => one.id === target.id)?.revision ?? null);
   useEffect(() => {

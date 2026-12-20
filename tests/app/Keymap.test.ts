@@ -5,7 +5,6 @@ import { KeyHandler, resolveKey } from "@agent-harness/app/features/layout/KeyRo
 import type { KeyContext } from "@agent-harness/app/features/layout/KeyRouting";
 import { DEFAULT_BINDINGS, DOCK_KEYMAP, RESERVED_APP_CHORDS, acceptedOverrides, bindingsWith, commandOfKey, conflictsOf, restoresOnEscape, validateChord } from "@agent-harness/app/features/layout/Keymap";
 
-// The dock keymap: one table, no two commands on a key; reopen uses Ctrl+Shift+T.
 
 const key = (name: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }> = { ctrlKey: true, altKey: true }) => ({
   key: name,
@@ -43,7 +42,6 @@ describe("the dock keymap", () => {
     expect(commandOfKey(key(name))).toBe(id);
   });
 
-  // swap takes Shift with the arrow, grow Shift with the vim letter; a Shift chord and its plain twin are two commands
   test.each([
     ["ArrowLeft", DockCommand.SwapLeft, DockCommand.FocusLeft],
     ["ArrowRight", DockCommand.SwapRight, DockCommand.FocusRight],
@@ -131,7 +129,6 @@ describe("rebinding", () => {
   });
 });
 
-// The collision matrix: (key, context) -> who gets it. A focused terminal keeps every key but its escape set.
 const ctx = (terminalFocused: boolean, more: Partial<KeyContext> = {}): KeyContext => ({ terminalFocused, dialogOpen: false, editableFocused: false, ...more });
 const ctrl = { ctrlKey: true };
 

@@ -5,7 +5,6 @@ import { METHOD_LIST, Scope } from "@agent-harness/protocol";
 import { ForgeId, ProjectKind, ProjectRole, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource } from "@agent-harness/core/Projects";
 import { FORGE_IDS, PROJECT_KINDS, PROJECT_ROLES, PROJECT_REPO_KINDS, PROJECT_REPO_PROBES, PROJECT_REPO_SOURCES } from "@agent-harness/protocol/wire/Projects";
 
-// The contract imports no other package, so it spells the project vocabularies once; the core's tables are their home.
 
 test.each([
   ["project kinds", PROJECT_KINDS, ProjectKind],

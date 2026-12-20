@@ -5,7 +5,6 @@ import { DOCKVIEW_OPTIONS, fromDockview, sameArrangement, sizesKey, toDockview }
 import { defaultLayout, normalize } from "@agent-harness/app/features/layout/Layout";
 import type { DockTree, LayoutDoc } from "@agent-harness/app/features/layout/Layout";
 
-// The adapter between the neutral dock tree and the dock library JSON: a round trip keeps the doc, invalid JSON gives the default layout.
 
 const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const group = (id: string, tabs: string[], active: string | null = tabs[0] ?? null): DockTree => ({ type: "group", id, tabs, active });
@@ -81,7 +80,6 @@ describe("fromDockview with invalid input", () => {
   });
 });
 
-// Does the library already show the doc? Presets rebuild the tree of the same groups, so the tabs alone cannot tell.
 describe("sameArrangement", () => {
   const row = layouts["a two-way split"] as LayoutDoc;
   const column = doc(split(Axis.Column, [0.5, 0.5], group("g1", ["a"]), group("g2", ["b"])), ["a", "b"], "b");

@@ -3,8 +3,6 @@ import { useSyncExternalStore } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { useSlotRegistry } from "../../slots/Slot";
 
-// A plugin's panel as a screen. The registry holds it (`Contribution.panel`), so a plugin that reloads changes it here with no reload, and one
-// that is unloaded leaves this page saying so. The panel's own blocks guard themselves (slots/Blocks.tsx).
 
 export function PanelScreen({ panelId }: { panelId: string }) {
   const registry = useSlotRegistry();

@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { AiRole, aiIsNotePart, aiMessageText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
 
-// Which parts of a message are host turn notes: the whole leading run of note-shaped texts, never the last part.
 
 const note = (name: string) => ({ kind: "text", text: `<note name="${name}">x</note>` });
 const words = { kind: "text", text: "hello" };

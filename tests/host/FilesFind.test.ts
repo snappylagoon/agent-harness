@@ -8,7 +8,6 @@ import { workspaceFolderStore } from "@agent-harness/agent";
 import type { IHost } from "@agent-harness/host";
 import { FIND_DEFAULT_LIMIT, FIND_MAX_LIMIT, FIND_MAX_VISITED, filesFind } from "@agent-harness/host/methods/FilesFind";
 
-// `files.find`: files and folders by name under the granted roots. The host is the members the method reads.
 
 const caller = { id: "ann" } as unknown as AiCaller;
 let base: string;
@@ -24,7 +23,6 @@ let linked = false;
 const hostOf = (workspace: string | null): IHost =>
   ({
     sessionWorkspace: async () => ({ path: workspace, exists: workspace !== null }),
-    // the session's reach: the shared folders (never the library), as `rootsOf` reads it for a session alone
     sessionReach: async () => [{ path: extra, access: "ask" }],
     workspaceFoldersFile: foldersFile,
     listProjectRepos: async () => [{ name: "repo", path: repo }],
@@ -134,9 +132,6 @@ describe("files.find", () => {
   });
 
   test("a deep match is found when the tree holds more entries than one walk may visit", async () => {
-    // one tree with more than FIND_MAX_VISITED entries: 41 sibling branches, each five levels down holding tiny files (the bulk),
-    // and the target at depth 5 beside them (a/b/c/chat/deep-target.ts). The walk goes one level per round, so the fifth round holds
-    // the target and the first files of the bulk together; the bound cuts the bulk and says so, and the target is still found.
     const dir = join(base, "deep");
     const targetFolder = join(dir, "a", "b", "c", "chat");
     mkdirSync(targetFolder, { recursive: true });
@@ -179,8 +174,6 @@ describe("files.find", () => {
   });
 
   test("a bound cuts a runaway walk and says so", async () => {
-    // the wide tree above has more entries than FIND_MAX_VISITED: a walk that finds nothing it looks for still stops at the bound and says so,
-    // rather than walking on until the time budget or the disk runs out. The limit is the maximum, so the limit cannot cut an empty answer, only the bound.
     const out = await find(hostOf(join(base, "deep")), { sessionId: "s", query: "no-such-name-xyzzy", limit: FIND_MAX_LIMIT });
     expect(out.items).toEqual([]);
     expect(out.truncated).toBe(true);

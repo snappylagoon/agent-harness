@@ -8,8 +8,6 @@ import { AgentError } from "@agent-harness/client-sdk";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The Projects page (`#/projects`) in the DOM on the demo world: the table and the grid, the search and the filters, the sort, Open, Settings and Remove, and the
-// empty, error and not-set-up states. The pure parts are ProjectsView.test.ts. Registered by `Ui.test.tsx`.
 
 const SHOP = String.raw`C:\Work\shop-git`;
 
@@ -23,7 +21,6 @@ function connect(fail: Fail = "none") {
   return { demo, connection };
 }
 
-/** Two projects: Shop with a folder and two chats (one closed), and Notes with none. */
 async function seeded(fail: Fail = "none") {
   const world = connect(fail);
   const client = world.demo.client;
@@ -203,7 +200,6 @@ export function projectsPageTests(): void {
       ["unavailable", /keeps no projects/],
     ])("a list that cannot be read (%s) says why, and not that there is no project", async (fail, text) => {
       const ui = await listed(fail);
-      // the sidebar reads the same list with the default retries: the error shows after them
       await waitFor(() => expect(within(ui.region).getByText(text)).toBeTruthy(), { timeout: 12_000 });
       expect(within(ui.region).queryByText(/No project yet/)).toBeNull();
     });

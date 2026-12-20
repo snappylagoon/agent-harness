@@ -1,6 +1,3 @@
-// A stand-in for a vendor CLI that needs a login (`codex`): the first argument is a marker file that says "signed in".
-// `--version` prints a version the binding accepts; `login status` exits 1 until the marker exists; `login` writes the marker.
-// Offline and instant: the probe runs it through a fake spawn that prepends `bun <this file> <marker>`.
 import { existsSync, writeFileSync } from "node:fs";
 
 const [marker, ...argv] = process.argv.slice(2);

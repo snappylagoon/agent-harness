@@ -6,12 +6,9 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import { ROOT } from "./SourceScan";
 
-// The golden runner and its tests stop only what they started, by pid (a tree kill of the own child). A kill by image or
-// process name could end the person's own running app, so it is banned in the runner, its helpers and the golden tests.
 
 const join2 = (...parts: readonly string[]): string => parts.join("");
 
-// Built from parts so this file does not match its own rules (it is also excluded from the scan).
 const RULES: readonly { readonly name: string; readonly pattern: RegExp }[] = [
   { name: "taskkill by image name", pattern: new RegExp(String.raw`task` + String.raw`kill[\s\S]{0,80}?["'\s][/-]im\b`, "i") },
   { name: "pkill", pattern: new RegExp(String.raw`\bp` + String.raw`kill\b`) },
@@ -24,7 +21,6 @@ const RULES: readonly { readonly name: string; readonly pattern: RegExp }[] = [
 const stripComments = (source: string): string =>
   source.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, (text) => text.replace(/[^\n]/g, " ")).replace(/^[ \t]*\/\/.*$/gm, "");
 
-/** The names of the by-name kill rules the source breaks (whole-line comments are ignored); empty when clean. */
 export function offendingKill(source: string): string[] {
   const code = stripComments(source);
   return RULES.filter((rule) => rule.pattern.test(code)).map((rule) => rule.name);

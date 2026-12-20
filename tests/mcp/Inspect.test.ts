@@ -18,7 +18,6 @@ import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "../host/QuietChat";
 import { FILES } from "../support/FileTools";
 
-// What an app shows when a person inspects a skill or a tool (`skills.get`, `tools.get`): the instructions of a skill, and the schemas of a tool, an MCP server's included.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const STDIO_SCRIPT = resolve("tests/mcp/fixtures/StdioServer.ts");
@@ -30,7 +29,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds
     }
   }
 });

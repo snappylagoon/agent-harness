@@ -1,12 +1,3 @@
-/**
- * A session type's settings, the type's layer of the ladder: `getSessionTypeSettings`,
- * `listSessionTypeSettingsVersions`, `updateSessionTypeSettings`.
- *
- * A layer is a sparse `SessionConfig`, a prompt pin and the type's `runtime` (which session graph its sessions are, and
- * the harness that runs them), and is **append-only**: an update writes a new version and never touches an old one, so a
- * turn that ran on version 3 keeps meaning version 3. Like the type itself, this is configuration and not a person's
- * data, so who may write it is the controller's to decide.
- */
 
 import { isDeepStrictEqual } from "node:util";
 
@@ -42,17 +33,14 @@ async function typeOf(env: SessionEnv, code: string): Promise<SessionType> {
   return found;
 }
 
-// ── get ────────────────────────────────────────────────────────────────────────
 
 export type GetSessionTypeSettingsInput = {
   readonly caller: AiCaller;
   readonly code: string;
-  /** The latest when left out. */
   readonly version?: number | null;
 };
 
 export type GetSessionTypeSettingsOutput = {
-  /** Null while the type has no settings: a valid state, not an error. */
   readonly settings: SessionTypeSettings | null;
 };
 
@@ -75,12 +63,10 @@ export async function getSessionTypeSettings(
   throw new SessionNotFound("settings_version_not_found", `${input.code} has no settings version ${input.version}`);
 }
 
-// ── list ───────────────────────────────────────────────────────────────────────
 
 export type ListSessionTypeSettingsVersionsInput = { readonly caller: AiCaller; readonly code: string };
 
 export type ListSessionTypeSettingsVersionsOutput = {
-  /** Newest first. */
   readonly items: readonly SessionTypeSettings[];
 };
 
@@ -92,43 +78,26 @@ export async function listSessionTypeSettingsVersions(
   return { items: await env.uow.sessionTypes.settingsVersions(input.code) };
 }
 
-// ── update ─────────────────────────────────────────────────────────────────────
 
-/**
- * What to set. By default it is **merged over the latest version**: what it sets changes, the rest is kept. With
- * `replace: true` the new version is exactly this, so leaving a setting out resets it to inherit (a layer cannot clear a
- * setting by naming it: `null` is "left out"). `runtime` left out keeps the latest's, even under `replace`.
- */
 export type UpdateSessionTypeSettingsInput = {
   readonly caller: AiCaller;
   readonly code: string;
   readonly config?: SessionConfig;
-  /** Which session graph and harness. */
   readonly runtime?: SessionRuntime | SessionRuntimeInput | null;
   readonly replace?: boolean;
-  /** The version the caller saw: 0 for none; refused if stale. */
   readonly expectedVersion?: number | null;
-  /** Set by a restore only: the version being put back, carried on `config_change` as `restored_from`. */
   readonly restoredFrom?: number | null;
 };
 
 export type UpdateSessionTypeSettingsOutput = {
-  /** The new version, or the latest one when nothing changed. */
   readonly settings: SessionTypeSettings;
-  /** False when the result is what the latest version already is: no new version is written. */
   readonly changed: boolean;
 };
 
-/** Whether a layer already says this: compared as what it sets, so defaults do not count. */
 function same(left: SessionTypeSettings, config: SessionConfig, runtime: SessionRuntime | null): boolean {
   return sameSets(left.config, config) && isDeepStrictEqual(left.runtime, runtime);
 }
 
-/**
- * Write a new version. The caller must be allowed to configure types (`canConfigureTypes`: the access port's
- * `canConfigureTypes`, or else a caller who sees every session of every tenant), or the call is refused
- * `type_settings_forbidden`.
- */
 export async function updateSessionTypeSettings(
   env: SessionEnv,
   input: UpdateSessionTypeSettingsInput,
@@ -139,7 +108,6 @@ export async function updateSessionTypeSettings(
   return await applySessionTypeSettings(env, input);
 }
 
-/** The write without the access check: the host's own seeding (`seedSessionTypes`) is not a caller's request. */
 export async function applySessionTypeSettings(
   env: SessionEnv,
   input: UpdateSessionTypeSettingsInput,
@@ -164,7 +132,6 @@ export async function applySessionTypeSettings(
   if (input.runtime !== undefined) {
     runtime = input.runtime === null ? null : SessionRuntimeSchema.parse(input.runtime);
   } else {
-    // What a type is does not reset with its settings.
     runtime = latest !== null ? latest.runtime : null;
   }
   if (config.harness !== undefined) {
@@ -196,7 +163,6 @@ export async function applySessionTypeSettings(
   const after = config.agent?.generation?.text?.model ?? null;
   const write = async (): Promise<void> => await repository.addSettings(written);
   if (after !== null) {
-    // a model the layer now names, other than the one it named: the type's sessions will run another
     await switchingModel(
       env,
       { sessionId: null, tenant: kind.ownerTenant, turnId: null, sessionType: kind.code },
@@ -219,9 +185,7 @@ export async function applySessionTypeSettings(
   return { settings: written, changed: true };
 }
 
-// ── diff and restore ───────────────────────────────────────────────────────────
 
-/** A version of the type's settings: 0 is the empty layer (null); one that does not exist is `settings_version_not_found`. */
 async function typeVersion(env: SessionEnv, code: string, version: number): Promise<SessionTypeSettings | null> {
   if (version === 0) {
     return null;
@@ -237,15 +201,12 @@ async function typeVersion(env: SessionEnv, code: string, version: number): Prom
 export type DiffSessionTypeSettingsInput = {
   readonly caller: AiCaller;
   readonly code: string;
-  /** Default: the one before `to`. 0 is the empty layer. */
   readonly from?: number | null;
-  /** Default: the latest. */
   readonly to?: number | null;
 };
 
 export type DiffSessionTypeSettingsOutput = ConfigDiff & { readonly from: number; readonly to: number };
 
-/** What changed between two versions of a type's settings (config and `runtime`), in the common diff shape. */
 export async function diffSessionTypeSettings(env: SessionEnv, input: DiffSessionTypeSettingsInput): Promise<DiffSessionTypeSettingsOutput> {
   for (const [name, value] of [["from", input.from], ["to", input.to]] as const) {
     if (value !== undefined && value !== null) {
@@ -265,19 +226,12 @@ export async function diffSessionTypeSettings(env: SessionEnv, input: DiffSessio
 export type RestoreSessionTypeSettingsInput = {
   readonly caller: AiCaller;
   readonly code: string;
-  /** The version to put back (1 or more). */
   readonly version: number;
-  /** The version the caller saw as the latest: 0 for none; refused if stale. */
   readonly expectedVersion?: number | null;
 };
 
 export type RestoreSessionTypeSettingsOutput = UpdateSessionTypeSettingsOutput & { readonly restoredFrom: number };
 
-/**
- * Put an old version back: a NEW version with that version's config and runtime, written by the update path, so every
- * guard of an update runs again (the right to configure types, the graph and harness checks, `session_graph_fixed`, the
- * stale `expectedVersion`, the model-switch hooks). Putting back what is already the latest writes nothing.
- */
 export async function restoreSessionTypeSettings(
   env: SessionEnv,
   input: RestoreSessionTypeSettingsInput,

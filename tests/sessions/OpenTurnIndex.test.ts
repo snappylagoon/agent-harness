@@ -9,8 +9,6 @@ import { DEFAULT_URL, databaseOf, openStorage } from "@agent-harness/storage/Sto
 import { SessionTurnState, newSession, newSessionTimeline, newSessionTurn, newSessionType } from "@agent-harness/sessions/records/index";
 import { ON_SERVER, START } from "../db/support";
 
-// The partial unique index is made by `createSchema` on every store, new or old. These run on libSQL (default) and SQLite
-// (`STORAGE_URL=sqlite:`); PostgreSQL has its own schema step and is not covered here.
 const database = databaseOf((process.env["STORAGE_URL"] ?? "") === "" ? DEFAULT_URL : (process.env["STORAGE_URL"] as string));
 const scheme = database === "sqlite" ? "sqlite" : "libsql";
 const maybe = ON_SERVER ? test.skip : test;
@@ -31,7 +29,6 @@ async function raw(storage: Awaited<ReturnType<typeof opened>>, sql: string): Pr
   await mikro.em.getConnection().execute(sql);
 }
 
-/** A session with its timeline, and a way to add turns of it in a state. */
 async function sessionOf(storage: Awaited<ReturnType<typeof opened>>) {
   const uow = await storage.unitOfWork();
   await uow.sessionTypes.add(newSessionType({ code: "chat", name: "Chat" }));
@@ -67,7 +64,6 @@ describe("one open turn per session", () => {
     const path = join(mkdtempSync(join(tmpdir(), "w2-idx-")), "b.db");
     const warnings: string[] = [];
     const old = await opened(path, warnings);
-    // an old store: no index, and two open turns of one session
     await raw(old, `drop index "${ONE_OPEN_TURN_INDEX}"`);
     const { uow, add } = await sessionOf(old);
     await add(SessionTurnState.Running);
@@ -80,7 +76,6 @@ describe("one open turn per session", () => {
     expect(await indexes(skipped)).not.toContain(ONE_OPEN_TURN_INDEX);
     expect(again).toHaveLength(1);
     expect(again[0]).toContain(ONE_OPEN_TURN_INDEX);
-    // it opens and reads as before
     const reading = await skipped.unitOfWork();
     expect(await reading.sessions.countOfType("chat")).toBe(1);
     await reading.commit();
@@ -91,7 +86,6 @@ describe("one open turn per session", () => {
     const fixed = await opened(path, repaired);
     expect(repaired).toEqual([]);
     expect(await indexes(fixed)).toContain(ONE_OPEN_TURN_INDEX);
-    // idempotent: a third start changes nothing and says nothing
     await fixed.createSchema();
     expect(repaired).toEqual([]);
     await fixed.close();

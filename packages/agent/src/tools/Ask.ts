@@ -17,21 +17,8 @@ import type { AiToolCall } from "./Call";
 import { AiToolAccess, AiToolErrorKind, AiToolSpecSchema, aiToolError, type AiToolError, type AiToolSpec } from "./Contract";
 import { validationMessage } from "./Local";
 
-/**
- * `ask_user_question`: the tool the model calls to put questions to the person it is working for.
- *
- * The model fills in the questions (a title and a description each, and options that have the same), and the person
- * answers them. **The person's answer is the tool's result.** It is not sent to a runtime: the loop asks the person
- * (`core/ask`) and ends the call from what they answered, so the answer reaches the model as the result of its own call,
- * in the fixed shape `answerResult` writes. Every question always takes the person's own text besides its options, so
- * the model never has to guess a complete list.
- *
- * A call whose input does not fit (no questions, an option listed twice, too many of either) is an `input` error, which
- * the loop asks the model to correct like any other tool call.
- */
 export const ASK_USER_QUESTION = "ask_user_question";
 
-/** What the model fills in: the questions. The ids, the subject and the context are the loop's. */
 export const AiAskUserQuestionInputSchema = z
   .strictObject({
     title: z.string().min(1).describe("What the questions are about, in a few words."),
@@ -41,10 +28,6 @@ export const AiAskUserQuestionInputSchema = z
   .readonly();
 export type AiAskUserQuestionInput = z.infer<typeof AiAskUserQuestionInputSchema>;
 
-/**
- * The schema with every `$ref` replaced by what it points at: a provider that does not follow references still reads
- * all of it.
- */
 export function inlined(schema: Record<string, unknown>): Record<string, unknown> {
   const defs = (schema.$defs ?? schema.definitions ?? {}) as Record<string, unknown>;
   const walk = (node: unknown): unknown => {
@@ -68,14 +51,12 @@ export function inlined(schema: Record<string, unknown>): Record<string, unknown
   return walk(schema) as Record<string, unknown>;
 }
 
-/** The JSON schema a model is shown for an input type: inlined, and without the draft marker and the title. */
 export function modelSchemaOf(schema: z.ZodType): Record<string, unknown> {
   const json = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
   const { $schema: _draft, title: _title, ...rest } = inlined(json);
   return rest;
 }
 
-/** The `ask_user_question` tool, to be offered when a person can be asked. */
 export function askUserQuestionSpec(): AiToolSpec {
   return AiToolSpecSchema.parse({
     tool: {
@@ -91,7 +72,6 @@ export function askUserQuestionSpec(): AiToolSpec {
   });
 }
 
-/** An `ask_user_question` call whose input does not fit; `error` is what the model reads. */
 export class AiAskInputInvalid extends Error {
   readonly error: AiToolError;
 
@@ -102,7 +82,6 @@ export class AiAskInputInvalid extends Error {
   }
 }
 
-/** The ask an `ask_user_question` call makes. Its id is the call's, so asking again asks the same thing. */
 export function askUserQuestion(call: AiToolCall, limits?: AiAskLimits | null): AiQuestionAsk {
   const given = AiAskUserQuestionInputSchema.safeParse(call.input);
   if (!given.success) {
@@ -130,11 +109,6 @@ export function askUserQuestion(call: AiToolCall, limits?: AiAskLimits | null): 
   return made.data;
 }
 
-/**
- * What the model reads as the result of `ask_user_question`: who answered, and for each question what they chose and
- * wrote. The person's own words are data in a field, never text the model is told to obey. The keys are what the model
- * reads, so they keep the Python's snake_case.
- */
 export function answerResult(ask: AiQuestionAsk, answer: AiAnswer): string {
   const shape: Record<string, unknown> = { answered_by: answer.by, outcome: answer.outcome };
   if (answer.outcome === AiAnswerOutcome.Declined) {
@@ -144,7 +118,6 @@ export function answerResult(ask: AiQuestionAsk, answer: AiAnswer): string {
     shape.answers = ask.questions.map((question) => {
       const reply = replies.get(question.id);
       if (question.kind === AiQuestionKind.Path) {
-        // a place on disk: the path is the person's own text; no reply is a decline the model must respect, not a gap to fill by guessing
         return reply === undefined || reply.custom === null
           ? { question_id: question.id, question: question.title, kind: question.kind, declined: true, note: "the person did not give a path: do not guess one" }
           : { question_id: question.id, question: question.title, kind: question.kind, path: reply.custom };

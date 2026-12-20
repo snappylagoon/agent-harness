@@ -97,7 +97,6 @@ describe("parsing a pricing record", () => {
     expect(skippedOverrides).toBe(2);
     expect(parsed.overrides).toHaveLength(1);
     expect(JSON.stringify(parsed)).not.toContain("0.000009");
-    // and it never prices anything
     const priced = priceUsage(parsed, { inputTokens: 1_000_000, outputTokens: 0 }, { at: MONDAY_NOON });
     expect(priced.usd).toBe("3");
   });
@@ -247,7 +246,6 @@ describe("overrides", () => {
   test("the threshold is judged on the TOTAL prompt tokens, cache reads and writes included", () => {
     const priced = cost(tiered, { inputTokens: 100, outputTokens: 10, cacheReadTokens: 200000 });
     expect(priced.appliedOverrides).toBe(1);
-    // read keeps the base cache price (the override leaves it out), prompt and completion are overridden
     expect(priced.usd).toBe(sumUsd(["0.0005", "0.05", "0.00015"]));
   });
 
@@ -294,15 +292,15 @@ describe("overrides", () => {
     const weekend = { ...BASE, overrides: [{ utc_days: ["saturday", "sunday"], prompt: "0.000001" }] };
     const usage = { inputTokens: 1_000_000, outputTokens: 0 };
     const expected: [string, string][] = [
-      ["2026-11-30T12:00:00Z", "2.5"], // Monday
+      ["2026-11-30T12:00:00Z", "2.5"],
       ["2026-12-01T12:00:00Z", "2.5"],
       ["2026-12-02T12:00:00Z", "2.5"],
       ["2026-12-03T12:00:00Z", "2.5"],
-      ["2026-12-04T12:00:00Z", "2.5"], // Friday
-      ["2026-12-05T12:00:00Z", "1"], // Saturday
-      ["2026-12-06T12:00:00Z", "1"], // Sunday
+      ["2026-12-04T12:00:00Z", "2.5"],
+      ["2026-12-05T12:00:00Z", "1"],
+      ["2026-12-06T12:00:00Z", "1"],
       ["2026-12-06T23:59:00Z", "1"],
-      ["2026-12-07T00:00:00Z", "2.5"], // Monday again
+      ["2026-12-07T00:00:00Z", "2.5"],
     ];
     for (const [at, usd] of expected) {
       expect([at, cost(weekend, usage, new Date(at)).usd]).toEqual([at, usd]);
@@ -356,7 +354,6 @@ describe("discount", () => {
   });
 
   test("a float discount is read as the decimal it prints as: no float error", () => {
-    // 0.07 * 100 is 7.000000000000001 in floats; here the cost of 100 units of 1 USD at 7% is exactly 93
     const priced = cost({ prompt: "1", completion: "0" }, { inputTokens: 100, outputTokens: 0 }, MONDAY_NOON, 0.07);
     expect(priced.usd).toBe("93");
     expect(cost({ prompt: "1" }, { inputTokens: 1, outputTokens: 0 }, MONDAY_NOON, 0.000001).usd).toBe("0.999999");
@@ -440,13 +437,12 @@ describe("large and tiny values", () => {
   });
 
   test("rounding is half up at the 18th place", () => {
-    // 5 * 1e-24 = 5e-24: half of 1e-18 is 5e-19; use a 24-place price and the discount to land on the boundary
     const tie = cost({ prompt: "0.000000000000000005" }, { inputTokens: 1, outputTokens: 0 }, MONDAY_NOON, 0.5);
-    expect(tie.usd).toBe("0.000000000000000003"); // 2.5e-18 rounds half up
+    expect(tie.usd).toBe("0.000000000000000003");
     const below = cost({ prompt: "0.000000000000000004" }, { inputTokens: 1, outputTokens: 0 }, MONDAY_NOON, 0.7);
-    expect(below.usd).toBe("0.000000000000000001"); // 1.2e-18
+    expect(below.usd).toBe("0.000000000000000001");
     const just = cost({ prompt: "0.000000000000000003" }, { inputTokens: 1, outputTokens: 0 }, MONDAY_NOON, 0.5);
-    expect(just.usd).toBe("0.000000000000000002"); // 1.5e-18 rounds up
+    expect(just.usd).toBe("0.000000000000000002");
     const fine = cost({ prompt: "0.000000000000000001499999" }, { inputTokens: 1, outputTokens: 0 });
     expect(fine.usd).toBe("0.000000000000000001");
     const upper = cost({ prompt: "0.000000000000000001500000" }, { inputTokens: 1, outputTokens: 0 });
@@ -510,8 +506,6 @@ describe("sums and comparisons", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// Property style: random lists and usages against an independent slow reference.
 
 function prng(seed: number): () => number {
   let state = seed >>> 0;
@@ -541,7 +535,6 @@ function randomPrice(random: () => number): string {
   return `0.${digits}`;
 }
 
-/** A price as an exact fraction of 10^24, by digit arithmetic written out separately from the module. */
 function fraction24(price: string): bigint {
   const [whole, frac = ""] = price.split(".");
   return BigInt(`${whole}${frac.padEnd(24, "0")}`);
@@ -612,7 +605,6 @@ function randomCase(random: () => number): Case {
 
 type Slow = { total: bigint; unpriced: boolean; priced: boolean; applied: number };
 
-/** The reference: the rules of the plan, written naively, in rational form (numerator over 10^24 * 10^places). */
 function slowReference(testCase: Case): Slow {
   const { raw, usage, at, discount } = testCase;
   const u = (value: number | undefined): bigint => BigInt(value ?? 0);
@@ -682,7 +674,6 @@ function slowReference(testCase: Case): Slow {
   return { total, unpriced, priced, applied };
 }
 
-/** Half-up rounding of total * (1 - discount) at 18 places, with the discount given as an integer over 1000. */
 function slowRender(total: bigint, discountThousandths: bigint): string {
   const numerator = total * (1000n - discountThousandths);
   const divisor = 10n ** 6n * 1000n;

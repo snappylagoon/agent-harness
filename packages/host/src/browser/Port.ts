@@ -9,23 +9,12 @@ import type { BrowserAction } from "@agent-harness/protocol/BrowserAutomation";
 import type { HostBrowserAutomationRelay } from "./Relay";
 import type { SecretPlaceholders } from "./Secrets";
 
-/**
- * The host side of `ctx.browserAutomation` (docs/PLUGIN_CAPABILITIES.md, the browser capability): the narrow port a browser-tools plugin reads.
- * It wraps the pieces `browserTools` (Tools.ts) uses: the relay authority, the sessions unit of the active turn, the bus wait and the secret
- * placeholders. A plugin never gets `env`, the relay, the bus, the controller identity or a repository.
- *
- * Generation states: active (controller captured at `begin`) -> stale (the controller or tenant changed: `check` throws) -> done (`cancelAll`).
- * The restriction (a database read, 5 s) is read once at the first `prepare` or `restriction()`, never in `begin` (the factory limit is 2 s).
- */
 
-/** The turn a browser generation may start for: the session and the services of its active turn. */
 export interface BrowserTurn { readonly session: Session; readonly services: TurnServices }
 
 const activeTurns = new Map<string, BrowserTurn>();
-/** The agent source notes the services of the turn it builds (the latest one per session wins; a closed turn's services refuse every callback). */
 export function noteBrowserTurn(session: Session, services: TurnServices): void { activeTurns.set(session.id, { session, services }); }
 
-/** The journal operations the port calls; the defaults are the sessions services. A test gives fakes. */
 export interface BrowserPortOps {
   readonly prepare: typeof prepareBrowserAction;
   readonly cancel: typeof cancelBrowserAction;
@@ -38,11 +27,8 @@ const DEFAULT_OPS: BrowserPortOps = { prepare: prepareBrowserAction, cancel: can
 export interface BrowserPortDeps {
   readonly relay: Pick<HostBrowserAutomationRelay, "authority">;
   readonly bus: () => Promise<Bus>;
-  /** Read at each use (the store may be absent). */
   readonly secrets?: () => SecretPlaceholders | undefined;
-  /** The session and active turn services, or undefined when none is active. */
   readonly turn?: (sessionId: string) => BrowserTurn | undefined;
-  /** The session's access profiles (a database read through the turn services). */
   readonly restriction: (turn: BrowserTurn, signal: AbortSignal) => Promise<BrowserProfileRestriction | undefined>;
   readonly ops?: Partial<BrowserPortOps>;
 }
@@ -100,7 +86,7 @@ function generation(deps: BrowserPortDeps, ops: BrowserPortOps, turn: BrowserTur
       const caller = active.get(actionId);
       if (caller === undefined) throw new Error("browser action unavailable");
       const bus = await deps.bus();
-      const after = await bus.head(); // before the first read: an event after it is seen, one before it is in the read
+      const after = await bus.head();
       let current = await read(actionId, caller, signal);
       if (current.state.phase !== "terminal") {
         await withTimeout(32, async timeout => {
@@ -130,12 +116,10 @@ function generation(deps: BrowserPortDeps, ops: BrowserPortOps, turn: BrowserTur
   };
 }
 
-/** Ids and state only: no tenant, caller, request id or controller evidence. */
 function actionView(record: BrowserActionRecord): IBrowserActionView {
   return { id: record.id, ...(record.pageId === undefined ? {} : { pageId: record.pageId }), state: record.state as unknown as IBrowserActionView["state"] };
 }
 
-/** `ctx.browserAutomation`: the port as a kernel service, so the guarded plugin context can hand out a checked view of it. */
 export class BrowserAutomationService extends Service implements IBrowserAutomationPort {
   private readonly port: IBrowserAutomationPort;
   constructor(ctx: Context, deps: BrowserPortDeps) {

@@ -1,4 +1,3 @@
-// Synthetic counterexamples only. This is not a runner or an isolation adapter.
 using System;
 using System.ComponentModel;
 using System.IO;
@@ -30,10 +29,10 @@ public static class NativeOptionsTokenControls {
         bool impersonating = false;
         try {
             if (!OpenProcessToken(GetCurrentProcess(), 0xF01FF, out original)) throw new Win32Exception();
-            uint flags = 1; // DISABLE_MAX_PRIVILEGE; never SANDBOX_INERT.
+            uint flags = 1;
             uint restrictCount = 0;
             if (mode == "write_restricted_low") {
-                flags |= 8; // WRITE_RESTRICTED: restricting SIDs only affect writes.
+                flags |= 8;
                 if (!ConvertStringSidToSid("S-1-5-21-184562331-154256239-218346378-7361", out restrictSid)) throw new Win32Exception();
                 restrictArray = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(SidAttributes)));
                 Marshal.StructureToPtr(new SidAttributes { Sid = restrictSid }, restrictArray, false);
@@ -48,7 +47,6 @@ public static class NativeOptionsTokenControls {
                 integrity = "low";
             }
             int appContainer = TokenInt(restricted, 29);
-            // Confirm the actual token label before impersonation.
             int needed;
             GetTokenInformation(restricted, 25, IntPtr.Zero, 0, out needed);
             IntPtr tokenLabel = Marshal.AllocHGlobal(needed);

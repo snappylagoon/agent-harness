@@ -1,14 +1,3 @@
-/**
- * What waits for a person, across sessions: `listWaiting`.
- *
- * A client that shows "3 things need you" must not open each session. A turn waits for a person in two ways: it **holds** a
- * call (`awaiting_approval`: its process waits, and the call is `awaiting_reply` in the session's tool calls, with its input
- * and deadline), or it is **suspended** (`awaiting_input`: what it waits on is in its `suspension`, one item per ask). This
- * lists both over the sessions the caller may view, oldest first, one item per ask. It only reads.
- *
- * The page is of turns, not of items: `limit` turns after the first `cursor` turns (the cursor is a count, opaque to a client),
- * so a turn with two asks gives two items on one page.
- */
 
 import { AiSuspensionSchema } from "@agent-harness/agent";
 import type { AiCaller } from "@agent-harness/core";
@@ -21,9 +10,7 @@ import type { SessionEnv } from "./Support";
 
 export type ListWaitingInput = {
   readonly caller: AiCaller;
-  /** From a previous page's `nextCursor`. */
   readonly cursor?: string | null;
-  /** Turns in a page: 1 to 500; 100 when left out. */
   readonly limit?: number;
 };
 
@@ -32,9 +19,7 @@ export type WaitingItem = {
   readonly turnId: string;
   readonly turnState: SessionTurnState;
   readonly kind: "approval" | "question";
-  /** What `answerTurn` takes: `approve:<tool_use_id>` or the ask's own id. */
   readonly askId: string;
-  /** The tool the approval is about, or `question`. */
   readonly tool: string;
   readonly input: Readonly<Record<string, unknown>>;
   readonly title: string;
@@ -47,7 +32,6 @@ export type ListWaitingOutput = {
   readonly nextCursor: string | null;
 };
 
-/** A call a held turn has asked a person about (`AiToolCallState.AwaitingReply`). */
 const AWAITING_REPLY = "awaiting_reply";
 
 function offsetOf(cursor: string | null | undefined): number {
@@ -88,7 +72,6 @@ async function itemsOf(env: SessionEnv, turn: SessionTurn): Promise<readonly Wai
   }));
 }
 
-/** The turns of the sessions the caller may view that wait on a person, as one item per ask, oldest first. */
 export async function listWaiting(env: SessionEnv, input: ListWaitingInput): Promise<ListWaitingOutput> {
   const limit = input.limit ?? 100;
   requireIntRange("limit", limit, 1, 500);

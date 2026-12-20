@@ -1,4 +1,3 @@
-// Executed inside the disposable AppContainer; never grants a host pipe ACL.
 using System;
 using System.Runtime.InteropServices;
 
@@ -20,7 +19,6 @@ public static class PlaywrightNamedPipeProbe {
         string[] names = { @"\\?\pipe\uv\" + unique, @"\\.\pipe\LOCAL\" + unique };
         string[] labels = { "libuv_namespace", "app_container_local" };
         for (int i = 0; i < names.Length; i++) {
-            // Same inbound/overlapped/first-instance/WRITE_DAC flags as libuv stdio creation.
             IntPtr pipe = CreateNamedPipe(names[i], 0x400c0001, 0, 1, 65536, 65536, 0, IntPtr.Zero);
             int error = pipe == new IntPtr(-1) ? Marshal.GetLastWin32Error() : 0;
             Console.WriteLine(labels[i] + "_win32_error=" + error);

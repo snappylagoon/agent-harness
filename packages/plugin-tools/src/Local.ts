@@ -6,16 +6,13 @@ import type { AiToolDeclaration } from "@agent-harness/agent/tools/Local";
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 
 export interface IRuntimeToolsOptions {
-  /** Any existing runtime (MCP, code sandbox, router...). */
   readonly runtime?: IAiToolRuntime;
-  /** Or functions declared with `tool({...})`, served by a `LocalRuntime`. */
   readonly declarations?: readonly AiToolDeclaration[];
   readonly prefix?: string;
 }
 
 export { tool };
 
-/** Plugin `tools-runtime`: registers every tool of the given runtime or declarations. The general form of the tool plugins. */
 export default definePlugin<IRuntimeToolsOptions>({
   name: "tools-runtime",
   inject: ["tools"],

@@ -2,12 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { AdaptiveEnergyVad, EnergyVad, VadCutter, hasAudibleWindow } from "@agent-harness/host/speech/Vad";
 
-// Phrase cutting: frames of 100 ms in, phrases out. A frame is "S" (speech) or "." (silence); the cutter is configured small so a table stays short.
 
 const frame = (speech: boolean): Float32Array => new Float32Array(1600).fill(speech ? 0.2 : 0);
 const OPTIONS = { hangoverFrames: 3, minSpeechFrames: 2, maxPhraseFrames: 8, preRollFrames: 1 };
 
-/** Runs the pattern; the closed phrases' lengths in frames, then the flushed one (or null). */
 function cut(pattern: string): { closed: readonly number[]; flushed: number | null } {
   const cutter = new VadCutter(new EnergyVad(), OPTIONS);
   const closed: number[] = [];
@@ -42,7 +40,6 @@ describe("VadCutter", () => {
   });
 });
 
-// Synthetic audio: seeded noise at a level in dBFS, hum, and a soft speech-like envelope (a tone whose level moves by syllable). No fixtures.
 
 function prng(seed: number): () => number {
   let state = seed >>> 0;
@@ -55,11 +52,8 @@ function prng(seed: number): () => number {
   };
 }
 const amp = (db: number): number => 10 ** (db / 20);
-/** White noise whose RMS is `db` dBFS. */
 const noise = (rng: () => number, db: number): Float32Array => Float32Array.from({ length: 1600 }, () => (rng() * 2 - 1) * Math.sqrt(3) * amp(db));
-/** A 120 Hz hum at `db` dBFS RMS. */
 const hum = (db: number): Float32Array => Float32Array.from({ length: 1600 }, (_, i) => Math.sqrt(2) * amp(db) * Math.sin((2 * Math.PI * 120 * i) / 16000));
-/** Speech-like: a tone at `db` RMS in a frame, the level moved by `swingDb` per frame index (syllables). */
 const speechLike = (index: number, db: number, swingDb: number): Float32Array =>
   Float32Array.from({ length: 1600 }, (_, i) => Math.sqrt(2) * amp(db + swingDb * Math.sin(index * 1.3)) * Math.sin((2 * Math.PI * 220 * i) / 16000));
 

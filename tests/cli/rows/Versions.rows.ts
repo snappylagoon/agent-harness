@@ -2,7 +2,6 @@ import { DOCUMENT_KINDS } from "@agent-harness/protocol";
 
 import type { Row } from "./Row";
 
-// The history, diff and restore commands of the four file-backed kinds: one table of groups, the same rows for each.
 const version = (n: number, extra: Record<string, unknown> = {}) => ({ kind: "x", key: "k", version: n, contentHash: "h", parentVersion: null, restoredFrom: null, renamedFrom: null, author: "ann", source: "cli", note: "tighter", redacted: false, purged: false, createdAt: "2026-12-02T09:00:00.000Z", ...extra });
 const diff = { from: 1, to: 2, identical: false, changes: [{ path: "/model", op: "replace", before: "a", after: "b" }], text: [{ path: "/instructions", hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ["-old line", "+new line"] }] }] };
 

@@ -17,8 +17,6 @@ import { AiRole, aiMessageFromText, aiMessageText } from "@agent-harness/core/Me
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { AT, SETTINGS } from "./support";
 
-// A request starts with its tools and system text, so their order must not depend on when something was registered:
-// the same set in any order is the same bytes. And the turn note tells a changing fact once, in the stored message.
 
 const NAMES = ["zeta", "Alpha", "beta", "mcp_b", "mcp_a"];
 const ORDERS: ReadonlyArray<readonly string[]> = [NAMES, [...NAMES].reverse(), ["beta", "mcp_a", "zeta", "Alpha", "mcp_b"]];
@@ -108,15 +106,11 @@ describe("a turn note is not what the person wrote", () => {
   });
 });
 
-// What may change the prefix (the start of a request: model, system text, tools, then the history). A row that must change it is a deliberate
-// act of the person or a rollup; a row that must not is something another session, a reconnect or a registration order does. A new thing put in
-// the system text or the tools has to be placed in one of these two lists.
 describe("what may change the prefix", () => {
   const history = [aiMessageFromText(AiRole.USER, "earlier question", { id: "h1" }), aiMessageFromText(AiRole.ASSISTANT, "earlier answer", { id: "h2" })];
   const base = { tools: NAMES, skills: NAMES, history };
   const prefix = async (options: Partial<Parameters<typeof firstContext>[0]>) => {
     const sent = aiAgentContextToContext(await firstContext({ ...base, ...options })) as { system: unknown; tools: unknown; settings: { modelId: string }; messages: readonly unknown[] };
-    // the last message is the turn's own (the new question, with a note when there is one): the prefix is what comes before it
     return JSON.stringify({ model: sent.settings.modelId, system: sent.system, tools: sent.tools, history: sent.messages.slice(0, history.length) });
   };
 

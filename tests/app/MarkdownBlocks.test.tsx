@@ -8,7 +8,6 @@ import { renderProbe } from "@agent-harness/app/lib/RenderProbe";
 import { native } from "@agent-harness/app/native/Native";
 import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
 
-// A streamed answer: its finished blocks are parsed once, the output is the one of the whole text, and a cut is made only where it cannot change the parse.
 
 releaseDom();
 afterEach(() => { cleanup(); renderProbe.on = null; });
@@ -56,11 +55,9 @@ test("streaming reuses finished blocks and settles each block at most once", () 
   const view = render(<Markdown streaming>{""}</Markdown>);
   let deltas = 0;
   for (let end = 4; end <= full.length; end += 4) { view.rerender(<Markdown streaming>{full.slice(0, end)}</Markdown>); deltas += 1; }
-  // One render for the open block of each delta, plus one per block that settled; never one per block per delta.
   expect(renders.length).toBeLessThanOrEqual(deltas + 40 + 2);
   const beforeSettling = renders.length;
   view.rerender(<Markdown>{full}</Markdown>);
-  // Completion switches incomplete-syntax repair off; one final pass per block preserves literal unfinished syntax.
   expect(renders.length - beforeSettling).toBeLessThanOrEqual(40);
   expect(renders.length).toBeLessThan((deltas * 40) / 4);
 });

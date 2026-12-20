@@ -8,8 +8,6 @@ import { HistoryPanel } from "../history/HistoryPanel";
 import type { HistoryRestore, HistoryRow } from "../history/History";
 import { useDocumentSource } from "../history/useVersions";
 
-// A history panel in a dialog, for a host that has no room for it inline (an agent, a skill or an MCP server of a list). The panel is the shared one
-// (`features/history`); this only gives it a title, a way to close and the document it reads.
 
 export type HistoryDialogProps = {
   readonly kind: ConfigDocumentKind;

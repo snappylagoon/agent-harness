@@ -6,7 +6,6 @@ import { createBrowserAutomationPort, type BrowserPortDeps } from "../../package
 const caller = { kind: "user", id: "u" } as never;
 const controller = { controllerInstanceId: "c1", controllerEpoch: 1 };
 
-/** The port over fakes: counts the restriction reads and records what `prepare` was given. */
 function fixture(options: { controller?: typeof controller | null } = {}) {
   const seen: Record<string, unknown>[] = [];
   const reads = { restriction: 0 };

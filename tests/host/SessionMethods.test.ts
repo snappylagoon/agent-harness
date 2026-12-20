@@ -17,7 +17,6 @@ const robot = AiCallerSchema.parse({ id: "robot", kind: "service" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** A host on its own libSQL file, the fake provider (it answers `hello` and then `again`), a type that collects feedback. */
 async function open(): Promise<IHost> {
   const dir = mkdtempSync(join(tmpdir(), "host-sessions-"));
   dirs.push(dir);
@@ -41,12 +40,10 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
 
-/** A session of ann's with one answered turn. */
 async function answered(host: IHost) {
   const { session } = await host.createSession({ caller: ann });
   const { turn } = await host.generate({ caller: ann, sessionId: session.id, message: "hi" });
@@ -63,9 +60,7 @@ async function code(work: Promise<unknown>): Promise<unknown> {
   );
 }
 
-/** Wait (at most 20 s) until the turn of a background run has ended. */
 async function ended(host: IHost, sessionId: string, turnId: string): Promise<string> {
-  // a store with one shared unit (libSQL) serialises, but does not isolate, a read beside a running turn (open point 4): let it run first
   await new Promise((resolve) => setTimeout(resolve, 1500));
   for (let waited = 0; waited < 20_000; waited += 1000) {
     const turn = (await host.getTranscript({ caller: ann, sessionId })).items.find((item) => item.turn.id === turnId);

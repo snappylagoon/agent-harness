@@ -12,7 +12,6 @@ import { cut, fixturePath, goldenNdjson, sequentialIds } from "../WireSupport";
 const DIR = import.meta.dir;
 const ctx = () => ({ model: { provider: "anthropic", id: "claude-x" }, id: "gen-1", created: 1_700_000_000, ids: sequentialIds() });
 
-/** The stream's bytes, cut every `size` bytes, through the SSE decoder and the translator. */
 function run(bytes: Uint8Array, size: number): ChatStreamChunk[] {
   const decoder = createAnthropicSseDecoder();
   const translator = anthropicConverter.fromProviderStream(ctx());

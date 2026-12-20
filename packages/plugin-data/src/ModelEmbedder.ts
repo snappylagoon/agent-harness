@@ -7,11 +7,6 @@ import type { ISessionUnitOfWork } from "@agent-harness/sessions";
 
 import type { TextEmbedder } from "./VectorPort";
 
-/**
- * The embedder of one collection's model, over the same calls the session drain makes (`profileOf`, `vectorsOf`: batching, the
- * split of an input the window refuses, the usage recorded as the tenant's). Each call to `embed` opens one unit for the usage
- * rows only (a billed call commits at once) and holds no other lock while the model is called.
- */
 export function modelEmbedder(ctx: Context, embedding: MemoryEmbedding, tenant: () => string, open: () => Promise<ISessionUnitOfWork>, clock: IClock): TextEmbedder {
   const client = registryClient(ctx.root as Context);
   let profile: Profile | null = null;

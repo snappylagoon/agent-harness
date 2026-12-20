@@ -12,7 +12,6 @@ import { createWorkspaceNavigation } from "@agent-harness/app/features/navigatio
 import { GLOBAL_WORKSPACE, sessionPath } from "@agent-harness/app/features/navigation/Routes";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 
-// A click on a session whose tab is open focuses that tab at once: no host answer is awaited, no second tab is opened, and a late answer never moves the focus.
 
 const scope = GLOBAL_WORKSPACE;
 const chat = (doc: LayoutDoc, id: string, title = id): LayoutDoc => openSessionPane(doc, id, { mode: "open-or-activate", title });
@@ -85,7 +84,6 @@ describe("the library and the store", () => {
 });
 
 describe("a click on a row whose tab is open", () => {
-  /** Two open tabs in the global layout; the host answers through `gate` once it is released (never, when the test does not release it). */
   async function world() {
     const demo = createDemoBackend({ validate: true });
     const ids = await Promise.all(["A", "B", "C"].map(async (title) => (await demo.client.sessions.create({ title })).session.id));

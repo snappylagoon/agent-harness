@@ -1,5 +1,3 @@
-// `bun scripts/CliDocTable.ts --write`: regenerates the Commands table of docs/CLI.md from the CLI's command table.
-// Without `--write` it prints the table. `tests/cli/Docs.test.ts` fails when the document differs from it.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

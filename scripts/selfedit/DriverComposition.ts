@@ -1,13 +1,10 @@
-/** Single assembly point for the Driver's trusted native ports. Nothing runs by default: every port must be supplied explicitly. */
 import { isDeepStrictEqual } from "node:util";
 import { selfEditDriverExecutionSchema, SelfEditDriverExecutionKind } from "./DriverRegistration";
 import type { SelfEditDriverPorts } from "./Driver";
 
-/** Required port names; the already-built per-slice binders (source, canonical read, swap, stopped, release, publication, catch-up, prior) fill them. */
 export const SELF_EDIT_DRIVER_PORT_NAMES = ["scope", "discovery", "assertScope", "readCanonical", "recover", "source", "cancel", "swap", "prior", "catchUp",
   "assertStopped", "release", "publish", "close"] as const;
 export type SelfEditDriverCompositionInput = Omit<SelfEditDriverPorts, "execution"> & {
-  /** The registered execution the binders were built from, compared with `execution`. */
   readonly registration: unknown;
   readonly execution: unknown;
 };

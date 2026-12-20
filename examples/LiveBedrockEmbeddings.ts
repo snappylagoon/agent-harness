@@ -3,9 +3,6 @@ import { deflateSync } from "node:zlib";
 import { BedrockRuntimeClient, InvokeModelCommand } from "../packages/core/node_modules/@aws-sdk/client-bedrock-runtime";
 import { defaultClient, chunkText, embeddingInputsOf, isAiCallError } from "@agent-harness/core";
 
-// Live Bedrock embedding probes through `client.embed`: real input limits, dimensions, images, batches, purposes.
-// Usage: AWS_PROFILE=root-dev bun examples/LiveBedrockEmbeddings.ts [titan2|titanmm|cohere3|cohere4|all]
-// Needs `aws sso login --profile root-dev`. Spends a few hundred small calls (cents).
 const which = process.argv[2] ?? "all";
 const client = defaultClient();
 const show = (label: string, value: unknown): void => console.log(`-- ${label}`, JSON.stringify(value));
@@ -27,7 +24,6 @@ async function probe(address: string, inputs: string | readonly unknown[], optio
   return { ok: true, usage: result.usage.inputTokens ?? 0, dims: parts.map((part) => (part.vector ?? part.values ?? []).length), ms };
 }
 
-// The largest n in [lo, hi) for which the probe is ok (lo must be ok, hi refused); the first refusal's message is kept.
 async function bisect(lo: number, hi: number, run: (n: number) => Promise<Probe>): Promise<{ largestOk: number; firstRefused: number; message?: string; usageAtOk?: number }> {
   let message: string | undefined;
   let usageAtOk: number | undefined;
@@ -45,7 +41,6 @@ async function bisect(lo: number, hi: number, run: (n: number) => Promise<Probe>
   return { largestOk: lo, firstRefused: hi, message, usageAtOk };
 }
 
-// A PNG of w x h: `noise` makes it incompressible (a big file), otherwise a smooth gradient (a small one).
 function png(width: number, height: number, noise: boolean): Uint8Array {
   const crcTable = Array.from({ length: 256 }, (_, n) => {
     let c = n;
@@ -93,7 +88,6 @@ function png(width: number, height: number, noise: boolean): Uint8Array {
 }
 const imagePart = (bytes: Uint8Array): unknown => ({ kind: "file", mediaType: "image/png", source: { kind: "bytes", data: bytes } });
 
-// Dense and ordinary texts, to see if chunkText's chunks (window x 0.8 in rough tokens) fit the model's real limit.
 const samples = (): Record<string, string> => ({
   prose: "The quarterly maintenance schedule for the east wing was moved because the contractor found corroded pipes. ".repeat(900),
   json: JSON.stringify(Array.from({ length: 1500 }, (_, i) => ({ id: i, sku: `AB-${i * 7919}`, tags: ["x", "y"], price: i / 3 }))),
@@ -114,7 +108,6 @@ async function chunkCheck(address: string, window: number, extra: Record<string,
   }
 }
 
-// Is a long text refused, cut, or embedded whole? Two texts that share their first K words and differ after: equal vectors mean the tail is ignored.
 async function truncation(address: string, options: Record<string, unknown>): Promise<void> {
   const vector = async (text: string): Promise<number[]> => {
     calls += 1;
@@ -144,7 +137,6 @@ async function titan2(): Promise<void> {
   }
   const window = resolved.capabilities.input.maxTokens ?? 8192;
   show("titan2 caps", { window });
-  // "a " is about one token per two characters: isolates the token limit from the character limit.
   show("titan2 token limit (text 'a a a ...')", await bisect(2000, 30000, (n) => probe(address, "a ".repeat(n), { dimensions: 256 })));
   const words = (n: number): string => Array.from({ length: n }, (_, i) => `w${i % 997}`).join(" ");
   const byWords = await bisect(1000, 12000, (n) => probe(address, words(n), { dimensions: 256 }));
@@ -184,7 +176,6 @@ async function titanmm(): Promise<void> {
     show(`image ${width}x${width} noise (${(bytes.length / 1e6).toFixed(2)} MB)`, await probe(address, [imagePart(bytes)], { dimensions: 256 }));
   }
   show("image 4000x30 (extreme aspect)", await probe(address, [imagePart(png(4000, 30, false))], { dimensions: 256 }));
-  // Does our gate agree with reality? What embeddingInputsOf lets through for these capabilities.
   const message = { role: "user", content: [{ kind: "text", text: "a ".repeat(500) }, imagePart(png(3000, 3000, true)), imagePart(png(8, 8, false))] };
   const gate = embeddingInputsOf(message as never, resolved.capabilities);
   show("gate: embeddingInputsOf for a text of ~500 tokens, a 3000x3000 noise PNG and an 8x8 PNG", { inputs: gate.inputs.map((input) => ({ medium: input.medium, chunk: `${input.chunkIndex + 1}/${input.chunkCount}`, size: typeof input.input === "string" ? input.input.length : "file" })), skipped: gate.skipped });
@@ -216,7 +207,6 @@ async function cohere(address: string, family: "v3" | "v4"): Promise<void> {
   show("prose near the window", await probe(address, prose));
   await chunkCheck(address, resolved.capabilities.input.maxTokens ?? 512);
   if (family === "v4") {
-    // What an image input would take: the same InvokeModel with `images` (data URIs) and input_type image; our binding sends `texts` only.
     const raw = new BedrockRuntimeClient({ region: "eu-west-1" });
     const body = { input_type: "image", embedding_types: ["float"], images: [`data:image/png;base64,${Buffer.from(png(64, 64, false)).toString("base64")}`], output_dimension: 256 };
     for (const id of ["cohere.embed-v4:0", "eu.cohere.embed-v4:0"]) {
@@ -240,13 +230,11 @@ if (which === "trunc") {
 if (which === "all" || which === "titan2") await titan2();
 if (which === "all" || which === "titanmm") await titanmm();
 if (which === "all" || which === "cohere3") {
-  // english-v3 is not described by the client (unknown_model without a catalogue row): only the raw batch probe below uses it
   await cohere("bedrock-eu:cohere.embed-multilingual-v3", "v3");
 }
 if (which === "all" || which === "cohere4") await cohere("bedrock-eu:cohere.embed-v4:0", "v4");
 show("TOTAL", { embedCallsMadeByThisScript: calls, inputTokensReported: tokens });
 
-// The real per-call batch limit of Cohere, raw, against what the client lets through (the catalogue says 64).
 if (which === "cohere-batch") {
   const raw = new BedrockRuntimeClient({ region: "eu-west-1" });
   for (const id of ["cohere.embed-multilingual-v3", "cohere.embed-english-v3", "eu.cohere.embed-v4:0"]) {

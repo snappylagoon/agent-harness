@@ -11,44 +11,22 @@ import type { Workspace } from "./FilePaths";
 import { AiToolFailure } from "./Local";
 import type { AiToolContext, LocalRuntime } from "./Local";
 
-/**
- * `glob` and `grep`: find files by name and search their text, inside the working folder. Both only read, so neither is asked about.
- *
- * - **One matcher.** Patterns compile through `core/PatternSearch.ts`, the compilers the history search uses: the same length caps and
- *   the same refusals (`pattern_too_long`, `bad_pattern`, `invalid_input`). A glob here also lets a leading-folder `**` + `/` match no
- *   folder, so `**` + `/*.cs` finds a file at the top too.
- * - **Same guard.** The start `path` goes through the folder's `inside()`; the walk follows no link (a link is neither a file nor a
- *   folder to it), so nothing outside is reached.
- * - **Ignored folders.** `node_modules`, `.git`, `bin`, `obj`, `dist` and the like are not entered. They are skipped below the start
- *   path only: a `path` that is one of them, or inside one, is searched.
- * - **Bounded.** `glob` returns at most `GLOB_MAX_RESULTS` paths, sorted by name (case-blind), saying how many matched. `grep` skips
- *   a binary file (a NUL byte, or not UTF-8) and one over `GREP_MAX_FILE_BYTES`, cuts a long line at `GREP_LINE_CHARS`, stops at
- *   `max_results` matches, and stops at a time budget with the partial result and `timed_out`. A pattern that repeats a repeated
- *   group (the shape that backtracks without end) is refused. A single match in progress cannot be interrupted: the budget is
- *   checked between lines and files, and a line is only matched up to `GREP_MATCH_CHARS` characters.
- */
 
 export const GLOB_MAX_RESULTS = 500;
 export const GREP_MAX_RESULTS = 500;
 export const GREP_DEFAULT_RESULTS = 100;
 export const GREP_MAX_FILE_BYTES = 1_000_000;
 export const GREP_LINE_CHARS = 300;
-/** The most of one line a pattern is run over. */
 const GREP_MATCH_CHARS = 5_000;
 export const GREP_BUDGET_MS = 5_000;
-/** The most files a walk visits. */
 export const WALK_MAX_FILES = 20_000;
 
-/** Not entered below the start path: what `file_read` op `list` skips, and the build output folders. */
 export const SEARCH_SKIPPED: ReadonlySet<string> = new Set([...SKIPPED, "bin", "obj", "dist"]);
 
-/** A pattern that puts an unbounded repeat inside a group that is itself repeated, `(a+)+`: the shape that backtracks without end. */
 const NESTED_REPEAT = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})/;
 
 export type FileSearchOptions = {
-  /** The time a `grep` may run, in milliseconds. */
   readonly budgetMs?: number;
-  /** Milliseconds, monotonic; a test gives its own. */
   readonly now?: () => number;
 };
 
@@ -75,12 +53,10 @@ function byName(a: string, b: string): number {
 
 type Walked = { files: number; capped: boolean };
 
-/** A walk gives the event loop a turn after this many files, so a big folder does not stall the host's API. */
 export const WALK_YIELD_FILES = 200;
 
 const yieldToLoop = async (): Promise<void> => await new Promise<void>((resolve) => setImmediate(resolve));
 
-/** The files below `start`, by name, never through a link and never into an ignored folder; stops at `WALK_MAX_FILES`. */
 async function* walk(start: string, counted: Walked): AsyncGenerator<string> {
   const entries = (await readdir(start, { withFileTypes: true })).sort((a, b) => byName(a.name, b.name));
   for (const entry of entries) {
@@ -110,7 +86,6 @@ function lineText(line: string): string {
   return line.length > GREP_LINE_CHARS ? `${line.slice(0, GREP_LINE_CHARS)}… [line cut, ${line.length} characters]` : line;
 }
 
-/** The text of a file, or null when it is binary (a NUL byte, not UTF-8) or too large. */
 async function textOf(file: string): Promise<string | null> {
   try {
     if ((await stat(file)).size > GREP_MAX_FILE_BYTES) {
@@ -123,7 +98,6 @@ async function textOf(file: string): Promise<string | null> {
   }
 }
 
-/** Register `glob` and `grep` on `runtime`; `workspaceOf` gives the working folder of a call. */
 export function registerFileSearch(
   runtime: LocalRuntime,
   workspaceOf: (context: AiToolContext) => Workspace,
@@ -240,7 +214,6 @@ export function registerFileSearch(
             continue;
           }
           if (filter !== null && !single) {
-            // a glob with a folder in it is matched against the path below the start; one without, against the name
             const subject = glob?.includes("/") === true ? posix(relative(start, file)) : basename(file);
             if (!filter.test(subject)) {
               continue;

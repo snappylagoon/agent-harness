@@ -1,4 +1,3 @@
-/** `MikroLineageRepository`: `ILineageRepository` over MikroORM. Insert only. */
 
 import type { LineageKind } from "@agent-harness/core";
 import type { ILineageRepository, LineageRecord } from "@agent-harness/sessions";

@@ -8,22 +8,16 @@ import type { RailMark } from "./MessageRail";
 import { IDLE, RailEventType, RailKind, isOpen, previewedOf, reduceRail } from "./MessageRailState";
 import { JumpTarget, useTranscriptJump } from "./TranscriptJump";
 
-// The message rail (docs/APP.md, "Message navigation"): a thin column of tick marks at the right edge of the chat, one per turn. Hovering a tick opens ONE card (a
-// Popover, reused as the pointer moves between ticks) with the "You" message and the "Assistant" message of that turn; a pick jumps there. The pure parts are
-// `MessageRail.ts` (marks, sampling, the active mark) and `MessageRailState.ts` (what the card shows).
 
 export const OPEN_DELAY_MS = 80;
 export const CLOSE_DELAY_MS = 150;
-/** The width of the rail's hit column, and the gap between a tick and its card. */
 const CARD_OFFSET = 6;
 const FALLBACK_HEIGHT = 600;
 
 type Props = {
   readonly marks: readonly RailMark[];
   readonly liveMark?: RailMark | null;
-  /** The height of what covers the bottom of the chat (the composer dock): the rail is centred above it. */
   readonly inset: number;
-  /** Draws a turn that the window of the chat left out, before a jump to it (the same as "Show earlier turns"). */
   readonly onReveal: (turnId: string) => void;
 };
 
@@ -55,7 +49,6 @@ export function MessageRail({ marks, liveMark, inset, onReveal }: Props): ReactN
   const hovered = useRef<string | null>(null);
   const tapped = useRef(false);
 
-  // The room the rail has: a width where it does not show (or no room) gives 0, and the card closes.
   useLayoutEffect(() => {
     const element = region.current;
     if (element === null || typeof ResizeObserver === "undefined") return;
@@ -63,7 +56,6 @@ export function MessageRail({ marks, liveMark, inset, onReveal }: Props): ReactN
     watch.observe(element);
     return () => watch.disconnect();
   }, []);
-  // A wheel over the rail scrolls the chat. Native and not passive: the browser would otherwise scroll on its own as well (the rail is not a scroll box).
   const toolbar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = toolbar.current;
@@ -101,7 +93,6 @@ export function MessageRail({ marks, liveMark, inset, onReveal }: Props): ReactN
     [marks, height, actives, focused, previewed, indexOf],
   );
 
-  // Moving focus to a tick that is drawn only after this render (a sampled-out one is kept by `focused`).
   useEffect(() => {
     const id = pendingFocus.current;
     if (id === null) return;
@@ -109,7 +100,6 @@ export function MessageRail({ marks, liveMark, inset, onReveal }: Props): ReactN
     ticks.current.get(id)?.focus();
   });
 
-  // Alt+ArrowDown pins a card that may be open already (a focus opened it): the first row takes focus. A card that mounts now does it in `RailCard`.
   useEffect(() => {
     if (!cardFocus.current || state.kind !== RailKind.PinnedOpen) return;
     const row = card.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
@@ -154,7 +144,6 @@ export function MessageRail({ marks, liveMark, inset, onReveal }: Props): ReactN
     send({ type: RailEventType.CardEntered });
   };
 
-  /** Focus goes back to the tick of a card that closed, without opening it again. */
   const returnFocus = (turnId: string | null): void => {
     const tick = turnId === null ? undefined : ticks.current.get(turnId);
     if (tick === undefined) return;
@@ -316,7 +305,6 @@ export function MessageRail({ marks, liveMark, inset, onReveal }: Props): ReactN
 
 type CardProps = {
   readonly mark: RailMark;
-  /** Set by Alt+ArrowDown: the card takes focus (a hover does not move it). */
   readonly focusFirst: { current: boolean };
   readonly onPick: (target: JumpTarget) => void;
   readonly onTab: () => void;
@@ -324,7 +312,6 @@ type CardProps = {
 
 const rowClass = "flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50";
 
-/** The two rows of the card: "You" (what the person said) and "Assistant" (the final message). */
 function RailCard({ mark, focusFirst, onPick, onTab }: CardProps): ReactNode {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {

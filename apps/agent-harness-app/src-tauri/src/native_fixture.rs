@@ -1,4 +1,4 @@
-//! Explicit debug-only, private disposable provisioning. Never an installed/renderer activation path.
+
 use crate::managed_desktop::NativeDesktopState;
 use std::{
     io,
@@ -108,8 +108,6 @@ fn fixture_chat_script_for(bytes:&[u8],mode:FixtureMode)->io::Result<String>{
     let uuid=|text:&str|text.len()==36&&text.bytes().enumerate().all(|(index,byte)|if matches!(index,8|13|18|23){byte==b'-'}else{byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)});
     let mode_matches=match mode{FixtureMode::CleanupProbe=>ready.mode=="cleanup_probe"&&ready.model.is_null(),FixtureMode::Model=>ready.mode=="model"&&ready.model.as_str()==Some("deepseek:deepseek-flash")};
     if !mode_matches||ready.state!="select_this_chat_then_create_start_once"||!uuid(&ready.session_id)||ready.tools.len()>16||ready.tools.iter().any(|tool|tool.len()>128){return Err(failure())}
-    // Same internal route as the app's sessionPath helper; the shared golden
-    // fixture is checked on both sides of this Rust/TypeScript boundary.
     let path=format!("/chats/sessions/{}",ready.session_id);
     Ok(format!("window.location.hash={};",serde_json::to_string(&path).map_err(|_|failure())?))
 }
@@ -265,8 +263,6 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
             record::Acceptance::CleanupProbe{directory}=>(directory,FixtureMode::CleanupProbe,None),
             record::Acceptance::Model{directory,configuration,manifest,publisher}=>{
                 if publisher.pipe_name.is_empty()||publisher.pipe_name.len()>80||!publisher.pipe_name.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-')||publisher.task_id.len()!=64||!publisher.task_id.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||publisher.process.pid==0||publisher.process.created_at.parse::<u64>().ok().filter(|n|*n>0).is_none()||!scoped_path(&record.root,&manifest.path)||!scoped_path(&directory,&configuration.path)||configuration.path.file_name()!=Some(std::ffi::OsStr::new("configuration.json")){return Err(failure())}
-                // A model fixture is a fresh, intentional one-shot launch. Reopening
-                // an older task record cannot re-arm or implicitly fetch another key.
                 if deployment.join("native-desktop-registration.json").exists()||directory.join("credential.arm.json").exists(){return Err(failure())}
                 let model=crate::desktop_bootstrap::ModelAcceptanceInstall{directory:directory.clone(),data_directory:engine_data.clone(),configuration:ReviewedArtifact{path:configuration.path,digest:configuration.digest},manifest:ReviewedArtifact{path:manifest.path,digest:manifest.digest},publisher_name:publisher.pipe_name,publisher:crate::supervisor::windows_owner::ProcessIdentity{pid:publisher.process.pid,created_at:publisher.process.created_at.parse().map_err(|_|failure())?},task_id:publisher.task_id};
                 (directory,FixtureMode::Model,Some(model))
@@ -275,8 +271,6 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         if !scoped_path(&record.root.join("data/engine"),&directory){return Err(failure())}
         let directory=scoped(&directory)?;
         if !directory.starts_with(&engine_data)||directory==engine_data{return Err(failure())}
-        // The fixed acceptance entry derives its embedded origin and private child
-        // roots internally. Keep their native scoped creation/verification above.
         engine_args=vec!["--data".into(),script_directory(&engine_data)?];
         engine_args.extend(["--browser-acceptance-mode".into(),match mode{FixtureMode::CleanupProbe=>"cleanup_probe",FixtureMode::Model=>"model"}.into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
         if let Some(mut model)=model{

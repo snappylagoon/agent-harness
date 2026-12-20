@@ -1,5 +1,5 @@
-//! Engine traits and value types. Wire strings (codes) are defined once here, spelled as in
-//! `packages/protocol/src/BrowserAutomation.ts`.
+
+
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::time::Instant;
@@ -20,8 +20,8 @@ pub(crate) mod code {
     pub const NOT_ACTIONABLE: &str = "not_actionable";
 }
 
-/// Failure codes of the in-page driver script, spelled as `BrowserDriverResultCode` in
-/// `packages/protocol/src/BrowserDriverCodes.ts`.
+
+
 pub(crate) mod driver_code {
     pub const STALE_ELEMENT: &str = "stale_element";
     pub const NOT_FOUND: &str = "not_found";
@@ -37,7 +37,7 @@ pub(crate) mod driver_code {
     pub const CANCELLED: &str = "cancelled";
 }
 
-/// Mirror of `BROWSER_DRIVER_RESULT_CODE_MAP`: driver code -> (status, receipt code). `None` for an unknown code.
+
 pub(crate) fn receipt_for_driver_code(driver: &str) -> Option<(ScriptStatus, &'static str)> {
     use driver_code as d;
     Some(match driver {
@@ -53,7 +53,7 @@ pub(crate) fn receipt_for_driver_code(driver: &str) -> Option<(ScriptStatus, &'s
     })
 }
 
-/// Which engine drives a page (protocol `BrowserEngineKind`): `cdp` is the default.
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum EngineKind {
@@ -88,11 +88,11 @@ pub(crate) struct ScriptCall {
     pub command: String,
     pub args: serde_json::Value,
     pub deadline: Instant,
-    /// Optional observation request (line diff, network settle). `None` keeps the call unchanged.
+
     pub observe: Option<ObserveRequest>,
 }
 
-/// Caps shared with the TS contract (`packages/protocol/src/BrowserDriverScript.ts`).
+
 pub(crate) const MAX_CHANGED_LINES: usize = 200;
 pub(crate) const MAX_OBSERVE_STRING_CHARS: usize = 1000;
 pub(crate) const MAX_OBSERVE_LIST_LEN: usize = 50;
@@ -136,7 +136,7 @@ pub(crate) struct Observation {
     pub network: NetworkSettleReport,
 }
 
-/// Status of a script run, mirroring the TS script contract.
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ScriptStatus {

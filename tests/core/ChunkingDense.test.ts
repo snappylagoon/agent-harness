@@ -4,9 +4,6 @@ import { chunkText } from "@agent-harness/core/Chunking";
 import { denseTextTokens } from "@agent-harness/core/ChunkTokens";
 import { roughTextTokens } from "@agent-harness/core/Tokens";
 
-// The live check (docs/specs/reports/LIVE_SEARCH_CHECK.md, 1): on a 2,048 token window (nomic-embed-text) the chunks of JSON, code and hex all
-// overflowed, because the rough count says 0.25 tokens a character for letters and digits. The REAL tokens a character below were
-// measured through Ollama's `prompt_eval_count` on nomic-embed-text (see ChunkTokens.ts).
 
 const WINDOW = 2_048;
 let seed = 11;
@@ -29,7 +26,6 @@ const code = (bytes: number): string => {
   return lines.join("\n");
 };
 
-/** Real tokens a character, measured on nomic-embed-text: a chunk of this kind must be under the window by this rate. */
 const REAL_PER_CHAR = { json: 0.68, code: 0.34, hex: 0.72, digits: 0.63, prose: 0.34 } as const;
 
 describe("the chunker's default estimate", () => {
@@ -60,7 +56,6 @@ describe("chunks respect the real window", () => {
     for (const chunk of chunks) {
       expect(chunk.text.length * rate).toBeLessThanOrEqual(WINDOW);
     }
-    // nothing dropped: the chunks cover the whole text
     expect(chunks[0]?.start).toBe(0);
     expect(chunks.at(-1)?.end).toBe(text.length);
   });

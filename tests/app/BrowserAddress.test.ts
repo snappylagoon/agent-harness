@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { AddressReason, HISTORY_MAX, canBack, canForward, currentOf, emptyHistory, goBack, goForward, historyOf, normalizeAddress, pushAddress } from "@agent-harness/app/features/browser/Address";
 import { COMMON_DEV_PORTS, detectLocalPorts } from "@agent-harness/app/features/browser/Ports";
 
-// The Browser pane's pure parts: what an address becomes (only through the shared `localUrl` rule), its own history, and the dev-port scan.
 
 describe("normalizeAddress", () => {
   test.each([

@@ -163,7 +163,6 @@ describe("lease-bound Swap effects", () => {
     let refuse!: () => void;
     f.owner.assertDataFence = () => new Promise<void>((_resolve, reject) => { refuse = () => reject(new Error("native_stop_unconfirmed")); });
     const pending = f.run(operation === "snapshot" ? SupervisorEffectKind.Snapshot : SupervisorEffectKind.Rollback);
-    // Let the effect reach the actual fence, without releasing it or admitting filesystem IO.
     const deadline = Date.now() + 2000;
     while (!refuse && Date.now() < deadline) await Bun.sleep(5);
     if (!refuse) throw new Error("STALE: asynchronous data fence");

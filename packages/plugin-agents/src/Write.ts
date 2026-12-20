@@ -5,7 +5,6 @@ import { join, resolve } from "node:path";
 
 import { AGENT_FILE_SUFFIX } from "./Resolve";
 
-/** Why a definition was not written: `invalid` (what is wrong, by key) or `exists` (another file already holds the slug). */
 export const AgentWriteFailure = { Invalid: "invalid", Exists: "exists" } as const;
 export type AgentWriteFailure = (typeof AgentWriteFailure)[keyof typeof AgentWriteFailure];
 
@@ -21,26 +20,20 @@ export class AgentWriteError extends Error {
 }
 
 export interface IAgentWriteOptions {
-  /** The scope the file is for (its refusals apply): `user` (default) or `project`. */
   readonly scope?: AgentScope;
-  /** The file being updated (an agent of this folder that a person is editing). Without it, a slug that is taken is refused. */
   readonly replacing?: string;
 }
 
 export interface IAgentWritten {
   readonly path: string;
   readonly revision: string;
-  /** A new file (false: an existing one was updated). */
   readonly created: boolean;
 }
 
-/** What this process wrote through `writeAgent` lately, by path: the host records those itself (with the caller), so the file reload does not record them again. */
-// Held on `globalThis`: the kernel may load the directory plugin as another instance of this module than the host's, and both must see the same writes.
 const OWN_WRITES_KEY = Symbol.for("agent-harness.plugin-agents.own-writes");
 const OWN_WRITES: Map<string, { readonly text: string; readonly at: number }> = ((globalThis as Record<symbol, unknown>)[OWN_WRITES_KEY] ??= new Map()) as Map<string, { readonly text: string; readonly at: number }>;
 const OWN_WRITE_MS = 10_000;
 
-/** Whether `text` is what `writeAgent` wrote to `path` in the last few seconds (the host's own save, restore or import, not a hand edit); a match is used up. */
 export function takeOwnWrite(path: string, text: string, now: number = Date.now()): boolean {
   const key = resolve(path);
   const own = OWN_WRITES.get(key);
@@ -51,7 +44,6 @@ export function takeOwnWrite(path: string, text: string, now: number = Date.now(
   return true;
 }
 
-/** The slug a file declares, or null when it is not an agent file that reads. */
 function slugOf(path: string): string | null {
   try {
     const raw: unknown = Bun.YAML.parse(readFileSync(path, "utf8"));
@@ -62,12 +54,6 @@ function slugOf(path: string): string | null {
   }
 }
 
-/**
- * Write a definition into `directory` as `<slug>.agent.yaml` (what `agents.save` does): the file is checked first (the same rules as the loader, so a
- * file written here is one the loader accepts), and a slug that another file of the folder already holds is refused unless that file is `replacing`.
- * The write is atomic (a temporary file, then a rename), so a watcher never reads half a file. When `replacing` is a file of another name (the slug
- * was changed), the new file is written and the old one removed.
- */
 export function writeAgent(directory: string, definition: unknown, options: IAgentWriteOptions = {}): IAgentWritten {
   const checked = checkAgent(definition, options.scope ?? AgentScope.User);
   if (!checked.ok) {

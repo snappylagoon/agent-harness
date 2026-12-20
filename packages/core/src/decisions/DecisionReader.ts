@@ -1,13 +1,4 @@
-/**
- * The tolerant reader of a decision reply: the text a chat model gave, read as one JSON object.
- *
- * In order it accepts (1) the whole text as JSON, (2) JSON inside a markdown fence (any language tag, any case, prose around
- * the fence), (3) the first balanced `{...}` object in the text, skipping braces inside strings. Closed `<think>...</think>`
- * blocks are dropped first. It NEVER repairs: no trailing-comma fixing, no quote rewriting, no guessing of a missing key. What
- * it reads must be a plain object; an array or a scalar is refused with a reason.
- */
 
-/** How the object was found in the text. */
 export type DecisionParse = "json" | "fence" | "embedded";
 
 export type DecisionJsonReading =
@@ -32,7 +23,6 @@ function parseObject(text: string): Parsed {
   return { value: value as Record<string, unknown> };
 }
 
-/** The end (exclusive) of the balanced object that starts at `start`, or -1. Braces inside strings are skipped. */
 function balancedEnd(text: string, start: number): number {
   let depth = 0;
   let inString = false;
@@ -58,7 +48,6 @@ function balancedEnd(text: string, start: number): number {
   return -1;
 }
 
-/** Reads `text` as one JSON object, or says why it cannot. */
 export function readDecisionJson(text: string): DecisionJsonReading {
   const cleaned = text.replace(THINK_BLOCK, "").trim();
   if (cleaned === "") {

@@ -10,14 +10,11 @@ import { latestOf } from "./History";
 import type { HistoryRow } from "./History";
 import { useVersionKeys } from "./useVersions";
 
-// The versions of one document, newest first. Picking one version means "against the current one", picking two compares them (the host keeps at most two:
-// `toggleSelection`). The row's Restore button belongs to the host of the list (`onRestore`), which opens the restore dialog.
 
 export type VersionListProps = {
   readonly rows: readonly HistoryRow[];
   readonly selected: readonly number[];
   readonly onToggle: (version: number) => void;
-  /** Present: each row gets a Restore button that calls it. */
   readonly onRestore?: (row: HistoryRow) => void;
 };
 
@@ -60,13 +57,10 @@ export function VersionList({ rows, selected, onToggle, onRestore }: VersionList
 
 export type VersionKeyListProps = {
   readonly kind: ConfigDocumentKind;
-  /** The key a person picks to see its history (a deleted one can be restored from there). */
   readonly onPick: (key: string) => void;
-  /** Start with only the deleted documents shown. */
   readonly deletedOnly?: boolean;
 };
 
-/** The documents of a kind that have a history, with a "Deleted" filter: a deleted document is one whose latest version is a tombstone. */
 export function VersionKeyList({ kind, onPick, deletedOnly = false }: VersionKeyListProps) {
   const found = useVersionKeys(kind);
   const [onlyDeleted, setOnlyDeleted] = useState(deletedOnly);

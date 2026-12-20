@@ -17,7 +17,6 @@ import type { ISecretRedactor } from "../secrets/SecretStore";
 export { SelfEditCaptureStore } from "./Capture";
 export { noLinks, trustedSecretFiles } from "./SecretFiles";
 
-/** Effect inputs, not a second job state machine. Persist capture before calling prepare. */
 export interface SelfEditPreparationRequest {
   readonly jobId: string;
   readonly projectId: string;
@@ -27,7 +26,6 @@ export interface SelfEditPreparationRequest {
   readonly workspacesRoot: string;
   readonly envSource: string;
   readonly permittedCredentialNames: readonly string[];
-  /** Explicit same-user code trust and Syncthing exposure decision, captured by the authorization owner. */
   readonly sameUserExposureAccepted: true;
   readonly syncedExposureAccepted: boolean;
   readonly executionMode: SelfEditExecutionMode;
@@ -49,7 +47,6 @@ export interface SelfEditPreparationReceipt {
   readonly rootPath: string;
   readonly branch: string;
   readonly env: { readonly sourcePath: string; readonly destinationPath: string; readonly credentialNames: readonly string[] };
-  /** Consumer must enforce this launch contract; preparation never runs candidate code. */
   readonly execution: {
     readonly inheritEnvironment: false;
     readonly allowedHostEnvironmentNames: readonly string[];
@@ -62,16 +59,12 @@ export interface SelfEditPreparationReceipt {
 }
 
 export interface SelfEditPreparationPorts {
-  /** Bind caller once to ProjectWorkspaceService.resolveGitWorkspace; verify before any effects. */
   readonly resolveWorkspace: (projectId: string, repoName: string) => Promise<{ readonly repoName: string; readonly repoPath: string; readonly workspacesRoot: string }>;
-  /** Bind caller once to ProjectWorkspaceService.create. No setup hooks are supplied. */
   readonly createWorkspace: (projectId: string, input: CreateWorkspaceInput, git: GitRunner) => Promise<WorkspaceCreated>;
-  /** Canonical job owner supplies serialization and durable ownership fencing. */
   readonly exclusive: <T>(jobId: string, action: () => Promise<T>) => Promise<T>;
   readonly consumersStopped: (jobId: string) => Promise<boolean>;
   readonly git?: GitRunner;
   readonly secrets?: SecretFilePort;
-  /** Production composition binds every effect to its immutable persisted capture. */
   readonly assertCapture?: (capture: CapturedPreparation, operation: SelfEditPreparationOperation) => Promise<void>;
   readonly recovery?: {
     readonly read: (jobId: string) => Promise<SelfEditJob>;
@@ -81,7 +74,6 @@ export interface SelfEditPreparationPorts {
 export const SelfEditPreparationOperation = { Prepare: "prepare", Recover: "recover", Cleanup: "cleanup" } as const;
 export type SelfEditPreparationOperation = (typeof SelfEditPreparationOperation)[keyof typeof SelfEditPreparationOperation];
 
-/** Process-local owner capability; the serialized receipt alone cannot reopen credentials. */
 export interface SelfEditPreparationRecovery { readonly receipt: SelfEditPreparationReceipt }
 const recoveryOwners = new WeakMap<SelfEditPreparationRecovery, (redactor: ISecretRedactor, validate: () => Promise<void>) => Promise<SelfEditCredentials>>();
 
@@ -102,10 +94,6 @@ function safeName(name: string): void {
 
 function samePath(a: string, b: string): boolean { return normalizePath(a) === normalizePath(b); }
 
-/** Conservative supported adapter budget, not a universal Git/NTFS capability limit.
- * Git for Windows 2.45.2 can reject administrative paths even with longpaths=true.
- * Leave room below legacy MAX_PATH for Git-generated lock/collision suffixes.
- */
 function supportedAdministrativePaths(capture: SelfEditPreparationRequest, repoIdentity: string): void {
   if (process.platform !== "win32") return;
   const root = join(capture.workspacesRoot, `selfedit-${capture.jobId}`, capture.repoName);
@@ -145,17 +133,6 @@ function readReceipt(path: string): unknown {
   catch { throw new Error("Invalid preparation receipt"); }
 }
 
-/**
- * Trusted local effect adapter; canonical job transitions remain with SelfEditJobs.
- * Observed effect                 Action / invariant
- * absent reservation             reserve private directory, persist ownership before Git
- * owned reservation, no checkout create via workspace service at captured SHA
- * owned checkout, no env          persist copy intent, exclusive opaque copy
- * copy intent + private partial  confirmed stopped -> remove partial, retry
- * copy intent + complete env     verify exact bytes/permissions, record ready
- * cancel / cleanup               confirmed helper + consumer exit -> unlink owned secrets
- * unknown owner/identity         refuse; never reset, stash or delete an unknown path
- */
 export class SelfEditPreparationAdapter {
   private readonly git: GitRunner;
   private readonly secrets: SecretFilePort;
@@ -199,7 +176,6 @@ export class SelfEditPreparationAdapter {
       noLinks(target.repoPath); noLinks(target.workspacesRoot);
       const targetIdentity = realpathSync(this.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], target.repoPath));
       if (target.repoName !== capture.repoName || !samePath(target.workspacesRoot, capture.workspacesRoot) || !samePath(targetIdentity, capture.repoIdentity)) throw new Error("Authorized project workspace target differs from captured repository");
-      // Base may advance; workspace still starts at the persisted captured SHA.
       if (!/^[0-9a-f]{40,64}$/.test(capture.capturedBaseSha)) throw new Error("Invalid captured commit");
       if (this.git(["rev-parse", "--verify", `${capture.capturedBaseSha}^{commit}`], capture.baseCheckout) !== capture.capturedBaseSha) throw new Error("Captured commit unavailable");
       const workspaceId = `selfedit-${capture.jobId}`;
@@ -209,14 +185,12 @@ export class SelfEditPreparationAdapter {
       if (!(await this.ports.consumersStopped(capture.jobId))) throw new Error("Preparation consumers are not confirmed stopped");
       const marker = join(reservationPath, "owner.json");
       if (!existsSync(reservationPath)) {
-        // Branch collisions are refused before reserving any path.
         if (this.branchExists(capture.baseCheckout, receipt.branch)) throw new Error("Unowned branch exists");
         mkdirSync(reservationPath, { mode: 0o700 });
         atomicJson(marker, { capture, receipt } satisfies Reservation);
       } else {
         this.assertOwned(reservationPath, capture, receipt);
       }
-      // Ownership contains paths/names only. Retry can repair a failed ACL setup before any secret exists.
       await this.secrets.restrictDirectory(reservationPath);
       check();
       const existing = listWorktrees(capture.baseCheckout, this.git).find((entry) => samePath(entry.path, rootPath));
@@ -234,7 +208,6 @@ export class SelfEditPreparationAdapter {
       if (existsSync(intent)) {
         if (!isDeepStrictEqual(readReceipt(intent), receipt)) throw new Error("Environment receipt changed");
       }
-      // Remove only a known private partial before checking worktree cleanliness.
       if (entryExists(`${env}.partial`)) {
         if (!existsSync(intent) || this.git(["ls-files", "--", ".env.partial"], rootPath) !== "") throw new Error("Unowned partial secret");
         noLinks(`${env}.partial`); unlinkSync(`${env}.partial`);
@@ -252,7 +225,6 @@ export class SelfEditPreparationAdapter {
         atomicJson(intent, receipt);
         try { await this.secrets.copy(capture.envSource, env, signal); }
         catch (error) {
-          // Trusted helper has confirmed exit. Cancellation cleanup still requires the canonical consumer fence.
           if (signal?.aborted && await this.ports.consumersStopped(capture.jobId)) {
             for (const owned of [env, `${env}.partial`]) if (entryExists(owned)) { noLinks(owned); unlinkSync(owned); }
           }
@@ -313,7 +285,6 @@ export class SelfEditPreparationAdapter {
         await validate(); await check();
         return credentials;
       } finally {
-        // The helper has exited; never delete without the same canonical/native stopped proof.
         if (this.ports.recovery) await this.ports.recovery.assertStopped(job, capture, receipt);
         for (const owned of [env, `${env}.partial`]) if (entryExists(owned)) { noLinks(owned); if (!lstatSync(owned).isFile()) throw new Error("Unsafe recovery cleanup target"); unlinkSync(owned); }
         await validate(); await check();
@@ -337,7 +308,6 @@ export class SelfEditPreparationAdapter {
       if (!(await this.ports.consumersStopped(capture.jobId))) throw new Error("Cleanup consumers are not confirmed stopped");
       const reservationPath = join(capture.workspacesRoot, `selfedit-${capture.jobId}`);
       if (!entryExists(reservationPath)) return;
-      // Lost-result / cancellation callers have only the durable capture; recover the sanitized receipt internally.
       const selected = receipt ?? (readReceipt(join(reservationPath, "owner.json")) as Reservation | null)?.receipt;
       if (selected === undefined || selected.workspaceId !== `selfedit-${capture.jobId}` || !samePath(selected.rootPath, join(capture.workspacesRoot, selected.workspaceId, capture.repoName)) || !samePath(selected.env.destinationPath, join(selected.rootPath, ".env"))) throw new Error("Cleanup identity mismatch");
       this.assertOwned(reservationPath, capture, selected);
@@ -346,7 +316,6 @@ export class SelfEditPreparationAdapter {
         if (rel.startsWith("..") || isAbsolute(rel) || samePath(path, capture.envSource)) throw new Error("Cleanup path is not job owned");
         if (entryExists(path)) { noLinks(path); if (!lstatSync(path).isFile()) throw new Error("Cleanup target is not regular"); unlinkSync(path); }
       }
-      // Retain worktree, branch and non-secret evidence; never force remove user edits.
     });
   }
 

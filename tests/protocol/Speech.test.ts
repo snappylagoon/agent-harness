@@ -106,7 +106,7 @@ describe("the params", () => {
     ["speech.start", { vocabulary: [{ term: "" }] }, false],
     ["speech.start", { vocabulary: [{ term: "x", heard_as: "y", nope: 1 }] }, false],
     ["speech.start", { vocabulary: Array.from({ length: 201 }, () => ({ term: "x" })) }, false],
-    ["speech.audio", { session_id: "s", run: 1, seq: 0, pcm_b64: "AAAA" }, true], // PCM16 little-endian, base64
+    ["speech.audio", { session_id: "s", run: 1, seq: 0, pcm_b64: "AAAA" }, true],
     ["speech.audio", { session_id: "s", run: 1, seq: 0 }, false],
     ["speech.audio", { session_id: "s", run: 1, seq: 0, pcm_b64: "AAAA", nope: 1 }, false],
     ["speech.stop", { session_id: "s", run: 1 }, true],

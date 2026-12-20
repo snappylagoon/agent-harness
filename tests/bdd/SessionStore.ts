@@ -7,16 +7,13 @@ import { fresh, seedSession } from "../db/support";
 
 export const LEAD_OWNER = AiCallerSchema.parse({ id: "tester@example.com" });
 
-/** The session store of the sub-agent sessions feature: an in-memory database with one lead session. */
 export class SessionStore {
   readonly made = fresh();
 
   lead: Session | null = null;
 
-  /** The lead's turn the last `ask` ran, once it started. */
   leadTurnId: string | null = null;
 
-  /** Per sub-agent name: how long each of its model calls takes, so a run can be stopped while it works. */
   readonly delays = new Map<string, number>();
 
   private current: SessionEnv | null = null;
@@ -27,7 +24,6 @@ export class SessionStore {
     this.lead = seeded.session;
   }
 
-  /** The environment, whose agents are `agent` (the lead, committing through each turn's journal). */
   env(agent: AiAgent | null = null): SessionEnv {
     if (agent !== null) {
       this.current = createSessionEnv({

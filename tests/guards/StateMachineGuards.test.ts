@@ -3,20 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { ratchetProblems } from "./Ratchet";
 import { findHits, scanProduction, type Rule } from "./StateMachine";
 
-// The state machine guards (docs/specs/investigations/STATE_MACHINE_REVIEW.md, "Guards worth adding"), each a ratchet: the
-// hits that exist today are recorded in `ratchet-exceptions.json` under `sm:<rule>` (file to count) and may only shrink.
-// A new hit is a new hand-made state machine. Fix it the `StateMachine` way: one `as const` enum plus a discriminated union,
-// one step function, an exhaustive `switch` ending in `assertNever` (`ignoreUnknown` where an unknown future wire value is
-// skipped on purpose). When a site is fixed, lower its count in the JSON in the same change.
-//
-// The rules (tests/guards/StateMachine.ts):
-//   lifecycleFlags   two or more lifecycle-named booleans (started, closed, disposed, watching, loading...) in one type,
-//                    interface, class, zod object, or `let` flags of one function
-//   statusNullable   a type with a `status`, `state`, `outcome` or `phase` member and two or more `| null` members
-//   loadingFailed    a `loading` boolean beside a `failed` or `error` member in one type
-//   unclosedSwitch   a `switch` on `.kind`, `.ctl`, `.reason`, `.status`, `.state`, `.phase`, `.outcome` or `.type`, in a void
-//                    function or a loop, with no `default` that calls `assertNever` or `ignoreUnknown`
-//   nullableUseState a component with three or more nullable `useState` (independent dialog slots)
 
 const RECORDED: readonly Rule[] = ["lifecycleFlags", "statusNullable", "loadingFailed", "unclosedSwitch", "nullableUseState"];
 

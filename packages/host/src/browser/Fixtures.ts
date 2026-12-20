@@ -13,7 +13,6 @@ type Lease = {
 export const BROWSER_FIXTURE_LIMITS = { listeners: 8, pagesPerListener: 8, htmlBytes: 128 * 1024, retiredReceipts: 256 } as const;
 const bindingHash = (binding: Binding): string => defaultContentHash({ identity: { ...binding.identity }, cleanupOperationId: binding.cleanupOperationId, fixture: { ...binding.fixture } });
 
-/** Host-created listeners only. Revocation disables content; it never frees a port still retained by an owned native page. */
 export class OwnedBrowserFixtures {
   private readonly leases = new Map<string, Lease>();
   private readonly retired = new Map<string, string>();
@@ -37,7 +36,6 @@ export class OwnedBrowserFixtures {
     if (!input.html.isWellFormed() || Buffer.byteLength(input.html) > BROWSER_FIXTURE_LIMITS.htmlBytes || !Number.isSafeInteger(input.expiresAt) || input.expiresAt <= this.now() || input.expiresAt > this.now() + BROWSER_CONTROLLER_LIMITS.leaseDurationMs || input.port !== undefined && (!Number.isSafeInteger(input.port) || input.port < 1024 || input.port > 65535)) throw new Error("invalid owned fixture");
     const tenant = this.options.tenant();
     if (!(await this.options.sessionLive(tenant, input.sessionId, input.sessionBirth))) throw new Error("fixture session unavailable");
-    // Recheck after the only asynchronous preparation, before acquiring the real listener.
     if (this.admission !== "open" || this.leases.size >= BROWSER_FIXTURE_LIMITS.listeners || tenant !== this.options.tenant()) throw new Error("fixture owner changed or quota exhausted");
     const fixtureGrantId = newId(), listenerIdentity = newId(), listenerGeneration = ++this.generation;
     const route = `/fixture/${fixtureGrantId}`;

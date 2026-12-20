@@ -23,7 +23,6 @@ import { ScriptedGenerator, answer } from "../../../agent/EngineSupport";
 import { StepRegistry } from "../../Gherkin";
 import { removeWorkDir } from "../../RemoveWorkDir";
 
-/** A feature says `<own>` for our own loop, whatever it is currently called. */
 function named(text: string): string {
   return text.replaceAll("<own>", HARNESS_NAME);
 }
@@ -32,27 +31,21 @@ const STUB = `${import.meta.dir}/StubCli.ts`.replaceAll("\\", "/");
 const STUB_AGY = `${import.meta.dir}/StubAgy.ts`.replaceAll("\\", "/");
 const STUB_GROK = `${import.meta.dir}/StubGrok.ts`.replaceAll("\\", "/");
 
-/** What a request answered, or the error it ended in. */
 type Outcome = { readonly text: string; readonly status: string; readonly code: string | null; readonly message: string | null } | { readonly error: Error };
 
-/** The world: one kernel with harness plugins, the lifecycle events they announced, and the turns asked. */
 export class HarnessWorld {
   kernel: IKernel | undefined;
 
   readonly events: string[] = [];
 
-  /** The harness each named session was built with, kept to show it is unaffected by a swap. */
   readonly sessions = new Map<string, IAiHarness | null>();
 
   outcome: Outcome | undefined;
 
-  /** The host's own variables a scenario set, put back at the end. */
   readonly restore: (() => void)[] = [];
 
-  /** The sign in scenario: a host with terminals on a scripted pty, a probe over the stub login CLI, and the folder they use. */
   signIn: { readonly host: IHost; readonly driver: FakePtyDriver; readonly dir: string; readonly marker: string } | undefined;
 
-  /** Who answers the harness's asks: yes, no, or nobody. */
   approver: "allow" | "deny" | "none" = "allow";
 
   get live(): IKernel {
@@ -82,7 +75,6 @@ export const harnessSteps = new StepRegistry<HarnessWorld>();
 
 const PLUGINS = `${import.meta.dir}/../../../../packages`.replaceAll("\\", "/");
 
-/** `$STUB_GROK` and `$STUB_AGY` are the stub ACP agents, `$STUB` the stub CLI; `./packages/` is the packages folder, absolute (a module is imported from a path). */
 function withStub(yaml: string): string {
   return yaml.replaceAll("$STUB_AGY", STUB_AGY).replaceAll("$STUB_GROK", STUB_GROK).replaceAll("$STUB", STUB).replaceAll("./packages/", `${PLUGINS}/`);
 }
@@ -97,7 +89,6 @@ async function boot(world: HarnessWorld, yaml: string): Promise<void> {
   }
 }
 
-/** A turn on an agent whose model says "own says hi" (what our own graph answers), over the harness from the router. */
 async function ask(world: HarnessWorld, id: string, harness?: IAiHarness | null, cancelOnSpeech = false, resume?: string): Promise<void> {
   try {
     const chosen = harness === undefined ? await world.router.harnessFor(named(id), { cwd: process.cwd(), ...(resume === undefined ? {} : { resume }) }) : harness;
@@ -207,7 +198,6 @@ harnessSteps.step("routing fails saying {string}", (world: HarnessWorld, text: s
   if (outcome === undefined || !("error" in outcome)) {
     throw new Error("expected routing to fail");
   }
-  // the error class lives in a package module the bundle leaves external, so it is the host's own class: instanceof holds
   expect(outcome.error).toBeInstanceOf(HarnessRouteError);
   expect(outcome.error.name).toBe("HarnessRouteError");
   expect(outcome.error.message).toContain(named(text));
@@ -234,7 +224,6 @@ harnessSteps.step("the registry id {string} is owned by the plugin {string}", (w
   expect(world.live.root.harnesses.list().find((row) => row.id === id)?.owner).toBe(owner);
 });
 
-// Sign in (docs/HARNESSES.md, "Sign in"): a host with terminals over a scripted pty and a probe over a stub CLI that is signed out until it ran `login`.
 
 const STUB_LOGIN = `${import.meta.dir}/StubLogin.ts`.replaceAll("\\", "/");
 const ANN: AiCaller = AiCallerSchema.parse({ id: "ann" });
@@ -252,7 +241,6 @@ function signInOf(world: HarnessWorld): NonNullable<HarnessWorld["signIn"]> {
   return world.signIn;
 }
 
-/** Runs the stub CLI with the marker as its first argument, through the probe's own spawn (a minimal env, no window). */
 const stubSpawn = (marker: string) => (argv: readonly string[], options: Parameters<typeof bunSpawn>[1]) => bunSpawn(["bun", STUB_LOGIN, marker, ...argv.slice(1)], options);
 
 async function until(check: () => Promise<boolean>, what: string): Promise<void> {
@@ -312,7 +300,6 @@ harnessSteps.step("the sign in terminal typed {string}", (world: HarnessWorld, l
 
 harnessSteps.step("the stub login runs and its terminal ends", async (world: HarnessWorld) => {
   const { driver, marker } = signInOf(world);
-  // the same login the typed line runs: the stub writes the marker that its status check reads
   const ran = Bun.spawn(["bun", STUB_LOGIN, marker, "login"], { stdout: "ignore", stderr: "ignore", windowsHide: true });
   expect(await ran.exited).toBe(0);
   driver.last.end(0);

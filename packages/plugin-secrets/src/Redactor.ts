@@ -1,12 +1,9 @@
 import type { ISecretRedactor } from "@agent-harness/sessions/secrets/SecretStore";
 
-/** A value shorter than this is a misconfiguration, not a secret: scrubbing it would also eat ordinary words. */
 export const MIN_SECRET_LENGTH = 8;
 
-/** Digits only are refused below this length (a PIN or an id, not a key). */
 export const MIN_DIGITS_ONLY_LENGTH = 12;
 
-/** Values that stand for "no real value" in a template or a quick test; lower case. */
 const PLACEHOLDERS: ReadonlySet<string> = new Set([
   "password",
   "passw0rd",
@@ -33,7 +30,6 @@ const PLACEHOLDERS: ReadonlySet<string> = new Set([
   "redacted",
 ]);
 
-/** Why a value is not a secret worth scrubbing, or null when it is one. */
 export function weakness(value: string): "too_short" | "too_plain" | null {
   if (value.length < MIN_SECRET_LENGTH) {
     return "too_short";
@@ -51,7 +47,6 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The value and the cheap transformations of it that a log line or a URL shows: base64 (padded or not, URL-safe or not), percent-encoding and JSON string escaping. */
 function forms(value: string): readonly string[] {
   const base64 = Buffer.from(value, "utf8").toString("base64");
   const out = new Set<string>([
@@ -60,20 +55,11 @@ function forms(value: string): readonly string[] {
     base64.replace(/=+$/, ""),
     base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
     encodeURIComponent(value),
-    // as it reads inside a JSON string (a trace line): quotes, backslashes and control characters escaped
     JSON.stringify(value).slice(1, -1),
   ]);
   return [...out];
 }
 
-/**
- * The per-process registry of secret values (`ISecretRedactor`). `register` remembers a value under a name, with its base64 and
- * percent-encoded forms; `scrub` replaces each with `[secret:<name>]`, the longest first so a value that contains another is
- * replaced whole. The matcher is rebuilt once when the set changed, not per call.
- *
- * Best effort: it catches the values it has seen, whole, and their simple encodings. A secret a tool transformed in any other way
- * (split, hashed, reversed, a substring) is not caught; the defence is not putting secrets where a model or a tool can read them.
- */
 export class SecretRedactor implements ISecretRedactor {
   private readonly names = new Map<string, string>();
 
@@ -94,7 +80,6 @@ export class SecretRedactor implements ISecretRedactor {
     return true;
   }
 
-  /** How many distinct strings are scrubbed (values and their encodings). */
   get size(): number {
     return this.names.size;
   }

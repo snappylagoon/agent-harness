@@ -4,8 +4,6 @@ import { startModelGateway } from "@agent-harness/harnesses/model-gateway/index"
 import type { GatewayRequestLog } from "@agent-harness/harnesses/model-gateway/index";
 import { GatewayModel } from "../bdd/plugins/ModelGateway/GatewaySteps";
 
-// The live check (docs/specs/reports/LIVE_SEARCH_CHECK.md, 4): whether our tools were offered to Codex's model "could not be told from here (the
-// gateway does not log the tools it receives)". The gateway now reports each request at debug level, with the names of the tools offered.
 
 const ok = [{ events: [{ kind: "text", index: 0, text: "ok" }, { kind: "content_stop", index: 0 }, { kind: "message_stop", stopReason: "end_turn" }, { kind: "usage", usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, units: [] } }] }] as never;
 

@@ -6,7 +6,6 @@ import { AgentScope } from "./Names";
 import { agentPath, agentRefusals } from "./Refusals";
 import type { AgentFileError } from "./Refusals";
 
-/** What a file names that the host must have, computed from the file and never written in it. */
 export type AgentRequires = {
   readonly skills: readonly AgentSkillRef[];
   readonly mcp: readonly string[];
@@ -15,7 +14,6 @@ export type AgentRequires = {
 
 export type AgentParsed = {
   readonly definition: AgentDefinition;
-  /** The sha256 of the normalised definition, 12 characters. */
   readonly revision: string;
   readonly requires: AgentRequires;
 };
@@ -26,11 +24,6 @@ const byName = (a: { name: string }, b: { name: string }): number => (a.name < b
 const unique = (items: readonly string[]): string[] => [...new Set(items)].sort();
 const text = (value: string): string => value.replaceAll("\r\n", "\n").trim();
 
-/**
- * The one spelling of a definition: a skill name is `{ name }`, a repeated skill is dropped, a set (`mcp`, `tools.enabled`) is sorted
- * without repeats, text has `\n` line ends and no outer blank space, and an empty group is dropped. Two files that mean the same
- * normalise to the same value.
- */
 export function normaliseAgent(definition: AgentDefinition): AgentDefinition {
   const seen = new Set<string>();
   const skills = (definition.skills ?? [])
@@ -62,7 +55,6 @@ export function normaliseAgent(definition: AgentDefinition): AgentDefinition {
   return Object.fromEntries(Object.entries(out).filter(([, value]) => value !== undefined)) as AgentDefinition;
 }
 
-/** `value` as JSON with every object's keys sorted: the same meaning is the same text, whatever order the file wrote. */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(canonical).join(",")}]`;
@@ -76,12 +68,10 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** The content revision: 12 hex characters of the sha256 of the normalised definition. It changes only when the content does, not for key order, comments or spacing. */
 export function agentRevision(definition: AgentDefinition): string {
   return createHash("sha256").update(canonical(normaliseAgent(definition))).digest("hex").slice(0, 12);
 }
 
-/** The skills (not inline ones), servers and tools the file names. Sorted, without repeats. */
 export function agentRequires(definition: AgentDefinition): AgentRequires {
   const named = normaliseAgent(definition);
   const skills = (named.skills ?? []).filter((entry): entry is AgentSkillRef => typeof entry !== "string" && !isInline(entry));
@@ -90,7 +80,6 @@ export function agentRequires(definition: AgentDefinition): AgentRequires {
 
 type Issue = { code: string; path: readonly PropertyKey[]; message: string; keys?: string[]; errors?: Issue[][] };
 
-/** An issue as errors that name the path; a union that failed is read as its closest branch (the one that is not a plain type mismatch, then the fewest problems). */
 function issueErrors(issue: Issue, base: readonly PropertyKey[], raw: unknown): AgentFileError[] {
   const path = [...base, ...issue.path];
   if (issue.code === "unrecognized_keys") {
@@ -98,7 +87,6 @@ function issueErrors(issue: Issue, base: readonly PropertyKey[], raw: unknown): 
   }
   if (issue.code === "invalid_union" && issue.errors !== undefined) {
     const close = issue.errors.filter((branch) => !branch.some((inner) => inner.path.length === 0 && inner.code === "invalid_type"));
-    // an object with a skill's text keys was meant as the inline form (the last branch); otherwise the closest branch is the one with the fewest problems
     const value = path.reduce<unknown>((at, key) => (typeof at === "object" && at !== null ? (at as Record<PropertyKey, unknown>)[key] : undefined), raw);
     const inline = typeof value === "object" && value !== null && ("body" in value || "description" in value || "files" in value);
     const best = inline ? issue.errors.at(-1) : close.toSorted((a, b) => a.length - b.length)[0];
@@ -109,7 +97,6 @@ function issueErrors(issue: Issue, base: readonly PropertyKey[], raw: unknown): 
   return [{ path: agentPath(path), message: issue.message }];
 }
 
-/** Check `raw` (already parsed text) as a definition: what is refused first, then the schema, errors naming the path. */
 export function checkAgent(raw: unknown, scope: AgentScope = AgentScope.User): AgentParseResult {
   const refused = agentRefusals(raw, scope);
   if (refused.length > 0) {
@@ -123,7 +110,6 @@ export function checkAgent(raw: unknown, scope: AgentScope = AgentScope.User): A
   return { ok: true, definition, revision: agentRevision(definition), requires: agentRequires(definition) };
 }
 
-/** Parse the text of an `.agent.yaml`. Never throws: a file that is not YAML is one error with an empty path. */
 export function parseAgentYaml(source: string, scope: AgentScope = AgentScope.User): AgentParseResult {
   let raw: unknown;
   try {

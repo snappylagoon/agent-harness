@@ -1,10 +1,3 @@
-// Build the release folder of a core plugin (the layout a plugin repo would publish):
-//
-//   bun scripts/PluginRelease.ts <package-folder> [--out <dir>] [--dry-run] [--timeout <seconds>]
-//
-// Release layout: <out>/<id>/plugin.json (entry = index.js), <out>/<id>/index.js (the bundled entry, `@agent-harness/*` external)
-// and, when the folder has one, <out>/<id>/styles.css. The script reads the folder's plugin.json when it exists; without one it
-// derives the manifest from package.json (the loader fallback). It never touches the network and never writes outside the out dir.
 
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,12 +13,10 @@ const FALLBACK_ENTRY = "src/index.ts";
 
 export type ReleaseOptions = { readonly folder: string; readonly out: string; readonly dryRun: boolean; readonly timeoutSeconds: number };
 
-/** One file of a release: where it comes from (`source`, absent for a derived manifest) and where it goes (`target`, relative to the release folder). */
 export type ReleaseAsset = { readonly target: string; readonly source?: string; readonly kind: "manifest" | "entry" | "styles" };
 
 export type ReleasePlan = { readonly id: string; readonly manifest: PluginManifest; readonly entrySource: string; readonly assets: readonly ReleaseAsset[] };
 
-/** Parse `<folder> [--out dir] [--dry-run] [--timeout seconds]`. */
 export function parseArgs(argv: readonly string[]): ReleaseOptions {
   let folder: string | undefined;
   let out = DEFAULT_OUT;
@@ -62,7 +53,6 @@ export function parseArgs(argv: readonly string[]): ReleaseOptions {
   return { folder, out, dryRun, timeoutSeconds };
 }
 
-/** The `exports["."]` target of a package, or undefined. */
 function exportsRoot(folder: string): string | undefined {
   const file = join(folder, "package.json");
   if (!existsSync(file)) {
@@ -73,12 +63,10 @@ function exportsRoot(folder: string): string | undefined {
   return typeof root === "string" ? root : undefined;
 }
 
-/** The entry source (relative to the folder): the manifest `entry`, else the package `exports["."]` target, else `src/index.ts`. */
 export function entryOf(folder: string, manifest: PluginManifest): string {
   return manifest.entry ?? exportsRoot(folder) ?? FALLBACK_ENTRY;
 }
 
-/** `styles.css` in the folder root, else in `src/`; undefined when there is none. */
 export function stylesOf(folder: string): string | undefined {
   for (const candidate of [RELEASE_STYLES, join("src", RELEASE_STYLES)]) {
     if (existsSync(join(folder, candidate))) {
@@ -88,7 +76,6 @@ export function stylesOf(folder: string): string | undefined {
   return undefined;
 }
 
-/** The manifest the release carries: the folder's own (or the derived one) with `entry` set to the release entry. */
 export function releaseManifest(folder: string): PluginManifest {
   const loaded = loadPluginManifest(folder);
   if (!loaded.ok) {
@@ -97,7 +84,6 @@ export function releaseManifest(folder: string): PluginManifest {
   return { ...loaded.manifest, entry: RELEASE_ENTRY };
 }
 
-/** The release layout of a folder: the files a release holds. Pure (reads the folder, writes nothing). */
 export function releaseLayout(folder: string): ReleasePlan {
   const loaded = loadPluginManifest(folder);
   if (!loaded.ok) {
@@ -115,7 +101,6 @@ export function releaseLayout(folder: string): ReleasePlan {
   return { id: manifest.id, manifest, entrySource, assets };
 }
 
-/** The release files of a folder: the target names, in layout order. */
 export function releaseAssets(folder: string): string[] {
   return releaseLayout(folder).assets.map((asset) => asset.target);
 }
@@ -124,7 +109,6 @@ export const hashBytes = (bytes: Uint8Array | string): string => createHash("sha
 
 export const hashFile = (file: string): string => hashBytes(readFileSync(file));
 
-/** The manifest file text: snake_case wire keys, as `parsePluginManifest` reads them. */
 export function manifestText(manifest: PluginManifest): string {
   const { minHostVersion, ...rest } = manifest;
   const wire: Record<string, unknown> = { ...rest };
@@ -142,7 +126,6 @@ async function bundleEntry(entry: string): Promise<string> {
   return await result.outputs[0]!.text();
 }
 
-/** Run a release. `log` receives each progress and hash line. */
 export async function runRelease(options: ReleaseOptions, log: (line: string) => void = console.log): Promise<void> {
   const started = Date.now();
   const stamp = (step: string): void => log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${step}`);

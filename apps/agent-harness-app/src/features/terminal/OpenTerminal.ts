@@ -12,11 +12,6 @@ import { dockScope } from "../layout/useDockKeys";
 import { DEFAULT_COLS, DEFAULT_ROWS, TERMINAL_NOT_FOUND } from "./Constants";
 import { errorCode } from "./TerminalStream";
 
-/**
- * Open a terminal beside the focused pane: `terminals.create` (with the focused chat's session id when `here`, so the host starts the shell in the chat's
- * folder), then a pane that saves the terminal's id, folder and title (never its screen). Does nothing without a dock on screen. Answers the error
- * message when the host refuses (the limit, a missing folder), else null.
- */
 export async function openTerminal(client: AgentClient, options: { readonly here: boolean }): Promise<string | null> {
   const scope = dockScope();
   if (scope === null) {
@@ -32,7 +27,6 @@ export async function openTerminal(client: AgentClient, options: { readonly here
   }
 }
 
-/** The layout after "Show terminal": the pane of this terminal when there is one (focused), else a new pane where `placement` says (default: beside the focused one). Pure. */
 export function showTerminalInDoc(doc: LayoutDoc, terminalId: string, fields: { readonly cwd: string; readonly title: string }, placement: PanePlacement | null = null): LayoutDoc {
   if (doc.panes[terminalPaneId(terminalId)] !== undefined) {
     return focusPane(doc, terminalPaneId(terminalId));
@@ -42,10 +36,8 @@ export function showTerminalInDoc(doc: LayoutDoc, terminalId: string, fields: { 
     : placePane(doc, terminalPaneId(terminalId), { kind: PaneKind.Terminal, terminalId, cwd: fields.cwd, title: fields.title }, placement);
 }
 
-/** What `showTerminal` did: it showed the pane, or the host no longer has the terminal, or there is no dock on screen, or it failed (the message). */
 export type ShowResult = { readonly kind: "shown" } | { readonly kind: "closed" } | { readonly kind: "no_dock" } | { readonly kind: "failed"; readonly message: string };
 
-/** Focus the pane of a terminal (open one beside the focused pane when there is none), reading its folder and title from the host. */
 export async function showTerminal(client: AgentClient, terminalId: string, placement: PanePlacement | null = null): Promise<ShowResult> {
   const scope = dockScope();
   if (scope === null) {

@@ -1,10 +1,3 @@
-/**
- * `AiJobs`: the in-memory job host, for an agent with no store (docs/JOBS_AND_SUBAGENT_SESSIONS.md).
- *
- * It runs the work in this process, with an `AbortController` per job. A job ends exactly once: the first terminal state wins
- * (a cancel that arrives after the work returned changes nothing). Listeners (`onSettled`) are called once per job, after
- * its record is final, and one that throws harms neither the others nor the job.
- */
 
 import { randomBytes } from "node:crypto";
 
@@ -13,10 +6,8 @@ import { shown } from "@agent-harness/core/Truncate";
 import { AiJobState, DEFAULT_JOB_SECONDS, aiJobStateTerminal } from "./Jobs";
 import type { AiJobRecord, AiJobStart, IAiJobHost } from "./Jobs";
 
-/** The most text a job's output or error keeps: the model reads it, so it is bounded. */
 export const JOB_OUTPUT_LIMIT = 20_000;
 
-/** `text` cut to `limit` characters, with a marker when it was cut. */
 export function jobTextCapped(text: string, limit: number = JOB_OUTPUT_LIMIT): string {
   return shown(text, limit);
 }
@@ -25,7 +16,6 @@ type Entry = {
   record: AiJobRecord;
   readonly abort: AbortController;
   timer: ReturnType<typeof setTimeout> | null;
-  /** Why it was cancelled, when it was. */
   cancelReason: string | null;
 };
 
@@ -63,7 +53,6 @@ export class AiJobs implements IAiJobHost {
     entry.timer = setTimeout(() => {
       void this.finish(entry, AiJobState.Canceled, { error: "time limit" });
     }, seconds * 1000);
-    // not before `start` has returned: the caller holds the record before any listener hears of the end
     queueMicrotask(() => {
       void this.work(entry, job);
     });
@@ -105,7 +94,6 @@ export class AiJobs implements IAiJobHost {
     };
   }
 
-  /** Abort every job still running (they end `canceled`). */
   async shutdown(): Promise<void> {
     for (const entry of [...this.entries.values()]) {
       if (!aiJobStateTerminal(entry.record.state)) {
@@ -126,7 +114,6 @@ export class AiJobs implements IAiJobHost {
     }
   }
 
-  /** End the job in `state`, unless it has ended: the first terminal state is final. */
   private async finish(entry: Entry, state: AiJobState, result: { output?: string; error?: string }): Promise<void> {
     if (aiJobStateTerminal(entry.record.state)) {
       return;

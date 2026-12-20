@@ -9,12 +9,10 @@ import { isBindingEntry } from "./Entry";
 import type { IBindingProviderEntry } from "./Entry";
 
 export interface IResolvedModel {
-  /** The registry id of the model (`<provider>:<id>`). */
   readonly id: string;
   readonly model: IModelEntry;
   readonly providerId: string;
   readonly provider: IBindingProviderEntry;
-  /** The provider's binding (built on first use). */
   binding(): IAiBinding;
 }
 
@@ -23,15 +21,10 @@ function modelOf(ctx: Context, id: string): { readonly id: string; readonly entr
   if (direct !== undefined) {
     return { id, entry: direct };
   }
-  // a catalogue key (`sonnet55`) names a model too
   const byKey = ctx.models.list().find((row) => (row.entry as IModelCatalogueEntry).key === id);
   return byKey === undefined ? undefined : { id: byKey.id, entry: byKey.entry };
 }
 
-/**
- * Given a model id (its address `<provider>:<id>`, or a catalogue key), the provider binding, through the registries only.
- * Throws when the model is not in `models`, or its provider is not in `providers` (the message names which).
- */
 export function resolveModel(ctx: Context, id: string): IResolvedModel {
   const found = modelOf(ctx, id);
   if (found === undefined) {
@@ -52,7 +45,6 @@ export function resolveModel(ctx: Context, id: string): IResolvedModel {
 
 type Discovering = IAiBinding & { discover?: (provider: AiProvider) => Promise<AiProviderModel[]> };
 
-/** The catalogue as the registries hold it now: rebuilt (keeping discovery caches otherwise) when an entry is added, removed or replaced. */
 class RegistryCatalogue implements IAiCatalogue {
   private snapshot: readonly unknown[] = [];
 
@@ -86,11 +78,9 @@ class RegistryCatalogue implements IAiCatalogue {
         describers[provider.id] = describe;
       }
     }
-    // a model whose provider is not (or no longer) registered resolves to nothing
     const providerModels = models
       .map((row) => (row.entry as IModelCatalogueEntry).providerModel)
       .filter((model) => bindings.has(model.providerId));
-    // the labs and cards the entries carry, so a lab's layer reaches every real call
     const labs = new Map<string, AiLab>();
     const labModels = new Map<string, AiLabModel>();
     for (const row of models) {
@@ -139,15 +129,10 @@ class RegistryCatalogue implements IAiCatalogue {
   }
 }
 
-/** The catalogue over the registries (live: it follows mounts and unmounts). */
 export function registryCatalogue(ctx: Context): IAiCatalogue {
   return new RegistryCatalogue(ctx);
 }
 
-/**
- * An `AiClient` built from the registries alone: `client.text("fake:scripted", "hi")`. The catalogue and the bindings are
- * read live, so a swapped catalogue or an unmounted provider changes what the next call resolves.
- */
 export function registryClient(ctx: Context): AiClient {
   return new AiClient(registryCatalogue(ctx), (provider) => {
     const entry = ctx.providers.require(provider.id);
@@ -155,6 +140,5 @@ export function registryClient(ctx: Context): AiClient {
       throw new Error(`provider "${provider.id}" is not a binding provider`);
     }
     return entry.factory();
-    // a provider replaced since the binding was built is another entry: its binding is built again
   }, { bindingVersion: (provider) => ctx.providers.get(provider.id) });
 }

@@ -1,26 +1,20 @@
 import { GitError, readMarker, runGitAsync } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 
-/** What the git note knows of one repo; a field git did not answer is null (or empty). */
 export type GitRepoState = {
   readonly root: string;
   readonly name: string;
   readonly branch: string | null;
-  /** The full commit id of HEAD. */
   readonly head: string | null;
   readonly defaultBranch: string | null;
   readonly userName: string | null;
-  /** The lines of `git status --porcelain=v1`. */
   readonly changes: readonly string[];
   readonly commits: readonly { readonly sha: string; readonly subject: string }[];
-  /** True when git could not run and only the `.git` files were read. */
   readonly viaMarker: boolean;
 };
 
-/** The git reader of the notes: a seam, so a test gives a fake. Null: not a git folder, or nothing known; it never throws. */
 export type GitReader = {
   readonly read: (path: string) => Promise<GitRepoState | null>;
-  /** `git config user.name` and `user.email` in a folder; a field git did not answer is null; it never throws. */
   readonly identity: (path: string) => Promise<GitIdentity>;
 };
 
@@ -37,7 +31,6 @@ function folderName(root: string): string {
   return parts[parts.length - 1] || root;
 }
 
-/** The real reader: a few git calls (each with a timeout); when git cannot run, the `.git` files give the branch. */
 export function createGitReader(options: GitReaderOptions = {}): GitReader {
   const run = options.run ?? runGitAsync;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -88,7 +81,6 @@ async function readRepo(run: GitRunnerLike, timeoutMs: number, path: string): Pr
   }
   try {
     const root = top;
-    // the six reads are independent: they run together (the git limiter bounds the processes)
     const [head, branchText, origin, status, log, userName] = await Promise.all([
       ask(["rev-parse", "HEAD"]),
       ask(["symbolic-ref", "--short", "HEAD"]),

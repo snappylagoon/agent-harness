@@ -6,14 +6,9 @@ import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Count } from "../wire/Primitives";
 import { TokenCountMethodWire } from "../wire/Views";
 
-/** The most texts one call counts, and the longest one text (characters). */
 export const TOKENS_COUNT_MAX_TEXTS = 100;
 export const TOKENS_COUNT_MAX_CHARS = 500_000;
 
-/**
- * Counting tokens. There is no real tokenizer yet: the answer is an ESTIMATE (`method: "estimate"`). A real counter replaces the estimator behind this
- * method (`countTexts` in `packages/core/src/Tokens.ts`) and the shape stays.
- */
 export const tokens = methodsOf([
   defineMethod({
     method: "tokens.count",

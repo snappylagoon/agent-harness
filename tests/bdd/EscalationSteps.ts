@@ -11,30 +11,20 @@ import { LEAD_OWNER, type SessionStore } from "./SessionStore";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// ── approvals that move up the chain of sessions ─────────────────────────────────────────────────────────────────────────
-//
-// The lead is built here, not by `World.buildAgent`: a chain of sub-agents (lead -> forwarder -> writer) needs delegates
-// inside delegates, and the lead has no approver of its own, so an ask has nobody to go to but the origin session.
 
-/** One agent of the chain, by name: what it does when it runs. */
 type Node = {
   readonly name: string;
-  /** The sub-agent it calls (and then answers), or null when it writes. */
   handsTo: string | null;
-  /** The note it saves, when it writes. */
   note: string;
-  /** An approver of its own: asked instead of the origin session; null has none. */
   approves: boolean | null;
   background: boolean;
 };
 
 export class EscalationSetup {
-  /** The sub-agent the lead calls. */
   leadCalls: string | null = null;
 
   readonly nodes = new Map<string, Node>();
 
-  /** The lead's turn while it runs, when the step did not wait for it. */
   running: Promise<GenerateOutput> | null = null;
 }
 
@@ -60,7 +50,6 @@ function nodeOf(world: World, name: string): Node {
   return found;
 }
 
-/** The agent of a node, with its delegates built the same way. */
 function delegateOf(world: World, name: string): AiDelegate {
   const node = nodeOf(world, name);
   const script =
@@ -95,7 +84,6 @@ function leadOf(world: World): AiAgent {
   if (setup.leadCalls === null) {
     throw new Error("the lead calls no sub-agent: add 'Given a lead that calls the sub-agent ...'");
   }
-  // a third answer, for the turn a background sub-agent's end may start
   const script = new ScriptedGenerator(toolCall(setup.leadCalls, { input: { task: "do your part" } }), answer("done"), answer("noted"));
   return new AiAgent("lead", { model: "test:m", client: script, delegates: [delegateOf(world, setup.leadCalls)] });
 }
@@ -110,7 +98,6 @@ async function eventually(check: () => Promise<boolean>, what: string): Promise<
   throw new Error(`timed out waiting for ${what}`);
 }
 
-/** The session a named agent ran in: the lead's session and everything below it are searched. */
 async function sessionOf(world: World, name: string): Promise<Session> {
   const store = storeOf(world);
   const queue: string[] = [store.session.id];
@@ -134,7 +121,6 @@ async function pendingAt(world: World, sessionId: string): Promise<readonly Pend
   return found;
 }
 
-/** The one ask waiting at the origin session. */
 async function originAsk(world: World): Promise<PendingApproval> {
   const store = storeOf(world);
   let seen: readonly PendingApproval[] = [];
@@ -152,7 +138,6 @@ async function answerAtOrigin(world: World, approved: boolean, reason: string): 
   await answerApproval(store.env(), { caller: LEAD_OWNER, sessionId: store.session.id, askId: ask.askId, approved, reason });
 }
 
-// ── setting up the chain ─────────────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("a lead that calls the sub-agent {string}", (world: World, name: string) => {
   setupOf(world).leadCalls = name;
@@ -176,7 +161,6 @@ steps.step("the sub-agent {string} runs in the background", (world: World, name:
   nodeOf(world, name).background = true;
 });
 
-// ── asking, without waiting for the answer ───────────────────────────────────────────────────────────────────────────
 
 steps.step("I ask the lead in its session {string} without waiting for the answer", (world: World, prompt: string) => {
   const store = storeOf(world);
@@ -198,7 +182,6 @@ steps.step("the lead finishes", async (world: World) => {
   world.responses.push(out.response);
 });
 
-// ── the person at the origin session ─────────────────────────────────────────────────────────────────────────────────
 
 steps.step("the origin session approves it", async (world: World) => {
   await answerAtOrigin(world, true, "yes");
@@ -215,7 +198,6 @@ steps.step("the session of {string} approves it", async (world: World, name: str
   await answerApproval(store.env(), { caller: LEAD_OWNER, sessionId: session.id, askId: ask.askId, approved: true });
 });
 
-// ── what is pending, and where ───────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("an approval for {string} waits at the origin session", async (world: World, tool: string) => {
   const ask = await originAsk(world);

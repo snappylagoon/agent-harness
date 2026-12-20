@@ -7,10 +7,6 @@ import { HookEvent } from "../Names";
 import { hookPayload, isoOrNull } from "../Payload";
 import { OPTIONAL_TOOL_CALL_SHAPE, optionalToolCallFields } from "../Projections";
 
-/**
- * A tool, or the loop, asks the person questions (`ask.requested`). MCP elicitation is a later emitter. A gate that answers
- * automatically is a later widening of the capability (`docs/specs/HOOKS_PLAN.md`), so the event is `observe` here.
- */
 export const ElicitationPayloadSchema = hookPayload(HookEvent.Elicitation, {
   ask_id: z.string().min(1),
   title: z.string(),

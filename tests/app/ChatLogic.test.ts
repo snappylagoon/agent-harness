@@ -12,7 +12,6 @@ import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { cacheHitRate } from "@agent-harness/core/generation/Result";
 import { formatCacheHit, formatTokens } from "@agent-harness/app/lib/Format";
 
-// The logic under the chat's badges and the Context pattern, as tables.
 
 describe("contextWindowOf", () => {
   test.each([

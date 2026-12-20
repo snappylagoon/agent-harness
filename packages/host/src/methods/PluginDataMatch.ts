@@ -1,11 +1,6 @@
 import { PluginDataFieldType, PluginDataFilterOp } from "@agent-harness/core";
 import type { PluginChangeEvent, PluginDataFilter, PluginDataFilterLeaf, PluginDataScalar } from "@agent-harness/core";
 
-/**
- * Whether a change event matches a parsed record filter (`parsePluginFilter`): the same grammar as `plugin_data.list`, evaluated in memory
- * on the record the event carries (`after`; a delete has only `before`). An event with neither payload (over the size cap, or `ids` only
- * stripped later) has no data: a filter on a data field then matches nothing.
- */
 export function eventMatchesFilter(filter: PluginDataFilter, event: PluginChangeEvent): boolean {
   const data = event.after ?? event.before ?? {};
   return holds(filter, event, data);
@@ -34,7 +29,6 @@ function valueOf(field: string, event: PluginChangeEvent, data: Readonly<Record<
   return data[field] ?? null;
 }
 
-/** A `time` field is compared as epoch milliseconds, whatever its text form. */
 function comparable(type: string, value: unknown): unknown {
   if (type === PluginDataFieldType.Time && typeof value === "string") {
     const ms = Date.parse(value);

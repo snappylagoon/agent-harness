@@ -1,4 +1,3 @@
-// A browser-style client served at GET /: fetch and WebSocket from a page (what the Tauri webview does). The token is in the URL hash.
 export const PAGE = `<!doctype html><meta charset=utf-8><title>spike</title><pre id=out>running</pre><script>
 const token = location.hash.slice(1);
 const out = [];

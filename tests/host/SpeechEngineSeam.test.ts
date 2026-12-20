@@ -13,7 +13,6 @@ function build(script: ConstructorParameters<typeof FakeEngine>[0] = [], state?:
   return { engine, transcriber };
 }
 
-/** A transcriber with a fake clock (the idle timer) and a path per model id. */
 function timed(script: ConstructorParameters<typeof FakeEngine>[0] = []) {
   const engine = new FakeEngine(script);
   const timers: { run: () => void; ms: number; live: boolean }[] = [];
@@ -54,7 +53,6 @@ describe("DriverTranscriber over the fake driver", () => {
     const { engine, transcriber } = build(["ok"]);
     engine.loadError = "boom";
     await expect(transcriber.transcribe(PCM, null)).rejects.toMatchObject({ code: AiErrorCode.SpeechEngineFailed });
-    // the child of the failed load is ended, so a failure leaks no process
     expect(engine.unloads).toBe(1);
     engine.loadError = null;
     expect(await transcriber.transcribe(PCM, null)).toBe("ok");

@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { ALL, ArchivedKind, FlowEventType, FlowPhase, IDLE, NO_FILTERS, NO_PROJECT, archivedRows, confirmText, deleteOrder, filterArchived, interactive, kindOf, projectsOf, reduceFlow, selectedOf } from "@agent-harness/app/features/settings/ArchivedSessions";
 import type { ArchivedSession, Flow, FlowEvent } from "@agent-harness/app/features/settings/ArchivedSessions";
 
-// Settings > Sessions > Archived as data: what kind a row is, the filters, the delete order, the selection and bulk flow as a table, the confirmation text.
 
 const session = (id: string, title: string | null, at: string, parentSessionId: string | null = null, model?: string): ArchivedSession => ({ id, title, agentRef: "assistant", updatedAt: at, labels: model === undefined ? {} : { model }, parentSessionId });
 const projects = new Map([["p1", { id: "pr1", name: "Atlas" }], ["p2", { id: "pr2", name: "Borealis" }]]);
@@ -90,7 +89,6 @@ describe("reduceFlow", () => {
     ["stop leaves what was not reached and what failed ticked", deleting(["c", "d"], 1, [{ id: "a", message: "x" }], 4), ev.plain(FlowEventType.Stop), selecting(["c", "d", "a"])],
     ["dismiss ticks the failed ones to try again", { phase: FlowPhase.DoneWithErrors, action: "delete", total: 2, succeeded: 1, failures: [{ id: "a", message: "x" }] }, ev.plain(FlowEventType.Dismiss), selecting(["a"])],
     ["restore runs at once", selecting(["a"], "a"), { type: FlowEventType.RequestRestore, ids: ["a"] }, { phase: FlowPhase.Restoring, total: 1, remaining: ["a"], succeeded: 0, failures: [] }],
-    // stale or misplaced events change nothing
     ["a tick while confirming", confirming(["a"]), ev.toggle("b"), confirming(["a"])],
     ["a delete request while deleting", deleting(["a"]), ev.del(["b"]), deleting(["a"])],
     ["a result after a stop", selecting(["c"]), ev.ok("a"), selecting(["c"])],

@@ -1,22 +1,3 @@
-/**
- * Operations: the small model calls about a conversation: name it, shrink it, classify, decide, list what to keep.
- *
- *     import { classify, decide, title, summarize, factExtraction } from "./operations";
- *
- *     const label = await classify("bedrock-eu:...haiku", "is this about billing?", { labels: ["billing", "outage", "other"] });
- *
- * Each is one model call with no tools, over any `IAiGenerator`, that returns a typed value (with its usage) or an
- * `AiCallError`: never thrown. The first argument is always a `<provider>:<model>` address. The input is free text,
- * messages or a context. Each has default generation settings (`settings` replaces any) and a default prompt (`prompt`
- * replaces it). `client` is any `IAiGenerator`; without it, the default client for the known providers is built on first
- * use.
- *
- * Not a layer. It sits beside `core/`, `tools/` and `skills/`, imports only `core`, and anything may import it.
- *
- * Python keyword arguments become one options object per operation; Python's `**settings` is `options.settings`
- * (camelCase knobs). `AiDecision` is read as `decision.yes` (Python's `__bool__`). `stop` is an `AbortSignal` or a
- * promise of the reason.
- */
 
 export {
   BUDGET_TOLERANCE,

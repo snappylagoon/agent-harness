@@ -5,7 +5,6 @@ import {
   canSave, type EditorEvent, EditorEventKind as K, type EditorState, IDLE_EDITOR, isDerivedRefusal, isOpen, isOutdated, nameError, reduceEditor,
 } from "@agent-harness/app/features/settings/ToolGroupEditor";
 
-// The group editor as a transition table: one row per (state, event) pair.
 
 const draft = { id: "web", name: "Web", description: "", members: ["browser_*"] };
 const blank = { ...draft, name: "  " };

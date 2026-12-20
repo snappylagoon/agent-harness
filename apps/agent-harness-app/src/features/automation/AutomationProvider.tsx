@@ -4,7 +4,6 @@ const Body = lazy(() => import("./AutomationDialog").then((module) => ({ default
 const OpenAutomation = createContext<((sessionId: string) => void) | null>(null);
 type Selection = { kind: "closed" } | { kind: "open"; sessionId: string };
 
-/** Above responsive menus: resizing/reparenting a session row must not unmount its editor or draft. */
 export function AutomationProvider({ children }: { children: ReactNode }) {
   const [selection, setSelection] = useState<Selection>({ kind: "closed" });
   const open = useCallback((sessionId: string) => setSelection({ kind: "open", sessionId }), []);

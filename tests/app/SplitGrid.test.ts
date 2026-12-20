@@ -6,8 +6,6 @@ import { defaultLayout, groupsOf, normalize, openSessionPane } from "@agent-harn
 import type { DockTree, LayoutDoc } from "@agent-harness/app/features/layout/Layout";
 import { GridDirection, gridFor, openGrid, plan, skippedMessage } from "@agent-harness/app/features/layout/SplitGrid";
 
-// The sub-agents' split: the grid rule and its plan are pure; the doc it makes is checked as a tree and through the dock library JSON (happy-dom
-// cannot lay out, so the shape and the directions are asserted, not pixels).
 
 const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const ids = (n: number): string[] => Array.from({ length: n }, (_, at) => `s${at + 1}`);
@@ -62,13 +60,11 @@ describe("plan", () => {
   });
 });
 
-// ---- the doc
 
 const lead = (): LayoutDoc => openSessionPane(defaultLayout(scope), "lead", { mode: "open-or-activate" });
 const sessions = (n: number) => ids(n).map((sessionId) => ({ sessionId, title: sessionId }));
 const sessionOf = (doc: LayoutDoc, tree: DockTree): string[] => groupsOf(tree).flatMap((group) => group.tabs.map((id) => doc.panes[id]?.sessionId ?? "?"));
 
-/** The shape as text: `row(lead,column(s1,s2))`. */
 const shape = (doc: LayoutDoc, tree: DockTree = doc.dock): string =>
   tree.type === "group" ? sessionOf(doc, tree).join("+") : `${tree.direction === Axis.Row ? "row" : "column"}(${tree.children.map((child) => shape(doc, child)).join(",")})`;
 

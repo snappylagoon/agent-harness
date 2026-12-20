@@ -35,7 +35,6 @@ const DRIVE = /^[a-zA-Z]:/;
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Returns the clean literal path, or the reason it is refused. */
 function literalPath(raw: string): { readonly path: string } | { readonly refused: string } {
   const text = raw.trim().replace(/\\/g, "/");
   if (GLOB.test(text)) return { refused: "globs are not allowed" };
@@ -85,7 +84,6 @@ function insideRepo(repoRoot: string, abs: string): boolean {
   return real === root || real.startsWith(root.endsWith(sep) ? root : root + sep);
 }
 
-/** Checks one entry. Returns a warning when the entry must be skipped. */
 function checkEntry(repoRoot: string, entry: string, git: GitRunner): string | undefined {
   const abs = resolve(repoRoot, entry);
   if (!lstatOrNull(abs)) return `${entry}: does not exist`;

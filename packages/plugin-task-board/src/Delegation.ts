@@ -17,15 +17,9 @@ import {
 import type { DelegatePrepareInput, DelegatePreparedRun, IDelegateLifecycle } from "@agent-harness/sessions/services";
 
 export interface ITaskBoardDelegationTracker {
-  /** Acquire a lease for an active task-attached delegation run; returns a release callback. */
   acquireRun?(): () => void;
 }
 
-/**
- * Task Board's implementation of `IDelegateLifecycle`.
- * Owns issue resolution, review run detection, brief generation, start/settle transitions (within the
- * caller's transaction), and job result notes.
- */
 export function createTaskBoardDelegation(tracker: ITaskBoardDelegationTracker = {}): IDelegateLifecycle {
   return {
     async prepare(input: DelegatePrepareInput): Promise<DelegatePreparedRun | null> {

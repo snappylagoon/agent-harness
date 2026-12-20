@@ -30,7 +30,6 @@ const failing = aiCallError({ kind: AiCallErrorKind.Transport, code: "down", mes
 
 type Extension = Parameters<typeof aiMessageExtensions>[1];
 
-/** The records of one kind that a node output carries. */
 function recordsOf<T = Record<string, unknown>>(out: AiNodeOutput, extension: Extension): T[] {
   return out.messages.flatMap((message: AiMessage) => aiMessageExtensions(message, extension) as T[]);
 }
@@ -47,11 +46,9 @@ type Row = {
   make: (required: boolean) => AiNode;
   reply: string;
   record: Extension;
-  /** What the run's result holds. */
   result: Record<string, unknown>;
 };
 
-// one run of each aspect that reads the conversation and leaves a record
 const ASPECTS: Row[] = [
   {
     name: "title",
@@ -108,7 +105,6 @@ describe("an aspect on runOperation", () => {
         const [event] = eventsOf(events, Completed);
         expect(eventsOf(events, Completed)).toHaveLength(1);
         expect(event?.run).toMatchObject({ operation: row.operation, status: OperationRunStatus.Ok, result: row.result });
-        // the usage ledger names the run by the operation's id
         expect(operationPurpose(event!.run.operation)).toBe(row.operation);
         expect(event?.attempts.map((attempt) => [attempt.endpoint, attempt.status])).toEqual([[ENDPOINT_KINDS.Chat, OperationAttemptStatus.Ok]]);
       });
@@ -159,7 +155,6 @@ describe("an aspect on runOperation", () => {
 });
 
 describe("the history reaches the side call only", () => {
-  /** A chat executor that records what it was asked and answers a title. */
   function spy(): IOperationExecutor<never, unknown> & { readonly calls: ExecutorCall<never>[] } {
     const calls: ExecutorCall<never>[] = [];
     return {
@@ -312,11 +307,9 @@ describe("the main chat request", () => {
   test("is byte for byte the same with the aspects around the loop as without them", async () => {
     const plain = new ScriptedGenerator(answer("the answer"));
     await new AiAgent("a", { model: "test:m", client: plain, graph: conversationGraph({ title: false, facts: false }) }).request("hi");
-    // the title goes out first (alongside the loop), then the loop's own call, then the facts
     const around = new ScriptedGenerator(answer('{"title": "T"}'), answer("the answer"), answer('{"facts": []}'));
     await new AiAgent("a", { model: "test:m", client: around, graph: conversationGraph({ title: true, facts: true }) }).request("hi");
     expect(around.calls).toBe(3);
-    // the message ids are drawn at random per run: everything else is the same bytes
     const bytes = (request: unknown): string => JSON.stringify(request).replace(/"id":"[^"]*"/g, '"id":"_"');
     expect(bytes(around.requests[1])).toBe(bytes(plain.requests[0]));
   });

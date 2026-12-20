@@ -4,7 +4,6 @@ import { buildPatch, credentialProblem, initialDraft, resetPatch, splitNulls } f
 import type { Dict } from "@agent-harness/app/features/models/Fields";
 import { LINK_FIELDS, inheritedView } from "@agent-harness/app/features/models/Inherit";
 
-// What a provider model inherits and what it overrides, the patch that gives an override back (null), and the credential check.
 
 const card: Dict = { context_length: 200_000, top_provider: { max_completion_tokens: 8192 }, pricing: { prompt: "0.000003" } };
 const provider: Dict = { model_defaults: { max_completion_tokens: 4096 } };

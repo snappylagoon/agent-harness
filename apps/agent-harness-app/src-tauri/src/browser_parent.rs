@@ -1,4 +1,4 @@
-//! Browser-only private relay to the retained engine. No endpoint, headers or capability cross IPC.
+
 use crate::{
     browser::{BrowserControllerReference as Reference, BrowserRelay},
     managed_desktop::NativeDesktopState,
@@ -181,7 +181,6 @@ impl RetainedBrowserRelay {
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, custody.port));
         let mut stream =
             TcpStream::connect_timeout(&address, remaining(deadline)?).map_err(|_| failure())?;
-        // Verify this exact established connection's server process before sending the capability.
         let client_port = stream.local_addr().map_err(|_| failure())?.port();
         crate::supervisor::windows_owner::assert_loopback_peer(
             &custody.process,
@@ -223,7 +222,6 @@ impl RetainedBrowserRelay {
             }
             response.extend_from_slice(&chunk[..count]);
         }
-        // Refuse a response from a retired registration, even when the old connection completed.
         let current = self.matching_for(reference, deadline, cleanup)?;
         if current.process != custody.process || current.port != custody.port || current.scope!=custody.scope {
             return Err(failure());

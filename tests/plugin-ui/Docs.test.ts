@@ -4,7 +4,6 @@ import { UI_PROTECTED_BUILTINS, UI_SLOT_IDS } from "@agent-harness/protocol/wire
 import { uiPluginContractMarkdown, uiPluginDocTopics, uiPluginDocs } from "@agent-harness/plugin-ui/Docs";
 import { UI_SDK_COMPONENTS } from "@agent-harness/ui-sdk/Components";
 
-// `ui_plugin_read` op `docs`: every topic is generated from the tables and sources that enforce the contract.
 
 describe("uiPluginDocs", () => {
   test.each([

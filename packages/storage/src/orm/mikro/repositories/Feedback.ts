@@ -1,4 +1,3 @@
-/** `MikroSessionFeedbackRepository`: `ISessionFeedbackRepository` over MikroORM (all eight methods). */
 
 import type { SessionMessageFeedback, SessionRating, SessionTurnFeedback } from "@agent-harness/sessions";
 import type { ISessionFeedbackRepository } from "@agent-harness/sessions/repositories/Feedback";
@@ -10,14 +9,12 @@ function isMessageFeedback(feedback: SessionTurnFeedback | SessionMessageFeedbac
   return "messageId" in feedback;
 }
 
-/** The key of the row a feedback record is. */
 function keyOf(feedback: SessionTurnFeedback | SessionMessageFeedback): Record<string, string> {
   return isMessageFeedback(feedback)
     ? { turnId: feedback.turnId, messageId: feedback.messageId, reviewedBy: feedback.reviewedBy }
     : { turnId: feedback.turnId, reviewedBy: feedback.reviewedBy };
 }
 
-/** How many ratings of each value. */
 function tally(rows: readonly { readonly rating: SessionRating }[]): ReadonlyMap<SessionRating, number> {
   const counts = new Map<SessionRating, number>();
   for (const row of rows) {

@@ -9,7 +9,6 @@ import { FileIngestState, FileUnit, FileView } from "../wire/Views";
 
 const str = z.string();
 
-/** The file a unit read names. */
 export const FileBrief = z.object({
   file_id: Id,
   name: str,
@@ -19,7 +18,6 @@ export const FileBrief = z.object({
   unit_count: Count,
 });
 
-/** The bytes of a file: a REST response body, never JSON. */
 const bytes = str.meta({ format: "binary", description: "The bytes of the file, as the response body" });
 
 export const files = methodsOf([

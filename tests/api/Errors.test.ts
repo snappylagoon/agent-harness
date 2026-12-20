@@ -4,7 +4,6 @@ import { ZodError } from "zod";
 import { ApiError, describeError, statusOfCode } from "@agent-harness/api/Errors";
 import { WireErrorCode, responseStatusOf } from "@agent-harness/protocol";
 
-// One status table: the API asks the protocol's, it keeps no map of its own.
 
 describe("the API's error statuses are the protocol's", () => {
   test.each(Object.values(WireErrorCode))("%s", (code) => {

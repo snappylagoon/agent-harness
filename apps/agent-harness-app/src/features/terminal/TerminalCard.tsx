@@ -8,10 +8,6 @@ import { showTerminal } from "./OpenTerminal";
 import { errorCode } from "./TerminalStream";
 import type { OpenedTerminal } from "./OpenedTerminal";
 
-/**
- * The link on the result card of the agent's `terminal_open`: it focuses the terminal's pane (or opens one beside the focused pane). Not drawn without a dock
- * on screen. A terminal the host no longer has shows "Terminal closed", disabled.
- */
 export function TerminalCard({ terminal }: { readonly terminal: OpenedTerminal }) {
   const client = useClient();
   const [closed, setClosed] = useState(false);

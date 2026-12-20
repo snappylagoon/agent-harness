@@ -1,4 +1,3 @@
-/** Local process admission. Only the trusted private launcher can release probation; no public RPC does so. */
 import { z } from "zod";
 export const DEPLOYMENT_RECEIPT_ENV = "AGENT_HARNESS_DEPLOYMENT_RECEIPT";
 export const DEPLOYMENT_GENERATION_ENV = "AGENT_HARNESS_DEPLOYMENT_GENERATION";

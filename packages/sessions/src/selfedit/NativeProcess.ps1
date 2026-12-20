@@ -120,7 +120,6 @@ public static class SelfEditProcessOwner {
     @{ owner=[SelfEditProcessOwner]::ObserveOwner($spec.ownerProcessId,$spec.ownerCreationTime); activeProcesses=[SelfEditProcessOwner]::ObserveJob($spec.jobName) } | ConvertTo-Json -Compress | Write-Output
     exit 0
   }
-  # Compiler TEMP/TMP belong only to this helper. Restore exactly the declared child values after Add-Type.
   foreach ($name in [string[]]$spec.environmentNames) { [Environment]::SetEnvironmentVariable($name, [string]$spec.environmentValues.$name) }
   $receipt = [SelfEditProcessOwner]::Run($spec.executable, [string[]]$spec.arguments, $spec.cwd, [string[]]$spec.environmentNames, $spec.timeoutMs, $spec.jobName, $spec.ownerProcessId, $spec.ownerCreationTime)
   $json = @{ operationId=$spec.operationId; jobName=$spec.jobName; jobId=$spec.jobId; attempt=$spec.attempt; sessionId=$spec.sessionId; processId=$receipt.ProcessId; creationTime=$receipt.CreationTime; exitCode=$receipt.ExitCode; activeProcesses=$receipt.ActiveProcesses; timedOut=$receipt.TimedOut; durationMs=$receipt.DurationMs } | ConvertTo-Json -Compress

@@ -8,15 +8,11 @@ import { keys } from "../../client/Query";
 import { BranchEventKind, INITIAL_BRANCH_VIEW, branchViewReducer } from "./BranchView";
 import type { BranchViewModel } from "./BranchView";
 
-// What the branch of each repo of the session's task folder changed since its base (`sessions.branch_changes.list`), read through one query under
-// `keys.sessions`, so the refresh of a turn that ended reads it again. It holds no feed of its own: the host's `turn_changes.recorded` event refreshes this key (`CHANGES_RECORDED`).
-// The reducer (`branchViewReducer`) owns the state; each read has a request id (set from the query state in effects), so a late answer of an older read is ignored.
 
 export type BranchDiffAnswer = MethodResult<"sessions.branch_changes.diff">;
 
 export type BranchChangesView = {
   readonly view: BranchViewModel;
-  /** Read again after a failure: the view goes to Loading first. */
   readonly retry: () => void;
   readonly diff: (path: string, repo?: string) => Promise<BranchDiffAnswer>;
 };
@@ -32,8 +28,6 @@ export function useBranchChanges(sessionId: string | null, options: { readonly e
     enabled: options.enabled !== false && sessionId !== null && sessionId !== "",
     retry: false,
   });
-  // The query state feeds the reducer (no dispatch inside the query function): a read that starts is a new request id, the answer of that read is
-  // loaded under it, a failure fails it. A cached answer shown at once is loaded under the current id.
   const fetching = query.fetchStatus === "fetching";
   useEffect(() => {
     if (fetching) {

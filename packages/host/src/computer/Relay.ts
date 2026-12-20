@@ -4,32 +4,19 @@ import { acceptComputerReceipt, advanceComputerCapture, claimComputerAction, Com
 import { computerCaptureId } from "@agent-harness/sessions";
 import type { SecretPlaceholders } from "../browser/Secrets";
 
-/** Which native controller the host talks to. Detached: the credentials never leave the API bridge. */
 export type ComputerControllerReference = Pick<ComputerControllerIdentity, "controllerInstanceId" | "controllerEpoch">;
-/** Every private call is checked again before it commits. */
 export interface ComputerControllerOperation { readonly signal: AbortSignal; assertCurrent(): Promise<void> }
-/** The retained windows of one desktop: one granted window at a time. */
 export const COMPUTER_RELAY_LIMITS = { retainedTargets: 1 } as const;
-/** How long a turn waits for the app to bind its controller before computer use is refused `no_controller` (milliseconds). The app binds at start and after a reconnect; a turn that starts first waits this long. */
 export const COMPUTER_BIND_WAIT_MS = 5000;
 
-/**
- * Host-only relay of computer use, in the shape of the browser relay.
- * Binding: none -> active (a controller reference) -> closing (inputs closed, cleanup may finish) -> none.
- * A controller replacement is refused while a target or a native capture is retained for another controller.
- */
 export class HostComputerAutomationRelay {
   private binding: { phase: "active" | "closing"; reference: ComputerControllerReference } | null = null;
-  /** Optional per-session placeholder store; when absent a claim returns the stored request unchanged. */
   secrets?: SecretPlaceholders;
   private readonly targets = new Map<string, ComputerControllerIdentity>();
   private readonly nativeCaptures = new Set<string>();
-  /** Trusted window directory populated from the bound controller's `apps` receipts; cleared on unbind or controller switch. */
   private readonly windows = new Map<string, { readonly title: string; readonly processName: string; readonly identity?: ComputerWindowIdentity }>();
-  /** The person's consent for pixels to reach the model: in memory, off by default, cleared when the controller unbinds or a new one binds. The app tells the host through `computer.consent.screenshots`. */
   private screenshots = false;
   private readonly captures: ComputerCaptureService;
-  /** Callers of `waitForController`: each is called once, when a controller binds. */
   private readonly bindWaiters = new Set<() => void>();
   private targetsDrained = deferred<void>();
   private capturesDrained = deferred<void>();
@@ -40,11 +27,9 @@ export class HostComputerAutomationRelay {
   }
   get screenshotsToModel(): boolean { return this.screenshots; }
   setScreenshotsToModel(enabled: boolean): void { this.screenshots = enabled; }
-  /** Trusted window identity from the bound controller's latest `apps` receipt, or undefined when unbound or unknown. */
   resolveWindow(windowId: string): ComputerWindowIdentity | undefined {
     return this.authority().controller === null ? undefined : this.windows.get(windowId)?.identity;
   }
-  /** Trusted window title and process name from the bound controller's latest `apps` receipt, or undefined when unbound or unknown. */
   describeWindow(windowId: string): { readonly title: string; readonly processName: string } | undefined {
     if (this.authority().controller === null) return undefined;
     const entry = this.windows.get(windowId);
@@ -57,16 +42,11 @@ export class HostComputerAutomationRelay {
     this.binding = { phase: "active", reference: Object.freeze({ controllerInstanceId: reference.controllerInstanceId, controllerEpoch: reference.controllerEpoch }) };
     for (const wake of [...this.bindWaiters]) wake();
   };
-  /**
-   * Unbind for one controller instance. A request from an instance that is not the bound one changes nothing (a late unbind of an old consumer must not
-   * remove the binding of the new one). Returns true when the binding was cleared.
-   */
   readonly unbindController = (controllerInstanceId: string): boolean => {
     if (this.binding?.reference.controllerInstanceId !== controllerInstanceId) return false;
     this.bindController(null);
     return true;
   };
-  /** Resolves true when a controller is (or gets) bound within `timeoutMs`, false on timeout or when `signal` aborts. Never rejects. */
   waitForController(timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
     if (this.authority().controller !== null) return Promise.resolve(true);
     if (signal?.aborted === true || timeoutMs <= 0) return Promise.resolve(false);
@@ -80,7 +60,6 @@ export class HostComputerAutomationRelay {
     });
   }
   readonly closeInputs = async (): Promise<void> => { if (this.binding !== null) this.binding = { ...this.binding, phase: "closing" }; };
-  /** The controller is given only while the binding is active. */
   authority(): ComputerServiceAuthority { return { tenant: this.tenant(), controller: this.binding?.phase === "active" ? this.binding.reference : null }; }
   cleanupStatus() { return { retainedNativeTargets: this.targets.size, retainedNativeCaptures: this.nativeCaptures.size }; }
   async waitForCleanup(signal: AbortSignal): Promise<void> {
@@ -91,7 +70,6 @@ export class HostComputerAutomationRelay {
       finally { stop.removeEventListener("abort", abort); }
     });
   }
-  /** Stops what a lost controller, an expired grant or a past deadline left behind. */
   async reconcile(): Promise<void> {
     const actions = await this.transaction(env => env.uow.computerAutomation.pendingActions(this.tenant(), 100));
     for (const sessionId of new Set(actions.map(action => action.sessionId))) await this.transaction(env => reconcileComputerActions(env, sessionId, this.authority()));
@@ -115,7 +93,6 @@ export class HostComputerAutomationRelay {
       const targetId = result.identity.targetId;
       const prior = this.targets.get(targetId);
       if (prior === undefined && this.targets.size >= COMPUTER_RELAY_LIMITS.retainedTargets) {
-        // Release any retained target whose journal record was already closed (e.g. observe->drive upgrade or revoke).
         for (const heldId of [...this.targets.keys()]) {
           const record = await this.transaction(env => env.uow.computerAutomation.get(heldId));
           if (record?.kind !== "target" || record.state.phase === ComputerTargetPhase.Closed) this.releaseTarget(heldId);
@@ -163,18 +140,15 @@ export class HostComputerAutomationRelay {
       }
     }
   }
-  /** The PNG of a screenshot action: verified against its receipt, then kept. A late or foreign upload is refused. */
   async capture(reference: ComputerControllerReference & { readonly actionId: string; readonly artifactId: string }, bytes: Uint8Array, operation: ComputerControllerOperation): Promise<void> {
     await operation.assertCurrent(); this.check(reference, operation);
     await this.captures.capture(reference, bytes, operation);
   }
-  /** The native side freed (or failed to free) the capture buffer of a screenshot action. */
   async release(receipt: ComputerControllerReference & { readonly actionId: string; readonly kind: "released" | "cleanup_unconfirmed" }, operation: ComputerControllerOperation): Promise<void> {
     await operation.assertCurrent(); this.check(receipt, operation, true);
     await this.transaction(env => advanceComputerCapture(env, { captureId: computerCaptureId(receipt.actionId), nativeRelease: receipt.kind }, this.authority()));
     if (receipt.kind === "released") { this.nativeCaptures.delete(receipt.actionId); if (this.nativeCaptures.size === 0) this.capturesDrained.resolve(); }
   }
-  /** The window is gone for good (a close receipt, or the person ended the grant). */
   releaseTarget(targetId: string): void {
     if (this.targets.delete(targetId) && this.targets.size === 0) this.targetsDrained.resolve();
   }

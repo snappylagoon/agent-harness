@@ -12,7 +12,6 @@ import { runtimeWithRuns } from "../agent/harnessSupport";
 import { ScriptedGenerator, answer, toolCall } from "../agent/EngineSupport";
 import { START, ann, currentState, freshEnv, seedTurn, twoProcesses, until } from "./ServicesCSupport";
 
-/** A model that takes its time, so a turn is in flight while another process acts on it. */
 class SlowGenerator extends ScriptedGenerator {
   constructor(
     private readonly delayMs: number,
@@ -34,7 +33,6 @@ class SlowGenerator extends ScriptedGenerator {
 
 const minutes = (count: number): Date => new Date(START.getTime() + count * 60_000);
 
-/** A turn that was running when its process died: the user's message, and an assistant message with a call nobody answered. */
 async function crashedTurn(env: Awaited<ReturnType<typeof freshEnv>>, init: { lastEventAt: Date }) {
   const { uow, session, timeline } = env;
   const turn = await seedTurn(uow, session, timeline, 1, {
@@ -68,7 +66,6 @@ describe("cancel: a turn is stopped from any process", () => {
     expect(out).toMatchObject({ changed: true, cancelling: false });
     expect(out.turn).toMatchObject({ id: started.turn.id, state: SessionTurnState.Canceled, causeCode: "canceled_by_user" });
     expect(await env.uow.turns.inFlight(env.session.id)).toBe(false);
-    // a second cancel is not a second cancel
     expect(await requestCancel(env.env, { caller: ann, sessionId: env.session.id, turnId: started.turn.id })).toMatchObject({
       changed: false,
     });
@@ -201,7 +198,6 @@ describe("approvals: a turn waits for a person and an answer resumes it", () => 
     });
     await other.uow.commit();
     expect(given.held).toBe(true);
-    // asked twice: one request
     const again = await answerTurn(other, {
       caller: ann,
       sessionId: session.id,
@@ -209,7 +205,6 @@ describe("approvals: a turn waits for a person and an answer resumes it", () => 
       askId: "approve:tu-1",
       approved: true,
     });
-    // answerTurn does not commit: end the read transaction, which holds the session row (FOR UPDATE) where rows can be locked
     await other.uow.commit();
     expect(again.requestId).toBe(given.requestId);
 

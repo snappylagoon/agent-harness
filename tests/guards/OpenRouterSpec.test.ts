@@ -6,7 +6,6 @@ import { describe, expect, test } from "bun:test";
 import { KEPT_OPERATIONS } from "../../packages/openrouter/scripts/Prune";
 import { PACKAGE_DIR, readMeta, readSpec, SPEC_FILE } from "../openrouter/Support";
 
-// The vendored OpenRouter spec, its meta and the generated schemas stay one consistent set (see docs/OPENROUTER_API.md).
 
 const listFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? (entry.name === "node_modules" ? [] : listFiles(join(dir, entry.name))) : [join(dir, entry.name)]));

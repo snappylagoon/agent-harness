@@ -1,7 +1,6 @@
 import { connect } from "node:net";
 import { MANAGED_SUPERVISOR_ENABLED } from "./SupervisorContract";
 
-/** Local, private named-pipe exchange. The native server owns DACL, first-instance and remote-client rejection. */
 export function exchangeSupervisorPipe(pipeName: string, message: string, timeoutMs: number): Promise<string> {
   if (!/^[a-zA-Z0-9-]{1,100}$/.test(pipeName) || Buffer.byteLength(message) > 1024 ||
     !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) throw new Error("supervisor_invalid_transport_request");
@@ -27,10 +26,6 @@ export function exchangeSupervisorPipe(pipeName: string, message: string, timeou
   });
 }
 
-/**
- * S7 must install a stable native launcher outside candidate worktrees and remove competing
- * managed spawn paths before enabling this entrypoint. No unsupported fallback can spawn an engine.
- */
 export function assertManagedSupervisorAvailable(): void {
   if (!MANAGED_SUPERVISOR_ENABLED) throw new Error("managed_supervisor_native_integration_unproven");
 }

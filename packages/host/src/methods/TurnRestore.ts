@@ -1,19 +1,3 @@
-/**
- * Undo of a session in a task folder (docs/CHANGES.md): the files of a turn (or of it and every later turn) go back to the state of the
- * checkpoint before the turn, in every repo worktree, with `plugin-projects/CheckpointRestore`. All or nothing: every repo is checked first,
- * and nothing is written when one repo has a file that changed since the turn ended.
- *
- * An undo is one run of this machine:
- *
- * | state   | event          | next    |
- * |---------|----------------|---------|
- * | asked   | no_task_folder | refused |
- * | asked   | later_running  | refused |
- * | asked   | conflicts      | refused |
- * | asked   | clean          | checked |
- * | checked | written        | written |
- * | checked | conflicts      | refused |
- */
 
 import { basename } from "node:path";
 
@@ -60,7 +44,6 @@ const TRANSITIONS: Readonly<Record<RestoreState, Readonly<Partial<Record<Restore
   [RestoreState.Refused]: {},
 };
 
-/** The next state of an undo; an event that is not legal in the state is a bug of the caller. */
 export function restoreNext(state: RestoreState, event: RestoreEvent): RestoreState {
   const next = TRANSITIONS[state][event];
   if (next === undefined) {
@@ -76,7 +59,6 @@ export type TurnRestoreInput = {
   readonly sessionId: string;
   readonly turnId: string;
   readonly after: boolean;
-  /** The repo worktrees of the session; empty when it is not in a task folder. */
   readonly repos: readonly string[];
   readonly run?: GitRunner | undefined;
 };
@@ -85,7 +67,6 @@ const STATUS: Record<string, SnapshotStatus> = { added: "added", modified: "modi
 
 const conflict = (message: string, conflicts: readonly string[]): SessionConflict => new SessionConflict(AiErrorCode.TurnChangesConflict, message, { conflicts, overlap: [] });
 
-/** The repos that have the turn, each with the checkpoint to restore from and the one the turn (or the last turn of the range) ended at. */
 function plansOf(input: TurnRestoreInput): { readonly repo: string; readonly from: string; readonly to: string }[] {
   const plans: { repo: string; from: string; to: string }[] = [];
   for (const repo of input.repos) {
@@ -99,16 +80,11 @@ function plansOf(input: TurnRestoreInput): { readonly repo: string; readonly fro
   return plans;
 }
 
-/** True when a turn of the session has not ended (a turn that waits for a person has not ended). */
 async function laterRunning(host: TurnRestoreHost, input: TurnRestoreInput): Promise<boolean> {
   const listed = await host.listTurns({ caller: input.caller, sessionId: input.sessionId });
   return listed.items.some((turn) => !sessionTurnStateTerminal(turn.state));
 }
 
-/**
- * Puts the files of the turn back in every repo. The access is the caller's to check first. Throws `task_folder_required` (no repos),
- * `turn_not_found`, or `turn_changes_conflict` (a turn is running, or a file changed since); nothing is written then.
- */
 export async function restoreTurns(host: TurnRestoreHost, input: TurnRestoreInput): Promise<readonly SnapshotChange[]> {
   let state: RestoreState = RestoreState.Asked;
   if (input.repos.length === 0) {
@@ -124,7 +100,6 @@ export async function restoreTurns(host: TurnRestoreHost, input: TurnRestoreInpu
     throw new SessionNotFound("turn_not_found", `no changes recorded for turn ${input.turnId}`);
   }
   const options = (plan: { repo: string; from: string; to: string }) => ({ ...plan, ...(input.run === undefined ? {} : { run: input.run }) });
-  // check every repo before one is written
   const found: string[] = [];
   for (const plan of plans) {
     const checked = restoreFromCheckpoint({ ...options(plan), dryRun: true });

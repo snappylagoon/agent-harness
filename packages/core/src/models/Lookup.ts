@@ -1,4 +1,3 @@
-/** Lookup: the catalogue port, and the one function that turns an address into a resolved model or a request error. */
 
 import { z } from "zod";
 
@@ -11,14 +10,9 @@ import { AiResolutionError, parseProviderModel, providerModelAddress } from "./C
 import type { AiLab, AiLabModel, AiProvider, AiProviderModel, AiResolvedModel } from "./Cards";
 import { resolve } from "./Resolve";
 
-/**
- * Where labs, models and providers come from. A registry implements this; `core/` never learns how it stores them.
- * `runCatalogueContract` (in `CatalogueContract`) is the behaviour every implementation must show.
- */
 export interface IAiCatalogue {
   provider(providerId: string): Promise<AiProvider | null>;
 
-  /** The catalogue's row for `wanted`'s provider and id, as parsed from an address. */
   providerModel(wanted: AiProviderModel): Promise<AiProviderModel | null>;
 
   labModel(labModelId: string): Promise<AiLabModel | null>;
@@ -27,11 +21,9 @@ export interface IAiCatalogue {
 
   providerModels(providerId: string): Promise<AiProviderModel[]>;
 
-  /** Every offering of one card (a lab model id), in catalogue order: providers in their order, then each one's models. */
   linksOf(cardId: string): Promise<AiProviderModel[]>;
 }
 
-/** A binding whose provider can list its own models implements this. */
 export interface IAiModelDiscovery {
   discover(provider: AiProvider): Promise<AiProviderModel[]>;
 }
@@ -40,11 +32,6 @@ function unresolved(code: string, message: string): AiCallError {
   return aiCallError({ kind: AiCallErrorKind.Request, code, message, retryable: false });
 }
 
-/**
- * What `address` means in `catalogue`, or the `request` error that says why it means nothing.
- *
- * Every implementation of the port resolves through this one function, so the rule cannot drift.
- */
 export async function resolveAddress(
   catalogue: IAiCatalogue,
   address: string | AiProviderModel,
@@ -97,15 +84,10 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Whether `value` is a resolved model rather than the error `resolveAddress` returns. */
 export function isResolvedModel(value: AiResolvedModel | AiCallError): value is AiResolvedModel {
   return "capabilities" in value && "provider" in value;
 }
 
-/**
- * Every enabled model that resolves, optionally one provider's, optionally of one output kind. A model that does not
- * resolve is left out of a listing; addressing it says why.
- */
 export async function listResolved(
   catalogue: IAiCatalogue,
   options: { readonly providerId?: string; readonly modality?: AiOutputModality } = {},

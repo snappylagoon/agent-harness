@@ -19,7 +19,6 @@ async function save<T extends BrowserAutomationRecord>(env: SessionEnv, record: 
   if (!(await env.uow.browserAutomation.replace(next, record.revision))) return conflict();
   return next;
 }
-/** PNG metadata is independently checked before any blob put; no parser/rendering of page-supplied formats. */
 function verify(data: Uint8Array, candidate: BrowserCaptureRecord["candidate"]): void {
   const png = Buffer.from(data);
   if (data.byteLength !== candidate.bytes || hash(data) !== candidate.sha256 || png.length < 33 || png.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a" || png.readUInt32BE(8) !== 13 || png.toString("ascii", 12, 16) !== "IHDR" || png.readUInt32BE(16) !== candidate.width || png.readUInt32BE(20) !== candidate.height || candidate.width * candidate.height > BROWSER_CONTROLLER_LIMITS.capturePixels) refused("browser PNG differs from its capture receipt");
@@ -34,14 +33,12 @@ async function pending(env: SessionEnv, actionId: string, scope: BrowserServiceA
 async function finish(env: SessionEnv, capture: BrowserCaptureRecord, scope: BrowserServiceAuthority): Promise<void> {
   if (capture.state.phase !== "ready" || capture.nativeRelease !== "released") return;
   const action = await env.uow.browserAutomation.get(capture.actionId);
-  // Cancellation/revocation is never undone by a late buffer-release acknowledgement.
   if (action?.kind !== "action" || action.state.phase !== "capture_pending" || action.request.deadlineAt <= env.clock.now().getTime() || !(await browserActionAuthorized(env, action, scope))) return;
   const page = await env.uow.browserAutomation.get(action.pageId);
   if (page?.kind !== "page" || page.state.phase !== "busy" || page.state.actionId !== action.id) return;
   await save(env, { ...action, state: nextBrowserAction(action.state, { kind: "capture_committed" }) });
   await save(env, { ...page, state: { phase: "ready", observation: { page: { pageEpoch: action.state.receipt.pageEpoch, documentId: action.state.receipt.documentId }, snapshot: null } } });
 }
-/** Host effects outside SQL units. Staged bytes protect put-before-row crashes; only storage persistence is retried. */
 export class BrowserCaptureService {
   constructor(private readonly transaction: AutomationTransactions, private readonly authority: () => BrowserServiceAuthority) {}
   async capture(reference: BrowserControllerReference & { actionId: string; artifactId: string }, stream: ReadableStream<Uint8Array>, operation: BrowserControllerOperation): Promise<void> {
@@ -125,7 +122,6 @@ export class BrowserCaptureService {
       await finish(env, saved, scope);
     });
   }
-  /** Abandoned staging is reconciled only after exact native buffer release. Never retries browser effects. */
   async reconcile(id: string): Promise<void> {
     const staged = await this.transaction(async env => {
       const capture = await env.uow.browserAutomation.get(id);
@@ -147,8 +143,6 @@ export class BrowserCaptureService {
       if (current?.kind !== "capture" || current.nativeRelease !== "released" || current.state.phase === "ready") return conflict();
       if (current.state.phase !== "cleanup_pending") await save(env, { ...current, state: nextBrowserCapture(current.state, { kind: "abandon", blobKey }) });
     });
-    // Reuse the established FileStore collector and its documented concurrent-attach race.
-    // The cleanup ledger retains its opaque key so a failed delete can be retried.
     const report = await this.transaction(async env => {
       if (requireFileStore(env) !== staged.store) return conflict();
       return releaseFileBlobs(env, [{ tenant: staged.capture.tenant, sha256: staged.capture.candidate.sha256, storeKey: blobKey }]);

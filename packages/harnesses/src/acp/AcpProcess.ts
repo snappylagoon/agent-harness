@@ -1,8 +1,3 @@
-/**
- * The process of an ACP agent: started with a minimal env, `windowsHide`, stdio piped, stderr kept (bounded) for the
- * error message, and stopped as a whole tree (`taskkill /T /F` on Windows, the process group elsewhere).
- * It never reads the ambient environment: the caller gives the env.
- */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { acpDuplexFromNodeStreams, nextAcpDepthEnv, type AcpDuplex } from "@agent-harness/acp";
@@ -20,19 +15,11 @@ export interface AcpProcessOptions {
 export interface AcpProcess {
   readonly duplex: AcpDuplex;
   readonly pid: number | undefined;
-  /** What the process wrote on stderr (the last part of it). */
   stderr(): string;
-  /** Called once with a description when the process has exited or could not start. */
   onExit(handler: (description: string) => void): void;
-  /** Stop the whole tree and wait for it. */
   kill(): Promise<void>;
 }
 
-/**
- * The env of a child ACP agent: the one the caller built, plus the loop-guard depth of the caller's own env + 1,
- * so a loop agha -> harness -> `agha acp` -> harness ... is refused by `agha acp` above its limit.
- * `parentEnv` is given by the caller: this file never reads the ambient environment.
- */
 export function acpChildEnv(env: Readonly<Record<string, string>>, parentEnv: Readonly<Record<string, string | undefined>>): Record<string, string> {
   return { ...env, ...nextAcpDepthEnv(parentEnv) };
 }
@@ -62,7 +49,6 @@ export function spawnAcpProcess(options: AcpProcessOptions): AcpProcess {
     tail = (tail + chunk).slice(-STDERR_LIMIT);
   });
   child.stdin?.on("error", () => {
-    // the agent exited without reading: the exit says why
   });
   child.on("exit", (code, signal) => finish(`the agent process exited (${code !== null ? `code ${code}` : `signal ${signal}`})`));
   child.on("error", (error) => finish(`the agent process could not run: ${error.message}`));
@@ -84,7 +70,6 @@ export function spawnAcpProcess(options: AcpProcessOptions): AcpProcess {
           try {
             child.kill("SIGKILL");
           } catch {
-            // already gone
           }
           resolve();
         }, REAP_MS);
@@ -116,6 +101,5 @@ async function killTree(pid: number): Promise<void> {
   try {
     process.kill(-pid, "SIGKILL");
   } catch {
-    // nothing left to stop
   }
 }

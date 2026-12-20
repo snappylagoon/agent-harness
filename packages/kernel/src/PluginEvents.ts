@@ -3,12 +3,8 @@ import { CapabilityDeniedError, requireCapability } from "./CapabilityCtx";
 import type { IGuardOptions } from "./CapabilityCtx";
 import type { IEventsService, IPluginEventView } from "./Entries";
 
-// The per-plugin, capability-gated view of `ctx.events` (docs/PLUGIN_CAPABILITIES.md, Events). The naming rules of a published type
-// live in `checkPluginEventType` (packages/event-bus); the kernel does not import the event bus, so the few rules it needs are copied
-// here and tests/kernel/PluginEvents.test.ts pins them to the same table.
 
 export interface IPluginEventsOptions extends IGuardOptions {
-  /** The `events_subscribe:<topic>` arguments granted to the plugin, read at each use. */
   readonly grantedTopics: () => readonly string[];
 }
 
@@ -20,7 +16,6 @@ export interface IPluginEventsFacade {
 const RESERVED_IDS: readonly string[] = ["enabled", "disabled"];
 const WAKE_OPS: readonly string[] = ["create", "update", "delete"];
 
-/** The reason a plugin may not publish `type`, or null. */
 function publishProblem(pluginId: string, type: string): string | null {
   if (pluginId === "" || pluginId.includes(".") || pluginId.includes("*") || RESERVED_IDS.includes(pluginId)) {
     return `plugin id "${pluginId}" cannot publish events`;
@@ -54,7 +49,6 @@ function topicProblem(topic: string): string | null {
   return null;
 }
 
-/** Whether every type `requested` can match is matched by `granted`: equal or narrower, never wider. */
 export function topicCovers(granted: string, requested: string): boolean {
   const g = granted.split(".");
   const r = requested.split(".");

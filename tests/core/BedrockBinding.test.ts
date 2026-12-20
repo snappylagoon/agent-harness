@@ -15,7 +15,6 @@ type Frame = Record<string, unknown>;
 
 const USAGE = { inputTokens: 10, outputTokens: 4 };
 
-/** A runtime that answers each `send` with the next scripted attempt: its events, or the exception it raises. */
 function runtime(...attempts: (Frame[] | Error)[]): IBedrockRuntime & { sent: number } {
   const fake = {
     sent: 0,

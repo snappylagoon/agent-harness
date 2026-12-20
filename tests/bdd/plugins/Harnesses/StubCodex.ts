@@ -1,12 +1,3 @@
-// A stand-in for `codex app-server` (codex-cli 0.178.0): newline-delimited JSON-RPC on stdio, without the `jsonrpc` member, as
-// the real server speaks it. The harness runs it as `command` plus `app-server`; `--version` prints the recorded version.
-// Arguments: the text it answers with; a delay in milliseconds before the turn streams; a mode:
-//   (none)   a plain answer, streamed as two text deltas
-//   tools    runs a command item (`cat notes.txt`, output "file says hi") without asking, then answers
-//   approve  asks `item/commandExecution/requestApproval`, continues after the reply, and says the decision in the answer
-//   fail     the turn ends `failed`
-//   crash    exits mid-turn with a line on stderr
-// A resumed thread (`thread/resume`) is echoed: the answer ends with " on <thread id>". Offline. Shapes: packages/harnesses/src/codex/Protocol.ts.
 const argv = process.argv.slice(2);
 
 if (argv.includes("--version")) {

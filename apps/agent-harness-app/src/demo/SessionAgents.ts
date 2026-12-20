@@ -3,10 +3,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import type { DemoContext } from "./Context";
 
-// The binding of the demo world's sessions to its agents (docs/AGENTS.md, "Binding"): `sessions.agent.get`, `bind`, `unbind`, `history`, and the
-// `agent` of `sessions.create`. The catalogue is the one `agents.get` answers (`Agents.ts`), asked through its handler, so the two never differ. Like
-// the host: a rebind ends the active row and adds the next (the rows are the history), a turn in flight refuses it, and an agent that names what the
-// world lacks (`missing`) is refused `agent_unresolved` with the list.
 
 type Binding = {
   id: string;
@@ -25,9 +21,7 @@ type Found = { readonly id: string; readonly revision: string; readonly definiti
 export type DemoSessionAgents = {
   readonly script: Script;
   active(sessionId: string): Binding | null;
-  /** The catalogue agent `agentId`, or the refusal bind gives (`agent_not_found`, `agent_unresolved`). Called before a session is made. */
   resolve(agentId: string): Found;
-  /** Add the binding of a new session to `found`. */
   add(sessionId: string, found: Found): void;
 };
 

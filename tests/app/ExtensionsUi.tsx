@@ -7,8 +7,6 @@ import { resetSession } from "@agent-harness/app/slots/Session";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// The Extensions tab of the settings screen, on the demo world: the installed UI plugins with their status, the files the host refused, what this
-// app cannot show, Disable and the preview toggle. Registered by `Ui.test.tsx`.
 
 const WAIT = { timeout: 3000 };
 
@@ -24,13 +22,11 @@ const world = (refusals: readonly { owner: string; path: string; message: string
   return { demo, view: render(<App connection={connection} />) };
 };
 
-/** The row of a plugin, once the list has loaded. */
 const rowOf = async (view: ReturnType<typeof render>, id: string): Promise<HTMLElement> => {
   await waitFor(() => expect(view.container.querySelector(`[data-ui-plugin=${id}]`)).not.toBeNull(), WAIT);
   return view.container.querySelector<HTMLElement>(`[data-ui-plugin=${id}]`)!;
 };
 
-/** Cheap lookups by selector: a role query over this page (dozens of rows) is far slower than the tests need. */
 const switchOf = (label: string): string => `[role=switch][aria-label="${label}"]`;
 const found = async (view: ReturnType<typeof render>, selector: string): Promise<HTMLElement> => {
   await waitFor(() => expect(view.container.querySelector(selector)).not.toBeNull(), WAIT);
@@ -202,7 +198,6 @@ export function extensionsTests(): void {
       const ask = await found(view, '[role=group][aria-label="Remove Acme board?"]');
       expect(demo.calls.some((call) => call.method === "ui.plugins.remove")).toBe(false);
       fireEvent.click(within(ask).getByText("Confirm remove"));
-      // a boolean, not the element: a failed `expect(element)` would pretty-print the whole page on every poll
       await waitFor(() => expect(view.container.querySelector("[data-ui-plugin=acme-board]") === null).toBe(true), WAIT);
       fireEvent.click(await view.findByText("Undo"));
       await rowOf(view, "acme-board");

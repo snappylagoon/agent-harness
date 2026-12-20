@@ -1,15 +1,4 @@
 import { newId } from "@agent-harness/core";
-/**
- * `StoredBus`: the event bus over the event log tables (`IEventLog`, docs/EVENT_BUS.md). It is dialect neutral: it knows
- * the log port and a way to open a unit, nothing of the ORM.
- *
- * - `publish(event, within)` appends in the transaction of `within` (it never commits it) and wakes the local readers
- *   after that transaction commits; without `within` it appends on a unit of its own, commits, and wakes at once.
- * - Readers hold only a cursor. They are woken by in-process publishes and by one shared `head()` poll (`pollMs`) that
- *   notices another process publishing to the same store.
- * - Retention (age and count) is applied at start and every hour.
- * - A durable consumer keeps its offset in `event_consumers` under a lease, so one process of several runs it.
- */
 
 import {
   afterCommitOf,
@@ -36,62 +25,39 @@ import { onEventsCommitted } from "./EventWake";
 import type { IStorage, ReadUnitMode } from "./Storage";
 import type { MikroSessionUnitOfWork } from "./orm/mikro/UnitOfWork";
 
-/** A unit that has the event log: what `StoredBus` needs of a database unit. `MikroSessionUnitOfWork` is one. */
 export type EventUnit = {
   readonly eventLog: IEventLog;
-  /** True while statements of the unit are not yet committed (a shared unit may hold the work of another flow). */
   readonly pending?: boolean;
-  /** Atomic committed-log operation, serialized with caller-owned transactions. */
   withEventLog?<T>(work: (log: IEventLog) => Promise<T>, signal?: AbortSignal): Promise<T>;
   commit(): Promise<void>;
   rollback(): Promise<void>;
 };
 
 export type StoredBusOptions = {
-  /** Keep events this long (ms). Default 7 days. */
   maxAgeMs?: number;
-  /** Keep at most this many events. Default 100000. */
   maxEvents?: number;
-  /** How often a reader checks the head for a publish of another process (ms). Default 1000. */
   pollMs?: number;
-  /**
-   * A wake-up source of other processes' appends (`IStorage.eventWake`: PostgreSQL LISTEN/NOTIFY). While it listens the head
-   * poll is only a safety net, every `max(pollMs, 15 s)`; when it cannot start the poll stays at `pollMs`.
-   */
   wake?: (onWake: () => void, onState?: (listening: boolean) => void) => Promise<() => void>;
-  /** How often the retention runs (ms). Default one hour. */
   trimEveryMs?: number;
-  /** The most rows one retention transaction deletes (default 500). */
   trimBatch?: number;
-  /** Injectable timer for the retention: returns the function that cancels it. */
   schedule?: (fn: () => void, ms: number) => () => void;
   now?: () => number;
-  /**
-   * How long a gap in the seq numbers holds a reader back (ms). A lower seq can commit after a higher one (PostgreSQL);
-   * once the event after the gap is older than this, the gap is a rolled-back seq and readers pass it. Default 3000.
-   */
   holeWaitMs?: number;
-  /** Consumer lease (ms) and renewal period; defaults 30 s and 10 s. A consumer's own options win. */
   leaseMs?: number;
   renewMs?: number;
-  /** This bus's lease owner id. Default a random id. */
   owner?: string;
 };
 
 const DEFAULT_MAX_AGE_MS = 7 * 24 * 3_600_000;
 const DEFAULT_MAX_EVENTS = 100_000;
 const DEFAULT_POLL_MS = 1000;
-/** The head poll while a wake-up listener is healthy. */
 const LISTENING_POLL_MS = 15_000;
 const DEFAULT_TRIM_EVERY_MS = 3_600_000;
-/** The most rows one retention transaction deletes. */
 const TRIM_BATCH = 500;
 const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_RENEW_MS = 10_000;
 const PAGE = 200;
-/** A seq gap younger than this may still be filled by a transaction that commits late. */
 export const HOLE_WAIT_MS = 3000;
-/** A reader held back by a gap reads again after this long when nothing wakes it. */
 const HOLE_RETRY_MS = 100;
 
 type LogMode = ReadUnitMode | "write";
@@ -116,7 +82,6 @@ export class StoredBus implements Bus {
   private stopWake: (() => void) | null = null;
   private stopListen: (() => void) | null = null;
   private closed = false;
-  /** The highest floor this bus made by a trim (`trim`, `trimTo`): a floor at or below it is a trim, not a commit still to come. */
   private trimmedBelow = 0;
   private readonly closing = new AbortController();
 
@@ -132,14 +97,11 @@ export class StoredBus implements Bus {
     this.holeWaitMs = Math.max(0, options.holeWaitMs ?? HOLE_WAIT_MS);
   }
 
-  /** Opens the bus: applies the retention once and schedules it every `trimEveryMs`. */
   static async open(openUnit: (mode: LogMode) => Promise<EventUnit>, options: StoredBusOptions = {}): Promise<StoredBus> {
     const bus = new StoredBus(openUnit, options);
-    // a repository commit of events (any unit of this process) wakes the readers without waiting for the head poll
     bus.stopWake = onEventsCommitted(() => bus.wake());
     if (options.wake !== undefined) {
       try {
-        // a wake re-reads like any other (the hole wait of the readers is untouched)
         bus.stopListen = await options.wake(
           () => bus.wake(),
           (listening) => bus.setPollEvery(listening ? Math.max(bus.pollMs, LISTENING_POLL_MS) : bus.pollMs),
@@ -162,7 +124,6 @@ export class StoredBus implements Bus {
     return bus;
   }
 
-  /** One committed operation; the transaction owner prevents shared-unit reads from seeing staged rows. */
   private readonly run: LogRun = async (body, mode = "snapshot", signal) => {
     const stop = mode === "write" ? signal : signal === undefined ? this.closing.signal : AbortSignal.any([signal, this.closing.signal]);
     stop?.throwIfAborted();
@@ -203,10 +164,6 @@ export class StoredBus implements Bus {
     return result;
   }
 
-  /**
-   * A page of the filter. `held` is true when a seq gap younger than `holeWaitMs` stopped the read: the events returned
-   * and `head` stop before the gap, so no cursor passes a seq that may still commit.
-   */
   private async readPage(
     filter: TopicFilter,
     after: number,
@@ -214,16 +171,12 @@ export class StoredBus implements Bus {
     signal?: AbortSignal,
   ): Promise<ReadResult & { held: boolean }> {
     return await this.run(async (log) => {
-      // head first: a row appended while reading is then never covered by the head returned
       const realHead = await log.head();
-      // never above the head read first: an empty log derives its floor from the sequence, which an insert in flight has already moved
       let floor = Math.min(await log.floor(), realHead + 1);
       const events: BusEvent[] = [];
       let head = realHead;
       let held = false;
       let cursor = Math.max(after, floor - 1);
-      // The floor is the lowest row there is: the seqs below it are a trim or a commit still to come. Only a trim of this bus is
-      // known, so otherwise the first row is checked against `after` like any other (a young one holds the read).
       let previous = floor <= this.trimmedBelow ? cursor : Math.min(cursor, after);
       scan: while (filter.length > 0 && events.length < limit && cursor < realHead) {
         const rows = await log.read(cursor, PAGE);
@@ -231,7 +184,7 @@ export class StoredBus implements Bus {
           if (row.seq > previous + 1 && this.now() - Date.parse(row.time) < this.holeWaitMs) {
             head = previous;
             held = true;
-            floor = Math.min(floor, previous + 1); // a held read reports no gap: nothing below the hole is known to be lost
+            floor = Math.min(floor, previous + 1);
             break scan;
           }
           previous = row.seq;
@@ -253,7 +206,6 @@ export class StoredBus implements Bus {
   }
 
   subscribe(filter: TopicFilter, options: SubscribeOptions = {}): AsyncIterable<BusEvent | BusGap> {
-    // The start is fixed now, not at the first next(), so "live only" means from this call.
     const start = options.after === undefined ? this.run(log => log.head(), "autocommit", options.signal) : Promise.resolve(options.after);
     start.catch(() => undefined);
     return this.iterate(filter, start, options.signal);
@@ -271,16 +223,11 @@ export class StoredBus implements Bus {
     return this.track(runConsumer(this, store, name, filter, handler, { ...options, leaseMs, renewMs }));
   }
 
-  /** Test hook of the contract harness: drops every event with seq below `floor`, so the floor becomes `floor`. */
   async trimTo(floor: number): Promise<void> {
     await this.run(async (log) => await log.trimBefore(floor), "write");
     this.trimmedBelow = Math.max(this.trimmedBelow, floor);
   }
 
-  /**
-   * Applies the retention (age, then count) in short transactions of at most `TRIM_BATCH` rows, each its own unit with the
-   * event loop and the connection given back in between: a large backlog never holds the lease for one long delete.
-   */
   async trim(): Promise<void> {
     const maxAgeMs = this.options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
     const maxEvents = this.options.maxEvents ?? DEFAULT_MAX_EVENTS;
@@ -302,7 +249,6 @@ export class StoredBus implements Bus {
     }
   }
 
-  /** Stops the poller, the retention timer and the consumers (their leases are released); open iterators end. */
   async close(): Promise<void> {
     this.closed = true;
     this.closing.abort();
@@ -365,7 +311,6 @@ export class StoredBus implements Bus {
     this.pollTimer = this.pollInterval();
   }
 
-  /** Changes the head poll period (a healthy listener slows it down, a lost one restores it). */
   private setPollEvery(ms: number): void {
     this.pollEveryMs = ms;
     if (this.pollTimer !== null) {
@@ -445,7 +390,6 @@ export class StoredBus implements Bus {
   }
 }
 
-/** The consumer offsets and dead letters in the log's tables, under the lease of one owner. */
 class StoredConsumerStore implements ConsumerStore {
   private readonly known = new Set<string>();
 
@@ -466,7 +410,6 @@ class StoredConsumerStore implements ConsumerStore {
 
   async saveOffset(name: string, seq: number): Promise<boolean> {
     if (!this.known.has(name)) {
-      // the first save of a new consumer creates its row (a concurrent creation keeps the stored offset)
       await this.run(async (log) => await log.createConsumer(name, seq), "write");
       this.known.add(name);
       return true;
@@ -495,7 +438,6 @@ class StoredConsumerStore implements ConsumerStore {
   }
 }
 
-/** A `StoredBus` over a storage's event log (each operation takes the storage's unit of work). */
 export async function createStoredBus(storage: IStorage, options: StoredBusOptions = {}): Promise<StoredBus> {
   const wake = options.wake ?? (storage.eventWake === undefined ? undefined : storage.eventWake.bind(storage));
   return await StoredBus.open(async (mode) => {

@@ -8,7 +8,6 @@ import type { IHookLookups, IKernel, PluginCapabilityName } from "@agent-harness
 import { hostLookupSource } from "../../packages/host/src/HookLookups";
 import { hookInputOf } from "../../packages/host/src/PluginHooks";
 
-// Host lookups for plugin hooks (docs/PLUGIN_CAPABILITIES.md): read-only, need hooks_observe or hooks_gate, pinned to the payload's tenant and bound project.
 
 const issue = (tenant: string, projectId: string, number: number) => ({ id: `${tenant}-${projectId}-${number}`, tenant, projectId, number, title: `T${number}`, state: "open", body: "b" });
 const ISSUES = [issue("A", "pa", 1), issue("A", "pb", 1), issue("B", "pc", 1)];
@@ -29,7 +28,6 @@ const env = {
 };
 const source = hostLookupSource(async (work) => await work(env as never), () => "A");
 
-/** Run a plugin handler through `hookInputOf`: it hands back the `call.lookups` it was given. */
 async function lookupsFor(effective: PluginCapabilityName[], payload: { tenant: string; session_id: string }) {
   const denied: string[] = [];
   const kernel = { lookupGuard: (owner: string) => ({ pluginId: owner, effective: () => effective, onDenied: (_p: string, cap: string) => denied.push(cap) }) } as unknown as IKernel;

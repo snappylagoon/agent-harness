@@ -1,21 +1,3 @@
-/**
- * `CodingSpec`: what a turn with a code sandbox adds to its `AgentSpec` (`AgentSpec.codeSandbox`), the same for every
- * client.
- *
- *     const coding = CodingSpecSchema.parse({
- *       taskId: "...",
- *       workspace: { repos: [{ name: "app", ref: "main", source: { kind: "clone", url: "https://...", credentialRef: "control/t/x/git-credential.json" } }] },
- *       outputSchema: { ... },
- *       publication: { enabled: true, baseBranch: "main" },
- *     });
- *
- * Everything a harness already takes from the spec (model, instructions, skills and their files, tools, budget, permissions)
- * stays where it is; this carries only what is new to a coding turn: the repositories to work in and where each comes from,
- * the files to return, the result's schema, whether a change may be proposed, and where the artifacts go. The runtime's
- * host module reads it; the loop never does. Nothing here names a client, and nothing here is a secret: a credential is
- * named by where it is (`credentialRef`), never given. Unknown fields are refused, as everywhere in a spec, and a new field
- * is added optionally, so a spec of an older client still reads.
- */
 
 import Ajv2020 from "ajv/dist/2020";
 import { z } from "zod";
@@ -26,12 +8,10 @@ export const CODING_VERSION = 1;
 export const MAX_FETCH_REFS = 5;
 export const OUTPUT_SCHEMA_MAX_BYTES = 64_000;
 
-/** The non-empty segments of a POSIX path (`PurePosixPath.parts`, leaving out the root). */
 function pathParts(path: string): string[] {
   return path.split("/").filter((part) => part !== "" && part !== ".");
 }
 
-/** A path relative to the workspace that stays inside it: the problem with `path`, or `null`. */
 function outsideWorkspace(path: string): string | null {
   if (path === "" || path.startsWith("/") || path.split("/").includes("..") || path.includes("\\")) {
     return `${JSON.stringify(path)} must be a relative path inside the workspace`;
@@ -39,14 +19,11 @@ function outsideWorkspace(path: string): string | null {
   return null;
 }
 
-/** A repository cloned with a short-lived read credential the caller wrote out of band: the spec names where it is. */
 export const CodingCloneSourceSchema = z
   .strictObject({
     kind: z.literal("clone").default("clone"),
     url: z.string().min(1),
-    /** Null: a public repository. */
     credentialRef: z.string().min(1).nullable().default(null),
-    /** More refs to fetch (pull request heads). */
     fetchRefs: z
       .array(z.string())
       .max(MAX_FETCH_REFS)
@@ -56,7 +33,6 @@ export const CodingCloneSourceSchema = z
   .readonly();
 export type CodingCloneSource = z.infer<typeof CodingCloneSourceSchema>;
 
-/** A repository the caller hands over as a git bundle (`key`, in its artifacts store): no credential anywhere. */
 export const CodingBundleSourceSchema = z
   .strictObject({
     kind: z.literal("bundle").default("bundle"),
@@ -75,11 +51,8 @@ export function isCodingCloneSource(source: CodingSource): source is CodingClone
 
 export const CodingRepoSchema = z
   .strictObject({
-    /** Its directory in the workspace. */
     name: z.string().min(1),
-    /** What to check out; null: the source's default (a bundle's `branch`). */
     ref: z.string().nullable().default(null),
-    /** Whether a change to it is returned (its final bundle). */
     writable: z.boolean().default(false),
     source: CodingSourceSchema,
   })
@@ -99,7 +72,6 @@ export const CodingRepoSchema = z
 
 export const CodingWorkspaceSchema = z
   .strictObject({
-    /** None: a step with no repository, in an empty directory. */
     repos: z
       .array(CodingRepoSchema)
       .readonly()
@@ -113,7 +85,6 @@ export const CodingWorkspaceSchema = z
   })
   .readonly();
 
-/** A file the turn returns, by the name the caller reads it as. */
 export const CodingOutputSchema = z
   .strictObject({
     name: z.string().min(1),
@@ -127,7 +98,6 @@ export const CodingOutputSchema = z
   })
   .readonly();
 
-/** Whether the turn may propose a change (`prepare_pull_request`): it records a proposal, and never publishes. */
 export const CodingPublicationSchema = z
   .strictObject({
     enabled: z.boolean().default(false),
@@ -135,10 +105,6 @@ export const CodingPublicationSchema = z
   })
   .readonly();
 
-/**
- * Where the artifacts go: the runtime's own prefix in the artifacts store (`prefix`), or one presigned upload per artifact
- * (`urls`, by artifact name) for a caller whose store the runtime cannot reach.
- */
 export const CodingSinkSchema = z
   .strictObject({
     kind: z.enum(["prefix", "urls"]).default("prefix"),
@@ -156,14 +122,12 @@ const schemaChecker = new Ajv2020({ strict: false });
 export const CodingSpecSchema = z
   .strictObject({
     version: z.literal(CODING_VERSION).default(CODING_VERSION),
-    /** The caller's id for the task: it names the artifact prefix and the runtime session. */
     taskId: z.string().min(1),
     workspace: CodingWorkspaceSchema.default(() => ({ repos: [] })),
     outputs: z
       .array(CodingOutputSchema)
       .readonly()
       .default(() => []),
-    /** Makes `submit_result` available; its result is checked against it. */
     outputSchema: z.record(z.string(), z.unknown()).nullable().default(null),
     publication: CodingPublicationSchema.default(() => ({ enabled: false, baseBranch: null })),
     sink: CodingSinkSchema.default(() => ({ kind: "prefix" as const, urls: {} })),
@@ -193,10 +157,6 @@ export const CodingSpecSchema = z
   .readonly();
 export type CodingSpec = z.infer<typeof CodingSpecSchema>;
 
-/**
- * The tags a coding turn's facts carry for its workspace: `repo:owner/name` for each repository cloned from a URL that
- * names one (a bundle names none), normalised. None for a turn without a code sandbox.
- */
 export function workspaceTags(spec: CodingSpec | null): string[] {
   if (spec === null) {
     return [];
@@ -213,19 +173,10 @@ export function workspaceTags(spec: CodingSpec | null): string[] {
   return normalTags(found);
 }
 
-/** How a coding turn ends when its runtime is lost and it could be neither reattached nor restored. */
 export const TURN_LOST = "turn_lost";
 
-/**
- * Where a stored spec keeps it: its name (`codeSandbox`, and `code_sandbox` as a Python-written spec stores it), and the
- * one it had before the rename.
- */
 export const SPEC_KEYS: readonly string[] = ["codeSandbox", "code_sandbox", "coding"];
 
-/**
- * Whether a stored turn request (`SessionTurn.request`) is a turn with a code sandbox: its agent spec names one
- * (`codeSandbox`, or `coding` in a spec stored before the rename).
- */
 export function isCodingRequest(request: Readonly<Record<string, unknown>> | null | undefined): boolean {
   const agent = request?.["agent"];
   if (typeof agent !== "object" || agent === null || Array.isArray(agent)) {
@@ -235,19 +186,9 @@ export function isCodingRequest(request: Readonly<Record<string, unknown>> | nul
   return SPEC_KEYS.some((key) => spec[key] !== undefined && spec[key] !== null);
 }
 
-/**
- * The coding harnesses that take a message while their turn runs (G32): Agent Harness's own loop (`internal`, the sandbox
- * runtime's), at its next boundary as on any other turn. `claude_code` and `pi` run their own loop and read their prompt
- * once; Pi's `--mode rpc` (`steer`) is the first that can, Claude Code's `stream-json` input is not shown to reach the
- * current turn.
- */
 export const OWN_LOOP = INTERNAL_HARNESS_NAME;
 export const STEERED_MID_TURN: ReadonlySet<string> = new Set([OWN_LOOP]);
 
-/**
- * The resolved harness wins over the requested coding harness. Subscription sessions
- * also use external loops, even when their request carries no coding spec.
- */
 export function takesSteers(request: Readonly<Record<string, unknown>> | null | undefined, resolvedHarness?: string | null): boolean {
   if (resolvedHarness) return STEERED_MID_TURN.has(resolvedHarness);
   if (!isCodingRequest(request)) {

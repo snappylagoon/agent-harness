@@ -26,7 +26,6 @@ const { Chat, Decision } = ENDPOINT_KINDS;
 
 type Answer = ExecutorAnswer<string> | "error" | "hang" | "throw";
 
-/** A scripted executor: it answers the next scripted answer on each call, and keeps the calls it was given. */
 function fake(...script: Answer[]): IOperationExecutor<string, string> & { readonly calls: ExecutorCall<string>[] } {
   const calls: ExecutorCall<string>[] = [];
   return {
@@ -171,7 +170,6 @@ describe("runOperation: the budget cap is the LLM leg's alone", () => {
       executors: { [Chat]: chat },
     });
     const out = await runOperation(definition, "go", context);
-    // the first call used 15 tokens and answered an unknown label; the cap is then spent, so the second entry never runs
     expect(chat.calls).toHaveLength(1);
     expect(out.run.status).toBe(OperationRunStatus.Failed);
   });
@@ -226,7 +224,6 @@ describe("runOperation: the chain", () => {
     const out = await runOperation(definition, "go", context);
     expect(out.value).toBe("yes");
     expect(shadow.calls).toHaveLength(1);
-    // appended after the live attempts
     expect(out.attempts.map((a) => [a.n, a.endpoint, a.status])).toEqual([
       [1, Chat, OperationAttemptStatus.Ok],
       [2, Decision, OperationAttemptStatus.Shadow],
@@ -427,7 +424,6 @@ describe("runOperation: shadow isolation", () => {
       executors: { [Decision]: fake(answered("yes", { confidence: 1 })), [Chat]: chat },
     });
     const out = await runOperation(definition, "go", context);
-    // the chat leg's first call used 15 tokens; with the shadow's 15 counted the second call would be refused
     expect(out.value).toBe("yes");
     expect(chat.calls).toHaveLength(2);
   });

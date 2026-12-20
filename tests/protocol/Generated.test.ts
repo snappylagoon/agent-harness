@@ -29,7 +29,6 @@ describe("the OpenAPI document", () => {
     paths: Record<string, Record<string, { "x-method": string; parameters: { name?: string; in?: string }[]; responses: Record<string, unknown> }>>;
     components: { securitySchemes: Record<string, unknown>; schemas: Record<string, unknown> };
   };
-  // the server's own stop request is a route, not a method: it is checked apart
   const operations = Object.entries(document.paths)
     .filter(([path]) => path !== SHUTDOWN_PATH)
     .flatMap(([path, item]) => Object.entries(item).map(([verb, operation]) => ({ path, verb, operation })));

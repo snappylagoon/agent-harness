@@ -1,5 +1,3 @@
-// Fixtures on disk for the proofs. The sidecar's port and token are not discoverable from the test (the app keeps them in the page), so a project and
-// a chat are made through the UI by the spec; this file only builds the folders they point at.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +6,6 @@ function git(cwd: string, ...args: string[]): void {
   execFileSync("git", ["-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid", ...args], { cwd, stdio: "ignore" });
 }
 
-/** A folder `<root>/<name>` that is a git repo with one committed file. */
 export function makeRepo(root: string, name: string, files: Record<string, string> = { "README.md": `# ${name}\n` }): string {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
@@ -22,7 +19,6 @@ export function makeRepo(root: string, name: string, files: Record<string, strin
   return dir;
 }
 
-/** A project of two repos side by side under `<root>/project`: `alpha` (src/, docs/) and `beta`. */
 export function seedProject(root: string): { projectDir: string; alpha: string; beta: string } {
   const projectDir = join(root, "project");
   const alpha = makeRepo(projectDir, "alpha", { "README.md": "# alpha\n", "src/main.ts": "export {};\n", "docs/notes.md": "notes\n" });
@@ -30,10 +26,6 @@ export function seedProject(root: string): { projectDir: string; alpha: string; 
   return { projectDir, alpha, beta };
 }
 
-/**
- * The path-escape fixture: `<root>/escape/inside` is the granted root; `<root>/escape/secret.txt` is outside it; `inside/link-out` is a symlink to the
- * outside folder (a directory junction on Windows, which needs no privilege). Returns the three paths.
- */
 export function seedEscape(root: string): { inside: string; outside: string; link: string } {
   const base = join(root, "escape");
   const inside = join(base, "inside");
@@ -47,7 +39,6 @@ export function seedEscape(root: string): { inside: string; outside: string; lin
   return { inside, outside, link };
 }
 
-/** A folder with `count` small files (`f0000.txt`...) spread over ten subfolders, for the 1000-entries proof. */
 export function seedManyFiles(root: string, count: number = 1000): string {
   const dir = join(root, "many");
   for (let index = 0; index < count; index++) {

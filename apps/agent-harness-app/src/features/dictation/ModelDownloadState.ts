@@ -1,12 +1,9 @@
-// Speech model download machine, owned by the settings slice (plan: "The session machine", last paragraph).
-// Consent: Download is the only way to start; nothing here starts a download by itself.
 import { assertNever } from "@agent-harness/client-sdk";
 
 export const ModelDownloadPhase = { NotDownloaded: "not_downloaded", Downloading: "downloading", Ready: "ready", Failed: "failed" } as const;
 export const ModelDownloadFailure = { Network: "network", Checksum: "checksum", DiskFull: "disk_full", Unknown: "unknown" } as const;
 export type ModelDownloadFailure = (typeof ModelDownloadFailure)[keyof typeof ModelDownloadFailure];
 
-/** `attempt` counts started downloads; late events of an older attempt change nothing. */
 export type ModelDownloadState =
   | { phase: typeof ModelDownloadPhase.NotDownloaded; attempt: number }
   | { phase: typeof ModelDownloadPhase.Downloading; attempt: number; percent: number }
@@ -35,7 +32,6 @@ export const initialModelDownload: ModelDownloadState = { phase: ModelDownloadPh
 const begin = (state: ModelDownloadState): ModelDownloadState => ({ phase: ModelDownloadPhase.Downloading, attempt: state.attempt + 1, percent: 0 });
 const clamp = (percent: number): number => (Number.isNaN(percent) ? 0 : Math.min(100, Math.max(0, percent)));
 
-/** Unlisted (state, event) pairs return the same state object; nothing throws. */
 export function reduceModelDownload(state: ModelDownloadState, event: ModelDownloadEvent): ModelDownloadState {
   switch (event.kind) {
     case K.Download: return state.phase === ModelDownloadPhase.NotDownloaded ? begin(state) : state;

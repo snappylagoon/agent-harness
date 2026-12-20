@@ -13,10 +13,6 @@ import type { StreamItem } from "./Streams";
 import type { StreamTickets } from "./StreamTickets";
 import { DEFAULT_WS_OPTIONS } from "./Ws";
 
-// Server-Sent Events for every stream method of the catalogue (docs/API_SERVER.md, "Server-Sent Events"): one adaptor over
-// `dispatch.subscribe`. A frame is `id: <cursor>`, `event: <kind or op, else message>` and `data: <the event, as the WebSocket sends it>`.
-// The first frame is `retry:`, a comment (`: ping`) follows every silence, a gap is `event: gap`, and the last frame is `event: closed`
-// with the reason of the WebSocket's `closed` control.
 
 export type SseTimers = {
   readonly setInterval: (callback: () => void, ms: number) => unknown;
@@ -26,11 +22,8 @@ export type SseTimers = {
 export type SseStreamOptions = {
   readonly pingSeconds: number;
   readonly retryMs: number;
-  /** The reader may hold this many bytes unread ... */
   readonly highWaterBytes: number;
-  /** ... for this many seconds before the stream closes with `lagged`. */
   readonly lagSeconds: number;
-  /** How often `revalidate` runs. */
   readonly revalidateSeconds: number;
   readonly timers?: SseTimers;
 };
@@ -50,16 +43,13 @@ const REAL_TIMERS: SseTimers = {
 
 export type SseResponseInput = {
   readonly subscription: Subscription;
-  /** Aborted when the stream ends for any reason: it is the `signal` the subscription was started with. */
   readonly abort: AbortController;
   readonly requestId: string;
-  /** False when the token is no longer valid (checked every `revalidateSeconds`). Absent: never checked. */
   readonly revalidate?: () => Promise<boolean>;
   readonly options?: Partial<SseStreamOptions>;
   readonly headers?: Readonly<Record<string, string>>;
 };
 
-/** The name of the `event:` field of one item. */
 export function sseEventName(event: unknown): string {
   const named = event as { kind?: unknown; op?: unknown } | null;
   return typeof named?.kind === "string" ? named.kind : typeof named?.op === "string" ? named.op : "message";
@@ -70,7 +60,6 @@ export const sseFrame = (event: string, data: unknown, cursor?: string): string 
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The response of a started subscription. A refusal before the first event is not here: it is an error response (`dispatch.subscribe` throws). */
 export function sseResponse(input: SseResponseInput): Response {
   const options = { ...DEFAULT_SSE_OPTIONS, ...input.options };
   const timers = options.timers ?? REAL_TIMERS;
@@ -95,7 +84,6 @@ export function sseResponse(input: SseResponseInput): Response {
       try {
         out.close();
       } catch {
-        // the reader is gone
       }
     }
     input.abort.abort();
@@ -106,7 +94,6 @@ export function sseResponse(input: SseResponseInput): Response {
     write(sseFrame(SseEventName.Closed, { reason, ...extra }));
     stop();
   };
-  /** Wait while the reader holds more than the high water mark; false when it stays behind too long or the stream ended. */
   const writable = async (): Promise<boolean> => {
     const since = Date.now();
     while ((out.desiredSize ?? 0) <= 0) {
@@ -178,7 +165,6 @@ export function sseResponse(input: SseResponseInput): Response {
   return new Response(body, { status: 200, headers });
 }
 
-// ---- the routes -----------------------------------------------------------------------------------------------------------------
 
 type SseRouteMatch = { readonly kind: "stream" | "ticket"; readonly route: Route };
 
@@ -204,12 +190,10 @@ const matchSse = (path: string): { readonly found: SseRouteMatch; readonly path:
   return null;
 };
 
-/** Whether a path is the SSE route of a stream method or its ticket route. */
 export const isSsePath = (path: string): boolean => SSE_ROUTES.some(({ route }) => route.pattern.test(path));
 
 export type SseDeps = RestDeps & { readonly tickets: StreamTickets; readonly sse?: Partial<SseStreamOptions> };
 
-/** Answer a request for an SSE route or a ticket route; null when the path is none of them. */
 export async function handleSse(request: Request, deps: SseDeps): Promise<Response | null> {
   const url = new URL(request.url);
   const supplied = request.headers.get(HEADER_REQUEST_ID);
@@ -245,7 +229,6 @@ export async function handleSse(request: Request, deps: SseDeps): Promise<Respon
     let params: Record<string, unknown>;
     const ticketText = kind === "stream" ? url.searchParams.get("ticket") : null;
     if (ticketText !== null) {
-      // a ticket stands in for the Authorization header, once; the token it holds is checked again, never read from the URL
       const ticket = deps.tickets.consume(ticketText, method.method);
       if (ticket === null) throw new ApiError(WireErrorCode.Unauthenticated, "the ticket is unknown, used or expired");
       token = ticket.token;
@@ -270,7 +253,6 @@ export async function handleSse(request: Request, deps: SseDeps): Promise<Respon
       params["after"] = lastEventId;
     }
 
-    // a refusal (scope, params, a closed API) is an error response here, before any event
     const subscription = await deps.dispatch.subscribe({ method: method.method, params, caller, signal: abort.signal });
     if (kind === "ticket") {
       abort.abort();

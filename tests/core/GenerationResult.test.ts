@@ -170,7 +170,6 @@ describe("StreamAssembler", () => {
   });
 
   test("an inconsistent assembly is a transport error", () => {
-    // tool_use stop with no tool_use block
     const error = errorOf(assemble([text(0, "x"), stop(0), end("tool_use"), usageFrame]));
     expect(error.code).toBe("inconsistent_stream");
   });
@@ -185,7 +184,6 @@ describe("StreamAssembler", () => {
   });
 });
 
-/** A run that yields `events`, then stops. */
 const scripted =
   (events: readonly AiStreamEvent[]) =>
   async function* (started: (notice: never) => Promise<void>): AsyncGenerator<AiStreamEvent> {
@@ -193,7 +191,6 @@ const scripted =
     yield* events;
   };
 
-/** A run that yields one delta and then waits on the provider until it is aborted. */
 const hanging = (log: string[]) =>
   async function* (_started: unknown, signal: AbortSignal): AsyncGenerator<AiStreamEvent> {
     try {
@@ -378,13 +375,11 @@ describe("AiCall", () => {
         events.push(event);
       }
     })();
-    // the first delta arrives, then the provider hangs
     await Bun.sleep(5);
     expect(call.cancel("user pressed stop")).toBe(true);
     await reading;
     const last = events[events.length - 1]!;
     expect(last).toMatchObject({ kind: "canceled", partial: { content: [{ kind: "text", text: "so far" }] } });
-    // the provider stopped before `canceled` fired
     expect(log).toEqual(["provider stopped", "canceled"]);
     expect(call.cancel("late")).toBe(false);
   });
@@ -431,7 +426,6 @@ describe("AiCall", () => {
     });
     await call;
     expect(notices).toEqual([notice]);
-    // outside a call it does nothing and does not throw
     await announceRetry(notice);
     expect(notices).toHaveLength(1);
   });

@@ -1,4 +1,4 @@
-//! Managed process/job/stdio primitives. No launcher registration or production activation occurs here.
+
 use super::windows_owner::{
     trusted_system_root, verify_restricted_root, Descriptor, ProcessIdentity, SecurityAttributes,
 };
@@ -341,8 +341,8 @@ pub fn observe_recorded_job(name: &str) -> JobObservation {
         Err(_) => JobObservation::Unknown,
     }
 }
-/// The engine's standard error, kept in `<data>/logs/sidecar-stderr.log` (the data folder is the value of the engine's `--data` argument).
-/// The file is capped: at `STDERR_LOG_MAX` bytes it moves to `sidecar-stderr.log.1` once (one older file is kept). A failed write is ignored.
+
+
 const STDERR_LOG_MAX: u64 = 5 * 1024 * 1024;
 struct StderrLog {
     path: Option<PathBuf>,
@@ -471,7 +471,7 @@ impl ManagedEngine {
             identity: self.identity.clone(),
         })
     }
-    /// Create suspended, assign the entire tree to the owned job, durably record birth, then resume.
+
     pub fn launch(
         spec: ManagedLaunch<'_>,
         deadline: Instant,
@@ -569,8 +569,6 @@ impl ManagedEngine {
         impl Drop for PrivateEnvironment{fn drop(&mut self){for unit in &mut self.0{unsafe{std::ptr::write_volatile(unit,0)}}std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);}}
         let mut env_block = PrivateEnvironment(vec![]);
         for (key, value) in environment {
-            // This fixed value exists only on the exact model engine launch spec.
-            // Insert directly into the Windows block without a copied String or env map.
             if key=="SystemRoot"{if let Some(credential)=spec.engine_credential{
                 env_block.extend("DEEPSEEK_API_KEY=".encode_utf16());
                 env_block.extend(credential.engine_bytes().iter().map(|byte|u16::from(*byte)));env_block.push(0);
@@ -627,7 +625,6 @@ impl ManagedEngine {
                 ptr::null(),
                 ptr::null(),
                 1,
-                // Detached, explicit pipes: do not create an auxiliary console host in the owned job.
                 0x8 | 0x400 | 4 | 0x80000,
                 env_block.as_ptr().cast(),
                 cwd.as_ptr(),
@@ -635,8 +632,6 @@ impl ManagedEngine {
                 &mut info,
             )
         };
-        // Windows retains its own environment in the exact child until process exit.
-        // Clear our transient block before any subsequent error/metadata handling.
         let creation_error=if created==0{Some(io::Error::last_os_error())}else{None};
         drop(env_block);
         if created == 0
@@ -689,7 +684,6 @@ impl ManagedEngine {
         thread::spawn(move || {
             let mut chunk = [0; 1024];
             let mut pending = Vec::new();
-            // a line over the cap is dropped up to its newline; the reader keeps draining so the engine never blocks on a full pipe
             let mut skipping = false;
             while let Ok(count) = stdout.read(&mut chunk) {
                 if count == 0 {
@@ -742,8 +736,6 @@ impl ManagedEngine {
         if unsafe { ResumeThread(primary_thread.0) } == u32::MAX {
             return Err(io::Error::last_os_error());
         }
-        // A dead main process cannot leave descendants executing under a still-open owner job.
-        // Duplicates belong to this monitor; only the declared stdio handles were inherited by children.
         let duplicate = |source: &OwnedHandle| -> io::Result<OwnedHandle> {
             let mut handle = ptr::null_mut();
             if unsafe {

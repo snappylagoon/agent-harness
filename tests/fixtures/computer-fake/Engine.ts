@@ -2,15 +2,10 @@ import { createHash } from "node:crypto";
 import type { IComputerActionView, IComputerAutomationPort, IComputerGeneration, IComputerReceipt } from "@agent-harness/kernel";
 import { ComputerActionKind, ComputerReceiptKind, ComputerRefusalCode, ComputerUncertainCode } from "@agent-harness/core";
 
-/**
- * An in-memory fake of the native computer engine (docs/COMPUTER.md, c2): a window list, a window tree, a snapshot and a close. No screen, no OS call, no journal.
- * It answers the typed actions the way the native engine will (receipts in camelCase), so a host test can drive the plugin end to end. One window at a time.
- */
 export interface FakeNode { readonly role: string; readonly name: string; readonly value?: string; readonly password?: true; readonly children?: readonly FakeNode[] }
 export interface FakeWindow { readonly windowId: string; readonly processId: number; readonly title: string; readonly processName: string; readonly tree: FakeNode }
 export interface FakeAction { readonly kind: string; readonly [field: string]: unknown }
 
-/** A valid 1x1 PNG: what the fake screenshot captures. */
 export const FAKE_PNG: Uint8Array = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
 export const FAKE_CAPTURE = { artifactId: "fake_art", sha256: createHash("sha256").update(FAKE_PNG).digest("hex"), bytes: FAKE_PNG.byteLength, width: 1, height: 1, mediaType: "image/png" } as const;
 
@@ -24,11 +19,9 @@ const flatten = (node: FakeNode, out: FakeNode[] = []): FakeNode[] => { out.push
 export class FakeComputerEngine {
   private attached: { window: FakeWindow; targetId: string; epoch: number; snapshotId?: string } | undefined;
   private counter = 0;
-  /** `uncertain`: every click, type and key ends uncertain (the mutation may have happened). `acted` records what was done to the window. */
   readonly acted: FakeAction[] = [];
   constructor(readonly windows: readonly FakeWindow[] = FAKE_WINDOWS, private readonly options: { readonly uncertain?: boolean } = {}) {}
 
-  /** The receipt (structural, camelCase) of one action. A refusal carries a code of `ComputerRefusalCode`. */
   run(action: FakeAction, targetId?: string): { readonly targetId?: string; readonly receipt: IComputerReceipt } {
     const refuse = (code: string) => ({ ...(targetId === undefined ? {} : { targetId }), receipt: { kind: ComputerReceiptKind.Refused, code } });
     switch (action.kind) {
@@ -82,8 +75,7 @@ export class FakeComputerEngine {
   }
 }
 
-/** A port over the fake engine: `begin` gives a generation whose `prepare` runs the engine at once and `await` returns the terminal view. `unavailable` gives the refused begin. */
-export function fakeComputerPort(engine: FakeComputerEngine, unavailable?: "os" | "no_turn" | "no_controller" | "elevated_host", options: { readonly pixels?: boolean; /** Refuse only the first N begins, then give a generation (a controller that binds late). Default: refuse every begin. */ readonly refuseTimes?: number } = {}): IComputerAutomationPort & { readonly prepared: FakeAction[]; readonly cancelled: number; readonly begins: number } {
+export function fakeComputerPort(engine: FakeComputerEngine, unavailable?: "os" | "no_turn" | "no_controller" | "elevated_host", options: { readonly pixels?: boolean;  readonly refuseTimes?: number } = {}): IComputerAutomationPort & { readonly prepared: FakeAction[]; readonly cancelled: number; readonly begins: number } {
   const done = new Map<string, IComputerActionView>();
   const prepared: FakeAction[] = [];
   const captures = new Map<string, typeof FAKE_CAPTURE>();
@@ -101,7 +93,6 @@ export function fakeComputerPort(engine: FakeComputerEngine, unavailable?: "os" 
     },
     async await(actionId) { const view = done.get(actionId); if (view === undefined) throw new Error("computer action unavailable"); return view; },
     async capture(captureId) { const found = captures.get(captureId); if (found === undefined) throw new Error("computer capture unavailable"); return { id: captureId, sha256: found.sha256, bytes: found.bytes, width: found.width, height: found.height, mediaType: found.mediaType }; },
-    /** The pixels only when the fake person's consent is on (`options.pixels`), like the host port. */
     async pixels(captureId) { return options.pixels === true && captures.has(captureId) ? { mediaType: "image/png" as const, data: FAKE_PNG } : null; },
     async cancelAll() { state.cancelled += 1; },
   };

@@ -1,18 +1,13 @@
-/** Typed control of one granted desktop window. The model never names a coordinate, selector, script, path or endpoint; it names an element ref of the last snapshot. */
 import { z } from "zod";
 import { fromWire, toWire } from "./case/Case";
 
 export const ComputerActionKind = { Apps: "apps", Attach: "attach", Snapshot: "snapshot", Click: "click", Type: "type", Key: "key", Screenshot: "screenshot", Close: "close" } as const;
 export const ComputerGrantMode = { Observe: "observe", Drive: "drive" } as const;
 export const ComputerConsentState = { Approved: "approved", Revoked: "revoked", Expired: "expired", Unavailable: "unavailable" } as const;
-/** Why `computer.status` says computer use is unavailable: an unsupported OS, an elevated host, or no connected native controller. */
 export const ComputerStatusReason = { Os: "os", ElevatedHost: "elevated_host", NoController: "no_controller" } as const;
-/** The reasons the native shell may report with `computer.takeover.report`: the person took over the input, or an elevated window took the focus. The other target reasons are not reported by the shell. */
 export const ComputerTakeoverReport = { UserTakeover: "user_takeover", ElevatedWindow: "elevated_window" } as const;
-/** The phases of a target as the status shows them. */
 export const ComputerTargetPhase = { Ready: "ready", Busy: "busy", Uncertain: "uncertain", AwaitingPerson: "awaiting_person", Closed: "closed" } as const;
 
-/** Why the target waits for the person. `login_wall` is reserved: no event produces it yet. */
 export const ComputerTargetReason = { UserTakeover: "user_takeover", ElevatedWindow: "elevated_window", SecureInput: "secure_input", LoginWall: "login_wall" } as const;
 export const ComputerActionPhase = { Queued: "queued", Claimed: "claimed", CapturePending: "capture_pending", Terminal: "terminal" } as const;
 export const ComputerActionOutcome = { Completed: "completed", Refused: "refused", Uncertain: "uncertain" } as const;
@@ -27,7 +22,6 @@ const artifactId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const wellFormed = (max: number) => z.string().max(max).refine(text => text.isWellFormed(), "well-formed text required");
 
-/** The binding of one granted window: the window id alone is reused by the OS, so the process id and its creation time (epoch ms) pin the process. */
 export interface ComputerWindowIdentity { readonly windowId: string; readonly processId: number; readonly processCreationTime: number }
 export const ComputerWindowIdentityWireSchema = z.strictObject({ window_id: id, process_id: epoch, process_creation_time: epoch });
 export interface ComputerControllerIdentity { readonly tenant: string; readonly sessionId: string; readonly targetId: string; readonly controllerInstanceId: string; readonly controllerEpoch: number; readonly leaseEpoch: number; readonly grantId: string; readonly expiresAt: number }
@@ -96,11 +90,9 @@ export const ComputerActionReceiptWireSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...receipt, kind: z.literal(ComputerReceiptKind.Uncertain), code: z.enum(ComputerUncertainCode) }),
 ]);
 
-/** What the engine can do on this machine; the engine reports it, the host never assumes it. */
 export interface ComputerCapabilityFlags { readonly snapshot: boolean; readonly click: boolean; readonly type: boolean; readonly key: boolean; readonly screenshot: boolean; readonly elevatedDetection: boolean; readonly takeoverDetection: boolean }
 export const ComputerCapabilityFlagsWireSchema = z.strictObject({ snapshot: z.boolean(), click: z.boolean(), type: z.boolean(), key: z.boolean(), screenshot: z.boolean(), elevated_detection: z.boolean(), takeover_detection: z.boolean() });
 
-/** The wire schemas own strict parsing; these adapters detach values through the existing casing owner. */
 export function computerControllerRequest(value: unknown): ComputerControllerRequest {
   const parsed = ComputerControllerRequestWireSchema.parse(toWire(ComputerControllerRequestWireSchema, value));
   const request = fromWire(ComputerControllerRequestWireSchema, parsed) as ComputerControllerRequest;
@@ -116,17 +108,14 @@ export function computerCapabilityFlags(value: unknown): ComputerCapabilityFlags
 export function computerControllerIdentityMatches(a: ComputerControllerIdentity, b: ComputerControllerIdentity): boolean {
   return a.tenant === b.tenant && a.sessionId === b.sessionId && a.targetId === b.targetId && a.controllerInstanceId === b.controllerInstanceId && a.controllerEpoch === b.controllerEpoch && a.leaseEpoch === b.leaseEpoch && a.grantId === b.grantId && a.expiresAt === b.expiresAt;
 }
-/** The caps of a computer access profile (docs/COMPUTER.md): the name and description are the host's to check, the pattern caps are `parseComputerProfilePatterns`'s. */
 export const COMPUTER_PROFILE_LIMITS = { nameChars: 80, descriptionChars: 300, patterns: 200, patternChars: 253 } as const;
-/** Why a profile pattern list is refused. */
 export const ComputerProfilePatternProblem = { Empty: "empty", TooLong: "too_long", Malformed: "malformed", TooMany: "too_many" } as const;
 export type ComputerProfilePatternProblem = (typeof ComputerProfilePatternProblem)[keyof typeof ComputerProfilePatternProblem];
 export type ComputerProfilePatternsResult =
   | { readonly ok: true; readonly patterns: readonly string[] }
-  | { readonly ok: false; readonly problem: ComputerProfilePatternProblem; /** The entry at fault as written; empty for `too_many`. */ readonly pattern: string };
+  | { readonly ok: false; readonly problem: ComputerProfilePatternProblem;  readonly pattern: string };
 const PROCESS_PREFIX = "process:";
 const TITLE_PREFIX = "title:";
-/** A window as a profile sees it: the title and the process file name. */
 export interface ComputerProfileWindow { readonly title: string; readonly processName: string }
 function patternWellFormed(pattern: string): boolean {
   if (pattern.startsWith(PROCESS_PREFIX)) {
@@ -136,7 +125,6 @@ function patternWellFormed(pattern: string): boolean {
   if (pattern.startsWith(TITLE_PREFIX)) return /[^*]/.test(pattern.slice(TITLE_PREFIX.length));
   return false;
 }
-/** Cleans a profile's pattern list: each entry trimmed and lowercased, repeats dropped (first kept), then held to the grammar `process:<file name>` (exact, no path, no wildcard) or `title:<text>` (a glob where `*` matches any run, with at least one other character). Returns the cleaned list or the first problem. */
 export function parseComputerProfilePatterns(value: readonly string[]): ComputerProfilePatternsResult {
   const cleaned: string[] = [];
   for (const raw of value) {
@@ -164,23 +152,18 @@ function globMatches(glob: string, text: string): boolean {
   }
   return true;
 }
-/** Whether a pattern names the window: `process:` compares the process file name exactly, `title:` is a glob on the title; both ignore case. A pattern of neither form names nothing. */
 export function computerProfilePatternMatches(pattern: string, window: ComputerProfileWindow): boolean {
   const lowered = pattern.toLowerCase();
   if (lowered.startsWith(PROCESS_PREFIX)) return window.processName.toLowerCase() === lowered.slice(PROCESS_PREFIX.length);
   if (lowered.startsWith(TITLE_PREFIX)) return globMatches(lowered.slice(TITLE_PREFIX.length), window.title.toLowerCase());
   return false;
 }
-/** The mode words of a profile, mirrored from `ComputerAccessProfileMode` of core (core depends on this package, not the other way). */
 export type ComputerProfileLike = { readonly mode: "allow_list" | "deny_list"; readonly patterns: readonly string[] };
-/** One attached access profile as the host resolved it: its identity and revision, its name (for the refusal text) and its list. Host-set, trusted, never a model argument. */
 export interface ComputerRestrictionProfile extends ComputerProfileLike { readonly id: string; readonly name: string; readonly revision: string }
-/** The profiles in force for one computer session. Deny wins; a miss on any allow list refuses (intersection); an empty allow list refuses everything; no profiles allows. */
 export interface ComputerProfileRestriction { readonly profiles: readonly ComputerRestrictionProfile[] }
 export const ComputerRestrictionRule = { Deny: "deny", NotInAllowList: "not_in_allow" } as const;
 export type ComputerRestrictionRule = (typeof ComputerRestrictionRule)[keyof typeof ComputerRestrictionRule];
 export type ComputerRestrictionVerdict = { readonly allowed: true } | { readonly allowed: false; readonly rule: ComputerRestrictionRule; readonly profileName: string };
-/** Whether the restriction lets a window be attached, and if not which profile refuses it and by which rule (never the patterns). */
 export function computerRestrictionVerdict(restriction: ComputerProfileRestriction | undefined, window: ComputerProfileWindow): ComputerRestrictionVerdict {
   if (restriction === undefined) return { allowed: true };
   const named = restriction.profiles.map(profile => ({ profile, named: profile.patterns.some(pattern => computerProfilePatternMatches(pattern, window)) }));

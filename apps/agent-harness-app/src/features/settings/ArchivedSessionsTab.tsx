@@ -29,11 +29,6 @@ import { DetailDialog } from "../inspect/DetailDialog";
 import { ModelText } from "../models/AiIcon";
 import { useDetail } from "../inspect/useDetail";
 
-// Settings > Sessions > Archived (docs/APP.md, "Archived sessions"): every archived session (the engine's `closed`) in one list: chats, project sessions and the
-// sub-agent sessions the host archived under their lead. Search and filters on top, a row per session (title, kind, project, model, archived on) with Restore
-// and Delete, ticks for several at once (a shift-click ticks a range), bulk Restore and Delete, and Delete all archived. Every delete asks first, with the count
-// and that it cannot be undone, and goes through `sessions.delete` one session at a time: a failure is listed and the rest still go through. The
-// states and the events are `ArchivedSessions.ts` (`reduceFlow`).
 
 const KIND_FILTERS: readonly { readonly value: ArchivedKind | typeof ALL; readonly label: string }[] = [
   { value: ALL, label: "All" },
@@ -45,12 +40,10 @@ const KIND_FILTERS: readonly { readonly value: ArchivedKind | typeof ALL; readon
 type ArchivedList = { readonly sessions: readonly ArchivedSession[]; readonly projectOf: readonly (readonly [string, { readonly id: string; readonly name: string }])[] };
 export const archivedRowsOf = (list: ArchivedList): ArchivedRow[] => archivedRows(list.sessions, new Map(list.projectOf));
 
-/** Every archived session with the project each belongs to: one list, then one list per project (a session has no project field of its own). */
 export function useArchivedRows() {
   const client = useClient();
   return useQuery({
     queryKey: keys.sessions.archived,
-    // the key holds what the host listed: the sessions and who owns each; the rows are made from it with `select`
     select: archivedRowsOf,
     queryFn: async (): Promise<ArchivedList> => {
       const sessions: ArchivedSession[] = await listAllSessions(client, { state: ARCHIVED_STATE } as const);
@@ -62,7 +55,6 @@ export function useArchivedRows() {
           }
         }
       } catch {
-        // a host with no projects (or a token that may not read them): the rows just have none
       }
       return { sessions, projectOf };
     },
@@ -104,7 +96,6 @@ export function ArchivedSessionsTab() {
   const free = interactive(flow);
   const open = rows.find((row) => row.id === detail.shown) ?? null;
 
-  /** Run one action over `ids`, report each result to the machine, then read the lists again and say how it went. */
   const run = async (action: FlowAction, ids: readonly string[]): Promise<void> => {
     stopped.current = false;
     let succeeded = 0;

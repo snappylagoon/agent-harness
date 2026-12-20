@@ -6,7 +6,6 @@ import type { DelegateResult, ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
-// The pure part of the message rail (docs/APP.md, "Message navigation"): one mark per turn, which marks are drawn, which is active.
 
 const tool = (callId: string): ToolView => ({ callId, toolUseId: callId, name: "lookup", input: {}, status: "succeeded", output: "ok", isError: false, askId: null, access: null, decidedBy: null, reason: null });
 const view = (change: Partial<TurnView> = {}): TurnView => ({

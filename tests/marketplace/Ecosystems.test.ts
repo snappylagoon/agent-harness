@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { MarketplaceError, MarketplaceStore, readBundle } from "@agent-harness/plugin-marketplace";
 import { cleanTemp, put, temp } from "./Support";
 
-// The shapes real marketplaces write, found by installing the public ones (the Codex catalogue of 65 plugins, Anthropic's skills repository):
-// a catalogue under `.agents/plugins`, a manifest under `.codex-plugin`, a `local` source, a policy, an entry that is the plugin itself, shared `_` documents.
 
 afterEach(cleanTemp);
 

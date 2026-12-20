@@ -23,8 +23,6 @@ import type { Running } from "../api/Support";
 
 export { cleanup };
 
-// The world of the conformance suite: one real server (a free port, the fake provider, a libSQL temp store, a file store and a trace folder)
-// and the people who call it. `root` administers the tenant; `carol` has a token of another tenant; `only(scope)` holds one scope.
 
 export const person = (id: string): AiCaller => AiCallerSchema.parse({ id });
 export const PEOPLE = { ann: person("ann"), root: person("root"), bob: person("bob"), carol: person("carol") } as const;
@@ -33,7 +31,6 @@ export type Who = keyof typeof PEOPLE;
 const TENANT_OF: Record<Who, string> = { ann: "default", root: "default", bob: "default", carol: "other" };
 const ONLY = /^agha_only_([a-z_:]+)_secret$/;
 
-/** The token of a person (every scope), or of ann holding one scope. */
 export const tokenOf = (who: Who): string => `agha_${who}_secret`;
 export const onlyToken = (scope: string): string => `agha_only_${scope}_secret`;
 
@@ -50,7 +47,6 @@ const auth: IAuth = {
   },
 };
 
-/** The default policy, with `root` seeing every session of the tenant (a tenant administrator). */
 class WithAdmin extends OwnerOnly {
   constructor() {
     super("default");
@@ -61,25 +57,20 @@ class WithAdmin extends OwnerOnly {
   }
 }
 
-/** The ids the cases use, made once by `seed`. */
 export type Ids = { session: string; turn: string; userMessage: string; assistantMessage: string; file: string; fact: string; seqs: number[] };
 
 export type World = {
   readonly running: Running;
   readonly url: string;
   readonly ids: Ids;
-  /** An SDK client over REST as `who` (or with a token of its own). */
   rest(who: Who | { readonly token: string }): AgentClient;
-  /** The in-process client over the server's dispatcher, as `who`. */
   local(who: Who): AgentClient;
-  /** A raw socket, authenticated. */
   socket(who: Who | { readonly token: string }): Promise<Frames>;
 };
 
 const tokenFor = (who: Who | { readonly token: string }): string => (typeof who === "string" ? tokenOf(who) : who.token);
 const apiCaller = (who: Who): ApiCaller => ({ ...localCaller(PEOPLE[who], TENANT_OF[who]), tokenId: null });
 
-/** Read a turn's feed to its end (the turn is over when `feed.end` comes). */
 export async function settle(client: AgentClient, sessionId: string, turnId: string): Promise<number[]> {
   const seqs: number[] = [];
   for await (const event of client.turns.follow({ sessionId, turnId })) {
@@ -91,19 +82,15 @@ export async function settle(client: AgentClient, sessionId: string, turnId: str
   return seqs;
 }
 
-/** `fake` is laid over the options of the scripted fake provider (for example `embedModel`). */
 export async function startWorld(fake: Record<string, unknown> = {}): Promise<World> {
-  // dictation: a fake engine port, and a model manager on a temp folder whose fetch never reaches the network (the model is not downloaded)
   const dataDir = mkdtempSync(join(tmpdir(), "conf-speech-"));
   const noFetch = (async () => {
     throw new Error("no network in the conformance world");
   }) as unknown as typeof fetch;
   const localTranscriber: LocalTranscriber = { availability: () => ({ available: false, reason: "the model is not downloaded" }), transcribe: async () => "" };
   const speech = { models: new ModelLibrary({ dataDir, fetch: noFetch }), dataDir };
-  // no vendor CLI is found: the probe never runs a real executable of the machine
   const harnesses = { probe: new HarnessProbe({ resolve: () => null }) };
   const running = await startServer({ auth, access: new WithAdmin(), localTranscriber, speech, harnesses }, {}, fake);
-  // the chat type keeps facts for their owner, so a fact can be added by hand
   const latest = await running.host.withEnv((env) => env.uow.sessionTypes.latestSettings("chat"));
   await running.host.withEnv((env) =>
     env.uow.sessionTypes.addSettings(newSessionTypeSettings({
@@ -152,5 +139,4 @@ export async function startWorld(fake: Record<string, unknown> = {}): Promise<Wo
   return world;
 }
 
-/** Params in the SDK's spelling as the wire's, for a raw socket. */
 export const wireParams = (method: string, params: Record<string, unknown>): unknown => toWire((METHODS as unknown as Record<string, MethodDef>)[method]!.params, params);

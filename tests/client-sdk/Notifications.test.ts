@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 
 import { createFakeLocal } from "@agent-harness/client-sdk/testing";
 
-// The notification methods are in the typed surface with camelCase names, and the params and results cross as snake_case.
 
 test("notifications.* and presence.set: camelCase in, snake_case on the wire", async () => {
   const { client, calls } = createFakeLocal({

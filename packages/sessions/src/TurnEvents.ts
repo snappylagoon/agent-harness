@@ -17,34 +17,9 @@ import { readTrace, traceSettings, traceWriterFor } from "./Trace";
 import type { TraceSettings, TraceWriter } from "./Trace";
 import { causeOfRow } from "./TurnCause";
 
-/**
- * `TurnEvents`: the session layer's events of one run of a turn, numbered in the turn's one `seq`.
- *
- * A turn's trace reads from the request to the response (`Events.ts`). The runner makes one `TurnEvents` when it opens the
- * turn's trace span, and:
- *
- * 1. **before the loop** writes what happened to the turn until now, from the rows, each with the row's own time: the
- *    session made (its first turn only), the requests it was made from, the turn written, the turn claimed; then, once the
- *    agent is built, the turn prepared;
- * 2. **starts the loop after them**: `agent.request(..., { turnId, seq: events.seq })`, and watches the loop's events
- *    (`saw`), so it knows the last number the loop used;
- * 3. **after the loop** writes what it stored: `turn.persisted`, and `session.state_changed` when the run changed the
- *    session's state. The close paths do this before they commit, and `flush` the trace, so a reader that sees the turn
- *    ended finds all of it.
- *
- * A turn that waits for a person ends this run without `turn.persisted`. Its high-water `seq` is kept in the stored
- * suspension (`AiSuspension.seq`), so the run that takes it up numbers on from there. A turn the sweeper closes after its
- * process died gets its `turn.persisted` from `sweepPersisted`, in a part of the sweeper's own.
- *
- * Writing never breaks a turn: a sink that fails is logged and skipped, as the trace writer itself is best effort.
- *
- * `emit` takes the event's schema (`TurnPersistedEventSchema`: the Python passed the class) and the fields beside the
- * envelope, which it fills.
- */
 
 export type Sink = (event: TraceEvent) => void | Promise<void>;
 
-/** What `emit` builds an event with: any of the session layer's event schemas. */
 export type SessionEventSchema = { parse(data: unknown): TraceEvent };
 
 export type TurnEventsOptions = {
@@ -74,7 +49,6 @@ export class TurnEvents {
     this.last = options.seq ?? 0;
   }
 
-  /** The last number used in the turn, by either layer. */
   get seq(): number {
     return this.last;
   }
@@ -113,12 +87,10 @@ export class TurnEvents {
     }
   }
 
-  /** A sink for the loop's run: the loop numbers its own events, and the next session event goes after them. */
   readonly saw = async (event: TraceEvent): Promise<void> => {
     this.last = Math.max(this.last, event.seq);
   };
 
-  /** Write out what the trace holds: the turn's end must be in the trace before it is committed. */
   async flush(): Promise<void> {
     if (this.tracer !== null) {
       try {
@@ -166,10 +138,6 @@ export type BeforeTheLoopOptions = {
   readonly inline: boolean;
 };
 
-/**
- * What happened to the turn before this run took it, from the rows: on its first run, the session (when this is the
- * session's first turn), the requests it was made from and the turn written; on every run, the claim.
- */
 export async function beforeTheLoop(
   events: TurnEvents,
   session: Session,
@@ -224,7 +192,6 @@ export async function beforeTheLoop(
         depth: turn.depth,
         timelineId: String(turn.originTimelineId),
         parentTurnId: turn.parentTurnId ? String(turn.parentTurnId) : null,
-        // a turn its own request runs is written running
         state: options.inline ? "running" : "pending",
         metadata: { ...turn.metadata },
       },
@@ -241,16 +208,10 @@ export async function beforeTheLoop(
   );
 }
 
-/** `turn.prepared`: settings resolved and the agent built (`TurnPreparedEventSchema`'s fields). */
 export async function prepared(events: TurnEvents, fields: Readonly<Record<string, unknown>>): Promise<void> {
   await events.emit(TurnPreparedEventSchema, fields);
 }
 
-/**
- * `turn.persisted` for a turn the sweeper closed: its process is gone, so the last number is read back from what that
- * process flushed, and the line goes in a part of the sweeper's own under the same span. Nothing where this process writes
- * no trace (`write: false`: the runtime does, and the store is read-only here).
- */
 export async function sweepPersisted(
   trace: TraceSettings,
   session: Session,

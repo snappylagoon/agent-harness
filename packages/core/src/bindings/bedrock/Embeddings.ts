@@ -1,15 +1,3 @@
-/**
- * The Bedrock embedding maps: one `InvokeModel` body and answer per model family.
- *
- * Converse has no embeddings, and Bedrock has no common embeddings API: every family takes its own JSON. What is the
- * same everywhere is our side of it: one user message whose parts are the inputs, one `embedding` part per input back,
- * in order, usage in input tokens. The binding makes Bedrock look like that by chunking a batch to what a family takes
- * per call (Titan takes one input, Cohere up to 96) and summing the usage, which Bedrock reports in the
- * `x-amzn-bedrock-input-token-count` response header for every family (Cohere's body carries no count at all).
- *
- * Families are recognised from the model id, with any cross-region prefix (`eu.`, `global.`, ...) stripped, so
- * `eu.cohere.embed-v4:0` and `cohere.embed-v4:0` are the same family.
- */
 
 import { repr } from "../../Base";
 import type { AiCallError } from "../../Errors";
@@ -24,8 +12,6 @@ import { AiErrorCode } from "../../ErrorCodes";
 
 export const USAGE_HEADER = "x-amzn-bedrock-input-token-count";
 
-// Ours to Cohere's `input_type`, one to one. Cohere requires one; a call that says nothing embeds as a document, the
-// side of retrieval that is stored.
 const COHERE_INPUT_TYPES: Readonly<Record<AiEmbeddingPurpose, string>> = {
   document: "search_document",
   query: "search_query",
@@ -33,14 +19,12 @@ const COHERE_INPUT_TYPES: Readonly<Record<AiEmbeddingPurpose, string>> = {
   clustering: "clustering",
 };
 
-/** A text, or an image file with bytes. */
 export type Input = string | AiFile;
 
 export type Body = Record<string, unknown>;
 export type BuildBody = (inputs: readonly Input[], settings: AiResolvedEmbeddingSettings) => Body | AiCallError;
 export type ReadVectors = (body: Body) => number[][] | AiCallError;
 
-/** How one family is called: how many inputs per call, which media, and its two maps. */
 export type EmbedFamily = {
   readonly name: string;
   readonly perCall: number;
@@ -56,7 +40,6 @@ function b64(file: AiFile): string {
   return Buffer.from(file.source.data).toString("base64");
 }
 
-// ── Titan text v2: one text per call, a normalize switch, 256 · 512 · 1024 ────
 
 function titanTextBody(inputs: readonly Input[], settings: AiResolvedEmbeddingSettings): Body | AiCallError {
   if (settings.purpose !== undefined) {
@@ -72,7 +55,6 @@ function titanTextBody(inputs: readonly Input[], settings: AiResolvedEmbeddingSe
   return body;
 }
 
-// ── Titan multimodal v1: one text or one image per call, 256 · 384 · 1024 ─────
 
 function titanImageBody(inputs: readonly Input[], settings: AiResolvedEmbeddingSettings): Body | AiCallError {
   if (settings.purpose !== undefined) {
@@ -97,7 +79,6 @@ function titanVectors(body: Body): number[][] | AiCallError {
   return [vector as number[]];
 }
 
-// ── Cohere v3 and v4: a list of texts per call, a purpose, v4 picks its size ──
 
 function cohereBody(sizes: boolean): BuildBody {
   return (inputs, settings) => {
@@ -113,7 +94,6 @@ function cohereBody(sizes: boolean): BuildBody {
       texts: [...inputs],
       input_type: COHERE_INPUT_TYPES[settings.purpose ?? AiEmbeddingPurpose.Document],
       embedding_types: ["float"],
-      // An input over the window is an error, never silently cut.
       truncate: "NONE",
     };
     if (sizes && settings.dimensions !== undefined) {
@@ -171,7 +151,6 @@ export const FAMILIES: Readonly<Record<string, EmbedFamily>> = {
   "cohere.embed-v4": { name: "cohere-v4", perCall: 96, modalities: TEXT, body: cohereBody(true), vectors: cohereVectors },
 };
 
-/** The family `modelId` belongs to, ARN, cross-region prefix and version suffix aside. */
 export function familyOf(modelId: string): EmbedFamily | AiCallError {
   const bare = bareModelId(modelId);
   for (const [prefix, family] of Object.entries(FAMILIES)) {
@@ -184,7 +163,6 @@ export function familyOf(modelId: string): EmbedFamily | AiCallError {
   );
 }
 
-/** The embedding inputs, in order: text parts and text files as strings, images as files. */
 export function inputsOf(parts: readonly AiContent[], family: EmbedFamily): Input[] | AiCallError {
   const inputs: Input[] = [];
   for (const part of parts) {
@@ -212,7 +190,6 @@ export function chunks(inputs: readonly Input[], size: number): Input[][] {
   return out;
 }
 
-/** Usage for one call: the header every family sends, else Titan's own count in the body. */
 export function inputTokens(headers: Readonly<Record<string, string>>, body: Body): number | AiCallError {
   const count = headers[USAGE_HEADER];
   if (count !== undefined) {

@@ -10,12 +10,6 @@ import { scriptedChatChunks, scriptedChatResult } from "@agent-harness/plugin-pr
 import type { ScriptedChatAnswer } from "@agent-harness/plugin-providers/ScriptedChat";
 import { modelAddress, modelEntry } from "@agent-harness/plugin-models/Entry";
 
-/**
- * A provider `tc` with one text-only model `tc:m` (no media, so a document sent to it needs the extracted text), for a test that has
- * a model call the tools: each turn it makes the next call of `toolCalls` (a name and its input), and when none is left, or once a
- * result is back, it answers. Every request it was sent is in `requests`. Both are on globalThis: the kernel loads a plugin module on
- * its own, so a module-level array would be another one than the test's.
- */
 type Calls = { name: string; input: Record<string, unknown> }[];
 const shared = globalThis as { __toolCalls?: Calls; __toolRequests?: ChatRequest[] };
 export const toolCalls: Calls = (shared.__toolCalls ??= []);

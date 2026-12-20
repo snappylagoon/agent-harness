@@ -4,9 +4,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import type { AttentionItem } from "./Grouping";
 
-// The attention tier of each session in the sidebar's scope (`sessions.attention`). It sits under the `sessions` query root, so the bus invalidation (turn, approval and session events) refreshes it: no polling and no subscription of its own.
 
-/** The tiers of a project's chats (null: the chats with no project), by session id. */
 export function useAttentionTiers(projectId: string | null, enabled = true) {
   const client = useClient();
   return useQuery({

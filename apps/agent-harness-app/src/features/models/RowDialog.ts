@@ -1,23 +1,6 @@
 import type { CatalogueRow, RowKind } from "./Catalogue";
 import type { Dict } from "./Fields";
 
-// The lifecycle of the one dialog the Models tab opens over its lists: a read-only view of a row, or the form that edits it. One owner (`reduceRowDialog`),
-// every flag the UI needs is derived from the phase. Events that do not fit the phase change nothing (a late `Saved` after the dialog closed, a close while saving).
-//
-//   phase       event                      next
-//   closed      view / edit                viewing / editing(clean)
-//   viewing     edit                       editing(clean)
-//   viewing     view (another row)         viewing
-//   viewing     close                      closed
-//   editing     dirty(flag)                editing(flag)
-//   editing     close                      closed when clean, else discarding
-//   editing     save                       saving
-//   discarding  discard                    closed
-//   discarding  keep                       editing(dirty)
-//   saving      saved                      closed
-//   saving      failed(message)            failed
-//   failed      save                       saving
-//   failed      close                      discarding (the form still holds the person's input)
 
 export type RowTarget = { readonly kind: Exclude<RowKind, "lab">; readonly id: string | null; readonly preset?: Dict };
 
@@ -64,8 +47,6 @@ export function reduceRowDialog(state: RowDialogState, event: RowDialogEvent): R
   }
 }
 
-/** Does the form show (and keep its input) in this phase? The discard question sits over it. */
 export const formShows = (state: RowDialogState): boolean => state.phase === DialogPhase.Editing || state.phase === DialogPhase.Saving || state.phase === DialogPhase.Failed || state.phase === DialogPhase.Discarding;
 
-/** A row a person may edit: a shipped row is patched, the user's own is changed; a row from a bundle or a project is theirs and is only shown. */
 export const isEditable = (row: CatalogueRow): boolean => row.origin === "shipped" || row.origin === "user" || row.origin === "patched";

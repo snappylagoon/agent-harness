@@ -1,4 +1,3 @@
-/** DB-free projection consumer. C's fixed private transport owns native role and deployment authentication. */
 import { isDeepStrictEqual } from "node:util";
 import { withTimeout } from "@agent-harness/core/Async";
 import { SELF_EDIT_DISCOVERY_PAGE_SIZE, selfEditDiscoveryPageSchema, selfEditDiscoveryEventSchema } from "@agent-harness/core";
@@ -16,11 +15,8 @@ type State = { kind: typeof SelfEditDriverDiscoveryState.Scanning; rescanHead: n
   | { kind: typeof SelfEditDriverDiscoveryState.Live } | { kind: typeof SelfEditDriverDiscoveryState.Failed; error: Error }
   | { kind: typeof SelfEditDriverDiscoveryState.Closing } | { kind: typeof SelfEditDriverDiscoveryState.Closed };
 export interface SelfEditDriverDiscoveryPorts {
-  /** Fixed registered scope only: no caller, tenant, deployment or session selector. Last raw row determines nextJobId. */
   scan(input: { afterJobId: string | null; limit: number; signal: AbortSignal }): Promise<unknown>;
-  /** Existing StoredBus projection/replay/gap transport; abort must close the subscription. */
   subscribe(input: { after: number; signal: AbortSignal }): AsyncIterable<unknown>;
-  /** Queue an invalidation only. The Driver must reread canonical Runtime state and acquire its real fence before effects. */
   changed(hint: SelfEditDiscoveryHint): void;
   failed(error: Error): void;
   signal?: AbortSignal;
@@ -30,10 +26,6 @@ export interface SelfEditDriverDiscovery {
   readonly cursor: number;
   close(): Promise<void>;
 }
-/**
- * scanning + pages/replay -> live; live + gap -> scanning; abort/close -> closing -> closed only after actual iterator cleanup.
- * No callback escapes an incomplete startup/rescan. Revision hints are bounded deduplication, not a second job registry.
- */
 export async function discoverSelfEditJobs(ports: SelfEditDriverDiscoveryPorts): Promise<SelfEditDriverDiscovery> {
   const stop = new AbortController(), latest = new Map<string, SelfEditDiscoveryHint>(), pending = new Set<string>();
   let state: State = { kind: SelfEditDriverDiscoveryState.Scanning, rescanHead: null }, cursor = 0, rescans = 0;
@@ -42,7 +34,7 @@ export async function discoverSelfEditJobs(ports: SelfEditDriverDiscoveryPorts):
   let actualSettlement: (typeof IteratorSettlement)[keyof typeof IteratorSettlement] = IteratorSettlement.Complete;
   const current = (): State => state;
   const active = () => !stop.signal.aborted && current().kind !== SelfEditDriverDiscoveryState.Failed && current().kind !== SelfEditDriverDiscoveryState.Closing && current().kind !== SelfEditDriverDiscoveryState.Closed;
-  const reportFailure = (error: Error) => { try { ports.failed(error); } catch { /* Diagnostics cannot change the failed resource state. */ } };
+  const reportFailure = (error: Error) => { try { ports.failed(error); } catch {  } };
   const failure = (error: unknown) => {
     if (!active()) return;
     const screened = error instanceof Refused ? error : new Refused(Failure.Unavailable);
@@ -50,8 +42,6 @@ export async function discoverSelfEditJobs(ports: SelfEditDriverDiscoveryPorts):
     reportFailure(screened);
   };
   function close(): Promise<void> {
-    // A timed-out acknowledgement can be retried after the iterator actually settles.
-    // An actual cleanup rejection remains failed and retains its original receipt.
     if (closeWork && current().kind === SelfEditDriverDiscoveryState.Failed && actualSettlement === IteratorSettlement.Complete) closeWork = undefined;
     if (closeWork) return closeWork;
     state = { kind: SelfEditDriverDiscoveryState.Closing }; stop.abort(); latest.clear(); pending.clear();
@@ -66,8 +56,6 @@ export async function discoverSelfEditJobs(ports: SelfEditDriverDiscoveryPorts):
         state = { kind: SelfEditDriverDiscoveryState.Failed, error }; reportFailure(error); throw error;
       }
     });
-    // External signal cancellation has no awaiting caller. Keep the original receipt rejected
-    // for explicit/duplicate close while attaching its rejection handler immediately.
     void closeWork.catch(() => undefined);
     return closeWork;
   }

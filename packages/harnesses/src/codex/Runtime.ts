@@ -6,13 +6,11 @@ import { HarnessId } from "@agent-harness/core/Harnesses";
 import { descriptorOf } from "../availability/Descriptors";
 import { resolveExecutable } from "../availability/Executable";
 
-/** Non-secret local installation references. Credentials remain owned by the selected Codex home. */
 export type CodexRuntime = { readonly command: readonly string[] | null; readonly env: Readonly<Record<string, string>> };
 export const CODEX_RUNTIME_BUILD_ENV = "AGENT_HARNESS_CODEX_RUNTIME";
 const REFERENCE_ENV = ["PATH", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH", "LANG", "CODEX_HOME"] as const;
 declare const __CODEX_RUNTIME__: CodexRuntime | null | undefined;
 
-/** Capture paths, not tokens or API keys, before the managed build clears its environment. */
 export function captureCodexRuntime(source: Readonly<Record<string, string | undefined>> = process.env): CodexRuntime {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {

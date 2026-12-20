@@ -12,10 +12,7 @@ import { useDismiss, useMarkSeen, useNotificationEvents, useNotifications, usePr
 import type { NotificationItem } from "./Notifications";
 import { Tip } from "../sidebar/Tip";
 
-// The inbox: a bell with the unseen count in the shell rail footer and a popover with the list (fixed title, time; a click opens the session and marks the item
-// seen; a dismiss button; "Mark all seen"). `NotificationSync` is what keeps it live: the bus subscription, the presence and the OS notice.
 
-/** Mounted once by the shell: the subscription to `notification.*`, the OS notice and the presence report. */
 export function NotificationSync() {
   useNotificationEvents();
   useAskNotices();

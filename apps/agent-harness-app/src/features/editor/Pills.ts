@@ -1,5 +1,3 @@
-// The pills. The attachment pills: each token `[Image #N]` of the document is drawn as a rounded grey chip with a small image icon and the text "Image #N". The token stays
-// plain text in the document (copy, drafts and the sent message carry it); the chip replaces it on screen, and the caret, Backspace and Delete treat it as one unit.
 import { Facet, RangeSetBuilder } from "@codemirror/state";
 import { Decoration, EditorView, MatchDecorator, ViewPlugin, WidgetType } from "@codemirror/view";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
@@ -10,12 +8,10 @@ import type { Shape } from "./PillIcons";
 import { CatalogueStatus, Candidate, PillKind, REFERENCE_KINDS, ReferenceState, referenceState, resolveKind, scanReferences } from "./ReferenceTokens";
 import type { ReferenceCatalogue } from "./ReferenceTokens";
 
-/** How many attachments the row holds. A token above it has nothing to stand for and stays plain text. */
 export const attachmentCount = Facet.define<number, number>({ combine: (values) => values.reduce((most, value) => Math.max(most, value), 0) });
 
 const SVG = "http://www.w3.org/2000/svg";
 
-/** A 12px outline icon of 24x24 shapes, built with createElementNS (no innerHTML). */
 function svgIcon(shapes: readonly Shape[]): SVGElement {
   const svg = document.createElementNS(SVG, "svg");
   for (const [name, value] of Object.entries({ viewBox: "0 0 24 24", width: "12", height: "12", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(name, value);
@@ -88,12 +84,9 @@ const plugin = ViewPlugin.fromClass(
   { decorations: (instance) => instance.decorations, provide: (self) => EditorView.atomicRanges.of((view) => view.plugin(self)?.decorations ?? Decoration.none) },
 );
 
-/** The pills extension; give the host's attachment count with `attachmentCount.of(n)`. */
 export const attachmentPills = [theme, plugin];
 
-// ---- The reference pills: `$skill`, `@file`, `@folder` -------------------------------------------------------------------------------------------------
 
-/** What the editor knows to validate the tokens against (a host feeds it with `referenceCatalogue.of(...)`). Last value wins; until a host gives one it is `loading`: no pill. */
 export const referenceCatalogue = Facet.define<ReferenceCatalogue, ReferenceCatalogue>({ combine: (values) => values.at(-1) ?? { status: CatalogueStatus.Loading } });
 
 class ReferenceWidget extends WidgetType {
@@ -152,7 +145,6 @@ const referenceTheme = EditorView.baseTheme({
 
 type Drawn = { readonly kind: PillKind; readonly state: ReferenceState };
 
-/** The decorations of the tokens of a document for a catalogue, and what was drawn (the next build passes it as the previous state of each token). */
 function buildDecorations(doc: string, catalogue: ReferenceCatalogue, previous: ReadonlyMap<string, Drawn>): { readonly decorations: DecorationSet; readonly drawn: Map<string, Drawn> } {
   const builder = new RangeSetBuilder<Decoration>();
   const drawn = new Map<string, Drawn>();
@@ -172,7 +164,6 @@ const referencePlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     private drawn: Map<string, Drawn>;
-    /** A change came while an IME composed: the rebuild waits for its end, the decorations are only moved with the text. */
     private stale = false;
 
     constructor(view: EditorView) {
@@ -194,12 +185,10 @@ const referencePlugin = ViewPlugin.fromClass(
   { decorations: (instance) => instance.decorations, provide: (self) => EditorView.atomicRanges.of((view) => view.plugin(self)?.decorations ?? Decoration.none) },
 );
 
-/** The reference pills extension; give the validity with `referenceCatalogue.of(catalogue)`. Without a ready catalogue no token is a pill. */
 export const referencePills = [referenceTheme, referencePlugin];
 
 export type DrawnPill = { readonly kind: PillKind; readonly id: string; readonly label: string; readonly state: ReferenceState; readonly from: number; readonly to: number };
 
-/** The tokens drawn as a pill (valid or unavailable) now, in order, UTF-16 offsets; optionally of one kind. */
 export function drawnPills(view: EditorView, kind?: PillKind): readonly DrawnPill[] {
   const found: DrawnPill[] = [];
   view.plugin(referencePlugin)?.decorations.between(0, view.state.doc.length, (from, to, value) => {
@@ -209,7 +198,6 @@ export function drawnPills(view: EditorView, kind?: PillKind): readonly DrawnPil
   return found;
 }
 
-/** Remove the pill exactly at the range with one space next to it (the one after, else the one before), as an edit of the person: undo brings it back. Nothing else is touched. */
 export function removeDrawnPill(view: EditorView, range: { readonly from: number; readonly to: number }): void {
   if (!drawnPills(view).some((pill) => pill.from === range.from && pill.to === range.to)) return;
   const doc = view.state.doc;

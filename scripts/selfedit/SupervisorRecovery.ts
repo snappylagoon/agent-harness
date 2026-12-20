@@ -8,9 +8,7 @@ export type SupervisorRecoveryResult = { kind: typeof SupervisorRecoveryKind.Non
   | { kind: typeof SupervisorRecoveryKind.Quarantined; reason: "supervisor_journal_torn" | "supervisor_journal_corrupt" };
 export type SupervisorRecoveryInput = {
   journal: {
-    /** Opens (and verifies) the journal. A torn or corrupt tail throws; nothing is truncated. */
     open: () => SupervisorJournal;
-    /** Preserves the damaged journal (receipt/rename) before any engine start. Throwing keeps the fence closed. */
     quarantine: (reason: "supervisor_journal_torn" | "supervisor_journal_corrupt") => void;
   };
   supervisor: (journal: SupervisorJournal) => SelfEditSupervisor;
@@ -21,12 +19,6 @@ const MAX_EFFECT_MS = 120_000;
 const isTerminal = (r: SupervisorReceipt) => r.phase === SupervisorPhase.Cancelled || (r.phase === SupervisorPhase.Settled &&
   r.result.kind === SupervisorResultKind.Applied && (r.effect.kind === SupervisorEffectKind.Check || r.effect.kind === SupervisorEffectKind.Rollback));
 
-/**
- * Runs before any engine start. open -> (torn|corrupt => quarantine, fail closed) -> latest receipt:
- * none -> none; terminal -> none (left alone); effect_pending -> supervisor.recover() (reconcile ports only, never a respawn) ->
- * resumed | recovery_required; recovery_required -> recovery_required; settled|pending-resolved with a cancel request -> rollback -> resumed | recovery_required;
- * accepted / settled without cancel -> none (the Driver continues the sequence).
- */
 export async function recoverSupervisorOnStart(input: SupervisorRecoveryInput): Promise<SupervisorRecoveryResult> {
   input.lease.assert();
   let journal: SupervisorJournal;

@@ -1,34 +1,3 @@
-/**
- * `drive`: signals in, the events and records of a turn out.
- *
- * A harness other than our graph reports what happened, in `AiHarnessSignal`s. This turns them into what the graph would
- * have produced for the same turn, so a subscriber, the transcript and the response cannot tell which harness ran:
- *
- * | A harness reports | The turn gets |
- * |---|---|
- * | a model call started | the budget judged and a step counted; `model.requested` |
- * | a delta | `model.delta` |
- * | the call finished | `model.generated`, the answer appended with an `AiGenerated` naming the harness, `tool.calls_requested` when it asks for tools |
- * | a person is asked to approve a tool call | `tool.approval_requested` |
- * | they answered | an `AiApproval` record, `tool.approval_accepted`, or `tool.approval_denied` and the call's end |
- * | a person is asked for a permission | `permission.requested` |
- * | they answered | an `AiPermissionDecided` record, `permission.approved` (for a duration) or `permission.denied`; the turn goes on |
- * | a person is asked the questions of an `ask_user_question` call | `ask.requested` |
- * | they answered, declined, or nobody answered | an `AiAnswered` record and `ask.answered` or `ask.declined`; or `ask.expired` |
- * | a tool call started | an `AiToolDispatched` record, `tool.started` |
- * | a tool call ended | `tool.result`; once every call of the batch has ended, one `tool` message in call order |
- * | what it says of the turn (its session, version, models, cost) | an `AiHarnessRun` record |
- * | (before any signal) the facts its host recalled for the turn | an `AiMemoryRecalled` record |
- * | the end | open calls closed by the closer, the cancel settled, a result |
- *
- * A cancel ends the wait at once and closes the harness's stream, which is how a harness that owns a process stops it. So does
- * the budget's `maxSeconds`: what is left of it when the turn reaches `drive` (less the time a person kept the harness waiting,
- * `held`) is a deadline on the wait, and a turn still running at it ends `exhausted` (seconds), its harness stopped mid-call.
- * A harness that reports a tool call nothing asked for has a bug, and it throws (`AiHarnessError`) like a graph that breaks.
- *
- * A JavaScript generator that is waiting cannot be closed until its wait ends, so `drive` first calls the harness's `stop`
- * (what kills a process), and waits briefly for the wait to end before it closes the stream.
- */
 
 import {
   AiApprovalDuration,
@@ -124,8 +93,6 @@ import type {
 } from "./Signals";
 import { aiHarnessEnd, aiToolStarted } from "./Signals";
 
-/** A harness reported something that cannot have happened: a tool call nothing asked for. */
-/** The longest single wait on a timer (a timer past about 24 days fires at once); an infinite wait is a chain of these. */
 const MAX_WAIT_MS = 2 ** 30;
 
 export class AiHarnessError extends AiGraphError {
@@ -135,7 +102,6 @@ export class AiHarnessError extends AiGraphError {
   }
 }
 
-/** A cost as the decimal string the records hold (`Decimal(str(float))`): never an exponent. */
 function decimalOf(value: number): string {
   if (Number.isInteger(value)) {
     return String(value);
@@ -143,23 +109,16 @@ function decimalOf(value: number): string {
   return value.toFixed(12).replace(/0+$/, "").replace(/\.$/, "");
 }
 
-/** What `drive` keeps between signals: the context, and the batch of tool calls being answered. */
 class Turn {
   context: AiAgentContext;
 
-  /** The id the answer of the call in flight will carry. */
   modelId: string | null = null;
 
-  /** Where the call in flight went, as the harness said. */
   address: string | null = null;
 
-  /** The `tool` message the current batch's results land in. */
   resultId: string | null = null;
 
-  /** Results of the current batch's calls that ended, not yet appended. */
-  /** The calls whose end was already taken: a harness may say `tool_ended` twice, and the second says nothing new. */
   readonly endedCalls = new Set<string>();
-  /** Calls closed early before a subsequent assistant message, so late `tool_started` signals are ignored. */
   private readonly closedCalls = new Set<string>();
   results = new Map<string, AiToolResult>();
 
@@ -174,14 +133,12 @@ class Turn {
     this.context = context;
   }
 
-  // ── a model call ───────────────────────────────────────────────────────────
 
   async modelStarted(signal: AiModelStarted): Promise<AiHarnessEnd | null> {
     const spent = exhaustedBy(this.context, aiGraphStepNow(this.step));
     if (spent !== null) {
       return aiHarnessEnd(AiTurnOutcome.Exhausted, { exhaustedBy: spent });
     }
-    // with a lazy catalog the tools offered change as the model loads them: the composition counts the live set, as `Generate` does
     const tools = this.step.toolset.catalog.size > 0 ? aiToolSetTools(this.step.toolset) : this.context.tools;
     const request = aiAgentContextToContext(this.context, { tools });
     if (isAiCallError(request)) {
@@ -207,10 +164,6 @@ class Turn {
   }
 
   async modelFinished(signal: AiModelFinished): Promise<void> {
-    // External harnesses (ACP, Codex) may flush a tool_use as soon as it starts and then emit
-    // another assistant message (commentary or a parallel tool call) before that call's result
-    // arrives. Flush any completed results and close remaining open calls so the transcript
-    // never violates the pairing rule (`tool_use unanswered before the next assistant message`).
     await this.flush();
     await this.closeOpenCalls("the harness continued before this call reported a result", AiEndingKind.Closed);
     const generation = signal.generation;
@@ -245,7 +198,6 @@ class Turn {
     });
   }
 
-  // ── tool calls ─────────────────────────────────────────────────────────────
 
   private call(toolUseId: string): AiToolCall {
     const found = aiAgentContextCalls(this.context).find((call) => call.toolUseId === toolUseId);
@@ -255,7 +207,6 @@ class Turn {
     return found;
   }
 
-  /** An approval, routed on what it is for. */
   async approvalAsked(signal: AiApprovalAsked): Promise<void> {
     switch (signal.ask.approves) {
       case AiApprovalKind.Tool: {
@@ -286,10 +237,6 @@ class Turn {
     }
   }
 
-  /**
-   * An approval's answer, routed on what it is for. A tool's yes lets the call run and its no ends it; a permission's yes
-   * is an approval for a duration and its no is something the agent can act on, so the turn goes on.
-   */
   async approvalDecided(signal: AiApprovalDecided): Promise<void> {
     switch (signal.ask.approves) {
       case AiApprovalKind.Tool:
@@ -303,7 +250,6 @@ class Turn {
     }
   }
 
-  /** A person's answer is recorded, and the call is `replied` (it may run) or `denied` (it ended, and says why). */
   private async toolDecided(signal: AiApprovalDecided): Promise<void> {
     const toolUseId = forApproval(signal);
     const tool = signal.ask.context.tool;
@@ -331,7 +277,6 @@ class Turn {
     await emitEvent(this.step, AiToolResultEvent, { call, why });
   }
 
-  /** The decision is on the record first (what the run may do from here is read from it), then announced. */
   private async permissionDecided(signal: AiApprovalDecided): Promise<void> {
     const context = signal.ask.context;
     const heldFor = signal.duration ?? aiApprovalDuration(signal.ask) ?? AiApprovalDuration.Once;
@@ -370,7 +315,6 @@ class Turn {
     await emitEvent(this.step, AiAskRequestedEvent, { ask: signal.ask, call: asking, deadline: signal.deadline });
   }
 
-  /** The answer is recorded with the ask it answers; the call is `replied`, and ends with the answer as its result. */
   async questionAnswered(signal: AiQuestionAnswered): Promise<void> {
     const record = AiAnsweredExtension.schema.parse({ toolUseId: signal.toolUseId, ask: signal.ask, answer: signal.answer });
     this.context = await appendMessages(this.context, [stepMessage([record])], this.step);
@@ -391,7 +335,6 @@ class Turn {
     }
     const call = this.call(signal.toolUseId);
     if (call.state !== AiToolCallState.Pending && call.state !== AiToolCallState.Replied) {
-      // already running, or ended (a denied call): a harness may say so twice
       return;
     }
     const dispatched = AiToolDispatchedExtension.schema.parse({
@@ -405,7 +348,6 @@ class Turn {
 
   async toolEnded(signal: AiToolEnded): Promise<void> {
     if (this.endedCalls.has(signal.toolUseId)) {
-      // the first end stands: no second result event, no second tool message, no failed turn
       return;
     }
     this.endedCalls.add(signal.toolUseId);
@@ -414,16 +356,13 @@ class Turn {
       this.resultId = this.step.ids();
     }
     if (call.state === AiToolCallState.Denied && call.error !== null) {
-      // a person said no: its end was announced with the denial, and the model reads why
       this.results.set(call.toolUseId, aiToolCallErrorResult(call, aiToolErrorForModel(call.error)));
     } else {
       let running: AiToolCall;
       if (answersOf(this.context.turn.messages).has(signal.toolUseId)) {
-        // a person answered it: no runtime ran it, so it is never `started`, only ended with the answer
         running = aiToolCallMoved(call, AiToolCallState.Running, { dispatchedAt: aiGraphStepNow(this.step) });
       } else {
         if (call.state === AiToolCallState.Pending || call.state === AiToolCallState.Replied) {
-          // a harness that reports only the end
           await this.toolStarted(aiToolStarted(signal.toolUseId));
         }
         running = this.call(signal.toolUseId);
@@ -474,7 +413,6 @@ class Turn {
     this.context = await recordTitle(this.context, this.step, this.name, text, `harness:${this.name}`);
   }
 
-  /** The results that ended, as one `tool` message in call order: the whole batch, or what arrived before the end. */
   async flush(): Promise<void> {
     if (this.results.size === 0) {
       return;
@@ -492,7 +430,6 @@ class Turn {
     this.failures = [];
   }
 
-  /** Close any open `tool_use` calls in the transcript via `closer`, marking them ended so late signals are ignored. */
   async closeOpenCalls(reason: string, kind: AiEndingKind): Promise<void> {
     const openIds = aiMessagesOpenToolUseIds(this.context.messages);
     if (openIds.length === 0) {
@@ -512,17 +449,10 @@ class Turn {
   }
 }
 
-/** The call a tool approval is about. */
 function forApproval(signal: AiApprovalAsked | AiApprovalDecided): string {
   return signal.toolUseId || signal.ask.subject.id;
 }
 
-/**
- * Run a turn from the signals of a harness. See the module docstring for what each becomes. `held` is the seconds the
- * harness has kept a person's time so far: the deadline leaves it out. `grace` is how long past the deadline a harness that
- * stops itself there (a CLI's process) is waited for, so that its own end is the one that counts. `stop` ends what the
- * harness has running (its process) when a cancel or the deadline ends the turn.
- */
 export async function drive(
   signals: AsyncGenerator<AiHarnessSignal, void, undefined>,
   context: AiAgentContext,
@@ -542,7 +472,6 @@ export async function drive(
   try {
     end = await consume(signals, turn, options.held ?? ((): number => 0), options.grace ?? 0, options.stop ?? null);
   } catch (error) {
-    // Best-effort cleanup so a throwing harness never leaves open tool_use calls in the persisted transcript.
     await turn.flush().catch(() => undefined);
     await turn
       .closeOpenCalls(error instanceof Error ? error.message : String(error), AiEndingKind.Failed)
@@ -553,11 +482,6 @@ export async function drive(
   return await finishHarness(turn.context, turn.step, turn.name, end, options.closer);
 }
 
-/**
- * `context` with the facts its host recalled for the turn (`turn.recall`) on the record, as the graph's `memory_recall` node
- * leaves them: a harness with its own loop has no node to judge them, so the host cut them to the budget, and each is given.
- * Once per turn: a turn that has its record already (a resumed one) is left as it is.
- */
 export async function recallInto(context: AiAgentContext, step: AiGraphStep, name: string): Promise<AiAgentContext> {
   const recall = context.turn.recall;
   if (recall === null || recalledIn(context.turn.messages) !== null) {
@@ -572,11 +496,6 @@ export async function recallInto(context: AiAgentContext, step: AiGraphStep, nam
   return await appendMessages(context, [stepMessage([record])], step);
 }
 
-/**
- * Title an untitled non-graph turn immediately with the first sentence of the user's first message (no model call),
- * matching `FirstTitle` in `Conversation.ts`. A native harness title (`session_titled`) or after-turn model title can
- * later replace it; if neither succeeds, the session is never left as "Untitled Session".
- */
 export async function firstTitleInto(context: AiAgentContext, step: AiGraphStep, name: string): Promise<AiAgentContext> {
   if (titled(context.messages) !== null) {
     return context;
@@ -633,19 +552,16 @@ async function recordTitle(
   return await appendMessages(context, [stepMessage([record])], step);
 }
 
-/** What the next signal came to: a result of the generator's `next`, or the error it threw. */
 type Upcoming =
   | { readonly ok: true; readonly result: IteratorResult<AiHarnessSignal, void> }
   | { readonly ok: false; readonly error: unknown };
 
-/** How long, after `stop`, the harness's pending wait is given to end before the stream is closed regardless. */
 const STOP_WAIT_MS = 15_000;
 
 async function sleep(ms: number): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
-/** Every signal, until the harness ends the turn, the stream ends, a limit is reached, or a cancel is asked for. */
 async function consume(
   signals: AsyncGenerator<AiHarnessSignal, void, undefined>,
   turn: Turn,
@@ -655,12 +571,10 @@ async function consume(
 ): Promise<AiHarnessEnd> {
   const step = turn.step;
   let cancelAsked = false;
-  // raced, so a cancel ends the wait now
   void step.cancellation.wait().then(() => {
     cancelAsked = true;
   });
   const cancelSignal = step.cancellation.wait().then(() => undefined);
-  // no time limit: no deadline (the wait below is chunked, so an infinite one is a plain wait)
   const limit = turn.context.budget.maxSeconds;
   const deadline = limit === null ? Number.POSITIVE_INFINITY : Date.now() + (limit - elapsedSeconds(turn.context, aiGraphStepNow(step)) + grace) * 1000;
   let pending: Promise<unknown> | null = null;
@@ -706,7 +620,6 @@ async function consume(
         }
       }
       if (!box.settled) {
-        // the cancel came first
         return aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
       }
       pending = null;
@@ -778,11 +691,9 @@ async function consume(
     }
   } finally {
     if (pending !== null) {
-      // a wait for the next signal that a cancel or the deadline cut short: the harness is stopped, and given a moment
       stop?.();
       await Promise.race([pending, sleep(STOP_WAIT_MS)]);
     }
-    // a harness that owns a process stops it when its stream closes; a wait that never ended cannot be closed
     const closing = signals.return(undefined);
     if (pending === null) {
       await closing;
@@ -792,7 +703,6 @@ async function consume(
   }
 }
 
-/** The closer answers every open call, the cancel is settled, and the result is built. */
 export async function finishHarness(context: AiAgentContext, step: AiGraphStep, name: string, end: AiHarnessEnd, closer: AiNode): Promise<AiGraphResult> {
   const status = end.status;
   let error: AiCallError | null = end.error;
@@ -838,7 +748,6 @@ export async function finishHarness(context: AiAgentContext, step: AiGraphStep, 
     enteredBy: edge,
     ending: aiEnding(why, aiEndingKindOf(status)),
   };
-  // `run`, not the announced call: no `graph.*` events
   const closed = await closer.run(closer.inputFor(context), closing);
   const closedContext = await appendMessages(context, closed.messages, step, { closing: true });
   await settleSteers(step, `the turn ended ${status} before the steer could be applied`);

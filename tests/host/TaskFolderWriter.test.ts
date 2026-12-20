@@ -5,7 +5,6 @@ import type { ISessionUnitOfWork, Session } from "@agent-harness/sessions";
 import { ProjectBindings, loadBinding, writerOf } from "@agent-harness/host/ProjectBinding";
 import { mustRefuseWrite, taskFolderWriter } from "@agent-harness/host/TaskFolderWriter";
 
-// One writer per task folder: the earliest bound session that is not closed.
 
 const at = (n: number): Date => new Date(2026, 0, n);
 
@@ -36,7 +35,6 @@ describe("mustRefuseWrite", () => {
 
 type Row = { id: string; createdAt: Date | null; state: SessionState; workspace: string | null };
 
-/** A unit of work that holds the sessions of one project; only the reads `loadBinding` makes. */
 function fakeUow(rows: Row[]): ISessionUnitOfWork {
   const project = { id: "p1", name: "Shop", kind: "code", rootPath: "/nonexistent/shop" };
   return {

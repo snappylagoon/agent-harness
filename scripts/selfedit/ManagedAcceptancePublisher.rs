@@ -1,7 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-//! Task-only outer acceptance driver. Never a production installer or renderer command.
-//! Synthetic mode reads no provider reference. The authorized-reference mode must only
-//! be invoked after independent review of the complete matching native/app fixture.
+
+
+
 #[path = "../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
 mod native;
 #[cfg(windows)]
@@ -19,7 +19,6 @@ fn run() -> std::io::Result<()> {
         if unsafe{CreatePipe(&mut read,&mut write,&descriptor.attributes(),4096)}==0{return Err(refused())}Ok(unsafe{(File::from_raw_handle(read),File::from_raw_handle(write))})
     }
     let args:Vec<_>=std::env::args().skip(1).collect();
-    // helper, helper digest, task root, engine manifest digest, config digest, task nonce, mode.
     if args.len()!=7||!opaque(&args[1],64)||!opaque(&args[3],64)||!opaque(&args[4],64)||!opaque(&args[5],64)||!matches!(args[6].as_str(),"synthetic"|"authorized_reference"){return Err(refused())}
     let deadline=Instant::now()+Duration::from_secs(30);
     let root=PathBuf::from(&args[2]);verify_restricted_root(&root)?;let root=root.canonicalize()?;
@@ -27,11 +26,7 @@ fn run() -> std::io::Result<()> {
     let helper=ReviewedArtifact{path:PathBuf::from(&args[0]),digest:args[1].clone()};let _helper_pin=helper.pin(deadline)?;
     let own=self_identity()?;
     let secret=Secret(if args[6]=="synthetic"{b"SYNTHETIC-only-Canary".to_vec()}else{
-        // Exactly the existing authorized env reference, with no arbitrary lookup,
-        // config-file secret, environment map or desktop inheritance fallback.
         let value=std::env::var("DEEPSEEK_API_KEY").map_err(|_|refused())?;
-        // This driver is still single threaded. Remove only its own inherited entry;
-        // the OS/runtime may retain prior memory until this process exits.
         unsafe{std::env::remove_var("DEEPSEEK_API_KEY")};value.into_bytes()
     });
     if secret.0.is_empty()||secret.0.len()>4096||!secret.0.iter().all(|byte|(33..=126).contains(byte)){return Err(refused())}
@@ -45,7 +40,6 @@ fn run() -> std::io::Result<()> {
     if metadata.trim_end()!=format!("PUBLISHER {} {}",birth.pid,birth.created_at)||!actual.is_running(){return Err(refused())}
     write!(input,"DEEPSEEK1\t{}\t{}\t{}\t{}\n",args[5],args[3],args[4],secret.0.len())?;input.write_all(&secret.0)?;input.write_all(b"\n")?;input.flush()?;drop(secret);
     println!("PUBLISHER {endpoint} {} {}",birth.pid,birth.created_at);io::stdout().flush()?;
-    // Public arm metadata only. The bounded reader never receives a credential.
     let(send,receive)=mpsc::sync_channel(1);
     std::thread::spawn(move||{
         let mut bytes=Vec::new();for byte in io::stdin().lock().bytes(){match byte{Ok(b'\n')=>{let frame=String::from_utf8(std::mem::take(&mut bytes)).map_err(|_|refused());if send.send(frame).is_err(){break}},Ok(byte)if bytes.len()<2048&&byte!=b'\r'&&(32..=126).contains(&byte)=>bytes.push(byte),_=>{let _=send.send(Err(refused()));break}}}
@@ -68,8 +62,6 @@ fn run() -> std::io::Result<()> {
     if directories.len()!=6||directories[0]!="DIRECTORIES"||directories[3]!=source_id||directories[4]!=deployment_id||directories[5]!=format!("deployment:{deployment_id}"){return Err(refused())}
     writeln!(input,"ARM1\t{}\t{}\t{source_id}\t{deployment_id}\t{data_id}\t{sg}\t{dg}\t{}",owner.pid,owner.created_at,p[6])?;input.flush()?;drop(input);
     println!("ARMED");io::stdout().flush()?;
-    // FINISH is sent only after the actual model child/SDK startup is observed. EOF,
-    // malformed control, timeout or cancellation stops the exact publisher child.
     let finish=receive.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_|refused())??;
     if finish!="FINISH"||!owner_client.is_running()||!Path::new(&args[0]).is_absolute(){return Err(refused())}
     drop(publisher);println!("OUTER_CLOSED");Ok(())

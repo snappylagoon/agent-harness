@@ -6,12 +6,9 @@ import type { IHost } from "@agent-harness/host";
 import { ApiError } from "./Errors";
 import { baseHeaders, errorResponse } from "./Rest";
 
-// Inbound webhooks: `POST /api/v1/hooks/<name>`. The one route that takes no bearer token: the Standard Webhooks signature of the body is the
-// authentication (checked by the host), and the body is read as raw bytes under a hard cap before anything else happens.
 
 const ROUTE = new RegExp(`^${HOOKS_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/([^/]+)$`);
 
-/** The name of an inbound hook in a path, or null when the path is not a hook's. */
 export function hookName(path: string): string | null {
   const match = ROUTE.exec(path);
   if (match === null) {
@@ -26,7 +23,6 @@ export function hookName(path: string): string | null {
 
 export const isHookPath = (path: string): boolean => path === HOOKS_PREFIX || path.startsWith(`${HOOKS_PREFIX}/`);
 
-/** The body's bytes, or null once it is past `limit` however it announces its length (the read stops there). */
 async function readCapped(request: Request, limit: number): Promise<Uint8Array | null> {
   if (Number(request.headers.get("content-length") ?? 0) > limit) {
     return null;
@@ -59,7 +55,6 @@ const MESSAGES: Record<string, string> = {
   [InboundOutcome.Repeated]: "this webhook-id was delivered already",
 };
 
-/** Answer one delivery; `ok: true` with 202 when the event was published, else the status the host named. */
 export async function handleHook(request: Request, host: IHost, closing: () => boolean): Promise<Response> {
   const requestId = request.headers.get("x-request-id") ?? newId();
   const name = hookName(new URL(request.url).pathname);

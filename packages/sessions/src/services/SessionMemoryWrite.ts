@@ -1,4 +1,3 @@
-/** `addSessionMemory` and `editSessionMemory`: a fact a person wrote, and a supersession. */
 import { type AiCaller, OPERATIONS } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { latestRunOf, recordPersonRun } from "../OperationRuns";
@@ -11,14 +10,12 @@ import type { SessionEnv } from "./Support";
 import { invalid, requireText, tagsChecked, factOf, changed, memoryAndSession, saidAgain } from "./SessionMemoryShared";
 import { checkedKind, checkedLabelTags } from "./SessionMemoryLabels";
 
-// ── add ────────────────────────────────────────────────────────────────────────
 
 export type AddSessionMemoryInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;
   readonly kind: string;
   readonly statement: string;
-  /** The branch it is about; the active one when left out. */
   readonly timelineId?: string | null;
 };
 
@@ -57,10 +54,6 @@ export async function addSessionMemory(env: SessionEnv, input: AddSessionMemoryI
   return { memory: sessionMemoryBare(memory) };
 }
 
-/**
- * A fact a person wrote or edited, as a run of `memory.extract` (`decidedBy: person`, no attempt): the history of the aspect is one
- * query whoever made the fact. An edit supersedes the run that made the fact it replaces (the newest run naming it in its refs).
- */
 async function personFact(env: SessionEnv, session: Session, fact: SessionMemory, replaces: string | null): Promise<void> {
   const prior =
     replaces === null
@@ -78,27 +71,20 @@ async function personFact(env: SessionEnv, session: Session, fact: SessionMemory
   });
 }
 
-// ── edit ───────────────────────────────────────────────────────────────────────
 
 export type EditSessionMemoryInput = {
   readonly caller: AiCaller;
   readonly memoryId: string;
-  /** Left out: the fact's own. */
   readonly statement?: string | null;
-  /** Left out: the fact's own. */
   readonly kind?: string | null;
-  /** The fact's tags, all of them (a person's `repo:` included); left out: the fact's own. `[]` takes every tag off. */
   readonly tags?: readonly string[] | null;
 };
 
 export type EditSessionMemoryOutput = {
-  /** The fact that stands now. */
   readonly memory: SessionMemory;
-  /** The fact it superseded. */
   readonly replaced: string;
 };
 
-/** The fact that stands where `memory` stood: the end of its `supersededBy` chain (a fact removed since ends it). */
 async function currentOf(env: SessionEnv, memory: SessionMemory): Promise<string> {
   let current = memory;
   const seen = new Set([memory.id]);
@@ -113,10 +99,6 @@ async function currentOf(env: SessionEnv, memory: SessionMemory): Promise<string
   return current.id;
 }
 
-/**
- * A new fact in the old one's place, in the caller's unit: same session, timeline and source turn, `edited` by the caller,
- * no vector yet; the old one `supersededBy` it. Only a fact nobody superseded can be edited.
- */
 export async function editSessionMemory(
   env: SessionEnv,
   input: EditSessionMemoryInput,
@@ -150,15 +132,11 @@ export async function editSessionMemory(
     by: input.caller,
     agentRef: await effectiveAgentRef(env.uow, session.id, session.agentRef),
   });
-  // the same words stand where the old one stood, in its cluster, with its vector; other words are not what that cluster says (a
-  // removal everywhere would take the others' copies of the old statement): it leaves it, and the embedder resolves it afresh
   edited.clusterId = edited.statement === old.statement ? old.clusterId : null;
   edited.embeddingModel = edited.statement === old.statement ? old.embeddingModel : null;
-  // a person's tags are what they set
   edited.tags = newTags ?? old.tags;
   await env.uow.memories.add(edited);
   if (edited.statement === old.statement) {
-    // the same words: the same vector
     await env.uow.vectors.copyOwner(VectorOwnerKind.MemoryFact, old.id, edited.id, edited.sessionId);
   }
   old.supersededBy = edited.id;

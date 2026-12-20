@@ -7,21 +7,13 @@ import type { MethodDef } from "@agent-harness/protocol";
 import { jsonable } from "./Encode";
 import { ApiError } from "./Errors";
 
-/** One notification of a subscription: the cursor to resume after, and the event as the method's `stream.event` shapes it. */
 export type StreamItem = {
   readonly cursor: string;
   readonly event: unknown;
-  /** The last one: the transport closes the subscription after it (`closed: ended`). */
   readonly end?: boolean;
-  /** The reader fell behind (a terminal): the transport closes the subscription with `closed: lagged` and `cursor`, and sends no event. */
   readonly lagged?: boolean;
 };
 
-/**
- * The loop ticks of the host (`ran`, `failed`); the audit events of the auth seam are not part of it. Ends when `signal` aborts.
- * Ticks are not stored: the cursor of an item is the bus head when it was seen, and it is not replayable. The ticks wait for the
- * reader (a plain queue of small items, bounded by the loops' own pace); nothing is dropped silently.
- */
 export async function* hostEvents(host: IHost, signal: AbortSignal | undefined): AsyncGenerator<StreamItem, void, undefined> {
   const buffer: unknown[] = [];
   let wake: (() => void) | null = null;
@@ -60,11 +52,7 @@ export async function* hostEvents(host: IHost, signal: AbortSignal | undefined):
   }
 }
 
-// ── the watch subscriptions ──────────────────────────────────────────────────────────────────────────────────────────
-// `host.changes` tells every listener every change of the host's stores: it carries no view check. Each subscriber's own caller is
-// checked per event (`canSee`), so a change of a session the caller may not view never reaches the socket.
 
-/** Whether the caller may view the session now (the access policy decides; a session that is gone is not visible). */
 export async function canSee(host: IHost, caller: AiCaller, sessionId: string): Promise<boolean> {
   return await host.withEnv(async (env) => {
     const session = await env.uow.sessions.get(sessionId);
@@ -72,7 +60,6 @@ export async function canSee(host: IHost, caller: AiCaller, sessionId: string): 
   });
 }
 
-/** An event as the method's `stream.event` spells it; null (logged) when it does not fit, so one odd change never ends a subscription. */
 export function wireEvent(method: string, value: unknown): unknown {
   const def = (METHODS as unknown as Record<string, MethodDef>)[method]!;
   const checked = def.stream!.event.safeParse(toWire(def.stream!.event, jsonable(value)));
@@ -83,10 +70,6 @@ export function wireEvent(method: string, value: unknown): unknown {
   return checked.data;
 }
 
-/**
- * `after` of a watch: a seq (a positive integer as a string); undefined when absent. Anything else (an old `<iso>|<id>` cursor too) is `invalid_params`.
- * `zero` also takes "0" (the start of the log): `events.subscribe` does, because the head of an empty log is 0 and a client resumes after the head it read.
- */
 export function parseAfter(after: unknown, options: { readonly zero?: boolean } = {}): number | undefined {
   if (after === undefined || after === "") {
     return undefined;
@@ -97,25 +80,16 @@ export function parseAfter(after: unknown, options: { readonly zero?: boolean } 
   return Number(after);
 }
 
-/** The item of a change: the cursor is the change's own seq. Null (logged) when the event does not fit its schema. */
 export function changeItem(method: string, event: unknown, change: { readonly seq: number }): StreamItem | null {
   const wire = wireEvent(method, event);
   return wire === null ? null : { cursor: String(change.seq), event: wire };
 }
 
-/** An item of the snapshot sent before the live changes: its cursor is the bus head the snapshot was read after. */
 export function snapshotItem(method: string, event: unknown, head: number): StreamItem | null {
   const wire = wireEvent(method, event);
   return wire === null ? null : { cursor: String(head), event: wire };
 }
 
-/**
- * The changes of the host in order, as the items `pick` makes of them (null: not for this subscriber), over `host.changes`: a
- * subscriber reads the log at its own pace, so a slow one loses nothing. With `after` the matching events after it are replayed, then
- * live. Without it, the bus head is read FIRST, then `snapshot(head)` (its items come first), then the changes after that head: nothing
- * between the snapshot and the live part is lost. `snapshot(null)` is called when `after` is given (to check the subject; its
- * items are not sent). A bus gap becomes one item `{ kind: "gap", floor, head }`. Ends when `signal` aborts.
- */
 export async function* changeStream(
   host: IHost,
   signal: AbortSignal | undefined,

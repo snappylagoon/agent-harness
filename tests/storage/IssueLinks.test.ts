@@ -8,7 +8,6 @@ import { openTestStore, type TestStore } from "../event-bus/StoreSupport";
 const store: TestStore = await openTestStore();
 afterAll(async () => await store.close());
 
-/** A committed project with two issues. */
 async function seed() {
   const uow = await store.storage.unitOfWork();
   const project = newProject({ tenant: "default", name: "P", slug: `p${Math.random().toString(36).slice(2)}`, rootPath: "/p", ownerId: "ann" });

@@ -23,7 +23,6 @@ import { BrowserControllerBootstrapWireSchema } from "@agent-harness/protocol/Br
 import { fromWire } from "@agent-harness/protocol";
 import type { BrowserControllerBootstrap } from "@agent-harness/protocol/BrowserAutomation";
 
-// the API program and `agha serve`: build a host from a plugins file and the environment, serve it, print where it listens.
 
 export const LAUNCH_TOKEN_ENV = "AGENT_HARNESS_LAUNCH_TOKEN";
 
@@ -75,10 +74,8 @@ function parse(argv: readonly string[]): Parsed {
   return { values, flags };
 }
 
-/** The size at which the tee file rotates to `<file>.1` (one older file is kept). */
 export const TEE_MAX_BYTES = 5 * 1024 * 1024;
 
-/** Tee standard output (`out`, console.log) and standard error (console.error, process.stderr.write) into a file, synchronously so lines survive a closed stdout. A failed write is ignored. */
 function teeToFile(path: string, out: (line: string) => void, maxBytes = TEE_MAX_BYTES): { readonly out: (line: string) => void; readonly restore: () => void } {
   let ready = false;
   let inside = false;
@@ -99,10 +96,8 @@ function teeToFile(path: string, out: (line: string) => void, maxBytes = TEE_MAX
       appendFileSync(path, line);
       size += line.length;
     } catch {
-      // the log is a convenience: the server goes on without it
     }
   };
-  // console.* may call process.stderr.write inside: `inside` keeps one write from being logged twice
   const guarded = (original: (...args: unknown[]) => unknown): ((...args: unknown[]) => unknown) => (...args: unknown[]) => {
     if (inside) {
       return original(...args);
@@ -132,7 +127,6 @@ function teeToFile(path: string, out: (line: string) => void, maxBytes = TEE_MAX
       try {
         out(line);
       } catch {
-        // a closed standard output (EPIPE) must not stop a server that has a log
       }
     },
     restore: () => {
@@ -143,11 +137,9 @@ function teeToFile(path: string, out: (line: string) => void, maxBytes = TEE_MAX
   };
 }
 
-/** What a compiled program adds (`Modules.ts`, docs/COMPILED_BUILD.md): the module map, the extractors, and plugin rows to use when no file is named. */
 export type ServeExtras = {
   readonly modules?: Readonly<Record<string, object>>;
   readonly extractors?: HostExtractorsRow;
-  /** The agent model when the program's own rows are used and none is named. */
   readonly defaultAgentModel?: string;
   readonly sessionHookScripts?: string;
   readonly defaultPlugins?: (dataDir: string | undefined) => HostOptions["plugins"];
@@ -155,7 +147,6 @@ export type ServeExtras = {
 
 export type ServeResult = { readonly server: ApiServer; readonly host: IHost } | null;
 
-/** Run the server as the binary does; null after `--help` or a `--check` the previous build tolerates (a `PreflightNotToleratedError` otherwise). Resolves once it listens. */
 export async function serve(argv: readonly string[], env: Record<string, string | undefined> = process.env, plainOut: (line: string) => void = (line) => console.log(line), extras: ServeExtras = {}): Promise<ServeResult> {
   const { values, flags } = parse(argv);
   if (flags.has("help")) {
@@ -179,7 +170,6 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     }
     return null;
   }
-  // the host log: always on, in the data folder, before anything else can fail
   const logsDir = resolve(dataDir ?? "data", "logs");
   configureHostLog({ dir: logsDir });
   const removeCrashHandlers = installCrashHandlers();
@@ -187,16 +177,13 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     await refuseSchemaTooNew(storageUrlOf(plugins));
   }
   if (allowDowngrade) {
-    // the storage plugin reads it when it opens the database
     process.env[ALLOW_DOWNGRADE_ENV] = "1";
   }
   const tenant = one("tenant", "AGENT_HARNESS_TENANT");
-  // a program with its own rows keeps attachments and traces beside its database
   const files = one("files", "AGENT_HARNESS_FILES_DIR") ?? (named === undefined && plugins !== undefined ? resolve(dataDir ?? "data", "files") : undefined);
   const trace = one("trace", "AGENT_HARNESS_TRACE_DIR") ?? (named === undefined ? resolve(dataDir ?? "data", "traces") : undefined);
   const workspaces = one("workspaces", WORKSPACES_ENV);
   const projects = one("projects", PROJECTS_ENV);
-  // the folders a person gave the file tools: one small file beside the data (made when the first one is added)
   const workspaceFolders = resolve(one("workspace-folders", "AGENT_HARNESS_WORKSPACE_FOLDERS") ?? join(dataDir ?? "data", "workspace-folders.json"));
   const hookScripts = extras.sessionHookScripts ?? env["AGENT_HARNESS_SESSION_HOOK_SCRIPTS"];
   const commands = one("commands", COMMANDS_DIR_ENV);
@@ -205,16 +192,13 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const promptDir = one("system-prompt-dir", "AGENT_HARNESS_SYSTEM_PROMPT_DIR");
   const model = one("agent-model", "AGENT_HARNESS_AGENT_MODEL") ?? (named === undefined ? extras.defaultAgentModel : undefined);
   const launch = (env[LAUNCH_TOKEN_ENV] ?? "") !== "";
-  // a handover (docs/SELF_EDIT.md): the worker name of the process this one replaces, so its jobs become lost at start
   const previousWorker = (env["AGENT_HARNESS_PREVIOUS_WORKER"] ?? "") === "" ? undefined : env["AGENT_HARNESS_PREVIOUS_WORKER"];
-  // the local speech engine (bundled; its folder comes from the environment) and the local model on `<data>/speech`, downloaded only with consent; the engine goes to the host as `localTranscriber`, the model manager and the consent list in its `speech` option
   const speech = createLocalSpeech({ dataDir: resolve(dataDir ?? "data"), ...(env[ENGINE_DIR_ENV] === undefined || env[ENGINE_DIR_ENV] === "" ? {} : { engineDir: env[ENGINE_DIR_ENV] }) });
   const options: HostOptions = {
     ...(hookScripts ? { sessionHookScripts: resolve(hookScripts) } : {}),
     localTranscriber: speech.transcriber,
     speech: { models: speech.models, engine: speech.transcriber, dataDir: resolve(dataDir ?? "data") },
     plugins,
-    // the person's switches of the shipped plugin rows (Settings > Extensions) live beside the data, unless the environment names another file
     ...(env[PLUGIN_OVERRIDES_ENV] === undefined || env[PLUGIN_OVERRIDES_ENV] === "" ? (dataDir === undefined ? {} : { pluginOverrides: resolve(dataDir, "plugin-overrides.json") }) : {}),
     ...(previousWorker === undefined ? {} : { previousWorker }),
     ...(tenant === undefined ? {} : { tenant }),
@@ -222,9 +206,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     ...(trace === undefined ? {} : { trace: { directory: trace } }),
     ...(workspaces === undefined ? {} : { workspaces: resolve(workspaces) }),
     workspaceFolders,
-    // where `bash` keeps the whole output of a cut command, beside the data
     ...(dataDir === undefined ? {} : { toolOutputDir: resolve(dataDir, "tool-output") }),
-    // the hidden per-turn snapshots of the working folders (the Changes feed and undo), beside the data, never inside a working folder
     ...(dataDir === undefined ? {} : { snapshotsDir: resolve(dataDir, "snapshots") }),
     ...(projects === undefined ? {} : { projects: resolve(projects) }),
     ...(commands === undefined ? {} : { commands: resolve(commands) }),
@@ -232,13 +214,11 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     ...(promptFile === undefined && promptDir === undefined ? {} : { systemPrompt: { ...(promptFile === undefined ? {} : { file: resolve(promptFile) }), ...(promptDir === undefined ? {} : { dir: resolve(promptDir) }) } }),
     ...(model === undefined ? {} : { agent: { model } }),
     following: true,
-    // a turn the engine starts (the result of a background delegate, delivered to its chat) is `pending` until something runs it: the server has no caller waiting on it
     loops: { turns: {} },
     ...(extras.modules === undefined ? {} : { modules: extras.modules }),
     ...(extras.extractors === undefined ? {} : { extractors: extras.extractors }),
     ...(launch ? { auth: { launch: { tokenEnv: LAUNCH_TOKEN_ENV, tenant: tenant ?? "default" } } } : {}),
   };
-  // a terminal is a shell: only the desktop sidecar (started with the launch token, on loopback) runs them, unless AGENT_HARNESS_TERMINALS says otherwise
   const terminalsFlag = env["AGENT_HARNESS_TERMINALS"];
   const terminals = terminalsFlag === undefined || terminalsFlag === "" ? launch : terminalsFlag === "1";
   const nativeStartup = (stage: "host_pending"|"host_ready"|"assertion_pending"|"assertion_ready"|"browser_ready"|"listen_pending") => { if (env[NATIVE_OWNER_REF_ENV]) process.stderr.write(`managed_startup_stage:${stage}\n`); };
@@ -287,7 +267,6 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     void server.closed.then(remove);
   }
   hostLog(HostLogLevel.Info, HostLogKind.HostStart, { version: SERVER_VERSION, dataDir: resolve(dataDir ?? "data"), port: server.port });
-  // the log lives as long as the server: a stop (the method, or the shutdown route) logs host_stop and gives the console back
   let ended = false;
   const end = (): void => {
     if (!ended) {
@@ -310,7 +289,6 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     console.error(`api: the host has no auth seam: every request except /healthz is refused (set ${LAUNCH_TOKEN_ENV} or add an auth row to the plugins file)`);
   }
   if (flags.has("exit-on-stdin-close") || env["AGENT_HARNESS_EXIT_ON_STDIN_CLOSE"] === "1") {
-    // the parent closing our standard input is the portable "stop": a hard kill runs no handler on Windows
     process.stdin.on("end", () => void server.stop());
     process.stdin.on("close", () => void server.stop());
     process.stdin.resume();

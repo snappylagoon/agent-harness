@@ -15,32 +15,9 @@ import {
 } from "./Contract";
 import { AiLifetimes } from "./Lifetime";
 
-/**
- * `AiToolRouter`: one `IAiToolRuntime` over many, so the loop holds a single runtime and never learns where a tool runs.
- *
- * A tool can live in a function in this process (`LocalRuntime`) or on any MCP server (`McpRuntime`). The router mounts each under a name and merges them into one namespace:
- *
- *     new AiToolRouter([
- *       { name: "builtin", runtime: builtinTools(root) },                          // builtin___file_read
- *       { name: "github", runtime: new McpRuntime("github", http(url)) },          // github___get_file_contents
- *     ]);
- *
- * - **One naming rule: `mount___tool`**, three underscores, so a name in the enabled list means the same tool whichever
- *   runtime serves it.
- * - **A collision is refused when the router is opened**, not silently resolved: two mounts with one name is a
- *   composition error (`AiToolCompositionError`).
- * - **The enabled list is checked on every invoke**, before a connection is opened, and each runtime checks it and the
- *   input schema again against what it serves. A call to a tool never offered is `denied`.
- * - **The listing is the union** of each mount's enabled tools, in mount order, each spec carrying its `source`.
- * - **Dispatch** splits the name on its first `___`, finds the mount, strips the prefix and
- *   invokes.
- * - **Lifetime**: `await router.open()` opens every mount that has a lifetime, and `aclose()` closes them together;
- *   blocks nest (a count, as Python's re-entrant `async with`).
- */
 export const SEPARATOR = "___";
 const MOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
 
-/** The mounts of a router cannot make one namespace. */
 export class AiToolCompositionError extends Error {
   constructor(message: string) {
     super(message);
@@ -49,7 +26,6 @@ export class AiToolCompositionError extends Error {
 }
 
 export type AiToolMount = {
-  /** The namespace: its tools are `name___tool`. */
   readonly name: string;
   readonly runtime: IAiToolRuntime;
 };
@@ -84,7 +60,6 @@ export class AiToolRouter implements IAiToolRuntime {
     this.direct = new Map(this.mounts.map((mount) => [mount.name, mount]));
   }
 
-  // lifetime
 
   async open(): Promise<this> {
     this.depth += 1;
@@ -96,7 +71,6 @@ export class AiToolRouter implements IAiToolRuntime {
       for (const mount of this.mounts) {
         await stack.enter(mount.runtime);
       }
-      // the whole namespace, once: a collision is refused here
       await this.tools({ names: new Set(), every: true });
     } catch (error) {
       this.depth = 0;
@@ -121,13 +95,11 @@ export class AiToolRouter implements IAiToolRuntime {
     await this.aclose();
   }
 
-  /** The mount that serves the tool says whether the call needs no asking, under the tool's own name there. */
   unasked(call: AiUnaskedCall): boolean {
     const located = this.locate(call.tool);
     return located !== null && located[0].runtime.unasked?.({ ...call, tool: located[1] }) === true;
   }
 
-  // the port
 
   async tools(enabled: AiToolList): Promise<AiToolSpec[]> {
     const listed: AiToolSpec[] = [];
@@ -156,11 +128,9 @@ export class AiToolRouter implements IAiToolRuntime {
       callId: call.callId,
       tool: inner,
       input: call.input,
-      // what the mount is asked for: only this call's own tool
       enabled: aiToolListOf([inner]),
       deadline: call.deadline,
       caller: call.caller,
-      // the loop's live objects go on to the mount
       ...(call.signal ? { signal: call.signal } : {}),
       ...(call.jobs ? { jobs: call.jobs } : {}),
       ...(call.delegates ? { delegates: call.delegates } : {}),
@@ -169,7 +139,6 @@ export class AiToolRouter implements IAiToolRuntime {
     return mount.runtime.invoke(routed);
   }
 
-  // the namespace
 
   private locate(name: string): [AiToolMount, string] | null {
     const at = name.indexOf(SEPARATOR);
@@ -184,7 +153,6 @@ export class AiToolRouter implements IAiToolRuntime {
     return null;
   }
 
-  /** The enabled list as the mount's own names: what it lists, and invokes, is what the run enabled of it. */
   private translate(mount: AiToolMount, enabled: AiToolList): AiToolList {
     if (enabled.every) {
       return enabled;
@@ -207,7 +175,6 @@ export class AiToolRouter implements IAiToolRuntime {
       inputSchema: spec.tool.inputSchema,
     });
     if (!parsed.success) {
-      // a name the model cannot be offered (too long, odd characters)
       console.warn(`${mount.name}: tool ${repr(spec.tool.name)} is not offered: ${parsed.error.issues[0]?.message ?? ""}`);
       return null;
     }

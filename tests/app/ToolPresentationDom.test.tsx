@@ -114,10 +114,8 @@ test.each([
   const trigger = view.container.querySelector('[data-slot="trace-collapsible-trigger"]')!;
   const line = trigger.querySelector('[data-slot="trace-line"]')!;
   expect(line.querySelector('[data-slot="trace-title"]')!.textContent).toBe("src/app.ts");
-  // the words that say what is happening stay the line's title and accessible name; the tool's icon names the tool
   expect(line.getAttribute("title")).toBe(words);
   expect(trigger.getAttribute("aria-label")).toBe(words);
-  // a call waiting for a person's yes says so in its label
   expect(line.textContent).not.toContain("Waiting for approval");
   expect(line.querySelector('[data-tool-icon="read"]')).not.toBeNull();
 });

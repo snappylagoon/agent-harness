@@ -1,4 +1,3 @@
-/** Private final receipt. No new canonical lifecycle event or public cost fallback. */
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -23,7 +22,6 @@ export const driverTerminalPublicationSchema = z.strictObject({ fence: driverSto
   resultReceiptId: z.string().min(1).max(2048), terminalUsage: runtimeTerminalUsageSchema, runtime: sourceWorkerFileReferenceSchema,
   result: sourceWorkerFileReferenceSchema, stopped: stoppedSchema, admission: admissionSchema });
 
-/** Structure and exact snapshot comparison only. Native admission/consumer checks remain in the binding below. */
 export function driverPublicationSnapshot(input: DriverTerminalPublication, read: DriverCanonicalRead): z.infer<typeof driverTerminalPublicationSchema> {
   const value = driverTerminalPublicationSchema.parse(input), job = read.job;
   if (job.phase !== P.Completed && job.phase !== P.RolledBack || value.phase !== job.phase || value.resultReceiptId !== job.resultReceiptId ||
@@ -34,7 +32,6 @@ export function driverPublicationSnapshot(input: DriverTerminalPublication, read
   return value;
 }
 
-/** Cancelled/unchanged admission remains closed until its measured prior-engine owner is supplied. */
 export function bindDriverPublication(input: { configuration: { path: string; digest: string }; runtimeWorker: { path: string; digest: string };
   context(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverStopContext> }): SelfEditDriverPorts["publish"] {
   const configuration = sourceWorkerFileReferenceSchema.parse(input.configuration), runtimeWorker = sourceWorkerFileReferenceSchema.parse(input.runtimeWorker), acquire = input.context;

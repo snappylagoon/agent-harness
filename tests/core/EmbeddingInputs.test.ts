@@ -30,7 +30,6 @@ const user = (...content: Record<string, unknown>[]) => AiMessageSchema.parse({ 
 const TEXT_ONLY = textInEmbeddingOut({ inputTokens: 100, dimensions: [256] });
 const WITH_IMAGES = multimodalInEmbeddingOut({ inputTokens: 100, dimensions: [256], modalities: [AiFileMedium.Image] });
 
-// ── the chunker ───────────────────────────────────────────────────────────────
 
 const PROSE = Array.from({ length: 40 }, (_, p) =>
   Array.from({ length: 6 }, (_, s) => `Sentence ${p}.${s} has some ordinary words in it.`).join(" "),
@@ -108,7 +107,6 @@ describe("chunkText", () => {
   });
 });
 
-// ── a message as inputs ───────────────────────────────────────────────────────
 
 describe("embeddingInputsOf", () => {
   test("text parts become chunks with part and chunk indexes", () => {
@@ -159,7 +157,6 @@ describe("embeddingInputsOf", () => {
   });
 });
 
-// ── client.embed with files ───────────────────────────────────────────────────
 
 class Recorder implements IAiBinding {
   readonly shape = BINDING_SHAPE_CHAT;
@@ -206,7 +203,6 @@ describe("client.embed with files", () => {
     expect(result.message.content.map((p) => p.kind)).toEqual(["embedding", "embedding", "embedding"]);
     expect(result.usage.inputTokens).toBe(3);
     expect(binding.requests[0]!.inputs.map((p) => p.kind)).toEqual(["text", "file", "text"]);
-    // a lone file is one input
     expect(((await client.embed("fake:mm", image)) as AiTurn).message.content).toHaveLength(1);
   });
 
@@ -216,7 +212,6 @@ describe("client.embed with files", () => {
     expect(refused).toMatchObject({ kind: "request", code: "unsupported_media" });
     expect(refused.message).toContain("file:image");
     expect(binding.requests).toHaveLength(0);
-    // other refusals keep their code
     expect(await client.embed("fake:txt", "x", { dimensions: 7 })).toMatchObject({ code: "unsupported_setting" });
   });
 
@@ -234,7 +229,6 @@ describe("client.embed with files", () => {
   });
 });
 
-// ── capabilities and the bindings' request builders ───────────────────────────
 
 const bedrockProvider = AiProviderSchema.parse({ id: "bedrock", protocol: "bedrock_converse" });
 

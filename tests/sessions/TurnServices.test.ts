@@ -97,7 +97,6 @@ test.each(["unit", "repository", "environment", "descriptor"] as const)("a %s su
     else if (kind === "descriptor") retained = Object.getOwnPropertyDescriptor(env.uow, "sessions")!.value;
     else {
       const surface = kind === "unit" ? env.uow : env.uow.sessions;
-      // Exercise inherited dispatch when present; Object.valueOf on a facade may only return that facade.
       retained = typeof surface.valueOf === "function" ? surface.valueOf() : Object.prototype.valueOf.call(surface);
     }
     await env.uow.sessions.setTitle(scope.sessionId, "valid callback", null);

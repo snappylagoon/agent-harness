@@ -12,21 +12,15 @@ import { FailReason, ItemEventType, ItemKind, failureText, itemStateIn, panelMod
 import type { PanelMode, QueueItemEvent, QueueItemUi } from "./QueueMachines";
 import { messageOf } from "../../lib/Errors";
 
-// The queue of a session as the composer sees it: the waiting requests (`turns.queue.list`, not polled: the session and turn events on the bus invalidate it, see `useBusInvalidation`), what the person
-// has asked of each item and is waiting for, and the calls (steer, delete, edit). The composer owns the edit itself (it has the box); the panel
-// mode is derived from its edit, the begin in flight and the lease the server lists (`panelModeOf`).
 
 export type QueueEntry = Awaited<ReturnType<AgentClient["turns"]["queue"]["list"]>>["items"][number];
 
-/** How often a lease is renewed while a message is edited. Tests shorten it. */
 export const queueTiming = { renewMs: 30_000 };
 
-/** The text of a request's message as typed: `textOf` of the feed, so a skill body, a command's expansion and a turn note are not shown, nor handed back to the composer by an edit (the host keeps the skill parts on commit and expands a command line again); a prompt command shows as the line typed for it. */
 export function textOfEntry(entry: QueueEntry): string {
   return textOf(entry.content as unknown as Dict);
 }
 
-/** What the person asked of one item and is waiting for, with the words to show when it failed. */
 type Local = { readonly ui: QueueItemUi; readonly detail: string };
 type LocalAction = { readonly id: string; readonly event: QueueItemEvent; readonly detail?: string };
 type LocalMap = Readonly<Record<string, Local>>;
@@ -42,7 +36,6 @@ function reduceLocal(map: LocalMap, action: LocalAction): LocalMap {
 export type QueueItem = {
   readonly entry: QueueEntry;
   readonly ui: QueueItemUi;
-  /** The words under the item when its last action failed. */
   readonly failure: string | null;
 };
 
@@ -55,7 +48,6 @@ export type UseQueue = {
   readonly mode: PanelMode;
   readonly steer: (requestId: string) => Promise<void>;
   readonly remove: (requestId: string) => Promise<void>;
-  /** Take the lease and give the message's text; null when it was refused (the reason is on screen). */
   readonly beginEdit: (requestId: string) => Promise<EditStarted | null>;
   readonly renew: (requestId: string, leaseId: string) => Promise<void>;
   readonly commit: (requestId: string, leaseId: string, text: string) => Promise<void>;
@@ -79,7 +71,6 @@ export function useQueue(sessionId: string | null, options: { readonly editing: 
       await queries.invalidateQueries({ queryKey: keys.sessions.queue(sessionId) });
     }
   }, [queries, sessionId]);
-  /** A look at the queue after a call, which never throws: a failed look must not replace the error of the call it follows. */
   const refreshAfter = useCallback((): Promise<void> => refresh().catch(() => undefined), [refresh]);
 
   const items = list.data?.items ?? [];

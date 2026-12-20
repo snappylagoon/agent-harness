@@ -6,8 +6,6 @@ import { join, resolve } from "node:path";
 import { GitError, normalizePath } from "@agent-harness/plugin-projects/Git";
 import { branchOfHead, probeOrMarker, readMarker, remotesOfConfig } from "@agent-harness/plugin-projects/Marker";
 
-// The marker reader: what the `.git` files say when the git executable cannot answer (docs/PROJECTS.md, "The marker reader"). Fixtures are written by
-// hand in a temp folder, so no git is needed.
 
 let base = "";
 const at = (...parts: string[]): string => join(base, ...parts);
@@ -18,24 +16,19 @@ const file = (path: string, text: string): void => {
 
 beforeAll(() => {
   base = realpathSync(mkdtempSync(join(tmpdir(), "ah-marker-")));
-  // a plain repo with two remotes, origin second in the file, and an origin/HEAD
   file(at("repo/.git/HEAD"), "ref: refs/heads/feat/x\n");
   file(at("repo/.git/refs/remotes/origin/HEAD"), "ref: refs/remotes/origin/main\n");
   file(at("repo/.git/config"), '[core]\n\tbare = false\n[remote "up"]\n\turl = https://git.internal.example/o/r\n[remote "origin"]\n\turl = git@github.com:acme/web.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n');
-  // a detached HEAD, no config
   file(at("detached/.git/HEAD"), "0123456789abcdef0123456789abcdef01234567\n");
-  // a linked worktree: .git is a file, the gitdir has HEAD and a commondir (relative) to the main .git, whose config has the remote
   file(at("main/.git/HEAD"), "ref: refs/heads/main\n");
   file(at("main/.git/config"), '[remote "origin"]\n\turl = https://gitlab.com/g/s/p.git\n');
   file(at("main/.git/worktrees/side/HEAD"), "ref: refs/heads/side\n");
   file(at("main/.git/worktrees/side/commondir"), "../..\n");
   file(at("side/.git"), `gitdir: ${at("main/.git/worktrees/side").replaceAll("\\", "/")}\n`);
-  // a corrupt config, an empty config
   file(at("corrupt/.git/HEAD"), "ref: refs/heads/main\n");
   file(at("corrupt/.git/config"), '[remote "origin"\n url = \n]]]\x00\x01 not a config');
   file(at("empty/.git/HEAD"), "ref: refs/heads/main\n");
   file(at("empty/.git/config"), "");
-  // not repos: an empty .git folder, a .git file that points nowhere, a .git file that is not a pointer
   mkdirSync(at("hollow/.git"), { recursive: true });
   file(at("dangling/.git"), "gitdir: ../nowhere\n");
   file(at("garbage/.git"), "hello\n");

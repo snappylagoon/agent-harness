@@ -7,13 +7,8 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/** The ways a turn ends without an answer; `suspended` is not an end, and `completed` is not a failure. */
 const FAILED_STATES = [AiTurnOutcome.Failed, AiTurnOutcome.Exhausted, AiTurnOutcome.Canceled] as const;
 
-/**
- * A turn ends without an answer: a model failure, a spent budget (its dimension in `exhausted_by`), or a cancel. From
- * `turn.ended`; the model's final error (`model.failed`) is in `error` of the same event, so it is not a second firing.
- */
 export const StopFailurePayloadSchema = hookPayload(HookEvent.StopFailure, {
   state: z.enum(FAILED_STATES),
   reason: z.string().nullable(),

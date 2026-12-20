@@ -4,7 +4,6 @@ import type { RouteDef } from "../../router/Router";
 import { hashParam } from "../../lib/Hash";
 import { MEMORY_ROUTE } from "./paths";
 
-// Loaded when the route is first opened (the shell shows a skeleton meanwhile): the main bundle holds no screen.
 const MemoryScreen = lazy(() => import("./MemoryScreen").then((module) => ({ default: module.MemoryScreen })));
 
 export const memoryRoute: RouteDef = {

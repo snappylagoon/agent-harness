@@ -1,9 +1,3 @@
-/**
- * `ChatRequest` to an Ollama `/api/chat` body. Pure: the window (`num_ctx`) comes from the converter's configuration,
- * media from the request context. The wire facts it encodes: images are base64 strings on the message; a tool message is
- * the tool's text alone, named by `tool_name`; thinking is a string with no signature; tool calls carry an object of
- * arguments; `think` is a boolean or a level string the model names; `format` is `"json"` or a JSON Schema.
- */
 
 import { ChatPartType, ChatRole, ReasoningDetailType, emptyReport, fail, ok } from "../Converter";
 import type { ChatRequest, ConversionRefusal, ConversionReport, RequestContext, Result } from "../Converter";
@@ -25,10 +19,6 @@ const TOOL_CHOICE_NONE = "none";
 const FUNCTION_TOOL = "function";
 const DATA_URI = /^data:([^;,]*)((?:;[^;,]*)*),(.*)$/s;
 
-/**
- * The request fields no Ollama endpoint has an equivalent for. They are hints: dropped and reported, or refused when
- * `provider.require_parameters` is true.
- */
 const UNMAPPED_FIELDS: readonly string[] = [
   "service_tier",
   "user",
@@ -41,7 +31,6 @@ const UNMAPPED_FIELDS: readonly string[] = [
 ];
 
 export type OllamaRequestOptions = {
-  /** The window asked of Ollama on every call: it runs a model at 4096 when told nothing. */
   readonly contextTokens?: number;
   readonly factsOf?: OllamaFactsOf;
 };
@@ -80,7 +69,6 @@ function imageOf(url: string, field: string, ctx: RequestContext): Result<string
   return resolved === undefined ? fail(refusal(field, "Ollama takes images as bytes; it fetches no URL")) : ok(resolved.base64);
 }
 
-/** One message's content as the text Ollama reads and the images it carries. */
 function readParts(
   parts: readonly Part[],
   field: string,
@@ -112,7 +100,6 @@ function readParts(
   return ok({ texts, images });
 }
 
-/** The thinking an assistant message carries that Ollama may be sent: its own, and what no family signed. */
 function thinkingOf(message: OllamaWire): string {
   const details = Array.isArray(message["reasoning_details"]) ? (message["reasoning_details"] as OllamaWire[]) : [];
   if (details.length === 0) {
@@ -164,8 +151,6 @@ function messagesOf(req: ChatRequest, ctx: RequestContext): Result<OllamaWire[],
         out.push({ role: ChatRole.System, content: text });
         break;
       case ChatRole.Tool:
-        // An Ollama tool message is the tool's text alone; what else the tool returned, such as a screenshot, follows as
-        // a user message, where images are read.
         out.push({ role: ChatRole.Tool, content: text, tool_name: names.get(String(message["tool_call_id"])) ?? "" });
         if (read.value.images.length > 0) {
           out.push({ role: ChatRole.User, content: "", images: read.value.images });
@@ -228,14 +213,12 @@ function optionsOf(req: ChatRequest, contextTokens: number | undefined): OllamaW
   return options;
 }
 
-/** `think`: a boolean, or the level string a model that names levels takes. `undefined` when the request does not say. */
 function thinkOf(req: ChatRequest, levels: readonly string[] | undefined, thinks: boolean, report: ConversionReport): boolean | string | undefined {
   if (!thinks) {
     return undefined;
   }
   const effort = req.reasoning?.effort ?? req.reasoning_effort ?? undefined;
   if (effort === EFFORT_NONE || req.reasoning?.enabled === false) {
-    // a model that always thinks has no off switch to send
     return levels === undefined ? false : undefined;
   }
   if (req.reasoning?.enabled !== true && effort === undefined) {
@@ -306,7 +289,6 @@ export function toOllamaChatRequest(
   if (Object.keys(sampling).length > 0) {
     body["options"] = sampling;
   }
-  // `none` is sending no tools.
   if (tools.length > 0 && req.tool_choice !== TOOL_CHOICE_NONE) {
     body["tools"] = tools.map((tool) => ({
       type: FUNCTION_TOOL,

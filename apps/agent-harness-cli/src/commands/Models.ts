@@ -12,7 +12,6 @@ type CatalogueRow = { readonly kind: string; readonly id: string; readonly origi
 const state = (r: CatalogueRow): string => (r.refused !== null ? `refused: ${r.refused}` : r.hidden ? "hidden" : r.enabled ? "enabled" : "disabled");
 const rowsTable = (rows: readonly CatalogueRow[]): string => renderTable(["kind", "id", "from", "state"], rows.map((r) => [r.kind, r.id, r.origin, state(r)]));
 
-// The plain `models [address]` stays in Info.ts: the table picks the longest path, so `models catalogue ...` reaches these.
 const show: Command = {
   path: ["models", "catalogue", "show"],
   summary: "The model catalogue: labs, models, providers and links, where each row comes from and why one is refused",

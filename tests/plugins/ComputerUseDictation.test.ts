@@ -85,7 +85,6 @@ describe("plugin dependency tree: dictation + computer-tools -> computer-use-dic
     expect({ status: dictRow?.status, error: dictRow?.error }).toEqual({ status: PluginStatus.Active, error: undefined });
     expect(k2.snapshot().plugins.find((p) => p.id === "computer-use-dictation")?.status).toBe(PluginStatus.Pending);
 
-    // Reverse order: bridge listed first, then computer-tools, then dictation -> all active once both services exist
     const k3 = await bootHarness({ plugins: [BRIDGE_ROW, COMPUTER_ROW, DICTATION_ROW] as never });
     kernels.push(k3);
     expect(k3.snapshot().plugins.map((p) => [p.id, p.status])).toEqual([
@@ -128,15 +127,11 @@ describe("plugin dependency tree: dictation + computer-tools -> computer-use-dic
     (kernel.root as unknown as { provide(key: string, value: unknown): void }).provide("dictationPort", fakeDict.port);
     (kernel.root as unknown as { provide(key: string, value: unknown): void }).provide("computerAutomation", wrappedPort);
 
-    // Re-apply dictation plugin with the provided port by booting a fresh kernel with port pre-provided?
-    // Cordis provides services on root; test with a fresh kernel where dictationPort is provided before plugin mount,
-    // or verify via ctx.dictation directly:
     const plugged = await pluginTurnTools(kernel, { id: "s1" });
     expect(plugged.runtime).toBeDefined();
     expect(kernel.root.computerUse.isActive()).toBe(true);
     expect(kernel.root.computerUse.activeSessions()).toEqual(["s1"]);
 
-    // Verify through a fresh kernel where dictationPort is already on root before mount (as in Host.boot)
     await plugged.runtime!.aclose?.();
     expect(kernel.root.computerUse.isActive()).toBe(false);
     expect(cancelCalls).toBe(0);
@@ -158,7 +153,6 @@ describe("plugin dependency tree: dictation + computer-tools -> computer-use-dic
       },
     };
 
-    // Host provides dictationPort and computerAutomation on root before plugins mount
     const kernel = await bootHarness({ plugins: [] });
     kernels.push(kernel);
     (kernel.root as unknown as { provide(key: string, value: unknown): void }).provide("dictationPort", fakeDict.port);
@@ -177,20 +171,16 @@ describe("plugin dependency tree: dictation + computer-tools -> computer-use-dic
 
     const plugged = await pluginTurnTools(kernel, { id: "s1" });
     expect(plugged.runtime).toBeDefined();
-    // Trigger generation creation by invoking computer_apps
     await plugged.runtime!.tools(aiToolListEverything() as never);
     const call = AiToolInvocationSchema.parse({ callId: "c1", tool: "computer_apps", input: {}, enabled: aiToolListEverything(), caller: AiCallerSchema.parse({ id: "ann" }), conversationId: "s1" });
     await plugged.runtime!.invoke(call);
 
-    // Partial "stop" does not trigger cancellation
     fakeDict.emit({ kind: "partial", text: "stop", sessionId: "d1", run: 1 });
-    // Finalized non-stop phrase routes to onUtterance
     fakeDict.emit({ kind: "phrase", text: "click save", sessionId: "d1", run: 1 });
     expect(utterances).toEqual([{ text: "click save", sessions: ["s1"] }]);
     expect(stopped).toEqual([]);
     expect(cancelCalls).toBe(0);
 
-    // Finalized stop word cancels active computer-use actions
     fakeDict.emit({ kind: "final", text: "Stop it!", sessionId: "d1", run: 1 });
     await new Promise((r) => setTimeout(r, 10));
     expect(cancelCalls).toBe(1);

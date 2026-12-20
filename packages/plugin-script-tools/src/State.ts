@@ -5,11 +5,6 @@ import { ToolEventKind, ToolState, newTool, reduceTool } from "./Lifecycle";
 import type { ToolLifecycle } from "./Lifecycle";
 import type { IToolEntry } from "./Scopes";
 
-/**
- * The lifecycle state of a tool on disk. A tool folder that loads (the manifest by its schema, the entry present, the hash matching) has been validated and
- * is active, unless the marker file `.disabled` is in its folder (the marker is not part of the hash, so a disable and an enable are not a change of the tool).
- * A folder that does not load is `failed` with the reason of the loader. The states come from the one reducer, `reduceTool`.
- */
 
 export const DISABLED_MARKER = ".disabled";
 
@@ -38,7 +33,6 @@ export function lifecycleOf(entry: IToolEntry): ToolLifecycle {
   return state ?? newTool(version, sha256);
 }
 
-/** Why a tool in this state is not run or offered, in words for the model. */
 export function notRunnableReason(name: string, state: ToolLifecycle): string {
   switch (state.kind) {
     case ToolState.disabled:

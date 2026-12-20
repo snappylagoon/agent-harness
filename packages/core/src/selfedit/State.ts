@@ -4,7 +4,6 @@ import { SelfEditCreateSchema } from "./Request";
 import { JsonValueSchema } from "../Base";
 import type { SelfEditExecutionMode, SelfEditCommandPurpose } from "@agent-harness/protocol";
 export { SelfEditExecutionMode, SelfEditCommandPurpose } from "@agent-harness/protocol";
-/** Durable lifecycle facts. Only a trusted effect owner calls the reducer; public commands cannot submit facts. */
 export const SelfEditPhase = {
   Requested: "requested", Preparing: "preparing", Editing: "editing", Verifying: "verifying",
   Reviewing: "reviewing", Integrating: "integrating", Proving: "proving", AwaitingPromotion: "awaiting_promotion",
@@ -57,12 +56,10 @@ export type SelfEditIdentity = {
   readonly attempt: number; readonly revision: number; readonly leaseGeneration: number;
   readonly leaseReceiptId: string | null;
   readonly appliedEventIds: readonly string[];
-  /** Absent on legacy jobs: never infer empty history from absence. Private, omitted from public projection. */
   readonly usageProvenance?: SelfEditUsageProvenance;
 };
 export type SelfEditWorkspace = { readonly workspaceId: string; readonly rootPath: string; readonly branch: string; readonly receiptId: string };
 export type SelfEditTrialWorkspace = Omit<SelfEditWorkspace, "branch"> & { readonly branch: null };
-/** Existing delegate/session/turn identities, committed before its runner can execute the first operation. */
 export type SelfEditChildBinding = {
   readonly childSessionId: string; readonly childTurnId: string; readonly parentTurnId: string; readonly parentCallId: string;
   readonly projectId: string; readonly workspaceId: string; readonly issueId: string;
@@ -101,7 +98,6 @@ export type SelfEditCheckpoint = Exclude<SelfEditState, { phase: "blocked" | "ca
 export type SelfEditRetryCheckpoint = Extract<SelfEditCheckpoint, { phase: "requested" | "preparing" | "editing" | "verifying" | "integrating" }>;
 export type SelfEditRetry = { readonly kind: "reconciliation_required" } | { readonly kind: "ready"; readonly receiptId: string; readonly checkpoint: SelfEditRetryCheckpoint };
 export type SelfEditJob = SelfEditIdentity & SelfEditState;
-/** Restore authenticated requester authority without defaulting an ambiguous legacy identity to a person. */
 export function selfEditCallerOf(job: Pick<SelfEditIdentity, "callerId" | "callerKind">): AiCaller {
   if (!Object.values(AiCallerKind).some(kind => kind === job.callerKind) || !receipt.safeParse(job.callerId).success || job.callerId !== job.callerId.trim()) throw new Error("self_edit_caller_provenance_unavailable");
   return AiCallerSchema.parse({ id: job.callerId, kind: job.callerKind, name: null });
@@ -173,7 +169,6 @@ const retrySchema = z.discriminatedUnion("kind", [z.strictObject({ kind: z.liter
 const identitySchema = SelfEditCreateSchema.extend({ issueId: receipt.max(128).nullable(), jobId: receipt, tenant: receipt, callerId: receipt, callerKind: z.enum(AiCallerKind),
   parentPolicy: policyRefSchema, attempt: z.number().int().positive().safe(), revision: z.number().int().nonnegative().safe(), leaseGeneration: z.number().int().nonnegative().safe(),
   leaseReceiptId: receipt.nullable(), appliedEventIds: z.array(receipt), usageProvenance: selfEditUsageProvenanceSchema.optional() });
-/** Structural canonical projection decoder only. Provenance/currentness still come from the owning storage transaction and native worker. */
 const jobProjectionSchema: z.ZodType<SelfEditJob> = z.discriminatedUnion("phase", [
   identitySchema.extend(requestedSchema.shape), identitySchema.extend(preparingSchema.shape), identitySchema.extend(editingSchema.shape),
   identitySchema.extend(verifyingSchema.shape), identitySchema.extend(reviewingSchema.shape), identitySchema.extend(integratingSchema.shape),
@@ -185,7 +180,6 @@ const jobProjectionSchema: z.ZodType<SelfEditJob> = z.discriminatedUnion("phase"
   identitySchema.extend({ phase: z.literal(SelfEditPhase.Cancelled), sourceMerged: z.boolean(), resultReceiptId: receipt }),
   identitySchema.extend({ phase: z.literal(SelfEditPhase.RecoveryRequired), sourceMerged: z.boolean().nullable(), resultReceiptId: receipt }),
 ]);
-/** Decode JSON without request/event input normalization or silent legacy defaults. */
 export const selfEditJobSchema: z.ZodType<SelfEditJob> = JsonValueSchema.transform((input, ctx) => {
   const parsed = jobProjectionSchema.safeParse(input);
   if (parsed.success) {
@@ -226,14 +220,12 @@ const payloadSchemas: Record<SelfEditEventKind, z.ZodType> = {
 export function selfEditTerminal(phase: SelfEditPhase): boolean {
   return [SelfEditPhase.Completed, SelfEditPhase.Cancelled, SelfEditPhase.RolledBack, SelfEditPhase.RecoveryRequired].some(p => p === phase);
 }
-/** A promotion without its receipt may already have changed Git; absence of proof is not an unmerged result. */
 export function selfEditSourceMerged(state: SelfEditState): boolean | null {
   if ("sourceMerged" in state) return state.sourceMerged;
   if (state.phase === SelfEditPhase.Handoff || "runtime" in state) return true;
   if (state.phase === SelfEditPhase.Blocked || state.phase === SelfEditPhase.Cancelling) return selfEditSourceMerged(state.checkpoint);
   return state.phase === SelfEditPhase.Promoting ? null : false;
 }
-/** No effects, clocks or publication here. A receipt means the owning adapter already verified its boundary. */
 export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfEditReduction {
   if (!envelopeSchema.safeParse(event).success) return { accepted: false, reason: "invalid_payload" };
   if (event.jobId !== job.jobId) return { accepted: false, reason: "stale" };
@@ -244,7 +236,6 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
   if (!event.eventId.trim() || event.attempt !== job.attempt || event.expectedRevision !== job.revision || event.leaseGeneration !== job.leaseGeneration) return { accepted: false, reason: "stale" };
   const recovery = [SelfEditEventKind.StepFailed, SelfEditEventKind.CancelRequested, SelfEditEventKind.CancellationVerified,
     SelfEditEventKind.RollbackFailed, SelfEditEventKind.OldHealthAndRebindAccepted, SelfEditEventKind.EffectsReconciled, SelfEditEventKind.SourceReconciled, SelfEditEventKind.SupervisorRecoveryRequired];
-  // Legacy ambiguous identities remain readable/cancellable; they cannot acquire new privileged effects.
   if ((!Object.values(AiCallerKind).some(kind => kind === job.callerKind) || !policyRefSchema.safeParse(job.parentPolicy).success) && !recovery.some(kind => kind === event.kind)) return { accepted: false, reason: "invalid_payload" };
   if (Date.parse(event.occurredAt) >= Date.parse(job.deadline) && !recovery.some(kind => kind === event.kind)) return { accepted: false, reason: "expired" };
   let state: SelfEditState | undefined;
@@ -256,7 +247,6 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
   if (usageProvenance !== undefined && !validUsageProvenance(job) && !recovery.some(kind => kind === event.kind)) return { accepted: false, reason: "invalid_payload" };
   const appendChildUsage = (role: SelfEditUsageRole, binding: SelfEditChildBinding): boolean => {
     const parent = usageProvenance?.parents.find(value => value.attempt === job.attempt);
-    // Legacy/lower-level bindings cannot invent the absent original parent provenance.
     if (!usageProvenance || !parent) return true;
     if (parent.parentTurnId !== binding.parentTurnId) return false;
     const value: SelfEditUsageChild = { attempt: job.attempt, role, binding: structuredClone(binding) };
@@ -457,7 +447,6 @@ function identityOf(job: SelfEditJob): SelfEditIdentity & { phase: SelfEditPhase
   return { jobId, requestId, tenant, callerId, callerKind, parentPolicy, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase, ...(usageProvenance === undefined ? {} : { usageProvenance }) };
 }
 function checkpointOf(job: SelfEditJob): SelfEditCheckpoint {
-  // Called only for a live checkpoint; discard common identity to avoid persisting a second identity in state.
   const common = identityOf(job);
   const state = Object.fromEntries(Object.entries(job).filter(([key]) => key === "phase" || !(key in common)));
   return state as SelfEditCheckpoint;

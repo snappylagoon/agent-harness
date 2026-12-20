@@ -32,7 +32,6 @@ function build(
   return new AiAgent("worker", { model: "test:m", client: generator, tools: tools as never, ...extra });
 }
 
-/** A background read tool whose work ends when `gate` opens; `started` records that it ran. */
 function backgroundTool(work: Gate, seen: { ran: number; aborted: boolean } = { ran: 0, aborted: false }): ReturnType<typeof tool> {
   return tool({
     name: "run_tests",
@@ -50,7 +49,6 @@ function backgroundTool(work: Gate, seen: { ran: number; aborted: boolean } = { 
   });
 }
 
-/** A foreground tool that takes `ms`, running `during` meanwhile. */
 function waitTool(ms: number, during: () => void = () => undefined): ReturnType<typeof tool> {
   return tool({
     name: "wait",
@@ -80,11 +78,9 @@ describe("a background tool", () => {
     const response = await agent.request("run the tests");
     expect(response.status).toBe("completed");
     expect(aiAgentResponseOutputText(response)).toBe("It is running.");
-    // the model read the handle as the call's result
     const result = JSON.stringify(generator.requests[1]!.messages);
     expect(result).toMatch(/Started job j_[0-9a-f]{12} for run_tests/);
     expect(seen.ran).toBe(1);
-    // the job is still running: it outlived the turn
     const id = /j_[0-9a-f]{12}/.exec(result)![0];
     expect((await agent.jobs.get(id))?.state).toBe(AiJobState.Running);
     work.open();
@@ -133,7 +129,6 @@ describe("a background tool", () => {
     await pause(20);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ state: "succeeded", output: "all green" });
-    // the turn had ended: nothing more was announced into it
     expect(events.some((event) => event.kind === "job.settled")).toBe(false);
 
     const second = new ScriptedGenerator(answer("The tests are green."));
@@ -143,7 +138,6 @@ describe("a background tool", () => {
     expect(aiAgentResponseOutputText(next)).toBe("The tests are green.");
     const said = chatSaid(second.requests[0]!).map((message) => message.text);
     expect(said).toContain(jobResultText(seen[0]!));
-    // the conversation carried on from the first turn
     expect(said.some((text) => text === "go")).toBe(true);
   });
 

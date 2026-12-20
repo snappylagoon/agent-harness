@@ -3,17 +3,7 @@ import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 import { STATUS_WORKSPACE_CHIP } from "./ComposerCompact";
 import type { WorkspaceListItem } from "../workspaces/WorkspaceRows";
 
-// The workspace chip of the composer status row (under the card). Pure state and view model, no React.
-//
-// States (one per view):
-//   session not started : Draft (no pick = project root) <-Pick(name)-> DraftPicked; Pick(null) / stale pick / project change -> Draft
-//   session started     : ProjectRoot (no folder), Folder (bound, ready), ReadOnly (bound, another session writes), Missing (bound folder gone)
-// The host has no method to rebind a started session, so Pick is only offered before the first turn; a started session can only Unbind (or Recreate a missing folder).
 
-/**
- * The size classes of the chip: the workspace chip of the status row under the composer card (`STATUS_ROW`). The label is always shown and faded at its edge when the row is
- * short; the folders chip gives up width before it. It is hidden only for a started session in the project root (nothing to pick or warn about; the branch chip says where it works); otherwise it carries the read-only and missing warnings (its `data-state`, aria-label and tooltip).
- */
 export const TASK_FOLDER_CHIP_SIZE = STATUS_WORKSPACE_CHIP;
 export const TASK_FOLDER_LABEL_CLASS = "min-w-0";
 
@@ -31,7 +21,6 @@ export const TaskFolderChipKind = {
 } as const;
 export type TaskFolderChipKind = (typeof TaskFolderChipKind)[keyof typeof TaskFolderChipKind];
 
-/** The tone of the chip's icon, which is all of the chip when it is icon-only: a missing folder is destructive and a read-only one amber (written out in full so Tailwind finds them); the other kinds keep the button's own colour. */
 export function taskFolderIconTone(kind: TaskFolderChipKind): string {
   if (kind === TaskFolderChipKind.Missing) return "text-destructive";
   if (kind === TaskFolderChipKind.ReadOnly) return "text-amber-600 dark:text-amber-400";
@@ -44,7 +33,6 @@ export const TaskFolderChipAction = {
 } as const;
 export type TaskFolderChipAction = (typeof TaskFolderChipAction)[keyof typeof TaskFolderChipAction];
 
-/** The actions of each kind. */
 const ACTIONS: Readonly<Record<TaskFolderChipKind, readonly TaskFolderChipAction[]>> = {
   [TaskFolderChipKind.ProjectRoot]: [],
   [TaskFolderChipKind.Folder]: [TaskFolderChipAction.Unbind],
@@ -74,17 +62,13 @@ export type TaskFolderChipView =
   | (ChipViewBase & { readonly kind: typeof TaskFolderChipKind.DraftPicked; readonly folder: string });
 
 export interface TaskFolderChipInput {
-  /** Null on the new-session landing: the session has not started. */
   readonly sessionId: string | null;
   readonly project: { readonly id: string; readonly name: string } | null;
-  /** Started session: the bound folder name. New session: the pick. */
   readonly workspace: string | null;
-  /** The session that writes in the bound folder; null when none is known. */
   readonly writer: string | null;
   readonly folders: readonly Pick<WorkspaceListItem, "name" | "phase">[];
 }
 
-/** The view of the chip, or null when there is no project (nothing to pick from). */
 export function taskFolderChipView(input: TaskFolderChipInput): TaskFolderChipView | null {
   const { sessionId, project, workspace, writer, folders } = input;
   if (project === null) return null;
@@ -126,11 +110,6 @@ export function taskFolderChipView(input: TaskFolderChipInput): TaskFolderChipVi
   return { ...view(TaskFolderChipKind.Folder, workspace, `This session works in workspace ${workspace}.`), kind: TaskFolderChipKind.Folder, folder: workspace };
 }
 
-// The pick of a new session.
-//   Pick(name|null)       -> { pick: name }
-//   ProjectChanged        -> { pick: null }  (the folders belong to the old project)
-//   FoldersChanged(names) -> { pick: null } when the pick is no longer in the list, else unchanged (a stale pick falls back to the project root)
-//   Started               -> { pick: null }  (the host now holds the binding)
 
 export const TaskFolderPickEventKind = {
   Pick: "pick",

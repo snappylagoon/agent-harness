@@ -8,7 +8,6 @@ import { Tip } from "../sidebar/Tip";
 const ChartState = { Loading: "loading", Ready: "ready", Failed: "failed" } as const;
 type ChartState = { kind: typeof ChartState.Loading } | { kind: typeof ChartState.Ready } | { kind: typeof ChartState.Failed; message: string };
 
-/** A chart spec is data for the CSP interpreter; loaders refuse URLs and image marks never fetch remote content. */
 export default function VegaChart({ source, language, streaming }: { source: string; language: string; streaming: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<ChartState>({ kind: ChartState.Loading });

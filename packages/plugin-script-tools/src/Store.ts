@@ -6,11 +6,6 @@ import type { ToolManifest, ToolManifestFields } from "./Manifest";
 import { ToolScope, toolsDirOf } from "./Scopes";
 import type { IToolRoots } from "./Scopes";
 
-/**
- * The one writer of a script tool folder: `<tools dir>/<name>/tool.json` and the entry script. Every write is read back through the loader
- * (`readToolFolder`: the manifest by its schema, the entry present and within the cap, the hash matching). A folder that does not load is removed
- * (when new) or put back as it was, and the reason is thrown as `the tool did not load: <reason>`.
- */
 
 export interface ToolRead {
   readonly manifest: ToolManifest;
@@ -19,11 +14,9 @@ export interface ToolRead {
 
 export const MANIFEST_FILE = "tool.json";
 
-/** The history hook: the caller passes the `versions` service call. A failure is a warning, never an error. */
 export type RecordToolVersion = (kind: "tool", key: string, snapshot: string, meta: { readonly author: string; readonly source: "tool" }) => void | Promise<unknown>;
 
 export interface IToolWriteOptions {
-  /** Names a tool cannot take (built-in tools); a name equal to one or starting with `<one>-` is refused. */
   readonly reservedNames?: readonly string[];
   readonly recordVersion?: RecordToolVersion;
 }
@@ -47,7 +40,6 @@ function writeFileAtomic(path: string, text: string): void {
   }
 }
 
-/** Read a tool folder through the real loader; throws the reason when it does not load. */
 export function readToolFolder(folder: string): ToolRead {
   const manifestPath = join(folder, MANIFEST_FILE);
   if (!existsSync(manifestPath)) {
@@ -159,7 +151,6 @@ export function createTool(scope: ToolScope, roots: IToolRoots, input: IToolInpu
   return read;
 }
 
-/** Replace a tool explicitly: the version goes up by one and the hash is computed again. */
 export function updateTool(scope: ToolScope, roots: IToolRoots, input: IToolInput, options: IToolWriteOptions = {}): ToolRead {
   const folder = join(toolsDirOf(scope, roots), input.fields.name);
   if (!existsSync(join(folder, MANIFEST_FILE))) {
@@ -176,7 +167,6 @@ export function updateTool(scope: ToolScope, roots: IToolRoots, input: IToolInpu
   return read;
 }
 
-/** Set or clear the `skill` link of a tool: the manifest is sealed again (the hash covers it) and the version goes up by one, like an update; rolls back on a failed read-back. */
 export function relinkTool(scope: ToolScope, roots: IToolRoots, name: string, skill: string | null, options: IToolWriteOptions = {}): ToolRead {
   const folder = join(toolsDirOf(scope, roots), name);
   if (!existsSync(join(folder, MANIFEST_FILE))) {

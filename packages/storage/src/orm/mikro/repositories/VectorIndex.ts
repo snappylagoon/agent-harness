@@ -1,9 +1,3 @@
-/**
- * `MikroBruteForceVectorIndex` (`uow.vectorIndex`): the default `IVectorIndex`. The vectors are the `session_vectors` rows (a Float32
- * blob each), so `put` and `remove` are the vector repository's writes in the same unit, and `nearest` reads the newest `scanLimit`
- * candidate rows with the candidate set joined in SQL (the session's visibility, the owner's boundary) and ranks them by an exact
- * cosine in code. Nothing is cached: a rolled-back write never shows.
- */
 
 import { type SessionVector, type VectorOwnerKind, cosine } from "@agent-harness/sessions";
 import type { IVectorIndex, Nearest, NearestQuery } from "@agent-harness/sessions/repositories/VectorIndex";
@@ -31,7 +25,6 @@ export class MikroBruteForceVectorIndex implements IVectorIndex {
 
   async nearest(query: NearestQuery): Promise<Nearest> {
     const { vector, within } = query;
-    // one row more than the bound says the bound cut
     const read = query.scanLimit + 1;
     const candidates: readonly Candidate[] =
       within.kind === "history"
@@ -62,7 +55,6 @@ export class MikroBruteForceVectorIndex implements IVectorIndex {
     return { hits, scanned: best.size, truncated };
   }
 
-  /** The newest `limit` vectors of the active, clustered facts of the boundary (a join on the fact), never the excluded one. */
   private async memoryCandidates(query: NearestQuery, limit: number): Promise<Candidate[]> {
     const found = memoryCandidateSql(query);
     if (found === null) {
@@ -79,11 +71,6 @@ export class MikroBruteForceVectorIndex implements IVectorIndex {
   }
 }
 
-/**
- * The candidate set of a memory query, in SQL, shared by every index: the vectors of the active, clustered facts of the boundary
- * (a join on the fact: tenant, agent, team, types, owner), of the query's model and size, never the excluded fact. Null: the boundary
- * has no session types, so no candidates. `from` begins at `from session_vectors v`.
- */
 export function memoryCandidateSql(query: NearestQuery): { readonly from: string; readonly params: unknown[] } | null {
   const within = query.within;
   if (within.kind !== "memory" || within.boundary.sessionTypes.length === 0) {

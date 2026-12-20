@@ -1,7 +1,3 @@
-/**
- * `plugins.audit.list` (docs/PLUGIN_CAPABILITIES.md, "Audit"): the latest stored `plugin.audit` events of the host bus, newest first, cut down to
- * five fields. The method is `config:admin`, so the scope already decided who reads; the rows hold no actor, no hash and no payload.
- */
 
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
@@ -13,7 +9,6 @@ import { eventInHostTenant } from "./Events";
 export const PLUGIN_AUDIT_DEFAULT_LIMIT = 50;
 const PAGE = 500;
 
-/** One row of the list, in the wire spelling. */
 export interface IPluginAuditRow {
   readonly plugin: string;
   readonly capability: string;

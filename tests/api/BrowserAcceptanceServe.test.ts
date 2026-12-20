@@ -8,7 +8,6 @@ afterEach(() => { for (const directory of directories.splice(0)) { if (!director
 
 test.each(["cleanup_probe", "model"] as const)("%s derived Serve settings admit only the fixed app origin and keep configuration under task data", async mode => {
   const data = mkdtempSync(prefix); directories.push(data);
-  // An owned process lets Windows release directory-watch handles before deleting the private test root.
   const child = Bun.spawn([process.execPath, "--no-install", "--no-env-file", resolve("tests/fixtures/browser-acceptance/ServeProbe.ts"), data, mode], { cwd: data, env: { SystemRoot: process.env["SystemRoot"] ?? "C:/WINDOWS" }, stdout: "pipe", stderr: "pipe" });
   const stdout = new Response(child.stdout).text(), stderr = new Response(child.stderr).text();
   try {

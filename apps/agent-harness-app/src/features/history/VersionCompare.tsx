@@ -9,8 +9,6 @@ import { hunkLine, refusalOf, sideBySide, valueText } from "./History";
 import type { HistorySource, HunkLine, VersionRef } from "./History";
 import { useVersionDiff } from "./useVersions";
 
-// What the host says changed between two versions: a table of the structured changes, then the line hunks of the text values. This is the server's answer shown
-// as it came (`versions.diff`); nothing is recomputed here. Every value is a text node, never markup: a document is untrusted input.
 
 type Layout = "unified" | "side";
 type Hunk = VersionDiff["text"][number]["hunks"][number];
@@ -53,7 +51,6 @@ function HunkView({ hunk, layout }: { hunk: Hunk; layout: Layout }) {
   );
 }
 
-/** The result of a diff, already read. Exported for a host that has one at hand. */
 export function DiffBody({ diff }: { diff: VersionDiff }) {
   const [layout, setLayout] = useState<Layout>("unified");
   if (diff.identical) {
@@ -103,7 +100,6 @@ export function DiffBody({ diff }: { diff: VersionDiff }) {
   );
 }
 
-/** The server's diff of `from` to `to` for the source: loading, the refusal in place, or the diff. */
 export function VersionCompare({ source, from, to }: { source: HistorySource; from: VersionRef; to: VersionRef }) {
   const found = useVersionDiff(source, from, to);
   return (

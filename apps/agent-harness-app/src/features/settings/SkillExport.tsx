@@ -12,12 +12,9 @@ import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
 import { useCopied } from "../../lib/UseCopied";
 
-// Export of a skill (docs/MARKETPLACE.md, "Sharing a skill"): a zip of its folder to send to someone, or the inline form an agent file carries (YAML to paste
-// under `skills:`). The engine builds both (`skills.export`); a secret reference that belongs to this machine has become a placeholder name.
 
 type Format = "zip" | "inline";
 
-/** The bytes of a base64 text. */
 export function bytesOfBase64(text: string): Uint8Array {
   const raw = atob(text);
   return Uint8Array.from(raw, (char) => char.charCodeAt(0));

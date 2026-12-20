@@ -1,6 +1,3 @@
-// Run a program N times from a neutral working folder; print size, wall time (first = cold, median of the rest = warm), and the last
-// JSON line the program printed (it reports its own rss/heap/ready times).
-//   bun measure.ts <exe or "bun file.ts"> [runs=7]
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -29,7 +29,6 @@ test("DeepSeek direct replays its own reasoning while the imported Bedrock diale
 
 type Part = Record<string, unknown>;
 
-// One reasoning block each family writes, as it is stored: who wrote it, and what proves it.
 const GLM_BLOCK: Part = { kind: "reasoning", text: "glm thought", origin: "zai" };
 const LEGACY_UNSIGNED: Part = { kind: "reasoning", text: "old thought" };
 const LEGACY_SIGNED: Part = { kind: "reasoning", text: "old claude", signature: "sig-old" };
@@ -56,9 +55,7 @@ function assistantBlocks(modelId: string, block: Part, reasoning: string | null 
 const THINKING = (blocks: Wire[]): Wire[] => blocks.filter((block) => "reasoningContent" in block);
 
 describe("which earlier reasoning each family is sent", () => {
-  // history shape x target family -> the reasoning blocks of the assistant message sent
   const cases: [string, Part, string, Wire[]][] = [
-    // the reported bug: GLM's unsigned reasoning must never reach Claude
     ["GLM block", GLM_BLOCK, HAIKU55, []],
     ["unsigned legacy block", LEGACY_UNSIGNED, HAIKU55, []],
     ["GLM block", GLM_BLOCK, SONNET46, []],
@@ -67,7 +64,6 @@ describe("which earlier reasoning each family is sent", () => {
     ["legacy redacted block (could be any family's)", { kind: "reasoning", redactedData: "AQID" }, HAIKU55, []],
     ["Claude redacted block", CLAUDE_REDACTED, HAIKU55, [{ reasoningContent: { redactedContent: new Uint8Array([1, 2, 3]) } }]],
     ["Claude signature-only block", SIGNED_ONLY, HAIKU55, [{ reasoningContent: { reasoningText: { text: "", signature: "sig-only" } } }]],
-    // Claude's signed and redacted blocks mean nothing to the others, and some fail on any replay
     ["Claude block", CLAUDE_BLOCK, GLM, []],
     ["Claude redacted block", CLAUDE_REDACTED, GLM, []],
     ["Claude block", CLAUDE_BLOCK, KIMI, []],
@@ -203,7 +199,6 @@ describe("the client", () => {
       throw new Error("no answer");
     }
     expect(first.message.content[0]).toMatchObject({ kind: "reasoning", origin: "fake" });
-    // a block of another family, as an earlier turn on another model left it
     const foreign = AiMessageSchema.parse({ role: AiRole.ASSISTANT, content: [{ kind: "reasoning", text: "x", origin: "zai" }, { kind: "text", text: "y" }] });
     await client.text("t:b", [aiMessageFromText(AiRole.USER, "q"), first.message, aiMessageFromText(AiRole.USER, "again")]);
     await client.text("t:b", [aiMessageFromText(AiRole.USER, "q"), foreign, aiMessageFromText(AiRole.USER, "again")]);
@@ -222,7 +217,6 @@ describe("the effort each family is asked in", () => {
   test.each([
     [GLM, "medium", { reasoning_effort: "medium" }],
     [KIMI, "high", { reasoning_effort: "high" }],
-    // without a value Kimi reasons at its maximum, so off is said
     [KIMI, "off", { reasoning_effort: "none" }],
     [GLM, undefined, undefined],
     [HAIKU55, "medium", { thinking: { type: "adaptive", display: "summarized" }, output_config: { effort: "medium" } }],

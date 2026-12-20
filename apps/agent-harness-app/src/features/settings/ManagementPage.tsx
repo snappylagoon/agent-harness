@@ -5,9 +5,6 @@ import { RightEdgeSpace } from "../shell/WindowControls";
 import { dragRegionProps } from "../shell/WindowFrame";
 import { useWindowFrame } from "../shell/WindowFrameState";
 
-// The frame of a management page, shared by the settings screen and the Projects page: a title row (the title, then what the page is for in a muted line) on the
-// chrome height, and below it the inset, rounded surface that scrolls, with the content in a column of readable width. The `settings` class is what the desktop
-// shell's surface rules (layout/shell-surfaces.css) look for.
 
 export function ManagementPage({
   title,
@@ -19,7 +16,6 @@ export function ManagementPage({
   readonly title: string;
   readonly about?: string;
   readonly headingId?: string;
-  /** The attributes of the scrolling panel (the settings screen makes it the tab panel). */
   readonly panel?: HTMLAttributes<HTMLDivElement>;
   readonly children: ReactNode;
 }) {

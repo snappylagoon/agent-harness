@@ -11,15 +11,9 @@ import type { ExpectedEvent } from "../support/Manifest";
 import { GATED_TOOL, LIVE_TEST_MS, bounded, kindOf, liveSuite, waitFor, withHarness } from "./HarnessHost";
 import type { Harness, TraceEvent } from "./HarnessHost";
 
-/**
- * G22: the queue and steering on a live in-process host (own loop, Bedrock). A foreground tool holds the turn open until the test
- * releases its gate, so a message, a steer or a cancel always arrives while the turn runs (no timing race). Asserts order by `seq`
- * and structure, never counts of deltas or the wording of the model.
- */
 
 const base = (events: readonly ExpectedEvent[]) => defineManifest({ id: "G22", tier: "live", lane: "parallel", cost: "cents", events });
 
-/** The common part: a turn started and ended. */
 export const G22_MANIFEST = base([{ kind: AiAgentEventKind.TurnEnded, min: 1 }]);
 export const G22_QUEUE_MANIFEST = base([
   { kind: SessionEventKind.RequestQueued, min: 1 },
@@ -33,15 +27,12 @@ export const G22_STEER_MANIFEST = base([
 ]);
 export const G22_CANCEL_MANIFEST = base([{ kind: AiAgentEventKind.TurnEnded, min: 1, where: { field: "state", value: AiTurnOutcome.Canceled } }]);
 
-/** The cancel is expected: the turn ends `canceled` and its stored row says why. Each entry is consumed by the verifier or reported. */
 export const G22_CANCEL_ALLOW = (session: string): readonly AllowEntry[] => [
   { kind: AiAgentEventKind.TurnEnded, field: "state", value: AiTurnOutcome.Canceled, session, reason: "the test canceled the turn on purpose" },
   { kind: SessionEventKind.TurnPersisted, field: "state", value: AiTurnOutcome.Canceled, session, reason: "the canceled turn is stored with its cause" },
 ];
 
 const TURN_MS = 240_000;
-// a running turn takes a steer from the store when it polls (every 2 s by default); a turn released at once can end before the poll, and then
-// the steer is never applied: poll fast, and hold the tool for several polls after the steer is sent
 const STEER_POLL_S = 0.25;
 const STEER_HOLD_MS = 4 * STEER_POLL_S * 1000;
 const OPTIONS = {
@@ -57,7 +48,6 @@ const seqOf = (event: TraceEvent): number => Number(event.e["seq"]);
 const first = (events: readonly TraceEvent[], kind: string, requestId?: string): TraceEvent | undefined =>
   events.find((event) => kindOf(event) === kind && (requestId === undefined || event.e["requestId"] === requestId));
 
-/** Start the turn and wait until its tool is running: from here the turn is held open. */
 async function held(h: Harness) {
   const sessionId = await h.newSession();
   const out = await h.host.startTurn({ caller: h.caller, sessionId, message: ASK });
@@ -65,7 +55,6 @@ async function held(h: Harness) {
   return { sessionId, turnId: out.turn!.id };
 }
 
-/** Wait until `count` turns of the session have ended. */
 async function ended(h: Harness, sessionId: string, count: number, step: string): Promise<readonly TraceEvent[]> {
   return await waitFor(
     step,

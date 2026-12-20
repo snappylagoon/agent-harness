@@ -6,7 +6,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The MCP servers tab of the settings screen in the DOM, on the demo world: <search> <list or grid> <add server>, then the servers. Registered by `Ui.test.tsx`.
 
 type Spied = Connection & { connects: Record<string, unknown>[] };
 
@@ -32,7 +31,6 @@ async function openMcp(connection: Connection) {
     region,
     toolbar: () => within(region).getByRole("toolbar", { name: "Tools for the servers" }),
     row: (id: string): HTMLElement | null => region.querySelector(`[data-server="${id}"]`),
-    /** The "Add server" button, and the form it opens. */
     openForm: async (): Promise<HTMLElement> => {
       fireEvent.click(within(region).getByRole("button", { name: "Add server" }));
       return await waitFor(() => view.getByRole("region", { name: "Connect a server" }));
@@ -80,7 +78,7 @@ export function mcpSettingsTests(): void {
     test("the head is the search, then view, refresh and Add server at the right; there is no intro text", async () => {
       const ui = await openMcp(connect());
       const toolbar = ui.toolbar();
-      expect(within(toolbar).queryByRole("heading")).toBeNull(); // the page's own header names the option
+      expect(within(toolbar).queryByRole("heading")).toBeNull();
       expect([...toolbar.querySelectorAll("input, button")].map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual(["Search servers", "List view", "Grid view", "Refresh servers", "Add server"]);
       expect(within(ui.region).queryByText(/Servers whose tools the agent can use/)).toBeNull();
     });
@@ -147,7 +145,6 @@ export function mcpSettingsTests(): void {
       const dialog = await waitFor(() => ui.view.getByRole("dialog", { name: "Add an MCP server" }));
       expect(dialog.contains(form)).toBe(true);
       expect(dialog.contains(document.activeElement)).toBe(true);
-      // behind a modal the page is out of reach: its toolbar and table are not in the accessibility tree
       expect(ui.view.queryByRole("toolbar", { name: "Tools for the servers" })).toBeNull();
       fireEvent.keyDown(document.activeElement ?? dialog, { key: "Escape" });
       await waitUntilGone(() => ui.view.queryByRole("dialog"));
@@ -178,7 +175,6 @@ export function mcpSettingsTests(): void {
       expect(within(ui.row("issues")!).getByText("Added here")).toBeTruthy();
       expect(within(ui.row("issues")!).getByText("Connected")).toBeTruthy();
       expect(document.body.textContent).not.toContain("secret:env");
-      // the form is empty when it is opened again
       expect((within(await ui.openForm()).getByLabelText("Name") as HTMLInputElement).value).toBe("");
       fireEvent.click(within(document.body.querySelector("[data-slot='dialog-content']") as HTMLElement).getByRole("button", { name: "Close" }));
       await waitUntilGone(() => document.body.querySelector("[data-slot='dialog-content']"));
@@ -207,7 +203,6 @@ export function mcpSettingsTests(): void {
       submit(form);
       await waitFor(() => expect(ui.row("down")?.getAttribute("data-status")).toBe("failed"));
       expect(ui.row("down")!.textContent).toContain("connection refused");
-      // the form stays open with the reason, so the person can correct the address
       expect(within(form).getByText(/connection refused/)).toBeTruthy();
     });
 

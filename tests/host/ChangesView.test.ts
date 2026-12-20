@@ -10,7 +10,6 @@ import type { ChangeGap, DomainChange, IHost } from "@agent-harness/host";
 import { changesView } from "@agent-harness/host/methods/Changes";
 import { newSessionApprovalAsk, newSessionJob } from "@agent-harness/sessions";
 
-// `host.changes()` is a view over the bus: each watched write is one change with the seq of its event (docs/EVENT_BUS.md).
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -40,12 +39,10 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
 
-/** Collect from the replay of the whole log until `done` says so (or 5 s pass). */
 async function collect(host: IHost, done: (heard: (DomainChange | ChangeGap)[]) => boolean): Promise<(DomainChange | ChangeGap)[]> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 5000);
@@ -121,7 +118,6 @@ describe("what the old poll got wrong", () => {
     const host = await open();
     const { session: first } = await host.createSession({ caller: ann });
     const { session: later } = await host.createSession({ caller: ann });
-    // written after `later`, but stamped before `first`: a mark on updatedAt would have passed it
     await host.withEnv((env) => env.uow.sessions.add({ ...first, id: "late-old", createdAt: new Date(0), updatedAt: new Date(0) }));
     const heard = await collect(host, (all) => all.some((item) => item.kind === "session" && item.sessionId === "late-old" && item.change === "created"));
     const ids = heard.flatMap((item) => (item.kind === "session" && item.change === "created" ? [item.sessionId] : []));

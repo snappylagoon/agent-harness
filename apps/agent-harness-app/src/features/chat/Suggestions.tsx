@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button";
 
-// The Suggestion pattern (Buttons): a few ways to start an empty session. A click sends the text as the first message.
 
 export const SUGGESTIONS: readonly string[] = ["What can you help me with?", "Summarise what you know about this project", "Write a short plan for my next task"];
 

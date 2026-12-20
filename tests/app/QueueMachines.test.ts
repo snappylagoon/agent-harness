@@ -18,8 +18,6 @@ import {
 } from "@agent-harness/app/features/chat/QueueMachines";
 import type { PanelFacts, PanelMode, QueueItemEvent, QueueItemUi } from "@agent-harness/app/features/chat/QueueMachines";
 
-// The queue's state machines (docs/specs/CHAT_COMPOSER_PLAN.md, 3.2 and 3.3): one table per machine that walks EVERY state against EVERY event, so a
-// state or an event added without a row fails here.
 
 const Q: QueueItemUi = { kind: ItemKind.Queued };
 const L: QueueItemUi = { kind: ItemKind.Locked };
@@ -41,7 +39,6 @@ const EVENTS: Readonly<Record<ItemEventType, QueueItemEvent>> = {
   released: { type: ItemEventType.Released },
 };
 
-// state -> event -> next state. Every cell is written out.
 const TABLE: ReadonlyArray<readonly [QueueItemUi, Readonly<Record<ItemEventType, QueueItemUi>>]> = [
   [Q, { steer: P, delete: D, promoted: Q, deleted: Q, refused: Q, dismiss: Q, lock: L, editBegan: E, released: Q }],
   [L, { steer: L, delete: L, promoted: L, deleted: L, refused: L, dismiss: L, lock: L, editBegan: E, released: Q }],

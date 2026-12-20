@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { perMillionToPerToken, perTokenToPerMillion } from "@agent-harness/app/features/models/Price";
 
-// A price is typed per million tokens and stored as a decimal string per token: the conversion moves the decimal point in the text, so no float artefact appears.
 
 describe("per million to per token", () => {
   test.each([

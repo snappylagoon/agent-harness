@@ -6,8 +6,6 @@ import { join } from "node:path";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 
-// "Keep the last good version, refuse the bad one" for the skills and models directories: a bad edit keeps the last good set serving
-// and is announced once as an event naming the file, like commands (`commands/refused`) and prompts (`prompts/refused`).
 
 const dirs: string[] = [];
 const kernels: IKernel[] = [];

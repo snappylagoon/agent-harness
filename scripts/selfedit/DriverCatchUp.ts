@@ -1,4 +1,3 @@
-/** Actual short Runtime catch-up binding. Desktop ACK/admission checks remain inside the measured worker. */
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { join } from "node:path";
@@ -40,8 +39,6 @@ export function bindDriverCatchUp(input: { execution: Pick<Extract<SelfEditDrive
         envelope.engine.generation !== offer.generation || !isDeepStrictEqual(envelope.engine.process, offer.process)) throw new Error();
       sourceWorkerOwnedPath(join(envelope.custody.roots.deploymentRoot, "jobs", read.job.jobId), plan.journal.path);
       sourceWorkerOwnedPath(envelope.operation.directory, envelope.journal.path);
-      // Exclusive creation rejects every existing leaf, including case aliases and hard links to the live journal.
-      // A retry gets a new operation-local snapshot; an existing artifact never substitutes for this copy.
       assertSwapFile(envelope.journal.path);
       if (swapDigest(plan.journal.path) !== plan.journal.digest) throw new Error();
       copyFileSync(plan.journal.path, envelope.journal.path, constants.COPYFILE_EXCL);

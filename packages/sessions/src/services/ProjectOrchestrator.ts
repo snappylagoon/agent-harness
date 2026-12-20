@@ -12,8 +12,6 @@ import { sessionAccess, type SessionEnv } from "./Support";
 export type EnsureProjectOrchestratorInput = { readonly caller: AiCaller; readonly tenant: string; readonly projectId: string; readonly agentRef: string };
 export type EnsureProjectOrchestratorOutput = { readonly session: Session; readonly created: boolean };
 
-/** One committed session, without a turn. Project lock orders initialization with deletion;
- * addOnce also protects interleaved SQLite requests and concurrent host processes. */
 export async function ensureProjectOrchestrator(env: SessionEnv, input: EnsureProjectOrchestratorInput): Promise<EnsureProjectOrchestratorOutput> {
   const resolved = await resolveSessionProject(env, input.caller, input.tenant, input.projectId, undefined);
   const project = await env.uow.projects.get(input.tenant, resolved.id, { lock: true });
@@ -39,7 +37,6 @@ export async function ensureProjectOrchestrator(env: SessionEnv, input: EnsurePr
     project: project.id, agent: DEFAULT_PROJECT_AGENT, title: PROJECT_ORCHESTRATOR_TITLE,
     idempotencyKey: JSON.stringify(["project_orchestrator", project.id, input.caller.id]),
   });
-  // An old key is never permission to rebind, revive, or rename a user's session.
   const membership = await env.uow.sessionProjects.get(made.session.id);
   const binding = await env.uow.sessionAgents.active(made.session.id, AgentRole.Primary);
   if (membership?.projectId !== project.id || membership.workspace !== null || binding?.agentId !== DEFAULT_PROJECT_AGENT || made.session.state !== SessionState.Active) {

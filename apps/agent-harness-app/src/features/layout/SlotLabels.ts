@@ -2,12 +2,9 @@ import { Axis, SLOT_GRID } from "./Constants";
 import type { SlotLabel } from "./Constants";
 import type { DockTree } from "./Layout";
 
-// Derived slot labels (D13.5): where each group sits in a 3 x 3 grid laid over the layout (`tl tc tr / ml c mr / bl bc br`). Pure, computed from the group
-// rectangles each time, never saved. For plugins and keyboard neighbour choice ("the group at `mr`").
 
 export type GroupRect = { readonly id: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number };
 
-/** The rectangle of every group of a tree in the unit square, in the order of `groupsOf` (a split gives its children their `sizes` along its axis). */
 export function groupRects(tree: DockTree): GroupRect[] {
   const walk = (node: DockTree, x: number, y: number, w: number, h: number): GroupRect[] => {
     if (node.type === "group") {
@@ -27,16 +24,10 @@ export function groupRects(tree: DockTree): GroupRect[] {
 
 const usable = (rect: GroupRect): boolean => [rect.x, rect.y, rect.w, rect.h].every(Number.isFinite);
 
-/** The third (0, 1 or 2) a position falls in along a span; a span with no length puts everything in the middle, and a value on a border goes to the later third. */
 function third(value: number, start: number, length: number): number {
   return length <= 0 ? 1 : Math.min(2, Math.max(0, Math.floor(((value - start) / length) * 3 + 1e-9)));
 }
 
-/**
- * The slot of each group: the 3 x 3 grid is laid over the bounding box of all the rectangles and a group takes the cell its centre is in. One group is `c`,
- * two side by side are `ml` and `mr`, a 2 x 2 grid is `tl tr bl br`. Rectangles with a non-finite number are left out; a negative size counts as none.
- * Two groups can share a slot (overlapping or nested rectangles): both get its label.
- */
 export function slotsOf(rects: readonly GroupRect[]): ReadonlyMap<string, SlotLabel> {
   const valid = rects.filter(usable).map((rect) => ({ ...rect, w: Math.max(0, rect.w), h: Math.max(0, rect.h) }));
   const left = Math.min(...valid.map((rect) => rect.x));
@@ -54,7 +45,6 @@ export function slotsOf(rects: readonly GroupRect[]): ReadonlyMap<string, SlotLa
   return slots;
 }
 
-/** The ids of the groups in a slot, the one whose centre is nearest the slot's centre first (a tie keeps the order of `rects`). */
 export function groupsAtSlot(rects: readonly GroupRect[], slot: SlotLabel): string[] {
   const slots = slotsOf(rects);
   const valid = rects.filter((rect) => slots.get(rect.id) === slot);

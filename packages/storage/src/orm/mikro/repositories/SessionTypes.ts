@@ -1,4 +1,3 @@
-/** `MikroSessionTypeRepository`: `ISessionTypeRepository` over MikroORM (all ten methods). */
 
 import type { SessionType, SessionTypeSettings } from "@agent-harness/sessions";
 import type { ISessionTypeRepository } from "@agent-harness/sessions/repositories/SessionTypes";

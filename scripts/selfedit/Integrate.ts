@@ -23,7 +23,6 @@ export class IntegrationRefused extends Error {
 }
 export const IntegrationPromotionStep = { Fence: "fence", GoldenLock: "golden_lock", Proof: "proof", Pin: "pin", Validate: "validate", Base: "base", Prepare: "prepare", Authorize: "authorize", Confirm: "confirm", Execute: "execute", Settle: "settle" } as const;
 export type IntegrationPromotionStep = (typeof IntegrationPromotionStep)[keyof typeof IntegrationPromotionStep];
-/** Fixed boundary only; native/Git/filesystem exceptions can contain private paths or credentials. */
 export class IntegrationPromotionRefused extends Error {
   constructor(readonly step: IntegrationPromotionStep) { super("integration_promotion_refused"); }
 }
@@ -43,7 +42,6 @@ export type FinalCommitProof = IntegrationPins & {
   readonly usage: Extract<SelfEditUsageResult, { state: typeof SelfEditUsageState.Priced }>;
 };
 export type IntegrationPorts = {
-  /** Existing canonical service/UoW owner. apply must COMMIT before returning; read returns committed current state. */
   readonly read: () => Promise<SelfEditJob>;
   readonly apply: (event: SelfEditEvent) => Promise<SelfEditJob>;
   readonly trialRoot: string;
@@ -51,9 +49,7 @@ export type IntegrationPorts = {
   readonly deploymentRoot: string;
   readonly policy: () => SelfEditPolicy;
   readonly usage: (job: SelfEditJob) => Promise<SelfEditUsageResult>;
-  /** Existing scoped execution owner: exact authorized argv, isolated env/storage, bounded and screened output. */
   readonly run: (command: SelfEditCommandScope, context: IntegrationContext) => Promise<IntegrationCommandResult>;
-  /** Artifact must have been produced by the authorized command manifest, inside the detached trial. */
   readonly artifact: (context: IntegrationContext) => string | SelfEditArtifact;
   readonly review: (pins: IntegrationPins, context: IntegrationContext) => Promise<IntegrationReview>;
   readonly approval: ApprovalChannel;
@@ -72,7 +68,6 @@ function writeReceipt(path: string, value: unknown): void {
   try { writeFileSync(fd, JSON.stringify(value)); fsyncSync(fd); } finally { closeSync(fd); }
   renameSync(next, path);
 }
-/** Local Git effects only; job transitions/publication remain in the canonical service, not in an additional actor. */
 export class SelfEditIntegrationAdapter {
   private readonly git: GitRunner;
   private readonly now: () => number;
@@ -174,7 +169,6 @@ export class SelfEditIntegrationAdapter {
       return proof;
     } catch (error) { return this.failOwned(job, error); }
   }
-  /** Durable Promoting is the intent. Never repeat a Promoting effect; call reconcileSource after interruption. */
   async promote(fence: NativePromotionFence, signal?: AbortSignal): Promise<SelfEditJob> {
     let step: IntegrationPromotionStep = IntegrationPromotionStep.Fence;
     try {
@@ -202,7 +196,6 @@ export class SelfEditIntegrationAdapter {
       step = IntegrationPromotionStep.Authorize;
       try { promoting = await this.fact(job, { kind: E.PromotionAuthorized, payload: { leaseGeneration: fence.receipt.generation, leaseReceiptId: fence.receipt.receiptId, sourceIntentId } }); }
       catch (error) { await this.sourceGit.abandon(sourceIntentId, fence); throw error; }
-      // Re-read after the intent transaction. Any uncertain Git result stays Promoting for observation, never rollback/reset/retry.
       step = IntegrationPromotionStep.Confirm;
       await this.current(promoting, signal); this.validateProof(promoting, proof);
       if (this.base(promoting) !== proof.baseSha) throw new IntegrationRefused("integration_base_changed_after_intent");
@@ -233,7 +226,7 @@ export class SelfEditIntegrationAdapter {
       const tree = this.git(["write-tree"], job.target.baseCheckout);
       if (current === proof.mergeSha && tree === proof.treeSha) outcome = "merged";
       else if (current === proof.baseSha && tree === this.git(["rev-parse", `${proof.baseSha}^{tree}`], job.target.baseCheckout)) outcome = "unchanged";
-    } catch { /* Dirty, in-progress, unknown identity or uncertain index is not evidence of an unapplied merge. */ }
+    } catch {  }
     const receiptId = digest({ proofId: proof.proofId, sourceIntentId: checkpoint.sourceIntentId, outcome, lease: fence.receipt.receiptId });
     const reconciled = await this.fact(job, { kind: E.SourceReconciled, payload: { outcome, receiptId, leaseGeneration: fence.receipt.generation, leaseReceiptId: fence.receipt.receiptId } });
     return reconciled.phase === P.Cancelling ? this.fact(reconciled, { kind: E.CancellationVerified, payload: { resultReceiptId: receiptId, sourceMerged: outcome === "merged" } }) : reconciled;

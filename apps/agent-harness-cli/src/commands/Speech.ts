@@ -1,9 +1,3 @@
-/**
- * `speech status | download | download-cancel | remove | consent`: dictation (docs/API_SERVER.md, "Speech"). `status` lists the local models and needs the scope
- * speech:read; `download [model]` (only with --consent: the size, licence and source are shown by `status`), `download-cancel [model]`, `remove <model>` and
- * `consent` need speech:write. Starting and feeding a dictation is
- * the app's job (audio frames over the socket); the CLI has no microphone.
- */
 import type { AgentClient } from "@agent-harness/client-sdk";
 
 import { UsageError } from "../Args";
@@ -11,7 +5,6 @@ import { flag } from "../Command";
 import type { Command } from "../Command";
 import { renderTable } from "../Format";
 
-/** The model part of `speech.status`, as the client returns it. */
 type ModelStatus = Awaited<ReturnType<AgentClient["speech"]["status"]>>["modelState"];
 
 const mb = (bytes: number): string => `${Math.round(bytes / 1_000_000)} MB`;

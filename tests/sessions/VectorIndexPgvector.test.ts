@@ -7,8 +7,6 @@ import { seedSession } from "../db/support";
 import { boundaryOf, embedded, factWorld } from "./MemorySupport";
 import { ask, vectorIndexRules, world } from "./VectorIndexContract";
 
-// The opt-in pgvector index (`openStorage(url, { vectorIndex: "pgvector" })`) keeps the same rules as brute force. It needs the
-// `pgvector/pgvector` image through Docker (or PGVECTOR_URL): without either the tests are skipped, so a machine with no Docker stays green.
 
 const server = await pgvectorServer();
 afterAll(async () => await server?.stop());
@@ -16,7 +14,6 @@ if (server === null) {
   console.warn("VectorIndexPgvector: skipped, Docker is not reachable (set PGVECTOR_URL to a pgvector server to run it)");
 }
 
-// A fresh database per test on a Docker server: seconds on a free machine, much more under load.
 const PGVECTOR_TEST_MS = 120_000;
 
 const clock = (): ManualClock => new ManualClock(new Date(Date.UTC(2026, 0, 1)));

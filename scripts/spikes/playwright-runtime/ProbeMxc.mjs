@@ -1,4 +1,3 @@
-// Copied into the isolated SDK proof root; never imported by the application.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -21,7 +20,6 @@ const listener = net.createServer(socket => { connections++; socket.destroy(); }
 let connections = 0;
 await new Promise((resolve, reject) => { listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve); });
 const port = listener.address().port;
-// Control verifies the task-owned listener is reachable before testing native denial.
 await new Promise((resolve, reject) => { const socket = net.connect(port, '127.0.0.1'); socket.once('connect', () => { socket.destroy(); resolve(); }); socket.once('error', reject); });
 const baseline = connections;
 const kernel = koffi.load('kernel32.dll');
@@ -51,14 +49,9 @@ const request = {
   workingDirectory: scratch,
   environment: { SystemRoot: process.env.SystemRoot, USERPROFILE: scratch, APPDATA: scratch, LOCALAPPDATA: scratch, TEMP: scratch, TMP: scratch, PLAYWRIGHT_BROWSERS_PATH: path.join(bundle, 'browsers') },
   inheritDefaultEnvironment: false,
-  // The omission variant runs only fixed station-create/close calls, never a
-  // browser, page or input source. It diagnoses whether this UI deny is causal.
   containment: { type: 'processcontainer', config: { ui: { isolation: 'container', desktopSystemControl: mode === 'native_control_omission', systemSettings: 'none', ime: false } } },
   filesystem: { readonlyPaths: [bundle], readwritePaths: [scratch], clearPolicyOnExit: true },
   network: { egress: { default: 'deny' }, ingress: { default: 'deny', hostLoopback: 'deny' } },
-  // GUI syscalls remain inside the native container UI namespace; clipboard,
-  // external input and system controls stay denied. Blanket Win32k disable can
-  // prevent DLL initialization even for a console executable.
   ui: { disable: false, clipboard: 'none', allowInputInjection: false },
   timeoutMs: mode === 'deadline' ? 2000 : 30000,
 };

@@ -4,7 +4,6 @@ import { NOTE_SOURCES, NoteName, composeNotes } from "@agent-harness/host/Notes"
 import type { SessionNoteContext } from "@agent-harness/host/Notes";
 import { userNote } from "@agent-harness/host/UserNote";
 
-// The user note: git identity, per-field setting override, no path, redaction, and the notes.enabled gate.
 
 type Identity = { name: string | null; email: string | null };
 const GIT: Identity = { name: "Ada", email: "ada@x.io" };

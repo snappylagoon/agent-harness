@@ -1,17 +1,3 @@
-/**
- * Who looks at a pending approval (docs/specs/2026-12-14-events-pubsub-gaps-plan.md, I9). A claim is advisory: it says "I am on it" to
- * the other approvers, and an answer by someone else still settles the ask (the settle removes the claim in the same unit).
- *
- * | state | event | next |
- * |---|---|---|
- * | unclaimed | claim by p | claimed(p), `approval.claimed` |
- * | claimed(p) | claim by p | claimed(p), `expires_at` moves |
- * | claimed(p) | claim by q before `expires_at` | refused: `approval_claimed` |
- * | claimed(p) | release by p, or expiry | unclaimed (`approval.released` for a release) |
- * | any | the ask settles | the row is deleted |
- *
- * `eligibleApprovers` is who may be told about an ask and may claim it: the people who may run its origin session.
- */
 
 import { AiCallerKind, AiErrorCode, type AiCaller } from "@agent-harness/core";
 import { SessionAction } from "../Access";
@@ -20,17 +6,14 @@ import { type SessionApprovalAsk, SessionApprovalState, approvalClaimState, Appr
 import { type PendingApproval, pendingApprovalOf } from "./SessionApprovals";
 import { type SessionEnv, sessionAccess } from "./Support";
 
-/** How long a claim holds unless it is refreshed or released. */
 export const APPROVAL_CLAIM_TTL_SECONDS = 300;
 
-/** The most asks one inbox page returns. */
 const INBOX_LIMIT = 100;
 
 function callerOf(id: string): AiCaller {
   return { id, name: null, kind: AiCallerKind.User };
 }
 
-/** The people who may run the origin session of an ask: its owner and, for a bound session, the project's owner and people. */
 export async function eligibleApprovers(env: SessionEnv, ask: Pick<SessionApprovalAsk, "rootSessionId">): Promise<readonly string[]> {
   const root = await env.uow.sessions.get(ask.rootSessionId);
   if (root === null) {
@@ -58,19 +41,16 @@ export async function eligibleApprovers(env: SessionEnv, ask: Pick<SessionApprov
   return eligible;
 }
 
-/** A pending approval with who holds it: only a live claim counts. */
 export type InboxApproval = PendingApproval & { readonly claimedBy: string | null; readonly claimExpiresAt: Date | null };
 
 export type ListApprovalInboxInput = {
   readonly caller: AiCaller;
   readonly limit?: number;
-  /** The `nextCursor` of the page before. */
   readonly cursor?: string | null;
 };
 
 export type ApprovalInboxPage = { readonly items: readonly InboxApproval[]; readonly nextCursor: string | null };
 
-/** The pending asks the caller may run the origin session of, oldest first, with their live claims. */
 export async function listApprovalInbox(env: SessionEnv, input: ListApprovalInboxInput): Promise<ApprovalInboxPage> {
   const limit = Math.max(1, Math.min(input.limit ?? INBOX_LIMIT, INBOX_LIMIT));
   const now = env.clock.now();
@@ -106,7 +86,6 @@ export async function listApprovalInbox(env: SessionEnv, input: ListApprovalInbo
   return { items, nextCursor: more ? (visible[visible.length - 1]?.id ?? null) : null };
 }
 
-/** The pending ask the caller may run, else `ask_not_found` (a stranger learns nothing) or `not_pending`. */
 async function pendingAskOf(env: SessionEnv, caller: AiCaller, approvalId: string): Promise<SessionApprovalAsk> {
   const ask = await env.uow.approvalAsks.get(approvalId);
   const root = ask === null ? null : await env.uow.sessions.get(ask.rootSessionId);
@@ -123,7 +102,6 @@ export type ClaimApprovalInput = { readonly caller: AiCaller; readonly approvalI
 
 export type ClaimApprovalOutput = { readonly approvalId: string; readonly claimedBy: string; readonly claimExpiresAt: Date };
 
-/** Claim a pending approval for the caller (or refresh the caller's own claim). Another person's live claim: `approval_claimed`. */
 export async function claimApproval(env: SessionEnv, input: ClaimApprovalInput): Promise<ClaimApprovalOutput> {
   const ask = await pendingAskOf(env, input.caller, input.approvalId);
   const now = env.clock.now();
@@ -138,7 +116,6 @@ export async function claimApproval(env: SessionEnv, input: ClaimApprovalInput):
 
 export type ReleaseApprovalInput = { readonly caller: AiCaller; readonly approvalId: string };
 
-/** Release the caller's claim. Another person's live claim: `approval_claimed`; no claim at all: nothing happens. */
 export async function releaseApproval(env: SessionEnv, input: ReleaseApprovalInput): Promise<{ readonly released: boolean }> {
   const ask = await pendingAskOf(env, input.caller, input.approvalId);
   const held = approvalClaimState(await env.uow.approvalClaims.get(ask.id), env.clock.now());

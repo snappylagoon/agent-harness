@@ -4,20 +4,13 @@ import { SpeechError } from "./Engine";
 import type { EngineAvailability, EngineExit, SpeechEngine, SpeechEngineDriver } from "./Engine";
 import { EngineBackend } from "./EngineProtocol";
 
-/** What the next `transcribe` does: say a text (empty string = nothing heard), crash the engine, or never answer. */
 export type FakeStep = string | { readonly crash: true } | { readonly hang: true };
 
-/**
- * A scripted engine for the tests: it answers the scripted steps in order (then the empty text), records what it was given, and can be told to
- * fail the load. It starts no process.
- */
 export class FakeEngine implements SpeechEngine {
   readonly script: FakeStep[] = [];
   readonly calls: { readonly samples: number; readonly language: string | null; readonly prompt: string | null }[] = [];
-  /** The `useGpu` of each load. */
   readonly loadOptions: boolean[] = [];
   loadError: string | null = null;
-  /** A load that asks for the GPU fails with this message (a load on the CPU works). */
   gpuError: string | null = null;
   loadedPath: string | null = null;
   loads = 0;
@@ -70,7 +63,6 @@ export class FakeEngine implements SpeechEngine {
   }
 }
 
-/** A driver that hands out one `FakeEngine` (the test keeps the reference), or says it is not available. */
 export class FakeEngineDriver implements SpeechEngineDriver {
   readonly name = "fake";
   constructor(

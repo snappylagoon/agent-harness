@@ -1,4 +1,3 @@
-// A Messages API answer -> ChatResult. Pure.
 import type { ChatResult } from "@agent-harness/openrouter";
 
 import { REASONING_FORMATS } from "../Chat";
@@ -8,7 +7,6 @@ import { normaliseUsage } from "../Usage";
 import { asRecord } from "../WireHelpers";
 import { anthropicError } from "./Errors";
 
-/** The origin tag on `reasoning_details` written from Claude's thinking blocks. Bedrock and the 1P API share it: signatures are portable. */
 export const ANTHROPIC_REASONING_FORMAT = REASONING_FORMATS["anthropic"] as string;
 
 export type AnthropicUsage = {
@@ -39,10 +37,8 @@ export type AnthropicMessage = {
   usage: AnthropicUsage;
 };
 
-/** What the transport hands a converter when the provider answers: a message, or the error body that stands in for one. */
 export type AnthropicResponse = AnthropicMessage | { type: "error"; error: { type: string; message: string }; request_id?: string };
 
-/** Anthropic `stop_reason` -> `finish_reason`. */
 export const ANTHROPIC_FINISH: Readonly<Record<string, ChatFinishReason>> = {
   end_turn: ChatFinishReason.Stop,
   stop_sequence: ChatFinishReason.Stop,
@@ -58,10 +54,6 @@ export function finishOf(stopReason: string | null | undefined): ChatFinishReaso
   return stopReason === null || stopReason === undefined ? ChatFinishReason.Stop : (ANTHROPIC_FINISH[stopReason] ?? ChatFinishReason.Error);
 }
 
-/**
- * Anthropic's `input_tokens` leaves out what was read from or written to the cache (both are added back) and its
- * `output_tokens` already holds the thinking tokens, which are named in the details. The arithmetic is `normaliseUsage`'s.
- */
 export function anthropicUsage(usage: AnthropicUsage): NonNullable<ChatResult["usage"]> {
   return normaliseUsage({
     inputTokens: usage.input_tokens ?? 0,
@@ -98,7 +90,6 @@ export function fromAnthropicResponse(res: AnthropicResponse, ctx: ResponseConte
     } else if (block.type === "tool_use" && typeof block["id"] === "string" && typeof block["name"] === "string") {
       toolCalls.push({ id: block["id"], type: "function", function: { name: block["name"], arguments: JSON.stringify(asRecord(block["input"]) ?? block["input"] ?? {}) } });
     }
-    // Server tool blocks and citations have no slot in a chat message; they stay in the provider record.
   });
   const finish = finishOf(res.stop_reason);
   const content = text.join("");

@@ -1,8 +1,3 @@
-/**
- * `core`: the public entry. What a consumer needs to build on the packages: the message and generation vocabulary, the clock, ids,
- * the model client and the operations. Everything else in `core` is internal: it is reachable inside this repository (the
- * `repo` condition, docs/PUBLIC_API.md) and not by a consumer. To make a name public, export it here and list it in docs/PUBLIC_API.md.
- */
 
 export { type AiCaller, AiCallerKind, AiCallerSchema } from "./Caller";
 export { AsyncLock, type Deferred, deferred, Semaphore, withTimeout } from "./Async";
@@ -190,7 +185,6 @@ export { DEFAULT_DELEGATION_REVIEW, DelegationReviewMode } from "./DelegationRev
 export { FactLabelsSchema, MemoryLabelsMode, MemoryLabelsModeSchema } from "./MemoryLabels";
 export type { FactLabels } from "./MemoryLabels";
 
-// The model API (`/api/v1`) vocabulary and the model-catalogue files, for the host, the API app and the models plugin.
 export { ChatErrorType, ChatFinishReason } from "./converters/Converter";
 export { OpenAiDialect } from "./converters/openai/OpenAiWire";
 export type { ChatRequest, ChatResult, ChatStreamChunk } from "./converters/Converter";

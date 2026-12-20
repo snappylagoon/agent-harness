@@ -10,42 +10,27 @@ import { parseWorktreeList } from "./Worktrees";
 import { listWorktreesFromFiles } from "./WorktreeFiles";
 import type { IWorktreeEntry } from "./Worktrees";
 
-/**
- * How the worktrees of one repository are found (docs/PROJECTS.md, "How worktrees are found"). Git is the only source: one call finds the
- * git common dir, one call lists the worktrees. The first record is the main worktree. A folder that is gone is marked prunable even on a
- * git that does not say so. The result is never empty: a scan that lists nothing is a failed scan. When git cannot be run (not found, too
- * slow) the same list is read from the files (`listWorktreesFromFiles`) and the scan says so in `source` and `gitProblem`.
- */
 
-/** The time limit of one git call of a scan, in ms. */
 export const SCAN_TIMEOUT_MS = 20_000;
 
-/** How many linked worktree folders are checked at the same time. */
 export const SCAN_STAT_CONCURRENCY = 8;
 
-/** One worktree git lists. `main` is true for the first record only. */
 export interface IScannedWorktree extends IWorktreeEntry {
   readonly main: boolean;
 }
 
-/** The worktrees of one repository. `commonDir` is git's spelling; `repoKey` is the key of its real path (one per repository). */
 export interface IWorktreeScan {
   readonly commonDir: string;
   readonly repoKey: string;
-  /** True when the repository has no working tree of its own (a bare repository). */
   readonly bare: boolean;
   readonly entries: readonly IScannedWorktree[];
-  /** Where the list came from. Absent means git. */
   readonly source?: "git" | "files";
-  /** Why git was not used when `source` is `files`. */
   readonly gitProblem?: string;
 }
 
-/** How long a git that was not found or timed out is not tried again by the default runner, in ms (a timeout costs up to 20 s). */
 export const GIT_BACKOFF_MS = { notFound: 15_000, timedOut: 60_000 } as const;
 let gitDown: { readonly until: number; readonly reason: string } | null = null;
 
-/** Forgets the backoff (tests). */
 export function resetGitBackoff(): void {
   gitDown = null;
 }
@@ -55,17 +40,11 @@ const refusal = (error: GitError): boolean => /dubious ownership|safe\.directory
 export interface IScanOptions {
   readonly git?: GitRunnerLike;
   readonly timeoutMs?: number;
-  /** Replaces the folder check (tests). Resolves true when the folder exists. */
   readonly exists?: (path: string) => Promise<boolean>;
 }
 
 const lines = (text: string): string[] => text.split(/\r?\n/).filter((line) => line !== "");
 
-/**
- * The git common dir of the repository `start` is in, and the top level of its working tree (null for a bare repository). One call asks
- * for both. A bare repository has no top level, so git fails that call and the common dir is asked alone; a git older than 2.31 has no
- * `--path-format`, so the answer is resolved against `start`.
- */
 export async function resolveRepository(start: string, git: GitRunnerLike = runGitAsync): Promise<{ readonly commonDir: string; readonly topLevel: string | null }> {
   const ask = async (args: readonly string[]): Promise<string[] | null> => {
     try {
@@ -80,12 +59,10 @@ export async function resolveRepository(start: string, git: GitRunnerLike = runG
   if (common?.length === 1) return { commonDir: common[0]!, topLevel: null };
   const old = await ask(["--git-common-dir"]);
   if (old?.length === 1) return { commonDir: resolve(start, old[0]!), topLevel: null };
-  // none worked: ask once more so the error is git's own
   await git(["rev-parse", "--git-common-dir"], start, { timeoutMs: SCAN_TIMEOUT_MS });
   throw new GitError("git rev-parse gave no common dir", ["rev-parse"]);
 }
 
-/** The porcelain list: `-z` first, the line form on a git that does not know `-z` (older than 2.36). */
 async function listPorcelain(start: string, git: GitRunnerLike, timeoutMs: number): Promise<string> {
   const options = { timeoutMs, raw: true } as const;
   try {
@@ -98,7 +75,6 @@ async function listPorcelain(start: string, git: GitRunnerLike, timeoutMs: numbe
   }
 }
 
-/** Git can list the git dir itself as the main worktree (a separate git dir); the working tree is the folder above `.git`. */
 function repairMain(entry: IWorktreeEntry): IWorktreeEntry {
   return !entry.bare && basename(entry.path).toLowerCase() === ".git" ? { ...entry, path: dirname(entry.path) } : entry;
 }
@@ -112,7 +88,6 @@ const folderExists = async (path: string): Promise<boolean> => {
   }
 };
 
-/** Marks a linked worktree whose folder is gone as prunable. At most `SCAN_STAT_CONCURRENCY` checks run at once. */
 async function markMissing(entries: readonly IScannedWorktree[], exists: (path: string) => Promise<boolean>): Promise<IScannedWorktree[]> {
   const out = [...entries];
   const todo = out.flatMap((entry, index) => (entry.main || entry.prunable ? [] : [index]));
@@ -127,7 +102,6 @@ async function markMissing(entries: readonly IScannedWorktree[], exists: (path: 
   return out;
 }
 
-/** Two records with one key are one worktree (a junction or a short name); the one whose folder is there wins. The order is kept. */
 function dedupe(entries: readonly IScannedWorktree[]): IScannedWorktree[] {
   const seen = new Map<string, number>();
   const out: IScannedWorktree[] = [];
@@ -144,7 +118,6 @@ function dedupe(entries: readonly IScannedWorktree[]): IScannedWorktree[] {
   return out;
 }
 
-/** Lists the worktrees of the repository `start` is in (its working tree, a linked worktree, a subfolder, or a bare repository). Throws when git fails (a refusal) or lists nothing; a git that cannot be run gives the list read from the files. */
 export async function scanWorktrees(start: string, options: IScanOptions = {}): Promise<IWorktreeScan> {
   const backoff = options.git === undefined;
   const finish = async (scan: IWorktreeScan): Promise<IWorktreeScan> => {
@@ -187,11 +160,6 @@ const textOf = (path: string): string | null => {
   }
 };
 
-/**
- * A cheap summary of what the worktree list depends on, read from the files in the git common dir and never from git: the head of the
- * repository and of each linked worktree (and the branch tip it names), each `gitdir` and `locked` file, and whether the worktree folder
- * is still there. Equal summaries mean the list is unchanged, so the git call can be skipped.
- */
 export function worktreeFingerprint(commonDir: string): string {
   const parts: string[] = [];
   const head = (dir: string): void => {
@@ -211,7 +179,6 @@ export function worktreeFingerprint(commonDir: string): string {
   try {
     names = readdirSync(join(commonDir, "worktrees")).sort();
   } catch {
-    // no linked worktree yet
   }
   for (const name of names) {
     const dir = join(commonDir, "worktrees", name);
@@ -223,29 +190,24 @@ export function worktreeFingerprint(commonDir: string): string {
   return createHash("sha1").update(parts.join("\0")).digest("hex");
 }
 
-/** The folders a watcher must watch for the admin data of the repository: the common dir, its `worktrees` folder and each entry in it. */
 export function worktreeAdminDirs(commonDir: string): string[] {
   const dirs = [commonDir, join(commonDir, "worktrees")];
   try {
     for (const name of readdirSync(join(commonDir, "worktrees")).slice(0, 64)) dirs.push(join(commonDir, "worktrees", name));
   } catch {
-    // no linked worktree yet
   }
   return dirs;
 }
 
-/** Why a worktree is shown as it is. A managed worktree is inside the project's `workspaces/<name>/<repo>` layout and git lists it; everything else git lists is external. */
 export const WorktreeOwnership = { Managed: "managed", External: "external" } as const;
 export type WorktreeOwnership = (typeof WorktreeOwnership)[keyof typeof WorktreeOwnership];
 
-/** The keys of a path: its own and (when the folder exists) the one after links are resolved. */
 const keysOf = (path: string): string[] => {
   const own = normalizePath(path);
   const real = realKey(path);
   return real === null || real === own ? [own] : [own, real];
 };
 
-/** True when `path` is `depth` or more levels below `root` (by any pair of keys, so a junction or a short name still matches). */
 export function isBelow(path: string, root: string, depth = 1): boolean {
   const need = Math.max(depth, 1);
   for (const base of keysOf(root)) {
@@ -256,7 +218,6 @@ export function isBelow(path: string, root: string, depth = 1): boolean {
   return false;
 }
 
-/** The ownership of each scanned worktree. Managed: git lists it and it is at `<managedRoot>/<name>/<repo>` or deeper. */
 export function ownershipOf(entry: IWorktreeEntry, managedRoot: string): WorktreeOwnership {
   return isBelow(entry.path, managedRoot, 2) ? WorktreeOwnership.Managed : WorktreeOwnership.External;
 }

@@ -11,8 +11,6 @@ import type { Session } from "@agent-harness/sessions/records/Session";
 import type { SessionEnv } from "@agent-harness/sessions/services/Support";
 import { contextOf } from "./support";
 
-// The proof that storing a prompt command as two parts (the typed line, shown; the expansion, sent) changes nothing the model reads: the old
-// representation (one text part holding the expansion) and the new one, built by the real gate code, give the same provider-bound messages.
 
 const TEMPLATES: Readonly<Record<string, string>> = { review: "Review the changes. ", summarize: "Summarize the file." };
 const gate: ICommandGate = {
@@ -34,7 +32,6 @@ const skillPart = { kind: "text", text: block, source: { kind: "skill", name: "a
 
 const userMessage = (content: object[]): AiMessage => AiMessageSchema.parse({ id: "u1", role: AiRole.USER, content, caller: null });
 
-/** What the host stores today: the typed message, through the gate and the skill mentions, as `requestFor` does. */
 async function stored(content: object[]): Promise<AiMessage> {
   const message = userMessage(content);
   const expanded = await expandCommandMessage(env, session, message, caller);
@@ -42,7 +39,6 @@ async function stored(content: object[]): Promise<AiMessage> {
   return expandSkillMessage(env, expanded.message, typedText, "s1").message;
 }
 
-/** What the model is sent for a one-message conversation, as chat messages, and the rough token count of the conversation. */
 function sent(message: AiMessage): { readonly chat: unknown; readonly tokens: number } {
   const context = contextOf([message], 1);
   const built = aiAgentContextToContext(context);
@@ -56,7 +52,6 @@ function sent(message: AiMessage): { readonly chat: unknown; readonly tokens: nu
   return { chat: chat.value, tokens: aiAgentContextEstimatedTokens(context) };
 }
 
-/** The message with the host's turn note in front, as the turn start adds it after the message is stored. */
 const withNote = (message: AiMessage): AiMessage => AiMessageSchema.parse({ ...message, content: [note, ...message.content] });
 
 describe("the model reads the same after a prompt command is stored as two parts", () => {

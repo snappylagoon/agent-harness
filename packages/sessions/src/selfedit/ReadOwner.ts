@@ -2,7 +2,6 @@ import { AsyncLock } from "@agent-harness/core";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 
 export type SelfEditRead = <T>(inspect: (unit: ISessionUnitOfWork) => Promise<T>) => Promise<T>;
-/** A dedicated connection, serialized because SQLite storage caches its unit; never the active journal unit. */
 export class SelfEditReadOwner {
   private readonly lock = new AsyncLock();
   constructor(private readonly journal: ISessionUnitOfWork, private readonly unitOfWork: () => Promise<ISessionUnitOfWork>) {}

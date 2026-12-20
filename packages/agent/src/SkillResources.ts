@@ -1,26 +1,14 @@
-/**
- * The lookups of the `skills` tool: op `list` (the catalog of skills, searchable) and op `file` (the files a skill
- * ships, read as text without running anything). Both only read and are never asked about (docs/specs/LAZY_CATALOG_PLAN.md, section 7).
- * They read the skills the agent holds, so a skill the model may not see (not on demand, `disable-model-invocation`) is not here.
- */
 
 import { SKILL_RESOURCE_KINDS, type SkillResourceKind } from "@agent-harness/core";
 import type { AiSkill } from "./skills/Skill";
 import type { AiToolSet } from "./tools/Toolset";
 
-/** The most conversations whose taken skills are held. */
 export const MAX_TAKEN_CONVERSATIONS = 64;
 
-/**
- * The skills whose body the model has taken, **per conversation**: a turn binds the set its transcript shows (`skillsLoadedIn`), so it
- * is right after a resume and never shared with another conversation, and the `skills` tool adds to it during the turn.
- * Bounded: the conversation least recently bound goes when more than `MAX_TAKEN_CONVERSATIONS` are held.
- */
 export class SkillsTaken {
   private readonly held = new Map<string, Set<string>>();
   private readonly toolsets = new Map<string, AiToolSet>();
 
-  /** Replace what a conversation has taken with what its transcript shows. */
   bind(conversationId: string | null, names: Iterable<string>): void {
     const key = conversationId ?? "";
     this.held.delete(key);
@@ -32,7 +20,6 @@ export class SkillsTaken {
     }
   }
 
-  /** Bind the active turn's toolset for a conversation so `skills` op `load` can report tool availability. */
   bindToolset(conversationId: string | null, toolset: AiToolSet): void {
     const key = conversationId ?? "";
     this.toolsets.delete(key);
@@ -62,9 +49,7 @@ export class SkillsTaken {
   }
 }
 
-/** The most text of one file a call returns (the loader's per-file cap); a longer file is read in pages with `offset`. */
 export const SKILL_RESOURCE_PAGE_CHARS = 256 * 1024;
-/** The most skills one `list` page holds. */
 export const LIST_SKILLS_MAX = 100;
 const LIST_SKILLS_DEFAULT = 50;
 
@@ -74,13 +59,11 @@ const KIND_OF_SEGMENT: Record<string, SkillResourceKind> = {
   scripts: SKILL_RESOURCE_KINDS.Script,
 };
 
-/** The kind of a resource, from the first segment of its path. */
 export function resourceKind(path: string): SkillResourceKind {
   const first = path.split("/")[0] ?? "";
   return path.includes("/") ? (KIND_OF_SEGMENT[first] ?? SKILL_RESOURCE_KINDS.Other) : SKILL_RESOURCE_KINDS.Other;
 }
 
-/** How many resources a skill ships, by kind (kinds with none are left out), in a fixed order. */
 export function resourceCounts(skill: AiSkill): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const path of Object.keys(skill.files)) {
@@ -98,20 +81,17 @@ const isText = (content: string): boolean => !content.includes("\u0000");
 const bytes = (content: string): number => Buffer.byteLength(content, "utf8");
 const byName = (a: AiSkill, b: AiSkill): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
-/** A path that leaves the skill's directory: absolute, drive-lettered, or with a `..` segment. */
 function escapes(path: string): boolean {
   const normal = path.replaceAll("\\", "/");
   return normal.startsWith("/") || /^[a-zA-Z]:/.test(normal) || normal.split("/").includes("..");
 }
 
-/** Up to five paths that share a name part with `path`, else the first five. */
 function nearest(path: string, paths: readonly string[]): string[] {
   const last = (path.split("/").pop() ?? path).toLowerCase();
   const near = paths.filter((p) => p.toLowerCase().includes(last) || last.includes((p.split("/").pop() ?? p).toLowerCase()));
   return (near.length > 0 ? near : paths).slice(0, 5);
 }
 
-/** What op `list` of the `skills` tool answers: the skills whose name or description holds `query`, one page. */
 export function listSkillsText(skills: readonly AiSkill[], taken: SkillsTaken, conversationId: string | null, args: { readonly query?: string; readonly offset?: number; readonly limit?: number }): string {
   const sorted = [...skills].sort(byName);
   const needle = (args.query ?? "").trim().toLowerCase();
@@ -130,7 +110,6 @@ export function listSkillsText(skills: readonly AiSkill[], taken: SkillsTaken, c
   return JSON.stringify({ total: matches.length, offset: start, skills: rows, note: `Showing ${page.length} of ${matches.length}.${more}` });
 }
 
-/** What op `file` of the `skills` tool answers: a skill's files (no `path`), or one file as text, one page. */
 export function skillFileText(skills: readonly AiSkill[], name: string, path: string | undefined, offset: number | undefined): string {
   const named = new Map(skills.map((s) => [s.name, s] as const));
   const skill = named.get(name);

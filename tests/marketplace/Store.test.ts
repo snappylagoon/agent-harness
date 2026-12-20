@@ -6,11 +6,9 @@ import { MarketplaceError, MarketplaceErrorCode, MarketplaceStore, PROJECT_STATE
 import type { IMarketplacePolicy } from "@agent-harness/plugin-marketplace";
 import { bundle, catalogue, cleanTemp, commitAll, fileUrl, put, temp } from "./Support";
 
-// The marketplace store (docs/MARKETPLACE.md, S6) against real folders and real git repositories: catalogues, sources, trust, pinning, policy, scopes, updates.
 
 afterEach(cleanTemp);
 
-/** The code of the `MarketplaceError` `work` throws. */
 function codeOf(work: () => unknown): string {
   try {
     work();
@@ -33,7 +31,6 @@ function open(policy?: IMarketplacePolicy): Setup {
   return setup;
 }
 
-/** A folder marketplace `team` with a plugin `tools` (prose and a script) and a plugin `prose` (prose only), both by relative path. */
 function folderMarketplace(): string {
   const root = temp("mk-market-");
   bundle(join(root, "plugins", "tools"), { name: "tools", version: "1.0.0", skills: { lint: "Lint it." }, files: { "skills/lint/scripts/run.sh": "echo lint" } });
@@ -226,7 +223,6 @@ describe("uninstalling and removing", () => {
 });
 
 describe("git sources", () => {
-  /** A repository `repo` holding a bundle `remote`; returns it and the first commit. */
   function remote(version = "1.0.0"): { repo: string; first: string } {
     const repo = temp("mk-repo-");
     bundle(repo, { name: "remote", version, skills: { go: `Version ${version}` } });

@@ -7,11 +7,7 @@ import { createLocalClient } from "../Local";
 import type { Dispatch, DispatchRequest, LocalClientOptions, LocalSubscribe, LocalSubscribeRequest } from "../Local";
 import type { AgentClient, MethodParams, RawNotification } from "../Types";
 
-// An in-memory stand-in for the server, so the CLI and the UI can be built and tested with no server, no network and no model.
-// You script what each method answers; the helper speaks the dispatch contract (wire spelling, error envelopes) and the client
-// does the rest, so a script is written in the SDK's own camelCase.
 
-/** An error the fake answers with: `fail("session_not_found", "No such session")`. */
 export class Failure {
   constructor(
     readonly code: string,
@@ -22,15 +18,12 @@ export class Failure {
 
 export const fail = (code: string, message = code, details: Record<string, unknown> | null = null): Failure => new Failure(code, message, details);
 
-// The answers are loosely typed: a UI mock writes only the fields it shows. `validate: true` checks each against the method's result schema.
 type Answer<M extends MethodName> = Failure | Record<string, unknown> | readonly unknown[] | DownloadParts;
 
-/** What a method answers: a value, a `fail(...)`, or a function of the params (camelCase) and the raw request. */
 export type Scripted<M extends MethodName> = Answer<M> | ((params: MethodParams<M>, request: DispatchRequest) => Answer<M> | Promise<Answer<M>>);
 
 export type Script = { readonly [M in MethodName]?: Scripted<M> };
 
-/** The notifications of a subscription, or a function of its params that gives them; `cursor` is the feed's `seq` as a string. */
 export type ScriptedStream<M extends MethodName> =
   | readonly { readonly cursor: string; readonly event: Record<string, unknown> }[]
   | ((params: MethodParams<M>, request: LocalSubscribeRequest) => AsyncIterable<RawNotification>);
@@ -41,11 +34,9 @@ export type FakeLocal = {
   readonly client: AgentClient;
   readonly dispatch: Dispatch;
   readonly subscribe: LocalSubscribe;
-  /** Every request the fake saw, in order. */
   readonly calls: DispatchRequest[];
 };
 
-/** A dispatch and a subscribe over scripts, and the local client built on them. A method with no script answers `not_scripted`. */
 export function createFakeLocal(script: Script, streams: StreamScript = {}, options: LocalClientOptions & { readonly validate?: boolean } = {}): FakeLocal {
   const calls: DispatchRequest[] = [];
   const dispatch: Dispatch = async (request) => {

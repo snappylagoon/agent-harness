@@ -6,19 +6,14 @@ import { isPublic, packageFolders, scanTracked, trackedFiles } from "./Imports";
 import { ratchetProblems } from "./Ratchet";
 import { ROOT } from "./SourceScan";
 
-// A core plugin is a repo-shaped folder (README.md, plugin.json) and is self-contained: it reaches no file outside its own
-// folder by a relative path, and it reaches other packages through their public entries (deep imports are counted, shrink-only).
 
-/** The scan tests read every tracked source file: on a cold disk that takes 15 s, warm it takes under 1 s. */
 const SCAN_TIMEOUT_MS = 60_000;
 const PLUGIN_PREFIX = "plugin-";
 const plugins = packageFolders().filter((folder) => folder.startsWith(PLUGIN_PREFIX));
 const folderPath = (folder: string, file: string): string => join(ROOT, "packages", folder, file);
 
-/** A relative specifier in an import, an export-from or a dynamic import. */
 const RELATIVE = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])(\.{1,2}(?:\/[^"']*)?)\1/g;
 
-/** The relative specifiers of a text that resolve outside the package folder. `file` is repo-relative, e.g. `packages/plugin-x/src/A.ts`. */
 export function relativeEscapes(file: string, text: string): string[] {
   const root = /^packages\/[^/]+/.exec(file)![0];
   return [...text.matchAll(RELATIVE)]

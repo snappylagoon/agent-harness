@@ -10,51 +10,35 @@ import type { IPromptRefusal, IPromptSpec } from "./Format";
 
 declare module "@deepseek-ai/cordis" {
   interface Context {
-    /** The folder the prompt files are written to (what `prompts.set` needs) and a way to read it again at once. */
     promptsFiles: PromptsFiles;
   }
   interface Events {
-    /** A prompt file or inline prompt was refused: the previous prompt for the operation stays. */
     "prompts/refused"(refusal: IPromptRefusal): void;
   }
 }
 
 export interface IPromptsDirectoryOptions {
-  /** The folder of `<prompt id>.md` files (`op_title_generate.md`, `op_summaries_session.md` ...; (top level only; `README.md` and subfolders such as `examples/` are not read). */
   readonly directory?: string;
-  /**
-   * Prompts given inline, by prompt id (`op_decide`): text (a plain prompt with no parameters) or `{description, parameters, template}`.
-   * They sit under the folder: a file for the same operation wins over its inline prompt.
-   */
   readonly prompts?: Readonly<Record<string, string | IPromptSpec>>;
-  /**
-   * Follow the folder even when the kernel does not watch (`kernel.watch()`): the desktop app's engine never does, and a person who saves a prompt in the
-   * app expects the next operation call to use it. Default false: the kernel decides.
-   */
   readonly watch?: boolean;
 }
 
-/** The environment variable that names the user's prompts folder (the desktop app sets it to `<app data>/prompts`). */
 export const PROMPTS_DIR_ENV = "AGENT_HARNESS_PROMPTS_DIR";
 
-/** The folder the plugin reads, and a re-read that makes a write show in the `prompts` registry at once (without waiting for a watcher). */
 export class PromptsFiles extends Service {
   constructor(
     ctx: Context,
-    /** The folder of `op_*.md` files, or null when the plugin has none. */
     readonly directory: string | null,
     private readonly reread: () => void,
   ) {
     super(ctx, "promptsFiles");
   }
 
-  /** Read the folder again now. */
   refresh(): void {
     this.reread();
   }
 }
 
-/** Call `onChange` (debounced) when anything in `directory` changes, for the life of the plugin, whether or not the kernel watches. */
 function followAlways(ctx: Context, directory: string, onChange: () => void, debounceMs = 150): void {
   const watchers: FSWatcher[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -66,7 +50,6 @@ function followAlways(ctx: Context, directory: string, onChange: () => void, deb
       }),
     );
   } catch {
-    // a folder that cannot be watched is not followed
   }
   ctx.effect(() => () => {
     clearTimeout(timer);
@@ -80,10 +63,8 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** The prompt ids files are named by start with this. */
 const ID_PREFIX = "op_";
 
-/** What a file name that is not a prompt id is told: the id it probably meant. */
 function unprefixed(name: string): string {
   const meant = isPromptOperation(`${ID_PREFIX}${name}`) ? `did you mean ${ID_PREFIX}${name}.md?` : `operation prompt ids are [${PROMPT_OPERATIONS.join(", ")}]`;
   return `${name}.md is not an operation prompt id: ${meant}`;
@@ -96,14 +77,6 @@ function promptFiles(directory: string): { operation: string; path: string }[] {
     .sort((a, b) => a.operation.localeCompare(b.operation));
 }
 
-/**
- * Plugin `prompts-directory`: puts the prompts of `config/prompts/<operation>.md` (and the `prompts` option) in the `prompts`
- * registry, keyed by operation. The operations read the registry at each call, so while the kernel watches
- * (`kernel.watch()`) an edit, addition or removal is followed by the next call (with `watch: true` the folder is followed whether or not the kernel watches). A file that is refused (it does not parse,
- * names an unknown operation, declares other parameters than the operation fills) leaves the previous prompt in place and is
- * announced as `prompts/refused` (and written to the console); a removed file falls back to the inline prompt, then to the
- * built-in default. Unmounting removes every prompt it registered.
- */
 export default definePlugin<IPromptsDirectoryOptions>({
   name: "prompts-directory",
   inject: ["prompts"],
@@ -129,7 +102,6 @@ export default definePlugin<IPromptsDirectoryOptions>({
       }
     }
 
-    // what the folder holds now; a file's prompt is the last good one, kept while the file is refused
     const files = new LastGoodSet<string, { text: string; entry: IPromptEntry }, IPromptRefusal>({ same: (held, next) => held.text === next.text, announce });
     const registered = new Map<string, { entry: IPromptEntry; remove: () => void }>();
 
@@ -146,9 +118,6 @@ export default definePlugin<IPromptsDirectoryOptions>({
       }
     };
 
-    // the history hook: a file of this pass that read (never a refused one) and whose snapshot differs from what this process last handed is given to the
-    // `versions` seam as source `file`; the seam writes nothing when the content equals the latest version. What the host or the tool wrote itself is
-    // recorded by them with their caller, so it is skipped here. A removed file is not recorded (only a reset records a tombstone).
     const handed = new Map<string, string>();
     const recordReloads = (good: ReadonlyMap<string, { text: string }>): void => {
       const versions = ctx.get("versions");
@@ -173,7 +142,6 @@ export default definePlugin<IPromptsDirectoryOptions>({
       }
     };
 
-    // one pass over the folder: the prompts that read, and the files refused (named)
     const read = (): void => {
       const good = new Map<string, { text: string; entry: IPromptEntry }>();
       const refused = new Map<string, IPromptRefusal>();

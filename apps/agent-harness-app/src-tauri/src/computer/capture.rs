@@ -1,17 +1,17 @@
-//! Screenshot decisions that need no OS: the size fit, the downscale, a minimal PNG writer and the sha256 of the result.
-//! The OS only gives raw pixels (`capture_win.rs`); everything else about a capture is decided here and tested here.
+
+
 use super::engine::{EngineError, EngineResult, Frame};
 
-/// Limits of one capture (`COMPUTER_CONTROLLER_LIMITS` on the TypeScript side).
+
 pub(crate) const MAX_CAPTURE_BYTES: u64 = 16 * 1024 * 1024;
 pub(crate) const MAX_CAPTURE_DIM: u32 = 8192;
 pub(crate) const MAX_CAPTURE_PIXELS: u64 = 16_777_216;
-/// The size of a stored (not compressed) deflate block is at most this many bytes.
+
 const STORED_BLOCK: usize = 65_535;
-/// The shrink steps `fit_size` tries before it gives up.
+
 const MAX_FIT_STEPS: usize = 16;
 
-/// A capture ready to leave the shell: the PNG, its size and the sha256 of the PNG bytes.
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct EncodedCapture {
     pub png: Vec<u8>,
@@ -20,7 +20,7 @@ pub(crate) struct EncodedCapture {
     pub sha256: String,
 }
 
-/// The exact byte length of the PNG that `encode_png` writes for an RGB image of this size.
+
 pub(crate) fn png_len(width: u32, height: u32) -> u64 {
     let raw = u64::from(height) * (1 + 3 * u64::from(width));
     let blocks = raw.div_ceil(STORED_BLOCK as u64).max(1);
@@ -28,8 +28,8 @@ pub(crate) fn png_len(width: u32, height: u32) -> u64 {
     8 + (12 + 13) + (12 + zlib) + 12
 }
 
-/// The largest size at most the given one that fits the dimension, pixel and byte ceilings, keeping the aspect ratio.
-/// `None` for an empty image or one that cannot be made to fit.
+
+
 pub(crate) fn fit_size(width: u32, height: u32, max_dim: u32, max_pixels: u64, max_bytes: u64) -> Option<(u32, u32)> {
     if width == 0 || height == 0 {
         return None;
@@ -51,7 +51,7 @@ pub(crate) fn fit_size(width: u32, height: u32, max_dim: u32, max_pixels: u64, m
     None
 }
 
-/// Nearest-neighbour downscale of an RGB image. The caller checked the buffer length.
+
 pub(crate) fn scale_rgb(rgb: &[u8], width: u32, height: u32, new_width: u32, new_height: u32) -> Vec<u8> {
     let mut out = Vec::with_capacity(new_width as usize * new_height as usize * 3);
     for y in 0..new_height {
@@ -65,7 +65,7 @@ pub(crate) fn scale_rgb(rgb: &[u8], width: u32, height: u32, new_width: u32, new
     out
 }
 
-/// BGRA rows (a GDI bitmap, alpha ignored) to RGB.
+
 pub(crate) fn bgra_to_rgb(bgra: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bgra.len() / 4 * 3);
     for px in bgra.chunks_exact(4) {
@@ -91,7 +91,7 @@ const fn crc_table() -> [u32; 256] {
 }
 static CRC_TABLE: [u32; 256] = crc_table();
 
-/// CRC-32 of a PNG chunk (type and data).
+
 pub(crate) fn crc32(parts: &[&[u8]]) -> u32 {
     let mut c = 0xFFFF_FFFFu32;
     for part in parts {
@@ -102,7 +102,7 @@ pub(crate) fn crc32(parts: &[&[u8]]) -> u32 {
     c ^ 0xFFFF_FFFF
 }
 
-/// Adler-32 of the raw (not compressed) image data.
+
 pub(crate) fn adler32(data: &[u8]) -> u32 {
     let (mut a, mut b) = (1u32, 0u32);
     for chunk in data.chunks(5552) {
@@ -123,7 +123,7 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&crc32(&[kind, data]).to_be_bytes());
 }
 
-/// A valid PNG (8 bit RGB, no filter, stored deflate blocks): no compression, no dependency. The caller checked the buffer length.
+
 pub(crate) fn encode_png(rgb: &[u8], width: u32, height: u32) -> Vec<u8> {
     let stride = 3 * width as usize;
     let mut raw = Vec::with_capacity(height as usize * (stride + 1));
@@ -164,7 +164,7 @@ const K: [u32; 64] = [
     0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-/// SHA-256 as 64 lower-case hex characters. No hash crate is a dependency of this crate, so it is written here.
+
 pub(crate) fn sha256_hex(data: &[u8]) -> String {
     let mut h: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
     let mut padded = Vec::with_capacity(data.len() + 72);
@@ -208,8 +208,8 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
     h.iter().map(|word| format!("{word:08x}")).collect()
 }
 
-/// The whole decision for a frame from the OS: check it, fit it to the limits, scale it, write the PNG, hash it.
-/// A frame that does not match its size, or that cannot fit, is `CaptureUnavailable`.
+
+
 pub(crate) fn encode_capture(frame: &Frame, max_dim: u32, max_pixels: u64, max_bytes: u64) -> EngineResult<EncodedCapture> {
     let expected = u64::from(frame.width) * u64::from(frame.height) * 3;
     if frame.width == 0 || frame.height == 0 || frame.rgb.len() as u64 != expected {
@@ -228,7 +228,7 @@ pub(crate) fn encode_capture(frame: &Frame, max_dim: u32, max_pixels: u64, max_b
     Ok(EncodedCapture { png, width, height, sha256 })
 }
 
-/// Overwrite then drop: the held pixels do not stay in freed memory.
+
 pub(crate) fn zeroise(mut bytes: Vec<u8>) {
     bytes.iter_mut().for_each(|b| *b = 0);
     std::hint::black_box(&bytes);

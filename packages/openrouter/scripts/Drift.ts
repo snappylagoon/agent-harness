@@ -1,6 +1,3 @@
-// Compares a fresh full spec with the vendored pruned one.
-//   bun packages/openrouter/scripts/Drift.ts [path-or-url]
-// Prints added, removed and changed schemas and operations. Exits 1 only when an operation we use is changed or gone.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

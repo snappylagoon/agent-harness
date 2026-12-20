@@ -11,8 +11,6 @@ import { AgentError } from "@agent-harness/client-sdk";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The foundation of the UI in the DOM (shadcn components on Base UI, the shell, the theme, the palette, toasts, the chat adapter). The logic is
-// in Foundation.test.ts. One DOM per process: these tests are registered by Ui.test.tsx, which owns that file.
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });
@@ -45,7 +43,6 @@ export function foundationTests(): void {
     test("the sidebar bar marks the open screen, and the demo plugin's panel follows the Options menu", async () => {
       const ui = open("#/models");
       const nav = within(await ui.view.findByRole("navigation", { name: "Main" }));
-      // the demo plugin's panel comes after the route entries, once the host's list has arrived
       await waitFor(() => expect(nav.getAllByRole("link").map((link) => link.getAttribute("aria-label"))).toEqual(["Demo panel", "Models and usage"]));
       expect(nav.getByLabelText("Models and usage").getAttribute("aria-current")).toBe("page");
       expect(ui.view.getByLabelText("Settings").getAttribute("aria-current")).toBeNull();
@@ -158,7 +155,7 @@ export function foundationTests(): void {
       const transcript = await demo.client.sessions.transcript({ sessionId: session.id });
       const ui = render(<TurnMessages view={{ ...viewOfTranscript(transcript.items[0]!), reasoning: "first I think" }} />);
       expect(ui.getByText("use a tool please")).toBeTruthy();
-      fireEvent.click(ui.container.querySelector("[data-slot=work-drawer-trigger]")!); // the steps of an ended turn are folded until opened
+      fireEvent.click(ui.container.querySelector("[data-slot=work-drawer-trigger]")!);
       expect(ui.getByText("Thought")).toBeTruthy();
       const line = ui.container.querySelector("[data-tool] [data-slot=trace-title]")!;
       expect(line.textContent).toMatch(/^Ran /);

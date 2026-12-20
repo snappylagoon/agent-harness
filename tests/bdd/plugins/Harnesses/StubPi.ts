@@ -1,7 +1,3 @@
-// A stand-in for the `pi` CLI (`pi --mode json -p`): prints a recorded-shape event stream and reads the prompt from stdin.
-// Arguments: the text it answers with; a delay in milliseconds before it answers; `tools` to make it call a tool first (its
-// `read`, answered with the text "file says hi") and then answer. `--version` prints a version the binding was recorded against.
-// Offline; the harness runs it as `command` instead of the real executable.
 const argv = process.argv.slice(2);
 
 if (argv.includes("--version")) {

@@ -8,7 +8,6 @@ import { browserActionToolView } from "@agent-harness/plugin-browser-tools";
 import { browserModelEvidence } from "../fixtures/browser-acceptance/Evidence";
 
 const turnId = "synthetic_turn", sessionId = "synthetic_session", caller = AiCallerSchema.parse({ id: "synthetic_owner" });
-/** Local candidate records exercise the verifier only: no model, executor, native ACK or durable receipt is produced. */
 function fixture() {
   const identity = { tenant: "default", sessionId, paneId: "pane", instanceId: "instance", controllerInstanceId: "controller", controllerEpoch: 1, leaseEpoch: 1, grantId: "grant", expiresAt: Date.now() + 60000 };
   const actions: BrowserActionRecord[] = [1, 2, 3].map(step => {

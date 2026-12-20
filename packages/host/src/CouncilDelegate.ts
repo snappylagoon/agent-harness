@@ -4,17 +4,14 @@ import { SessionAction, SessionDelegateRunner, executeTurn, loadSession, session
 
 import type { IHost } from "./Host";
 
-/** A closed local tool surface: no shell, network, plugin tools, lazy catalog, or further delegates. */
 const COUNCIL_READ_TOOLS = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep] as const;
 const COUNCIL_MAX_STEPS = 24;
 const COUNCIL_MAX_SECONDS = 120;
 
-/** Run one catalog member as an inspectable child, returning its answer only to the Council owner. */
 export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocation): Promise<Reply> {
   if (input.member.kind !== MemberKind.Agent) throw new Error("Council delegate requires an agent member");
   input.signal.throwIfAborted();
   const member = input.member;
-  // Resolve the parent's authorized workspace before opening the execution unit (the host refreshes bindings here).
   const workspace = await host.sessionWorkspace({ caller: input.origin.caller, sessionId: input.origin.sessionId });
   if (workspace.path === null || !workspace.exists) throw new Error("Council agents require an existing authorized workspace");
   const runtime = builtinTools(workspace.path, { tools: COUNCIL_READ_TOOLS });
@@ -33,7 +30,6 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
       if (env.agents === null || env.agentCatalog == null) throw new Error("Council agents require the catalog session runtime");
       const parent = await loadSession(env, input.origin.sessionId, input.origin.caller, { action: SessionAction.Run });
       const config = await sessionConfigOf(env, parent);
-      // No delegate lifecycle: Council owns settlement and delivery, so no member creates an issue or delivers a job result.
       const runner = new SessionDelegateRunner({ ...env, delegateLifecycle: null }, { startTurn, executeTurn }, parent.id, input.origin.turnId, null, config.agent?.permissions ?? {}, undefined, {
         runtime,
         tools: COUNCIL_READ_TOOLS,
@@ -46,7 +42,6 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
           name: member.agentId,
           description: "",
           agentId: member.agentId,
-          // CatalogDelegateSource replaces this placeholder with the selected catalog binding.
           agent: new AiAgent(member.agentId, { model: member.model ?? parent.labels.model ?? INHERIT_MODEL, tools: [] }),
           maxRunning: config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES,
         },

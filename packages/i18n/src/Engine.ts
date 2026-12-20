@@ -39,7 +39,6 @@ export function createLocalization(options: LocalizationOptions = {}) {
   let state: LocaleState = { status: LocaleStatus.Ready, locale: Locale.English, requestId: 0 };
   let active: AbortController | undefined;
   let sequence = 0;
-  // Platform preferences are advisory; denied storage/platform access falls back offline.
   const detect = () => { try { return options.ports?.detect?.() ?? []; } catch { return []; } };
   const readPreference = () => { try { return options.ports?.readPreference?.(); } catch { return undefined; } };
   const dispatch = (event: LocaleEvent) => { state = transitionLocale(state, event); };
@@ -76,7 +75,6 @@ export function createLocalization(options: LocalizationOptions = {}) {
         if (controller.signal.aborted || state.requestId !== requestId) return state;
         i18n.loadAndActivate({ locale, messages: { ...english, ...catalog } });
         dispatch({ type: "loaded", requestId });
-        // Persistence failure must not invalidate an already usable activated catalog.
         if (preference !== undefined) options.ports?.writePreference?.(locale);
       } catch (error) {
         if (!controller.signal.aborted) dispatch({ type: "failed", requestId, error });

@@ -3,7 +3,6 @@ import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 
 import { readSkillText, registerSkill } from "./Directory";
 
-// The skills of `config/skills/agha-*`, as text, so a compiled program carries them (docs/MARKETPLACE.md, "Internal skills").
 import aghaAddMcp from "../../../config/skills/agha-add-mcp/SKILL.md" with { type: "text" };
 import aghaAddTool from "../../../config/skills/agha-add-tool/SKILL.md" with { type: "text" };
 import aghaAddSkill from "../../../config/skills/agha-add-skill/SKILL.md" with { type: "text" };
@@ -17,8 +16,6 @@ import aghaWorktrees from "../../../config/skills/agha-worktrees/SKILL.md" with 
 import computerUse from "../../../config/skills/computer-use/SKILL.md" with { type: "text" };
 import browserRequests from "../../../config/skills/browser-requests/SKILL.md" with { type: "text" };
 
-// The files a skill attaches (a JSON file imported as text is typed as JSON by tsc: cast where used) (`references/`, `templates/`), as text too: `skills` (op `file`) read them from `AiSkill.files`.
-// `tests/agent/SkillFiles.test.ts` fails when a file of `config/skills/<name>` is missing here.
 import uiRefComposer from "../../../config/skills/agha-ui-plugin/references/composer.md" with { type: "text" };
 import uiRefModule from "../../../config/skills/agha-ui-plugin/references/module.md" with { type: "text" };
 import uiRefNavItem from "../../../config/skills/agha-ui-plugin/references/nav-item.md" with { type: "text" };
@@ -40,7 +37,6 @@ import shellRefMacos from "../../../config/skills/agha-shell-files/references/ma
 import shellRefMobile from "../../../config/skills/agha-shell-files/references/mobile.md" with { type: "text" };
 import shellRefWindows from "../../../config/skills/agha-shell-files/references/windows-powershell.md" with { type: "text" };
 
-/** The folder name of each skill to its SKILL.md: the name the front matter must carry. */
 export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   "agha-add-mcp": aghaAddMcp,
   "agha-add-skill": aghaAddSkill,
@@ -56,7 +52,6 @@ export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   "computer-use": computerUse,
 };
 
-/** The folder name of each skill to the text of its attached files, by path with `/` from the skill folder (SKILL.md left out). */
 export const INTERNAL_SKILL_FILES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "agha-shell-files": {
     "references/linux.md": shellRefLinux,
@@ -82,11 +77,6 @@ export const INTERNAL_SKILL_FILES: Readonly<Record<string, Readonly<Record<strin
   },
 };
 
-/**
- * Plugin `skills-internal`: registers the skills that explain how to configure the harness itself (add a skill, add an MCP server, edit the UI), the same
- * files as `config/skills/agha-*`, embedded in the program so the compiled sidecar has them with no folder to ship. They are on-demand skills: the
- * model sees a name and a description, and the `skills` tool gives the body. Leave the row out to have none of them.
- */
 export default definePlugin<Record<string, never>>({
   name: "skills-internal",
   inject: ["skills", "commands"],

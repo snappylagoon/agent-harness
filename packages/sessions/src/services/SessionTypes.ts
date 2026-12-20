@@ -1,11 +1,3 @@
-/**
- * Session type CRUD: `createSessionType`, `getSessionType`, `listSessionTypes`, `updateSessionType`,
- * `deleteSessionType`.
- *
- * A type is configuration (chat, goal, scheduled, evaluation), not a person's data, so none of these is scoped to an
- * owner: **who may administer types is the controller's to decide** (the platform's permissions), and `caller` is who
- * asked, for the record. A type's settings versions are `SessionTypeSettings`'.
- */
 
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { SessionConflict, SessionNotFound } from "../Errors";
@@ -27,11 +19,9 @@ async function load(env: SessionEnv, code: string): Promise<SessionType> {
 
 export type CreateSessionTypeInput = {
   readonly caller: AiCaller;
-  /** The key a session names: `chat`, `agent-run-eval`. Lower case, at most 32 characters. */
   readonly code: string;
   readonly name: string;
   readonly description?: string | null;
-  /** The tenant it is made for; null: shared. */
   readonly ownerTenant?: string | null;
 };
 
@@ -70,15 +60,10 @@ export async function listSessionTypes(env: SessionEnv, input: ListSessionTypesI
   return { items: await env.uow.sessionTypes.list({ activeOnly: input.activeOnly ?? false }) };
 }
 
-/**
- * Only what is set changes. `active: false` retires a type: it stays, its sessions keep working, and no new one can be
- * created of it. The `code` is the key and never changes.
- */
 export type UpdateSessionTypeInput = {
   readonly caller: AiCaller;
   readonly code: string;
   readonly name?: string | null;
-  /** `null` clears it; left out keeps it. */
   readonly description?: string | null;
   readonly active?: boolean | null;
 };
@@ -105,7 +90,6 @@ export type DeleteSessionTypeInput = { readonly caller: AiCaller; readonly code:
 
 export type DeleteSessionTypeOutput = { readonly deleted: boolean };
 
-/** The type and its settings versions, while no session is of it. A type in use is retired (`active: false`), not deleted. */
 export async function deleteSessionType(env: SessionEnv, input: DeleteSessionTypeInput): Promise<DeleteSessionTypeOutput> {
   await load(env, input.code);
   if ((await env.uow.sessions.countOfType(input.code)) > 0) {

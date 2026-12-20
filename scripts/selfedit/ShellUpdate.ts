@@ -1,15 +1,7 @@
-/**
- * The desktop-shell updater, pure side (docs/specs/SELF_EDIT_CORE_PLAN.md, S3.8, tier T4). The Tauri updater plugin downloads and installs a signed
- * bundle; this file holds what is testable without it: the static `latest.json` manifest (build, strict parse, version compare), the plan (is there
- * an update for this target, must the versioned sidecar pointer be reset) and the flow `runShellUpdate` over injected ports. The user gate is
- * absolute: nothing is installed without an approved answer, and a rejection or a timeout installs nothing. The Rust side is UNVERIFIED (not
- * compiled in the build that wrote this file).
- */
 import { ANSWER } from "./Approval";
 import type { ApprovalChannel } from "./Approval";
 import type { ClockPort, NotifyPort } from "./Swap";
 
-/** Tauri v2 static `latest.json`: snake_case wire fields. */
 export type UpdaterPlatformEntry = { signature: string; url: string };
 export type UpdaterManifest = { version: string; notes: string; pub_date: string; platforms: Record<string, UpdaterPlatformEntry> };
 
@@ -87,7 +79,6 @@ function parseVersion(value: string): { core: number[]; pre: string[] | null } {
   return { core: [Number(match[1]), Number(match[2]), Number(match[3])], pre: match[4] === undefined ? null : match[4].split(".") };
 }
 
-/** Semver precedence: a release is newer than its prereleases; numeric identifiers sort below alphanumeric ones. */
 export function isNewerVersion(current: string, candidate: string): boolean {
   const a = parseVersion(current);
   const b = parseVersion(candidate);
@@ -115,7 +106,6 @@ export function isNewerVersion(current: string, candidate: string): boolean {
 
 export type ShellUpdatePlan = { action: "none" | "update"; reason: string; entry?: UpdaterPlatformEntry; resetSidecarPointer: boolean };
 
-/** `resetSidecarPointer`: the installer ships a new bundled sidecar; a versioned self-edit binary named by sidecar-active.json would shadow it. */
 export function planShellUpdate(opts: { current: string; manifest: UpdaterManifest; target: string; activeSidecarPointer: string | null }): ShellUpdatePlan {
   const { current, manifest, target, activeSidecarPointer } = opts;
   if (!isNewerVersion(current, manifest.version)) return { action: "none", reason: `${current} is up to date (latest ${manifest.version})`, resetSidecarPointer: false };
@@ -129,17 +119,12 @@ export type ShellUpdateSummary = { from: string; to: string; notes: string; targ
 export type ShellUpdateResult = { outcome: ShellUpdateOutcome; reason: string; from: string; to: string };
 
 export type ShellUpdatePorts = {
-  /** The text of latest.json, or `null` when there is none (offline, no release). */
   check: () => Promise<string | null>;
   approve: (summary: ShellUpdateSummary) => Promise<{ approved: boolean; by: string }>;
-  /** The database copy, the same as the swap backup step. */
   backup: () => Promise<void>;
-  /** Tauri `downloadAndInstall`; the plugin checks the signature. */
   install: () => Promise<void>;
-  /** Removes the versioned-sidecar pointer; `restorePointer` puts it back. */
   resetPointer: () => Promise<void>;
   restorePointer: () => Promise<void>;
-  /** After the restart: true when the new shell is healthy. */
   verifyAfterRestart?: () => Promise<boolean>;
   notify: NotifyPort;
   journal: (entry: { at: number; step: string; detail?: string }) => void;
@@ -148,7 +133,6 @@ export type ShellUpdatePorts = {
 
 export type ShellUpdateOptions = { current: string; target: string; activeSidecarPointer: string | null };
 
-/** The `approve` port over the approval channel of Approval.ts: the question is published, no answer in time is a rejection. */
 export function channelApprove(channel: ApprovalChannel, newId: () => string, timeoutMs: number): ShellUpdatePorts["approve"] {
   return async (summary) => {
     const approvalId = newId();

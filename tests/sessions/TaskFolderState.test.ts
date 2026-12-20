@@ -37,7 +37,6 @@ const LEGAL: ReadonlyArray<readonly [State, string, State]> = [
   [P.Missing, K.Forget, null],
 ];
 
-// progress events outside creating, and a repeated end event when there is no phase
 const STALE: ReadonlyArray<readonly [State, string]> = [
   ...STATES.filter((state) => state !== P.Creating).flatMap((state) => [K.RepoReady, K.RepoFailed, K.AllReady].map((kind) => [state, kind] as const)),
   [null, K.RolledBack],

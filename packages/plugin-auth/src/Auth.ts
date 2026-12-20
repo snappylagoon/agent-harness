@@ -22,21 +22,6 @@ import { AuthError } from "./Refusal";
 import { StaticAuthenticator, StaticRowSchema } from "./Static";
 import { newApiToken, hashTokenSecret } from "./Token";
 
-/**
- * What an `auth` row says: which authenticators run, and where the pepper is.
- *
- *     - id: auth
- *       module: "@agent-harness/plugin-auth/Auth"
- *       options:
- *         database: true
- *         static: [{ id: Ab12Cd34Ef56, hash: "hmac:v1:<hex>", caller: { id: ci, kind: service }, tenant: acme, scopes: ["sessions:read"] }]
- *         launch: { tokenEnv: AGENT_HARNESS_LAUNCH_TOKEN, tenant: default }
- *         pepperRef: "secret:env:AGENT_HARNESS_TOKEN_PEPPER"
- *
- * The chain is `launch`, `static`, `database` (the first that recognises the token decides). `pepperRef` is one reference, or
- * `[{ version: 2, ref }, { version: 1, ref }]` newest first during a rotation. With `database` or `static` and no pepper, the host
- * refuses to start (`secret_not_found` naming the reference).
- */
 export const AuthOptionsSchema = z.strictObject({
   database: z.boolean().optional(),
   static: z.array(StaticRowSchema).optional(),
@@ -46,18 +31,13 @@ export const AuthOptionsSchema = z.strictObject({
 });
 export type AuthOptions = z.input<typeof AuthOptionsSchema>;
 
-/** What cannot travel in a plugins file: given from code (a test, a program). */
 export type AuthInjected = {
-  /** Replaces the pepper source (default: `pepperRef` through the secrets store, else the environment). */
   readonly peppers?: PepperSource;
-  /** The environment the launch token and the default pepper are read from (default `process.env`). */
   readonly env?: NodeJS.ProcessEnv;
 };
 
-/** What the plugin takes: row options (with what code injects), or (from the host's `auth` option) an `IAuth` already built, bare or as `{ auth }`. */
 export type AuthPluginOptions = (AuthOptions & AuthInjected) | IAuth | { readonly auth: IAuth } | { readonly source: () => IAuth };
 
-/** A function that returns the `IAuth`: the form that survives the plugin loader of the compiled app (it copies option values, so an instance loses its methods). */
 function isSourced(options: AuthPluginOptions): options is { readonly source: () => IAuth } {
   return typeof (options as { source?: unknown }).source === "function";
 }
@@ -70,24 +50,18 @@ function isWrapped(options: AuthPluginOptions): options is { readonly auth: IAut
   return !isAuth(options) && "auth" in options && isAuth((options as { auth: AuthPluginOptions }).auth);
 }
 
-/** What the host gives the seam once it has a store and an event stream. */
 export type AuthRuntime = {
   readonly withUnit: WithUnit;
   readonly emit: AuthAuditSink;
 };
 
-/** What `doctor` reads of the seam. */
 export type AuthFacts = {
   readonly authenticators: readonly string[];
-  /** `set`; `missing` (the database or static authenticator has no pepper); `not needed` (neither runs, or an `IAuth` of your own). */
   readonly pepper: "set" | "missing" | "not needed";
-  /** The error that says what is missing: the reference, never a value. */
   readonly pepperError: string | null;
   readonly pepperRefs: readonly string[];
   readonly database: boolean;
-  /** Ids of static rows past their `expires_at`. */
   readonly staticExpired: readonly string[];
-  /** False when the launch variable is empty; null when there is no launch authenticator. */
   readonly launchConfigured: boolean | null;
 };
 
@@ -100,14 +74,12 @@ export type IssueApiTokenInput = {
   readonly scopes: readonly string[];
   readonly createdBy: string;
   readonly expiresAt?: Date | null;
-  /** Limits of the model API; left out: unlimited. */
   readonly limits?: Partial<ITokenLimits>;
 };
 type AiCallerKindValue = (typeof AiCallerKind)[keyof typeof AiCallerKind];
 
 const SCOPE = /^[A-Za-z0-9_.:*-]+$/;
 
-/** The `auth` seam: the chain of authenticators the server asks who is calling, and the pepper behind the hashes. */
 export class AuthService extends Service implements IAuthService {
   readonly auth: IAuth;
 
@@ -165,21 +137,17 @@ export class AuthService extends Service implements IAuthService {
     return this.auth.authenticators();
   }
 
-  /** The host gives the seam its short units and its event stream; asked again after a plugin reload. */
   connect(runtime: AuthRuntime): void {
     this.runtime = runtime;
   }
 
-  /** Tell the event stream (`token.created`, `token.revoked`: the host does it once the unit has committed). */
   audit(event: AuthAuditEvent): void {
     try {
       this.runtime?.emit(event);
     } catch {
-      // a listener that throws must not undo a token
     }
   }
 
-  /** Refuse to start without a pepper when the database or static authenticator is on: throws `SecretError` `secret_not_found` naming the reference. */
   async assertReady(): Promise<void> {
     if (this.database !== null || this.statics !== null) {
       await requirePeppers(this.peppers);
@@ -214,10 +182,6 @@ export class AuthService extends Service implements IAuthService {
     };
   }
 
-  /**
-   * Make a token in `uow`: the hash under the first pepper, the row stored, the token returned once. The caller commits, then
-   * tells the stream with the returned `event`.
-   */
   async issueToken(uow: ISessionUnitOfWork, input: IssueApiTokenInput): Promise<{ readonly token: string; readonly record: ApiTokenInfo; readonly event: AuthAuditEvent }> {
     if (this.database === null) {
       throw new AuthError(AiErrorCode.AuthNotConfigured, "the auth seam has no database authenticator: tokens cannot be made");
@@ -258,7 +222,6 @@ export class AuthService extends Service implements IAuthService {
     };
   }
 
-  /** Revoke a token of `tenant` (a token of another tenant is as good as not there): the event for the stream once the unit commits. */
   async revokeToken(uow: ISessionUnitOfWork, input: { readonly tenant: string; readonly tokenId: string; readonly revokedBy: string }): Promise<AuthAuditEvent> {
     const mine = (await uow.apiTokens.list(input.tenant)).some((token) => token.id === input.tokenId);
     if (!mine) {
@@ -270,12 +233,10 @@ export class AuthService extends Service implements IAuthService {
   }
 }
 
-/** The chain as it is now, or null while no `auth` plugin is mounted (no API authentication). */
 export function liveAuth(ctx: Context): IAuth | null {
   return (ctx.get("auth") as AuthService | undefined)?.auth ?? null;
 }
 
-/** Plugin `auth`: provides the `auth` seam over the database, static and launch authenticators. */
 export default definePlugin<AuthPluginOptions>({
   name: "auth",
   capabilities: [],

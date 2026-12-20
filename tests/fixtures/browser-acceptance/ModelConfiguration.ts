@@ -14,7 +14,6 @@ export const AcceptanceConfigurationSchema = z.strictObject({
 export type AcceptanceConfiguration = z.infer<typeof AcceptanceConfigurationSchema>;
 const invalid = (): never => { throw new AcceptanceFailure(AcceptanceFailureCode.ConfigurationRefused); };
 const connection = z.strictObject({ base_url: z.literal(P.connection.base_url), dialect: z.literal(P.connection.dialect), max_tokens_field: z.literal(P.connection.max_tokens_field), attempts: z.literal(1), read_timeout: z.literal(60) });
-/** Projects the configured offering only. No secret resolution, provider discovery, I/O or retained raw YAML. */
 export function captureAcceptanceConfiguration(labs: string, providers: string): AcceptanceConfiguration {
   try {
     if (Buffer.byteLength(labs) > 65536 || Buffer.byteLength(providers) > 65536) return invalid();
@@ -28,7 +27,6 @@ export function captureAcceptanceConfiguration(labs: string, providers: string):
     return AcceptanceConfigurationSchema.parse({ version: 1, model: P.model, provider_id: P.providerId, credential_ref: P.reference, context_length: selected.capabilities.input.maxTokens, max_completion_tokens: selected.capabilities.output.maxTokens, max_output_tokens: selected.defaults.maxOutputTokens });
   } catch { return invalid(); }
 }
-/** Canonical JSON also refuses duplicate keys/hidden discarded literals, not just parsed unknown fields. */
 export function parseAcceptanceConfiguration(text: string): AcceptanceConfiguration {
   try { if (Buffer.byteLength(text) > 4096) return invalid(); const result = AcceptanceConfigurationSchema.parse(JSON.parse(text)); if (JSON.stringify(result) !== text.trim()) return invalid(); return result; } catch { return invalid(); }
 }
@@ -39,7 +37,6 @@ async function ancestors(directory: string) {
   const result: { path: string; identity: Identity }[] = [];
   for (let path = pathResolve(directory);;) { const value = await lstat(path, { bigint: true }); if (!value.isDirectory() || value.isSymbolicLink() || !samePath(await realpath(path), path)) return invalid(); result.push({ path, identity: value }); const parent = dirname(path); if (parent === path) return result; path = parent; }
 }
-/** Native parent additionally retains all Windows file/reparse identities and pins the exact artifact digest. */
 export async function readAcceptanceConfiguration(path: string, directory: string) {
   if (!samePath(path, pathResolve(directory, "configuration.json"))) return invalid();
   try {
@@ -58,7 +55,6 @@ export async function readAcceptanceConfiguration(path: string, directory: strin
     } finally { await file.close(); }
   } catch { return invalid(); }
 }
-/** Fixed files feed the existing Catalogue/Openai owners; no caller module, endpoint or user layer is installed. */
 export async function materializeAcceptanceConfiguration(directory: string, capture: AcceptanceConfiguration) {
   const value = AcceptanceConfigurationSchema.parse(capture), root = pathResolve(directory, "captured_model_catalogue"); await mkdir(root, { mode: 0o700 });
   const labs = { labs: [{ id: P.providerId, name: "DeepSeek", models: [{ id: P.wireId, name: P.wireId, context_length: value.context_length, architecture: { input_modalities: ["text", "image"], output_modalities: ["text"], tokenizer: "DeepSeek" }, top_provider: { max_completion_tokens: value.max_completion_tokens }, supported_parameters: ["max_tokens", "stop", "tools", "tool_choice", "response_format", "reasoning"], reasoning: { mandatory: false, default_enabled: true, default_effort: "high", supported_efforts: ["none", "low", "high", "max"] } }] }] };

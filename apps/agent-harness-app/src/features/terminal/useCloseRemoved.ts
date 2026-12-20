@@ -6,10 +6,6 @@ import type { LayoutDoc, LayoutScope } from "../layout/Layout";
 
 const terminalIdsOf = (doc: LayoutDoc): Set<string> => new Set(Object.values(doc.panes).flatMap((ref) => (ref.kind === PaneKind.Terminal && ref.terminalId !== undefined ? [ref.terminalId] : [])));
 
-/**
- * A terminal whose pane left the layout is closed on the host (`terminals.close`: the shell and its children are killed). Only a change inside one scope counts:
- * opening another scope's layout, or the window closing, leaves the terminals running (a pane unmounting is not a close).
- */
 export function useCloseRemovedTerminals(doc: LayoutDoc, scope: LayoutScope): void {
   const client = useClient();
   const known = useRef<{ readonly key: string; readonly ids: ReadonlySet<string> } | null>(null);

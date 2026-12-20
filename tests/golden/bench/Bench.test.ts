@@ -7,7 +7,6 @@ import { aggregate, buildReport, dialectKind, overBudget, parseArgs, planRuns, p
 import type { RunResult } from "../../../scripts/bench/Pure";
 import { BENCH_TASKS } from "./Tasks";
 
-// OFFLINE: the pure parts of the bench and one dry run on the fake runner. No model, no host, no network.
 
 describe("parseArgs", () => {
   test.each([

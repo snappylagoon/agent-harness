@@ -6,11 +6,6 @@ import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 import { ModelSwitchReasonSchema } from "./PreModelSwitch";
 
-/**
- * The effective model changed (the same change `pre_model_switch` announced, after it was applied). `offering_id` is the
- * `<provider>:<model>` address the catalogue resolved `to_model` to (null when it does not resolve) and `price_known`
- * whether that offering has a price, so a call to it is billed. Only the model address is carried, never another setting.
- */
 export const PostModelSwitchPayloadSchema = hookPayload(HookEvent.PostModelSwitch, {
   from_model: z.string().nullable(),
   to_model: z.string().min(1),

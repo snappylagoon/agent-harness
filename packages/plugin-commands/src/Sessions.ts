@@ -6,10 +6,8 @@ import { action, callerOf, client, domain, done, friendly, hostOf, refused, sess
 import { compactCount } from "./Builtin";
 import { ClientAction } from "./ClientActions";
 
-/** The turn states a retry answers: the ones where the turn did not give an answer (`SessionTurnState`; this package does not import the session layer). */
 const FAILED_TURN = /^(?:failed|timed_out|exhausted)$/;
 
-/** `/export` options: an optional format word first (`md`, `markdown` or `json`), then an optional file name (the rest of the line). */
 export function exportOptions(raw: string | undefined): { readonly format: "markdown" | "json"; readonly name: string | undefined } {
   const words = (raw ?? "").split(/\s+/).filter((word) => word !== "");
   const first = words[0]?.toLowerCase();
@@ -18,24 +16,20 @@ export function exportOptions(raw: string | undefined): { readonly format: "mark
   return { format, name: rest === "" ? undefined : rest };
 }
 
-/** A string argument, trimmed; undefined when it is empty or absent. */
 export const given = (values: CommandValues, name: string): string | undefined => {
   const value = values[name];
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 };
 
-/** Plugin `commands-sessions`: /rename /archive /restore /delete /branch /label /regenerate /retry, and the client commands /new /edit /resume. */
 export default domain("commands-sessions", {
   rename: action(CommandAccess.Write, { description: "Rename this conversation; with no title, name it automatically now", arguments: [text("title", "The new title")], requires: CommandRequires.Admin }, async (values, context) => {
     const title = given(values, "title");
     if (title === undefined) {
-      // no title given: the automatic one, now (a manual run of the title operation: it sets the title over a person's, as the model's)
       return await friendly(async () => {
         const made = await hostOf(context).runSessionOperation({ caller: callerOf(context), sessionId: context.sessionId, operation: OPERATIONS["title.generate"].id });
         return done(`Renamed to "${(made.result as { text: string }).text}".`, "session.title");
       });
     }
-    // a person's own title is a run decided by the person: no model is called
     await hostOf(context).runSessionOperation({ caller: callerOf(context), sessionId: context.sessionId, operation: OPERATIONS["title.generate"].id, input: { title } });
     return done(`Renamed to "${title}".`, "session.title");
   }),

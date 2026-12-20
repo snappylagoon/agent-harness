@@ -8,7 +8,6 @@ import { Count, Id } from "../wire/Primitives";
 
 const str = z.string();
 
-/** `derived` (made by the host from the registry) or `custom` (a person's): `ToolGroupKind` in `packages/core`, which the contract mirrors. */
 const ToolGroupKindWire = z.enum(["derived", "custom"]);
 
 const ToolGroupView = z.object({

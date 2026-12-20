@@ -13,8 +13,6 @@ import { fresh, seedSession } from "../db/support";
 import { ScriptedGenerator, answer, delegateAgent, noteTool, toolCall } from "./SubAgentSupport";
 import { AiPermissionMode } from "@agent-harness/agent/tools/Permissions";
 
-// A delegate that names a catalog agent runs its child session as that agent: a `delegate` row of session_agents (phase 6 of
-// docs/specs/AGENTS_PLAN.md); and the agent a session is known by is its primary binding, else agentRef.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const YAML = "version: 1\nagent: reviewer\ndescription: Reviews a diff\ninstructions: Review.\n";

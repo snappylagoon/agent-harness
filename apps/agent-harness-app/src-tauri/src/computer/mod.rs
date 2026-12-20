@@ -1,7 +1,7 @@
-//! Computer use, native side: the engine seam, the real Windows read engine and the three fixed commands.
-//! Slice c4 adds click, type and key behind the grant mode. Slice c6 adds the screenshot of the attached window: the receipt carries the manifest,
-//! the shell holds the PNG until the app takes it (`capture`) and releases it (`release_capture`).
-//! Every refusal is a receipt, never a Rust error. The decisions are pure and run over any `ComputerEngine`; the OS calls are thin.
+
+
+
+
 pub(crate) mod capture;
 #[cfg(windows)]
 mod capture_win;
@@ -26,7 +26,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{ipc::Channel, WebviewWindow};
 
-/// The engine of a target without native code: every call is unavailable.
+
 pub(crate) struct NoneEngine;
 
 impl ComputerEngine for NoneEngine {
@@ -60,7 +60,7 @@ impl WindowWire {
     }
 }
 
-/// The grant mode of the wire (`ComputerGrantMode`).
+
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum GrantMode {
@@ -74,8 +74,8 @@ struct AuthorityWire {
     window: WindowWire,
 }
 
-/// The actions of the wire (`ComputerActionKind`). Fields an action does not read are ignored.
-/// There is no `Debug` on purpose: a `type` action carries text that must not reach a log.
+
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum ActionWire {
@@ -106,7 +106,7 @@ fn receipt(request: &RequestWire, kind: &str, body: Value) -> Value {
     out
 }
 
-/// The artifact id of the capture of one action (the wire pattern is `[A-Za-z0-9][A-Za-z0-9_-]*`; action ids are such words).
+
 fn capture_artifact_id(action_id: &str) -> String {
     format!("cc_{action_id}")
 }
@@ -115,7 +115,7 @@ fn refused(request: &RequestWire, code: &str) -> Value {
     receipt(request, "refused", json!({ "code": code }))
 }
 
-/// The wire flags of an engine (`ComputerCapabilityFlags`). Takeover detection is reported by the engines that listen for the person's input (`takeover.rs`).
+
 pub(crate) fn capability_flags(caps: EngineCapabilities) -> Value {
     json!({
         "snapshot": caps.can_observe,
@@ -128,7 +128,7 @@ pub(crate) fn capability_flags(caps: EngineCapabilities) -> Value {
     })
 }
 
-/// Cut a snapshot to the limits of one request (the engine cuts to its own larger limits first).
+
 fn limit_snapshot(snapshot: Snapshot, max_nodes: usize, max_text_chars: usize) -> Snapshot {
     let was_truncated = snapshot.truncated;
     let raw = snapshot
@@ -157,26 +157,26 @@ fn snapshot_nodes(snapshot: &Snapshot) -> Value {
     )
 }
 
-/// The decisions of one controller over one engine: attach state, target epoch, receipts. No OS call lives here.
+
 pub(crate) struct Controller {
     engine: Box<dyn ComputerEngine>,
     attached: Option<WindowIdentity>,
     target_epoch: u64,
     snapshots: u64,
     cancelled: Arc<Mutex<HashSet<String>>>,
-    /// Action ids whose input went out with an unknown outcome, and the code of it. The same id is answered from here and never run again.
+
     uncertain: Vec<(String, &'static str)>,
-    /// The PNG of the latest screenshot, until the app takes it and releases it. At most one is held.
+
     held: Option<HeldCapture>,
 }
 
-/// The bytes of one screenshot that the app has not released yet.
+
 struct HeldCapture {
     action_id: String,
     png: Vec<u8>,
 }
 
-/// How many uncertain action ids the controller remembers.
+
 const MAX_UNCERTAIN: usize = 64;
 
 impl Controller {
@@ -184,31 +184,31 @@ impl Controller {
         Self::with_cancel(engine, Arc::default())
     }
 
-    /// `cancelled` is shared with the caller: an action id put there is refused before it reaches the engine.
+
     pub(crate) fn with_cancel(engine: Box<dyn ComputerEngine>, cancelled: Arc<Mutex<HashSet<String>>>) -> Self {
         Controller { engine, attached: None, target_epoch: 0, snapshots: 0, cancelled, uncertain: Vec::new(), held: None }
     }
 
-    /// Drop the held capture and overwrite its bytes.
+
     fn drop_capture(&mut self) {
         if let Some(held) = self.held.take() {
             zeroise(held.png);
         }
     }
 
-    /// The held PNG of this action as base64. Reading does not release it: a failed upload can read it again.
+
     pub(crate) fn capture_base64(&self, action_id: &str) -> Option<String> {
         self.held.as_ref().filter(|h| h.action_id == action_id).map(|h| STANDARD.encode(&h.png))
     }
 
-    /// The app is done with the capture of this action (uploaded, failed or cancelled). Another action's capture stays.
+
     pub(crate) fn release_capture(&mut self, action_id: &str) {
         if self.held.as_ref().is_some_and(|h| h.action_id == action_id) {
             self.drop_capture();
         }
     }
 
-    /// The screenshot of the attached window: stale target and unsupported engine first, then the engine, then the limits.
+
     fn screenshot(&mut self, req: &RequestWire, expected_epoch: u64) -> Value {
         if !self.engine.capabilities().can_screenshot {
             return refused(req, refusal::UNSUPPORTED_TARGET);
@@ -228,8 +228,8 @@ impl Controller {
         }
     }
 
-    /// The receipt of a drive action: refusals first (mode, drive support, stale target), then the engine call.
-    /// A fault after dispatch is remembered and answered as `uncertain`; the action is never run twice.
+
+
     fn drive(&mut self, req: &RequestWire, expected_epoch: u64, call: impl FnOnce(&mut dyn ComputerEngine) -> EngineResult<()>) -> Value {
         if req.authority.mode != GrantMode::Drive {
             return refused(req, refusal::MODE_OBSERVE_ONLY);
@@ -256,7 +256,7 @@ impl Controller {
         }
     }
 
-    /// The person gave the window back: listen for takeover again.
+
     pub(crate) fn resume(&mut self) {
         self.engine.resume_takeover();
     }
@@ -265,7 +265,7 @@ impl Controller {
         capability_flags(self.engine.capabilities())
     }
 
-    /// Release held input and drop the attached window. Not an error when nothing is attached or the engine is unavailable.
+
     pub(crate) fn reset(&mut self) {
         self.drop_capture();
         let _ = self.engine.release_input();
@@ -277,7 +277,7 @@ impl Controller {
         self.attached.as_ref().is_some_and(|a| same_window(a, &request.authority.window.identity()))
     }
 
-    /// Run one request. `Err` only for a request that is not a request; every other outcome is a receipt.
+
     pub(crate) fn perform(&mut self, request: &Value, now_ms: u64) -> Result<Value, String> {
         let req: RequestWire = serde_json::from_value(request.clone()).map_err(|e| format!("malformed computer request: {e}"))?;
         if !self.engine.capabilities().can_observe {
@@ -369,7 +369,7 @@ impl Controller {
 }
 
 impl Drop for Controller {
-    /// Whatever ends the controller (a closed channel, a panic that unwinds), nothing stays pressed.
+
     fn drop(&mut self) {
         self.drop_capture();
         let _ = self.engine.release_input();
@@ -384,7 +384,7 @@ enum Job {
     ReleaseCapture { action_id: String, reply: Sender<()> },
 }
 
-/// One thread that owns the engine (COM wants one apartment) and runs the jobs in order.
+
 pub(crate) struct Worker {
     jobs: Sender<Job>,
     flags: Value,
@@ -399,7 +399,7 @@ fn now_ms() -> u64 {
 }
 
 impl Worker {
-    /// Start the thread. `make` runs on it, so a COM object it creates stays on that thread.
+
     pub(crate) fn spawn(make: impl FnOnce() -> Box<dyn ComputerEngine> + Send + 'static) -> Worker {
         let cancelled: Arc<Mutex<HashSet<String>>> = Arc::default();
         let (jobs, inbox) = channel::<Job>();
@@ -463,7 +463,7 @@ impl Worker {
         answer.recv_timeout(JOB_TIMEOUT).map_err(|e| e.to_string())
     }
 
-    /// The PNG of a screenshot action as base64, or `None` when nothing is held for it.
+
     pub(crate) fn capture(&self, action_id: String) -> Result<Option<String>, String> {
         let (reply, answer) = channel();
         self.jobs.send(Job::Capture { action_id, reply }).map_err(|e| e.to_string())?;
@@ -509,26 +509,26 @@ fn trusted(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-/// What the main shell sends to `computer_control` (`kind` and its fields).
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Operation {
     Capabilities,
     Perform { request: Value },
     Cancel { action_id: String },
-    /// The held PNG of a screenshot action: `{ data_base64 }`, or an error when nothing is held.
+
     Capture { action_id: String },
-    /// The app is done with the PNG: the shell overwrites and drops it.
+
     ReleaseCapture { action_id: String },
     Reset,
 }
 
-/// What the main shell sends to `computer_command`.
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum CommandWire {
     ReleaseAll,
-    /// The person gave the window back: re-arm the takeover detector.
+
     Resume,
 }
 
@@ -754,7 +754,6 @@ mod tests {
         let mut engine = FakeEngine::new(99, vec![info("w1", 1, false)], vec![]);
         engine.inject(fake::Failure::Unavailable);
         let mut c = Controller::new(Box::new(engine));
-        // the first failing call is the attach: it is refused, so nothing is attached and a screenshot is stale
         assert_eq!(code(&attach(&mut c)), ("refused", "native_unavailable"));
         assert_eq!(code(&run(&mut c, shot(0))), ("refused", "stale_target"));
         assert!(c.held.is_none());
@@ -899,7 +898,6 @@ mod tests {
         let second = drive(&mut c, click(1, "e1-1"));
         assert_eq!(code(&second), ("uncertain", "mutation_outcome_unknown"));
         assert_eq!(log.lock().unwrap().len(), steps);
-        // Another action id is a new action and runs.
         assert_eq!(drive_as(&mut c, click(1, "e1-1"), "drive", "a2")["kind"], "acted");
     }
 

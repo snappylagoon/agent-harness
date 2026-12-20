@@ -1,18 +1,3 @@
-/**
- * Settle: wait until the page has stopped changing after an action, bounded by a total cap. Quiet means all of: no DOM mutation for `quietMs`,
- * no in-flight fetch / XMLHttpRequest and no running animation for `networkQuietMs`. The cap ends the wait with `settled: false`.
- *
- * Phases (`nextSettle`, pure; terminal phases absorb later ticks):
- *   watching --tick (quiet windows elapsed)--> quiet
- *   watching --tick (cap elapsed, not quiet)--> capped
- *   watching --tick (activity)--> watching (the activity clocks restart)
- *   watching --cancelled--> capped
- *
- * Fetch and XHR are wrapped once per document through primordials captured at load (a page that later replaces `fetch` is not counted, which only
- * makes the wait shorter, never wrong). The clock and the scheduler are injected so tests are deterministic.
- *
- * Exports: `SETTLE_LIMITS`, `SettlePhase`, `SettleEvent`, `SettleState`, `SettleResult`, `nextSettle`, `SettleSources`, `SettleEnv`, `trackNetwork`, `createSources`, `settle`.
- */
 import { now as realNow } from "./Primordials";
 
 export const SETTLE_LIMITS = { quietMs: 300, networkQuietMs: 500, capMs: 3000, pollMs: 50 } as const;
@@ -44,7 +29,6 @@ export function nextSettle(state: SettleState, event: SettleEvent, options: Sett
   return { phase: SettlePhase.Watching, startedAt: state.startedAt, lastMutationAt, lastBusyAt };
 }
 
-/** What the page is doing right now. `mutated()` answers true once per mutation burst (it resets on read). */
 export interface SettleSources {
   mutated(): boolean;
   inflight(): number;
@@ -60,7 +44,6 @@ export interface SettleEnv {
 const COUNTER_KEY = Symbol.for("agent-harness.browser-driver.inflight");
 interface Counter { count: number }
 
-/** Wraps `fetch` and `XMLHttpRequest.send` of the window once; returns the shared counter. */
 export function trackNetwork(win: Window = window): Counter {
   const holder = win as unknown as Record<symbol, Counter | undefined>;
   const known = holder[COUNTER_KEY];
@@ -111,7 +94,6 @@ export function trackNetwork(win: Window = window): Counter {
   return counter;
 }
 
-/** Sources backed by a MutationObserver on the document, the network counter and `document.getAnimations()`. */
 export function createSources(win: Window = window): SettleSources {
   const counter = trackNetwork(win);
   let dirty = false;

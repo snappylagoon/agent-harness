@@ -43,7 +43,6 @@ export const SelfEditSourceFailureCode = {
   PromotionDirtyCheckout: "source_promotion_dirty_checkout",
   PromotionFenceRefused: "source_promotion_fence_refused", PromotionLockRefused: "source_promotion_lock_refused", PromotionReadProofRefused: "source_promotion_read_proof_refused", PromotionPinRefused: "source_promotion_pin_refused", PromotionValidateRefused: "source_promotion_validate_refused", PromotionBaseRefused: "source_promotion_base_refused", PromotionPrepareRefused: "source_promotion_prepare_refused", PromotionAuthorizeRefused: "source_promotion_authorize_refused", PromotionConfirmRefused: "source_promotion_confirm_refused", PromotionExecuteRefused: "source_promotion_execute_refused", PromotionSettleRefused: "source_promotion_settle_refused",
 } as const;
-/** Only owner-defined constant refusals may cross into a canonical failure fact. Never return arbitrary diagnostics. */
 export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourceFailureCode)[keyof typeof SelfEditSourceFailureCode] {
   if (error instanceof AiToolAuthorizationRefused) return SelfEditSourceFailureCode.ParentApprovalRefused;
   if (error instanceof IntegrationPromotionRefused) {
@@ -106,7 +105,6 @@ export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourc
     default: return SelfEditSourceFailureCode.DriverRefused;
   }
 }
-/** Private installed configuration. None of these execution owners is accepted by the public job API. */
 export type SelfEditSourceOptions = {
   readonly host: IHost; readonly jobId: string; readonly startAttempt: number;
   readonly preparation: SelfEditPreparationAdapter; readonly capture: CapturedPreparation;
@@ -122,7 +120,6 @@ export type SelfEditSourceOptions = {
   readonly resources: { readonly kind: "managed"; readonly owner: NativeManagedOwner } | { readonly kind: "disposable_direct" };
 };
 
-/** Runs the source part in one real claimed parent turn; supervisor ownership starts at canonical Handoff. */
 export async function runSelfEditSource(options: SelfEditSourceOptions): Promise<SelfEditJob> {
   const saved = { ...options, capture: structuredClone(options.capture), policy: structuredClone(options.policy),
     credentialNames: Object.fromEntries(Object.entries(options.credentialNames).map(([key, names]) => [key, [...names]])), resources: { ...options.resources } };
@@ -162,8 +159,6 @@ export async function runSelfEditSource(options: SelfEditSourceOptions): Promise
       started.turn.metadata[SelfEditParentMetadata.JobId] !== first.jobId || started.turn.metadata[SelfEditParentMetadata.StartAttempt] !== String(saved.startAttempt) ||
       started.turn.metadata[SELF_EDIT_CONFIGURATION_DIGEST_METADATA] !== saved.configurationDigest || typeof started.turn.request["message"] !== "string") throw new Error("self_edit_parent_request_collision");
     task = started.turn.request["message"];
-    // startTurn does not commit: executeTurn claims this same transaction before publishing it.
-    // An ordinary pending-turn worker can never race an exposed unclaimed orchestration turn.
     await executeTurn(env, { turnId: parentTurnId, worker: env.worker });
   });
   return read();
@@ -223,8 +218,6 @@ function sourceHarness(options: SelfEditSourceOptions, agent: AiAgent, parentTur
           const delegate = async (name: string, task: string, role: SelfEditRunRole): Promise<SelfEditChildRunReceipt> => {
             const configured = agent.configuredDelegates.find(one => one.name === name);
             if (!configured) throw new Error("self_edit_original_delegate_unavailable");
-            // The owned runner awaits the child and resolves catalog agentId itself. Background
-            // describes ordinary tool dispatch; retain that original descriptor and its authority.
             await stage(name, { task, issue: issueNumber });
             const authorized = await authorizePendingTool(frame()); context = await startAuthorizedTool(frame(), authorized);
             const id = pendingId;
@@ -295,14 +288,12 @@ function sourceHarness(options: SelfEditSourceOptions, agent: AiAgent, parentTur
             }
             throw new Error("self_edit_source_budget_exhausted");
           } finally {
-            // Managed resource custody belongs to the surviving controller, never to the turn closer.
             if (options.resources.kind === "disposable_direct") for (const fence of fences) await fence.release();
             await owner.read(async () => undefined);
             if (!owner.confirmGatesStopped()) throw new Error("self_edit_gates_stop_unconfirmed");
           }
         });
       } catch (error) {
-        // The original Approval may already have appended denial/suspension records. Close that same updated transcript.
         if (error instanceof AiToolAuthorizationRefused) context = error.context;
         ending = step.cancellation.requested === null ? aiHarnessEnd(AiTurnOutcome.Failed) : aiHarnessEnd(AiTurnOutcome.Canceled);
         await options.host.withEnv(async env => {

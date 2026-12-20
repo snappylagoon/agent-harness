@@ -1,4 +1,3 @@
-/** `MikroIssueRepository`: the issues port over MikroORM. */
 
 import { IssueEventKind } from "@agent-harness/core";
 import { EventType, type EventTypeName } from "@agent-harness/event-bus";
@@ -7,7 +6,6 @@ import { IssueEntity, IssueEventEntity, IssueLabelEntity, IssueLinkEntity } from
 import type { MikroUnit } from "../Unit";
 import { emitEvent } from "./Emit";
 
-/** The bus type of each issue log kind: the log is finer than the bus, so six kinds are one `issue.updated` (docs/ISSUES.md). */
 export const ISSUE_EVENT_TYPES = {
   [IssueEventKind.Created]: EventType.IssueCreated,
   [IssueEventKind.Commented]: EventType.IssueCommented,
@@ -98,7 +96,6 @@ export class MikroIssueRepository implements IIssueRepository {
     await this.publish(event);
   }
 
-  /** The bus event of a log row, in the writer's unit: ids and small state only, never the title, body or comment. */
   private async publish(event: IssueEvent): Promise<void> {
     const issue = await this.unit.one<Issue>(IssueEntity, { id: event.issueId });
     if (issue === null) return;

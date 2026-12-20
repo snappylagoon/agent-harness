@@ -19,10 +19,6 @@ import { MIN_ACCURACY, decisionFloor, describeFloor, loadGateCases } from "./Flo
 import { GOLDEN_TIMEOUT_MS, ask, configureSessionType, liveDescribe, liveTest, logUsage, settleRuns, verify } from "./Support";
 import type { GoldenHost } from "./Support";
 
-// G04a and G04b (plan section 2): the decision model answers on Bedrock through the operation path. The cases are the `gate: true` ones of
-// tests/fixtures/decisions/live-cases.json. Each case is one turn of a real session whose graph runs the operation first (a Decide node for the
-// yes/no cases, a Classify node for the choice ones), on the decision executor (Haiku 5.5, plain JSON, 0.85) then chat. A manual run of these
-// operations does not exist (only title and summaries.session can be started by hand), so the node is the path. Structure only, never wording.
 const DECIDE = OPERATIONS["decisions.decide"].id;
 const CLASSIFY = OPERATIONS["decisions.classify"].id;
 const { Chat, Decision } = ENDPOINT_KINDS;
@@ -31,7 +27,6 @@ const cases = loadGateCases();
 const base = { tier: "live", cost: "cents" } as const;
 const turnEnded = (min: number) => ({ kind: AiAgentEventKind.TurnEnded, min, where: { field: "state", value: AiTurnOutcome.Completed } }) as const;
 
-/** G04a: the manifest of the file (the runner reads it). */
 export const manifest = defineManifest({
   ...base,
   id: "G04a",
@@ -39,7 +34,6 @@ export const manifest = defineManifest({
   runs: [{ operation: DECIDE, status: OperationRunStatus.Ok, min: cases.decide.length }],
 });
 
-/** G04b. */
 export const classifyManifest = defineManifest({
   ...base,
   id: "G04b",
@@ -49,7 +43,6 @@ export const classifyManifest = defineManifest({
 
 export const manifests = [manifest, classifyManifest] as const;
 
-/** One world per describe: a host whose agent runs the node of the case being asked, and the sessions made so far. */
 type World = { readonly golden: GoldenHost; readonly holder: { node: AiNode | null }; readonly sessions: string[] };
 
 function makeWorld(id: string): { open(): Promise<World>; close(): Promise<void> } {
@@ -82,7 +75,6 @@ function makeWorld(id: string): { open(): Promise<World>; close(): Promise<void>
 
 type RunView = Awaited<ReturnType<typeof settleRuns>>[number];
 
-/** One turn of a fresh session whose graph begins with `node`, over `message`; the one run of `operation` it made. */
 async function runOnce(world: World, node: AiNode, message: string, operation: typeof DECIDE | typeof CLASSIFY): Promise<RunView> {
   const { golden } = world;
   world.holder.node = node;
@@ -95,18 +87,12 @@ async function runOnce(world: World, node: AiNode, message: string, operation: t
   return runs[0] as RunView;
 }
 
-/**
- * Haiku 5.5 may refuse or leave its confidence out (the system text says "leave it out" when it cannot estimate one), and the cascade
- * then hands the case to chat: the run stays ok. That is correct behaviour, so a case only has to show its structure. The table is
- * the gate: its accuracy is computed over the cases the decision model ANSWERED, and at least MIN_ANSWERED_SHARE of the cases must be.
- */
 const MIN_ANSWERED_SHARE = 0.5;
 const MIN_CLASSIFY_ACCURACY = 0.75;
 const fallbacks: AllowEntry[] = [];
 type Seen = { readonly id: string; readonly answered: boolean; readonly right: boolean; readonly expected: boolean; readonly got: boolean | null };
 const seen: Record<string, Seen[]> = { [DECIDE]: [], [CLASSIFY]: [] };
 
-/** Structure of one run: ok; the decision endpoint first; an answer of it stands alone with a confidence; otherwise chat decided. Returns whether the decision model answered. */
 function expectDecisionRun(run: RunView): boolean {
   expect(run.status).toBe(OperationRunStatus.Ok);
   const decided = run.attempts.filter((attempt) => !attempt.shadow);
@@ -122,7 +108,6 @@ function expectDecisionRun(run: RunView): boolean {
     expect(typeof attempt.latencyMs).toBe("number");
     return true;
   }
-  // no usable answer (failed, or below the confidence floor): chat decided
   expect(decided.some((one) => one.endpoint === Chat && one.status === OperationAttemptStatus.Ok)).toBe(true);
   if (attempt?.status === OperationAttemptStatus.Failed) {
     fallbacks.push({
@@ -137,7 +122,6 @@ function expectDecisionRun(run: RunView): boolean {
   return false;
 }
 
-/** The table check: the answered share, and the floor over the answered cases (a wrong yes to a deny case counts over every case). */
 function expectTable(operation: string, minAccuracy: number): void {
   const all = seen[operation] ?? [];
   const answered = all.filter((one) => one.answered);

@@ -8,9 +8,6 @@ import { AcpClient, AcpStartError, GROK_DIALECT, type AcpDialect } from "../../p
 import { createFakeLocal } from "@agent-harness/client-sdk/testing";
 import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
-// The loop: agha's own ACP client (the one that drives Grok and Antigravity) against agha's own ACP host (`agha acp`), joined by
-// two cross-wired in-memory pipes, with a scripted model (the fake server's `turns.follow` events). It runs in process on purpose:
-// a child `agha acp` over real pipes needs a built entry and a live server; the command around the host is covered in tests/cli/Acp.test.ts.
 
 const SCRIPT: Script = {
   "projects.add": { id: "prj_1" },
@@ -30,7 +27,6 @@ const SCRIPT: Script = {
 
 type FeedStep = Record<string, unknown> | Promise<unknown>;
 
-/** The events in order; a promise is waited for; with `hold` the feed stays open until the follow is aborted. */
 function feedOf(steps: readonly FeedStep[], hold = false): NonNullable<StreamScript["turns.follow"]> {
   return (_params, request) =>
     (async function* () {
@@ -57,7 +53,6 @@ const delta = (text: string) => ({ kind: AiAgentEventKind.ModelDelta, delta: { k
 const ended = (state: string) => ({ kind: AiAgentEventKind.TurnEnded, state });
 const approval = { kind: AiAgentEventKind.ToolApprovalRequested, askId: "approve:tu1", call: { name: "bash", toolUseId: "tu1", input: { command: "ls" } } };
 
-/** agha's client expects the agent to list no sign-in method or the dialect's; this dialect signs in with none. */
 const DIALECT: AcpDialect = { ...GROK_DIALECT, authenticateMethodId: null };
 
 async function until(condition: () => boolean, what: string): Promise<void> {

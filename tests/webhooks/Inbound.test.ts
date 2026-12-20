@@ -34,7 +34,6 @@ describe("InboundWebhooks", () => {
 
   const events = async () => (await bus.read(["**"], 0, 50)).events;
 
-  /** A delivery signed as the sender would sign it, `at` seconds from the clock. */
   const delivery = async (body: string, over: { id?: string; at?: number; key?: string; drop?: string } = {}) => {
     const id = over.id ?? "msg_1";
     const timestamp = Math.floor(clock / 1000) + (over.at ?? 0);

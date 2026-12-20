@@ -9,17 +9,14 @@ import { releaseFileBlobs } from "./SessionFileBlobs";
 import { requireFileStore } from "./SessionFiles";
 import type { SessionEnv } from "./Support";
 
-/** The same count and total-bytes ceilings as the browser captures of one session. */
 export const COMPUTER_CAPTURE_LIMITS = BROWSER_CAPTURE_LIMITS;
 type Reference = Pick<ComputerControllerIdentity, "controllerInstanceId" | "controllerEpoch">;
-/** Every private call is checked again before it commits. */
 export interface ComputerCaptureOperation { readonly signal: AbortSignal; assertCurrent(): Promise<void> }
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const refused = (message: string): never => { throw new SessionRefused(AiErrorCode.InvalidInput, message); };
 const conflict = (): never => { throw new SessionConflict(AiErrorCode.VersionConflict, "computer capture authority or revision changed"); };
 const PNG_SIGNATURE = "89504e470d0a1a0a";
 
-/** The PNG is checked against its receipt before any blob put: signature, IHDR size, byte count and sha256. No decoding of the pixels. */
 export function verifyComputerPng(data: Uint8Array, candidate: ComputerCaptureRecord["candidate"]): void {
   const png = Buffer.from(data);
   const ok = data.byteLength <= COMPUTER_CONTROLLER_LIMITS.captureBytes && data.byteLength === candidate.bytes && hash(data) === candidate.sha256
@@ -29,7 +26,6 @@ export function verifyComputerPng(data: Uint8Array, candidate: ComputerCaptureRe
 }
 
 type PendingAction = ComputerActionRecord & { state: Extract<ComputerActionRecord["state"], { phase: "capture_pending" }> };
-/** The screenshot action waits for its bytes, within its deadline, for the controller connected now, and its grant is still live. */
 async function pending(env: SessionEnv, actionId: string, scope: ComputerServiceAuthority): Promise<PendingAction> {
   const action = await env.uow.computerAutomation.get(actionId);
   if (action?.kind !== "action" || action.tenant !== scope.tenant || action.state.phase !== ComputerActionPhase.CapturePending || action.request.deadlineAt <= env.clock.now().getTime()
@@ -39,7 +35,6 @@ async function pending(env: SessionEnv, actionId: string, scope: ComputerService
   return { ...action, state: action.state };
 }
 
-/** Host effects outside SQL units: bytes -> verified -> staged -> stored -> ready (the action commits once the native buffer is released too). */
 export class ComputerCaptureService {
   constructor(private readonly transaction: AutomationTransactions, private readonly authority: () => ComputerServiceAuthority) {}
   async capture(reference: Reference & { actionId: string; artifactId: string }, data: Uint8Array, operation: ComputerCaptureOperation): Promise<void> {
@@ -95,7 +90,6 @@ export class ComputerCaptureService {
       await advanceComputerCapture(env, { captureId: id, event: { kind: "commit" } }, this.authority());
     });
   }
-  /** Abandoned staging is collected only after the native buffer is released. Never retries a computer effect. */
   async reconcile(id: string): Promise<void> {
     const staged = await this.transaction(async env => {
       const capture = await env.uow.computerAutomation.get(id);
@@ -125,7 +119,6 @@ export class ComputerCaptureService {
   }
 }
 
-/** The verified bytes of a ready capture of a session the caller can see. Used by the host port, which also checks the grant's consent. */
 export async function readComputerCapture(env: SessionEnv, input: { caller: AiCaller; captureId: string }, scope: ComputerServiceAuthority): Promise<{ capture: ComputerCaptureRecord; data: Uint8Array }> {
   const capture = await getComputerRecord(env, { caller: input.caller, id: input.captureId }, scope);
   if (capture.kind !== "capture" || capture.state.phase !== "ready") throw new SessionNotFound(AiErrorCode.AutomationResourceNotFound, "computer capture unavailable");

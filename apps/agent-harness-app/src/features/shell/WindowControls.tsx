@@ -15,15 +15,9 @@ const BUTTONS: Record<WindowButton, { label: string; Icon: typeof MinusIcon }> =
   [WindowButton.Close]: { label: "Close", Icon: XIcon },
 };
 
-/** Room the three buttons take at the right edge of the top row: each is one chrome row wide. */
 export const WINDOW_CONTROLS_WIDTH = "calc(3 * var(--chrome-height))";
-/** A strip left of the buttons that stays free to grab, when a row has no other empty space. */
 export const WINDOW_DRAG_GUTTER = "24px";
 
-/**
- * The window buttons of a window with no native title bar, laid over the right end of the top row (the row reserves the room with `WindowControlsSpace`).
- * It probes the window once; with a native frame, or without Tauri (the browser, the demo), it draws nothing.
- */
 export function WindowControls({ api: given }: { api?: WindowApi | null }) {
   const api = useMemo(() => (given === undefined ? tauriWindowApi() : given), [given]);
   const frame = useWindowFrame();
@@ -55,17 +49,12 @@ export function WindowControls({ api: given }: { api?: WindowApi | null }) {
   );
 }
 
-/**
- * The room of the window buttons in a row that reaches the right edge: as wide as the three buttons plus a drag strip, drawn only when the app draws them. It is also a drag area (a press
- * on the strip next to the buttons moves the window).
- */
 export function WindowControlsSpace({ className }: { className?: string }) {
   const frame = useWindowFrame();
   if (frame.kind !== WindowFrameKind.Custom) return null;
   return <div data-window-controls-space data-tauri-drag-region="" aria-hidden="true" className={cn("h-(--chrome-height) shrink-0", className)} style={{ width: `calc(${WINDOW_CONTROLS_WIDTH} + ${WINDOW_DRAG_GUTTER})` }} />;
 }
 
-/** The same room at the end of a row of the main area: only while no right sidebar column is open (an open column holds the right edge, and reserves the room in its own header). */
 export function RightEdgeSpace({ className }: { className?: string }) {
   const { state, available } = useRightSidebar();
   return available && state.phase !== RightSidebarPhase.Closed ? null : <WindowControlsSpace className={className} />;

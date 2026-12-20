@@ -9,7 +9,6 @@ import type { LocalTranscriber } from "@agent-harness/core/LocalTranscriber";
 import { FakeEngineDriver, createLocalSpeech, createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 
-// The host's `localTranscriber` option: the `local` provider reaches the port through the seam, and the host disposes it.
 
 const ADDRESS = "local:whisper-tiny";
 const CONFIG = join(import.meta.dir, "..", "..", "config");
@@ -44,7 +43,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

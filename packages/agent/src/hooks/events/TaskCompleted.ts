@@ -6,10 +6,6 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/**
- * A background task settled while its turn still ran (`job.settled`); `state` is its terminal state. A job that ends after
- * its turn did is not announced by the loop, so it does not fire this.
- */
 export const TaskCompletedPayloadSchema = hookPayload(HookEvent.TaskCompleted, {
   job_id: z.string().min(1),
   tool_name: z.string().min(1),

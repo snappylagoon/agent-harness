@@ -216,7 +216,6 @@ test.each([SelfEditPhase.Completed, SelfEditPhase.Cancelled, SelfEditPhase.Rolle
     await w.parent.operation(); await w.parent.close(); const job = await terminalJob(w, phase);
     const unrelated = await w.make(w.root.session, w.root.timeline, { externalRef: "unrelated-new-root-work" }, "999");
     expect(await w.unit.turns.current(w.root.session.id)).toMatchObject({ id: unrelated.turn.id });
-    // Repository rows have no order contract: equivalent reads must remain priced.
     let reads = 0;
     w.unit.usage.callsOfTurns = async ids => { const rows = await calls(ids); return ++reads % 2 ? rows : rows.reverse(); };
     const result = await readSelfEditTerminalUsage(w.unit, job);

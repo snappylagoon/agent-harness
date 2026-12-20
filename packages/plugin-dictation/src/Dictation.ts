@@ -4,11 +4,6 @@ import { isStopUtterance } from "./StopWords";
 
 export const DictationPlugin = { Name: "dictation" } as const;
 
-/**
- * Cordis service (`ctx.dictation`) provided by `@agent-harness/plugin-dictation`.
- * Wraps the narrow host `ctx.dictationPort` and adds whole-utterance stop-word detection so downstream plugins
- * (such as `computer-use-dictation`) can `inject: ["dictation"]`.
- */
 export class DictationService extends Service implements IDictationService {
   private readonly listeners = new Set<(utterance: IDictationUtterance) => void>();
   private readonly stopListeners = new Set<(utterance: IDictationUtterance) => void>();
@@ -25,11 +20,11 @@ export class DictationService extends Service implements IDictationService {
 
   private dispatch(utterance: IDictationUtterance): void {
     for (const listener of [...this.listeners]) {
-      try { listener(utterance); } catch { /* a failing listener never breaks others */ }
+      try { listener(utterance); } catch {  }
     }
     if (utterance.kind !== "partial" && isStopUtterance(utterance.text)) {
       for (const listener of [...this.stopListeners]) {
-        try { listener(utterance); } catch { /* a failing listener never breaks others */ }
+        try { listener(utterance); } catch {  }
       }
     }
   }

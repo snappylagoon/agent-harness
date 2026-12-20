@@ -14,21 +14,6 @@ import { recalledIn, stepMessage } from "../../records/Messages";
 import { AiMemoryRecalledSchema, AiRecalledFactSchema, budgeted, recalledText } from "../../records/Recall";
 import type { AiRecallCandidate } from "../../records/Recall";
 
-/**
- * Give the turn the facts worth adding to it, before its first model call (specs/session-memory-search, A10).
- *
- *     graph.prepend(new MemoryRecall({ judge: true, maxItems: 8, maxTokens: 1500 }))
- *
- * It reads the candidates the host found for the turn (`AiTurnContext.recall`): none, and it does nothing. With `judge`,
- * one run of the `memory.recall` operation chooses among them (the incoming message and the candidates as data, ids back);
- * without it, the candidates go on in the host's order. Then the budget: the chosen facts by relevance, until `maxItems` or
- * about `maxTokens`. It leaves an `AiMemoryRecalled` record, which is what `toContext()` injects before the turn's first
- * message (never stored as a message). The judge's run is the one `operation.*` event.
- *
- * - **With the judge on, nothing unjudged is injected.** A judge that fails (or the side calls' allowance spent) leaves a
- *   record that chose nothing, and the turn goes on: there is no fallback to the host's order.
- * - **A recall happens once a turn.** A turn that already has its record (resumed) is not judged again.
- */
 export class MemoryRecall extends AiNode {
   readonly judge: boolean;
   readonly maxItems: number;
@@ -65,7 +50,6 @@ export class MemoryRecall extends AiNode {
     }
     const candidates = recall.candidates;
     if (candidates.length === 0) {
-      // nothing to choose from, and no run
       return AiNodeOutput.success();
     }
     let chosen: readonly AiRecallCandidate[] = candidates;
@@ -76,7 +60,6 @@ export class MemoryRecall extends AiNode {
         return AiNodeOutput.canceled("canceled");
       }
       if (judged === null) {
-        // nothing unjudged reaches the context
         chosen = [];
       } else {
         choice = judged;
@@ -101,7 +84,6 @@ export class MemoryRecall extends AiNode {
     return AiNodeOutput.success([stepMessage([record])]);
   }
 
-  /** The judge's choice, `null` when the run made none (failed, skipped), or `canceled`. */
   private async judgeOf(
     context: AiAgentContext,
     step: AiGraphStep,

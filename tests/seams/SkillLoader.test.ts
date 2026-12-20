@@ -14,7 +14,6 @@ afterEach(() => {
   }
 });
 
-/** A skill folder named `name` holding `files` (path to text or bytes); its path. */
 function folderOf(name: string, files: Record<string, string | Uint8Array>): string {
   const root = mkdtempSync(join(tmpdir(), "skill-loader-"));
   dirs.push(root);
@@ -65,9 +64,7 @@ describe("front matter fields", () => {
   test("when_to_use, argument-hint, user-invocable, compatibility and metadata are read", () => {
     const front = "description: d\nwhen_to_use: on a release\nargument-hint: <tag>\nuser-invocable: false\ncompatibility:\n  tool: git\nmetadata:\n  owner: me";
     const { skill, warnings } = readSkillFolder(folderOf("rel", skillMd(front)));
-    // the Agent Skills standard writes `compatibility` as text: 53 skills of the Codex marketplace were refused for reading it as a mapping
     expect(readSkillFolder(folderOf("texted", skillMd("description: d\ncompatibility: Requires git and docker"))).skill.compatibility).toBe("Requires git and docker");
-    // `version` is in the skills of real Claude Code plugins: known, ignored, no warning
     expect(readSkillFolder(folderOf("versioned", skillMd("description: d\nversion: 0.1.0"))).warnings).toEqual([]);
     expect(skill).toMatchObject({ whenToUse: "on a release", argumentHint: "<tag>", userInvocable: false, compatibility: { tool: "git" }, metadata: { owner: "me" } });
     expect(warnings).toEqual([]);
@@ -130,7 +127,7 @@ describe("attached files", () => {
     try {
       symlinkSync(join(folder, "real.txt"), join(folder, "link.txt"));
     } catch {
-      return; // creating a link needs a privilege on some systems
+      return;
     }
     const { skill, warnings } = readSkillFolder(folder);
     expect(Object.keys(skill.files)).toEqual(["real.txt"]);

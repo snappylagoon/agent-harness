@@ -6,8 +6,6 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { extractUnits } from "@agent-harness/app/demo/Files";
 
-// The demo world of screens 4 to 9 through the real client with `validate: true`: every answer is checked against the protocol schema, so the
-// demo cannot drift from the contract. One behaviour per test.
 
 const world = (options: { operator?: boolean } = {}) => createDemoBackend({ validate: true, ...options }).client;
 
@@ -20,7 +18,6 @@ const code = async (promise: Promise<unknown>): Promise<string> => {
   }
 };
 
-/** Run a turn to its end and return its id. */
 async function say(client: AgentClient, sessionId: string, text: string): Promise<string> {
   const started = await client.turns.start({ sessionId, message: text });
   const turnId = started.turn!.id;

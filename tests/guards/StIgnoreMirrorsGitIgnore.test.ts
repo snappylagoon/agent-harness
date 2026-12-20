@@ -4,16 +4,11 @@ import { join } from "node:path";
 
 import { ROOT } from "./SourceScan";
 
-// `.stignore` (Syncthing, per device, never tracked) mirrors the root `.gitignore`: every pattern of the one has an entry in the other,
-// so the two cannot drift. Syncthing's syntax differs (`//` comments, no trailing slash, `(?d)`/`(?i)` prefixes), so the lines are
-// compared normalised. Skipped where there is no `.stignore` (a fresh clone, CI).
 
-/** Patterns that are in `.gitignore` only, with the reason. */
 const GIT_ONLY: readonly string[] = [];
 
 const normalise = (line: string): string => line.trim().replace(/^(?:\(\?[di]\))+/, "").replace(/^\//, "").replace(/\/$/, "");
 
-/** The normalised patterns of a text: comments (`#` in git, `//` in Syncthing) and blanks dropped. */
 export function patterns(text: string, comment: string): string[] {
   return text
     .split("\n")

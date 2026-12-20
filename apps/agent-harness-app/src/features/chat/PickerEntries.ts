@@ -5,8 +5,6 @@ import { assertNever } from "@agent-harness/client-sdk";
 import { MentionScope } from "./MentionSyntax";
 import { scopeBadge } from "../settings/ScriptBadges";
 
-// What the pickers and the "+" menu's lists show, as plain data: a row for each command or skill, the words that say why one cannot be chosen,
-// the order, and the search. Pure; the components only draw them.
 
 export type CommandItem = MethodResult<"commands.list">["items"][number];
 export type SkillItem = MethodResult<"skills.list">["items"][number];
@@ -16,7 +14,6 @@ export type PluginItem = MethodResult<"plugins.list">["items"][number];
 export const RowKind = { Command: "command", Skill: "skill", File: "file", Folder: "folder" } as const;
 export type RowKind = (typeof RowKind)[keyof typeof RowKind];
 
-/** A row of a picker or a list. `name` is what is typed after `/` or `$`. */
 export type PickerRow = {
   readonly id: string;
   readonly kind: RowKind;
@@ -24,25 +21,18 @@ export type PickerRow = {
   readonly namespace: string | null;
   readonly description: string;
   readonly hint: string;
-  /** The command's kind (`prompt`, `action`, `client`); empty for a skill. */
   readonly badge: CommandItem["kind"] | "";
-  /** Where it came from (`builtin`, `user`, `workspace`, `plugin`); empty for a skill. */
   readonly origin: string;
-  /** The scope badge of a script-tool skill (`user`, `workspace`); absent for any other row. */
   readonly scope?: string;
   readonly confirm: boolean;
-  /** The absolute path of a file or folder row; empty for a command or a skill. */
   readonly path: string;
   readonly requiredArguments: number;
-  /** Can be chosen. */
   readonly selectable: boolean;
-  /** Why not, in words (the tooltip); null when it can be. */
   readonly reason: string | null;
 };
 
 type DisabledReason = NonNullable<CommandItem["disabledReason"]>;
 
-/** The words for a command that is off. */
 export function reasonText(reason: DisabledReason): string {
   switch (reason) {
     case "not_enabled":
@@ -100,7 +90,6 @@ export function skillRow(item: SkillItem): PickerRow {
   };
 }
 
-/** A hit of `files.find`. */
 export type FileHit = MethodResult<"files.find">["items"][number];
 
 export function fileRow(hit: FileHit): PickerRow {
@@ -121,10 +110,8 @@ export function fileRow(hit: FileHit): PickerRow {
   };
 }
 
-/** The `/` list: the skills, then the commands (each already filtered, each in its own order). */
 export const mergedRows = (commands: readonly PickerRow[], skills: readonly PickerRow[]): readonly PickerRow[] => [...skills, ...commands];
 
-/** The rows a scope shows: skills, then commands, then files and folders as the list has them. */
 export function rowsForScope(scope: MentionScope, lists: { readonly commands: readonly PickerRow[]; readonly skills: readonly PickerRow[]; readonly files: readonly PickerRow[] }): readonly PickerRow[] {
   switch (scope) {
     case MentionScope.All:
@@ -145,12 +132,10 @@ export function rowsForScope(scope: MentionScope, lists: { readonly commands: re
 export const KIND_GROUP_LABEL: Readonly<Record<RowKind, string>> = { command: "Commands", skill: "Skills", file: "Files", folder: "Folders" };
 const KIND_ORDER = [RowKind.Skill, RowKind.Command, RowKind.File, RowKind.Folder] as const;
 
-/** The rows grouped by kind in a fixed order, empty groups dropped. */
 export function groupByKind(rows: readonly PickerRow[]): readonly { readonly kind: RowKind; readonly label: string; readonly rows: readonly PickerRow[] }[] {
   return KIND_ORDER.map((kind) => ({ kind, label: KIND_GROUP_LABEL[kind], rows: rows.filter((row) => row.kind === kind) })).filter((group) => group.rows.length > 0);
 }
 
-/** 0 the name starts with the query, 1 holds it, 2 the namespace does, 3 the description does; null no match. */
 function rank(row: PickerRow, query: string): number | null {
   const name = row.name.toLowerCase();
   if (name.startsWith(query)) {
@@ -165,7 +150,6 @@ function rank(row: PickerRow, query: string): number | null {
   return row.description.toLowerCase().includes(query) ? 3 : null;
 }
 
-/** The rows that match `query` (the name, the namespace or the description, any case), best first; the order of the list within a rank. */
 export function filterRows(rows: readonly PickerRow[], query: string): readonly PickerRow[] {
   const needle = query.trim().toLowerCase();
   if (needle === "") {
@@ -178,7 +162,6 @@ export function filterRows(rows: readonly PickerRow[], query: string): readonly 
     .map((entry) => entry.row);
 }
 
-/** The groups of the "+" menu's Commands list, in this order. */
 export const ORIGIN_ORDER = ["builtin", "plugin", "user", "workspace"] as const;
 export const ORIGIN_LABEL: Readonly<Record<(typeof ORIGIN_ORDER)[number], string>> = { builtin: "Built in", plugin: "Plugins", user: "Your commands", workspace: "Working folder (untrusted)" };
 
@@ -186,8 +169,6 @@ export function groupByOrigin(rows: readonly PickerRow[]): readonly { readonly o
   return ORIGIN_ORDER.map((origin) => ({ origin, rows: rows.filter((row) => row.origin === origin) })).filter((group) => group.rows.length > 0);
 }
 
-/** The usage line of a command: `/name [title]`. */
 export const usageOf = (row: Pick<PickerRow, "name" | "hint">): string => (row.hint === "" ? `/${row.name}` : `/${row.name} ${row.hint}`);
 
-/** The one word that says what a command is, for its badge. */
 export const KIND_LABEL: Readonly<Record<CommandItem["kind"], string>> = { prompt: "prompt", action: "action", client: "app" };

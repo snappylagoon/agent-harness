@@ -7,7 +7,6 @@ const g = globalThis as any;
 const root = new Context();
 await root.plugin(Loader, { baseUrl: import.meta.url });
 const loader = (root as any).loader;
-// Each reload builds a new plugin.build.<n>.js (a new path, so the import is not cached): keep the latest, remove the rest.
 const builds = () => readdirSync(dir).filter((name) => /^plugin\.build\.\d+\.js$/.test(name));
 const depFile = join(dir, "lib/dep.ts");
 const depOriginal = readFileSync(depFile, "utf8");
@@ -28,14 +27,12 @@ let id = await loader.create({ id: "p", name: await build(1), config: {} });
 await loader.await();
 console.log("1 loaded:                 ", last());
 
-// A: update the entry's name, then wait a while
 set(2);
 loader.update("p", { name: await build(2), config: {} });
 await loader.await();
 await Bun.sleep(300);
 console.log("A update(name), waited:   ", last());
 
-// B: remove the entry and create a new one under the same id (what DeepSeek's HMR does: delete, then register)
 set(3);
 loader.remove("p");
 await loader.await();
@@ -44,7 +41,6 @@ await loader.await();
 await Bun.sleep(100);
 console.log("B remove + create:        ", last());
 
-// C: 50 swaps with remove + create, memory
 const before = process.memoryUsage().rss;
 for (let v = 4; v < 54; v += 1) {
   set(v);

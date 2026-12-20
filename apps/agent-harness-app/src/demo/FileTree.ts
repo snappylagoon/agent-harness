@@ -2,10 +2,6 @@ import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
-// `files.tree`, `files.view` and `files.find` in the demo world: one level of an invented folder under the project's own root and under each of its repos, as the host serves it (the project root first, then the repos, with no `path`,
-// else the entries of a folder, folders first). With a session id and a project id together, a session bound to a task folder gets that folder's worktrees as roots
-// (each with its branch, and the answer names the task folder); when the folder is gone the roots are empty and the answer says it is missing (`taskFolder`). No disk is read. Every root shows the same small project; the `locked` folder is refused
-// `path_not_granted`, so the explorer's failure row can be seen. A session has no granted folders here, so its roots are empty.
 
 type Root = { name: string; path: string; kind: string; branch?: string | null };
 type Node = { readonly name: string; readonly children?: readonly Node[] };
@@ -25,7 +21,6 @@ const LAYOUT: readonly Node[] = [
 
 const LOCKED = "locked";
 
-/** The demo files `files.view` refuses as the host does: a binary one, and one over the size limit. */
 export const DEMO_BINARY_FILE = "diagram.png";
 export const DEMO_LARGE_FILE = "dump.log";
 const LARGE_SIZE = 5_000_000;
@@ -33,7 +28,6 @@ const LARGE_LIMIT = 1_000_000;
 
 export const DEMO_LOCKED_FOLDER = LOCKED;
 
-/** As the host: the repos first (the project's target folders), then the project's own folder unless a repo is that folder. */
 const rootsOf = ({ root, repos }: DemoFolders): Root[] => [
   ...repos.map((repo) => ({ name: repo.name, path: repo.path, kind: "repo" })),
   ...(repos.some((repo) => split(repo.path).join("/").toLowerCase() === split(root).join("/").toLowerCase()) ? [] : [{ name: split(root).at(-1) ?? root, path: root, kind: "project" }]),
@@ -43,7 +37,6 @@ const split = (path: string): string[] => path.split(/[\\/]+/).filter((part) => 
 
 const refused = (path: string) => fail("path_not_granted", `'${path}' is not inside a folder granted to this session or project`);
 
-/** The root a path is under, the entry it names (none for the root itself) and its children (none for a file); a path outside every root or the locked folder, or not there, is refused `path_not_granted`. */
 function locate(roots: readonly { path: string }[], path: string): { root: { path: string }; level: readonly Node[] | undefined; node: Node | undefined } {
   const wanted = split(path);
   const root = roots.find((candidate) => {
@@ -73,7 +66,6 @@ const FIND_MAX_LIMIT = 100;
 
 type Found = { name: string; path: string; dir: string; kind: "file" | "folder"; root: string };
 
-/** Every entry of the demo layout under a root, the locked folder left out (the host does not list what it refuses). */
 function entriesOf(root: { path: string }): Found[] {
   const sep = root.path.includes("\\") ? "\\" : "/";
   const base = root.path.replace(/[\\/]+$/, "");
@@ -92,7 +84,6 @@ function entriesOf(root: { path: string }): Found[] {
   return out;
 }
 
-/** How a match ranks: name starts with the query, name contains it, path contains it; 3 is no match. */
 const matchRank = (item: Found, needle: string): number => {
   const name = item.name.toLowerCase();
   if (name.startsWith(needle)) {
@@ -103,14 +94,11 @@ const matchRank = (item: Found, needle: string): number => {
 
 type DemoFolders = { readonly root: string; readonly repos: readonly { name: string; path: string }[] };
 
-/** The task folder a demo session is bound to; `repos` is null when the folder is gone. */
 export type DemoTaskFolder = { readonly name: string; readonly repos: readonly { name: string; path: string; branch: string | null }[] | null };
 
 type Scope = { roots: Root[]; taskFolder?: { name: string; missing: boolean } };
 
-/** The demo `files.tree`; `foldersOf` gives the root folder and the repos of a project (id or slug). */
 export function createFileTree(foldersOf: (projectId: string) => DemoFolders, taskFolderOf: (sessionId: string) => DemoTaskFolder | undefined = () => undefined): Script {
-  /** The roots a call sees: the task folder's worktrees for a bound session (with a project id), else the project's. */
   const scopeOf = (params: Record<string, unknown>): Scope => {
     const projectId = params.projectId as string | undefined;
     const sessionId = params.sessionId as string | undefined;

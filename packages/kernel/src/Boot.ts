@@ -48,7 +48,6 @@ import { REGISTRY_KEYS, REGISTRY_SERVICES } from "./Services";
 import type { IAgentExtension, IAgentExtensionsService, IPluginLifecycleService, RegistryKey } from "./Services";
 import { setWatching } from "./Watch";
 
-/** A plugin row names a path its package does not export: the package and the export, so the fix is one line in its package.json. */
 export class MissingExportError extends Error {
   constructor(
     readonly pkg: string,
@@ -62,7 +61,6 @@ export class MissingExportError extends Error {
   }
 }
 
-/** The package a bare specifier names, when it is installed (a package.json in a node_modules above `baseDir`) and the path inside it. */
 function missingExport(specifier: string, baseDir: string): { pkg: string; exportName: string } | undefined {
   const match = /^(@[^/]+\/[^/]+|[^@./][^/]*)(?:\/(.+))?$/.exec(specifier);
   if (match === null) {
@@ -79,62 +77,33 @@ function missingExport(specifier: string, baseDir: string): { pkg: string; expor
   }
 }
 
-/** How file-path rows are reloaded (the bundle swap, `docs/RELOAD.md`). Every field is optional. */
 export interface IReloadConfig {
-  /** Where bundles are written. Default: a folder of its own under the system temp folder, removed on dispose. */
   readonly cacheDir?: string;
-  /** Packages kept out of the bundles (shared instances), besides Cordis and the kernel. */
   readonly external?: readonly string[];
-  /**
-   * Folders of host code that plugins share rather than bundle (their imports stay `require`s of the host's own modules, so
-   * classes and state have one identity). Default: `src` under the base URL's folder. `[]` bundles everything.
-   */
   readonly shared?: readonly string[];
-  /** Quiet time after the last file event before a rebuild. Default 50 ms. */
   readonly debounceMs?: number;
-  /** Sweep (delete stale bundles, collect garbage) after this many swaps since the last sweep. Default 25; 0 turns it off. */
   readonly sweepEvery?: number;
-  /** Advise a recycle after this many swaps. Default 500. */
   readonly maxSwapsBeforeRecycle?: number;
-  /** Advise a recycle when RSS after a sweep is this far over the start. Default: no bound. */
   readonly maxRssGrowthMb?: number;
-  /** Told of every reload result (applied, unchanged, rolled-back, failed). */
   readonly onResult?: (result: ReloadResult) => void;
   readonly onRecycle?: (reason: string) => void;
 }
 
 export interface IBootConfig {
-  /** The rows to mount, in order. Order does not matter for correctness: `inject` makes a plugin wait for its services. */
   readonly plugins: readonly IPluginRowInput[];
-  /** Base URL for relative module specifiers. Default: the working directory. */
   readonly baseUrl?: string;
-  /**
-   * In-memory plugins, addressed as `cordis:<name>` in a row's `module`. For tests and embedding; a deployment names
-   * real modules.
-   */
   readonly builtins?: Readonly<Record<string, unknown>>;
-  /**
-   * Modules the program already holds, by the specifier a row's `module` (or a storage driver package) names. A row whose module is
-   * here mounts this module and is never resolved or imported: for a bundled program (`bun build --compile`), where an import by
-   * name cannot be found at run time (docs/COMPILED_BUILD.md). Rows not named here load as usual.
-   */
   readonly modules?: Readonly<Record<string, object>>;
   readonly reload?: IReloadConfig;
-  /** Where grants are read (the host gives one backed by storage). Absent: only bundled plugins keep their power (default closed). */
   readonly grants?: IGrantSource;
-  /** Told of each refused use of a capability (the host turns it into an audit event). */
   readonly onCapabilityDenied?: (plugin: string, capability: PluginCapabilityName) => void;
-  /** The operator allow list of the plugins file (`allow`): a ceiling and a pre-approval per plugin id. A watched plugins file replaces it. */
   readonly allow?: Readonly<Record<string, readonly string[]>>;
-  /** Safe mode: only rows whose trust is `bundled` mount. Absent: the environment decides (`AGENT_HARNESS_SAFE_MODE=1`). */
   readonly safeMode?: boolean;
 }
 
 export interface IWatchOptions {
-  /** A plugins file to follow: when it changes it is read and `sync`ed. A file that is invalid is reported (`configError`), not applied. */
   readonly config?: string;
   readonly debounceMs?: number;
-  /** Told after each sync of the watched file: `error` is set when it could not be read or applied. */
   readonly onConfigSync?: (outcome: { readonly error?: string }) => void;
 }
 
@@ -144,33 +113,22 @@ export interface IPluginSnapshot {
   readonly id: string;
   readonly module: string;
   readonly enabled: boolean;
-  /** `pending` means waiting for a service it injects. */
   readonly status: PluginStatus;
   readonly error?: string;
-  /** Service keys this plugin provides. */
   readonly provides: readonly string[];
-  /** `reloader` for a row mounted from a file (bundle swap, source edits take effect); `loader` for `cordis:<name>` and package rows. */
   readonly via: PluginVia;
-  /** The capabilities the plugin declares, as wire strings (its `capabilities` field and its `data` declaration). */
   readonly capabilities: readonly string[];
-  /** The trust tier, derived from the source; a plugin never sets it. */
   readonly trust: PluginTrust;
-  /** Successful swaps of this plugin's code since it was mounted (reloader rows). */
   readonly swaps?: number;
-  /** Hash of the bundle it runs from (reloader rows): changes with every source change. */
   readonly bundle?: string;
-  /** The last reload: `rolled-back` means a bad edit was refused and the previous version still serves. */
   readonly lastReload?: { readonly status: ReloadResult["status"]; readonly error?: string; readonly stage?: ReloadResult["stage"] };
 }
 
 export interface IReloadSnapshot {
-  /** Successful swaps across all plugins. */
   readonly swaps: number;
   readonly sweeps: number;
-  /** Bundle files in the cache folder now (after a sweep: one per reloader row). */
   readonly bundles: number;
   readonly needsRecycle: boolean;
-  /** Why a recycle (a new process) is advised. */
   readonly recycleAdvice?: string;
   readonly watching: boolean;
   readonly lastSweep?: SweepReport;
@@ -178,63 +136,36 @@ export interface IReloadSnapshot {
 
 export interface IKernelSnapshot {
   readonly plugins: readonly IPluginSnapshot[];
-  /** Service key to who provides it: a plugin id, or `kernel` for the registries. */
   readonly services: Readonly<Record<string, string>>;
   readonly registries: Readonly<Record<RegistryKey, readonly { readonly id: string; readonly owner?: string }[]>>;
   readonly reload: IReloadSnapshot;
-  /** The last problem reading or applying the watched plugins file; cleared by the next good sync. */
   readonly configError?: string;
 }
 
 export interface IKernel {
-  /** The root Cordis context: `root.tools`, `root.on("registry/changed", ...)`. */
   readonly root: Context;
-  /** Add a row and mount it (unless `enabled: false`). A row that fails to load is recorded as failed; others are unaffected. */
   mount(row: IPluginRowInput): Promise<void>;
-  /** Dispose the plugin and drop its row. Everything it registered is removed. */
   unmount(id: string): Promise<void>;
-  /** Re-import and remount a row, optionally with a patch (another module, other options). Dependents re-apply. */
   replace(id: string, patch?: Partial<Omit<IPluginRowInput, "id">>): Promise<void>;
-  /** Make the mounted set equal to `rows`: create the new ones, remove the missing ones, update the changed ones. */
   sync(rows: readonly IPluginRowInput[]): Promise<void>;
-  /**
-   * Rebuild a plugin from its source and swap it in now. A row mounted from a file is bundled again (a bad edit is rolled
-   * back and reported); another row is remounted (`replace`).
-   */
   reload(id: string): Promise<ReloadResult>;
-  /** Start following source files of mounted file rows (and, with `config`, the plugins file), and data the plugins watch. */
   watch(options?: IWatchOptions): void;
   unwatch(): void;
-  /** Delete stale bundles and collect garbage; also done automatically every `sweepEvery` swaps. */
   sweep(): Promise<SweepReport>;
   snapshot(): IKernelSnapshot;
-  /** The guard options of one plugin owner (its live effective set and the denial callback): the host builds `scopeLookups` with them. */
   lookupGuard(owner: string): IGuardOptions;
-  /** The plugin rows as given, options included (the snapshot leaves them out). For a reader that must not print them: `doctor` lists the secret references in them. */
   pluginRows(): readonly IPluginRow[];
-  /** True when only bundled plugins mount. Fixed at boot. */
   safeMode(): boolean;
-  /** Plug a registry into the kill order: `handler(pluginId)` drops what that plugin put there. Returns the dispose function. */
   registerKillStage(stage: KillStage, handler: IKillHandler): () => void;
-  /**
-   * Kill one plugin: its handlers run stage by stage in `KILL_ORDER` (a throwing one is recorded and the later stages still run),
-   * then the row is disabled and its registrations are stopped. A missing id throws.
-   */
   kill(id: string): Promise<IKillReport>;
-  /** The global kill flag. While on, a non-bundled plugin cannot register or mount; turning it on stops their hooks once. Turning it off restarts nothing. */
   setGlobalKill(on: boolean): Promise<void>;
   globalKill(): boolean;
-  /** Retain an active run against a plugin so disabling defers disposal (`Draining`) until all retained runs release. */
   retainRun(id: string): () => void;
-  /** Number of currently active retained runs for a plugin. */
   activeRuns(id: string): number;
-  /** Subscribe to drain transitions (`true` when entering `Draining`, `false` when re-enabled before drain completes). */
   onDrain(id: string, listener: (draining: boolean) => void): () => void;
-  /** Dispose every plugin and the registries. */
   dispose(): Promise<void>;
 }
 
-/** The lane of a whole-set operation (`sync`): it takes the per-id lanes one at a time inside it. */
 const SYNC_LANE = "\0sync";
 
 function message(error: unknown): string {
@@ -245,7 +176,6 @@ function sameJson(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-/** Mark the config row a bundled plugin belongs to, so registries can name the owner of what it registers. */
 function ownedBy(id: string, handle: PluginHandle): PluginHandle {
   if (typeof handle !== "object" || handle === null) {
     return handle;
@@ -258,12 +188,10 @@ function ownedBy(id: string, handle: PluginHandle): PluginHandle {
 }
 
 class Kernel implements IKernel {
-  /** One record per plugin row: its row, how it is mounted and its phase. The only store of a plugin's state. */
   private readonly records = new Map<string, PluginRecord>();
 
   private readonly lastReload = new Map<string, ReloadResult>();
 
-  /** One operation at a time per plugin id (mount, unmount, replace, sync's steps, reload, watched swaps). */
   private readonly lanes = new KeyedQueue();
 
   private phase: KernelPhase = KernelPhase.Running;
@@ -288,10 +216,8 @@ class Kernel implements IKernel {
 
   private lastSweep: SweepReport | undefined;
 
-  /** Sweeps started by a reload result, so dispose waits for them instead of removing the cache under them. */
   private readonly sweeping = new Set<Promise<unknown>>();
 
-  /** Following files: one phase for the kernel; the config file's watcher and timer belong to it. */
   private watchPhase: WatchPhase = WatchPhase.Idle;
 
   private configError: string | undefined;
@@ -304,19 +230,14 @@ class Kernel implements IKernel {
 
   private readonly kernelFibers: Fiber[] = [];
 
-  /** Active run counts per plugin id for deferred disposal (`Draining`). */
   private readonly runCounts = new Map<string, number>();
 
-  /** Drain transition listeners per plugin id (`true` = DrainStarted, `false` = DrainCancelled). */
   private readonly drainListeners = new Map<string, Set<(draining: boolean) => void>>();
 
-  /** What each mounted plugin declares (its `capabilities` and `data`), read from the module it was applied from. */
   private readonly declared = new Map<string, IDeclaring>();
 
-  /** The bundle hash each plugin last ran from, to tell a code change (a new hash) from a repeat. */
   private readonly hashes = new Map<string, string>();
 
-  /** The operator allow list, plugin id to capability names. */
   private allow = new Map<string, PluginCapabilityName[]>();
 
   private setAllow(allow: Readonly<Record<string, readonly string[]>>): void {
@@ -342,10 +263,6 @@ class Kernel implements IKernel {
     }
   }
 
-  /**
-   * The trust tier of a plugin, in order: the grant source when it knows, the row's `source` (marketplace, agent; set by the host),
-   * else from the row's module (a program module is bundled, a path is user). Unknown: `user` (closed).
-   */
   private trustOf(id: string, rowModule?: string, rowSource?: RowSource): PluginTrust {
     const fromHost = this.caps.grants?.trust?.(id);
     if (fromHost !== undefined) {
@@ -383,7 +300,6 @@ class Kernel implements IKernel {
     });
   }
 
-  /** Remember the bundle hash a plugin runs from; a new hash tells the grant source once (`code_changed`). The first hash is not a change. */
   private noteHash(id: string, hash: string | undefined): void {
     if (hash === undefined) {
       return;
@@ -448,12 +364,6 @@ class Kernel implements IKernel {
     });
   }
 
-  /**
-   * The source file of a row whose module is a path or a workspace package specifier (not `cordis:<name>`), when it exists.
-   * A package specifier (`@agent-harness/plugin-tools/Builtin`) is resolved by Bun from the base directory; when it lands on a
-   * TypeScript file outside `node_modules` (a workspace package, whose `exports` point at source) the row is a file row:
-   * bundled and hot reloaded. An installed package (JavaScript, or under `node_modules`) stays a loader import.
-   */
   private fileOf(module: string): string | undefined {
     if (this.modules[module] !== undefined) {
       return undefined;
@@ -489,8 +399,6 @@ class Kernel implements IKernel {
     try {
       resolved = Bun.resolveSync(specifier, this.baseDir);
     } catch {
-      // An installed package that does not export this path must not fall through to the loader, which would import it without
-      // the reloader (no hot reload, and not the entry the package meant to give): the row fails, naming the package and the export.
       const missing = missingExport(specifier, this.baseDir);
       if (missing !== undefined) {
         throw new MissingExportError(missing.pkg, missing.exportName, specifier);
@@ -507,7 +415,6 @@ class Kernel implements IKernel {
     }
   }
 
-  /** Move a plugin's record by one event. A plugin no longer in the kernel (unmounted meanwhile) has nothing to move. */
   private advance(id: string, event: PluginEvent): void {
     const record = this.records.get(id);
     if (record !== undefined) {
@@ -632,7 +539,6 @@ class Kernel implements IKernel {
     this.configWatcher = undefined;
   }
 
-  /** Mount the registry services as plugins of the root context. */
   async mountRegistries(): Promise<void> {
     for (const key of REGISTRY_KEYS) {
       const fiber = this.root.plugin(REGISTRY_SERVICES[key]);
@@ -757,7 +663,6 @@ class Kernel implements IKernel {
     }
   }
 
-  /** Run the handlers of one stage for a plugin; the error of the first one that throws is returned, the others still run. */
   private async runKillStage(stage: KillStage, id: string): Promise<string | undefined> {
     let failure: string | undefined;
     for (const handler of [...(this.killHandlers.get(stage) ?? [])]) {
@@ -783,7 +688,6 @@ class Kernel implements IKernel {
         const error = await this.runKillStage(stage, id);
         stages.push(error === undefined ? { stage } : { stage, error });
       }
-      // last: the row is disabled and the plugin's own registrations go with its stop
       await this.replaceNow(id, { enabled: false }, { force: true });
       return { id, stages };
     });
@@ -866,7 +770,6 @@ class Kernel implements IKernel {
       try {
         listener(draining);
       } catch {
-        // a failing listener never blocks drain transition
       }
     }
   }
@@ -1004,10 +907,6 @@ class Kernel implements IKernel {
     }
   }
 
-  /**
-   * Refuse new operations, let the ones in flight end (the ones queued behind them refuse), then dispose every plugin and the
-   * registries. Calling it again returns the same disposal.
-   */
   dispose(): Promise<void> {
     this.disposal ??= this.disposeNow();
     return this.disposal;
@@ -1028,7 +927,6 @@ class Kernel implements IKernel {
     this.phase = kernelStep(this.phase, KernelEventKind.Disposed);
   }
 
-  /** Import first (so a bad module is a recorded failure, not a silent log line), then create the loader entry. Runs in the row's lane. */
   private async start(row: IPluginRow): Promise<void> {
     this.lastReload.delete(row.id);
     if (row.enabled && this.trustOf(row.id, row.module, row.source) !== PluginTrust.Bundled) {
@@ -1070,7 +968,6 @@ class Kernel implements IKernel {
         return;
       }
     }
-    // the loader takes the id from the options object (its type omits it)
     const options = { id: row.id, name: this.loaderName(row.module), config: row.options, disabled: !row.enabled };
     try {
       await this.loader.create(options);
@@ -1084,7 +981,6 @@ class Kernel implements IKernel {
     }
   }
 
-  /** The name the loader imports a row's module by: a module the program gave is a builtin (`cordis:`), anything else is the specifier. */
   private loaderName(module: string): string {
     const given = this.modules[module];
     if (given === undefined) {
@@ -1113,7 +1009,6 @@ class Kernel implements IKernel {
     await fiber?.dispose();
   }
 
-  /** Wait while a plugin is applying. A plugin waiting for a service (`pending`) does not block: it applies when one appears. */
   private async settle(id: string): Promise<void> {
     const fiber = this.entryOf(id)?.fiber;
     if (fiber !== undefined && fiberStatus(fiber.state) === PluginStatus.Loading) {
@@ -1135,13 +1030,8 @@ class Kernel implements IKernel {
   }
 }
 
-/**
- * Build the root context, mount the registry services, then mount the plugins the config names. A plugin that fails to
- * import or apply is reported in the snapshot as `failed`; it does not stop the others.
- */
 const rootModules = new WeakMap<Context, Readonly<Record<string, object>>>();
 
-/** The `modules` the harness was booted with (empty when none): a plugin that imports by name asks here first (the `storage` plugin does). */
 export function modulesOf(ctx: Context): Readonly<Record<string, object>> {
   return rootModules.get(ctx.root) ?? {};
 }

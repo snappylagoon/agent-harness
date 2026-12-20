@@ -6,10 +6,6 @@ import { SessionEventKind } from "@agent-harness/sessions/Events";
 import type { AllowEntry } from "./AllowList";
 import { TRACE_PROBLEM } from "./JournalVerifier";
 
-/**
- * What the verifier finds in a turn whose call a person denied on purpose: the denied approval and result, the turn ended canceled and
- * stored with the error that ended it, and a denied call that is in the trace and in no count of dispatched calls. Each entry is consumed.
- */
 export function deniedByPerson(session: string, reason: string, turn?: number): AllowEntry[] {
   const at = turn === undefined ? {} : { turn };
   return [

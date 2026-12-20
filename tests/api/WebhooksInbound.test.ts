@@ -7,7 +7,6 @@ import { INBOUND_MAX_BODY_BYTES, InboundHeader, sign } from "@agent-harness/webh
 import { ANN, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// POST /api/v1/hooks/<name>: a signed body reaches the bus with no bearer token; every other route keeps its auth.
 
 let running: Running;
 let secret: string;
@@ -20,7 +19,6 @@ beforeAll(async () => {
 });
 afterAll(cleanup);
 
-/** A delivery to the hook, signed with `key` as the sender would; `at` moves the timestamp (seconds). */
 async function post(body: string, over: { id?: string; at?: number; key?: string; name?: string } = {}): Promise<Response> {
   const id = over.id ?? crypto.randomUUID();
   const timestamp = Math.floor(Date.now() / 1000) + (over.at ?? 0);

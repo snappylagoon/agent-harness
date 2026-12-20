@@ -5,8 +5,6 @@ import { cancelJob, listJobs } from "@agent-harness/sessions/services/SessionJob
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { ScriptedGenerator, SlowModel, ann, answer, delegateAgent, lookup, subAgentWorld, toolCall, until } from "./SubAgentSupport";
 
-// Every end of a background delegate comes back to the lead's chat through job delivery (docs/JOBS_AND_SUBAGENT_SESSIONS.md): done, failed, out of
-// budget and stopped each deliver once, as a turn of the lead on the model the lead ran on (not the host's default), so the lead can retry or tell the person.
 
 const MODEL = "test:lead-model";
 type Ending = { readonly name: string; readonly delegate: () => AiDelegate; readonly state: string; readonly stop?: boolean };
@@ -46,7 +44,6 @@ describe("a background delegate's end is delivered to the lead's chat", () => {
       await world.uow.commit();
       return found;
     };
-    // the delivery's own turn exists and asks for the lead's model (the host's default is what it would run on otherwise)
     await until(async () => (await turnsNow()).length >= 2, 30_000);
     expect(JSON.stringify((await turnsNow())[1]!.request)).toContain(MODEL);
   }, 60_000);

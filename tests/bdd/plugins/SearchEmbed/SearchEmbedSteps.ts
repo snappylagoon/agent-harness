@@ -14,19 +14,15 @@ import { MemoryWorld, memorySteps } from "../Memory/MemorySteps";
 
 type UsageRecord = { readonly tenant: string; readonly sessionId: string; readonly purpose: string };
 
-/** A scenario of the embedder: sessions with turns written straight to the store, a hashing fake embedder with settings of its own. */
 export class SearchEmbedWorld extends MemoryWorld {
-  /** The embedding models' input window in tokens, and inputs per call. */
   window = 8000;
 
   batch = 64;
 
-  /** The last turn written, by session name. */
   readonly lastTurn = new Map<string, { turnId: string; timelineId: string; summaryId: string | null }>();
 
   drains: DrainOutcome[] = [];
 
-  /** What `memory_embedding` usage was recorded as, once a scenario asks to watch it. */
   usage: UsageRecord[] | null = null;
 
   requeued = 0;
@@ -48,7 +44,6 @@ export class SearchEmbedWorld extends MemoryWorld {
     return this.binding("fake").embedding;
   }
 
-  /** A turn of `name` with these messages, committed, its edges written and its jobs queued for the embedder. */
   async writeTurn(name: string, messages: readonly AiMessage[]): Promise<void> {
     const one = this.sessionOf(name);
     const uow = this.sessionEnv.uow;
@@ -106,7 +101,6 @@ const words = (count: number, prefix: string): string => Array.from({ length: co
 
 const messageId = (): string => crypto.randomUUID();
 
-// ── the deployment ──
 
 steps.step("the fake embedding models have an input window of {int} tokens", (world: SearchEmbedWorld, tokens: number) => {
   world.window = tokens;
@@ -116,7 +110,6 @@ steps.step("the fake embedding models take {int} inputs per call", (world: Searc
   world.batch = count;
 });
 
-// ── turns ──
 
 steps.step("a turn in the session {string} has a user message of {int} words", async (world: SearchEmbedWorld, name: string, count: number) => {
   await world.writeTurn(name, [aiMessageFromText(AiRole.USER, words(count, "alpha"), { id: messageId() })]);
@@ -165,7 +158,6 @@ steps.step("the last turn of the session {string} has a summary of {int} words",
   turn.summaryId = summary.id;
 });
 
-// ── the embedder ──
 
 steps.step("the embedder drains every kind", async (world: SearchEmbedWorld) => {
   await world.drainAll();
@@ -204,7 +196,6 @@ steps.step("the embedding usage is watched", (world: SearchEmbedWorld) => {
   world.usage = seen;
 });
 
-// ── what was written ──
 
 steps.step("the {string} edge of the last turn of {string} has {int} vectors", async (world: SearchEmbedWorld, edge: string, name: string, count: number) => {
   expect(await world.vectorsOfEdge(name, edge)).toHaveLength(count);
@@ -312,7 +303,6 @@ steps.step("the embedding status of the tenant shows {int} pending, {int} given 
   expect({ pending: status.kinds.edge.pending, givenUp: status.kinds.edge.givenUp, embedded: status.kinds.edge.embedded }).toEqual({ pending, givenUp, embedded });
 });
 
-// ── memory without an embedder ──
 
 steps.step("the memory facts are resolved by their statements", async (world: SearchEmbedWorld) => {
   await drainStatementResolution(world.sessionEnv, { tenant: world.tenant });

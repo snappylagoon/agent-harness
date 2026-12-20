@@ -1,8 +1,5 @@
 import { Button, Textarea, defineUiModule } from "@agent-harness/ui-sdk";
 
-// A minimal composer. The host keeps the draft (it survives this plugin being disabled or crashing),
-// sends through the same path as the built-in box and queues behind a running turn.
-// Approvals and questions are answered by the host's own card above the box: this API cannot answer them.
 export default defineUiModule((api) => {
   function Composer() {
     const composer = api.composer;

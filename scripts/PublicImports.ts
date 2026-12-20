@@ -1,11 +1,3 @@
-// The codemod for phase 4 (docs/PUBLIC_API.md): rewrites a deep import of a package into an import of the package's public entry
-// where every name it imports is exported there. A name the entry does not export stays in an import of the original path, so
-// the codemod never invents API: widen the entry first (packages/<pkg>/src/index.ts), then run it again.
-//
-//   bun scripts/PublicImports.ts [--write] [prefix ...]
-//
-// Without `--write` it only reports what it would change. The prefixes are git paths (default: examples docs README.md); a
-// library package is rewritten only when it is named, one package at a time (`packages/plugin-tools`).
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +9,6 @@ import { ROOT } from "../tests/guards/SourceScan";
 
 const WIDTH = 140;
 
-/** The public entry (root first) of `pkg` that exports `name`, or null. */
 const homeOf = (pkg: string, name: string, cache: Map<string, Set<string>>): string | null => {
   for (const entry of [...publicEntries(pkg)].sort((a, b) => a.length - b.length)) {
     const key = `${pkg}/${entry}`;
@@ -44,7 +35,6 @@ const statement = (keyword: string, typeOnly: boolean, names: readonly { name: s
   return line.length <= WIDTH ? line : `${head} {\n${parts.map((part) => `  ${part},`).join("\n")}\n} from "${specifier}";`;
 };
 
-/** The rewritten text of one file and how many statements changed. */
 export function rewrite(file: string, text: string, cache: Map<string, Set<string>> = new Map()): { text: string; changed: number } {
   const edits: { start: number; end: number; replacement: string }[] = [];
   const touched = new Set<string>();
@@ -83,7 +73,6 @@ export function rewrite(file: string, text: string, cache: Map<string, Set<strin
   return { text: edits.length === 0 ? out : mergeDuplicates(file, out, touched), changed: edits.length };
 }
 
-/** One import per specifier: the statements a rewrite left on the same public entry become one. */
 function mergeDuplicates(file: string, text: string, touched: ReadonlySet<string>): string {
   const groups = new Map<string, ImportRef[]>();
   for (const ref of scanFile(file, text)) {

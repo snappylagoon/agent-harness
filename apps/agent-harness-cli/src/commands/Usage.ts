@@ -3,7 +3,6 @@ import { flag } from "../Command";
 import type { Command, Context } from "../Command";
 import { orNone, renderPairs, renderTable } from "../Format";
 
-// The dimensions `usage.report` groups by (its `group_by` enum, in wire spelling).
 const GROUP_BY = ["none", "owner", "agent", "type", "trigger", "source", "harness", "label", "aspect", "operation"] as const;
 type GroupBy = (typeof GROUP_BY)[number];
 
@@ -18,7 +17,6 @@ const FILTER_FLAGS = [
   flag("to", "string", "Started before this instant (ISO 8601)", { value: "<instant>" }),
 ];
 
-/** The filter both commands share, in SDK spelling; a label that is not k=v is a usage error. */
 function filterOf(ctx: Context): Record<string, unknown> {
   const filter: Record<string, unknown> = {};
   const pairs: readonly (readonly [string, string])[] = [
@@ -114,5 +112,4 @@ const usageActive: Command = {
   },
 };
 
-/** The usage commands. */
 export const USAGE_COMMANDS: readonly Command[] = [usage, usageActive];

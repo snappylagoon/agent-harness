@@ -4,7 +4,6 @@ import { LoadState, isLoaded, loadState } from "@agent-harness/app/client/LoadSt
 import type { QueryFacts } from "@agent-harness/app/client/LoadState";
 import { HostLink, hostLinkOf } from "@agent-harness/app/features/settings/HostLink";
 
-// (isPending, isError, isFetching, data) -> state: every combination a query can be in, including the retry after a failure.
 
 const facts = (isPending: boolean, isError: boolean, isFetching: boolean, data?: unknown): QueryFacts => ({ isPending, isError, isFetching, data });
 

@@ -16,18 +16,15 @@ function sources(dir: string): string[] {
 const files = sources(SRC).map((path) => ({ name: relative(SRC, path).split(sep).join("/"), text: readFileSync(path, "utf8") }));
 const holders = (pattern: RegExp) => files.filter((file) => pattern.test(file.text)).map((file) => file.name);
 
-// A static import statement (not `import type`, not a dynamic `import(`).
 const STATIC_CODEMIRROR = /^import\s+(?!type\b)[^;]*?from\s+"@(codemirror|lezer)\//m;
 const STATIC_VIEWER_CODEMIRROR = /^import\s+(?!type\b)[^;]*?from\s+"[^"]*ViewerCodeMirror"/m;
 const STATIC_CODE_VIEWER = /^import\s+(?!type\b)[^;]*?from\s+"[^"]*\/CodeViewer"/m;
 const DYNAMIC_CODE_VIEWER = /import\(\s*"[^"]*\/CodeViewer"\s*\)/;
 
-// The viewer's editor module, and the editor core with the modules that build its extensions (features/editor), which only the composer's lazy chunk loads.
 test("only lazy viewer, diff and editor implementation modules statically import CodeMirror", () => {
   expect(holders(STATIC_CODEMIRROR)).toEqual(["features/changes/CodeMirrorDiff.tsx", "features/editor/EditorCore.tsx", "features/editor/EditorTheme.ts", "features/editor/Extensions.ts", "features/editor/Pills.ts", "features/editor/Profiles.ts", "features/markdown/CodeLanguages.ts", "features/markdown/MarkdownCodeMirror.tsx", "features/viewer/ViewerCodeMirror.ts"]);
 });
 
-// The composer loads it lazily; the new-session warm-up (screens/sessions/Warmup.ts) preloads the same chunk by dynamic import.
 test("the composer reaches the editor core only through the dynamic import of its CodeMirror box", () => {
   expect(holders(/^import\s+(?!type\b)[^;]*?from\s+"[^"]*\/ComposerCodeMirror"/m)).toEqual([]);
   expect(holders(/import\(\s*"[^"]*\/ComposerCodeMirror"\s*\)/)).toEqual(["features/chat/Composer.tsx", "screens/sessions/Warmup.ts"]);

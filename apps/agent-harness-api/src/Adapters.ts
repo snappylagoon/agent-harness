@@ -8,19 +8,14 @@ import type { DomainChange, GetTurnTraceOutput, IHost, IHostDescription, IHostRe
 
 type ReadSessionHistoryResult = Awaited<ReturnType<IHost["readHistory"]>>;
 
-// Where a host record and a wire view differ in more than spelling and dates, the difference is written here, once: the dispatcher then
-// spells the keys (camelCase to snake_case) and checks the result against the catalogue's schema.
 
-/** A list that is not paged: `{ items, next_cursor: null }`. */
 export const pageOf = <T>(items: readonly T[]): { readonly items: readonly T[]; readonly nextCursor: null } => ({ items, nextCursor: null });
 
-/** `IHostDescription` without the worker; the seams only for a caller who holds the `config:admin` scope. */
 export function descriptionView(description: IHostDescription, withSeams: boolean): Record<string, unknown> {
   const { worker: _worker, auth: _auth, seams, ...rest } = description;
   return withSeams ? { ...rest, seams } : rest;
 }
 
-/** `IHostReport` as the wire's `HostReport`: counts where the report lists, no secrets or auth facts (they are not in the view). */
 export function doctorView(report: IHostReport): Record<string, unknown> {
   return {
     seams: report.seams,
@@ -39,7 +34,6 @@ export function doctorView(report: IHostReport): Record<string, unknown> {
   };
 }
 
-/** A memory hit names the sessions that hold the fact: the host counts them, so the one session it was found in stands for them. */
 export function memoryHitsView(found: MemorySearched): Record<string, unknown> {
   return {
     hits: found.hits.map((hit) => ({ ...hit, sources: [hit.memory.sessionId] })),
@@ -47,16 +41,13 @@ export function memoryHitsView(found: MemorySearched): Record<string, unknown> {
   };
 }
 
-/** `files.units.read`: the units of one file, which is what a `file_units` history read answers besides its (empty) turns. */
 export function fileUnitsView(read: ReadSessionHistoryResult): Record<string, unknown> {
   const { turns: _turns, ...rest } = read;
   return { ...rest, units: read.units ?? [] };
 }
 
-/** An ISO string from the wire as a `Date` (the services take dates); undefined stays undefined. */
 export const dateOf = (value: unknown): Date | undefined => (typeof value === "string" ? new Date(value) : undefined);
 
-/** A message of the wire: a string stays one; an object becomes the core's `AiMessage` (the role is the `AiRole` class there). A client never sets `caller`: the service does. */
 export function messageOf(message: unknown): string | AiMessage {
   if (typeof message === "string") {
     return message;
@@ -64,12 +55,10 @@ export function messageOf(message: unknown): string | AiMessage {
   return AiMessageSchema.parse({ ...(message as object), caller: null });
 }
 
-/** `usage.active`: the counts by state as a plain record. */
 export function activeView(out: { readonly byState: ReadonlyMap<string, number>; readonly total: number }): Record<string, unknown> {
   return { byState: Object.fromEntries(out.byState), total: out.total };
 }
 
-/** `traces.turn.get`: the spans without the store paths (`blobRef`) and part keys. */
 export function traceSpansView(out: GetTurnTraceOutput): Record<string, unknown> {
   return {
     turnId: out.turnId,
@@ -80,7 +69,6 @@ export function traceSpansView(out: GetTurnTraceOutput): Record<string, unknown>
   };
 }
 
-/** `memory.facts.history`: the cluster of a fact lists session ids, where the service counts them. */
 export function clusterView(read: ReadSessionMemoryOutput): Record<string, unknown> {
   return {
     fact: read.fact,
@@ -89,12 +77,10 @@ export function clusterView(read: ReadSessionMemoryOutput): Record<string, unkno
   };
 }
 
-/** `memory.facts.import`: the service answers `[external_key, fact, created]` triples; the wire has objects. */
 export function importedView(out: ImportSessionMemoriesOutput): Record<string, unknown> {
   return { items: out.items.map(([externalKey, memory, created]) => ({ externalKey, memory, created })) };
 }
 
-/** A stored approval ask as the wire's `PendingApproval` (what `approvals.list` shows). */
 export function pendingView(record: Extract<DomainChange, { kind: "approval" }>["approval"]): Record<string, unknown> {
   return {
     id: record.id,
@@ -114,7 +100,6 @@ export function pendingView(record: Extract<DomainChange, { kind: "approval" }>[
 
 type TranscriptTurnOf = Awaited<ReturnType<IHost["getTurn"]>>;
 
-/** What a client reads of a turn: the messages a model was sent (the layers above core keep `step` marks between them), and of each only the parts the wire shows. */
 export function transcriptTurnView(turn: TranscriptTurnOf): TranscriptTurnOf {
   const shown = new Set(["text", "reasoning", "tool_use", "tool_result", "file"]);
   return {
@@ -128,12 +113,10 @@ export function transcriptTurnView(turn: TranscriptTurnOf): TranscriptTurnOf {
 
 type SessionTraceOf = Awaited<ReturnType<IHost["buildSessionTrace"]>>;
 
-/** `traces.session.build`: a node's `turnId`, `endedAt` and `durationMs` are absent in the builder's and `null` on the wire. */
 export function sessionTraceView(trace: SessionTraceOf): Record<string, unknown> {
   return { ...trace, nodes: trace.nodes.map((node) => ({ ...node, turnId: node.turnId ?? null, endedAt: node.endedAt ?? null, durationMs: node.durationMs ?? null })) };
 }
 
-/** `turns.calls`: a call is its usage row with the composition of its request beside it (null when none was recorded). */
 export function turnCallsView(out: Awaited<ReturnType<IHost["turnCalls"]>>): Record<string, unknown> {
   return {
     turnId: out.turnId,
@@ -170,12 +153,10 @@ export function turnCallsView(out: Awaited<ReturnType<IHost["turnCalls"]>>): Rec
   };
 }
 
-/** `sessions.context.measure`: each kind of the estimate is `{ tokens }` on the wire, so a kind can later say more than a count. */
 export function contextView(out: Awaited<ReturnType<IHost["measureContext"]>>): Record<string, unknown> {
   return { ...out, byKind: Object.fromEntries(Object.entries(out.byKind).map(([kind, tokens]) => [kind, { tokens }])) };
 }
 
-/** What `commands.run` did, as the wire's union by `kind`: a prompt command carries the result of the send it made (as `turns.start` answers it). */
 export function commandRunView(out: Awaited<ReturnType<IHost["runCommand"]>>): Record<string, unknown> {
   switch (out.kind) {
     case "prompt":
@@ -188,10 +169,6 @@ export function commandRunView(out: Awaited<ReturnType<IHost["runCommand"]>>): R
   }
 }
 
-/**
- * A request of the queue as `QueueItem` shows it: the request, its place (`seq`), when its text was edited or it was promoted, and
- * its live edit lease (`holderIsMe`: the same caller; the lease id is never shown).
- */
 export function queueItemView(request: SessionRequest, lease: QueueLeaseView | null, callerId: string): Record<string, unknown> {
   const mine = lease !== null && lease.requestId === request.id ? lease : null;
   return {
@@ -203,12 +180,10 @@ export function queueItemView(request: SessionRequest, lease: QueueLeaseView | n
   };
 }
 
-/** An MCP server as the wire has it (`McpServerView` of the protocol): the reason and the time are always there, null when the state has none. */
 export function mcpServerWire(view: McpServerListed): Record<string, unknown> {
   return { ...view, error: "error" in view ? view.error : null, connectedAt: "connectedAt" in view ? view.connectedAt : null };
 }
 
-/** The whole of a raw request body as bytes, refusing one longer than `limit` (a body sent in chunks has no length to check beforehand). */
 export async function bodyBytes(body: ReadableStream<Uint8Array> | Uint8Array | undefined, limit: number): Promise<Uint8Array> {
   if (body === undefined) {
     return new Uint8Array();

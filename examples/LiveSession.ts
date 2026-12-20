@@ -7,10 +7,6 @@ import { MULTI_PROCESS, openStorage } from "@agent-harness/storage";
 import { newSession, newSessionTimeline, newSessionType, StaticAgentSource } from "@agent-harness/sessions";
 import { createSessionEnv, executeTurn, startTurn } from "@agent-harness/sessions/services";
 
-// Durability demo: two separate OS processes share one store: the default storage (MikroORM over a libSQL file) at <db>, or
-// the one STORAGE_URL names.
-//   bun examples/LiveSession.ts first  <model> <db>   creates the session and runs turn 1
-//   bun examples/LiveSession.ts resume <model> <db> <sessionId>   a NEW process runs turn 2 from the stored history
 const [phase = "first", model = "ollama:qwen3.5:9b", path = "examples/.live-session.db", existing] = process.argv.slice(2);
 const caller = AiCallerSchema.parse({ id: "ann" });
 
@@ -40,8 +36,6 @@ if (phase === "first") {
   sessionId = session.id;
 }
 
-// HARNESS (a registry name; default: our own loop), PROMPT and WORK (the CLI's working folder) come from the environment,
-// so the Gherkin sessions feature can run every harness in two separate processes.
 const harnessName = process.env["HARNESS"] ?? HARNESS_NAME;
 const work = process.env["WORK"] ?? process.cwd();
 const registry = registerHarnesses(AiHarnessRegistry.default());

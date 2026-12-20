@@ -15,7 +15,6 @@ import { fresh } from "../db/support";
 
 type Applied = { key: string; content: unknown; ctx: { latestVersion: number | null; restoredFrom: number } };
 
-/** A store-backed environment whose `agent` kind has a fake applier that remembers what it was asked to apply. */
 function world(extra: Partial<VersionKindHandlers> = {}, retention?: VersionsEnv["retention"]) {
   const { uow, clock } = fresh();
   const applied: Applied[] = [];

@@ -1,4 +1,3 @@
-/** `MikroSecrets` and `MikroSecretKeys`: the encrypted secret store's ports over MikroORM. Leaf rows keyed by tenant; no lock beyond the unit's. */
 
 import type { ISessionUnitOfWork, SecretKeyRow, SecretMeta, SecretRow, SecretScope } from "@agent-harness/sessions";
 import { SecretEntity, SecretKeyEntity } from "../Entities";
@@ -10,7 +9,6 @@ type ISecretKeys = ISessionUnitOfWork["secretKeys"];
 type SecretKey = Parameters<ISecrets["getForUse"]>[0];
 type SecretValuePatch = Parameters<ISecrets["replace"]>[2];
 
-/** The row without its value: a list never carries `ciphertext` or `nonce`. */
 function meta(row: SecretRow): SecretMeta {
   const { ciphertext: _ciphertext, nonce: _nonce, ...rest } = row;
   return rest;

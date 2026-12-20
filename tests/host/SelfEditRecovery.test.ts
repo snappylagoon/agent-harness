@@ -21,7 +21,6 @@ import { selfEditParentRef } from "@agent-harness/sessions/selfedit/Bindings";
 const roots: string[] = [];
 const baselines = new Map<string, ReturnType<typeof baseline>>();
 afterAll(async () => {
-  // Native completion and every Host close are checked before removing these owned disposable paths.
   cleanupSelfEditRunFixtures();
   for (const root of roots.splice(0)) {
     if (!resolve(root).startsWith(resolve(join(tmpdir(), "selfedit-host-recovery-")))) throw new Error("Unexpected recovery fixture root");
@@ -31,7 +30,6 @@ afterAll(async () => {
 async function baseline(grant: RecoveryFixture["grant"]) {
   const began = Date.now(), progress = (name: string) => console.log("[recovery-baseline:" + grant + "] " + name + " " + Math.round((Date.now() - began) / 1000) + "s");
   const root = mkdtempSync(join(tmpdir(), "selfedit-host-recovery-")); roots.push(root);
-  // Supported SQLite control storage makes resource closure deterministic on Windows; candidate boot remains libSQL.
   const baseConfig = { root, url: "sqlite:" + join(root, "host.db").replaceAll("\\", "/"), projectBase: join(root, "projects") };
   const host = await openRecoveryHost(baseConfig);
   const clock = new ManualClock(START), env = await host.env({ clock, heartbeatSeconds: 0 }), unit = env.uow;
@@ -75,7 +73,6 @@ async function baseline(grant: RecoveryFixture["grant"]) {
     expect(candidate).not.toBe(initialHead); expect(existsSync(join(worktree, ".env"))).toBe(false);
     writeFileSync(join(w.base, "advanced.txt"), "synthetic advance"); runGit(["add", "advanced.txt"], w.base); runGit(["commit", "-qm", "base advanced"], w.base);
     const advanced = runGit(["rev-parse", "HEAD"], w.base);
-    // Fork only closed disposable control storage. All authority/native receipts were produced by the actual first controller.
     const snapshot = join(root, "stopped.db"); copyFileSync(join(root, "host.db"), snapshot);
     return { f, w, worktree, candidate, advanced, sourceEnv, snapshot };
   } finally { await unit.rollback(); await host.dispose(); }

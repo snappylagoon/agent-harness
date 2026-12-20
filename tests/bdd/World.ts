@@ -26,25 +26,21 @@ import type { Scripted } from "../agent/EngineSupport";
 import type { EscalationSetup } from "./EscalationSteps";
 import type { SessionStore } from "./SessionStore";
 
-/** What a feature says for a harness: `own` is our own loop, whatever it is currently called. */
 export function harnessNamed(key: string): string {
   return key === "own" ? HARNESS_NAME : key;
 }
 
-/** What a feature says for a provider: a model address. `scripted` is the deterministic model of the fake features. */
 const KEYED = enabledProviderModels(loadModelFiles()).filter((model) => model.key !== undefined);
 
 export const PROVIDERS: Readonly<Record<string, string>> = {
   bedrock: "bedrock-eu:eu.anthropic.claude-haiku-4-5-20251001-v1:0",
   ollama: "ollama:qwen3.5:9b",
   scripted: "test:m",
-  // every keyed offering of `config/model_providers.yaml`, by its key: sonnet55, grok47, glm5, ...
   ...Object.fromEntries(KEYED.map((model) => [model.key as string, providerModelAddress(model)])),
 };
 
 export type Approval = "approve" | "refuse" | "nobody";
 
-/** What a feature can give a sub-agent to work with: the working folder's files, the note-saving tool, or the weather. */
 export type SubAgentKind = "files" | "notes" | "weather";
 
 export type SubAgentSetup = {
@@ -57,7 +53,6 @@ export type SubAgentSetup = {
 
 export type CallSeen = { name: string; state: string };
 
-/** One scenario's state: what it set up, and everything that happened. */
 export class World {
   readonly work: string = mkdtempSync(join(tmpdir(), "bdd-"));
 
@@ -67,7 +62,6 @@ export class World {
 
   approval: Approval = "approve";
 
-  /** The CLI's own read-only tools instead of ours served over MCP. */
   ownReadTools = false;
 
   budget: { maxSteps?: number; maxSeconds?: number } = {};
@@ -78,26 +72,22 @@ export class World {
 
   readonly script: Scripted[] = [];
 
-  /** What the `save_note` tool wrote: the proof that a write did, or did not, happen. */
   readonly saved: string[] = [];
 
   readonly events: AiAgentEvent[] = [];
 
   readonly calls = new Map<string, CallSeen>();
 
-  /** Every approval the person was asked, as the tool and input they were shown. */
   readonly asked: { tool: string; input: unknown }[] = [];
 
   responses: AiAgentResponse[] = [];
 
-  /** The sub-agents the lead can call, and what each one's run ended as. */
   readonly subAgents: SubAgentSetup[] = [];
 
   readonly subGenerators = new Map<string, ScriptedGenerator>();
 
   readonly finished: AiDelegateFinish[] = [];
 
-  /** Building a lead that is too deep (the depth feature). */
   buildError: Error | null = null;
 
   error: Error | null = null;
@@ -106,26 +96,20 @@ export class World {
 
   agent: AiAgent | null = null;
 
-  /** A harness lookup (the registry feature). */
   registry: AiHarnessRegistry | null = null;
 
   built: { harness: IAiHarness | null; error: Error | null } | null = null;
 
-  /** The last session process's output (the sessions feature). */
   sessionId = "";
 
   sessionDb = join(this.work, "session.sqlite");
 
   sessionOutput: string[] = [];
 
-  // ── sub-agent sessions (SessionSteps.ts) ───────────────────────────────────
 
-  /** An in-memory session store with the lead's session, for the sub-agent sessions feature. */
   sessionStore: SessionStore | null = null;
 
-  // ── approvals that move up the chain of sessions (EscalationSteps.ts) ───────
 
-  /** The lead, its chain of sub-agents and the run in flight, for the approval escalation feature. */
   escalation: EscalationSetup | null = null;
 
   get model(): string {
@@ -158,7 +142,6 @@ export class World {
     writeFileSync(path, content);
   }
 
-  /** The tools a scenario names, as declarations. Their effects are visible: `save_note` records what it wrote. */
   private declared(): AiToolDeclaration[] {
     return [...this.localTools].map((name) => this.declaration(name));
   }
@@ -202,7 +185,6 @@ export class World {
     return found;
   }
 
-  /** The tool name as the model sees it: ours are in a group, so `save_note` is `local___save_note`; a sub-agent's is its own. */
   modelToolName(name: string): string {
     if (this.subAgents.some((sub) => sub.name === name)) {
       return name;
@@ -210,7 +192,6 @@ export class World {
     return this.localTools.has(name) ? `local___${name}` : `files___${name}`;
   }
 
-  /** One sub-agent: an agent of its own on the world's model, with the tools its kind has. */
   private subAgent(sub: SubAgentSetup): AiDelegate {
     const tools =
       sub.kind === "files" ? builtinTools(this.work, { tools: FILES }) : [this.declaration(sub.kind === "notes" ? "save_note" : "get_weather")];
@@ -275,7 +256,6 @@ export class World {
     return agent;
   }
 
-  /** Ask the agent. A turn that throws is kept as `error`, so a step can say it was expected. */
   async ask(prompt: string, options: { continuing?: boolean; cancelAfterMs?: number } = {}): Promise<void> {
     this.agent ??= this.buildAgent();
     try {
@@ -301,7 +281,6 @@ export class World {
     }
   }
 
-  /** Try to build a lead with `levels` agents stacked under it, each the sole delegate of the one above. */
   buildChain(levels: number): void {
     try {
       let current = new AiAgent("level-0", { model: this.model, client: new ScriptedGenerator(answer("ok")) });
@@ -317,12 +296,10 @@ export class World {
     }
   }
 
-  /** Script the deterministic model: `call <tool> <json>` or `answer <text>`. */
   scriptRow(kind: string, first: string, second: string): void {
     this.scriptInto(this.script, kind, first, second, (name) => this.modelToolName(name));
   }
 
-  /** The same, into any script: a sub-agent's, whose tools are given directly and so carry no group in their names. */
   scriptInto(target: Scripted[], kind: string, first: string, second: string, nameOf: (tool: string) => string): void {
     if (kind === "call") {
       target.push(toolCall(nameOf(first), { id: `tu-${target.length + 1}`, input: second === "" ? {} : JSON.parse(second) }));
@@ -333,23 +310,17 @@ export class World {
     }
   }
 
-  // ── background jobs (JobSteps.ts) ──────────────────────────────────────────
 
-  /** What the background tools wait on: the job's work ends when this is resolved. */
   readonly jobWork = Promise.withResolvers<string>();
 
-  /** How many times a background tool's work began, and whether its signal was aborted. */
   jobRuns = 0;
 
   jobAborted = false;
 
-  /** What `deploy` (a background write) deployed. */
   readonly deployed: string[] = [];
 
-  /** Every job the agent's host reported settled, in order. */
   readonly settledJobs: AiJobRecord[] = [];
 
-  /** Set when the job is to end while the turn runs (the foreground `slow_lookup` ends it). */
   endJobDuringTurn: string | null = null;
 
   private jobTool(name: string): AiToolDeclaration | undefined {
@@ -404,10 +375,8 @@ export class World {
     agent.jobs.onSettled((job) => void this.settledJobs.push(job));
   }
 
-  /** What a step vocabulary that owns processes or connections cleans up after the scenario (LiveEscalationSteps.ts). */
   readonly cleanups: (() => void)[] = [];
 
-  /** Cleanups that must be awaited: a database server or a connection pool to stop. Run by `disposeAsync`, before `dispose`. */
   readonly asyncCleanups: (() => Promise<void>)[] = [];
 
   async disposeAsync(): Promise<void> {
@@ -415,7 +384,6 @@ export class World {
       try {
         await cleanup();
       } catch {
-        // a cleanup that fails must not hide the scenario's own result
       }
     }
   }
@@ -425,14 +393,11 @@ export class World {
       try {
         cleanup();
       } catch {
-        // a cleanup that fails must not hide the scenario's own result
       }
     }
     try {
       rmSync(this.work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch (error) {
-      // libSQL's engine keeps a database file open until its statements are collected, whatever `close` says (Windows refuses to
-      // remove it): a temporary folder left behind must not fail a scenario that passed
       if ((error as { code?: string }).code !== "EBUSY") {
         throw error;
       }

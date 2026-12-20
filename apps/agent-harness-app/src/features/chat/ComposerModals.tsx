@@ -6,18 +6,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { modalText, type ModalTexts } from "./ModalText";
 
-// What a press in the composer opens: a modal over the chat, not the settings page (the person keeps the message they were writing and the place in the
-// session). One registry, so a new one is a row here: the kind a caller names, the title and the line under it, and the content, a lazy chunk (the
-// collection pages are the ones the settings use, so a modal and its settings page show the same list). The popup state of the composer holds the
-// open kind (`PopupKind.Modal`), so one modal shows at a time and `/tools` while another is open replaces it.
 
 export const ComposerModalKind = { Folders: "folders", Skills: "skills", Mcp: "mcp", Tools: "tools", Plugins: "plugins" } as const;
 export type ComposerModalKind = (typeof ComposerModalKind)[keyof typeof ComposerModalKind];
 
-/** What a modal's content may be told by whoever opened it. */
 export type ComposerModalContentProps = { readonly adding?: boolean; readonly onClose: () => void };
 
-/** What the content gets: what its opener told it, and the project the modal is in (null in a chat), for a modal whose list follows the scope. */
 export type ScopedModalContentProps = ComposerModalContentProps & { readonly projectId: string | null; readonly sessionId: string | null };
 
 type Entry = ModalTexts & {
@@ -34,7 +28,6 @@ export const COMPOSER_MODALS: Readonly<Record<ComposerModalKind, Entry>> = {
       about: "Besides its own folder, the model can reach these, only in this project.",
       adding: { title: "Add a folder for this project", about: "The model can read it in this project, and a write there asks first. Keys and credentials in it stay unreadable." },
     },
-    // opened by "Add folder…" it is the add form alone (one modal, not the list with a second one over it); a chat has the chat list, a project its own folders
     Content: lazy(() =>
       Promise.all([import("../settings/FoldersTab"), import("../settings/ProjectFoldersTab")]).then(([chat, project]) => ({
         default: ({ adding, onClose, projectId, sessionId }: ScopedModalContentProps) =>
@@ -64,7 +57,7 @@ export const COMPOSER_MODALS: Readonly<Record<ComposerModalKind, Entry>> = {
   },
 };
 
-export type ComposerModalProps = ComposerModalContentProps & { readonly kind: ComposerModalKind; /** The chat the composer is in; null in a draft, which has no list of its own yet (the dialog then shows the Global list the chat will copy). */ readonly sessionId: string | null };
+export type ComposerModalProps = ComposerModalContentProps & { readonly kind: ComposerModalKind;  readonly sessionId: string | null };
 
 export function ComposerModal({ kind, adding, sessionId, onClose }: ComposerModalProps) {
   const projectId = useSidebarProject();

@@ -24,9 +24,6 @@ import type { TaskFolderInfo } from "./RootLabels";
 import { FileTreeEventKind, RowKind, TreeKey, fileTreeReducer, initialFileTree, keyAction, pendingFolders, visibleRows } from "./FileTreeState";
 import type { FileEntry, TreeRow } from "./FileTreeState";
 
-// The Files tab of the right sidebar (docs/APP.md, "Right sidebar"): the folders of the open project, read-only and never a file's content. The roots come from
-// `files.tree` with no path (the project's repos first, its target folders, then its own container folder when it holds a file; `kind` says which); a folder's children are read when it opens, cached per project and path.
-// The state is `FileTreeState` (one reducer); this component draws it, runs the reads it asks for and answers with the result as an event.
 
 const INDENT = 20;
 const CACHE_MS = 30_000;
@@ -38,16 +35,12 @@ const NO_ROOTS: readonly Root[] = [];
 
 type TreeAnswer = MethodResult<"files.tree">;
 
-/** The roots of a tree answer (none when it lists a folder). */
 export const rootsOf = (answer: TreeAnswer): readonly Root[] => ("roots" in answer ? answer.roots : NO_ROOTS);
 
-/** The entries of a tree answer (none when it lists the roots). */
 export const entriesOf = (answer: TreeAnswer): { readonly entries: readonly FileEntry[]; readonly truncated: boolean } => ("entries" in answer ? { entries: answer.entries, truncated: answer.truncated } : { entries: [], truncated: false });
 
-/** The task folder a tree answer names (none for a folder listing, or roots that are not a task folder's). */
 export const taskFolderOf = (answer: TreeAnswer): TaskFolderInfo | undefined => ("roots" in answer ? answer.taskFolder : undefined);
 
-// `sessionId`: the session whose bound task folder gives the roots (the host answers the project's roots when it is bound to none)
 export function FileExplorer({ projectId, sessionId }: { readonly projectId: string; readonly sessionId?: string }) {
   const client = useClient();
   const queries = useQueryClient();
@@ -56,20 +49,17 @@ export function FileExplorer({ projectId, sessionId }: { readonly projectId: str
   const inFlight = useRef(new Set<string>());
   const moved = useRef(false);
 
-  // the key holds the host's answer; the roots are taken from it with `select`
   const scope = sessionId === undefined ? {} : { sessionId };
   const roots = useQuery({ queryKey: keys.files.roots(projectId, sessionId ?? null), queryFn: () => client.files.tree({ projectId, ...scope }), retry: false });
   const list = roots.data === undefined ? NO_ROOTS : rootsOf(roots.data);
   const taskFolder = roots.data === undefined ? undefined : taskFolderOf(roots.data);
 
-  // the first root opens by itself, and a root that is no longer granted gives way to the first one
   useEffect(() => {
     if (list.length > 0 && (state.root === null || !list.some((root) => root.path === state.root))) {
       dispatch({ type: FileTreeEventKind.SelectRoot, root: list[0]!.path });
     }
   }, [list, state.root]);
 
-  // every folder the state holds in Loading is read once for its root and generation
   useEffect(() => {
     const root = state.root;
     if (root === null) {
@@ -94,7 +84,6 @@ export function FileExplorer({ projectId, sessionId }: { readonly projectId: str
         )
         .finally(() => inFlight.current.delete(id));
     }
-    // the scope follows sessionId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, client, queries, projectId, sessionId]);
 
@@ -109,7 +98,6 @@ export function FileExplorer({ projectId, sessionId }: { readonly projectId: str
     }
   }, [state.selected]);
 
-  // Enter or a double click opens the file as a tab of the main area (the dock owns the tab; this tree stays as it is)
   const openFile = (path: string): void => openFileTab(projectId, path, sessionId);
 
   const refresh = (): void => {
@@ -119,7 +107,6 @@ export function FileExplorer({ projectId, sessionId }: { readonly projectId: str
     dispatch({ type: FileTreeEventKind.Refresh });
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
-    // the row the key was pressed on is where the move starts (a row can have focus without being selected)
     const from = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.dataset["path"] ?? state.selected ?? tabbable;
     const row = rows.find((one) => one.kind === RowKind.File && one.path === from);
     if (event.key === TreeKey.Enter && row !== undefined) {

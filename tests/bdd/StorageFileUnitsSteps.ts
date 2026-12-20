@@ -15,8 +15,6 @@ import { inUnit, storeOf } from "./StorageSteps";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// The conformance steps of the text units (`session_file_units`): what every database must do the same. The session is the one
-// `a pending turn is committed` seeds.
 
 const files = new WeakMap<World, Map<string, string>>();
 const old = new WeakMap<World, string[]>();
@@ -107,7 +105,6 @@ steps.step("the units are removed for the {word}", async (world: World, scope: s
 steps.step("the units are removed with the session", async (world: World) => {
   const store = storeOf(world);
   const fileId = idsOf(world).get("a")!;
-  // what a session's deletion does: its file rows go first (and take their units), then the session
   await inUnit(store, async (uow) => {
     await uow.sessionFiles.deleteForSession(store.session!.id);
     await uow.sessions.delete(store.session!.id);

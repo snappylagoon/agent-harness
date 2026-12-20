@@ -5,7 +5,6 @@ import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
-// The allowed applications list of Settings > Computer on the demo world: the list, the editor with its window check, and Delete.
 
 releaseDom();
 beforeEach(() => {

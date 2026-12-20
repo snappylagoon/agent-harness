@@ -9,23 +9,6 @@ import { AiToolErrorKind } from "./Contract";
 import type { Workspace } from "./FilePaths";
 import { AiToolFailure } from "./Local";
 
-/**
- * `file_write` op `edit`: a precise string replacement in an existing UTF-8 text file of the working folder.
- *
- * The contract, so a model can rely on it:
- *
- * - the file must exist (`not_found`: use op `write` to create one) and be a UTF-8 text file with no NUL (`not_text`), at most
- *   `EDIT_MAX_BYTES` (`too_large`);
- * - `old_text` is not empty (`empty_old_text`) and differs from `new_text` (`no_change`); `new_text` may be empty, which deletes;
- * - `old_text` occurs exactly once, else `no_match` (with a hint) or `ambiguous` (with the count and a request for more context),
- *   unless `replace_all`, which replaces every occurrence;
- * - line endings are kept: a file that uses CRLF throughout is matched and written in CRLF whichever the model typed; a
- *   byte order mark and the trailing newline (or its absence) are kept as they were;
- * - the write is atomic (a temporary file in the same folder, renamed over the file);
- * - it answers `edited <path>: <n> replacement(s)` and a short unified-diff-like preview, capped.
- *
- * It is a write op of `file_write` (`FileTools.ts`): one access, so one approval, for both ops.
- */
 
 export const EDIT_MAX_BYTES = 2_000_000;
 const PREVIEW_CHARS = 1_500;
@@ -80,11 +63,9 @@ function preview(text: string, at: readonly number[], oldText: string, newText: 
   return shown(out.join("\n"), PREVIEW_CHARS);
 }
 
-/** The errors Windows gives when another process (a scanner, an indexer, an editor) holds a file for a moment. */
 const LOCKED: ReadonlySet<string> = new Set(["EPERM", "EBUSY", "EACCES"]);
 const WAITS_MS = [15, 30, 60, 120, 240] as const;
 
-/** What `replaceFile` needs of the file system: injectable, so the retry rule is tested without a real lock. */
 export type ReplaceOps = {
   readonly rename: (from: string, to: string) => void | Promise<void>;
   readonly write: (path: string, text: string) => void | Promise<void>;
@@ -97,11 +78,6 @@ const REAL_OPS: ReplaceOps = {
   sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 };
 
-/**
- * Put `text` in `target` by renaming the finished temporary file over it (atomic). A rename over an existing file can fail on Windows
- * while something else briefly holds the target: it is tried again after short waits, and when the lock stays, the text is written
- * into the file itself (no longer atomic, but the edit is not lost). Any other error is raised as it is.
- */
 export async function replaceFile(temporary: string, target: string, text: string, ops: ReplaceOps = REAL_OPS): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -122,7 +98,6 @@ export async function replaceFile(temporary: string, target: string, text: strin
   }
 }
 
-/** The input of op `edit`. */
 export const EditSchema = z.strictObject({
   path: z.string(),
   old_text: z.string(),
@@ -130,7 +105,6 @@ export const EditSchema = z.strictObject({
   replace_all: z.boolean().default(false),
 });
 
-/** Run op `edit` in `workspace` (the caller has passed the write gate). */
 export async function runEdit(workspace: Workspace, { path, old_text: oldRaw, new_text: newRaw, replace_all: replaceAll }: z.output<typeof EditSchema>): Promise<string> {
   const file = workspace.inside(path);
   let stat: Awaited<ReturnType<typeof statOf>> | null;
@@ -162,7 +136,6 @@ export async function runEdit(workspace: Workspace, { path, old_text: oldRaw, ne
     throw new AiToolFailure(AiToolErrorKind.Input, "not_text", `'${path}' is not UTF-8 text`);
   }
   const crlf = eolOf(original) === "crlf";
-  // a CRLF file is matched in LF, which is what a model types, and written back in CRLF
   const text = crlf ? original.replaceAll("\r\n", "\n") : original;
   const oldText = crlf ? oldRaw.replaceAll("\r\n", "\n") : oldRaw;
   const newText = crlf ? newRaw.replaceAll("\r\n", "\n") : newRaw;

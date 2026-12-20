@@ -4,7 +4,6 @@ import { DEFAULT_MEANING_FLOOR, floorFamilies, meaningFloorOf } from "@agent-har
 import { recallFloorOf } from "@agent-harness/sessions/Recall";
 import { RECALL_DEFAULTS } from "@agent-harness/sessions/SettingsLadder";
 
-// The right fact scored 0.19 (Titan v2), 0.39 (Cohere v3), 0.22 (Cohere v4), 0.53 (nomic): docs/specs/reports/LIVE_BEDROCK_CHECK.md, section 2.
 const RIGHT_MIN = { "titan-v2": 0.186, "cohere-v3": 0.387, "cohere-v4": 0.223, nomic: 0.532 } as const;
 const UNRELATED_MAX = { "titan-v2": 0.078, "cohere-v3": 0.298, "cohere-v4": 0.084, nomic: 0.401 } as const;
 
@@ -30,7 +29,6 @@ test("a model not measured, or none, gets the default", () => {
   expect(meaningFloorOf(null)).toBe(DEFAULT_MEANING_FLOOR);
 });
 
-// [recall.minRelevance, the query was embedded, the model, the floor recall applies]
 const RECALL_FLOORS = [
   [null, true, "bedrock:amazon.titan-embed-text-v2:0", 0.12],
   [null, true, "ollama:nomic-embed-text", 0.42],

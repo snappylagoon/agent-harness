@@ -16,7 +16,6 @@ import { DECIDE_PROMPT, PERMISSION_CHECK_PROMPT, TITLE_PROMPT } from "@agent-har
 
 const { Chat, Rerank, Embedding, Decision, Extraction } = ENDPOINT_KINDS;
 
-// [id, aspect, prompt id, allowed endpoints, text defaults]
 const TABLE: readonly (readonly [OperationId, string, string, readonly string[], object])[] = [
   ["title.generate", "title", "op_title_generate", [Chat, Extraction], { maxOutputTokens: 512 }],
   ["memory.extract", "memory", "op_memory_extract", [Chat, Extraction], { maxOutputTokens: 2048 }],

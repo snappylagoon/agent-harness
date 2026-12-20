@@ -7,7 +7,6 @@ import { AiToolFailure } from "@agent-harness/agent/tools/Local";
 import { findBrowser, playwrightDriver, viewCandidate, viewUrl, ViewMode } from "@agent-harness/agent/tools/CandidateView";
 import type { BrowserDriver, ViewInput, ViewTarget } from "@agent-harness/agent/tools/CandidateView";
 
-// candidate_view over a fake browser driver: no real browser is started.
 
 const base = mkdtempSync(join(tmpdir(), "ah-view-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));

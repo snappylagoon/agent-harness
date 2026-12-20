@@ -6,9 +6,6 @@ import { actionsOf } from "./QueueMachines";
 import { textOfEntry } from "./useQueue";
 import type { QueueItem, UseQueue } from "./useQueue";
 
-// The inline queue card's body (lazy): Steering and Queued groups. Steering is what the
-// running turn applies at its next step; Queued is what becomes the next turns. Each item is a two-line preview with its buttons to the right:
-// Steer, Edit and Delete for a queued message; Delete only for a steering one (a steer is taken back and said again, never edited).
 
 export type QueuePanelProps = {
   readonly queue: UseQueue;

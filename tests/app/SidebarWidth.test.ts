@@ -4,7 +4,6 @@ import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_KEY, SIDEBAR_WIDTH_MAX, SIDEBAR_WI
 import { edgeAlign } from "@agent-harness/app/features/sidebar/EdgeAlign";
 import { RAIL_WIDTH_KEY, clampRailWidth, readRailWidth, saveRailWidth } from "@agent-harness/app/components/ui/lib/shell-navigation-width";
 
-// The sidebar's width and the tooltip alignment of a button row, as tables. The DOM side (drag, keys, ARIA) is in SidebarUi.tsx.
 
 describe("clampSidebarWidth", () => {
   test.each([

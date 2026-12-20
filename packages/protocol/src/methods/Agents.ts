@@ -10,21 +10,18 @@ import { verbatim } from "../wire/Verbatim";
 
 const str = z.string();
 
-/** What an agent names that the host must have (computed from the file, never written in it). */
 const AgentRequires = z.object({
   skills: z.array(z.object({ name: str, hash: str.nullable().meta({ description: "The hash the skill had when the agent was shared, when pinned" }) })),
   mcp: z.array(str).meta({ description: "Names of MCP servers" }),
   tools: z.array(str).meta({ description: "Names of tools in `tools.enabled`" }),
 });
 
-/** Of what an agent requires, what this host does not have now. */
 const AgentMissing = z.object({
   skills: z.array(str).meta({ description: "Skills not in the `skills` registry" }),
   mcp: z.array(str).meta({ description: "MCP servers that are not connected" }),
   tools: z.array(str).meta({ description: "Tools not in the `tools` registry" }),
 });
 
-/** One agent of the catalogue (docs/AGENTS.md): what a picker or a list shows. */
 export const AgentView = z.object({
   id: str.meta({ description: "The catalogue id: the slug, or `<bundle>:<slug>` for a bundle's agent" }),
   name: str.meta({ description: "The slug the file declares (`agent:`)" }),
@@ -43,7 +40,6 @@ const AgentDetail = AgentView.extend({
   yaml: str.meta({ description: "The definition as the text of its `.agent.yaml`" }),
 });
 
-/** What a definition said when it was read, before it is a file of the catalogue: what a person is shown while importing or editing. */
 const AgentPreview = z.object({
   name: str.meta({ description: "The slug the definition declares (`agent:`)" }),
   description: str,
@@ -55,10 +51,8 @@ const AgentPreview = z.object({
   yaml: str.meta({ description: "The definition as the text of its `.agent.yaml`" }),
 });
 
-/** Where a new agent is written: the user's folder, or the first project's `.agent-harness/agents`. */
 const AgentWriteScope = z.enum(["user", "project"]).default("user").meta({ description: "`user`: the user's folder (default). `project`: the `.agent-harness/agents` folder of the host's project" });
 
-/** The definition to write, as text or as an object: exactly one of the two. */
 const AgentSource = {
   yaml: str.optional().meta({ description: "The text of an `.agent.yaml`. Give this or `definition`" }),
   definition: verbatim(OpenMap, "E4: a definition as an object, keys spelled as the file spells them (camelCase)").optional(),

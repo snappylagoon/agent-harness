@@ -1,21 +1,16 @@
-// The pure part of the prompt editors (docs/APP.md, "Sessions: Operations"): the legend of its parameters, and the live check of the text being edited.
-// The check mirrors the host's: it only tells the person early what the host would refuse, and the host stays the judge.
 
 import type { MethodResult } from "@agent-harness/client-sdk";
 
 export type PromptParameter = PromptCard["parameters"][number];
 
-/** One line per parameter: `$max_words required: the most words the answer may have`. */
 export function legendOf(parameters: readonly PromptParameter[]): string[] {
   return parameters.map((parameter) => `$${parameter.name} ${parameter.required ? "required" : "optional"}${parameter.description === "" ? "" : `: ${parameter.description}`}`);
 }
 
 const FENCE = /^---[ \t]*$/;
 const DECLARED = /^\s*(?:-\s+)?name:\s*["']?([A-Za-z_]\w*)["']?\s*$/;
-// `$$` is a literal dollar; `$name` and `${name}` use a parameter
 const USE = /\$(?:\$|([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/g;
 
-/** The names a file declares in its front matter and the body after it; `null` when the front matter is not there or not closed. */
 export function splitPrompt(text: string): { readonly declared: string[]; readonly body: string } | null {
   const lines = text.split(/\r?\n/);
   if (!FENCE.test(lines[0] ?? "")) {
@@ -29,14 +24,12 @@ export function splitPrompt(text: string): { readonly declared: string[]; readon
   return { declared, body: lines.slice(end + 1).join("\n") };
 }
 
-/** The parameters a body uses, in order of first use, once each. */
 export function usedNames(body: string): string[] {
   return [...new Set([...body.matchAll(USE)].flatMap((match) => match[1] ?? match[2] ?? []))];
 }
 
 const quoted = (names: readonly string[]): string => names.map((name) => `$${name}`).join(", ");
 
-/** What is wrong with the text, one message each; empty when the host would accept it. `builtin` are the names of the built-in prompt's parameters. */
 export function checkPrompt(text: string, builtin: readonly string[]): string[] {
   const split = splitPrompt(text);
   if (split === null) {

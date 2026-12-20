@@ -17,15 +17,11 @@ import { permissionWordingTexts } from "../support/PermissionWording";
 import { automationCatalogueDescriptions } from "../../packages/host/src/automation/CatalogueTools";
 import { browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
 
-// The evidence gate (docs/specs/FREEHAND_ADOPTION_PLAN.md, F0): a text the model reads (the system prompt, a tool description, a note, the meter line)
-// changes only with a benchmark report. `evidence-gate.json` has one row per guarded text: its sha256 and the report in docs/specs/reports/.
-// Rows are only added: a hash changes together with a report path that exists, and a row is never deleted.
 
 type Row = { readonly id: string; readonly kind: string; readonly sha256: string; readonly report: string };
 
 const root = join(import.meta.dir, "..", "..");
 const rows: Row[] = JSON.parse(readFileSync(join(import.meta.dir, "evidence-gate.json"), "utf8"));
-/** The ratchet: the rows recorded so far. Raise it when a row is added; a lower count means a row was deleted. */
 const MIN_ROWS = 27;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -57,10 +53,6 @@ const identityContext = {
 } as unknown as SessionNoteContext;
 const permissionTexts = permissionWordingTexts();
 
-/**
- * The guarded texts: id -> the text now. A producer returns null while its source does not exist yet; such a text
- * needs no row until it exists, and from then on it needs one.
- */
 const producers: Record<string, () => string | null | Promise<string | null>> = {
   ...Object.fromEntries(Object.entries(automationCatalogueDescriptions).map(([name, text]) => [`${name}_description`, () => text])),
   ...Object.fromEntries(Object.entries(browserToolDescriptions).map(([name, text]) => [`${name}_description`, () => text])),
@@ -72,7 +64,6 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   delegate_review_requested: () => DELEGATE_REVIEW_ATTRIBUTE,
   system_prompt: () => fileText("config/system_prompt.md"),
   bash_description: () => bashDescription(shell),
-  // `write_file` and `edit_file` became ops of `file_write` (docs/specs/reports/2026-12-17-file-tools-merge.md): their rows stay, their source is gone
   write_file_description: () => null,
   edit_file_description: () => null,
   file_write_description: async () => (await permissionTexts).file_write_description!,

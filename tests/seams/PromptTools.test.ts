@@ -8,7 +8,6 @@ import { bootHarness, Service } from "@agent-harness/kernel";
 import type { IKernel, IVersionRecordOptions } from "@agent-harness/kernel";
 import { PROMPT_EDIT_TOOL, PROMPT_GET_TOOL } from "@agent-harness/plugin-prompts";
 
-// `prompts-tools`: the agent reads an operation prompt (`prompt_get`) and sets or resets its override (`prompt_edit`), with the check the app's `prompts.set` uses.
 
 const TITLE = OPERATIONS["title.generate"].promptId;
 const GOOD = "---\ndescription: three words\nplain: true\n---\nTitle it in three words.";
@@ -38,7 +37,6 @@ const call = async (kernel: IKernel, tool: string, input: Record<string, unknown
 
 type Recorded = { readonly key: string; readonly content: Record<string, unknown> | null; readonly options: IVersionRecordOptions };
 
-/** A `versions` seam that keeps what it is given, or throws when `failing`. */
 class StubVersions extends Service {
   readonly recorded: Recorded[] = [];
   failing = false;

@@ -13,7 +13,6 @@ const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** A host on the seeded `chat` type whose scripted model asks for `current_time` `calls` times, then answers. */
 async function open(calls: number): Promise<IHost> {
   const dir = mkdtempSync(join(tmpdir(), "host-chatsteps-"));
   dirs.push(dir);
@@ -41,7 +40,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });

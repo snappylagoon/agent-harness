@@ -10,7 +10,6 @@ const folders = readdirSync(PACKAGES).filter((name) => name.startsWith("plugin-"
 const packageJson = (folder: string): { name: string; version: string } => JSON.parse(readFileSync(join(PACKAGES, folder, "package.json"), "utf8"));
 const manifestOf = (folder: string) => loadPluginManifest(join(PACKAGES, folder));
 
-/** Packages whose id is also the one `definePlugin` name in the package. */
 const SINGLE_PLUGIN_IDS: ReadonlyArray<readonly [string, string]> = [
   ["plugin-auth", "auth"],
   ["plugin-council", "council"],

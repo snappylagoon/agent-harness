@@ -6,7 +6,6 @@ import { UsageError } from "../Args";
 import type { Io } from "../Io";
 import { VERSION } from "../Version";
 
-/** A duplex over the program's standard input and output: one frame per line out, any chunk in. Standard output carries frames only. */
 export function stdioDuplex(io: Io): AcpDuplex {
   const stdin = io.stdin;
   if (stdin === undefined) {
@@ -35,7 +34,6 @@ export function stdioDuplex(io: Io): AcpDuplex {
             handler(decoder.decode(chunk, { stream: true }));
           }
         } catch {
-          // a broken pipe ends the input
         }
         notifyClosed();
       })();
@@ -50,11 +48,6 @@ export function stdioDuplex(io: Io): AcpDuplex {
   };
 }
 
-/**
- * `agha acp`: agha as an ACP agent (Agent Client Protocol) on standard input and output, for an editor that starts it as a child.
- * Standard output carries ACP frames only; notes and logs go to standard error. It runs until the editor closes standard input or
- * Ctrl+C. The work is in `@agent-harness/acp-agent` (docs/ACP.md); this file only adapts the streams.
- */
 export const acp: Command = {
   path: ["acp"],
   summary: "Run agha as an ACP agent on standard input and output (for editors)",

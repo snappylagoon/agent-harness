@@ -3,9 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { CardState, CommunityGate, FlowKind, FlowPhase, IDLE_FLOW, cardActions, flowReducer, isIsolatedCapability, repoLink } from "@agent-harness/app/features/settings/CommunityBrowse";
 import type { Approval, FlowEvent, FlowState, FlowTarget } from "@agent-harness/app/features/settings/CommunityBrowse";
 
-// The pure part of Browse: which buttons a card shows, and the phases of the install dialog.
 
-// what the host lists for each state (`communityActions` of the host)
 const HOST_ACTIONS: Record<CardState, string[]> = {
   available: ["install"],
   downloading: [],
@@ -19,7 +17,6 @@ const HOST_ACTIONS: Record<CardState, string[]> = {
 
 describe("cardActions", () => {
   const cases: [CardState, string[], string[]][] = [
-    // state, buttons when the gate is allowed, the ones of them that are off when it is restricted
     [CardState.Available, ["install"], ["install"]],
     [CardState.Downloading, [], []],
     [CardState.AwaitingApproval, ["approve", "decline"], ["approve"]],

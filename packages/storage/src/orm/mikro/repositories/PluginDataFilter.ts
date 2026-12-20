@@ -1,8 +1,3 @@
-/**
- * The SQL of a plugin data filter and order (`core/src/plugin-data/Filter.ts`), per dialect. SQLite and libSQL read a field with
- * `json_extract(data, ?)`, PostgreSQL with `data::json ->> ?` (cast to the field's type); the field name is always a bound
- * parameter, never part of the text. The repository ANDs the result with the key, the scopes and `deleted_at is null`.
- */
 
 import {
   PLUGIN_DATA_BUILTIN_FIELDS,
@@ -18,8 +13,6 @@ const BUILTIN_COLUMN: Readonly<Record<string, string>> = { id: "r.id", version: 
 
 const isBuiltin = (field: string): boolean => Object.hasOwn(PLUGIN_DATA_BUILTIN_FIELDS, field);
 
-/** The value of a field as a typed SQL expression, with the parameters it needs (the JSON path). */
-/** Where a field lives when it is a real column (the table tier): the column expression, or undefined to read it from the JSON `data`. */
 export type ColumnResolver = (field: string) => string | undefined;
 
 export function fieldSql(dialect: Dialect, field: string, type: PluginDataFieldType, column?: ColumnResolver): Sql {
@@ -46,7 +39,6 @@ export function fieldSql(dialect: Dialect, field: string, type: PluginDataFieldT
   }
 }
 
-/** A value as the database compares it (SQLite has no boolean). */
 export function bound(dialect: Dialect, value: PluginDataScalar | null): unknown {
   return typeof value === "boolean" && dialect !== "postgres" ? (value ? 1 : 0) : value;
 }
@@ -72,7 +64,6 @@ function leaf(dialect: Dialect, node: PluginDataFilterLeaf, column?: ColumnResol
       return { text: `${field.text} in (${list.map(() => "?").join(", ")})`, params: [...field.params, ...list.map((v) => bound(dialect, v))] };
     }
     case PluginDataFilterOp.Prefix: {
-      // substr, not LIKE: SQLite's LIKE ignores case and a wildcard in the prefix would need escaping
       const prefix = value as string;
       return { text: `substr(${field.text}, 1, ${[...prefix].length}) = ?`, params: [...field.params, prefix] };
     }
@@ -81,7 +72,6 @@ function leaf(dialect: Dialect, node: PluginDataFilterLeaf, column?: ColumnResol
   }
 }
 
-/** The `where` fragment of a parsed filter (over the table alias `r`). */
 export function compileFilter(dialect: Dialect, filter: PluginDataFilter, column?: ColumnResolver): Sql {
   if ("not" in filter) {
     const inner = compileFilter(dialect, filter.not, column);
@@ -96,7 +86,6 @@ export function compileFilter(dialect: Dialect, filter: PluginDataFilter, column
   return leaf(dialect, filter as PluginDataFilterLeaf, column);
 }
 
-/** The order by: the order fields (a row without the field last), then the id. */
 export function compileOrder(dialect: Dialect, order: readonly PluginDataOrder[], column?: ColumnResolver): Sql {
   const parts: Sql[] = [];
   for (const entry of order) {
@@ -107,7 +96,6 @@ export function compileOrder(dialect: Dialect, order: readonly PluginDataOrder[]
   return { text: parts.map((p) => p.text).join(", "), params: parts.flatMap((p) => [...p.params]) };
 }
 
-/** The rows after a cursor in the order above: the keyset condition on the order fields' values, then the id. */
 export function compileAfter(dialect: Dialect, order: readonly PluginDataOrder[], values: readonly (PluginDataScalar | null)[], id: string, resolve?: ColumnResolver): Sql {
   const columns = order.map((entry, i) => ({ entry, field: fieldSql(dialect, entry.field, entry.type, resolve), value: values[i] ?? null }));
   const alternatives: Sql[] = [];

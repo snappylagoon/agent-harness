@@ -12,8 +12,6 @@ import { sessionPath } from "@agent-harness/app/features/navigation/Routes";
 import { renderProbe } from "@agent-harness/app/lib/RenderProbe";
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// A regression check on what the dock redraws: with two panes open, what a person does in one place must not redraw the other panes. The count is the number of times a
-// pane's function (`pane:<id>`, `PaneHost.tsx`) ran, read through the `renderProbe` seam.
 
 const GLOBAL = { kind: LayoutScopeKind.Global, id: "" } as const;
 const counts = new Map<string, number>();
@@ -26,7 +24,6 @@ async function twoPanes() {
   window.location.hash = `#${sessionPath(GLOBAL,a)}`;
   const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() }} />);
   await view.findByRole("textbox", { name: "Message" }, { timeout: 15_000 });
-  // the first boot of a run settles (lazy screens, the route's own layout write) before a second pane is added
   await waitFor(() => expect(view.container.querySelectorAll("[data-pane-id]")).toHaveLength(1), { timeout: 15_000 });
   await new Promise((resolve) => setTimeout(resolve, 500));
   updateLayout(GLOBAL, (doc) => openSessionPane(doc, b, { mode: "beside" }));
@@ -60,7 +57,6 @@ describe("what the dock redraws", () => {
     await demo.client.turns.start({ sessionId: a, message: "alpha words here" });
     await demo.client.turns.start({ sessionId: b, message: "beta words here" });
     await waitFor(() => expect(pane(view.container, b).textContent).toContain("beta words"), { timeout: 4000 });
-    // the streaming goes on while the person acts; only what the pane function does (not the stream inside a chat) is counted
     const before = new Map(counts);
     if (action === "type") {
       const box = within(pane(view.container, a)).getByRole("textbox", { name: "Message" });
@@ -76,7 +72,6 @@ describe("what the dock redraws", () => {
       }
       fireEvent.pointerUp(rail, { clientX: 330, pointerId: 1 });
     }
-    // the seam sees a change of the layout: a press on the other pane moves focus, and the panes do redraw (so zero above is a count, not a blind probe)
     const redrawn = [...counts].filter(([name, n]) => name.startsWith("pane:") && n !== (before.get(name) ?? 0)).map(([name]) => name);
     expect(redrawn).toEqual([]);
   }, 30_000);

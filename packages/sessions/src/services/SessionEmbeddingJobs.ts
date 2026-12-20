@@ -1,4 +1,3 @@
-/** The edges', summaries' and file units' side of a pass: claim (with the lease), plan, embed, write. The locks are the order in `SessionEmbedding.ts`'s header. */
 
 import { chunkText } from "@agent-harness/core/Chunking";
 import type { EmbedInput } from "@agent-harness/core/Client";
@@ -14,32 +13,24 @@ import { type SessionEnv } from "./Support";
 import { MAX_INPUTS_PER_PASS, type MutableOutcome, emptyOutcome } from "./SessionEmbeddingOutcome";
 import { type Profile, type Counts, MAX_SPLIT_DEPTH, type Slot, vectorsOf, byTenant, attempt } from "./SessionEmbeddingModel";
 
-// ── edges and summaries ────────────────────────────────────────────────────────
 
-/** One thing to embed of an owner: its place (part, chunk), its modality and what to send. */
 type Planned = { readonly partIndex: number; readonly chunkIndex: number; readonly modality: VectorModality; readonly input: EmbedInput };
 
-/** An owner taken from the queue, read into what is to be embedded. */
 type Plan = {
   readonly job: EmbeddingJob;
   readonly sessionId: string;
-  /** What is to be embedded; the parts the model refused as too long are replaced by their finer chunks. */
   planned: readonly Planned[];
   skipped: readonly SkippedPart[];
-  /** The stored files its message references, by file id: where each one's blob is (read at planning; fetched only after the unit ends). */
   readonly stored: ReadonlyMap<string, { readonly tenant: string; readonly storeKey: string }>;
-  /** The same owner cut for a smaller window (the chunker's own rules): what the adaptive split asks for. */
   readonly replan: ((windowTokens: number) => readonly Planned[]) | null;
 };
 
-/** The capabilities of the same model with a smaller input window. */
 function withWindow(capabilities: AiModelCapabilities, maxTokens: number): AiModelCapabilities {
   return { ...capabilities, input: { ...capabilities.input, maxTokens } } as AiModelCapabilities;
 }
 
 const keyOf = (partIndex: number, chunkIndex: number): string => `${partIndex}:${chunkIndex}`;
 
-/** What the skips were, as the note a done job keeps. */
 function skipNote(skipped: readonly SkippedPart[]): string | null {
   if (skipped.length === 0) {
     return null;
@@ -47,7 +38,6 @@ function skipNote(skipped: readonly SkippedPart[]): string | null {
   return skipped.map((part) => `part ${part.partIndex} ${part.medium ?? part.kind}: ${part.reason}`).join("; ").slice(0, 1000);
 }
 
-/** The bytes of each stored image of the work, from the file store under the owner's tenant; an input that cannot be had is dropped from its plan and the skip recorded. */
 async function fetchStored(
   env: SessionEnv,
   work: { readonly plan: Plan; readonly item: Planned; input: EmbedInput }[],
@@ -64,7 +54,6 @@ async function fetchStored(
     try {
       stream = where === undefined || env.files === null ? null : await env.files.get(where.tenant, where.storeKey);
     } catch (error) {
-      // the store is failing, not the blob gone: the input is for the next pass, and its owner loses no attempt
       console.warn(`embedder: the file store failed on ${part.source.fileId}`, error);
       left.add(`${one.plan.job.ownerId}|${keyOf(one.item.partIndex, one.item.chunkIndex)}`);
       work.splice(at, 1);
@@ -93,7 +82,6 @@ async function planEdge(env: SessionEnv, job: EmbeddingJob, capabilities: AiMode
   if (message === null) {
     return null;
   }
-  // the stored files of the same session and tenant the edge's message references: rows only, read here; their bytes after the unit ends
   const stored = new Map<string, { readonly tenant: string; readonly storeKey: string }>();
   const sizes = new Map<string, number>();
   for (const part of message.message.content) {
@@ -138,13 +126,11 @@ export async function embedJobs(
 ): Promise<MutableOutcome> {
   const outcome = emptyOutcome();
   const stats = outcome.byKind[kind];
-  // (a) claim and plan, in a short unit: the jobs are read, the owners' text read, and the unit ends before any model call
   const jobs = await env.uow.embeddingJobs.claim(kind, embedding.batch, embedding.maxAttempts, lease);
   if (jobs.length === 0) {
     await env.uow.commit();
     return outcome;
   }
-  // a summary's text, or a file unit's label and text: read here, with the owner (an edge's message is read by `planEdge`)
   const ids = jobs.map((job) => job.ownerId);
   const sources =
     kind === VectorOwnerKind.Edge
@@ -179,7 +165,6 @@ export async function embedJobs(
       }
     }
     if (plan === null) {
-      // the owner is gone (its turn, its file or its session was removed): nothing to embed, nothing to keep
       await env.uow.embeddingJobs.remove(kind, job.ownerId);
     } else {
       plans.push(plan);
@@ -207,15 +192,10 @@ export async function embedJobs(
     }
   }
   await env.uow.commit();
-  // (b) embed, with no unit open and no lock held; the vectors are kept in memory for (c)
-  // the bound on one pass: what is cut is left for the next, and an owner whose only missing inputs were left is not failed
   const left = new Set<string>(work.slice(MAX_INPUTS_PER_PASS).map((one) => `${one.plan.job.ownerId}|${keyOf(one.item.partIndex, one.item.chunkIndex)}`));
   work.length = Math.min(work.length, MAX_INPUTS_PER_PASS);
-  // a stored file is fetched now, with no unit open: one whose blob is gone is skipped with its reason, not failed and not retried
   await fetchStored(env, work, left);
-  // the vectors made this pass, by owner: what was missing and is not
   const made = new Map<string, Set<string>>();
-  // what became of each input asked this pass (`owner|part:chunk`)
   const states = new Map<string, Slot["state"]>();
   const now = env.clock.now();
   const writes: SessionVector[] = [];
@@ -248,8 +228,6 @@ export async function embedJobs(
       }
     }
   }
-  // the adaptive split: a chunk the model refuses as too long is cut again, by the chunker's own rules, for half the window
-  // (up to MAX_SPLIT_DEPTH times), and the finer chunks are the owner's chunks from then on: a refusal that can be cured is not a failure
   for (const plan of plans) {
     const parts = new Set(
       plan.planned
@@ -265,7 +243,6 @@ export async function embedJobs(
       if (depth < MAX_SPLIT_DEPTH && found.some((slot) => slot.state === "overflow")) {
         continue;
       }
-      // adopt the finer chunks of these parts: their vectors replace what the coarse plan had under the same keys
       const stale = new Set(have.get(plan.job.ownerId) ?? []);
       for (const key of [...stale]) {
         if (parts.has(Number(key.split(":")[0]))) {
@@ -284,9 +261,6 @@ export async function embedJobs(
       break;
     }
   }
-  // (c) write, in a short unit that checks first what the owners are now: the sessions' keys (skip locked: a session an op holds is
-  // left for the next pass), then the jobs' rows (skip locked). An owner whose job is gone (it was removed or replaced), changed
-  // (queued again) or held by another unit is left alone: nothing of it is written, nothing charged
   const held = await env.uow.sessions.holdKeys(plans.map((plan) => plan.sessionId));
   const current = new Map((await env.uow.embeddingJobs.lockJobs(kind, plans.map((plan) => plan.job.ownerId))).map((one) => [one.ownerId, one] as const));
   const live = plans.filter((plan) => {
@@ -321,8 +295,6 @@ export async function embedJobs(
       stats.embedded += 1;
       outcome.embedded += 1;
     } else if (missing.every(never)) {
-      // progress, not a failure: what is missing was never asked this pass (the bound on a pass, or a model that was failing
-      // for others), so it is for the next pass and its job stays pending, with its tries as they were
       continue;
     } else {
       stats.failed += 1;

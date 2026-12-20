@@ -11,7 +11,6 @@ import type { HostOptions, IHost } from "@agent-harness/host";
 import { MemoryFileStore } from "@agent-harness/sessions/FileStores";
 import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
 
-/** The guards every host holds: the static ones, then the script tool gate the host builds over its own lookup. */
 const BUILTIN_IDS = BUILTIN_HOOKS.map((hook) => hook.id);
 
 const caller = AiCallerSchema.parse({ id: "ann" });
@@ -42,7 +41,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -54,7 +52,6 @@ describe("createHost({ hooks })", () => {
     const hook: HookInput = { id: "watch", event: "PostCompact", handler: () => undefined };
     const made = (await (await open({ hooks: [hook] })).env()).hooks;
     expect(made?.hooks().map((spec) => spec.id)).toEqual([...BUILTIN_IDS, "watch"]);
-    // none given: the host's own guards are all it holds
     expect((await (await open()).env()).hooks?.hooks().map((spec) => spec.id)).toEqual(BUILTIN_IDS);
   });
 

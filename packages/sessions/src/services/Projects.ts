@@ -1,13 +1,3 @@
-/**
- * The projects service (docs/PROJECTS.md): a project is a named folder under the projects base that holds one or many repos.
- *
- * `ProjectService` creates the project row and its folder (`<base>/<slug>/` with `workspaces/`, `repos/`, `scratch/`), adds repos
- * by path (checked like a workspace folder, probed with git, deduplicated inside the project), and keeps the project `kind`
- * (`coding` when a repo is git, else `folder`; a kind the person pinned wins). Every method asks the access policy first.
- *
- * Each method uses the repositories of the unit of work and never commits: the unit is the caller's. Git is run through an
- * injected runner so a test can use real temporary repositories.
- */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve, isAbsolute } from "node:path";
@@ -28,50 +18,36 @@ import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 export type ProjectServiceOptions = {
   readonly uow: ISessionUnitOfWork;
   readonly access: IAccessPolicy;
-  /** The tenant the service serves. */
   readonly tenant: string;
-  /** The projects base, absolute: each project has its folder in it. The host resolves it. */
   readonly base: string;
   readonly clock?: Clock;
-  /** Sync or async. `lookup` awaits it; the add, clone and remove paths need a sync one and refuse an async one. */
   readonly runGit?: GitRunnerLike;
 };
 
 export const PROJECT_SUBFOLDERS = ["workspaces", "repos", "scratch"] as const;
-/** The file in a project folder that keeps the kind a person pinned (the `projects` table has no column for it). */
 export const PROJECT_PIN_FILE = "project.json";
 
 export type CreateProjectInput = { readonly name: string; readonly repos?: readonly string[] };
 export type UpdateProjectInput = {
   readonly name?: string;
-  /** A kind to pin; null removes the pin, so the kind is computed again. */
   readonly kind?: ProjectKind | null;
-  /** The `updatedAt` the caller read; another write since then gives `project_conflict`. Omitted: the stored one. */
   readonly expectedUpdatedAt?: Date;
 };
-/** Exactly one of `path` (link a folder) or `url` (clone it under the project's repos/ folder). */
 export type AddRepoInput = { readonly path?: string; readonly url?: string; readonly name?: string };
 export type AddPersonInput = { readonly person: string; readonly role?: ProjectRole };
-/** The time a clone may take. */
 export const CLONE_TIMEOUT_MS = 300_000;
 export type ProjectView = { readonly project: Project; readonly repos: readonly ProjectRepo[] };
 
-/** What a projects page shows of one project beside its row: its linked folders and how its chats stand. */
 export type ProjectSummary = {
   readonly projectId: string;
   readonly repos: readonly Pick<ProjectRepo, "name" | "path" | "kind">[];
-  /** The top-level chats bound to the project (a sub-agent's session is not counted). */
   readonly sessionCount: number;
-  /** Of those, the ones not closed (`active` or `suspended`). */
   readonly openSessionCount: number;
-  /** The latest `updatedAt` of those chats; null with none. */
   readonly lastActiveAt: Date | null;
 };
 
-/** A folder held by two or more projects, with those projects. */
 export type SharedFolder = { readonly path: string; readonly projects: readonly { readonly id: string; readonly name: string }[] };
 
-/** A project name as a folder name: lower case words joined with `-`; never empty. */
 export function slugOf(name: string): string {
   const slug = name
     .toLowerCase()
@@ -80,12 +56,10 @@ export function slugOf(name: string): string {
   return slug === "" ? "project" : slug.slice(0, 60);
 }
 
-/** The kind the repos give: `coding` when any is git. */
 export function kindOfRepos(repos: readonly Pick<ProjectRepo, "kind">[]): ProjectKind {
   return repos.some((repo) => repo.kind === ProjectRepoKind.Git) ? ProjectKind.Coding : ProjectKind.Folder;
 }
 
-/** A sync runner from one that may be async: a runner that returns a promise is a programming error on a sync path. */
 function syncRunner(run: GitRunnerLike): GitRunner {
   return (args, cwd, options) => {
     const out = run(args, cwd, options);
@@ -99,7 +73,6 @@ function syncRunner(run: GitRunnerLike): GitRunner {
 
 export class ProjectService {
   private readonly clock: Clock;
-  /** The runner for the sync paths (add, clone, remove). */
   private readonly git: GitRunner;
 
   constructor(private readonly options: ProjectServiceOptions) {
@@ -111,9 +84,7 @@ export class ProjectService {
     return this.options.uow.projects;
   }
 
-  // ---- projects ----
 
-  /** A project with its folder; `repos` are existing folders linked in, in order. */
   async create(caller: AiCaller, input: CreateProjectInput): Promise<ProjectView> {
     const name = input.name.trim();
     if (name === "") {
@@ -127,7 +98,6 @@ export class ProjectService {
     }
     const rootPath = join(this.options.base, slug);
     const project = newProject({ tenant, name, slug, rootPath, ownerId: caller.id, createdAt: this.clock.now(), updatedAt: this.clock.now() });
-    // the repos are checked before anything is made, so a refused path leaves nothing behind
     const checked = (input.repos ?? []).map((path) => this.inspect(path));
     for (const [index, one] of checked.entries()) {
       if (checked.slice(0, index).some((other) => sameRepo(other.keys, one.keys))) {
@@ -152,15 +122,10 @@ export class ProjectService {
     return { project, repos };
   }
 
-  /** The one-call form: a project named for the folder, with that folder as its one repo. */
   async add(caller: AiCaller, input: { readonly path: string }): Promise<ProjectView> {
     return await this.create(caller, { name: basename(resolve(input.path)) || "project", repos: [input.path] });
   }
 
-  /**
-   * The folders that two or more projects the caller may view hold as a repo (a project counts once however many repos it has at the path), each with its
-   * projects in the order of `list`. A folder a project `excludeProjectId` holds is left out. Folders keep the order they are first met; the path is the first spelling.
-   */
   async sharedFolders(caller: AiCaller, input: { readonly excludeProjectId?: string } = {}): Promise<SharedFolder[]> {
     const groups: { path: string; projects: { id: string; name: string }[] }[] = [];
     const visible = await this.list(caller);
@@ -185,13 +150,8 @@ export class ProjectService {
     return { project, repos: await this.reposOf(project) };
   }
 
-  /** The ids of the repos whose marker answer was probed again in this run: each is probed once. */
   private readonly reprobed = new Set<string>();
 
-  /**
-   * The repos of a project. A repo stored from the `.git` files only (`probe: "marker"`, git could not be run then) is probed with git once
-   * per run; when git answers now the row is stored again through `updateRepo` and the old warning is gone. Nothing else is changed.
-   */
   private async reposOf(project: Project): Promise<ProjectRepo[]> {
     const repos = [...(await this.projects.listRepos(project.id))];
     for (const [index, repo] of repos.entries()) {
@@ -204,13 +164,11 @@ export class ProjectService {
         await this.projects.updateRepo(next);
         repos[index] = next;
       } catch {
-        // best effort: the stored row stays and the next run probes again
       }
     }
     return repos;
   }
 
-  /** The tenant's projects the caller may view, oldest first. */
   async list(caller: AiCaller): Promise<readonly Project[]> {
     const all = await this.projects.list(this.options.tenant);
     const seen: Project[] = [];
@@ -222,10 +180,6 @@ export class ProjectService {
     return seen;
   }
 
-  /**
-   * One summary per project the caller may view (the order of `list`): its repos and its chats' counts and last activity. The bindings are read per project and
-   * the sessions of all of them in one `byIds` read, so a page of projects costs one session read, not one per project.
-   */
   async summaries(caller: AiCaller): Promise<readonly ProjectSummary[]> {
     const projects = await this.list(caller);
     const bound = new Map<string, readonly string[]>();
@@ -243,7 +197,6 @@ export class ProjectService {
     return summaries;
   }
 
-  /** Rename (the slug and the folder stay) and pin a kind; compare-and-set on `updatedAt`. */
   async update(caller: AiCaller, id: string, input: UpdateProjectInput): Promise<ProjectView> {
     const project = await this.load(caller, id, ProjectAction.Admin);
     const expected = input.expectedUpdatedAt ?? project.updatedAt;
@@ -257,7 +210,6 @@ export class ProjectService {
     return { project: next, repos };
   }
 
-  /** Remove the project and the folder agha made for it. A linked repo stays where it is. */
   async remove(caller: AiCaller, id: string): Promise<void> {
     const project = await this.load(caller, id, ProjectAction.Admin);
     for (const repo of await this.projects.listRepos(project.id)) {
@@ -265,20 +217,17 @@ export class ProjectService {
     await this.projects.remove(project.tenant, project.id);
     const root = resolve(project.rootPath);
     const inside = relative(resolve(this.options.base), root);
-    // only a folder inside the base is ever deleted
     if (inside !== "" && !inside.startsWith("..") && !isAbsolute(inside)) {
       rmSync(root, { recursive: true, force: true });
     }
   }
 
-  // ---- repos ----
 
   async listRepos(caller: AiCaller, projectId: string): Promise<readonly ProjectRepo[]> {
     const project = await this.load(caller, projectId, ProjectAction.View);
     return await this.reposOf(project);
   }
 
-  /** Link a folder (`path`) or clone a url (`url`) into the project. The name defaults to the folder's or the url's; a default that is taken gets a number, a given one is refused. */
   async addRepo(caller: AiCaller, projectId: string, input: AddRepoInput): Promise<ProjectRepo> {
     const project = await this.load(caller, projectId, ProjectAction.Admin);
     if ((input.path === undefined) === (input.url === undefined)) {
@@ -303,10 +252,6 @@ export class ProjectService {
     return repo;
   }
 
-  /**
-   * Remove a repo from the project. A linked repo is only unlinked. A cloned one inside the project's repos/ folder is deleted from
-   * disk, a dirty clone is refused unless `force`; a path outside repos/ is never deleted.
-   */
   async removeRepo(caller: AiCaller, projectId: string, repoId: string, options: { readonly force?: boolean } = {}): Promise<void> {
     const project = await this.load(caller, projectId, ProjectAction.Admin);
     const repos = await this.projects.listRepos(project.id);
@@ -325,7 +270,6 @@ export class ProjectService {
     await this.touch(project, repos.filter((one) => one.id !== repo.id));
   }
 
-  /** Probe the repo again: a folder that became a git repo is `git` now (and the project `coding`); the detected data is refreshed. */
   async redetect(caller: AiCaller, projectId: string, repoId: string): Promise<ProjectRepo> {
     const project = await this.load(caller, projectId, ProjectAction.Admin);
     const repos = await this.projects.listRepos(project.id);
@@ -340,14 +284,12 @@ export class ProjectService {
     return repo;
   }
 
-  // ---- people ----
 
   async listPeople(caller: AiCaller, projectId: string): Promise<readonly ProjectPerson[]> {
     const project = await this.load(caller, projectId, ProjectAction.View);
     return await this.options.uow.projectPeople.list(project.id);
   }
 
-  /** Add a person, or change their role (default viewer). The owner is always the owner: adding them is refused. */
   async addPerson(caller: AiCaller, projectId: string, input: AddPersonInput): Promise<ProjectPerson> {
     const project = await this.load(caller, projectId, ProjectAction.Admin);
     const person = input.person.trim();
@@ -362,7 +304,6 @@ export class ProjectService {
     return row;
   }
 
-  /** Remove a person; one who is not in the list is a no-op. The owner cannot be removed. */
   async removePerson(caller: AiCaller, projectId: string, person: string): Promise<void> {
     const project = await this.load(caller, projectId, ProjectAction.Admin);
     if (person === project.ownerId) {
@@ -371,9 +312,7 @@ export class ProjectService {
     await this.options.uow.projectPeople.remove(project.id, person);
   }
 
-  // ---- internals ----
 
-  /** The access decision for one project: the policy plus the project's people rows. */
   private async allowed(caller: AiCaller, project: Project, action: ProjectAction): Promise<boolean> {
     const people = await this.options.uow.projectPeople.list(project.id);
     return projectAllowed(withProjectPeople(this.options.access, people, this.options.tenant), caller, project, action);
@@ -384,7 +323,6 @@ export class ProjectService {
     return inside !== "" && !inside.startsWith("..") && !isAbsolute(inside);
   }
 
-  /** A clone with uncommitted files, or one git cannot read, is dirty. */
   private dirty(path: string): boolean {
     if (!existsSync(path)) {
       return false;
@@ -404,7 +342,6 @@ export class ProjectService {
     }
   }
 
-  /** `git clone` into <rootPath>/repos/<name>; a failure removes what git left and says why, with no credential. */
   private clone(project: Project, url: string, given: string | undefined, repos: readonly ProjectRepo[]): { dest: string; name: string } {
     const parsed = parseCloneUrl(url.trim());
     if (parsed === null) {
@@ -435,7 +372,6 @@ export class ProjectService {
   }
 
 
-  /** The project, when the caller may do `action`: one the caller may not even view is not found. */
   async load(caller: AiCaller, id: string, action: ProjectAction): Promise<Project> {
     const project = (await this.projects.get(this.options.tenant, id)) ?? (await this.projects.getBySlug(this.options.tenant, id));
     if (project === null || !(await this.allowed(caller, project, ProjectAction.View))) {
@@ -447,7 +383,6 @@ export class ProjectService {
     return project;
   }
 
-  /** A path checked as a workspace folder, probed with git, and the keys that say two paths are one repo. */
   private inspect(path: string) {
     let real: string;
     try {
@@ -458,7 +393,6 @@ export class ProjectService {
       }
       throw error;
     }
-    // git answers; when it cannot (not on PATH, too slow, "dubious ownership") the .git files are read instead and the record says so
     const found = probeOrMarker(real, { runGit: this.git });
     const probe = found.probe;
     if (probe.kind === "error") {
@@ -496,7 +430,6 @@ export class ProjectService {
     return newProjectRepo({ projectId: project.id, name: chosen, path: one.path, source, kind: one.kind, position, detected: one.detected });
   }
 
-  /** The time of a write: never the same as the one it replaces, so a stale copy is told apart. */
   private stamp(previous: Date): Date {
     const now = this.clock.now();
     return now.getTime() > previous.getTime() ? now : new Date(previous.getTime() + 1);
@@ -527,7 +460,6 @@ export class ProjectService {
     return this.pinned(project) ?? kindOfRepos(repos);
   }
 
-  /** The repos changed: recompute the kind and move `updatedAt`, so another writer's stale copy is refused. */
   private async touch(project: Project, repos: readonly Pick<ProjectRepo, "kind">[]): Promise<void> {
     await this.write({ ...project, kind: this.kindFor(project, repos), updatedAt: this.stamp(project.updatedAt) }, project.updatedAt);
   }

@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { KILL_ORDER, KillStage, PluginTrust, bootHarness, definePlugin, killPlan } from "@agent-harness/kernel";
 
-// The kill order, the global kill flag (docs/PLUGIN_CAPABILITIES.md, "Safe mode, kill switch, audit").
 
 const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
 const idle = { name: "idle", apply(): void {} };

@@ -8,7 +8,6 @@ import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 
-// `tools.list` and `skills.list` show the script tools with their scope and skill link; a change reaches the bus as one `script_tools.changed` (docs/SCRIPT_TOOLS.md).
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 let host: IHost;
@@ -31,7 +30,6 @@ afterEach(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds
   }
 });
 

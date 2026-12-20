@@ -1,8 +1,3 @@
-/**
- * ACP message types. camelCase as on the wire (ACP is a third-party wire format, like OpenRouter's).
- * Source: agentclientprotocol.com protocol/schema (checked 2026-12-17). Every object may also carry
- * `_meta`; it is left out here except where a caller needs it.
- */
 import {
   AcpContentBlockType,
   AcpPermissionOptionKind,
@@ -18,7 +13,6 @@ import {
 
 export type AcpMeta = Record<string, unknown>;
 
-// ---- initialize and authenticate -----------------------------------------------------------
 
 export interface AcpImplementation {
   name: string;
@@ -51,7 +45,6 @@ export interface AcpAuthMethod {
   id: string;
   name: string;
   description?: string | null;
-  /** `agent` (default) or `terminal`. */
   type?: string;
   _meta?: AcpMeta;
 }
@@ -74,7 +67,6 @@ export interface AcpAuthenticateParams {
 }
 export type AcpAuthenticateResult = Record<string, never> | { _meta?: AcpMeta };
 
-// ---- sessions -----------------------------------------------------------------------------
 
 export interface AcpEnvVariable {
   name: string;
@@ -130,7 +122,6 @@ export interface AcpCancelParams {
   sessionId: string;
 }
 
-// ---- content ------------------------------------------------------------------------------
 
 export interface AcpAnnotations {
   audience?: string[] | null;
@@ -164,7 +155,6 @@ export interface AcpPromptResult {
   stopReason: AcpStopReason;
 }
 
-// ---- tool calls ---------------------------------------------------------------------------
 
 export type AcpToolCallContent =
   | { type: typeof AcpToolCallContentType.Content; content: AcpContentBlock }
@@ -187,10 +177,8 @@ export interface AcpToolCall {
   rawOutput?: unknown;
 }
 
-/** The fields a `tool_call_update` may change: each one optional, and `null` clears it. */
 export type AcpToolCallUpdateFields = { toolCallId: string } & { [K in Exclude<keyof AcpToolCall, "toolCallId">]?: AcpToolCall[K] | null };
 
-// ---- plan, commands, modes ----------------------------------------------------------------
 
 export interface AcpPlanEntry {
   content: string;
@@ -204,7 +192,6 @@ export interface AcpAvailableCommand {
   input?: { hint: string } | null;
 }
 
-// ---- session/update -----------------------------------------------------------------------
 
 export interface AcpContentChunk {
   content: AcpContentBlock;
@@ -229,7 +216,6 @@ export interface AcpSessionUpdateParams {
   update: AcpSessionUpdate;
 }
 
-/** Narrow a session update to one kind. */
 export function isAcpSessionUpdate<K extends AcpSessionUpdateKind>(
   update: AcpSessionUpdate,
   kind: K,
@@ -239,10 +225,6 @@ export function isAcpSessionUpdate<K extends AcpSessionUpdateKind>(
 
 const KNOWN_UPDATE_KINDS: ReadonlySet<string> = new Set(Object.values(AcpSessionUpdateKind));
 
-/**
- * Read the params of a `session/update` notification. Returns undefined when the shape is wrong
- * or the update kind is one this package does not know (newer agents add kinds: ignore them).
- */
 export function parseAcpSessionUpdate(params: unknown): AcpSessionUpdateParams | undefined {
   if (params === null || typeof params !== "object") return undefined;
   const p = params as { sessionId?: unknown; update?: unknown };
@@ -252,7 +234,6 @@ export function parseAcpSessionUpdate(params: unknown): AcpSessionUpdateParams |
   return { sessionId: p.sessionId, update: p.update as AcpSessionUpdate };
 }
 
-// ---- permission ---------------------------------------------------------------------------
 
 export interface AcpPermissionOption {
   optionId: string;
@@ -274,7 +255,6 @@ export interface AcpRequestPermissionResult {
   outcome: AcpRequestPermissionOutcome;
 }
 
-// ---- client file system and terminal (typed for completeness; agha acp v1 does not use them) --
 
 export interface AcpReadTextFileParams {
   sessionId: string;

@@ -1,5 +1,3 @@
-// The words of the composer's dictation: one place for the label of each button state, the text of each error and the reason dictation is not available.
-// `unavailableReasonText` is exported for the Settings page (the Voice page shows why the button is not drawn).
 import type { Localization } from "@agent-harness/i18n";
 
 import { PermissionGuidance, UnavailableReason, permissionGuidanceFor, type DictationOs } from "./Capability";
@@ -7,7 +5,6 @@ import { DictationErrorReason, DictationPhase } from "./DictationState";
 
 export type Translate = Localization["t"];
 
-/** Why dictation is not available here, in words. */
 export function unavailableReasonText(t: Translate, reason: UnavailableReason): string {
   switch (reason) {
     case UnavailableReason.UnsupportedPlatform: return t("app.composer.dictationUnavailableUnsupportedPlatform");
@@ -18,7 +15,6 @@ export function unavailableReasonText(t: Translate, reason: UnavailableReason): 
   }
 }
 
-/** The accessible name of the microphone button in a phase. */
 export function dictationLabel(t: Translate, phase: DictationPhase): string {
   switch (phase) {
     case DictationPhase.Preparing: return t("app.composer.dictationPreparing");
@@ -28,7 +24,6 @@ export function dictationLabel(t: Translate, phase: DictationPhase): string {
   }
 }
 
-/** The text of a failure; the microphone one carries the guidance of the person's OS. */
 export function dictationErrorText(t: Translate, reason: DictationErrorReason, os: DictationOs, detail: string | null = null): string {
   switch (reason) {
     case DictationErrorReason.Microphone: {

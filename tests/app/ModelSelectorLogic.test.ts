@@ -25,8 +25,6 @@ import {
 } from "@agent-harness/app/features/chat/Models";
 import type { ModelEntry, OfferingLike } from "@agent-harness/app/features/chat/Models";
 
-// The logic under the model selector, as tables: what an offering says about reasoning, how the models are grouped, found and starred, and
-// which level a model gets.
 
 const offering = (address: string, name: string | null, lab: string | null, reasoning: Record<string, unknown> | null = null): OfferingLike => ({
   address,
@@ -126,7 +124,6 @@ describe("startChip", () => {
   });
 
   test("with no storage the last chip reads as none and saving does not throw", () => {
-    // Another test file in the same run may have installed a DOM: remove its storage for this test, then put it back.
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
     Reflect.deleteProperty(globalThis, "localStorage");
     try {

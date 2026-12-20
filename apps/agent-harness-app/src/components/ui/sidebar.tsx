@@ -52,7 +52,6 @@ type SidebarContextProps = {
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
   toggleSidebar: () => void
-  // The desktop width in px (a viewer's choice, kept in local storage) and the way to change it.
   width: number
   setWidth: (width: number) => void
 }
@@ -81,7 +80,6 @@ function SidebarProvider({
   defaultOpen?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  /** The settings route is shown: entering it opens a collapsed sidebar, leaving restores (see lib/sidebar-open). Not applied to the mobile sheet. */
   settingsActive?: boolean
 }) {
   const isMobile = useIsMobile()
@@ -93,8 +91,6 @@ function SidebarProvider({
     saveSidebarWidth(clamped)
   }, [])
 
-  // This is the internal state of the sidebar.
-  // We use openProp and setOpenProp for control from outside the component.
   const [openState, dispatchOpen] = React.useReducer(reduceSidebarOpen, { open: defaultOpen, forced: false })
   const open = openProp ?? openState.open
   const setOpen = React.useCallback(
@@ -105,13 +101,11 @@ function SidebarProvider({
       }
       dispatchOpen({ kind: SidebarOpenEventKind.UserSet, open: next })
 
-      // This sets the cookie to keep the sidebar state (the person's choice only; a settings-forced open is not stored).
       document.cookie = `${SIDEBAR_COOKIE_NAME}=${next}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
     },
     [setOpenProp, open]
   )
 
-  // Entering or leaving the settings route is an event of the open-state reducer, once per change of the route (not per tab, not on the sheet).
   const wasSettings = React.useRef(false)
   React.useEffect(() => {
     if (wasSettings.current === settingsActive) return
@@ -120,7 +114,6 @@ function SidebarProvider({
     dispatchOpen({ kind: settingsActive ? SidebarOpenEventKind.EnterSettings : SidebarOpenEventKind.LeaveSettings })
   }, [settingsActive, isMobile])
 
-  // Helper to toggle the sidebar.
   const toggleSidebar = React.useCallback(() => {
     return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open)
   }, [isMobile, setOpen, setOpenMobile])
@@ -128,7 +121,6 @@ function SidebarProvider({
   nativeToggle.current=toggleSidebar
   React.useEffect(()=>nativeShellCommands.listen(NativeShellCommandKind.Sidebar,()=>nativeToggle.current()),[])
 
-  // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
@@ -144,8 +136,6 @@ function SidebarProvider({
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [toggleSidebar])
 
-  // We add a state so that we can do data-state="expanded" or "collapsed".
-  // This makes it easier to style the sidebar with Tailwind classes.
   const state = open ? "expanded" : "collapsed"
 
   const contextValue = React.useMemo<SidebarContextProps>(
@@ -251,7 +241,7 @@ function Sidebar({
       data-side={side}
       data-slot="sidebar"
     >
-      {/* This is what handles the sidebar gap on desktop */}
+      { }
       <div
         data-slot="sidebar-gap"
         className={cn(
@@ -268,7 +258,6 @@ function Sidebar({
         data-side={side}
         className={cn(
           "inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-(--sidebar-open-duration) ease-(--sidebar-open-ease) group-data-[state=collapsed]:duration-(--sidebar-close-duration) group-data-[state=collapsed]:ease-(--sidebar-close-ease) motion-reduce:transition-none data-[side=left]:absolute data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:fixed data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
-          // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
@@ -314,18 +303,10 @@ function SidebarTrigger({
   )
 }
 
-/**
- * The edge of the sidebar: drag it to resize (pointer capture, so the drag survives leaving the handle), arrow keys step by 16 px, Home and
- * End go to the bounds, a double click restores the default. It is a window splitter
- * (`role="separator"`), so the width is in `aria-valuenow`.
- */
 function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
   const { state, width, setWidth, isMobile } = useSidebar()
   probeCount(ProbeCounter.SidebarRender)
   const collapsed = state === "collapsed"
-  // The drag writes an inline `width` (px) on the two narrow boxes only (the gap and the container), once per frame; no custom property is
-  // written on the wrapper, and the flex center reflows live. At release the state and the storage are written once (`setWidth`: React writes
-  // `--sidebar-width` on the wrapper) and the inline widths are removed. A cancelled drag removes them too, so none is left stale.
   const drag = useResizeDrag((event) => {
     const rail = event.currentTarget
     const shell = rail.closest<HTMLElement>("[data-slot=sidebar-wrapper]")
@@ -356,14 +337,14 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
         clear()
       },
       cancel: () => {
-        clear() // a cancelled drag goes back to the width it started with
+        clear()
         rail.setAttribute("aria-valuenow", String(start))
       },
     }
   })
 
   if (isMobile || collapsed) {
-    return null // the sheet is not resizable, and a collapsed sidebar opens only from its toggle button
+    return null
   }
 
   return (
@@ -700,7 +681,6 @@ function SidebarMenuSkeleton({
 }: React.ComponentProps<"div"> & {
   showIcon?: boolean
 }) {
-  // Random width between 50 to 90%.
   const [width] = React.useState(() => {
     return `${Math.floor(Math.random() * 40) + 50}%`
   })

@@ -12,14 +12,9 @@ import type { ActionEnv } from "@agent-harness/app/features/chat/ClientActions";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The sub-agent menu: the chip in the composer's footer (only with children, its count and status), the tree it opens (state, agent, task,
-// turns and cost per row; a node that has children of its own opens a level when asked), the row that opens the child, the badge that opens
-// the approvals, the live update when a child ends, and the session settings that show the same tree. The pure machines are proved in
-// SubAgentStates.test.ts. Registered by `Ui.test.tsx`.
 
 const body = () => within(document.body);
 
-/** Four sub-agents of one lead (the demo's "swarm"): one done, one waiting for an approval, one running, one failed, and a grandchild under the running one. */
 async function swarm(message = "delegate a swarm") {
   const demo = createDemoBackend({ validate: true });
   const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
@@ -143,7 +138,6 @@ export function subAgentTests(): void {
       const connection: Connection = { mode: "demo", client: ui.client, label: "Demo data (in memory)", dispose: async () => {} };
       window.location.hash = `#/sessions/${ui.children[0]!.id}`;
       const view = render(<App connection={connection} />);
-      // the dock first shows the pane it had saved (the lead), then the address's session: press the selector of the sub-agent's own pane
       const picker = await waitFor(() => {
         const button = view.getByRole("button", { name: "Choose a session" });
         expect(button.textContent).toBe(ui.children[0]!.title ?? "Untitled session");

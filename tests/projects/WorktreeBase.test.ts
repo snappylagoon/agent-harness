@@ -30,7 +30,6 @@ function gitRepo(): string {
   return dir;
 }
 const head = (repo: string, ref = "HEAD"): string => runGit(["rev-parse", ref], repo);
-/** A repo on main with a second branch `dev` one commit ahead. */
 function repoWithDev(): string {
   const repo = gitRepo();
   runGit(["checkout", "-q", "-b", "dev"], repo);

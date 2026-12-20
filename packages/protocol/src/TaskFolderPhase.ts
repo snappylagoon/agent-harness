@@ -1,7 +1,3 @@
-/**
- * The life phase of a task folder (docs/PROJECTS.md, "Lifecycle"). The wire value is the string. The reducer that moves a folder
- * between phases is `packages/sessions/src/services/TaskFolderState.ts`.
- */
 export const TaskFolderPhase = {
   Creating: "creating",
   Ready: "ready",

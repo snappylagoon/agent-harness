@@ -1,4 +1,3 @@
-/** Runs in the browser against actual chat and dock owners, including portal-free header actions. */
 export type ChromeMeasurement = { readonly owner: string; readonly height: number; readonly controlHeights: readonly number[]; readonly problems: readonly string[] };
 
 export const inspectChatChrome = `(() => {

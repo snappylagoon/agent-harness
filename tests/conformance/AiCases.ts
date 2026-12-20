@@ -14,8 +14,6 @@ import {
   zResponsesResult,
 } from "@agent-harness/openrouter";
 
-// The cases of the model API family: one per implemented route. The URLs come from the paths module (which reads the kinds table), the
-// schemas are the generated ones of the spec.
 
 export const MODEL = "fake:scripted";
 export const EMBED = "fake:embed";
@@ -27,7 +25,6 @@ export type AiCase = {
   readonly path: string;
   readonly body?: unknown;
   readonly schema: { safeParse(value: unknown): { success: boolean } };
-  /** The call leaves a generation record that is read back; absent for the routes that are reads themselves. */
   readonly records?: boolean;
 };
 

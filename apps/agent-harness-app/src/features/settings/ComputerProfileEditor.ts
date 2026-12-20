@@ -1,14 +1,3 @@
-// The lifecycle of the computer access profile editor as one pure reducer (docs/COMPUTER_PROFILES.md). A profile is a name, a description,
-// a mode and window patterns (one per line in the draft); the editor holds a draft until the host accepts it. A profile is the host's to
-// apply: nothing here is sent to the model.
-//
-//   Closed    --OpenNew-->  New          --OpenEdit-->  Editing (target: id and revision the draft was opened on)
-//   New | Editing | Outdated --Change--> same   --Save (draft valid)--> Saving   --Cancel--> Closed
-//   Editing   --Outdated--> Outdated (the profile changed or vanished while the draft was open; the draft is kept)
-//   Saving    --Saved--> Closed     --Rejected--> Failed (the host's words over the draft)     
-//   Failed    --Change--> New | Editing   --Save--> Saving   --Cancel--> Closed
-// Every other (state, event) pair leaves the state as it is: a Saved or a Rejected that arrives when nothing is being saved is stale,
-// and opening another draft over a save in flight is ignored.
 
 import {
   COMPUTER_PROFILE_LIMITS, ComputerProfilePatternProblem, ComputerRestrictionRule, computerRestrictionVerdict, parseComputerProfilePatterns,
@@ -31,11 +20,9 @@ export const ComputerProfileEventKind = {
 } as const;
 export type ComputerProfileEventKind = (typeof ComputerProfileEventKind)[keyof typeof ComputerProfileEventKind];
 
-/** Why an open draft is out of date: its profile was written by someone else, or it is gone. */
 export const OutdatedReason = { Changed: "changed", Removed: "removed" } as const;
 export type OutdatedReason = (typeof OutdatedReason)[keyof typeof OutdatedReason];
 
-/** What the form holds: `patterns` is the text of the box, one window pattern per line. */
 export type ProfileDraft = {
   readonly name: string;
   readonly description: string;
@@ -43,13 +30,10 @@ export type ProfileDraft = {
   readonly patterns: string;
 };
 
-/** The profile a draft was opened on: its id and the revision it had then. */
 export type ProfileTarget = { readonly id: string; readonly revision: string };
 
-/** A profile as the editor opens it (the wire's view, in camelCase). */
 export type ProfileSource = ProfileTarget & { readonly name: string; readonly description: string; readonly mode: ComputerAccessProfileMode; readonly patterns: readonly string[] };
 
-/** Why the host refused: a code of `ComputerProfileErrorCode` or another one, and the words to show. */
 export type ProfileError = { readonly code: string; readonly message: string };
 
 export type ComputerProfileEditorState =
@@ -74,10 +58,8 @@ export const CLOSED_COMPUTER_PROFILE_EDITOR: ComputerProfileEditorState = { kind
 
 export const emptyProfileDraft = (): ProfileDraft => ({ name: "", description: "", mode: ComputerAccessProfileMode.DenyList, patterns: "" });
 
-/** The draft of a profile: the patterns one per line. */
 export const draftOf = (profile: ProfileSource): ProfileDraft => ({ name: profile.name, description: profile.description, mode: profile.mode, patterns: profile.patterns.join("\n") });
 
-/** The entries of the pattern box: one per line, trimmed, blank lines dropped. */
 export const patternLines = (text: string): string[] => text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
 
 export type DraftErrors = { readonly name: string | null; readonly description: string | null; readonly patterns: string | null };
@@ -97,7 +79,6 @@ const patternProblemText = (problem: ComputerProfilePatternProblem, pattern: str
   }
 };
 
-/** The inline refusals of a draft (null where the field is fine); the host checks again on save. */
 export function draftErrors(draft: ProfileDraft): DraftErrors {
   const name = draft.name.trim();
   let nameText: string | null = null;
@@ -117,12 +98,10 @@ const isValid = (draft: ProfileDraft): boolean => {
   return errors.name === null && errors.description === null && errors.patterns === null;
 };
 
-/** An allow list with no pattern lets no window through: saved as it is, it blocks the computer tools entirely. */
 export const emptyAllowListWarning = (draft: ProfileDraft): boolean => draft.mode === ComputerAccessProfileMode.AllowList && patternLines(draft.patterns).length === 0;
 
 const targetOf = (state: ComputerProfileEditorState): ProfileTarget | null => ("target" in state ? state.target : null);
 
-/** The state a draft goes back to after a change: a new draft, or an edit of the profile it was opened on. */
 const editable = (target: ProfileTarget | null, draft: ProfileDraft): ComputerProfileEditorState =>
   target === null ? { kind: ComputerProfileEditorKind.New, draft } : { kind: ComputerProfileEditorKind.Editing, target, draft };
 
@@ -160,10 +139,8 @@ export function reduceComputerProfileEditor(state: ComputerProfileEditorState, e
   }
 }
 
-/** The editor is showing (a draft is held in any state but Closed). */
 export const isOpen = (state: ComputerProfileEditorState): boolean => state.kind !== ComputerProfileEditorKind.Closed;
 
-/** Save is offered when the draft is valid and no save is under way. */
 export const canSave = (state: ComputerProfileEditorState): boolean => {
   switch (state.kind) {
     case ComputerProfileEditorKind.New:
@@ -177,15 +154,12 @@ export const canSave = (state: ComputerProfileEditorState): boolean => {
   }
 };
 
-/** A refusal about the name (a clash), to show beside the name field. */
 export const nameClash = (state: ComputerProfileEditorState): string | null =>
   state.kind === ComputerProfileEditorKind.Failed && state.error.code === ComputerProfileErrorCode.NameTaken ? state.error.message : null;
 
-/** A refusal about a pattern the host found malformed (the inline check should have caught it), to show beside the pattern box. */
 export const patternRefusal = (state: ComputerProfileEditorState): string | null =>
   state.kind === ComputerProfileEditorKind.Failed && state.error.code === ComputerProfileErrorCode.InvalidPattern ? state.error.message : null;
 
-/** The words over the draft when the edited profile changed or vanished, or null. */
 export const outdatedNotice = (state: ComputerProfileEditorState): string | null => {
   if (state.kind !== ComputerProfileEditorKind.Outdated) return null;
   return state.reason === OutdatedReason.Removed ? "This profile was removed. Saving creates it again." : "This profile changed since you opened it. Saving replaces the change.";
@@ -194,7 +168,6 @@ export const outdatedNotice = (state: ComputerProfileEditorState): string | null
 export const PreviewVerdict = { Allowed: "allowed", Refused: "refused", Invalid: "invalid" } as const;
 export type PreviewVerdict = (typeof PreviewVerdict)[keyof typeof PreviewVerdict];
 
-/** The rule that decided, or why there is no answer. */
 export const PreviewRule = {
   Denied: ComputerRestrictionRule.Deny,
   NotInAllowList: ComputerRestrictionRule.NotInAllowList,
@@ -205,7 +178,6 @@ export type PreviewRule = (typeof PreviewRule)[keyof typeof PreviewRule];
 
 export type WindowPreview = { readonly verdict: PreviewVerdict; readonly rule: PreviewRule; readonly text: string };
 
-/** What the draft would do with a sample window (its process file name and its title): deny wins, an allow list lets only the windows it names, no pattern in a deny list lets every window. */
 export function previewWindow(draft: ProfileDraft, sample: { readonly processName: string; readonly title: string }): WindowPreview {
   const parsed = parseComputerProfilePatterns(patternLines(draft.patterns));
   if (!parsed.ok) {

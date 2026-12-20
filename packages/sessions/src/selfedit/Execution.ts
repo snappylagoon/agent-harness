@@ -20,9 +20,7 @@ export interface SelfEditGateReceipt {
   readonly durationMs: number; readonly errorCount: number;
 }
 export interface SelfEditGatePolicy {
-  /** Existing effective parent command/tool/network policy owner; must refuse or approve before launch. */
   readonly authorize: (command: SelfEditCommandScope) => Promise<void>;
-  /** Existing log reviewer receives screened output only. No raw output is returned to the caller. */
   readonly errorCount: (screenedOutput: string) => number;
 }
 export interface SelfEditCredentialPort {
@@ -53,7 +51,6 @@ export interface SelfEditExecutionOptions {
   readonly quarantine: () => void;
 }
 
-/** Local operation owner. Same-user commands are authorized code, never an OS/network sandbox. */
 export class SelfEditExecution implements IAiToolRuntime {
   private readonly options: SelfEditExecutionOptions;
   private readonly files;
@@ -178,8 +175,6 @@ export class SelfEditExecution implements IAiToolRuntime {
   }
 
   private async spawn(executable: string, args: readonly string[], environment: Record<string, string>, timeoutMs: number, signal?: AbortSignal): Promise<{ output: string; receipt: SelfEditOperationReceipt }> {
-    // Bun's implicit lookup can retain the process-start PATH. The installed worker
-    // sets its reviewed Git-only resolver after boot; never fall back to a bare name.
     const actual = executable === process.execPath ? executable : Bun.which(executable, { PATH: process.env["PATH"] ?? "" });
     if (!actual) throw new Error("Trusted candidate executable is unavailable");
     const operationId = newId(), folder = join(dirname(this.options.receipt.execution.storagePath), "operations");

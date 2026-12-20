@@ -1,9 +1,3 @@
-/**
- * The approval of a promotion (docs/specs/SELF_EDIT_CORE_PLAN.md, S3.5). `requestApproval` runs the policy: `auto_approve` is recorded without asking;
- * `needs_user` publishes one `self_edit.approval_requested` event (the app shows the card, the notification service raises a `self_edit_approval`
- * notification) and waits for `self_edit.approval_answered`; no answer in time is a rejection. The answer is written to proof.json and proof.md.
- * Pure over its inputs: the channel, the clock and the writer are injected, so a test needs no bus, no timer and no disk.
- */
 import { EventType } from "@agent-harness/event-bus";
 import { abortableSleep, isBusGap } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";
@@ -18,10 +12,8 @@ import type { Approval, ProofBundle, ProofWriter } from "./Proof";
 export const ANSWER = { Approve: "approve", Reject: "reject" } as const;
 export type Answer = (typeof ANSWER)[keyof typeof ANSWER];
 
-/** Ten minutes: a person is away from the keyboard sometimes, a candidate is not held forever. */
 export const DEFAULT_APPROVAL_TIMEOUT_MS = 10 * 60 * 1000;
 
-/** What the card shows: ids and small state only, never file contents. */
 export type ApprovalRequest = {
   approvalId: string;
   sha: string;
@@ -35,7 +27,6 @@ export type ApprovalRequest = {
 };
 export type ApprovalContext = { sessionId: string; jobId: string; attempt: number; baseSha: string; candidateSha: string; mergeSha: string; treeSha: string; artifactDigest: string; policyDigest: string };
 
-/** Where the question goes and the answer comes from. `wait` resolves `null` when nothing came in `timeoutMs`. */
 export type ApprovalChannel = {
   publish: (request: ApprovalRequest) => Promise<void>;
   wait: (approvalId: string, timeoutMs: number) => Promise<Answer | null>;
@@ -48,7 +39,6 @@ export type ApprovalDeps = {
   channel: ApprovalChannel;
   now: () => Date;
   newId: () => string;
-  /** With `dir` and `writer`, the answer is written to proof.json and proof.md. */
   dir?: string;
   writer?: ProofWriter;
   timeoutMs?: number;
@@ -56,7 +46,6 @@ export type ApprovalDeps = {
 
 export type ApprovalOutcome = { approved: boolean; approval: Approval; bundle: ProofBundle };
 
-/** The wire object of the request event (snake_case on the bus). */
 export function requestData(request: ApprovalRequest): Record<string, unknown> {
   return {
     ...(request.context === undefined ? {} : { session_id: request.context.sessionId, job_id: request.context.jobId, attempt: request.context.attempt,
@@ -103,7 +92,6 @@ export async function requestApproval(deps: ApprovalDeps): Promise<ApprovalOutco
   return { approved: approval.decision !== ApprovalDecision.Rejected, approval, bundle: done };
 }
 
-/** The channel over a bus: the request is published, the answer is the first `self_edit.approval_answered` of that id (read from the head at publish time). */
 export function busApprovalChannel(bus: Bus, sleep: Sleep = abortableSleep): ApprovalChannel {
   let after = 0;
   let requested: ApprovalRequest | null = null;

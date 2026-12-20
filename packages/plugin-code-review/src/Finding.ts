@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { snippetLines } from "./Anchor";
 import { FindingCategory, FindingSeverity } from "./Names";
 
-/** A finding as a reviewing agent files it (the arguments of `code_comment` in ocr, with the same names). */
 export interface FiledFinding {
   readonly path: string;
   readonly content: string;
@@ -27,7 +26,6 @@ export const normaliseSeverity = (value: unknown): FindingSeverity =>
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 const line = (value: unknown): number | undefined => (typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined);
 
-/** `\` to `/`, cleaned, no leading slash: the path form the items use. */
 export function normalisePath(path: string): string {
   const parts: string[] = [];
   for (const part of path.replaceAll("\\", "/").split("/")) {
@@ -38,10 +36,6 @@ export function normalisePath(path: string): string {
   return parts.join("/");
 }
 
-/**
- * Reads one raw finding. A finding with no path or no content is refused (ocr drops it silently; this says why). An unknown
- * category becomes `other` and an unknown severity `low`, as in ocr.
- */
 export function parseFiled(raw: unknown): { readonly ok: true; readonly finding: FiledFinding } | { readonly ok: false; readonly error: string } {
   if (typeof raw !== "object" || raw === null) return { ok: false, error: "a finding is an object" };
   const r = raw as Record<string, unknown>;
@@ -67,7 +61,6 @@ export function parseFiled(raw: unknown): { readonly ok: true; readonly finding:
   };
 }
 
-/** The identity of a finding for dedupe: path, category and the quoted code without spacing or case. Empty code gives the content instead. */
 export function fingerprintOf(path: string, category: FindingCategory, existingCode: string, content: string): string {
   const code = snippetLines(existingCode).join("\n").toLowerCase();
   const basis = code !== "" ? code : content.trim().toLowerCase();

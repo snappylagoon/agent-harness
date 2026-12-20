@@ -8,12 +8,9 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 
 import { cleanup, render, waitFor } from "./Dom";
 
-// The upload queue of a session in the DOM: files go up one at a time, even when a second drop comes while the first is still going.
-// Registered by `Ui.test.tsx`.
 
 const file = (name: string): File => new File(["x"], name);
 
-/** A client whose `files.attach` takes a moment and records how many calls overlap. */
 function slowClient(gate: { max: number; active: number; order: string[] }): AgentClient {
   return {
     files: {

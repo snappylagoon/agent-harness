@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
 import { cleanup, fireEvent, render, releaseDom, waitFor, waitUntilGone } from "./Dom";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
@@ -18,8 +17,6 @@ import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
-// The message rail in a DOM (docs/APP.md, "Message navigation"): the card opens on a hover and a pick jumps; the assistant jump has one target, outside the
-// "Worked for" drawer. What a DOM cannot prove (layout, the pointer crossing from a tick into the card, the scrollbar gap) is checked in a real browser.
 
 releaseDom();
 beforeEach(resetDrawers);
@@ -194,7 +191,6 @@ describe("the rail", () => {
 });
 
 describe("the landing of a jump", () => {
-  // A viewport whose item sits `top` px below the content start; `top` can move between frames (content-visibility changes the height above).
   const world = (shift: (frame: number) => number) => {
     const viewport = document.createElement("div");
     viewport.style.paddingTop = "24px";

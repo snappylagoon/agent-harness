@@ -6,8 +6,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// The Webhooks tab of the settings screen in the DOM, on the demo world: add shows the secret once, Test, the delivery history, the toggle and Delete.
-// Registered by `Ui.test.tsx`.
 
 const connect = (): Connection => {
   const demo = createDemoBackend({ validate: true });
@@ -16,7 +14,6 @@ const connect = (): Connection => {
 
 const URL = "https://example.com/hook";
 
-// By label with a plain query: `getByRole` computes accessibility for every node and is very slow in happy-dom.
 const control = (within: HTMLElement, label: string): HTMLElement => within.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
 
 async function openWebhooks() {

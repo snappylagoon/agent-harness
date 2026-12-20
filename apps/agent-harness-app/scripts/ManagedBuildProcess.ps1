@@ -5,7 +5,6 @@ $stopper=$null
 $stage='arguments'
 try {
   $items=ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($ArgumentsBase64)))
-  # These fixed build arguments are flags and local file paths, never general shell text.
   foreach($item in $items){if($item -match '["\r\n\x00]' -or $item.EndsWith('\')){throw 'build_argument_refused'}}
   $stage='launch'
   $info=New-Object Diagnostics.ProcessStartInfo
@@ -23,7 +22,6 @@ try {
   $child.StandardInput.Close()
   $forwardOut=$child.StandardOutput.BaseStream.CopyToAsync([Console]::OpenStandardOutput())
   $forwardError=$child.StandardError.BaseStream.CopyToAsync([Console]::OpenStandardError())
-  # Process.Start supplies the original native handle. Retain it through any external tree targeting.
   $stage='retain'
   $held=$child.Handle
   $birth=$child.StartTime.ToUniversalTime().ToFileTimeUtc()

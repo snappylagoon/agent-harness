@@ -1,5 +1,3 @@
-// The fake-engine proof of the computer loop (docs/COMPUTER.md): the plugin `computer-tools` on a kernel, the fake native engine as the port, and a scripted
-// model turn (a fixed list of tool calls, no model). tests/e2e/ComputerSkill.test.ts checks it with tables; scripts/ComputerLive.ts prints it step by step.
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools";
 import { AiCallerSchema, ComputerGrantMode, ComputerRefusalCode } from "@agent-harness/core";
 import { bootHarness } from "@agent-harness/kernel";
@@ -9,20 +7,17 @@ import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 import { FakeComputerEngine, fakeComputerPort } from "../fixtures/computer-fake/Engine";
 import type { FakeAction } from "../fixtures/computer-fake/Engine";
 
-/** The skill and the agent of the loop. */
 export const COMPUTER_SKILL_NAME = "computer-use";
 export const COMPUTER_AGENT_NAME = "computer-operator";
 const PLUGIN_ROW = { id: ComputerPlugin.Name, module: "@agent-harness/plugin-computer-tools/Tools" };
 const SESSION = { id: "s1" };
 const ann = AiCallerSchema.parse({ id: "ann" });
 
-/** The text of one tool outcome (the model-facing view). */
 export const outcomeText = (outcome: unknown): string => {
   const value = outcome as { output?: unknown } | undefined;
   return typeof value?.output === "string" ? value.output : JSON.stringify(outcome);
 };
 
-/** A fake engine that refuses every drive action (click, type, key) with `code`, as the grant or the gate would. */
 export class RefusingEngine extends FakeComputerEngine {
   constructor(private readonly code: string) {
     super();
@@ -37,12 +32,10 @@ export class RefusingEngine extends FakeComputerEngine {
 
 export interface Loop {
   invoke(tool: string, input?: Record<string, unknown>): Promise<string>;
-  /** The actions the fake engine acted on. */
   readonly engine: FakeComputerEngine;
   dispose(): Promise<void>;
 }
 
-/** The plugin on a kernel with the fake engine as the computer port, and the turn tools of one session. */
 export async function openLoop(engine: FakeComputerEngine = new FakeComputerEngine()): Promise<Loop> {
   const kernel: IKernel = await bootHarness({ plugins: [PLUGIN_ROW] as never });
   (kernel.root as unknown as { provide(key: string, value: unknown): void }).provide("computerAutomation", fakeComputerPort(engine));
@@ -75,7 +68,6 @@ export interface Step {
   readonly text: string;
 }
 
-/** The scripted turn: apps, attach, snapshot, click, type, key, screenshot, close. Each step reads the ids the earlier view gave. */
 export async function* scriptedTurn(loop: Loop): AsyncGenerator<Step> {
   const step = async (tool: string, input: Record<string, unknown>, expect: string): Promise<Step> => {
     const text = await loop.invoke(tool, input);
@@ -96,7 +88,6 @@ export async function* scriptedTurn(loop: Loop): AsyncGenerator<Step> {
   yield await step(ComputerTool.Close, base, '"closed"');
 }
 
-/** The refusal code a drive action ends with on an engine that refuses it, from the click of the scripted turn. */
 export async function refusedClick(code: string): Promise<string> {
   const loop = await openLoop(new RefusingEngine(code));
   try {

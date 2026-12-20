@@ -10,7 +10,6 @@ type Mode = (typeof SEARCH_MODES)[number];
 const EDGES = ["first", "last"] as const;
 const ANY_ALL = ["any", "all"] as const;
 
-/** A flag value that must be one of `options`; a usage error names them otherwise. */
 function oneOf<T extends string>(name: string, value: string | undefined, options: readonly T[]): T | undefined {
   if (value === undefined) {
     return undefined;
@@ -26,7 +25,6 @@ function modeOf(value: string | undefined): Mode | undefined {
   return oneOf("mode", value, SEARCH_MODES);
 }
 
-/** `--label k=v` (repeatable) into the wire record; values of one key accumulate. */
 function labelsOf(values: readonly string[]): Record<string, string[]> | undefined {
   if (values.length === 0) {
     return undefined;
@@ -53,7 +51,6 @@ function minRelevanceOf(value: string | undefined): number | "auto" | undefined 
   return number;
 }
 
-/** A usage error when a flag of the other mode is given. */
 function refuse(ctx: Context, names: readonly string[], why: string): void {
   const given = names.find((name) => ctx.flags.has(name));
   if (given !== undefined) {
@@ -180,7 +177,6 @@ const search: Command = {
   },
 };
 
-/** Tells a person (on standard error) what cut the search short, and the server's notice. */
 function note(ctx: Context, bound: { readonly reason: string; readonly limit: number } | null | undefined, notice: string | undefined): void {
   if (ctx.json) {
     return;
@@ -193,5 +189,4 @@ function note(ctx: Context, bound: { readonly reason: string; readonly limit: nu
   }
 }
 
-/** The search commands. */
 export const SEARCH_COMMANDS: readonly Command[] = [search];

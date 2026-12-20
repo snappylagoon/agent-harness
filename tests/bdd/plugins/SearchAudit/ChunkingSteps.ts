@@ -3,7 +3,6 @@ import { expect } from "bun:test";
 import { chunkText } from "@agent-harness/core/Chunking";
 import { StepRegistry } from "../../Gherkin";
 
-/** The world of the chunking scenarios: the text last made and how it was chunked. */
 export class ChunkingWorld {
   text = "";
 
@@ -46,7 +45,6 @@ steps.step("the chunking took less than {int} ms", (world: ChunkingWorld, ceilin
 steps.step("the chunks hold every character of the text, and none splits a pair of code units", (world: ChunkingWorld) => {
   let reached = 0;
   for (const chunk of world.chunks) {
-    // a chunk starts at or before where the last one ended (overlap), never after: nothing falls between
     expect(chunk.start).toBeLessThanOrEqual(reached);
     reached = Math.max(reached, chunk.end);
     const first = chunk.text.charCodeAt(0);

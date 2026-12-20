@@ -7,7 +7,6 @@ import { MessageScrollerContent } from "@agent-harness/app/components/ui/message
 releaseDom();
 afterEach(cleanup);
 
-// Only scroll metrics are simulated: these verify button behavior, not browser geometry.
 async function mounted(top = 400, height = 1000, deferSmooth = false) {
   const layout = { top, height };
   const content = (extra = false) => <TranscriptScroller buttonStyle={{ bottom: 120 }}><MessageScrollerContent><p data-testid="messages">Messages {extra ? "and a streaming reply" : ""}</p></MessageScrollerContent></TranscriptScroller>;
@@ -31,7 +30,6 @@ async function mounted(top = 400, height = 1000, deferSmooth = false) {
     fireEvent.scroll(viewport);
     fireEvent(viewport, new Event("scrollend"));
   };
-  // The chat intentionally mounts at the end. Settle that initial pin before simulating the reader's scroll position.
   await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
   fireEvent.wheel(viewport, { deltaY: -10 });
   layout.top = top;
@@ -94,7 +92,7 @@ describe("transcript jump buttons", () => {
     fireEvent.click(ui.end);
     await waitFor(() => expect(ui.layout.top).toBe(1000));
     await waitFor(() => expect(ui.start.getAttribute("data-active")).toBe("false"));
-    expect(ui.start.hidden).toBe(false); // Keep the node displayed so its upward exit transition can run.
+    expect(ui.start.hidden).toBe(false);
     expect(ui.start.getAttribute("aria-hidden")).toBe("true");
   });
 });

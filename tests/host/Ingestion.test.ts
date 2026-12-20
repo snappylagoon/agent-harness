@@ -13,8 +13,6 @@ import { requeueEmbeddings } from "@agent-harness/sessions/services/SessionEmbed
 import { updateSessionTypeSettings } from "@agent-harness/sessions/services/SessionTypeSettings";
 import { DOCX, PPTX, XLSX, bytesOf, docx, para, pptx, xlsx } from "../extractors/Fixtures";
 
-// Extraction of attached documents into text units, through the host only: attach, drain, units with labels; a file that cannot be read
-// ends `failed` and the drain goes on; deleting the file removes its units.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -36,7 +34,6 @@ async function open(options: HostOptions = {}): Promise<IHost> {
     polling: { heartbeatSeconds: 5 },
     files: new MemoryFileStore(),
     extractors: true,
-    // the sessions are made in tenant acme: the default policy is bound to the host's own tenant
     tenant: "acme",
     loops: { files: false, recovery: false },
     ...options,
@@ -51,7 +48,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

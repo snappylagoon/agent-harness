@@ -1,5 +1,3 @@
-// The one capture interface: web (getUserMedia + AudioWorklet) or native (Rust shell). Everything after it never knows which.
-// Frames are 100 ms of 16 kHz mono PCM16.
 
 export const AudioSourceKind = { Web: "web", Native: "native" } as const;
 export type AudioSourceKind = (typeof AudioSourceKind)[keyof typeof AudioSourceKind];

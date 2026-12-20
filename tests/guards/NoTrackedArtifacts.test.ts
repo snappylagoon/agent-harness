@@ -3,13 +3,10 @@ import { expect, test } from "bun:test";
 import { trackedFiles } from "./Imports";
 import { ratchetProblems } from "./Ratchet";
 
-// Databases, logs and run output are made by running things, not written by hand: none is tracked (.gitignore ignores them).
-// No exceptions are recorded for this rule, and none may be added.
 
 const EXTENSIONS = [".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".log"];
 const RUN_OUTPUT = "work/";
 
-/** The tracked paths that are a database, a log or under `work/`: empty when the repository is clean. */
 export function trackedArtifacts(paths: readonly string[]): string[] {
   return paths.filter((path) => EXTENSIONS.some((ext) => path.endsWith(ext)) || path.startsWith(RUN_OUTPUT));
 }

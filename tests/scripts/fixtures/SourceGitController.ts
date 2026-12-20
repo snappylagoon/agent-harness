@@ -11,7 +11,6 @@ const fence = await NativePromotionFence.acquire(spec.binary, spec.job.target.re
 try {
   const source = new SelfEditSourceGit(spec.deployment);
   const sourceIntentId = await source.prepare(spec.job, spec.proof, fence);
-  // Disposable fault only: keep the original index deny-delete pinned while checkout is interrupted.
   await fence.pinFile(join(spec.job.target.baseCheckout, ".git", "index"));
   publishSwapFile(spec.ready, JSON.stringify({ sourceIntentId, lease: fence.receipt }));
   const lines = createInterface({ input: process.stdin });

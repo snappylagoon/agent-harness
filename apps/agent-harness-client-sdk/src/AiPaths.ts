@@ -1,5 +1,3 @@
-// The path suffixes (under AI_PREFIX) of the model API kinds, for the browser-safe SDK that cannot import the core package. The kinds table
-// in `packages/core/src/ai/Kinds.ts` is the source of truth: tests/client-sdk/Ai.test.ts keeps this module equal to it.
 
 export const AI_PATH = {
   chat: "chat/completions",
@@ -20,5 +18,4 @@ export const AI_PATH = {
   capabilities: "capabilities",
 } as const;
 
-/** The list of models of a kind: `<kind path>/models`. */
 export const modelsPath = (kindPath: string): string => `${kindPath}/models`;

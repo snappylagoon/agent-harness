@@ -5,8 +5,6 @@ import { EventType } from "@agent-harness/event-bus";
 import { ANN, BOB, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// notifications.* and presence.set: one inbox row per waiting turn, the OS notice through one client only, none for a focused chat,
-// the caller's own sessions, and notification.seen clearing the badge.
 
 let running: Running;
 beforeAll(async () => {
@@ -28,7 +26,6 @@ type Item = { id: string; kind: string; title: string; session_id: string | null
 const list = (params: Record<string, unknown> = {}, caller = ANN) => rpc<{ items: Item[]; unseen_count: number }>("notifications.list", params, caller);
 
 let nextAsk = 0;
-/** A `turn.waiting` (approval) event of a new session, then the `notification.created` events it caused, once the consumer has handled it. */
 async function waiting(sessionId: string): Promise<{ created: { data: Record<string, unknown> }[] }> {
   const bus = await running.host.bus();
   const start = await bus.head();

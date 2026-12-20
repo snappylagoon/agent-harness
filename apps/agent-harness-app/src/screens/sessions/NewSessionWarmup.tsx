@@ -5,7 +5,6 @@ import { useClient } from "../../client/ClientProvider";
 import { useSidebarProject } from "../../features/sidebar/CurrentProject";
 import { NEW_SESSION_CONTROL, warmNewSession } from "./Warmup";
 
-/** The new-session landing is warmed at app start (when the browser is idle) and again on hover or keyboard focus of any "New session" control, in the scope the sidebar shows. Renders nothing. */
 export function NewSessionWarmup() {
   const client = useClient();
   const queries = useQueryClient();

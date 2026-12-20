@@ -17,8 +17,6 @@ import type { ISetupApprovalStore } from "@agent-harness/sessions/services/Setup
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 import { fresh, seedSession } from "../db/support";
 
-// Every test makes a store (its tables) and repos (a process each for git): about 2 s on a free machine, and more than bun's 5 s ceiling on a busy one.
-// `bunfig.toml` has no effect on that ceiling in bun 1.4, so the file names its own.
 setDefaultTimeout(30_000);
 
 const ann: AiCaller = { id: "ann", name: null, kind: "user" };
@@ -33,7 +31,6 @@ afterAll(() => {
   for (const dir of temp) rmSync(dir, { recursive: true, force: true });
 });
 
-// One repo with a first commit is made once (three git processes); each test gets a copy of its folder.
 let template: string | null = null;
 function gitRepo(name: string): string {
   if (template === null) {
@@ -53,7 +50,6 @@ const code = async (work: Promise<unknown>): Promise<string | null> => await wor
 
 type Seen = { event: string; payload: Record<string, unknown> };
 
-/** The same unit of work, but the first `projects.listRepos` call waits for `hold` (the create has set its phase by then). */
 function held(uow: ISessionUnitOfWork, hold: Promise<void>): ISessionUnitOfWork {
   let first = true;
   const projects = new Proxy(uow.projects, {
@@ -72,10 +68,8 @@ function held(uow: ISessionUnitOfWork, hold: Promise<void>): ISessionUnitOfWork 
 }
 
 async function world(repoNames: readonly string[], options: { repoPaths?: readonly string[]; approvals?: ISetupApprovalStore; hold?: Promise<void>; platform?: NodeJS.Platform; onGit?: (args: readonly string[]) => void } = {}) {
-  // `failAt` names the repo whose `git worktree add` fails (null: none)
   const failAt: { repo: string | null } = { repo: null };
   const onGitFail = { on: false };
-  // `gitCalls` lists the `worktree add` and `worktree remove` calls by the repo folder name, in call order
   const gitCalls: string[] = [];
   const runGitFake: GitRunner = (args, cwd, opts) => {
     if (args[0] === "worktree" && (args[1] === "add" || args[1] === "remove")) gitCalls.push(`${args[1]} ${cwd?.split(/[\\/]/).pop()}`);
@@ -177,7 +171,6 @@ describe("listExternal", () => {
     const bare = join(scratch(), "bare.git");
     runGit(["clone", "-q", "--bare", source, bare]);
     runGit(["worktree", "add", "-q", "-b", "bw", join(scratch(), "bw")], bare);
-    // the bare layout: a root with a `.git` file that points to `./.bare`
     const layout = join(scratch(), "layout");
     mkdirSync(layout);
     runGit(["clone", "-q", "--bare", source, join(layout, ".bare")]);
@@ -188,7 +181,6 @@ describe("listExternal", () => {
     const { service, project } = await world([], { repoPaths: [bare, layout, plain] });
     const { external, warnings } = await service.listExternal(ann, project.id);
     expect(warnings).toEqual([]);
-    // the bare repository is the main row only when it is not the repo's own folder (the layout root: its bare repository is `.bare`)
     expect(external.map((row) => [row.repo, row.main, row.bare])).toEqual([["bare.git", false, false], ["layout", true, true], ["layout", false, false]]);
   });
 
@@ -460,7 +452,6 @@ describe("task folder name", () => {
 });
 
 describe("worktree path length", () => {
-  // a task folder name that makes the worktree path `length` characters long
   const nameFor = (rootPath: string, length: number): string => "n".repeat(length - join(rootPath, "workspaces", "", "a").length);
 
   const refusals: readonly [string, number][] = [

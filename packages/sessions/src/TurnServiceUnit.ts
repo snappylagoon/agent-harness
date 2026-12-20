@@ -2,7 +2,6 @@ import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
 type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "commit" | "rollback" | "lostConnection" | "pluginTable">;
 
-/** Runtime surface of the erased repository contracts. Adding a port/member requires an explicit borrowing decision. */
 const REPOSITORIES = {
   browserAutomation: { get: true, byRequest: true, list: true, pendingCaptures: true, pendingActions: true, add: true, replace: true, deleteForSession: true },
   computerAutomation: { get: true, byRequest: true, list: true, approvedGrants: true, pendingCaptures: true, pendingActions: true, add: true, replace: true, deleteForSession: true },
@@ -59,7 +58,6 @@ const REPOSITORIES = {
   pluginReactions: { putReaction: true, getReaction: true, listReactions: true, deleteReaction: true, advanceCursor: true, enqueueDelivery: true, dueDeliveries: true, saveDelivery: true, listDeliveries: true },
 } satisfies { readonly [Repository in keyof ServiceRepositories]: { readonly [Method in keyof ServiceRepositories[Repository]]: true } };
 
-/** Borrow only repository contract methods and lostConnection; never proxy the storage objects themselves. */
 export function borrowTurnUnit(uow: ISessionUnitOfWork, check: () => void): { readonly unit: ISessionUnitOfWork; revoke(): void } {
   const revoked: (() => void)[] = [];
   const sources = Object.fromEntries(Object.keys(REPOSITORIES).map(name => [name, Reflect.get(uow, name)]));

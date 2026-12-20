@@ -1,14 +1,9 @@
-/**
- * OpenAI errors (`{error:{message,type,param,code}}`) to OpenRouter errors. OpenRouter's own bodies already carry the kind in
- * `metadata.error_type`, and pass through as they are.
- */
 
 import { ChatErrorType, chatError } from "../Converter";
 import type { ApiErrorType, ChatError } from "../Converter";
 import { openAiRecord } from "./OpenAiWire";
 import type { OpenAiFailure } from "./OpenAiWire";
 
-/** The error codes of OpenAI worth their own kind, spelled once. */
 export const OpenAiCode = {
   ContextLengthExceeded: "context_length_exceeded",
   InsufficientQuota: "insufficient_quota",

@@ -11,9 +11,6 @@ import { EXIT } from "../Exit";
 import { bytesLabel, inline, orNone, renderTable } from "../Format";
 import { IN_FLAG, OUT_FLAG, readInput, readInputBytes, readJsonInput, writeOutput } from "../Input";
 
-// The model API (`/api/v1/ai`): OpenRouter-shaped calls over the SDK's AiClient. These commands need a server.
-// Request bodies are built here as plain objects: the server validates them against the OpenRouter schemas, so a cast marks the one
-// place where this file hands a loose object to a typed SDK method.
 
 type Json = Record<string, unknown>;
 type ModelRow = { readonly id: string; readonly name?: string; readonly context_length?: number | null };
@@ -21,14 +18,11 @@ type ModelRow = { readonly id: string; readonly name?: string; readonly context_
 const MODEL_FLAG = flag("model", "string", "The model id", { value: "<id>" });
 const STREAM_FLAG = flag("stream", "boolean", "Stream the answer (default on; --stream=false waits for the whole answer). With --json it streams only when given: one JSON line per chunk");
 
-// ---------------------------------------------------------------- shared helpers
 
-/** The options every SDK call takes: Ctrl-C aborts it. */
 const callOptions = (ctx: Context): AiCallOptions => (ctx.io.signal === undefined ? {} : { signal: ctx.io.signal });
 
 const asBody = (value: unknown): never => value as never;
 
-/** The text a command works on: the positional words, else `--in <file|->`, else piped standard input. `words` tells which. */
 async function givenText(ctx: Context, what: string): Promise<{ readonly text: string; readonly words: boolean }> {
   const source = ctx.flags.string("in");
   if (ctx.args.length > 0) {
@@ -44,7 +38,6 @@ async function givenText(ctx: Context, what: string): Promise<{ readonly text: s
   return { text, words: false };
 }
 
-/** The JSON body of a command: `--in <file|->`, else piped standard input. */
 async function givenJson(ctx: Context): Promise<Json> {
   const body = await readJsonInput(ctx.io, ctx.flags.string("in") ?? "-");
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
@@ -66,12 +59,10 @@ function needModel(ctx: Context): string {
   return model;
 }
 
-/** The numeric flags that are set, under their wire names. */
 function numbers(ctx: Context, names: Readonly<Record<string, string>>): Json {
   return Object.fromEntries(Object.entries(names).flatMap(([flagName, wire]) => (ctx.flags.number(flagName) === undefined ? [] : [[wire, ctx.flags.number(flagName)]])));
 }
 
-/** Streams a chunk iterator: with --json one compact JSON line per chunk, else `pieceOf` of each chunk as text. */
 async function writeStream<T>(ctx: Context, stream: AiStream<T>, pieceOf: (chunk: T) => string | undefined): Promise<void> {
   let wrote = false;
   for await (const chunk of stream) {
@@ -93,7 +84,6 @@ async function writeStream<T>(ctx: Context, stream: AiStream<T>, pieceOf: (chunk
   }
 }
 
-/** Streams when asked: by default for a person, only on an explicit --stream with --json. */
 const wantsStream = (ctx: Context): boolean => (ctx.json ? ctx.flags.bool("stream") : ctx.flags.has("stream") ? ctx.flags.bool("stream") : true);
 
 const note = (ctx: Context, generationId: string | null): void => {
@@ -106,7 +96,6 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
 
 const isBytes = (value: unknown): value is AiBytes => typeof value === "object" && value !== null && (value as { bytes?: unknown }).bytes instanceof Uint8Array;
 
-/** Writes an AiBytes answer (never to a terminal) and prints what was written; --json prints the summary, not the bytes. */
 function deliverBytes(ctx: Context, data: AiBytes, out: string | undefined): void {
   const summary = { contentType: data.contentType, bytes: data.bytes.length, out: out ?? null };
   if (!ctx.json || out !== undefined) {
@@ -140,7 +129,6 @@ const WAIT_FLAGS = [
   flag("timeout", "number", "--wait: give up after this many seconds (default 600)", { value: "<s>" }),
 ];
 
-/** Polls a job until it is terminal, one note per poll (status and elapsed seconds). Resolves to the last job. */
 async function pollJob(ctx: Context, label: string, get: (id: string, options: AiCallOptions) => Promise<AiResponse<AiJob>>, id: string): Promise<AiJob> {
   const intervalMs = (ctx.flags.number("interval") ?? 2) * 1000;
   const timeoutMs = (ctx.flags.number("timeout") ?? 600) * 1000;
@@ -159,12 +147,10 @@ async function pollJob(ctx: Context, label: string, get: (id: string, options: A
   }
 }
 
-/** A job that ended without a result is a failed command. */
 const SUCCESS_STATUSES: readonly string[] = ["completed", "succeeded"];
 const jobExit = (job: AiJob): number => (job.status === undefined || SUCCESS_STATUSES.includes(job.status) ? EXIT.ok : EXIT.failure);
 const jobHuman = (job: AiJob): string => `${job.id}  ${job.status ?? "unknown"}`;
 
-// ---------------------------------------------------------------- reading the system
 
 const MODEL_KINDS = ["text", "other", "embedding", "rerank", "image", "video", "speech", "transcription"] as const;
 
@@ -254,12 +240,10 @@ const generation: Command = {
   async run(ctx) {
     const id = ctx.args[0]!;
     const { data } = ctx.flags.bool("content") ? await ctx.ai.generation.content(id, callOptions(ctx)) : await ctx.ai.generation.get(id, callOptions(ctx));
-    // the record is a nested document: JSON is its readable form
     ctx.print(data, () => pretty(data));
   },
 };
 
-// ---------------------------------------------------------------- text kinds
 
 const textOf = (content: unknown): string => (typeof content === "string" ? content : JSON.stringify(content ?? ""));
 
@@ -294,13 +278,11 @@ const chat: Command = {
   },
 };
 
-/** The text of a Responses answer: the output_text parts of its message items. */
 function responsesText(data: unknown): string {
   const output = ((data as { output?: readonly { content?: readonly { type?: string; text?: string }[] }[] }).output ?? []).flatMap((item) => item.content ?? []);
   return output.flatMap((part) => (typeof part.text === "string" ? [part.text] : [])).join("");
 }
 
-/** The text of a Messages answer: its text blocks. */
 function messagesText(data: unknown): string {
   return ((data as { content?: readonly { type?: string; text?: string }[] }).content ?? []).flatMap((block) => (typeof block.text === "string" ? [block.text] : [])).join("");
 }
@@ -366,7 +348,6 @@ const messages: Command = {
   },
 };
 
-// ---------------------------------------------------------------- vectors and judgement
 
 const embed: Command = {
   path: ["ai", "embed"],
@@ -388,7 +369,6 @@ const embed: Command = {
   },
 };
 
-/** Documents as a JSON array (strings or objects), else one per non-empty line. */
 function parseDocuments(text: string): unknown[] {
   try {
     const parsed: unknown = JSON.parse(text);
@@ -396,7 +376,6 @@ function parseDocuments(text: string): unknown[] {
       return parsed;
     }
   } catch {
-    // not JSON: lines of text
   }
   return text.split(/\r?\n/).filter((line) => line.trim() !== "");
 }
@@ -439,7 +418,6 @@ const QUESTION = "question";
 const QUESTION_TYPES = ["noul", "choice", "score"] as const;
 const DIALECT_SYSTEMONE = "systemone";
 
-/** The decisions body from the convenience flags: one question named `question`; the state is what is judged. */
 function decisionBody(ctx: Context): Json {
   const text = ctx.flags.string("question");
   const state = ctx.flags.string("state");
@@ -520,9 +498,7 @@ const extract: Command = {
   },
 };
 
-// ---------------------------------------------------------------- media
 
-/** Where the images go: a folder (existing, or the path ends with a separator) gets image-<i>.<ext>; one image a file; several `<out>-<i><ext>`. */
 function imagePaths(out: string, count: number): string[] {
   const folder = /[\\/]$/.test(out) || (existsSync(out) && statSync(out).isDirectory());
   if (folder) {
@@ -593,7 +569,6 @@ const image: Command = {
 
 const videoFlags = [...WAIT_FLAGS, flag("out", "string", "--wait: download the finished video to this file", { value: "<file>" })];
 
-/** Downloads the content of a finished video to `out` (never to a terminal). */
 async function saveVideo(ctx: Context, id: string, out: string | undefined): Promise<void> {
   const { data } = await ctx.ai.videos.content(id, callOptions(ctx));
   deliverBytes(ctx, data, out);
@@ -707,14 +682,12 @@ const transcribe: Command = {
   },
 };
 
-// ---------------------------------------------------------------- any kind
 
 type CallKind = {
   create(ai: AiClient, body: never, options: AiCallOptions): Promise<AiResponse<unknown>>;
   stream?(ai: AiClient, body: never, options: AiCallOptions): Promise<AiStream<unknown>>;
 };
 
-/** The kind ids of `ai capabilities` and the SDK method that serves each. */
 const CALL_KINDS: Readonly<Record<string, CallKind>> = {
   chat: { create: (ai, body, o) => ai.chat.completions.create(body, o), stream: (ai, body, o) => ai.chat.completions.stream(body, o) },
   responses: { create: (ai, body, o) => ai.responses.create(body, o), stream: (ai, body, o) => ai.responses.stream(body, o) },
@@ -755,7 +728,6 @@ const call: Command = {
         throw new UsageError(`kind ${id} does not stream`);
       }
       const stream = await kind.stream(ctx.ai, body, callOptions(ctx));
-      // a stream of any kind is shown as JSON lines
       for await (const chunk of stream) {
         ctx.io.stdout(`${JSON.stringify(chunk)}\n`);
       }

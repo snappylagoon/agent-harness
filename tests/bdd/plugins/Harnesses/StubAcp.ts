@@ -1,21 +1,8 @@
-// The shared body of the stub ACP agents (StubGrok.ts, StubAgy.ts): an ACP agent over stdio (newline-delimited JSON-RPC 2.0), offline.
-// The harness runs a stub as `command`, so the harness's own arguments arrive after the ones the row gives.
-// Arguments: the text it answers with, and modes:
-//   tools      send a tool_call and a session/request_permission first; on allow_once run the tool ("file says hi" as the output, then
-//              the answer), on reject_once end the turn `cancelled`
-//   slow       send one chunk, then wait for the session/cancel notification and end the turn `cancelled`
-//   crash      exit as soon as the prompt arrives
-//   resume     advertise `loadSession`; after a session/load the answer is "resumed <session id>"
-//   old        report `agentInfo.version` 0.0.1 (a version the harness refuses)
-//   echo-argv  answer with every argument it was started with
-// `--version` prints a version. The methods and field names are those of agentclientprotocol.com (protocol version 1).
 
 export interface AcpStubConfig {
   readonly name: string;
   readonly defaultText: string;
-  /** The `authMethods` ids offered in `initialize`. */
   readonly authMethods: readonly string[];
-  /** The words the harness itself adds to the command line: they are not the answer text. */
   readonly harnessArgs: readonly string[];
 }
 
@@ -56,7 +43,6 @@ export async function runAcpStub(config: AcpStubConfig): Promise<void> {
   const handle = (message: Record<string, unknown>): void => {
     const { id, method } = message as { id?: number | string; method?: string };
     if (method === undefined) {
-      // the answer to our session/request_permission
       if (id !== undefined && id === askId) {
         const outcome = ((message.result ?? {}) as { outcome?: { outcome?: string; optionId?: string } }).outcome;
         if (outcome?.outcome === "selected" && outcome.optionId === "allow") {

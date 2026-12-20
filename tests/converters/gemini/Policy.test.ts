@@ -10,12 +10,12 @@ const BASE: ChatRequest = { messages: [{ role: "user", content: "hi" }] };
 const TOOL = { type: "function" as const, function: { name: "f", parameters: { type: "object" } } };
 const SCHEMA = { type: "json_schema" as const, json_schema: { name: "s", schema: { type: "object" } } };
 
-const G2 = "gemini-2.0-flash"; // no thinking
-const G25 = "gemini-2.5-flash"; // thinks by budget
-const G25_PRO = "gemini-2.5-pro"; // cannot turn thinking off
-const G3 = "gemini-3-pro-preview"; // thinks by level, logprobs refused
-const G36 = "gemini-3.6-flash"; // sampling ignored, penalties an error
-const G4 = "gemini-4-pro"; // no MINIMAL level
+const G2 = "gemini-2.0-flash";
+const G25 = "gemini-2.5-flash";
+const G25_PRO = "gemini-2.5-pro";
+const G3 = "gemini-3-pro-preview";
+const G36 = "gemini-3.6-flash";
+const G4 = "gemini-4-pro";
 
 const context = (model: string, requireParameters: boolean) => ({ model: { provider: "google", id: model }, policy: { requireParameters }, media: new Map(), ids: sequentialIds() });
 

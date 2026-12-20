@@ -29,7 +29,6 @@ const EVENTS: readonly IngestEvent[] = [
   { kind: K.ReadNow },
 ];
 
-/** Where each event starts and ends, by hand. */
 function expected(event: IngestEvent): { readonly from: readonly FileIngestState[]; readonly to: FileIngestState } | null {
   switch (event.kind) {
     case K.Claim:
@@ -108,7 +107,6 @@ describe("the repository's claim, lease expiry and retry follow the table", () =
     await uow.commit();
     expect(await uow.sessionFiles.claimIngest(5, 3, lease("b", 60))).toHaveLength(0);
     await uow.commit();
-    // the lease of "a" ran out before "c" asks: the file is pending again, one attempt spent, and "c" takes it
     const later = { by: "c", at: new Date(START.getTime() + 120_000), until: new Date(START.getTime() + 180_000) };
     const taken = await uow.sessionFiles.claimIngest(5, 3, later);
     await uow.commit();

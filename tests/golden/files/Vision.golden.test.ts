@@ -16,13 +16,10 @@ import { live, newSession, openLiveHost } from "./Live";
 import type { LiveHost } from "./Live";
 import { editDistance, nonceWord, pngOfWord } from "./Fixtures";
 
-// G11: an image is read by a Claude model; the stored model.requested keeps the file REFERENCE, never the bytes; the same image sent to a
-// text-only model ends file_unsupported. The word in the answer is a loose check; the structure (events, the stored request) decides.
 
 const K = AiAgentEventKind;
 const MAX_MISREAD_LETTERS = 3;
 
-/** Bedrock, text only in the catalogue (`tests/fixtures/model-catalogue/golden-addresses.json`: modalities ["text"]). */
 const TEXT_ONLY_MODEL = "bedrock-eu-north:deepseek.v3.2";
 
 export const manifest = defineManifest({
@@ -41,7 +38,6 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((shell) => shell.dispose()));
 });
 
-/** The word as a PNG attached to a new session, and one message that carries the file reference. */
 async function sendPicture(shell: LiveHost, word: string) {
   const { host, caller } = shell;
   const { sessionId } = await newSession(shell);
@@ -72,7 +68,6 @@ describe.skipIf(!live)(goldenLabel("G11"), () => {
     const word = nonceWord();
     const { sessionId, file, png, out } = await sendPicture(shell, word);
     expect(out.turn.state).toBe("final_answer");
-    // loose: the model's reading of block letters may take a letter for a look-alike, so the word is matched by edit distance
     expect(editDistance(aiAgentResponseOutputText(out.response).trim().toUpperCase(), word)).toBeLessThanOrEqual(MAX_MISREAD_LETTERS);
 
     const lines = await traceOf(shell, sessionId);
@@ -96,7 +91,6 @@ describe.skipIf(!live)(goldenLabel("G11"), () => {
     const failed = (await traceOf(shell, sent.sessionId)).filter((line) => line.e["kind"] === K.ModelFailed);
     expect(failed.map((line) => (line.e["error"] as { code?: string }).code)).toEqual([AiErrorCode.FileUnsupported]);
 
-    // the one allowed failure of the file: the model call was refused, so the turn did not end completed (plan section 3, item 8)
     const session = sent.sessionId;
     await assertJournal({
       host: shell.host,

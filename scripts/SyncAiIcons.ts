@@ -1,10 +1,3 @@
-// `bun run icons:sync`: download the AI lab, provider and model icons of models.dev and OpenRouter into the app's assets (docs/AI_ICONS.md).
-//
-//   bun scripts/SyncAiIcons.ts            download, validate and write the icons and manifest.json
-//   bun scripts/SyncAiIcons.ts --check    download nothing; verify the manifest against the files on disk; exit 1 on drift
-//
-// It prints a progress line per step and every N items with the elapsed seconds, and `STALE: <step>` (exit 1) when nothing moved for 2 minutes or the
-// whole run took over 8 minutes. A request has a 20 s timeout and 2 retries.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -20,7 +13,6 @@ const RETRIES = 2;
 const STALL_MS = 120_000;
 const TOTAL_MS = 8 * 60_000;
 
-/** The manifest and svg files of a folder, verified: the problems (empty when there is no drift). */
 export function checkFolder(dir: string): string[] {
   const path = join(dir, MANIFEST);
   if (!existsSync(path)) {
@@ -36,7 +28,6 @@ export function checkFolder(dir: string): string[] {
   return verifyManifest(manifest, files);
 }
 
-/** Write the files and the manifest, and remove the svg files that are no longer listed. */
 export function writeFolder(dir: string, files: ReadonlyMap<string, string>, manifest: IconManifest): void {
   mkdirSync(dir, { recursive: true });
   for (const name of readdirSync(dir)) {
@@ -86,7 +77,6 @@ async function main(): Promise<number> {
           return reply;
         }
       } catch {
-        // retry
       }
     }
     return null;

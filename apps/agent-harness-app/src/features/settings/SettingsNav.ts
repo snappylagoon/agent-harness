@@ -1,18 +1,9 @@
-// The options of the settings page, in the groups the sidebar shows (docs/specs/SETTINGS_PAGE_PLAN.md). The chosen option is the address: `/settings?tab=<id>`.
-// This is the pure part: what is offered to whom, and which option an address means.
 
-/**
- * One tab of the settings page, as data: the page's built-in tabs are this table, registered into the slot registry as `settings.tab` entries of owner `app`
- * (`SettingsTabs.tsx` holds their renders), and a plugin's tab sits beside them under Extensions.
- */
 export type SettingsOption = {
   readonly id: string;
   readonly label: string;
-  /** What the page under the title says it is for. */
   readonly about: string;
-  /** The sidebar group the tab is listed in. */
   readonly group: string;
-  /** Only for an operator: a token that may not read the host report does not see it at all. */
   readonly operator: boolean;
 };
 
@@ -20,10 +11,8 @@ export type SettingsGroup = { readonly title: string; readonly options: readonly
 
 export const SETTINGS_PATH = "/settings";
 
-/** Where Back goes: the sessions (the landing and the list of recent ones). */
 export const BACK_PATH = "/sessions";
 
-/** The tabs the app has itself, in the order the sidebar lists them. */
 export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "host", label: "Host", about: "The engine this app talks to, what it is made of, and where a setting comes from.", group: "General", operator: false },
   { id: "types", label: "Sessions", about: "How the sessions of each type run: the model, approvals, limits and tools (General), and the engine's own work for them, with its prompts, executors and runs (Operations).", group: "General", operator: true },
@@ -48,16 +37,12 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "experimental", label: "Experimental", about: "Options that belong to this app only, and the experimental parts the host loaded.", group: "This app", operator: false },
 ];
 
-/** The group a plugin's tab is listed under. */
 export const EXTENSIONS_GROUP = "Extensions";
 
-/** The registry id of a built-in tab (owner `app`): the address keeps the bare id. */
 export const builtinTabId = (id: string): string => `app/${id}`;
 
-/** `/doctor` and `/explain` ask for a tab that is now a section of Host: they land on Host and the section is brought into view. */
 export const SECTION_OF_TAB: Readonly<Record<string, string>> = { doctor: "Doctor", explain: "Where a setting comes from" };
 
-/** The options this caller is offered, group by group (a group with none left is dropped). */
 export function offered(operator: boolean, tabs: readonly SettingsOption[] = SETTINGS_TABS): readonly SettingsGroup[] {
   const titles = [...new Set(tabs.map((tab) => tab.group))];
   return titles
@@ -65,7 +50,6 @@ export function offered(operator: boolean, tabs: readonly SettingsOption[] = SET
     .filter((group) => group.options.length > 0);
 }
 
-/** The groups with only the options that match what a person typed: every word of the query is found in the label, the description or the group title, ignoring case; an empty query keeps all. */
 export function matching(groups: readonly SettingsGroup[], query: string): readonly SettingsGroup[] {
   const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
   if (words.length === 0) {
@@ -76,10 +60,6 @@ export function matching(groups: readonly SettingsGroup[], query: string): reado
     .filter((group) => group.options.length > 0);
 }
 
-/**
- * The option an address means: its `tab`, Host for no tab or for one that is now a section of Host, and Host again for an option this caller is not offered or a
- * plugin tab that is gone. `plugged` are the ids of the tabs plugins add (`<plugin>/<name>`).
- */
 export function selectedOption(tab: string | null, operator: boolean, plugged: readonly string[], tabs: readonly SettingsOption[] = SETTINGS_TABS): string {
   if (tab === null || SECTION_OF_TAB[tab] !== undefined) {
     return "host";
@@ -87,7 +67,6 @@ export function selectedOption(tab: string | null, operator: boolean, plugged: r
   if (tab.includes("/")) {
     return plugged.includes(tab) ? tab : "host";
   }
-  // Older plugin-manager links continue to open the core plugin page.
   const wanted = tab === "plugins" || tab === "extensions" ? "core-plugins" : tab;
   const known = offered(operator, tabs).some((group) => group.options.some((option) => option.id === wanted));
   return known ? wanted : "host";

@@ -10,8 +10,6 @@ import { browserProfileStatuses, sessionBrowserRestriction } from "@agent-harnes
 import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 
-// Which browser access profiles a session has (docs/BROWSER_PROFILES.md, "Attaching a profile"): the names its type, its bound agent and its own settings
-// set, resolved host-side into the restriction the browser tools get. Driven through the function the host calls at turn build.
 
 const root = AiCallerSchema.parse({ id: "root" });
 const policy: IAccessPolicy = (() => {
@@ -36,7 +34,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds
     }
   }
 });
@@ -67,7 +64,6 @@ async function open(): Promise<IHost> {
   return host;
 }
 
-/** A session whose type, agent and own settings name these profiles (each optional). */
 async function session(host: IHost, names: { type?: string; agent?: string; own?: string }): Promise<{ id: string; sessionType: string }> {
   const created = (await host.createSession({ caller: root })).session;
   if (names.type !== undefined) await host.updateSessionTypeSettings({ caller: root, code: created.sessionType, config: { agent: { browser: { profile: names.type } } } as never });

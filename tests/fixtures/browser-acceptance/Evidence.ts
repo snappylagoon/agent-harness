@@ -10,7 +10,6 @@ const parsed = (call: SessionToolCall): Record<string, unknown> | null => {
   if (call.call.state !== AiToolCallState.Succeeded || !call.call.result || call.call.result.isError) return null;
   try { const result: unknown = JSON.parse(call.call.result.output); return result !== null && typeof result === "object" && !Array.isArray(result) ? result as Record<string, unknown> : null; } catch { return null; }
 };
-/** Proves persisted native receipts actually reached this model turn through trusted call-ID request keys. No input/result text is exported. */
 export function browserModelEvidence(turnId: string, calls: readonly SessionToolCall[], actions: readonly BrowserActionRecord[], captures: readonly Capture[]) {
   const ordered = [...calls].sort((a, b) => a.call.step - b.call.step || a.call.sourceContentIndex - b.call.sourceContentIndex || a.callId.localeCompare(b.callId));
   const byRequest = new Map(actions.map(action => [action.requestId, action]));

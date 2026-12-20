@@ -1,6 +1,5 @@
 ﻿import { afterEach, describe, expect, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
 import { cleanup, render, releaseDom } from "./Dom";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
@@ -10,7 +9,6 @@ import { TurnCard } from "@agent-harness/app/features/chat/TurnCard";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
-// A running turn: the "Working…" spinner row turns in the answer's body under the steps, never in the actions row, and stops while the turn waits for a person.
 
 releaseDom();
 
@@ -43,7 +41,6 @@ const view = (change: Partial<TurnView>): TurnView => ({
 });
 const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
 
-// An ended turn reads its changed files for the chip: a client that has none.
 const client = { sessions: { turnChanges: { list: async () => ({ turns: [] }) } } } as unknown as AgentClient;
 
 const draw = (change: Partial<TurnView>) =>

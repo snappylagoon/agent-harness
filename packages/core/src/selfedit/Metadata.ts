@@ -1,4 +1,3 @@
-/** Metadata on the one actual claimed parent turn, shared by Source and its trusted ledger reader. */
 export const SelfEditParentMetadata = {
   JobId: "self_edit_job_id",
   StartAttempt: "self_edit_start_attempt",

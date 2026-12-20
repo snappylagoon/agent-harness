@@ -18,8 +18,6 @@ import { CodeFence } from "./CodeFence";
 import { MarkdownImage } from "./MarkdownImage";
 const VegaChart = lazy(() => import("./VegaChart"));
 
-// The only way untrusted text reaches the page as formatted content. Raw HTML in the text is shown as text, a link is opened outside
-// the app only after the person confirms the address. Images show alt-text buttons and load only when the person opens their viewer.
 
 const LINK = "text-primary underline underline-offset-4 hover:opacity-80";
 const BLOCKED = "text-muted-foreground line-through decoration-dotted";
@@ -66,9 +64,7 @@ const MarkdownSpan: NonNullable<Components["span"]> = ({ children, className, no
   return <span {...props} className={className}>{children}</span>;
 };
 
-// The look of formatted text: Tailwind classes on each element (there is no typography plugin and no global element CSS).
 const components: Components = {
-  // Explicit margins retain our spacing over Streamdown's first/last-child resets.
   p: ({ children }) => <p className="mb-2! last:mb-0!">{children}</p>,
   h1: ({ children }) => <h1 className="mt-3! mb-2! text-lg font-semibold">{children}</h1>,
   h2: ({ children }) => <h2 className="mt-3! mb-2! text-base font-semibold">{children}</h2>,
@@ -122,7 +118,6 @@ const components: Components = {
 
 const urlTransform = (url: string): string => safeLinkUrl(url) ?? "";
 const noPlugins: [] = [];
-// Diagram code is loaded only when a Mermaid fence is rendered.
 const mermaid: DiagramPlugin = {
   name: "mermaid", type: "diagram", language: "mermaid",
   getMermaid(initial) {
@@ -138,15 +133,13 @@ const mermaid: DiagramPlugin = {
 };
 const remarkPlugins = Object.values(defaultRemarkPlugins);
 const singleBlock = (text: string): string[] => [text];
-const linkSafety = { enabled: false } as const; // Our link component owns confirmation and native opening.
+const linkSafety = { enabled: false } as const;
 
-/** Memoized top-level block: only changed content or a streaming/completed boundary renders it again. */
 const StreamdownBlock = memo(function StreamdownBlock(props: BlockProps) {
   probeRender("markdown-block");
   return <Block {...props} />;
 });
 
-/** One theme and safety policy for every formatted surface; GFM enables tables while raw HTML stays disabled. */
 const markdownOptions = {
   components, urlTransform, remarkPlugins, rehypePlugins: noPlugins,
   plugins: { math, mermaid },
@@ -155,7 +148,6 @@ const markdownOptions = {
   className: "min-w-0 break-words space-y-0", parseIncompleteMarkdown: false,
 } satisfies Omit<StreamdownProps, "children">;
 
-/** A whole Markdown fragment, including cross-block link definitions. */
 export const MarkdownBlock = memo(function MarkdownBlock({ text }: { readonly text: string }) {
   return <Streamdown {...markdownOptions} parseMarkdownIntoBlocksFn={singleBlock}>{text}</Streamdown>;
 });

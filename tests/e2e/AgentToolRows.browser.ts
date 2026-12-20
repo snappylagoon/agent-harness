@@ -1,4 +1,3 @@
-// Run against the Vite work fixture. Happy DOM does not apply the Tailwind styles.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";

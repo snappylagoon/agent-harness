@@ -37,7 +37,6 @@ import { paneIsReadOnly } from "@agent-harness/app/features/layout/PaneContext";
 import { closeSessionPanes, flushLayouts, getLayout, installLayoutFlush, resetLayouts, setLayout, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
 import { reconcileProjectTasks } from "@agent-harness/app/features/layout/ProjectTasks";
 
-// The layout model (pure), its persisted store, and the chat strips as a layout.
 
 const scope = { kind: LayoutScopeKind.Project, id: "p1" } as const;
 const chat = (sessionId: string): PaneRef => ({ kind: PaneKind.Chat, sessionId });

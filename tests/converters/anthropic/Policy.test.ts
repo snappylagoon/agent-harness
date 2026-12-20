@@ -15,9 +15,9 @@ function convert(patch: Partial<ChatRequest>, model: string, requireParameters: 
   return anthropicConverter.toProviderRequest({ ...BASE, ...patch }, { model: { provider: "anthropic", id: model }, policy: { requireParameters }, media: new Map(), ids: sequentialIds() });
 }
 
-const OLD = "claude-sonnet-4-5"; // budget generation: sampling, thinks by budget
-const ADAPTIVE = "claude-opus-4-8"; // no sampling, thinks by effort, can be turned off
-const ALWAYS = "claude-opus-5-5"; // always thinks
+const OLD = "claude-sonnet-4-5";
+const ADAPTIVE = "claude-opus-4-8";
+const ALWAYS = "claude-opus-5-5";
 
 describe("a hint field: dropped and reported, refused when require_parameters is true", () => {
   test.each([

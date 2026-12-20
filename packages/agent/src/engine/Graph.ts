@@ -1,49 +1,3 @@
-/**
- * `AiGraph`: nodes and the routes between them, and the runner that walks them.
- *
- *     const graph = new AiGraph("agent-kit.example", {
- *       entry: GENERATE,
- *       closer: CLOSE,
- *       nodes: [
- *         GENERATE.transitions(to(RUN_TOOLS, { when: hasToolCalls() }), to(END.completed, { label: "answered" })),
- *         RUN_TOOLS.transitions(to(GENERATE)),
- *       ],
- *     });
- *     const result = await graph.run(context, { step });
- *
- * A node's ways out are an ordered list (`Transition.ts`): the first whose condition passes is taken, and the last has no
- * condition. `describe()` writes the whole graph out.
- *
- * A transition may be an **offer** (`to(X, { offer: ... })`): a move an assistant may pick. Under
- * `AiGraphRouting.Assistant`, when no rule forced a move and an offer is available, the turn passes through the engine's
- * own `assistant_routing` node, which chooses, records (`AiRouted`) and routes; under `Rules` the offers are inert, and an
- * offer that is also a rule (`rule: true`) is an ordinary rule. A choice of nothing, a failed call, or a budget that cannot
- * afford it falls back to what `Rules` would have done.
- *
- * It runs its entry node, appends what the node returned, then checks the any-node routes and the node's transitions, in
- * order, and follows the first that passes: it announces the choice (`graph.routed`), and runs that node. A transition to
- * an ending ends the run: the closer runs, the turn moves to the outcome, and `run` returns.
- *
- * - **Edge ids are generated**: `<node>.<label>` for a transition and `any.<label>` for an any-node one, so a trace reads
- *   without anyone naming an edge. A label is the one given, else the target's name.
- * - **A node's outcome is `success`, `failed` or `canceled`, and transitions never read it**: `failed` and `canceled` end
- *   the turn that way, before the node's transitions are asked, and nothing overrides it.
- * - **The graph owns its vocabulary.** Node names are whatever it chooses. The engine fixes only how a turn ends
- *   (`AiTurnOutcome`), and that ending is always possible.
- *
- * The constructor refuses a graph, saying why, when a node has no transitions or its last has a condition; a label
- * repeats; two nodes share a name; or a node cannot be reached from the entry, or cannot reach an ending. It puts the kit's
- * own cancel route first among the any-node routes, where no graph can remove or outrank it.
- *
- * What holds whatever the graph is, because the graph enforces it rather than its shape:
- *
- * 1. **the budget**: before every node that `spends` (a model call), steps, tokens and time are checked and reported on
- *    `graph.budget_checked`, and then the step is counted: a model call is a step, which `spend.steps` and the turn's
- *    `step` say;
- * 2. **a cancel**: after every node that left nothing in flight, a pending cancel ends the run;
- * 3. **no turn ends with an open call**: the closer runs before every end, and is not a route;
- * 4. **every move is the graph's own**: the next node is always one of the current node's transitions.
- */
 
 import { assertNever, type AiCallError, AiErrorCode } from "@agent-harness/core";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
@@ -85,17 +39,11 @@ import { announceCancel, announceSteers, appendMessages, settleCancel, settleSte
 import { aiTransitionNamed, to } from "./Transition";
 import type { AiNodeTransitions, AiTransition } from "./Transition";
 
-/** The edge a run enters its graph by. */
 export const ENTRY = "request";
-/** The edge a suspended turn enters its graph by again. */
 export const RESUME = "resume";
-/** The edge a run enters its graph by again after it was redirected. */
 export const REDIRECT = "redirect";
-/** The edge a node that answered is entered by again, to answer what was injected meanwhile. */
 export const STEERED = "steered";
-/** How a run ends when the graph's own budget check stops it. */
 export const BUDGET = "budget";
-/** The kit's own any-node route. */
 export const CANCEL = "cancel";
 
 const ENDS_BY_OUTCOME: readonly (readonly [AiOutcome, AiEnd])[] = [
@@ -103,7 +51,6 @@ const ENDS_BY_OUTCOME: readonly (readonly [AiOutcome, AiEnd])[] = [
   [AiOutcome.Failed, END.failed],
 ];
 
-/** A graph that will not build as drawn, or that broke while running: a bug in the graph. */
 export class AiGraphError extends Error {
   constructor(message: string) {
     super(message);
@@ -111,40 +58,24 @@ export class AiGraphError extends Error {
   }
 }
 
-/**
- * How a run ended: the last context, the edge that ended it (or `budget` for the graph's own budget check), and the turn's
- * end (`records/TurnEnd.ts`): one member per status, carrying only the fields that status allows.
- */
 export type AiGraphResult = AiTurnEnd & {
   readonly context: AiAgentContext;
   readonly edge: string;
 };
 
-/**
- * The seven kinds of way out of a node. A graph is written with transitions (`to(target, { when, offer, rule })`); `build` turns
- * each into exactly one of these, and `chosen` is one `switch` over them.
- */
 export const AiEdgeKind = {
-  /** A transition taken when its `when` passes (and any-node routes, and the cancel route). */
   Rule: "rule",
-  /** The last transition of its node: what is taken when nothing above it is. */
   Default: "default",
-  /** A move an assistant may choose; under `rules` it is never taken. */
   Offer: "offer",
-  /** An offer that is also a rule: under `rules` its `when` decides. */
   OfferRule: "offer_rule",
-  /** The engine's own edge into `assistant_routing`. */
   Assist: "assist",
-  /** An exit of `assistant_routing`, named for the node whose results it was routing. */
   AssistExit: "assist_exit",
-  /** The engine's own edge for a failed or canceled node: taken after that outcome alone. */
   Outcome: "outcome",
 } as const;
 export type AiEdgeKind = (typeof AiEdgeKind)[keyof typeof AiEdgeKind];
 
 type AiEdgeCommon = { readonly id: string; readonly route: AiRoute; readonly label: string };
 
-/** An edge of the graph: one member per kind, carrying only the fields its kind has. */
 export type AiEdge = AiEdgeCommon &
   (
     | { readonly kind: typeof AiEdgeKind.Rule }
@@ -156,14 +87,12 @@ export type AiEdge = AiEdgeCommon &
     | { readonly kind: typeof AiEdgeKind.Outcome; readonly outcome: AiOutcome }
   );
 
-/** An edge an assistant may be offered. */
 export type AiOfferEdge = Extract<AiEdge, { readonly offer: string }>;
 
 function isOfferEdge(candidate: AiEdge): candidate is AiOfferEdge {
   return candidate.kind === AiEdgeKind.Offer || candidate.kind === AiEdgeKind.OfferRule;
 }
 
-/** Whether a transition's own `when` decides it under `rules`: not an engine edge, an assistant edge or a bare offer. */
 function aiEdgeIsRule(candidate: AiEdge): boolean {
   switch (candidate.kind) {
     case AiEdgeKind.Rule:
@@ -180,7 +109,6 @@ function aiEdgeIsRule(candidate: AiEdge): boolean {
   }
 }
 
-/** The kind of edge a transition becomes: the normalising constructor between the graph as written and the graph as run. */
 function transitionEdge(
   id: string,
   route: AiRoute,
@@ -190,7 +118,6 @@ function transitionEdge(
 ): AiEdge {
   const common = { id, route, label };
   if (transition.offer !== null) {
-    // a last transition that offers is refused by `build` ("not an offer"): the offer kinds win, so that message stands
     return transition.rule
       ? { ...common, kind: AiEdgeKind.OfferRule, offer: transition.offer }
       : { ...common, kind: AiEdgeKind.Offer, offer: transition.offer };
@@ -198,7 +125,6 @@ function transitionEdge(
   return { ...common, kind: isLast ? AiEdgeKind.Default : AiEdgeKind.Rule };
 }
 
-/** A way out that is taken when its route passes: no offer, no outcome, no assistant. */
 function ruleEdge(id: string, route: AiRoute, label: string): AiEdge {
   return { id, route, label, kind: AiEdgeKind.Rule };
 }
@@ -207,11 +133,9 @@ function outcomeEdge(id: string, route: AiRoute, outcome: AiOutcome): AiEdge {
   return { id, route, label: outcome, kind: AiEdgeKind.Outcome, outcome };
 }
 
-/** Who chose an edge: the assistant, the default, or a rule. Written to the `graph.routed` event. */
 export const AiChoiceBy = { Assistant: "assistant", Default: "default", Rule: "rule" } as const;
 export type AiChoiceBy = (typeof AiChoiceBy)[keyof typeof AiChoiceBy];
 
-/** The edge to take, who chose it, and, for the edge into `assistant_routing`, the offers available. */
 type Choice = {
   readonly edge: AiEdge;
   readonly by: AiChoiceBy;
@@ -222,7 +146,6 @@ function choice(chosen: AiEdge, by: AiChoiceBy = AiChoiceBy.Rule, offers: readon
   return { edge: chosen, by, offers };
 }
 
-/** An edge taken on its route's condition: a `default` says so. */
 function ruled(candidate: AiEdge): Choice {
   return choice(candidate, candidate.kind === AiEdgeKind.Default ? AiChoiceBy.Default : AiChoiceBy.Rule);
 }
@@ -231,9 +154,7 @@ export type AiGraphOptions = {
   readonly entry: AiNode;
   readonly closer: AiNode;
   readonly nodes?: readonly AiNodeTransitions[];
-  /** Any-node transitions, checked after the kit's own cancel route. */
   readonly any?: readonly AiTransition[];
-  /** The most an async condition may take, in seconds, unless it says. */
   readonly conditionTimeout?: number | null;
 };
 
@@ -241,15 +162,12 @@ export class AiGraph {
   readonly id: string;
   readonly entry: AiNode;
   readonly closer: AiNode;
-  /** The most an async condition may take, in seconds, unless it says. */
   readonly conditionTimeout: number | null;
   readonly nodes = new Map<string, AiNode>();
   private readonly declaredTransitions = new Map<AiNode, AiNodeTransitions>();
   private readonly declaredAny: readonly AiTransition[];
   private edges = new Map<string, readonly AiEdge[]>();
-  // the edges an assistant may pick, by node
   private offered = new Map<string, readonly AiOfferEdge[]>();
-  // `assistant_routing`'s exits, by node and label
   private readonly exits = new Map<string, AiEdge>();
   private readonly any: readonly AiEdge[];
 
@@ -275,10 +193,6 @@ export class AiGraph {
     this.build();
   }
 
-  /**
-   * A new graph with these nodes added, `nodes` replacing a node's whole transition list, and these any-node transitions
-   * after the graph's own.
-   */
   extend(options: { nodes?: readonly AiNodeTransitions[]; any?: readonly AiTransition[] } = {}): AiGraph {
     const nodes = options.nodes ?? [];
     const replaced = new Set(nodes.map((item) => item.node));
@@ -292,13 +206,7 @@ export class AiGraph {
     });
   }
 
-  // ── editing, by label ──────────────────────────────────────────────────────
 
-  /**
-   * A new graph with `transition` added to `node`'s list, just before or after the one labelled so. A node the transition
-   * leads to that the graph does not have yet is declared in the same edit, with `nodes`: the build checks the whole
-   * graph, and a node with no way out is refused.
-   */
   insert(
     node: AiNode | string,
     transition: AiTransition,
@@ -316,7 +224,6 @@ export class AiGraph {
     return this.extend({ nodes: [{ node: item.node, transitions: listed }, ...(options.nodes ?? [])] });
   }
 
-  /** A new graph with the transition labelled `label` on `node` replaced by `transition` (and the nodes it leads to that are new, in `nodes`). */
   replace(
     node: AiNode | string,
     label: string,
@@ -329,10 +236,6 @@ export class AiGraph {
     return this.extend({ nodes: [{ node: item.node, transitions: listed }, ...(options.nodes ?? [])] });
   }
 
-  /**
-   * A new graph without the transition labelled `label` on `node`. Removing the one that is taken when none above it is
-   * leaves the list incomplete, and the build says so.
-   */
   remove(node: AiNode | string, label: string): AiGraph {
     const item = this.listed(node);
     const listed = [...item.transitions];
@@ -340,12 +243,10 @@ export class AiGraph {
     return this.extend({ nodes: [{ node: item.node, transitions: listed }] });
   }
 
-  /** A new graph that is this one under another id: the id is what traces and `describe()` call it. */
   named(id: string): AiGraph {
     return this.copy({ id });
   }
 
-  /** A new graph that runs `node` first, and then goes where this one began: its only way out is the old entry. */
   prepend(node: AiNode): AiGraph {
     if (this.nodes.has(node.name)) {
       throw new AiGraphError(`${node.name}: already a node of graph ${this.id}`);
@@ -353,11 +254,6 @@ export class AiGraph {
     return this.copy({ entry: node, nodes: [...this.declaredTransitions.values(), node.transitions(to(this.entry))] });
   }
 
-  /**
-   * A new graph where `node` runs before every arrival at `target`, and then goes on to it: the entry, if it was `target`,
-   * and every transition into it from another node. A node's transition into itself (a pass that goes round again) is left
-   * as it is.
-   */
   before(target: AiNode | string, node: AiNode): AiGraph {
     const name = typeof target === "string" ? target : target.name;
     const found = this.nodes.get(name);
@@ -409,35 +305,23 @@ export class AiGraph {
     return at;
   }
 
-  /** The routes checked after every node, in order: the kit's own cancel route, then the graph's. */
   get anyEdges(): readonly AiEdge[] {
     return this.any;
   }
 
-  /** The graph in reading order, written from its own definition (`Describe.ts`). */
   describe(): string {
     return describe(this);
   }
 
-  /** The graph as a mermaid flowchart (`Describe.ts`). */
   toMermaid(): string {
     return toMermaid(this);
   }
 
-  /** Every edge checked after `node`, in order: the any-node routes, then its own. */
   edgesFrom(node: string): readonly AiEdge[] {
     return [...this.any, ...(this.edges.get(node) ?? [])];
   }
 
-  // ── the run ────────────────────────────────────────────────────────────────
 
-  /**
-   * Walk the graph from its entry, or from the node `start` names when a suspended turn is resumed (by the edge `resume`).
-   *
-   * A side call started alongside the loop (`step.background`) never outlives the run: every end and every suspension
-   * joins it first (`joined`), and a run that throws stops it (through the turn's cancellation: a promise cannot be
-   * canceled) and waits for it to unwind.
-   */
   async run(context: AiAgentContext, options: { step: AiGraphStep; start?: string | null }): Promise<AiGraphResult> {
     const step = options.step;
     try {
@@ -466,12 +350,10 @@ export class AiGraph {
       edgeId = RESUME;
       const asked = step.cancellation.requested;
       if (asked !== null) {
-        // abandoned while it waited: closed, not continued
         return this.end(current, CANCEL, AiTurnOutcome.Canceled, step, { output: AiNodeOutput.canceled(asked) });
       }
       await announceSteers(step);
       if (step.steering.has(AiAgentCommandName.Redirect)) {
-        // told, while it waited, to do something else instead
         current = await this.redirected(current, step);
         node = this.entry;
         edgeId = REDIRECT;
@@ -483,13 +365,11 @@ export class AiGraph {
       await announceCancel(step);
       await announceSteers(step);
       if (node.spends) {
-        // a model call: a cancel first (nothing billable starts for a canceled turn), then the budget
         const asked = step.cancellation.requested;
         if (asked !== null) {
           return this.end(current, CANCEL, AiTurnOutcome.Canceled, step, { output: AiNodeOutput.canceled(asked) });
         }
         if (node.name !== ASSISTANT_ROUTING.name) {
-          // what a person added is said before the model is asked again
           current = await AiGraph.injected(current, step);
         }
         const spent = await AiGraph.budget(current, step);
@@ -504,7 +384,6 @@ export class AiGraph {
       const waitedFrom = aiGraphStepNow(step);
       let output = await node.invoke(node.inputFor(current), handed);
       if (node.holds) {
-        // a person's time is not the turn's: it stays out of `max_seconds`
         const held = Math.round(aiGraphStepNow(step).getTime() - waitedFrom.getTime());
         current = aiAgentContextWithTurn(current, { spend: aiTurnSpendWithHeld(current.turn.spend, held) });
       }
@@ -512,15 +391,11 @@ export class AiGraph {
       if (output.outcome === AiOutcome.Suspended) {
         const asked = step.cancellation.requested;
         if (asked !== null) {
-          // a cancel accepted while the node parked its calls: the turn ends canceled (the closer answers the parked calls),
-          // it is not left suspended with the cancel lost
           return this.end(current, CANCEL, AiTurnOutcome.Canceled, step, { output: AiNodeOutput.canceled(asked) });
         }
-        // not an end: nothing is closed, no transition is asked
         return this.suspended(current, node, output, step);
       }
       if (output.outcome === AiOutcome.Success && step.steering.has(AiAgentCommandName.Redirect)) {
-        // the goal changed: the open calls are let go, and it starts again
         current = await this.redirected(current, step);
         node = this.entry;
         edgeId = REDIRECT;
@@ -529,8 +404,6 @@ export class AiGraph {
         continue;
       }
       if (AiGraph.answeredWhileInjected(node, output, current, step)) {
-        // a person added to the turn while the model answered: no answer is final with that unsaid, so the same node
-        // goes again (the loop's top says the message first), and the turn goes on
         edgeId = STEERED;
         offers = [];
         routedFrom = null;
@@ -544,7 +417,6 @@ export class AiGraph {
         if (!(error instanceof AiConditionError)) {
           throw error;
         }
-        // a rule that threw or timed out is no answer: the turn fails
         const failure = aiCallError({
           kind: AiCallErrorKind.Request,
           code: AiErrorCode.RoutingFailed,
@@ -561,7 +433,6 @@ export class AiGraph {
       const target = this.resolved(chosen.edge.route.target, current);
       await this.routed(current, node, chosen, step, target);
       if (chosen.offers.length > 0) {
-        // into `assistant_routing`: what it is to choose among, and from where
         offers = chosen.offers;
         routedFrom = node.name;
       }
@@ -572,40 +443,29 @@ export class AiGraph {
     }
   }
 
-  /**
-   * The first edge, in order, whose condition passes: the any-node routes, then the node's own. The ones after the winner
-   * are never asked. Under `assistant`, just before the default, a node with offers may hand the choice to
-   * `assistant_routing`: the offers' own guards are asked once, and nothing is asked of a model when none is available or
-   * the budget cannot afford the call.
-   */
   private async chosen(node: AiNode, move: AiMove, outcome: AiOutcome): Promise<Choice | null> {
     if (node.name === ASSISTANT_ROUTING.name) {
       return this.afterRouting(move, outcome);
     }
     const assisted = move.step.routing === AiGraphRouting.Assistant && this.offered.has(node.name);
-    // asked for once, when a rule that could be taken over is reached
     let available: readonly AiOffer[] | null = null;
     const first = this.any[0] as AiEdge;
     for (const candidate of [...this.any, ...(this.edges.get(node.name) ?? [])]) {
       if (candidate.kind === AiEdgeKind.Outcome) {
         if (candidate.outcome !== outcome) {
-          // the engine's own `failed` and `canceled` edges are for those outcomes alone
           continue;
         }
       } else if (outcome !== AiOutcome.Success && !(outcome === AiOutcome.Canceled && candidate === first)) {
-        // no any-node route overrides a failed or canceled node; only the cancel route may take a canceled one
         continue;
       }
       try {
         switch (candidate.kind) {
           case AiEdgeKind.Offer:
-            // an offer is no rule unless it says so
             continue;
           case AiEdgeKind.OfferRule:
             if (assisted) {
               available = available ?? (await this.available(node, move));
               if (available.length > 0) {
-                // the assistant takes it over: its `when` was only the guard
                 continue;
               }
             }
@@ -629,7 +489,6 @@ export class AiGraph {
             }
             break;
           case AiEdgeKind.AssistExit:
-            // only `assistant_routing` has these, and it is routed by `afterRouting`
             break;
           default:
             assertNever(candidate, "edge kind");
@@ -644,10 +503,6 @@ export class AiGraph {
     return null;
   }
 
-  /**
-   * `BACK` is the node that made the latest model call, which is the one whose tool calls are being answered: its name is
-   * on the `AiGenerated` the call left. Any other target is itself.
-   */
   private resolved(target: AiTarget, context: AiAgentContext): AiNode | AiEnd {
     if (!(target instanceof AiBack)) {
       return target;
@@ -660,10 +515,6 @@ export class AiGraph {
     return caller;
   }
 
-  /**
-   * The offers an assistant may choose among after `node`: those whose guard passes, asked once. None when the budget
-   * cannot afford the call, so a finished answer is never lost to `exhausted` for want of a step.
-   */
   private async available(node: AiNode, move: AiMove): Promise<readonly AiOffer[]> {
     if (exhaustedBy(move.context, move.now) !== null) {
       return [];
@@ -685,10 +536,6 @@ export class AiGraph {
     return found;
   }
 
-  /**
-   * The way out of `assistant_routing`: the kit's cancel route, its own `failed` and `canceled`, and then the offer the
-   * assistant chose, or, when it chose nothing, wherever `Rules` would have sent the node it was routing.
-   */
   private async afterRouting(move: AiMove, outcome: AiOutcome): Promise<Choice | null> {
     const first = this.any[0] as AiEdge;
     for (const candidate of [first, ...(this.edges.get(ASSISTANT_ROUTING.name) ?? [])]) {
@@ -736,7 +583,6 @@ export class AiGraph {
     return null;
   }
 
-  /** Announce the choice as `graph.routed`: the edge, its label and the condition that passed. */
   private async routed(
     context: AiAgentContext,
     node: AiNode,
@@ -758,10 +604,6 @@ export class AiGraph {
     });
   }
 
-  /**
-   * Judge the budget before a model call, say what is left on `graph.budget_checked`, and answer which allowance ran out,
-   * if one did: steps, tokens, cost or seconds, in that order.
-   */
   private static async budget(context: AiAgentContext, step: AiGraphStep): Promise<AiBudgetDimension | null> {
     const now = aiGraphStepNow(step);
     const spent = exhaustedBy(context, now);
@@ -773,16 +615,10 @@ export class AiGraph {
     return spent;
   }
 
-  /** A new step: the spend counts it, and the turn's `step` reads it. */
   private static stepped(context: AiAgentContext): AiAgentContext {
     return aiAgentContextWithTurn(context, { spend: aiTurnSpendWithStep(context.turn.spend) });
   }
 
-  /**
-   * The turn's own model call answered (it asked for no tools) while an inject waited for the next one. Routing would end
-   * the turn on that answer and reject the inject, which only a next model call applies; a turn whose model answers in one
-   * call (no tools) would never apply one. So the node is asked again, with the inject said.
-   */
   private static answeredWhileInjected(
     node: AiNode,
     output: AiNodeOutput,
@@ -798,10 +634,6 @@ export class AiGraph {
     );
   }
 
-  /**
-   * What was injected, said now: before the model call, and only when no tool batch is open (a `tool_use` needs its result
-   * before anything else is said): then it waits for the batch.
-   */
   private static async injected(context: AiAgentContext, step: AiGraphStep): Promise<AiAgentContext> {
     if (aiMessagesOpenToolUseIds(context.messages).length > 0 || !step.steering.has(AiAgentCommandName.Inject)) {
       return context;
@@ -821,10 +653,6 @@ export class AiGraph {
     return current;
   }
 
-  /**
-   * The goal changed: every open call is answered with an error saying why (the closer's way, and the turn is not
-   * canceled), then the new messages are said. Work already dispatched is not recalled.
-   */
   private async redirected(context: AiAgentContext, step: AiGraphStep): Promise<AiAgentContext> {
     const steers = step.steering.take(AiAgentCommandName.Redirect);
     const why = `redirected: ${steers[0]?.reason || "the request changed"}`;
@@ -845,12 +673,6 @@ export class AiGraph {
     return current;
   }
 
-  /**
-   * The run stops where it is: a person must answer before the turn can go on. The closer does not run, so every open call
-   * stays open; the spend is saved with the time the turn has run; and the suspension says which node to enter again. A
-   * side call still running alongside is waited for first (a title is short, and a person's answer may be days away): what
-   * it found is on the turn before it suspends, and nothing is left running while no one holds the turn.
-   */
   private async suspended(
     context: AiAgentContext,
     node: AiNode,
@@ -891,7 +713,6 @@ export class AiGraph {
     };
   }
 
-  /** Every end: what ran alongside joined, why, the closer, then the move into the outcome. */
   private async end(
     context: AiAgentContext,
     edgeId: string,
@@ -951,13 +772,6 @@ export class AiGraph {
     return { ...ended, context: current, edge: edgeId };
   }
 
-  /**
-   * The side calls started alongside the loop (`step.background`), waited for, and their messages appended in the order
-   * they were started. A cancel has already reached them (each stops its own call on the turn's cancellation), so on a
-   * canceled turn this is short. Their outcome never changes the turn's: one that failed or stopped adds what it returned
-   * (a failed title, nothing) and is logged; one that threw is logged, except a commit sink's refusal, which is thrown as
-   * it would be from any node, since the record cannot be trusted past it.
-   */
   private static async joined(context: AiAgentContext, step: AiGraphStep): Promise<AiAgentContext> {
     if (step.background.length === 0) {
       return context;
@@ -984,13 +798,7 @@ export class AiGraph {
     return current;
   }
 
-  // ── the checks ─────────────────────────────────────────────────────────────
 
-  /**
-   * The edges of a node: the engine's own for `canceled` and `failed` (before any transition is asked), then its
-   * transition list in its order, with the engine's edge into `assistant_routing` just before the default when the node has
-   * offers.
-   */
   private transitionEdges(node: AiNode, transitions: readonly AiTransition[], problems: string[]): readonly AiEdge[] {
     const name = node.name;
     const found: AiEdge[] = [];
@@ -1035,10 +843,6 @@ export class AiGraph {
     return found;
   }
 
-  /**
-   * The edges out of `assistant_routing`: its own `failed` and `canceled`, then, for each node that offers, an exit per
-   * offer and one for its default. They are named for the node being routed, so a trace says which.
-   */
   private routingEdges(): readonly AiEdge[] {
     const name = ASSISTANT_ROUTING.name;
     const found: AiEdge[] = ENDS_BY_OUTCOME.map(([outcome, ending]) =>
@@ -1131,7 +935,6 @@ export class AiGraph {
     }
     this.offered = new Map([...offered].filter(([, found]) => found.length > 0));
     if (this.offered.size > 0) {
-      // the engine's own node, shared by every node that offers
       if (this.nodes.has(ASSISTANT_ROUTING.name)) {
         problems.push(`a node is named '${ASSISTANT_ROUTING.name}', which is the engine's own`);
       }
@@ -1162,8 +965,6 @@ export class AiGraph {
         problems.push(`${name} cannot be reached from ${this.entry.name}`);
       }
     }
-    // the kit's cancel route and a node's own `failed` and `canceled` ends happen only on a cancel, a failure or a stop:
-    // none of them is a way out
     const endsAnywhere = this.any.slice(1).some((candidate) => candidate.route.target instanceof AiEnd);
     const ending = new Set<string>();
     for (const [name, own] of this.edges) {
@@ -1187,10 +988,6 @@ function exitKey(source: string, label: string): string {
   return `${source}\u0000${label}`;
 }
 
-/**
- * Where an end was decided, for its cause: the graph's budget check or cancel, a node's own edge (`node:approval` for
- * `approval.failed`), or the edge a graph drew into an ending.
- */
 function sourceOf(edgeId: string): string {
   if (edgeId === BUDGET) {
     return "graph.budget";

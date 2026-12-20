@@ -1,10 +1,5 @@
 import { defaultClient, isAiCallError, AiMessageSchema, AiRole, aiMessageFromText, type AiMessage, summarize } from "@agent-harness/core";
 
-// Two checks `LiveSummaries.ts` does not reach (its test log is 1,790 characters, under the 2,000 character cut, so the
-// `…[N more characters not shown]` marker is never shown to the model there):
-//   1. a tool result of 4,000+ characters whose end (the counts and exit code) is past the cut: it must not be guessed,
-//   2. the update path with a previous summary: carry-over of an old rule and a correction that replaces another.
-// Usage: AWS_PROFILE=root-dev bun examples/LiveBedrockSummaries.ts [provider:model] [runs]
 const address = process.argv[2] ?? "bedrock-eu:eu.anthropic.claude-haiku-4-5-20251001-v1:0";
 const runs = Number(process.argv[3] ?? 1);
 const real = defaultClient();

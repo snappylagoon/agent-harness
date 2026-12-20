@@ -16,7 +16,6 @@ export function deepSeekBalances(value: unknown): Extract<AccountUsageRow, { sta
   return balances;
 }
 
-/** An organization key may read its own spend while lacking permission to read account credits. */
 export function openRouterBalance(credits: unknown, key: unknown): Pick<Extract<AccountUsageRow, { state: typeof AccountUsageKind.Balance }>, "balances" | "spent" | "note"> {
   const account = object(object(credits).data);
   const details = object(object(key).data);
@@ -32,7 +31,6 @@ const CachePhase = { Empty: "empty", Loading: "loading", Ready: "ready" } as con
 type Snapshot = { readonly accounts: readonly AccountUsageRow[] };
 type Cache = { readonly phase: typeof CachePhase.Empty } | { readonly phase: typeof CachePhase.Loading; readonly request: Promise<Snapshot> } | { readonly phase: typeof CachePhase.Ready; readonly expiresAt: number; readonly value: Snapshot };
 
-/** Empty -> requested -> loading -> ready; concurrent requests join, refresh replaces only settled data. No credentials enter the cache. */
 export class AccountUsageState {
   #cache: Cache = { phase: CachePhase.Empty };
   constructor(private readonly dependencies: AccountUsageDependencies = {}) {}

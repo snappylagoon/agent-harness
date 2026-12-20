@@ -11,7 +11,6 @@ import type { LocalTranscriber } from "@agent-harness/core/LocalTranscriber";
 import { ANN } from "../api/Support";
 import { localClient } from "../core/LocalClient";
 
-// `POST /api/v1/ai/audio/transcriptions` over a real model API and the local binding with a fake port.
 
 const port: LocalTranscriber = { availability: () => ({ available: true }), transcribe: async () => "spoken text" };
 

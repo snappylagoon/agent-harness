@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { RateLimiter, modelAllowed } from "@agent-harness/host/ModelApiLimits";
 
-// The pure limit helpers of the model API seam: the token bucket and the allowed-model patterns.
 
 describe("RateLimiter", () => {
   test("a bucket of N lets N calls pass, then refuses with the seconds until one would", () => {

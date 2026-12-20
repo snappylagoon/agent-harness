@@ -6,9 +6,6 @@ import type { DemoContext } from "./Context";
 import { FeedKind } from "../feed/Kinds";
 import { demoSeparatorTitle } from "./Separators";
 
-// Traces in the demo world: the lines of a turn are its feed (what the trace writer would store), the spans are one per turn, and the
-// session's explanation is built from the stored turns: a node per session, turn, model call, tool call, result and approval, each with
-// the plugin that served it.
 
 type Node = {
   id: string;

@@ -2,7 +2,6 @@ import type { SessionJournal } from "./SessionJournal";
 import type { SessionEnv } from "./services/Support";
 import { borrowTurnUnit } from "./TurnServiceUnit";
 
-/** Trusted short service callbacks for exactly one generation. All repository work must be awaited inside the callback. */
 export type TurnServices = {
   readonly sessionId: string;
   readonly turnId: string;
@@ -12,7 +11,6 @@ export type TurnServices = {
 const ServicePhase = { Preparing: "preparing", Active: "active", Closed: "closed" } as const;
 type ServicePhase = (typeof ServicePhase)[keyof typeof ServicePhase];
 
-/** The generation owns activation and closure; the journal owns serialization and transaction settlement. */
 export function turnServices(env: SessionEnv, journal: SessionJournal, sessionId: string, turnId: string): {
   readonly services: TurnServices;
   activate(): void;
@@ -34,9 +32,7 @@ export function turnServices(env: SessionEnv, journal: SessionJournal, sessionId
       check();
       return await journal.reading(async (uow) => {
         check();
-        // A callback borrows repositories, never the owner's commit/rollback or a second transaction.
         const unit = borrowTurnUnit(uow, check);
-        // Preserve live seam getters without inheriting the original environment's raw uow.
         const borrowed = Object.defineProperties(Object.create(null), {
           ...Object.getOwnPropertyDescriptors(env),
           uow: { value: unit.unit, enumerable: true },

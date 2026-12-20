@@ -9,7 +9,6 @@ import { INTERNAL_SKILLS } from "@agent-harness/plugin-skills/Internal";
 import { COMPUTER_AGENT_NAME, COMPUTER_SKILL_NAME, REFUSAL_CODES, openLoop, refusedClick, scriptedTurn } from "./ComputerSkill";
 import type { Step } from "./ComputerSkill";
 
-// The skill computer-use and the agent computer-operator on the fake engine: no model, no desktop (the live proof is pending for a person).
 
 const ROOT = join(import.meta.dir, "../..");
 
@@ -43,7 +42,7 @@ describe("the scripted loop on the fake engine", () => {
   test("the engine acted on the click, the typed text and the key", async () => {
     const loop = await openLoop();
     try {
-      for await (const _one of scriptedTurn(loop)) { /* run to the end */ }
+      for await (const _one of scriptedTurn(loop)) {  }
       expect(loop.engine.acted.map((action) => action.kind)).toEqual(["click", "type", "key"]);
     } finally {
       await loop.dispose();

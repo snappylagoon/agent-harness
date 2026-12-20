@@ -21,7 +21,6 @@ const ls: Command = {
     if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
       throw new UsageError("--limit is a whole number of 1 or more");
     }
-    // the queue list has no cursor: `--all` is the server's own flag (every request), so `paged` is not used
     const result = await ctx.client.turns.queue.list({ sessionId: ctx.args[0]!, ...(ctx.flags.bool("all") ? { all: true } : {}), ...(limit === undefined ? {} : { limit }) });
     ctx.print(result, () =>
       orNone(

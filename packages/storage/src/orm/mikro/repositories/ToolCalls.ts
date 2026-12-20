@@ -1,4 +1,3 @@
-/** `MikroSessionToolCallRepository`: `ISessionToolCallRepository` over MikroORM (all six methods). */
 
 import type { SessionToolCall } from "@agent-harness/sessions";
 import type { ISessionToolCallRepository } from "@agent-harness/sessions/repositories/ToolCalls";

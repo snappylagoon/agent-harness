@@ -9,18 +9,15 @@ import { restoreSnapshot } from "@agent-harness/plugin-ui/Store";
 import { scaffoldManifest } from "@agent-harness/plugin-ui/Tools";
 import type { IUiToolRun, UiToolRunResult } from "@agent-harness/plugin-ui/Tools";
 
-// `ui-tools`: the tools the agent builds a UI plugin with (docs/UI_PLUGINS.md): scaffold, validate, install, list, disable, restore.
 
 const host = { hostContract: 3, hostVersion: "0.1.0" };
 let kernel: IKernel | undefined;
 let work = "";
 let live = "";
 let space = "";
-/** What the fake child `bun` does: the test sets it. The default writes module.js and finds no problem. */
 let fakeRun: (run: IUiToolRun) => UiToolRunResult;
 const built: IUiToolRun[] = [];
 
-/** A `versions` seam that keeps what it is given and restores through the plugin's own restore path. */
 class StubVersions extends Service {
   readonly kept: Record<string, unknown>[] = [];
   constructor(kernelOf: IKernel) {

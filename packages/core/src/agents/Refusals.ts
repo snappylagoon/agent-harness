@@ -1,10 +1,7 @@
 import { AgentScope } from "./Names";
 
-/** One thing wrong with a file: the path of the key (`tools.enabled[0]`, empty for the whole file) and why. */
 export type AgentFileError = { readonly path: string; readonly message: string };
 
-// Keys a shared file never carries: how to start a process, where it runs, a credential, a folder. Matched case-insensitively at any depth
-// outside an inline skill (whose files are text, and are checked for secret values only).
 const FORBIDDEN_KEYS: ReadonlyMap<string, string> = new Map([
   ["command", "a command"],
   ["args", "command arguments"],
@@ -36,7 +33,6 @@ const SECRET_VALUE = [
 ];
 const ABSOLUTE_PATH = /^(\/|~|[A-Za-z]:[\\/]|\\\\)/;
 
-/** The path of a key, as a person reads it: `a.b[0].c`. */
 export function agentPath(parts: readonly (string | number | symbol)[]): string {
   return parts.reduce<string>(
     (out, part) => (typeof part === "number" ? `${out}[${part}]` : out === "" ? String(part) : `${out}.${String(part)}`),
@@ -46,7 +42,6 @@ export function agentPath(parts: readonly (string | number | symbol)[]): string 
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The strings of the file that are names, never prose: a path in one of them is a folder. */
 function names(raw: Record<string, unknown>): [string, unknown][] {
   const out: [string, unknown][] = [
     ["agent", raw.agent],
@@ -84,18 +79,12 @@ function walk(value: unknown, path: readonly (string | number)[], out: AgentFile
   }
 }
 
-/**
- * What a file may not carry, whatever the schema says: a stdio command (`command`, `args`, `env`, `cwd`), a secret value, a folder
- * path, `full` access, and for a third-party origin (a bundle) any `approvals`. Read from the parsed text before the schema, so the
- * message names the forbidden thing and not "unknown key". Empty: nothing refused.
- */
 export function agentRefusals(raw: unknown, scope: AgentScope = AgentScope.User): AgentFileError[] {
   const out: AgentFileError[] = [];
   if (!isRecord(raw)) {
     return out;
   }
   walk(raw, [], out, true);
-  // an inline skill is text and text files: only checked for secret values
   if (Array.isArray(raw.skills)) {
     raw.skills.forEach((skill, index) => {
       if (isRecord(skill)) {

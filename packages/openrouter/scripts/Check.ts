@@ -1,7 +1,3 @@
-// Checks that src/generated is what Generate.ts produces now (same spec, same generator, same post-processing).
-//   bun packages/openrouter/scripts/Check.ts      exits 1 and lists the differing files when it is stale
-//
-// Library use: checkGenerated() returns the relative paths that differ (missing, extra or changed).
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

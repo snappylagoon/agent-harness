@@ -3,12 +3,9 @@ import { useLocalization } from "@agent-harness/i18n/react";
 import { usePresenceViewers } from "./Presence";
 import type { Viewer } from "./Presence";
 
-// The chat header's row of who else looks at the chat (initials, then a count) and who types ("X is typing"). One bounded, nonwrapping row: it takes the
-// shared chrome control height and truncates. The person is named by the id the host knows (`person_id`).
 
 const SHOWN = 3;
 
-/** The people of some viewers, once each, in order. */
 export function peopleOf(viewers: readonly Viewer[]): readonly { readonly personId: string; readonly typing: boolean }[] {
   const seen = new Map<string, boolean>();
   for (const one of viewers) {

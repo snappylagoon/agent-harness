@@ -5,7 +5,6 @@ import { UnitBuilder } from "./Units";
 
 const VERSION = "1";
 
-/** Text-like media types: `text/*`, JSON, YAML, XML and the `+json` and `+xml` suffixes. */
 export function isTextLike(mediaType: string): boolean {
   return (
     mediaType.startsWith("text/") ||
@@ -19,7 +18,6 @@ export function isTextLike(mediaType: string): boolean {
   );
 }
 
-/** Text from bytes: UTF-8 (BOM dropped), UTF-16 with a BOM, and for invalid UTF-8 windows-1252 with a warning. */
 export function decodeText(bytes: Uint8Array, warnings: string[]): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) {
     return new TextDecoder("utf-16le").decode(bytes.subarray(2));
@@ -48,7 +46,6 @@ function decodeEntities(text: string): string {
   });
 }
 
-/** HTML as readable text: script, style and comments dropped, headings as `#` lines, blocks on their own lines. */
 export function htmlToText(html: string): string {
   const body = html
     .replace(/<!--[\s\S]*?-->/g, "")
@@ -70,7 +67,6 @@ export function htmlToText(html: string): string {
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const FENCE = /^\s*(```|~~~)/;
 
-/** Split markdown-shaped text into units at headings (outside code fences); without a heading, by size. */
 function split(text: string, markdown: boolean, builder: UnitBuilder): void {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   let sections = 0;
@@ -103,7 +99,6 @@ function split(text: string, markdown: boolean, builder: UnitBuilder): void {
   }
 }
 
-/** UTF-8 (and BOM UTF-16) text, Markdown, CSV, JSON, YAML, XML and HTML as section or text units. */
 export class TextExtractor implements IFileExtractor {
   readonly name = "text";
   readonly version = VERSION;

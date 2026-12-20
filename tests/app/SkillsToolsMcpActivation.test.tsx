@@ -6,8 +6,6 @@ import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { closeInspect } from "@agent-harness/app/features/inspect/Inspect";
 
-// Skills, Tools and MCP servers (docs/APP.md, "Settings collections"): a click on a plain cell of a row or card opens the inspect dialog of the item, a click on an action of it does not,
-// and the table sits in ScrollPages (locked header). happy-dom has no layout: the classes and data hooks are asserted, not the pixels.
 
 releaseDom();
 beforeEach(() => {
@@ -23,11 +21,9 @@ const inspectDialog = (): HTMLElement | null => document.body.querySelector<HTML
 type Page = {
   readonly tab: string;
   readonly region: string;
-  /** The kind the inspect dialog is opened for. */
   readonly kind: string;
   readonly item: string;
   readonly table: string;
-  /** An action of the row or card that must not open the dialog. */
   readonly inner?: (row: HTMLElement) => HTMLElement;
 };
 
@@ -67,11 +63,9 @@ describe.each(PAGES)("the $tab tab", (page) => {
 
   test("the table sits in ScrollPages, whose box locks the header", async () => {
     const { region } = await show(page, "List view");
-    // grouped Tools draws one table per group, all in the one box
     for (const table of within(region).getAllByRole("table", { name: page.table })) {
       const box = table.closest("[data-slot=scroll-pages]");
       expect(box?.className).toContain("[&_[data-slot=table-header]_th]:sticky");
-      // no other overflow box between the table and the page box
       for (let node = table.parentElement; node !== null && node !== box; node = node.parentElement) {
         if (node.dataset["slot"] !== "table-container") {
           expect(node.className).not.toMatch(/overflow-(auto|y-auto|hidden|scroll)/);

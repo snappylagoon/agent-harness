@@ -24,20 +24,14 @@ import type { Participant } from "./IssueDialogModel";
 import { openSessionAtTurn } from "./OpenAtTurn";
 import { useComment, useIssueEvents, useUpdateIssue } from "./useBoard";
 
-// One issue in full, in three parts: a HEADER (title with a pencil, the key, the status, chips, copy and close), the CONTENT (the only part that scrolls: the description as a card and the
-// log, and beside them, at a wide width, a sidebar of labelled sections) and a FOOTER (the actions). A save is compare-and-set on the card's `updatedAt`. The sidebar draws only
-// fields the issue has (no priority, milestone or estimate exist yet). Everything an issue holds is untrusted text from people and agents: plain text, never HTML or markdown.
-// The editing phase is one state (`IssueMode`, in IssueDialogModel.ts): View, or Edit with Save and Cancel in the footer.
 
 const PLAIN = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 
-/** The dialog's width classes: the content is a container; below `@2xl` (42rem) the sidebar goes under the description. */
 export const ISSUE_BODY_GRID = "grid grid-cols-1 gap-4 @2xl:grid-cols-[minmax(0,1fr)_15rem]";
 const DIALOG_CLASS = "flex max-h-[90vh] min-h-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl";
 const SECTION_TITLE = "text-xs font-medium text-muted-foreground";
 const EMPTY = "text-sm text-muted-foreground";
 
-/** One log line: the actor and what happened, from the event's kind and `data`. */
 function eventText(event: { kind: string; actorRef: string; data: Record<string, unknown> | null }): string {
   const data = event.data ?? {};
   const detail = typeof data.text === "string" ? data.text : typeof data.to === "string" ? `${String(data.from ?? "")} -> ${data.to}` : typeof data.label === "string" ? data.label : "";
@@ -59,7 +53,6 @@ export function IssueDialog({ issue, onClose, onMove, readOnly = false }: { issu
   );
 }
 
-/** The rows of the Relationships section; a session the viewer can read (`sessions.get` answers) is openable, any other stays plain text. */
 function useLinkRows(issue: BoardIssue) {
   const client = useClient();
   const ids = [...new Set(issue.links.map((link) => link.sessionId).filter((id) => id !== ""))];
@@ -95,7 +88,6 @@ function PersonList({ people, empty }: { people: readonly Participant[]; empty: 
   );
 }
 
-/** One labelled sidebar section: a small muted title and its value. */
 function SideSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} data-slot="issue-side-section" className="flex flex-col gap-2 border-b py-3 first:pt-0 last:border-b-0">

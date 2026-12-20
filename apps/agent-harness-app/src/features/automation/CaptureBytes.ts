@@ -1,7 +1,6 @@
 import type { AgentClient, FileDownload } from "@agent-harness/client-sdk";
 import { BROWSER_CONTROLLER_LIMITS } from "@agent-harness/protocol/BrowserAutomation";
 export type CaptureManifest = Awaited<ReturnType<AgentClient["browser"]["captures"]["get"]>>;
-/** Local preview is restricted to bounded hash-verified PNG; no HTML/SVG/trace decoder or executable link. */
 export async function capturePng(download: FileDownload, capture: CaptureManifest, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
   if (capture.mediaType !== "image/png" || capture.bytes < 33 || capture.bytes > BROWSER_CONTROLLER_LIMITS.captureBytes || capture.width * capture.height > BROWSER_CONTROLLER_LIMITS.capturePixels || download.status !== 200 || download.contentLength !== null && download.contentLength !== capture.bytes) { await download.body.cancel().catch(() => undefined); throw new Error("Capture metadata is invalid or exceeds preview limits."); }
   const reader = download.body.getReader(), chunks: Uint8Array[] = [];

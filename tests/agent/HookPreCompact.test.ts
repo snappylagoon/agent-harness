@@ -14,7 +14,6 @@ const long = "word ".repeat(80);
 const talk = () => [user("u1", long), assistant("a1", long), user("u2", long), assistant("a2", long), user("u3", long)];
 const SUMMARY = answer('{"summary": "the earlier talk", "left_out": ""}');
 
-/** A step whose hooks reach one observer; `callsAtEmit` is how many model calls had been made when `pre_compact` fired. */
 function observed(generator: ScriptedGenerator) {
   const seen: HookPayload[] = [];
   const callsAtEmit: number[] = [];

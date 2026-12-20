@@ -1,4 +1,3 @@
-/** Private native-owned source-process entry. A result is diagnostic; only canonical facts and native exit authorize handoff. */
 import { createHash } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -61,7 +60,6 @@ async function verifiedLaunch(reference: { path: string; digest: string }) {
   if (!process.argv[1] || canonicalSelfEditPath(process.argv[1]).toLowerCase() !== expected || canonicalSelfEditPath(import.meta.path).toLowerCase() !== expected) throw new Error("source_worker_launch_identity_invalid");
   return bundle;
 }
-/** Observer settlement is first; failure must not skip the runtime's bus/Host/reader teardown. */
 export async function closeSourceWorkerResources(observer: { close(): Promise<void> } | undefined, runtime: Pick<SelfEditRuntime, "close"> | undefined): Promise<void> {
   let failed = false;
   try { await observer?.close(); } catch { failed = true; }
@@ -78,7 +76,6 @@ function below(root: string, path: string): string {
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error("source_worker_path_scope_invalid");
   return resolve(path);
 }
-/** ACL/no-follow owner is shared with capture/secret handling; digest covers these exact bounded bytes. */
 export async function readSourceWorkerReference(reference: { path: string; digest: string }, maximumBytes = 256 * 1024): Promise<unknown> {
   try {
     if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1 || maximumBytes > 1024 * 1024) throw new Error();
@@ -95,7 +92,6 @@ export async function readSourceWorkerReference(reference: { path: string; diges
   } catch { throw new Error("source_worker_private_reference_invalid"); }
 }
 
-/** Serializable installer-captured existing Host settings only; executable modules are never read from JSON. */
 export function sourceWorkerHostOptions(config: SourceWorkerConfig, envelope: Pick<SourceWorkerEnvelope, "tenant" | "custody">): SelfEditRuntimeOptions {
   const keys = new Set(["plugins", "tenant", "files", "trace", "workspaces", "workspaceFolders", "toolOutputDir", "snapshotsDir", "projects", "systemPrompt", "commands", "promptsDir", "agent", "catalogDelegates", "versions", "sessionAgents", "polling", "following", "seedSessionTypes", "secrets"]);
   const options = structuredClone(config.hostOptions);
@@ -115,7 +111,6 @@ export function sourceWorkerHostOptions(config: SourceWorkerConfig, envelope: Pi
     }
   };
   scan(options);
-  // Keep the captured registry agent, grants, explicit tool/command caps and session bindings unchanged.
   return { ...options as HostOptions, ...installed, plugins: rows };
 }
 
@@ -128,7 +123,6 @@ export { intentAt as readSourceWorkerOperation, below as sourceWorkerOwnedPath, 
 function expectedController(observed: Awaited<ReturnType<NativeManagedOwner["observeController"]>>, expected: SourceWorkerEnvelope["custody"]["controller"], kind: "running" | "stopped"): void {
   if (observed.kind !== kind || !isDeepStrictEqual(observed.process, expected.process) || observed.generation !== expected.generation) throw new Error("source_worker_controller_unconfirmed");
 }
-/** Read-only native reference verification. Does not begin a job or prove caller membership/consumer exit. */
 export async function verifySourceWorkerCustody(input: { custody: SourceWorkerEnvelope["custody"]; workingDirectory: string; signal: AbortSignal }): Promise<NativeManagedOwner> {
   const custody = sourceWorkerCustodySchema.parse(input.custody), workingDirectory = below(custody.roots.deploymentRoot, input.workingDirectory);
   noLinks(workingDirectory);
@@ -151,7 +145,6 @@ async function canonical(runtime: SelfEditRuntime, envelope: SourceWorkerEnvelop
   selfEditCallerOf(job); return job;
 }
 
-/** Durable first parent metadata is authoritative; this private receipt can never replace it. */
 async function originalConfiguration(runtime: SelfEditRuntime, envelope: SourceWorkerEnvelope, native: NativeManagedOwner, job: SelfEditJob, reservation: string): Promise<void> {
   const release = await reserveSelfEditChild(envelope.custody.helper.program, reservation, { jobId: job.jobId, attempt: job.attempt, deploymentId: job.target.deploymentId });
   try {
@@ -167,7 +160,6 @@ async function originalConfiguration(runtime: SelfEditRuntime, envelope: SourceW
       await unit.commit();
       if (!existsSync(path)) throw new Error("source_worker_original_configuration_unavailable");
     } else if (!existsSync(path)) {
-      // A prior dispatch/capture is durable evidence of an earlier owner even before a child exists.
       if (job.phase !== P.Requested || job.parentPolicy.state !== PS.Uncaptured || existsSync(join(root, "capture.json")) || recordedIntents(join(root, "source")).some(path => resolve(path) !== resolve(envelope.operation.intent.path))) throw new Error("source_worker_original_configuration_unavailable");
       const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
       try { writeFileSync(fd, JSON.stringify(expected)); fsyncSync(fd); } finally { closeSync(fd); }
@@ -201,7 +193,6 @@ function retainedBindings(job: SelfEditJob): readonly SelfEditChildBinding[] {
   }
 }
 
-/** Every consumer observation is real and read-only; absence of a local map is never evidence. */
 async function stopped(runtime: SelfEditRuntime, envelope: SourceWorkerEnvelope, native: NativeManagedOwner, job: SelfEditJob, capture: CapturedPreparation, receipt?: SelfEditPreparationReceipt): Promise<void> {
   const before = await canonical(runtime, envelope);
   if (!isDeepStrictEqual(before, job)) throw new Error("source_worker_job_changed");
@@ -239,7 +230,6 @@ async function stopped(runtime: SelfEditRuntime, envelope: SourceWorkerEnvelope,
     const rows = await unit.sessions.childrenOf(job.sessionId);
     if (rows.some(child => !bindings.some(binding => binding.childSessionId === child.id))) throw new Error("source_worker_foreign_child_unconfirmed");
     await unit.commit();
-    // Drop the reader lease before any native helper; do not hold journal/reader transactions over process waits.
     const directories = [join(capture.workspacesRoot, `selfedit-${job.jobId}`, "storage", "operations")];
     for (let attempt = 1; attempt <= job.attempt; attempt++) directories.push(join(capture.workspacesRoot, `${job.jobId}-${attempt}`, "storage", "operations"));
     let intents = 0;
@@ -263,7 +253,6 @@ async function stopped(runtime: SelfEditRuntime, envelope: SourceWorkerEnvelope,
   if (!isDeepStrictEqual(await canonical(runtime, envelope), job)) throw new Error("source_worker_job_changed");
 }
 
-/** Run only in the dedicated native-owned process: environment narrowing is process-wide. */
 export async function runSourceWorker(envelopeReference: { path: string; digest: string }): Promise<void> {
   assertSourceWorkerLaunchFlags(process.execArgv);
   envelopeReference = file.parse(envelopeReference);
@@ -281,8 +270,6 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
   const native = await verifySourceWorkerCustody({ custody: envelope.custody, workingDirectory: jobRoot, signal });
   const ownIntent = await intentAt(envelope.operation.intent, envelope.operation.directory);
   if (ownIntent.jobId !== envelope.jobId || ownIntent.attempt !== envelope.startAttempt || ownIntent.owner.processId !== envelope.custody.controller.process.pid || ownIntent.owner.creationTime !== envelope.custody.controller.process.createdAt) throw new Error("source_worker_current_operation_invalid");
-  // BEGIN is the existing unconditional controller Job Object membership proof.
-  // Read-only custody/PIN replies alone never authorize opening captured storage.
   try { await native.beginJob(envelope.jobId, envelope.startAttempt, envelope.deploymentId, signal); }
   catch { throw new Error("source_worker_membership_unconfirmed"); }
   for (const file of launch.files) await native.pin(file.path, signal);
@@ -290,7 +277,6 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
   const own = selfEditProcessIdentity();
   const config = sourceWorkerConfigSchema.parse(await readSourceWorkerReference(envelope.config));
   const options = sourceWorkerHostOptions(config, envelope), policy = validatePolicy(await readSourceWorkerReference(envelope.policy));
-  // Only the private per-job copy is read and pinned; the registered global path is never opened by the Worker.
   if (envelope.policy.digest !== config.source.policy.digest) throw new Error("source_worker_policy_digest_invalid");
   below(jobRoot, envelope.policy.path);
   const helper = canonicalSelfEditPath(envelope.custody.helper.program), git = canonicalSelfEditPath(config.git.program);
@@ -326,8 +312,6 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
         const project = await env.uow.projects.get(initial.tenant, binding.projectId); if (!project) throw new Error("source_worker_project_unavailable"); return join(project.rootPath, "workspaces");
       }), envSource: join(initial.target.baseCheckout, ".env"), permittedCredentialNames: config.source.permittedCredentialNames,
       sameUserExposureAccepted: config.source.sameUserExposureAccepted, syncedExposureAccepted: config.source.syncedExposureAccepted, executionMode: initial.authorization.executionMode }).catch(() => { throw new Error("source_worker_preparation_capture_unconfirmed"); });
-    // Refuse invalid retained state before claiming a parent. This only validates an opaque
-    // handle; credentials are opened later against the post-claim canonical fence.
     if (envelope.mode.kind === "resume") await factory.recover(capture, await canonical(active, envelope));
     const recovery = envelope.mode.kind === "resume" ? (job: SelfEditJob) => factory.recover(capture, job) : undefined;
     if (observedFailure) throw new Error("source_worker_observer_unconfirmed");

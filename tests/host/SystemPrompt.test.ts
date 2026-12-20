@@ -9,7 +9,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { FILES } from "../support/FileTools";
 
-// The system prompt as files (docs/SYSTEM_PROMPT.md): the shipped one, the person's replacement, their addition, read again for every turn.
 
 const dirs: string[] = [];
 const kernels: IKernel[] = [];
@@ -68,7 +67,6 @@ describe("readSystemPrompt", () => {
 });
 
 describe("the agent's instructions", () => {
-  /** The agent source of a host with these files; `instructionsNow` builds the agent again, as each turn does, and reads its instructions. */
   async function agentWith(source: Parameters<typeof registryAgentSource>[2], own?: string): Promise<() => Promise<string | null>> {
     const kernel = await bootHarness({
       plugins: [

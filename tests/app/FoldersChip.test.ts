@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-// The modal test that shares this process loads React DOM: happy-dom goes first (Dom.ts).
 import "./DomRegister";
 
 import { modalText, type ModalTexts } from "@agent-harness/app/features/chat/ModalText";

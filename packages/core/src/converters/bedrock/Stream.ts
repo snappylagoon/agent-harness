@@ -1,4 +1,3 @@
-// The `ConverseStream` events -> ChatStreamChunk. The SDK hands over decoded events; one at a time in, zero or more chunks out.
 import type { ChatStreamChunk } from "@agent-harness/openrouter";
 
 import { ChatFinishReason } from "../Converter";
@@ -99,13 +98,12 @@ export function createBedrockStream(ctx: ResponseContext): StreamTranslator<Wire
           return [failed(bedrockError({ name: key, message: String(asRecord(value)?.["message"] ?? "") }))];
         }
       }
-      return []; // contentBlockStop and anything new: no slot in a chat delta
+      return [];
     },
     end() {
       if (phase === StreamPhase.Failed || phase === StreamPhase.Done) {
         return [];
       }
-      // The connection ended before the usage arrived: the answer is incomplete, never a quiet success.
       return [failed(bedrockError({ name: "ModelStreamErrorException", message: "the stream ended before the answer was complete" }))];
     },
   };

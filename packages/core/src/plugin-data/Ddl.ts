@@ -1,12 +1,3 @@
-/**
- * The DDL of the table tier (docs/PLUGIN_DATA.md): pure functions from a validated manifest to a list of SQL statements, per
- * dialect. No I/O: the storage repository runs the statements in one transaction.
- *
- * One table per collection, `plg_<plugin>__<collection>`, with the fixed columns `tenant, scope_kind, scope_id, id, version,
- * created_at, updated_at, deleted_at` (primary key `tenant, scope_kind, scope_id, id`: scope is data) and one column per field.
- * `vector` and `file` fields are no columns (they live in `plugin_vectors` and `plugin_files`). Schema changes are add-only: a
- * new field is `ADD COLUMN`; a removed or renamed field needs an explicit migration op, else the plan is refused.
- */
 
 import { z } from "zod";
 
@@ -17,7 +8,6 @@ import type { PluginCollectionManifest } from "./Manifest";
 export const DdlDialect = { Sqlite: "sqlite", Postgres: "postgres" } as const;
 export type DdlDialect = (typeof DdlDialect)[keyof typeof DdlDialect];
 
-/** The migration operations a plugin may name; the verbs are the wire spelling. */
 export const PluginMigrationOpKind = { AddField: "add_field", DropField: "drop_field", RenameField: "rename_field", AddIndex: "add_index" } as const;
 export type PluginMigrationOpKind = (typeof PluginMigrationOpKind)[keyof typeof PluginMigrationOpKind];
 
@@ -29,15 +19,12 @@ export const PluginMigrationOpSchema = z.discriminatedUnion("op", [
 ]);
 export type PluginMigrationOp = z.infer<typeof PluginMigrationOpSchema>;
 
-/** `up` runs when the stored schema version is below `version`. */
 export const PluginMigrationStepSchema = z.object({ version: z.number().int().positive(), up: z.array(PluginMigrationOpSchema).min(1) });
 export type PluginMigrationStep = z.infer<typeof PluginMigrationStepSchema>;
 
-/** A field name is a column name: lowercase words with underscores. */
 export const PLUGIN_FIELD_NAME = /^[a-z][a-z0-9_]*$/;
 const MAX_IDENTIFIER_BYTES = 63;
 
-/** The columns every table has; a field may not use one of these names. */
 export const PLUGIN_TABLE_FIXED_COLUMNS: readonly string[] = ["tenant", "scope_kind", "scope_id", "id", "version", "created_at", "updated_at", "deleted_at"];
 export const PLUGIN_TABLE_HIDDEN_COLUMNS: readonly string[] = ["embedded_at", "embedded_model", "embedded_hash"];
 const RESERVED: ReadonlySet<string> = new Set([...PLUGIN_TABLE_FIXED_COLUMNS, ...PLUGIN_TABLE_HIDDEN_COLUMNS, "data"]);
@@ -48,13 +35,10 @@ export type PluginTablePlanInput = {
   readonly dialect: DdlDialect;
   readonly plugin: string;
   readonly manifest: Pick<PluginCollectionManifest, "name" | "fields" | "vector">;
-  /** The columns the table has now (all of them), or null when the table does not exist. */
   readonly existing: readonly string[] | null;
-  /** The migration steps to run, in order (the caller keeps those above the stored version up to the new one). */
   readonly migrations?: readonly PluginMigrationStep[];
 };
 
-/** Quotes an identifier (both dialects use double quotes); the text was validated before, a quote inside is refused. */
 export function quoteIdentifier(name: string): string {
   if (name.includes('"') || name === "") {
     throw new Error(`invalid identifier ${JSON.stringify(name)}`);
@@ -62,7 +46,6 @@ export function quoteIdentifier(name: string): string {
   return `"${name}"`;
 }
 
-/** The column type of a field type; `null` for a field that is no column. */
 export function columnType(dialect: DdlDialect, type: PluginDataFieldType): string | null {
   const pg = dialect === DdlDialect.Postgres;
   switch (type) {
@@ -93,7 +76,6 @@ function fnv(text: string): string {
   return hash.toString(16).padStart(8, "0");
 }
 
-/** An index name within 63 bytes: a prefix, a hash of table and field, and a readable cut of both. */
 export function indexName(kind: "ix" | "ux", table: string, field: string): string {
   return `${kind}_${fnv(`${table}.${field}`)}_${`${table}_${field}`.slice(0, 50)}`;
 }
@@ -139,10 +121,6 @@ const dropIndexes = (table: string, field: string): string[] => [
   `drop index if exists ${quoteIdentifier(indexName("ux", table, field))}`,
 ];
 
-/**
- * The statements that make the table match the manifest: create it, or add what is new. A field that left the manifest is refused
- * unless a `drop_field` op names it; a rename is a `rename_field` op. Never silent: a plan that would lose data is `ok: false`.
- */
 export function planTable(input: PluginTablePlanInput): PluginTablePlan {
   const { dialect, plugin, manifest, existing } = input;
   const named = checkTableName(plugin, manifest.name);
@@ -194,7 +172,6 @@ export function planTable(input: PluginTablePlanInput): PluginTablePlan {
           break;
         }
         default:
-          // add_field and add_index name a field of the manifest: the diff below adds the column and the index
           if (!wanted.has(op.field)) {
             return { ok: false, message: `migration ${step.version}: ${op.op} names ${JSON.stringify(op.field)}, which is not a field of the manifest` };
           }
@@ -226,7 +203,6 @@ export function planTable(input: PluginTablePlanInput): PluginTablePlan {
   return { ok: true, table, statements };
 }
 
-/** The statement that drops the table: used only by an explicit purge. */
 export function dropTableStatement(table: string): string {
   return `drop table if exists ${quoteIdentifier(table)}`;
 }

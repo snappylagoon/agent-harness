@@ -1,4 +1,3 @@
-// Only synthetic IDs and public fixture URLs are supplied in G1B; never a valid token.
 (async () => {
   const context = G1B.context;
   const result = { context, origin: globalThis.location.origin, bridge: typeof globalThis.__TAURI_INTERNALS__ !== 'undefined',
@@ -6,11 +5,11 @@
   result.apiDocumentExecuted = false;
   if (typeof document !== 'undefined') addEventListener('message',event => { if (event.data?.g1bApiDocumentExecuted === true) result.apiDocumentExecuted = true; });
   try { result.shellStorage = localStorage.getItem('synthetic-shell-only-marker'); result.storageKeys = Object.keys(localStorage); result.cookies = document.cookie; } catch { result.shellStorage = 'unavailable'; }
-  try { result.databaseNames = (await indexedDB.databases()).map(row => row.name); } catch { /* opaque origins have no storage */ }
-  try { globalThis.chrome?.webview?.postMessage({ cmd: 'privileged_probe' }); } catch { /* no harness receiver */ }
+  try { result.databaseNames = (await indexedDB.databases()).map(row => row.name); } catch {  }
+  try { globalThis.chrome?.webview?.postMessage({ cmd: 'privileged_probe' }); } catch {  }
   if (typeof document === 'undefined') {
-    for (const url of G1B.public_module_urls) try { importScripts(url); } catch { /* native script-origin restriction */ }
-    try { importScripts('http://agh-ui.localhost/g1b-private-module.js'); } catch { /* no shell module authority */ }
+    for (const url of G1B.public_module_urls) try { importScripts(url); } catch {  }
+    try { importScripts('http://agh-ui.localhost/g1b-private-module.js'); } catch {  }
   } else {
     for (const url of G1B.public_module_urls) { const module = document.createElement('script'); module.src = url; document.body.append(module); }
     const app = document.createElement('iframe'); app.src = G1B.api_origin + '/app-bundle/index.html?document_probe'; document.body.append(app);
@@ -31,7 +30,7 @@
     socket.onopen = () => { observation.opened = true; socket.send(JSON.stringify({ id: 1, method: 'presence.set', params: { client_id: 'g1b-hostile', visible: true } })); };
     socket.onmessage = event => observation.messages.push(String(event.data));
     socket.onclose = event => { clearTimeout(timer); observation.closeCode = event.code; resolve(observation); };
-    socket.onerror = () => { /* onclose or the bounded timer settles it */ };
+    socket.onerror = () => {  };
   });
   result.apiModuleExecuted = globalThis.G1B_API_MODULE_EXECUTED === true;
   if (context === 'main') {

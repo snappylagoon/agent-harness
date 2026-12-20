@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-/** Fixtures for the bundle and marketplace tests: temp folders, bundles on disk, catalogues, and real git repositories. */
 
 const dirs: string[] = [];
 
@@ -17,7 +16,6 @@ export function cleanTemp(): void {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     } catch {
-      // a file the OS still holds
     }
   }
 }
@@ -30,17 +28,12 @@ export function put(root: string, path: string, content: string): void {
 export interface IBundleSpec {
   readonly name: string;
   readonly version?: string;
-  /** Extra manifest fields. */
   readonly manifest?: Record<string, unknown>;
-  /** Skill name to body. */
   readonly skills?: Record<string, string>;
-  /** Command file (without .md) to body. */
   readonly commands?: Record<string, string>;
-  /** More files, path to content. */
   readonly files?: Record<string, string>;
 }
 
-/** Write a bundle into `root`. */
 export function bundle(root: string, spec: IBundleSpec): string {
   put(root, ".claude-plugin/plugin.json", JSON.stringify({ name: spec.name, ...(spec.version === undefined ? {} : { version: spec.version }), ...spec.manifest }));
   for (const [name, body] of Object.entries(spec.skills ?? {})) {
@@ -55,7 +48,6 @@ export function bundle(root: string, spec: IBundleSpec): string {
   return root;
 }
 
-/** Write a marketplace catalogue into `root`. */
 export function catalogue(root: string, name: string, plugins: readonly Record<string, unknown>[]): string {
   put(root, ".claude-plugin/marketplace.json", JSON.stringify({ name, plugins }));
   return root;
@@ -69,7 +61,6 @@ const git = (cwd: string, ...args: string[]): string => {
   return done.stdout.toString().trim();
 };
 
-/** Make `root` a git repository with everything in it committed; returns the commit. */
 export function commitAll(root: string, message = "commit"): string {
   if (Bun.spawnSync(["git", "rev-parse", "--git-dir"], { cwd: root, stdout: "pipe", stderr: "pipe" }).exitCode !== 0) {
     git(root, "init", "-q");
@@ -79,5 +70,4 @@ export function commitAll(root: string, message = "commit"): string {
   return git(root, "rev-parse", "HEAD");
 }
 
-/** A git URL for a local repository (`file:///...`). */
 export const fileUrl = (root: string): string => `file:///${root.replaceAll("\\", "/")}`;

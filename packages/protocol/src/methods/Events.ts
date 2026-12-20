@@ -7,17 +7,14 @@ import { SubscriptionResult } from "../ws/Messages";
 import { Id, OpenMap, Timestamp } from "../wire/Primitives";
 import { WatchGap } from "./Subscriptions";
 
-// The event bus on the wire (docs/EVENT_BUS.md): the stored events of the host, by topic pattern, with the real `seq` of each as its cursor.
 
 const str = z.string();
 const int = z.number().int();
 
-/** A topic pattern: dotted lower snake_case words, `*` for one word, `**` as the last word for the rest. */
 export const TopicPattern = z.string().regex(/^(?:[a-z0-9_]+|\*)(?:\.(?:[a-z0-9_]+|\*))*(?:\.\*\*)?$|^\*\*$/, { message: "a dotted topic pattern: words, `*` for one word, `**` as the last word" });
 
 const types = z.array(TopicPattern).min(1).max(32);
 
-/** One event of the log as the wire spells it (`toWire` of the event bus's `BusEvent`). */
 export const BusEventView = z.object({
   seq: int.min(1),
   id: Id,

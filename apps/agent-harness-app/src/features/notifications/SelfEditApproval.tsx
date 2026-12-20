@@ -7,9 +7,6 @@ import { eventHubOf } from "../events/EventHub";
 import { SELF_EDIT_EVENTS } from "./Notifications";
 import { formatUsd } from "../../lib/Format";
 
-// The self-edit approval card (docs/SELF_EDIT.md, "Approval"): a promotion that the policy cannot approve on its own publishes `self_edit.approval_requested`;
-// this window keeps the open requests (replayed from the start of the log, so a window opened late still sees them), shows each as a card in the inbox with
-// the proof summary and Approve and Reject, and answers with `notifications.answer_self_edit`. The `self_edit.approval_answered` event (from any window) closes it.
 
 export type PendingApproval = {
   readonly approvalId: string;
@@ -34,7 +31,6 @@ const publish = (next: readonly PendingApproval[]): void => {
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const strings = (value: unknown): string[] => list(value).filter((one): one is string => typeof one === "string");
 
-/** The request an event carries (snake_case on the wire), or null when it is not a well-formed one. */
 export function requestOf(data: Record<string, unknown>): PendingApproval | null {
   const stat = (data["diff_stat"] ?? {}) as Record<string, unknown>;
   if (typeof data["approval_id"] !== "string" || typeof data["sha"] !== "string") return null;
@@ -52,7 +48,6 @@ export function requestOf(data: Record<string, unknown>): PendingApproval | null
   };
 }
 
-/** Applies one bus event to the open requests. */
 export function applyEvent(current: readonly PendingApproval[], event: { readonly type?: unknown; readonly data?: Record<string, unknown> }): readonly PendingApproval[] {
   if (event.data === undefined) return current;
   if (event.type === SELF_EDIT_EVENTS.requested) {
@@ -62,19 +57,12 @@ export function applyEvent(current: readonly PendingApproval[], event: { readonl
   return event.type === SELF_EDIT_EVENTS.answered ? current.filter((one) => one.approvalId !== event.data!["approval_id"]) : current;
 }
 
-/** A test starts with no open request. */
 export function resetSelfEditApprovals(): void {
   publish([]);
 }
 
-/** The log is read in pages of this size when the window needs every request again. */
 const REPLAY_PAGE = 500;
 
-/**
- * Mounted once by the shell (through `NotificationSync`): the open requests of `self_edit.*`. The live events come from the window's one event stream
- * (features/events/EventHub.ts); at each (re)open the log is read again from the start, so a window opened late still sees every request and none is lost
- * in a gap. A request applied twice is the same request (`applyEvent` keeps one per approval id).
- */
 export function useSelfEditApprovalEvents(): void {
   const client = useClient();
   useEffect(() => {
@@ -94,7 +82,6 @@ export function useSelfEditApprovalEvents(): void {
         }
         publish(next);
       } catch {
-        // an older host, or a transport with no log read: no card is shown
       }
     };
     const stop = eventHubOf(client).on("self_edit.", {
@@ -149,7 +136,6 @@ export function ApprovalCard({ request, onAnswer }: { request: PendingApproval; 
   );
 }
 
-/** The open requests as cards; an answer is sent once, and the card goes when the answered event arrives. */
 export function SelfEditApprovalCards() {
   const client = useClient();
   const open = usePending();

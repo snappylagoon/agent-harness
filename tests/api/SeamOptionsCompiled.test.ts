@@ -1,5 +1,3 @@
-// The compiled app mounts the seams through the plugin loader, which copies option values (a class instance arrives as a plain object, without its prototype).
-// Each seam the host mounts from a value the program gives must still hold a working one when the modules come from the compiled map.
 import { afterAll, describe, expect, test } from "bun:test";
 import { BUNDLED_MODULES } from "@agent-harness/api/Modules";
 import { FileExtractors } from "@agent-harness/sessions/files/Extractor";

@@ -9,7 +9,6 @@ import { SERVER, cli } from "./Support";
 import { GROUPS, ROWS } from "./rows/All";
 import { file, session } from "./rows/Row";
 
-// The rows live in tests/cli/rows/<Group>.rows.ts, one file per command group; All.ts gathers them.
 
 describe("the rows", () => {
   test("every row name is unique", () => {

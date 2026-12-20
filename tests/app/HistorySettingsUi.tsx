@@ -6,8 +6,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The history of the two settings kinds in the DOM, on the demo world: a session type's stored settings (Settings, Sessions tab) and a session's own
-// overrides (the session settings dialog). Registered by `Ui.test.tsx`.
 
 const body = () => within(document.body);
 
@@ -41,7 +39,7 @@ export function historySettingsTests(): void {
 
     test("the type view lists its versions and a restore passes the stored version as expectedVersion", async () => {
       const { connection, restores } = connect();
-      await setType(connection, 4); // v2
+      await setType(connection, 4);
       const view = await openTypeHistory(connection);
       expect(within(view.getByRole("list", { name: "Versions" })).getAllByRole("listitem")).toHaveLength(2);
       fireEvent.click(view.getByRole("button", { name: "Restore version 1" }));
@@ -50,7 +48,7 @@ export function historySettingsTests(): void {
       await waitFor(() => expect(restores).toHaveLength(1));
       expect(restores[0]).toMatchObject({ code: "chat", version: 1, expectedVersion: 2 });
       await waitUntilGone(() => body().queryByRole("alertdialog"));
-      await waitFor(() => view.getByRole("button", { name: "Restore version 2" })); // the restore is v3
+      await waitFor(() => view.getByRole("button", { name: "Restore version 2" }));
       expect((await connection.client.sessionTypes.settings.get({ code: "chat" })).settings?.version).toBe(3);
     });
 
@@ -60,7 +58,7 @@ export function historySettingsTests(): void {
       const view = await openTypeHistory(connection);
       fireEvent.click(view.getByRole("button", { name: "Restore version 1" }));
       const dialog = await waitFor(() => body().getByRole("alertdialog"));
-      await setType(connection, 6); // another writer: v3
+      await setType(connection, 6);
       fireEvent.click(await waitFor(() => within(dialog).getByRole("button", { name: "Restore" })));
       const alert = await waitFor(() => within(dialog).getByRole("alert"));
       expect(alert.textContent).toContain("(settings_version_conflict)");

@@ -20,12 +20,9 @@ import { rowDetail } from "./RowDetail";
 import { DialogEvent, DialogPhase, formShows, isEditable } from "./RowDialog";
 import type { RowDialogEvent, RowDialogState, RowTarget } from "./RowDialog";
 
-// The dialogs the Models tab opens over its lists, driven by one reducer (`RowDialog.ts`): the read-only view of a row, the editor form, and the question asked when a
-// form with unsaved input is closed. The save runs here, so the form is a plain form and the phase (Saving, Failed) is the one source of what it shows.
 
 const rowsOf = (catalogue: ModelCatalogue, kind: RowKind): readonly CatalogueRow[] => (kind === KIND.Model ? catalogue.models : kind === KIND.Provider ? catalogue.providers : catalogue.links);
 
-/** The row a target names, or undefined for a new one (or one the catalogue no longer has). */
 export const rowOfTarget = (catalogue: ModelCatalogue, target: RowTarget): CatalogueRow | undefined => (target.id === null ? undefined : rowsOf(catalogue, target.kind).find((one) => one.id === target.id));
 
 export function RowDialogs({ catalogue, state, dispatch }: { catalogue: ModelCatalogue; state: RowDialogState; dispatch: Dispatch<RowDialogEvent> }) {
@@ -82,7 +79,7 @@ export function RowDialogs({ catalogue, state, dispatch }: { catalogue: ModelCat
           )}
         </DialogContent>
       </Dialog>
-      <AlertDialog open={state.phase === DialogPhase.Discarding} // the buttons answer for themselves (`close-press`); an Escape or a press outside keeps editing
+      <AlertDialog open={state.phase === DialogPhase.Discarding}
         onOpenChange={(open, details) => (open || details.reason === "close-press" ? undefined : dispatch({ type: DialogEvent.Keep }))}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -101,7 +98,6 @@ export function RowDialogs({ catalogue, state, dispatch }: { catalogue: ModelCat
   );
 }
 
-/** The mark in front of a viewed row: a provider has its own, a card or a provider model has its maker's. */
 function viewMark(catalogue: ModelCatalogue, kind: RowKind, row: CatalogueRow, name: string) {
   return kind === KIND.Provider ? <AiMark name={name} provider={row.id} scope={AiIconScope.Provider} /> : <AiMark name={name} modelId={kind === KIND.Link ? linkModelId(catalogue, row) : row.id} scope={AiIconScope.Lab} />;
 }

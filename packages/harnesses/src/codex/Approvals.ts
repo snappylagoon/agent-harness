@@ -12,10 +12,6 @@ function text(value: unknown): string {
   return value === undefined || value === null ? "" : String(value);
 }
 
-/**
- * What a server's approval request asks, in the terms `AiCliHost.approve` takes: the tool (`shell`, `apply_patch`,
- * `permissions`), the exact input the person is shown, and the item id as the call's id.
- */
 export function approvalRequestOf(method: CodexApprovalRequest, params: unknown): AiToolApprovalRequest {
   const p = rowOf(params);
   const toolUseId = text(p.itemId);
@@ -29,14 +25,6 @@ export function approvalRequestOf(method: CodexApprovalRequest, params: unknown)
   }
 }
 
-/**
- * The reply to the request, from the host's verdict:
- *
- * | request | allowed | refused | turn canceled |
- * |---|---|---|---|
- * | command, file change | `{ decision: "accept" }` (`acceptForSession`: never, the host decides each call) | `decline` | `cancel` |
- * | permissions | `{ permissions: <as asked>, scope: "turn" }` | `{ permissions: {} }` | `{ permissions: {} }` |
- */
 export function approvalReplyOf(
   method: CodexApprovalRequest,
   params: unknown,

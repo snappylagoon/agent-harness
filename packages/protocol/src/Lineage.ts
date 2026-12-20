@@ -1,9 +1,4 @@
-/**
- * Lineage of a task folder: who made it from what. These are the only homes of the wire strings of a lineage row
- * (the `origin` and the kinds of the parent and the child).
- */
 
-/** How a lineage row came to be. */
 export const LineageOrigin = {
   Orchestrator: "orchestrator",
   Cli: "cli",
@@ -11,7 +6,6 @@ export const LineageOrigin = {
 } as const;
 export type LineageOrigin = (typeof LineageOrigin)[keyof typeof LineageOrigin];
 
-/** What a side of a lineage row is. */
 export const LineageKind = {
   TaskFolder: "task_folder",
   Session: "session",

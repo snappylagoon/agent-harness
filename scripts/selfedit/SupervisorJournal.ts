@@ -9,7 +9,6 @@ function checksum(value: Omit<JournalRow, "checksum">): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-/** The native lease must remain held for this object's entire lifetime. Torn/corrupt tails block all effects. */
 export class SupervisorJournal {
   private rows: JournalRow[];
   private poisoned = false;

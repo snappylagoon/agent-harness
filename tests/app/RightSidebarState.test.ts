@@ -6,7 +6,6 @@ import type { DockTree } from "@agent-harness/app/features/layout/Layout";
 import { RightSidebarEventKind as Kind, RightSidebarPhase as Phase, isRightSidebarKey, reduceRightSidebar } from "@agent-harness/app/features/surfaces/RightSidebarState";
 import type { RightSidebarEvent, RightSidebarState } from "@agent-harness/app/features/surfaces/RightSidebarState";
 
-// The right column's state machine as a table: one row per (state, event) pair that matters, including the stale ones (they change nothing).
 
 const closed: RightSidebarState = { phase: Phase.Closed, width: 320 };
 const opened: RightSidebarState = { phase: Phase.Open, width: 320 };

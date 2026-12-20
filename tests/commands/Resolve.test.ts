@@ -5,7 +5,6 @@ import type { ICommandEntry } from "@agent-harness/kernel";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, DisabledReason, ResolutionKind, buildCatalogue, resolveCommand, suggestNames } from "@agent-harness/plugin-commands";
 import type { ICommandPolicy, ICommandSource } from "@agent-harness/plugin-commands";
 
-// Resolution as a pure state machine: every state it can end in, from a catalogue, a policy and what the caller may do (docs/COMMANDS.md, "Resolution").
 
 const done: ICommandEntry["handler"] = () => ({ ok: true, message: "done", effects: [] });
 const make = (name: string, entry: Partial<ICommandEntry>, plugin: string | null = "p"): ICommandSource => ({

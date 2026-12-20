@@ -1,8 +1,3 @@
-/**
- * `MikroPluginTableRepository`: the table tier of one collection (`plg_<plugin>__<collection>`, docs/PLUGIN_DATA.md) through
- * parameterised raw SQL. The DDL comes from `planTable` (core) and runs in the unit's transaction. A write goes through
- * `MikroPluginDataRepository.writeRecord`, the ONE writer of a record's change event: this class only says how to change its own row.
- */
 
 import {
   AiErrorCode,
@@ -45,7 +40,6 @@ export class MikroPluginTableRepository implements IPluginTableRepository {
   private readonly table: string;
   private readonly t: string;
   private readonly pg: boolean;
-  /** The columns of the fields, by name, with their field type. */
   private readonly columns: ReadonlyMap<string, PluginDataFieldType>;
 
   constructor(
@@ -105,7 +99,6 @@ export class MikroPluginTableRepository implements IPluginTableRepository {
     });
   }
 
-  /** The column expression of a field in a filter or an order (`r` is the table alias); undefined for the built-ins. */
   private readonly resolve = (field: string): string | undefined => (this.columns.has(field) ? `r.${quoteIdentifier(field)}` : undefined);
 
   private cell(name: string, value: unknown): unknown {
@@ -128,7 +121,6 @@ export class MikroPluginTableRepository implements IPluginTableRepository {
     return this.pg && this.columns.get(name) === PluginDataFieldType.Json ? "?::jsonb" : "?";
   }
 
-  /** The field columns and values of a record's data, in column order; an undeclared key raises `invalid_input`. */
   private cells(data: Record<string, unknown>): { names: string[]; values: unknown[] } {
     for (const key of Object.keys(data)) {
       if (!this.columns.has(key)) {
@@ -208,7 +200,6 @@ export class MikroPluginTableRepository implements IPluginTableRepository {
     return await this.execute(`insert into ${this.t} (${columns}) values (${markers})${conflict}`, [...fixedValues, ...values]);
   }
 
-  /** Changes the row if its version is still `from` (and it is live or soft-deleted as asked); the number of rows changed. */
   private async race(key: PluginDataKey, id: string, from: number, next: PluginRecord, deleted: "live" | "gone" | "any"): Promise<number> {
     const { names, values } = this.cells(next.data);
     const sets = [...names.map((n) => `${quoteIdentifier(n)} = ${this.marker(n)}`), '"version" = ?', '"updated_at" = ?', '"deleted_at" = ?'];
@@ -363,7 +354,6 @@ export class MikroPluginTableRepository implements IPluginTableRepository {
     return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? value : null;
   }
 
-  /** The live rows of the given scopes; an id live in a later scope hides the rows of the earlier ones. */
   private visible(keys: readonly PluginDataKey[]): Sql {
     const scopes = keys.map((key, index) => {
       const own: Sql = { text: "r.tenant = ? and r.scope_kind = ? and r.scope_id = ?", params: [key.tenant, key.scopeKind, key.scopeId] };

@@ -11,8 +11,6 @@ import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "./QuietChat";
 
-// Skills a person invokes (docs/specs/SKILLS_AND_MARKETPLACE_PLAN.md, S2): `$name text` and `/name text` give the skill its arguments, and
-// `user-invocable: false` keeps a skill from both.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -57,7 +55,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
@@ -68,7 +65,6 @@ async function sentText(host: IHost, sessionId: string, turnId: string): Promise
     const got = await host.getTurn({ caller: ann, sessionId, turnId });
     if (!["pending", "running"].includes(got.turn.state)) {
       const message = got.messages.find((stored) => stored.message.role.value === "user")?.message;
-      // the line typed for a prompt command is shown to the person, never sent: the model reads its expansion
       return (message?.content ?? []).flatMap((part) => (part.kind === "text" && part.source?.kind !== "command_line" ? [part.text] : [])).join("");
     }
     if (Date.now() > stop) {

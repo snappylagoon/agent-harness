@@ -5,9 +5,6 @@ import type { FollowEvent, FollowState } from "@agent-harness/app/features/chat/
 import { sendScrollOf } from "@agent-harness/app/features/chat/SendScroll";
 import type { FollowState } from "@agent-harness/app/features/chat/ScrollFollow";
 
-// The transcript's follow machine (docs/APP.md, "Transcript scrolling"): Following pins the view to the end while a reply streams, Escaped leaves it where the person is,
-// ScrollingToEnd waits for the bottom jump, RevealRequired waits for the reveal of a message just sent. A scroll up escapes at once, even by a few pixels near the
-// end; growing content never re-pins an escaped view; only a move toward the end resumes following.
 
 const F: FollowState = { kind: FollowKind.Following };
 const E: FollowState = { kind: FollowKind.Escaped };
@@ -29,7 +26,6 @@ const run = (start: FollowState, events: readonly FollowEvent[]): FollowState =>
 
 describe("follow transitions", () => {
   const rows: readonly (readonly [string, FollowState, FollowEvent, FollowState])[] = [
-    // (the cases are computed from the machine, not baked literals: a stale copy of this table can not pass against a changed machine)
     ["wheel up escapes", F, wheel(-3), E],
     ["wheel down keeps following", F, wheel(40), F],
     ["wheel up with nothing to scroll is ignored", F, wheel(-3, false), F],
@@ -41,7 +37,6 @@ describe("follow transitions", () => {
     ["arrow up with nothing to scroll is ignored", F, key("ArrowUp", false), F],
     ["scrollbar drag up (top fell, far from the end) escapes", F, scrolled(900, 700, 200), E],
     ["a 3px scroll up inside the edge threshold escapes (trackpad)", F, scrolled(1000, 997, 3), E],
-    // a fall with room below is the person's at any distance (scrollbar drag, trackpad, inside the 8px edge); a clamp that keeps the top is not a fall
     ["a 4px scroll up inside the edge escapes (scrollbar drag)", F, scrolled(1000, 996, 4), E],
     ["a scroll that keeps the top while content shrinks is not an escape", F, scrolled(1000, 1000, 0), F],
     ["a pin while content grows (top rose) stays following", F, scrolled(900, 950, 120), F],

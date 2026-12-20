@@ -6,15 +6,12 @@ import type { DockTree, LayoutDoc } from "@agent-harness/app/features/layout/Lay
 import { SessionPlacement } from "@agent-harness/app/features/navigation/Routes";
 import { SubAgentOpen, subAgentOpenPath } from "@agent-harness/app/features/subagents/OpenPlacement";
 
-// Where a sub-agent row opens its session: the route it takes (table) and what the dock does with that route's placement (the same `splitActive` the
-// navigation controller calls for a drop on a pane edge). happy-dom has no layout, so the geometry of the new pane is a real-window check.
 
 const scope = { kind: LayoutScopeKind.Project, id: "p1" } as const;
 const lead = openSessionPane(defaultLayout(scope), "lead", { mode: "open-or-activate" });
 const AXIS_OF = { [SessionPlacement.Right]: Axis.Row, [SessionPlacement.Below]: Axis.Column } as const;
 const shape = (tree: DockTree): unknown => (tree.type === "group" ? tree.tabs : { [tree.direction]: tree.children.map(shape) });
 
-/** What the controller does for `placement`: a new chat pane in a split of the focused group. */
 const placed = (doc: LayoutDoc, sessionId: string, placement: keyof typeof AXIS_OF): LayoutDoc =>
   splitActive(doc, AXIS_OF[placement], newChatPaneId(doc, sessionId), { kind: PaneKind.Chat, sessionId });
 

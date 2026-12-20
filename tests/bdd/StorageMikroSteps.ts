@@ -12,8 +12,6 @@ import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/Un
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// The MikroORM-only scenarios (storage_mikro.feature). They own their store: the same provisioning as the conformance
-// scenarios (tests/bdd/storage/libsql.ts: a libSQL file) and the `mikro` ORM.
 
 type MikroStore = {
   readonly url: string;
@@ -21,7 +19,6 @@ type MikroStore = {
   second: IStorage | null;
   session: Session | null;
   turn: SessionTurn | null;
-  /** What the scenario read, in order. */
   reads: Session[];
   loaded: SessionTurn | null;
   claims: unknown[];
@@ -39,8 +36,6 @@ function storeOf(world: World): MikroStore {
   return store;
 }
 
-// These scenarios are about what an ORM with an identity map does with a stale read: two units hold a read open at once on two connections. That is
-// what deferred transactions are (a reader that holds no write lock); with the default BEGIN IMMEDIATE the second would wait for the first (docs/SQLITE.md).
 async function secondOf(store: MikroStore): Promise<IStorage> {
   store.second ??= await openStorage(store.url, DEFERRED);
   return store.second;
@@ -103,7 +98,6 @@ function isPlain(value: unknown): boolean {
   return typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype;
 }
 
-// ── a store ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("a mikro store with a session titled {string}", async (world: World, title: string) => {
   const store = await open(world);
@@ -128,7 +122,6 @@ steps.step("a second connection to the mikro store", async (world: World) => {
   await secondOf(storeOf(world));
 });
 
-// ── (a) the identity map does not leak a stale entity ────────────────────────────────────────────────────────────────────
 
 steps.step("the first connection reads the session and commits", async (world: World) => {
   const store = storeOf(world);
@@ -177,13 +170,12 @@ steps.step("MikroORM's identity map holds nothing", async (world: World) => {
   }
 });
 
-// ── (b) a rolled-back unit leaves nothing behind ────────────────────────────────────────────────────────────────────────
 
 steps.step("the first connection adds a session titled {string}, reads it back, and rolls back", async (world: World, title: string) => {
   const store = storeOf(world);
   const uow = await store.first.unitOfWork();
   const added = await addSession(uow, title);
-  expect(await uow.sessions.get(added.id)).not.toBeNull(); // visible inside its own unit, committed or not
+  expect(await uow.sessions.get(added.id)).not.toBeNull();
   await uow.rollback();
 });
 
@@ -196,7 +188,6 @@ steps.step("the first connection finds only the session titled {string}", async 
   expect(found!.title).toBe(title);
 });
 
-// ── (c) plain objects in, plain objects out ─────────────────────────────────────────────────────────────────────────────
 
 const TITLE = "Zażółć gęślą jaźń 🚀 日本語 — “quotes”\nand a tab\t";
 const WHEN = new Date("2031-02-03T04:05:06.789Z");
@@ -228,7 +219,6 @@ steps.step("the first connection writes a session and a turn made of plain objec
 steps.step("the record handed in is still a plain object with the fields it had", (world: World) => {
   const handed = storeOf(world).handedIn!;
   expect(isPlain(handed.session)).toBe(true);
-  // `add` stamps createdAt and updatedAt, which were already fields
   expect(Object.keys(handed.session)).toEqual(handed.keys);
 });
 
@@ -268,12 +258,10 @@ steps.step("the dates, the unicode text and the JSON, a Date and bytes inside it
   expect(snapshot.looksLikeADate).toBe("2031-02-03T04:05:06.789Z");
 });
 
-// ── (d) claim is one conditional update ────────────────────────────────────────────────────────────────────────────────
 
 steps.step("both connections read the turn, then the first claims it and commits, then the second claims it", async (world: World) => {
   const store = storeOf(world);
   const units = [await store.first.unitOfWork(), await (await secondOf(store)).unitOfWork()];
-  // both hold the turn as an object, and the second's snapshot of the database starts here, before the first's claim
   for (const uow of units) {
     const loaded = await uow.turns.get(store.turn!.id);
     expect(loaded!.state).toBe(SessionTurnState.Pending);
@@ -284,7 +272,7 @@ steps.step("both connections read the turn, then the first claims it and commits
       store.claims.push(await uow.turns.claim(store.turn!.id, `worker-${who}`, new Date(1_000 + who)));
       await uow.commit();
     } catch (error) {
-      store.claims.push(error); // a stale snapshot may refuse to write (SQLITE_BUSY_SNAPSHOT): that is not a win either
+      store.claims.push(error);
       await uow.rollback();
     }
   }
@@ -323,7 +311,6 @@ steps.step("the loaded turn is running and held by {string}", (world: World, wor
   expect(loaded.claimedBy).toBe(worker);
 });
 
-// ── (e) save after a change ────────────────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("the session is changed to {string} and the unit commits without a save", async (world: World, title: string) => {
   const store = storeOf(world);
@@ -370,11 +357,9 @@ steps.step("saving a session that was never added changes nothing and does not f
   await uow.commit();
 });
 
-// ── the mapping, and the lazy load ─────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("no record field lacks an entity property and no entity property lacks a record field", () => {
   for (const [record, mapped] of Object.entries(ENTITY_OF_RECORD)) {
-    // a constraint property (`fk_...`) only makes the database declare a foreign key: it is no field of the record
     const properties = Object.keys(mapped.entity.meta.properties).filter((name) => !name.startsWith(CONSTRAINT_PREFIX)).sort();
     expect({ record, fields: [...mapped.fields].sort() }).toEqual({ record, fields: properties });
   }

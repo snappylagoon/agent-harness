@@ -1,15 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-// The bench task table (FreeHand F0). A task is deterministic: the checker reads only the disk of the
-// session folder, never the model's wording. No model and no network here.
 
 export type CheckResult = { pass: boolean; reason: string };
 
 export type BenchTask = {
   id: string;
   title: string;
-  /** Relative path (sub-folders and spaces allowed) to content. */
   seed: Readonly<Record<string, string | Uint8Array>>;
   prompt: string;
   check(folder: string): Promise<CheckResult> | CheckResult;
@@ -32,7 +29,6 @@ const readText = (folder: string, rel: string): string | undefined => {
 };
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at]);
 
-/** Writes the seed of a task into a folder, creating the directories. */
 export const seedFolder = (folder: string, task: BenchTask): void => {
   for (const [rel, content] of Object.entries(task.seed)) {
     const path = join(folder, rel);
@@ -41,7 +37,6 @@ export const seedFolder = (folder: string, task: BenchTask): void => {
   }
 };
 
-/** The check shared by the in-place edit tasks: exactly the line `from` became `to`, bytes elsewhere untouched. */
 const editedInPlace = (folder: string, rel: string, original: string, from: string, to: string): CheckResult => {
   const raw = readBytes(folder, rel);
   if (raw === undefined) return fail(`missing ${rel}`);

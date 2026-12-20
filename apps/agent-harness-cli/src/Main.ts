@@ -16,7 +16,6 @@ import { VERSION } from "./Version";
 
 const VALUE_FLAGS = new Set(GLOBAL_FLAGS.filter((f) => f.kind !== "boolean").flatMap((f) => [`--${f.name}`, ...(f.short === undefined ? [] : [`-${f.short}`])]));
 
-/** What a failure looks like to a person, and, with `--json`, to a script (on standard error: standard output stays the result). */
 function report(error: unknown, io: Io, json: boolean): number {
   const code = exitCodeOf(error);
   const message = error instanceof Error ? error.message : String(error);
@@ -43,7 +42,6 @@ function checkCount(command: Command, positionals: readonly string[]): void {
   }
 }
 
-/** Runs the command line and returns the exit code; it never exits the process and never throws. */
 export async function main(argv: readonly string[], rawIo: Io, table: readonly Command[] = COMMANDS): Promise<number> {
   const json = argv.includes("--json");
   let io = rawIo;
@@ -83,7 +81,6 @@ export async function main(argv: readonly string[], rawIo: Io, table: readonly C
     }
     checkCount(command, positionals);
     if (flags.bool("no-input")) {
-      // every prompt of the program goes through readLine: refusing it here covers them all
       const asking = io;
       io = {
         ...asking,
@@ -105,7 +102,6 @@ export async function main(argv: readonly string[], rawIo: Io, table: readonly C
     flags = resolved.flags;
     const seen: { session?: string; turn?: string } = {};
     if (settings.token !== null) {
-      // nothing the program writes may hold the token, whatever a server echoes back
       const hide = redactor([settings.token]);
       const shown = io;
       io = { ...shown, stdout: (text) => shown.stdout(hide(text)), stderr: (text) => shown.stderr(hide(text)) };
@@ -118,7 +114,6 @@ export async function main(argv: readonly string[], rawIo: Io, table: readonly C
       const observe = (value: unknown): void => void Object.assign(seen, idsOfResult(command, value));
       const code = await command.run(contextOf(io, positionals.slice(command.path.length), flags, connection?.client ?? noClient(), connection?.ai ?? noAi(), settings, json, flags.bool("quiet"), observe));
       if (command.client && (code ?? EXIT.ok) === EXIT.ok) {
-        // what the command named or made is what `@last` means next time
         writeLast(lastFile, { ...idsOfArgs(command, positionals.slice(command.path.length)), ...seen }, (io.env["AGENT_HARNESS_CONFIG"] ?? "") !== "");
       }
       return code ?? EXIT.ok;
@@ -151,12 +146,10 @@ function contextOf(io: Io, args: readonly string[], flags: Context["flags"], cli
   };
 }
 
-/** A connection without a model API client: any use is told to the person. */
 function noAi(): Context["ai"] {
   return new Proxy({}, { get: () => { throw new UsageError("the model API needs a server: pass --url <url>"); } }) as Context["ai"];
 }
 
-/** For a command that does not talk to a server: any use of the client is a bug of the table. */
 function noClient(): Context["client"] {
   return new Proxy({}, { get: () => { throw new Error("this command has no client (client: false in the table)"); } }) as Context["client"];
 }

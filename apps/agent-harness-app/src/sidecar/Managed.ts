@@ -1,4 +1,3 @@
-/** Desktop projection of native engine custody. No engine spawn, stdin, adoption or admission release lives in the page. */
 import { createAiClient, createClient, createEndpointRef } from "@agent-harness/client-sdk";
 import type { AgentClient, Endpoint } from "@agent-harness/client-sdk";
 import { createSwapChannel } from "../connection/Swap";
@@ -16,9 +15,7 @@ export type ManagedDesktopAck = { readonly connectionRef: string; readonly gener
 export type ManagedDesktopPort = {
   bootstrap(signal: AbortSignal): Promise<ManagedDesktopOffer>;
   resolve(offer: ManagedDesktopOffer, signal: AbortSignal): Promise<Endpoint>;
-  /** Fresh native birth/generation and admission observation; unknown never authorizes client ACK. */
   observe(offer: ManagedDesktopOffer, signal: AbortSignal): Promise<{ phase: "probation" | "open"; acceptedUserWrites: boolean; releaseConfirmed:boolean }>;
-  /** Native owner verifies and stores the exact app ACK, without releasing admission. */
   acknowledge(offer: ManagedDesktopOffer, signal: AbortSignal): Promise<ManagedDesktopAck>;
   shutdown(signal: AbortSignal): Promise<void>;
 };
@@ -38,7 +35,6 @@ const positive = (value: unknown): value is number => Number.isSafeInteger(value
 function identity(value: ManagedProcess): boolean { return value && positive(value.pid) && typeof value.createdAt === "string" && /^[0-9]{1,24}$/.test(value.createdAt); }
 function sameProcess(a: ManagedProcess, b: ManagedProcess): boolean { return a.pid === b.pid && a.createdAt === b.createdAt; }
 function sameOffer(a: ManagedDesktopOffer, b: ManagedDesktopOffer): boolean { return JSON.stringify(a) === JSON.stringify(b); }
-/** Native event payloads contain metadata only. Copy the closed contract instead of retaining arbitrary event properties. */
 export function managedDesktopOffer(input: ManagedDesktopOffer): ManagedDesktopOffer {
   if (!input || input.version !== 1 || (input.clientTier!=="desktop"&&input.clientTier!=="api_fixture") || !identifier(input.connectionRef) || !positive(input.generation) || !identity(input.process) || !identity(input.owner) || !positive(input.sourceGeneration) || !positive(input.leaseGeneration) || !/^[a-f0-9]{64}$/.test(input.artifactDigest) || !identifier(input.buildId)) throw new Error("managed_desktop_offer_invalid");
   const context = input.context;
@@ -97,7 +93,7 @@ export class ManagedSidecarManager {
     try{
     const endpoint = await this.native.resolve(offer, signal);
     if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint.baseUrl) || !endpoint.token || endpoint.token.length > 4096) throw new Error("managed_desktop_endpoint_refused");
-    this.ref.set(endpoint); // Existing SDK requests and subscriptions follow the same reference.
+    this.ref.set(endpoint);
     step=ManagedDesktopBindStep.Admission;const admission=await this.native.observe(offer,signal);
     const probation=admission.phase==="probation"&&!admission.acceptedUserWrites;
     if(!probation&&!(admission.phase==="open"&&admission.acceptedUserWrites&&admission.releaseConfirmed))throw new Error("managed_desktop_admission_unconfirmed");
@@ -125,7 +121,6 @@ export class ManagedSidecarManager {
     return { connectionRef: offer.connectionRef, generation: offer.generation, process: { ...offer.process }, context: structuredClone(context) };
     }catch{throw new BindFailure(step);}
   }
-  /** Called after the driver committed canonical completion and explicitly released admission. Never releases it here. */
   async acceptReleased(input: ManagedDesktopOffer, signal?: AbortSignal): Promise<void> {
     const offer = managedDesktopOffer(input); const state = this.state;
     if ((state.phase !== "verified" && state.phase !== "ready") || !sameOffer(state.offer, offer)) throw new Error("managed_desktop_release_stale");
@@ -133,7 +128,6 @@ export class ManagedSidecarManager {
     if (observed.phase !== "open" || !observed.acceptedUserWrites || !observed.releaseConfirmed || this.state !== state) throw new Error("managed_desktop_release_unconfirmed");
     this.state = { phase: "ready", offer, ack: state.ack }; this.swap.provide(this.ref.current());
   }
-  /** Window/page exit only detaches UI transport; the external native owner retains the engine. */
   async close(): Promise<void> { this.lifetime.abort(); this.state = { phase: "closed" }; await this.client.close(); }
   async shutdown(signal?: AbortSignal): Promise<void> { const scoped = this.signal(signal); await this.bounded(this.native.shutdown(scoped), scoped); await this.close(); }
 }

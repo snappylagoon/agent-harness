@@ -8,11 +8,9 @@ import type { IFilePutInput, IFileRange, IFileStore, IStoredBlob } from "./FileS
 import { blobKey, checkTenant, clampRange, digest, hashOfKey, limitOf } from "./Layout";
 
 export interface LocalFileStoreOptions {
-  /** The folder the blobs live under: `<directory>/<tenant>/<aa>/<bb>/<sha256>`. */
   readonly directory: string;
 }
 
-/** Windows refuses paths over about 260 characters unless they carry the extended-length prefix. */
 function extended(path: string): string {
   if (process.platform === "win32" && path.length >= 240 && !path.startsWith("\\\\?\\")) {
     return path.startsWith("\\\\") ? `\\\\?\\UNC\\${path.slice(2)}` : `\\\\?\\${path}`;
@@ -25,10 +23,6 @@ function missing(error: unknown): boolean {
   return code === "ENOENT" || code === "ENOTDIR";
 }
 
-/**
- * Blobs in a local folder (the development and test default). A put writes a temporary file under `<directory>/.tmp/` and renames
- * it into place, so a reader never sees half a blob. Paths are built from validated segments only (a tenant and a hex hash).
- */
 export class LocalFileStore implements IFileStore {
   readonly kind = "local";
   private readonly root: string;
@@ -78,7 +72,6 @@ export class LocalFileStore implements IFileStore {
       try {
         await rename(tmp, target);
       } catch (error) {
-        // Another put of the same bytes won the race (Windows refuses to rename over a file): that is the dedupe case.
         const code = (error as { code?: string }).code;
         if ((code === "EEXIST" || code === "EPERM" || code === "EACCES") && (await this.exists(target))) {
           return { key, sha256, bytes, existed: true };

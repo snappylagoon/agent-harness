@@ -16,14 +16,8 @@ import type { ExpectedEvent, GoldenManifest } from "./Manifest";
 import { PLUGIN_EVENTS } from "./PluginEvents";
 import type { PluginEventCollector } from "./PluginEvents";
 
-/**
- * The journal verifier (plan section 3). The checks are pure functions over `JournalData` (plain data); `readJournal` fills
- * that data from the host's stored records, `verifyJournal` reads, drains and checks.
- */
 
-// ── the data ────────────────────────────────────────────────────────────────────
 
-/** One line of a stored trace: `{ c: class, e: event }`; a marker has `c` marker. */
 export type JournalLine = { readonly c: string; readonly e: Readonly<Record<string, unknown>> };
 export type JournalTurn = { readonly id: string; readonly lines: readonly JournalLine[] };
 export type JournalAttempt = { readonly n: number; readonly status: string; readonly errorType: string | null };
@@ -35,15 +29,11 @@ export type JournalRun = {
   readonly turnId: string | null;
   readonly settingsDigest: string;
   readonly inputDigest: string;
-  /** The instant first-sentence title run: written at once, with no model call, no attempt and no digest. */
   readonly provisional?: boolean;
-  /** The run is a person's action (a rename, an added fact): no model call, no attempt, no digest and no operation event. */
   readonly person?: boolean;
   readonly attempts: readonly JournalAttempt[];
 };
-/** A row of the usage ledger: what one model call was for, and the message id it carries. */
 export type JournalLedgerRow = { readonly purpose: string; readonly messageId: string };
-/** A load that failed: its error code (when it has one) and where. */
 export type JournalLoadError = { readonly code: string | null; readonly message: string; readonly turn?: string };
 export type JournalSession = {
   readonly id: string;
@@ -51,22 +41,18 @@ export type JournalSession = {
   readonly traceProblems: readonly string[];
   readonly runs: readonly JournalRun[];
   readonly ledger: readonly JournalLedgerRow[];
-  /** `host.sessionUsage(...).tokens`: input plus output tokens. */
   readonly usageTokens: number;
   readonly loadErrors: readonly JournalLoadError[];
 };
 export type JournalData = {
   readonly sessions: readonly JournalSession[];
-  /** The plugin bus events the collector saved (names only). */
   readonly plugin: readonly string[];
-  /** Also parse every line with the protocol schema (stored lines only; crafted ones are not complete). */
   readonly strict: boolean;
 };
 
 export type Finding = { readonly session: string; readonly turn: string; readonly seq?: number; readonly rule: string; readonly message: string };
 export type VerifyResult = { readonly findings: readonly Finding[]; readonly warnings: readonly Finding[]; readonly ok: boolean };
 
-/** The rule names a finding carries. */
 export const RULE = {
   Load: "load",
   TraceNotConfigured: "trace.not_configured",
@@ -117,7 +103,6 @@ function pathOf(value: unknown, path: string): unknown {
 const callOf = (line: JournalLine): Record<string, unknown> => (pathOf(line.e, "call") ?? {}) as Record<string, unknown>;
 const callIdOf = (line: JournalLine): string => String(callOf(line).toolUseId ?? "");
 
-// ── a finding with its allow-list reading ───────────────────────────────────────
 
 type Candidate = { readonly finding: Finding; readonly allow?: readonly AllowFinding[] };
 
@@ -138,7 +123,6 @@ function turnNumber(session: JournalSession, turnId: string | null): number | un
   return at < 0 ? undefined : at + 1;
 }
 
-// ── 0. loading problems ─────────────────────────────────────────────────────────
 
 function checkLoad(ctx: Context): void {
   for (const session of ctx.data.sessions) {
@@ -149,7 +133,6 @@ function checkLoad(ctx: Context): void {
   }
 }
 
-// ── 1. shape ────────────────────────────────────────────────────────────────────
 
 function checkShape(ctx: Context, session: JournalSession, turn: JournalTurn): void {
   for (const line of turn.lines) {
@@ -178,18 +161,13 @@ function checkShape(ctx: Context, session: JournalSession, turn: JournalTurn): v
   }
 }
 
-// ── 2. order, per turn ──────────────────────────────────────────────────────────
 
-/** A pair rule: each `after` line needs an earlier `before` line with the same key. */
 type PairRule = {
   readonly before: string;
   readonly after: readonly string[];
   readonly key: (line: JournalLine) => string;
-  /** An `after` without a `before` is a finding. */
   readonly requireBefore: boolean;
-  /** A `before` without an `after` is a finding. */
   readonly requireAfter: boolean;
-  /** An `after` this holds for needs no `before` (an approval the permissions gave at once, `automatic`, was never asked). */
   readonly unasked?: (line: JournalLine) => boolean;
 };
 
@@ -202,7 +180,6 @@ const PAIR_RULES: readonly PairRule[] = [
   { before: K.TurnSuspended, after: [K.TurnResumed], key: () => "", requireBefore: true, requireAfter: false },
 ];
 
-/** What may come after `turn.persisted`. */
 const AFTER_PERSISTED: ReadonlySet<string> = new Set([K.OperationCompleted, K.OperationFailed, K.OperationSkipped, S.SessionStateChanged, MEMORY_CHANGED]);
 
 function checkPairs(ctx: Context, session: JournalSession, turn: JournalTurn, lines: readonly JournalLine[]): void {
@@ -234,7 +211,6 @@ function checkPairs(ctx: Context, session: JournalSession, turn: JournalTurn, li
 
 function checkOrder(ctx: Context, session: JournalSession, turn: JournalTurn, index: number): void {
   const lines = turn.lines.filter((line) => !isMarker(line));
-  // `seq` is unique and increasing (a gap is normal: the deltas are not read).
   let last = 0;
   for (const line of lines) {
     const seq = seqOf(line);
@@ -266,7 +242,6 @@ function checkOrder(ctx: Context, session: JournalSession, turn: JournalTurn, in
   }
 }
 
-// ── 3. required kinds ───────────────────────────────────────────────────────────
 
 function matchesEvent(line: JournalLine, expected: ExpectedEvent): boolean {
   return kindOf(line) === expected.kind && (expected.where === undefined || pathOf(line.e, expected.where.field) === expected.where.value);
@@ -289,9 +264,7 @@ function checkRequired(ctx: Context): void {
   }
 }
 
-// ── 4. forbidden kinds ──────────────────────────────────────────────────────────
 
-/** Kinds that are findings wherever they appear (the allow-list may name them). */
 const FORBIDDEN_KINDS: readonly string[] = [
   K.RequestRefused,
   K.ModelFailed,
@@ -302,14 +275,12 @@ const FORBIDDEN_KINDS: readonly string[] = [
   K.OperationFailed,
 ];
 
-/** Kinds that are warnings, never failures. */
 const WARNING_KINDS: readonly string[] = [K.ModelRetrying, K.ModelCacheMissSuspected, K.SkillToolsChecked];
 
 const FORBIDDEN_PLUGIN_EVENTS: readonly string[] = [PLUGIN_EVENTS.McpWarned, PLUGIN_EVENTS.SkillsRefused, PLUGIN_EVENTS.BundlesRefused];
 const FAILED_CALL_STATES: readonly string[] = [AiToolCallState.Failed, AiToolCallState.Denied];
 const PERSISTED_ERROR_FIELDS = ["errorCode", "errorMessage", "cause"] as const;
 
-/** What an allow-list entry can match on an event: the event itself, and for an operation event its run's operation and status. */
 function dataOf(line: JournalLine): Record<string, unknown> {
   return { ...line.e, operation: pathOf(line.e, "run.operation"), status: pathOf(line.e, "run.status") };
 }
@@ -353,7 +324,6 @@ function checkPluginForbidden(ctx: Context): void {
   }
 }
 
-// ── 5. operation runs ───────────────────────────────────────────────────────────
 
 function checkRuns(ctx: Context, session: JournalSession): void {
   const events = new Map<string, string>();
@@ -412,7 +382,6 @@ function checkRuns(ctx: Context, session: JournalSession): void {
   }
 }
 
-/** The allow-list kind of a problem of the stored trace. */
 export const TRACE_PROBLEM = "trace.problem";
 
 const OPERATION_EVENT_KINDS: readonly string[] = Object.values(OperationEventKind);
@@ -427,11 +396,9 @@ function checkRunCounts(ctx: Context): void {
   }
 }
 
-// ── 6. trace, 7. usage ──────────────────────────────────────────────────────────
 
 function checkTraceAndUsage(ctx: Context, session: JournalSession): void {
   for (const problem of session.traceProblems) {
-    // an entry can name the one kind of problem it expects: a denied call is in the trace, and in no turn's count of dispatched calls
     const kind = /tool calls but the trace has/.test(problem) ? "tool_call_count" : /model calls but the trace has/.test(problem) ? "model_call_count" : "other";
     add(ctx, { session: session.id, turn: NO_TURN, rule: RULE.Trace, message: problem }, [{ kind: TRACE_PROBLEM, session: session.id, data: { problem: kind } }]);
   }
@@ -448,9 +415,7 @@ function checkTraceAndUsage(ctx: Context, session: JournalSession): void {
   }
 }
 
-// ── the whole check ─────────────────────────────────────────────────────────────
 
-/** Run every check over plain data: no host, no I/O. The allow-list entries are consumed here; an unused one is a finding. */
 export function checkJournal(data: JournalData, manifest: GoldenManifest, allow: readonly AllowEntry[] = []): VerifyResult {
   const slots = allowList(allow);
   const ctx: Context = { data, manifest, slots, out: [], warnings: [] };
@@ -470,7 +435,6 @@ export function checkJournal(data: JournalData, manifest: GoldenManifest, allow:
 
   const findings: Finding[] = [];
   for (const candidate of ctx.out) {
-    // Every reading is tried, so each entry that matches is consumed.
     const allowed = (candidate.allow ?? []).map((reading) => matchAllow(slots, reading)).some(Boolean);
     if (!allowed) {
       findings.push(candidate.finding);
@@ -482,7 +446,6 @@ export function checkJournal(data: JournalData, manifest: GoldenManifest, allow:
   return { findings, warnings: ctx.warnings, ok: findings.length === 0 };
 }
 
-// ── loading ─────────────────────────────────────────────────────────────────────
 
 export type JournalHost = Pick<IHost, "listTurns" | "streamTurnTrace" | "buildSessionTrace" | "listOperationRuns" | "getOperationRun" | "sessionUsage" | "turnCalls">;
 export type ReadOptions = { readonly host: JournalHost; readonly caller: AiCaller; readonly sessionIds: readonly string[]; readonly plugin?: PluginEventCollector };
@@ -556,7 +519,6 @@ async function readSession(options: ReadOptions, sessionId: string): Promise<Jou
   return { id: sessionId, turns, traceProblems, runs, ledger, usageTokens, loadErrors };
 }
 
-/** Read everything the checks need from the host, once. A failed read is kept in the data and becomes a finding. */
 export async function readJournal(options: ReadOptions): Promise<JournalData> {
   const sessions: JournalSession[] = [];
   for (const sessionId of options.sessionIds) {
@@ -567,7 +529,6 @@ export async function readJournal(options: ReadOptions): Promise<JournalData> {
 
 const persistedOf = (turn: JournalTurn): boolean => turn.lines.some((line) => !isMarker(line) && kindOf(line) === S.TurnPersisted);
 
-/** The stored runs with no operation event on a turn of the session, and the event runs not stored (a person's run has no event). */
 function unpairedRuns(session: JournalSession): string[] {
   const eventRuns = new Set<string>();
   for (const turn of session.turns) {
@@ -585,7 +546,6 @@ function unpairedRuns(session: JournalSession): string[] {
   ];
 }
 
-/** What keeps the journal from being settled, for the message of a stale wait. */
 export function unsettledOf(data: JournalData): string[] {
   return data.sessions.flatMap((session) => [
     ...session.turns.filter((turn) => !persistedOf(turn)).map((turn) => `session ${session.id} turn ${turn.id} has no ${S.TurnPersisted}`),
@@ -593,7 +553,6 @@ export function unsettledOf(data: JournalData): string[] {
   ]);
 }
 
-/** Whether the journal has stopped moving: every turn persisted, and every run and operation event has its pair. */
 export function isSettled(data: JournalData): boolean {
   return unsettledOf(data).length === 0;
 }
@@ -603,10 +562,6 @@ const signature = (data: JournalData): string =>
 
 export type DrainOptions = { readonly timeoutMs?: number; readonly intervalMs?: number };
 
-/**
- * Read the journal until it is settled and unchanged between two reads (a bounded poll on a condition, never a bare sleep).
- * Past the timeout it throws `STALE: verifier` with what was missing.
- */
 export async function drainAndRead(options: ReadOptions & DrainOptions): Promise<JournalData> {
   const { timeoutMs = 30_000, intervalMs = 250 } = options;
   const started = Date.now();
@@ -628,11 +583,9 @@ export async function drainAndRead(options: ReadOptions & DrainOptions): Promise
 export type VerifyOptions = ReadOptions & DrainOptions & {
   readonly manifest: GoldenManifest;
   readonly allow?: readonly AllowEntry[];
-  /** Read once, without waiting for the journal to settle. */
   readonly settle?: boolean;
 };
 
-/** Drain, read and check: the journal of the sessions against the manifest and the allow-list. */
 export async function verifyJournal(options: VerifyOptions): Promise<VerifyResult> {
   const data = options.settle === false ? await readJournal(options) : await drainAndRead(options);
   return checkJournal(data, options.manifest, options.allow ?? []);
@@ -642,7 +595,6 @@ export function describeFindings(findings: readonly Finding[]): string {
   return findings.map((finding) => `[${finding.rule}] session ${finding.session} turn ${finding.turn}${finding.seq === undefined ? "" : ` seq ${finding.seq}`}: ${finding.message}`).join("\n");
 }
 
-/** `verifyJournal`, throwing the findings as one error. Returns the warnings. */
 export async function assertJournal(options: VerifyOptions): Promise<readonly Finding[]> {
   const result = await verifyJournal(options);
   if (!result.ok) {

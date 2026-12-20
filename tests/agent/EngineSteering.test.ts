@@ -140,7 +140,6 @@ describe("an inject", () => {
 });
 
 describe("an inject during a tool batch", () => {
-  // a command that runs until it is told to stop: it is killed through the call's signal, as the shell tool does
   class Long extends FakeRuntime {
     killed = false;
     constructor(private readonly steering: AiSteering, private readonly text: string) {
@@ -170,7 +169,6 @@ describe("an inject during a tool batch", () => {
     expect(generator.calls).toBe(2);
     const second = generator.requests[1]?.messages ?? [];
     expect(second.map((m) => m.role)).toEqual(["user", "assistant", "tool", "user"]);
-    // the call has its result, an error the model reads, and the message comes after it
     expect(JSON.stringify(second[2])).toContain("interrupted: the person sent a new message");
     expect(generator.requests[1] && chatTexts(generator.requests[1]).at(-1)).toBe("how is the progress?");
   });

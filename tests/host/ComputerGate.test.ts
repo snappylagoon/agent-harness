@@ -31,7 +31,7 @@ describe("the computer action gate, rules 1 and 2", () => {
     expect(result.verdict).toBe(verdict);
     if (result.verdict !== "allow") {
       expect(String(result.rule)).toBe(String(rule));
-      expect(result.text).toContain(String(rule)); // the refusal names its rule and never implies success
+      expect(result.text).toContain(String(rule));
       expect(result.text).toContain("was not done");
     }
   });

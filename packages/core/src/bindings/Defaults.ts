@@ -1,10 +1,3 @@
-/**
- * A client over the deployment's model files. The shipped catalogue enables DeepSeek direct and OpenRouter only.
- * An installation without model files has no implicit providers; callers may pass explicit providers and offerings.
- * All provider bindings remain available to explicit configurations. Credentials resolve the configured secret references.
- * AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS select the files; OLLAMA_* overrides still apply to an explicitly
- * configured Ollama provider. Nothing is built until a call needs it.
- */
 
 import type { AiClient } from "../Client";
 import { AiProviderSchema } from "../models/Catalogue";
@@ -13,12 +6,7 @@ import { OLLAMA, buildClient } from "./index";
 import { enabledProviderModels, loadModelFiles } from "../models/File";
 import type { ModelFiles } from "../models/File";
 
-/** What Ollama does not declare. */
 export const OLLAMA_OUTPUT_CEILING = 8192;
-/**
- * The OLLAMA_* variables over an Ollama provider called `ollama`: its host (`OLLAMA_BASE_URL`) and the window asked of it
- * (`OLLAMA_CONTEXT_LENGTH`). Set, they replace what `model_providers.yaml` says; unset, the file's connection stands.
- */
 export function withOllamaEnvironment(
   provider: AiProvider,
   environ: Readonly<Record<string, string | undefined>> = process.env,
@@ -41,7 +29,6 @@ export function withOllamaEnvironment(
   });
 }
 
-/** The providers of this deployment, with no implicit discovery or AWS fallback when its files are absent. */
 export function defaultProviders(
   environ?: Readonly<Record<string, string | undefined>>,
   files: Pick<ModelFiles, "providers" | "providersPath"> = loadModelFiles(environ ?? process.env),
@@ -60,7 +47,6 @@ function build(
   for (const provider of providers) {
     merged.set(provider.id, provider);
   }
-  // the files first: a model the caller passes for the same address replaces its row
   return buildClient({
     providers: merged.values(),
     providerModels: [...enabledProviderModels(files), ...providerModels],
@@ -71,10 +57,6 @@ function build(
 
 let shared: AiClient | null = null;
 
-/**
- * `buildClient` over `defaultProviders(environ)` and whatever is passed: more providers, or ones that replace a default
- * by id, and models a provider cannot describe. With no arguments, one client is shared per process.
- */
 export function defaultClient(
   environ?: Readonly<Record<string, string | undefined>>,
   options: { readonly providers?: Iterable<AiProvider>; readonly providerModels?: Iterable<AiProviderModel> } = {},

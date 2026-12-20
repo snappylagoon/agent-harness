@@ -7,8 +7,6 @@ import { RECENT_SESSIONS } from "@agent-harness/app/screens/sessions/Recent";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The new-session landing, the chat header's session selector and New session button, and the chat's full-bleed layout, in the DOM.
-// One DOM per process: registered by Ui.test.tsx, which owns that file.
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });
@@ -22,7 +20,6 @@ const open = (hash: string, connection = demoConnection()) => {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Sessions titled `s1`..`sN`, created a few milliseconds apart so their activity times differ. */
 async function seed(connection: Connection, count: number): Promise<string[]> {
   const ids: string[] = [];
   for (let index = 1; index <= count; index += 1) {
@@ -45,7 +42,7 @@ export function landingTests(): void {
       const ui = open("#/sessions");
       const title = await ui.view.findByRole("heading", { name: "Agent Harness", level: 2 });
       expect(title.className).toContain("shimmer-text");
-      expect(ui.view.getByText("v0.0.0-dev")).toBeTruthy(); // unbuilt: the fallback version
+      expect(ui.view.getByText("v0.0.0-dev")).toBeTruthy();
       await waitFor(() => ui.view.getByText("No sessions yet"));
       expect(ui.view.getByLabelText("Message")).toBeTruthy();
     });
@@ -53,7 +50,7 @@ export function landingTests(): void {
     test("the last used sessions come most recent first, and no more than the cap", async () => {
       const connection = demoConnection();
       const ids = await seed(connection, RECENT_SESSIONS + 2);
-      await connection.client.turns.start({ sessionId: ids[0]!, message: "back to the first" }); // s1 is now the most recently active
+      await connection.client.turns.start({ sessionId: ids[0]!, message: "back to the first" });
       const ui = open("#/sessions", connection);
       await waitFor(() => expect(quickPicks(ui.view)).toHaveLength(RECENT_SESSIONS));
       expect(quickPicks(ui.view)[0]).toBe("s1");
@@ -111,7 +108,7 @@ export function landingTests(): void {
       const ui = open("#/sessions", connection);
       fireEvent.change(await ui.view.findByLabelText("Message"), { target: { value: "hello there" } });
       fireEvent.click(ui.view.getByLabelText("Send"));
-      await waitFor(() => expect((ui.view.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("hello there")); // the failed send gave the text back
+      await waitFor(() => expect((ui.view.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("hello there"));
       await waitFor(async () => expect((await connection.client.sessions.list({})).items).toHaveLength(1));
       failing = false;
       fireEvent.click(ui.view.getByLabelText("Send"));
@@ -191,7 +188,7 @@ export function landingTests(): void {
       Object.defineProperty(proto, "offsetHeight", { configurable: true, get: function (this: HTMLElement) { return this.dataset["slot"] === "composer-dock" ? 120 : 0; } });
       try {
         const ui = open(`#/sessions/${id}`, connection);
-        await waitFor(() => expect(ui.view.container.querySelector("[data-slot=message-scroller-viewport]")).not.toBeNull()); // the dock draws the chat after its chunk loads
+        await waitFor(() => expect(ui.view.container.querySelector("[data-slot=message-scroller-viewport]")).not.toBeNull());
         const viewport = ui.view.container.querySelector<HTMLElement>("[data-slot=message-scroller-viewport]")!;
         await waitFor(() => expect(viewport.style.paddingBottom).toBe("136px"));
         expect(viewport.style.scrollPaddingBottom).toBe("136px");

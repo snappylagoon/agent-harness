@@ -5,7 +5,6 @@ import { ComputerActionPhase, ComputerTargetPhase, computerCaptureId, computerLe
 import { defaultContentHash } from "./DocumentVersions";
 import { loadSession, type SessionEnv } from "./Support";
 
-/** Which native controller is connected now. `null`: none, so nothing can be claimed or granted. */
 export interface ComputerServiceAuthority {
   readonly tenant: string;
   readonly controller: Pick<ComputerControllerIdentity, "controllerInstanceId" | "controllerEpoch"> | null;
@@ -22,7 +21,6 @@ function windowIdentity(value: ComputerWindowIdentity): ComputerWindowIdentity {
   if (typeof value?.windowId !== "string" || value.windowId.length < 1 || !Number.isSafeInteger(value.processId) || value.processId < 1 || !Number.isSafeInteger(value.processCreationTime) || value.processCreationTime < 1) invalid("invalid computer window identity");
   return { windowId: value.windowId, processId: value.processId, processCreationTime: value.processCreationTime };
 }
-/** A grant is live for this scope: approved, not expired, and captured by the controller that is connected now. */
 function live(grant: ComputerGrant, scope: Scope, now: number): boolean {
   return grant.tenant === scope.tenant && grant.state.phase === "approved" && grant.expiresAt > now && grant.controller !== undefined && grant.controller.controllerInstanceId === scope.controller?.controllerInstanceId && grant.controller.controllerEpoch === scope.controller.controllerEpoch;
 }
@@ -44,14 +42,12 @@ async function save<T extends ComputerAutomationRecord>(env: SessionEnv, record:
   return next;
 }
 function base(env: SessionEnv, caller: AiCaller, sessionId: string, request: string, scope: Scope) { return { id: newId(), tenant: scope.tenant, sessionId, callerId: caller.id, requestId: request, revision: 1, createdAt: at(env), updatedAt: at(env) }; }
-/** One granted window per desktop: refused `busy` while any live grant of the tenant exists (any session), except the one named. */
 async function refuseWhileBusy(env: SessionEnv, scope: Scope, except?: string): Promise<void> {
   const grants = await env.uow.computerAutomation.approvedGrants(scope.tenant, 50);
   if (grants.some(grant => grant.id !== except && live(grant, scope, at(env)))) refuse(ComputerRefusalCode.Busy, "another window is already granted on this desktop; revoke or wait for that grant to end");
 }
 function captured(scope: Scope): NonNullable<Scope["controller"]> { return scope.controller === null ? refuse(ComputerRefusalCode.NativeUnavailable, "the app's native computer controller is not connected; restart the app") : { controllerInstanceId: scope.controller.controllerInstanceId, controllerEpoch: scope.controller.controllerEpoch }; }
 
-/** A person grants one window and a mode before tools can use it; model input cannot mint or broaden this record. Screenshots to the model stay off unless the person asks. */
 export async function authorizeComputer(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; window: ComputerWindowIdentity; mode: typeof ComputerGrantMode[keyof typeof ComputerGrantMode]; screenshots?: boolean }, scope: Scope): Promise<ComputerGrant> {
   await session(env, input.caller, input.sessionId, scope, SessionAction.Admin);
   if (input.caller.kind !== AiCallerKind.User) throw new SessionForbidden(AiErrorCode.ForbiddenScope, "a person must grant visible computer authority");
@@ -68,7 +64,6 @@ export async function authorizeComputer(env: SessionEnv, input: { caller: AiCall
   return stored.kind === "grant" ? stored : conflict();
 }
 export async function getComputerRecord(env: SessionEnv, input: { caller: AiCaller; id: string }, scope: Scope) { return owned(env, input.caller, input.id, scope, SessionAction.View); }
-/** The queued, unexpired actions of one session that are bound to the controller connected now: ids only, the app drains them by claim. */
 export async function pendingComputerActions(env: SessionEnv, input: { caller: AiCaller; sessionId: string; limit?: number }, scope: Scope) {
   await session(env, input.caller, input.sessionId, scope, SessionAction.View);
   const limit = input.limit ?? 50;
@@ -76,7 +71,6 @@ export async function pendingComputerActions(env: SessionEnv, input: { caller: A
   const records = await env.uow.computerAutomation.list("action", input.sessionId, 200);
   return records.filter(record => record.kind === "action" && record.state.phase === ComputerActionPhase.Queued && record.request.deadlineAt > at(env) && record.request.identity.controllerInstanceId === scope.controller?.controllerInstanceId && record.request.identity.controllerEpoch === scope.controller.controllerEpoch).slice(0, limit).map(record => ({ actionId: record.id, state: ComputerActionPhase.Queued }));
 }
-/** Public consent view. It never exposes the process identity or the controller. Expiry and availability are derived. */
 export function computerGrantView(grant: ComputerGrant, scope: Scope, now: number) {
   const state = grant.state.phase === "revoked" ? ComputerConsentState.Revoked : grant.expiresAt <= now ? ComputerConsentState.Expired : live(grant, scope, now) ? ComputerConsentState.Approved : ComputerConsentState.Unavailable;
   return { id: grant.id, sessionId: grant.sessionId, revision: grant.revision, mode: grant.mode, windowId: grant.window.windowId, screenshots: grant.screenshots, expiresAt: grant.expiresAt, state };
@@ -89,17 +83,12 @@ export async function computerActionAuthorized(env: SessionEnv, action: Computer
   return grant?.kind === "grant" && live(grant, scope, at(env));
 }
 const DRIVE_ACTIONS: readonly string[] = [ComputerActionKind.Click, ComputerActionKind.Type, ComputerActionKind.Key];
-/** ready goes through the reducer; any other phase that may still take close or snapshot becomes busy keeping what was last seen. */
 function busyState(state: ComputerTargetState, actionId: string): ComputerTargetState {
   if (state.phase === ComputerTargetPhase.Ready) return nextComputerTarget(state, { kind: "action_prepared", actionId });
   const observed = observedComputerTarget(state);
   return { phase: ComputerTargetPhase.Busy, actionId, prior: state.phase === ComputerTargetPhase.AwaitingPerson ? state.prior : observed === null ? null : { target: observed, snapshot: null } };
 }
-/**
- * Admits one action. `implicitConsent === true` (set only by the host port inside prepare, never a caller or model argument) mints the session's
- * one grant on an attach; anything else needs a grant the person made. `apps` needs neither a grant nor a target: it is bound to the captured controller and is journaled like any action (its `targetId` is null).
- */
-export async function prepareComputerAction(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; targetId?: string; action: ComputerAction; /** The tool call itself was approved by the person or by the session's permission mode. */ implicitConsent?: boolean; /** Trusted, host-resolved identity of the window an `attach` names; required to mint an implicit grant. */ window?: ComputerWindowIdentity; /** The person's consent for pixels to reach the model, read by the host when it mints the implicit grant. Set only by the host port; a caller field is dropped. */ screenshots?: boolean }, scope: Scope): Promise<ComputerActionRecord> {
+export async function prepareComputerAction(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; targetId?: string; action: ComputerAction;  implicitConsent?: boolean;  window?: ComputerWindowIdentity;  screenshots?: boolean }, scope: Scope): Promise<ComputerActionRecord> {
   await session(env, input.caller, input.sessionId, scope, SessionAction.Run);
   requestId(input.requestId);
   const hostWindow = input.window === undefined ? undefined : windowIdentity(input.window);
@@ -110,7 +99,6 @@ export async function prepareComputerAction(env: SessionEnv, input: { caller: Ai
   const controller = captured(scope);
   const action = input.action;
   if (action.kind === ComputerActionKind.Apps) {
-    // apps lists windows before any grant exists: no target, no grant, only the bound controller. Its ids are the action id (a sentinel the controller echoes back).
     const appsId = newId();
     const expiresAt = computerLeaseExpiresAt(at(env));
     const request = computerControllerRequest({ identity: { tenant: scope.tenant, sessionId: input.sessionId, targetId: appsId, controllerInstanceId: controller.controllerInstanceId, controllerEpoch: controller.controllerEpoch, leaseEpoch: 1, grantId: appsId, expiresAt }, actionId: appsId, deadlineAt: Math.min(at(env) + COMPUTER_CONTROLLER_LIMITS.actionDurationMs, expiresAt), authority: { mode: ComputerGrantMode.Observe, screenshots: false, window: { windowId: appsId, processId: 1, processCreationTime: 1 } }, action });
@@ -127,7 +115,6 @@ export async function prepareComputerAction(env: SessionEnv, input: { caller: Ai
     if (grants.some(record => record !== own)) refuse(ComputerRefusalCode.Busy, "another window is already granted on this desktop; revoke or wait for that grant to end");
     let matched: ComputerGrant | undefined = own;
     if (matched !== undefined && action.mode === ComputerGrantMode.Drive && matched.mode === ComputerGrantMode.Observe && input.implicitConsent === true && hostWindow !== undefined && hostWindow.windowId === action.windowId) {
-      // The person approved a drive-mode attach for this window: end the observe grant and any open target of it so a drive grant can be minted.
       await save(env, { ...matched, state: { phase: "revoked" } });
       const priorTargets = await env.uow.computerAutomation.list("target", input.sessionId, 200);
       for (const candidate of priorTargets) {
@@ -179,7 +166,6 @@ export async function prepareComputerAction(env: SessionEnv, input: { caller: Ai
   const stored = await env.uow.computerAutomation.add(record);
   return stored.kind === "action" && stored.id === record.id ? stored : conflict();
 }
-/** Private native claim: consumes queued once. A reconnect never turns claimed back into queued. */
 export async function claimComputerAction(env: SessionEnv, actionId: string, reference: Pick<ComputerControllerIdentity, "controllerInstanceId" | "controllerEpoch">, scope: Scope) {
   const action = await env.uow.computerAutomation.get(actionId);
   if (action?.kind !== "action" || action.tenant !== scope.tenant || action.state.phase !== ComputerActionPhase.Queued || action.request.deadlineAt <= at(env) || action.request.identity.controllerInstanceId !== reference.controllerInstanceId || action.request.identity.controllerEpoch !== reference.controllerEpoch || reference.controllerInstanceId !== scope.controller?.controllerInstanceId || reference.controllerEpoch !== scope.controller.controllerEpoch) return null;
@@ -202,7 +188,6 @@ function accepts(action: ComputerActionRecord, receipt: ComputerActionReceipt): 
     case ComputerActionKind.Close: return receipt.kind === ComputerReceiptKind.Closed;
   }
 }
-/** What a terminal receipt does to a busy target. A refusal returns the target to what was last seen; one that never saw a window closes it. */
 function targetAfter(state: Extract<ComputerTargetState, { phase: "busy" }>, receipt: ComputerActionReceipt): ComputerTargetState {
   switch (receipt.kind) {
     case ComputerReceiptKind.Closed: return nextComputerTarget(state, { kind: "closed", reason: "closed" });
@@ -218,7 +203,6 @@ function targetAfter(state: Extract<ComputerTargetState, { phase: "busy" }>, rec
     default: return nextComputerTarget(state, { kind: "receipt_ok", receipt });
   }
 }
-/** A stale, duplicate, foreign or mismatching receipt is inert: it returns null and changes nothing. */
 export async function acceptComputerReceipt(env: SessionEnv, value: ComputerActionReceipt, scope: Scope): Promise<ComputerActionRecord | null> {
   const receipt = computerActionReceipt(value);
   const action = await env.uow.computerAutomation.get(receipt.actionId);
@@ -226,7 +210,6 @@ export async function acceptComputerReceipt(env: SessionEnv, value: ComputerActi
   if (action.request.deadlineAt <= at(env)) return stopAction(env, action, "expired");
   if (!(await computerActionAuthorized(env, action, scope))) return null;
   if (action.targetId === null) {
-    // no target or grant to move: the receipt settles the action alone
     return save(env, { ...action, state: nextComputerAction(action.state, { kind: "receipt", receipt }) });
   }
   const target = action.targetId === null ? null : await env.uow.computerAutomation.get(action.targetId);
@@ -245,7 +228,6 @@ export async function acceptComputerReceipt(env: SessionEnv, value: ComputerActi
   }
   return saved;
 }
-/** The one capture transition the journal needs now: apply an event, record the native buffer release, and commit the screenshot action once the PNG is ready and released. The pixel flow itself is a later slice. */
 export async function advanceComputerCapture(env: SessionEnv, input: { captureId: string; event?: ComputerCaptureEvent; nativeRelease?: "released" | "cleanup_unconfirmed" }, scope: Scope) {
   const capture = await env.uow.computerAutomation.get(input.captureId);
   if (capture?.kind !== "capture" || capture.tenant !== scope.tenant) return null;
@@ -254,7 +236,6 @@ export async function advanceComputerCapture(env: SessionEnv, input: { captureId
   const next = state === capture.state && nativeRelease === capture.nativeRelease ? capture : await save(env, { ...capture, state, nativeRelease });
   if (next.state.phase !== "ready" || next.nativeRelease !== "released") return next;
   const action = await env.uow.computerAutomation.get(next.actionId);
-  // a cancellation or revocation is never undone by a late release acknowledgement
   if (action?.kind !== "action" || action.state.phase !== ComputerActionPhase.CapturePending || action.request.deadlineAt <= at(env) || !(await computerActionAuthorized(env, action, scope))) return next;
   const target = action.targetId === null ? null : await env.uow.computerAutomation.get(action.targetId);
   if (target?.kind !== "target" || target.state.phase !== ComputerTargetPhase.Busy || target.state.actionId !== action.id) return next;
@@ -262,7 +243,6 @@ export async function advanceComputerCapture(env: SessionEnv, input: { captureId
   await save(env, { ...target, state: nextComputerTarget(target.state, { kind: "receipt_ok", receipt: action.state.receipt }) });
   return next;
 }
-/** Authorized stop settles honestly: a claimed mutation cannot be reported as never dispatched. */
 async function stopAction(env: SessionEnv, action: ComputerActionRecord, reason: "cancelled" | "expired" | "revoked"): Promise<ComputerActionRecord> {
   if (action.state.phase === ComputerActionPhase.Terminal) return action;
   const receipt: ComputerActionReceipt = action.state.phase === ComputerActionPhase.Queued
@@ -283,7 +263,6 @@ export async function cancelComputerAction(env: SessionEnv, input: { caller: AiC
   if (record.kind !== "action") return missing();
   return stopAction(env, record, "cancelled");
 }
-/** The person revokes: queued and claimed actions stop and the target closes. An agent caller is refused. */
 export async function revokeComputerGrant(env: SessionEnv, input: { caller: AiCaller; grantId: string; expectedRevision: number }, scope: Scope): Promise<ComputerGrant> {
   const record = await owned(env, input.caller, input.grantId, scope, SessionAction.Admin);
   if (record.kind !== "grant") return missing();
@@ -299,7 +278,6 @@ export async function revokeComputerGrant(env: SessionEnv, input: { caller: AiCa
   }
   return grant;
 }
-/** The person gave the window back: it becomes ready without a snapshot, so the next action must snapshot first. A target not waiting is returned unchanged. */
 export async function resumeComputerTarget(env: SessionEnv, input: { caller: AiCaller; targetId: string }, scope: Scope): Promise<ComputerTarget> {
   if (input.caller.kind !== AiCallerKind.User) throw new SessionForbidden(AiErrorCode.ForbiddenScope, "a person must resume a window that waits for them");
   const record = await owned(env, input.caller, input.targetId, scope, SessionAction.Run);
@@ -307,11 +285,6 @@ export async function resumeComputerTarget(env: SessionEnv, input: { caller: AiC
   const state = nextComputerTarget(record.state, { kind: "person_resumed" });
   return state === record.state ? record : save(env, { ...record, state });
 }
-/**
- * What the native shell saw: the person took over the input, or an elevated window took the focus. Trusted controller path like claim and receipt:
- * only the controller connected now, and only the one the target is bound to, may report. A report for a foreign, stale (older epoch), closed or already
- * waiting target is inert and returns the record unchanged. The target waits for the person (`awaiting_person`) until they resume or close it.
- */
 export async function reportComputerTakeover(env: SessionEnv, input: { caller: AiCaller; targetId: string; reason: typeof ComputerTargetReason.UserTakeover | typeof ComputerTargetReason.ElevatedWindow; targetEpoch?: number }, scope: Scope): Promise<ComputerTarget> {
   if (input.reason !== ComputerTargetReason.UserTakeover && input.reason !== ComputerTargetReason.ElevatedWindow) invalid("invalid computer takeover reason");
   const record = await owned(env, input.caller, input.targetId, scope, SessionAction.Run);
@@ -324,14 +297,11 @@ export async function reportComputerTakeover(env: SessionEnv, input: { caller: A
   const state = nextComputerTarget(record.state, input.targetEpoch === undefined ? { kind } : { kind, targetEpoch: input.targetEpoch });
   return state === record.state ? record : save(env, { ...record, state });
 }
-/** Public view of a target: its id and phase, and why it waits when it waits. No identity, no controller, no snapshot. */
 export function computerTargetView(target: ComputerTarget) {
   return { id: target.id, phase: target.state.phase, ...(target.state.phase === ComputerTargetPhase.AwaitingPerson ? { reason: target.state.reason } : {}) };
 }
-/** The settings view of computer use for one session. `unavailable` is what the host facts say (os, elevated host, no controller); the grant and the target are read, never stored flags. */
 export async function computerStatus(env: SessionEnv, input: { caller: AiCaller; sessionId?: string; unavailable?: typeof ComputerStatusReason[keyof typeof ComputerStatusReason] }, scope: Scope) {
   const { sessionId } = input;
-  // no session: the host-wide answer (availability only), for a page that has no chat
   if (sessionId === undefined) return { available: input.unavailable === undefined, ...(input.unavailable === undefined ? {} : { reason: input.unavailable }), grant: null, target: null };
   await session(env, input.caller, sessionId, scope, SessionAction.View);
   const now = at(env);
@@ -345,7 +315,6 @@ export async function computerStatus(env: SessionEnv, input: { caller: AiCaller;
     target: target === null ? null : computerTargetView(target),
   };
 }
-/** Trusted reconciliation only: an expired grant, a lost controller or a past deadline stops the action. */
 export async function reconcileComputerActions(env: SessionEnv, sessionId: string, scope: Scope): Promise<void> {
   for (const record of await env.uow.computerAutomation.list("action", sessionId, 200)) {
     if (record.kind !== "action" || record.tenant !== scope.tenant || record.state.phase === ComputerActionPhase.Terminal) continue;

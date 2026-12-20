@@ -8,11 +8,9 @@ import { SafeZip } from "./Zip";
 
 export const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-/** The most rows and columns of one sheet that are read; more is cut with a warning. */
 export const SHEET_MAX_ROWS = 5000;
 export const SHEET_MAX_COLUMNS = 100;
 
-/** Column letters to a zero-based index: `A` is 0, `AA` is 26. */
 function columnOf(reference: string): number {
   let column = 0;
   for (const char of reference) {
@@ -25,7 +23,6 @@ function columnOf(reference: string): number {
   return column - 1;
 }
 
-/** Text of a shared string or inline string: its `t` runs, not the phonetic `rPh` runs. */
 function stringText(node: XNode): string {
   const own = textOfNode(node);
   if (own !== undefined) {
@@ -56,7 +53,6 @@ function cellValue(cell: XNode, shared: readonly string[]): string {
   }
 }
 
-/** Excel: one sheet unit per sheet, rows as tab-separated lines, shared strings resolved, cached formula values. */
 export class XlsxExtractor implements IFileExtractor {
   readonly name = "xlsx";
   readonly version = "1";

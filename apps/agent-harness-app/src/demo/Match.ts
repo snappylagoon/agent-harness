@@ -1,9 +1,6 @@
 import { fail } from "@agent-harness/client-sdk/testing";
 import { SearchMode } from "../lib/Wire";
 
-// The five search modes over plain text, for the demo history and memory search. `keyword` needs every word as written; `hybrid` and
-// `semantic` also accept a word that shares its first four letters (a stand-in for meaning: no model runs here); `grep` is a regex;
-// `glob` matches a path. Each returns a relevance in 0..1, or null for no match.
 
 export type Query = { readonly mode: string; readonly text?: string | undefined; readonly pattern?: string | undefined; readonly glob?: string | undefined };
 
@@ -19,7 +16,6 @@ export function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${source}$`);
 }
 
-/** Compile what a query needs once, so a bad pattern is an error of the call and not of each document. */
 export function compile(query: Query): (text: string, path: string) => number | null {
   if (query.mode === SearchMode.grep) {
     if (query.pattern === undefined || query.pattern === "") {
@@ -53,7 +49,6 @@ export function compile(query: Query): (text: string, path: string) => number | 
   };
 }
 
-/** About 160 characters of `text` around the first place the query shows. */
 export function snippet(text: string, query: Query): string {
   const probe = query.mode === SearchMode.grep ? query.pattern : words(query.text ?? "")[0];
   let at = 0;

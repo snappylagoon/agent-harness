@@ -1,7 +1,5 @@
 import type { FetchFunction } from "@agent-harness/core/bindings/http/HttpBinding";
 
-// What the media binding tests share: a scripted fetch that records each request (the body as text, or the form as it was
-// sent) and answers with JSON or bytes, and the recorded fixtures of tests/fixtures/openrouter/media/.
 
 export type MediaSent = { readonly url: string; readonly method: string; readonly headers: Record<string, string>; readonly body: string; readonly form: FormData | undefined };
 
@@ -22,7 +20,6 @@ export function mediaFetch(...script: MediaAnswer[]): { readonly fetch: FetchFun
   return { fetch, sent };
 }
 
-/** One recorded fixture of tests/fixtures/openrouter/media/. */
 export async function mediaFixture(name: string): Promise<unknown> {
   return Bun.file(new URL(`../fixtures/openrouter/media/${name}.json`, import.meta.url)).json();
 }

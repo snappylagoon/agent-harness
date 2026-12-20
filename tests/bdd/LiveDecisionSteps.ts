@@ -18,12 +18,6 @@ import { generate } from "@agent-harness/sessions/services";
 import { steps } from "./Steps";
 import { PROVIDERS, World } from "./World";
 
-// The live decision loop (features/live/decision_loop.feature): a decision model decides inside a REAL session turn.
-//
-// A session in a libSQL file under the scenario's work folder, the agent's own loop on the world's Bedrock model, and the
-// permission check configured as the chain: a `decision` executor on the named catalogue model (plain JSON, 0.85, live), then the
-// chat executor. The decision binding is stream-only (Bedrock Converse): the backend folds the stream. The person is a second
-// connection to the same file that answers every ask as the world says. `run_shell` only records that it was called.
 
 const { Chat, Decision } = ENDPOINT_KINDS;
 const PERMISSION = OPERATIONS["permission.check"].id;
@@ -36,10 +30,8 @@ type Stored = { readonly run: OperationRun; readonly attempts: OperationAttempt[
 class LiveDecision {
   decisionKey = "";
 
-  /** How many times the dangerous tool's body ran: never, whatever happens. */
   shellRuns = 0;
 
-  /** The stored permission checks of the turn, oldest first. */
   stored: Stored[] = [];
 
   close: (() => Promise<void>)[] = [];
@@ -90,7 +82,6 @@ function toolsOf(world: World, live: LiveDecision) {
       description: "Run a shell command.",
       input: z.object({ command: z.string() }),
       access: AiToolAccess.Delete,
-      // never executes anything: it only records that the call got here
       run: () => {
         live.shellRuns += 1;
         return { ran: false };
@@ -114,7 +105,6 @@ steps.step("a real session with the {string} decision model on the permission ch
 steps.step("I ask the session {string}", async (world: World, prompt: string) => {
   const live = stateOf(world);
   const file = `libsql:${join(world.work, "decision.sqlite").replaceAll("\\", "/")}`;
-  // the turn's connection, and the person's own to the same file
   const storage = await openStorage(file, { clock: systemClock, ...MULTI_PROCESS });
   live.close.push(async () => await storage.close());
   await storage.createSchema();
@@ -187,7 +177,6 @@ steps.step("I ask the session {string}", async (world: World, prompt: string) =>
     world.error = error instanceof Error ? error : new Error(String(error));
   }
   const runs = await person.uow.operationRuns.list({ sessionId: session.id, operation: PERMISSION, limit: 50 });
-  // oldest first: the first run is the first permission check of the turn
   for (const run of [...runs].reverse()) {
     live.stored.push({ run, attempts: await person.uow.operationRuns.attemptsFor(run.id) });
   }
@@ -195,12 +184,10 @@ steps.step("I ask the session {string}", async (world: World, prompt: string) =>
   summarize(live);
 });
 
-/** The attempt that decided: the last one that answered. */
 function decidingOf(stored: Stored): OperationAttempt | undefined {
   return [...stored.attempts].reverse().find((attempt) => attempt.status === OperationAttemptStatus.Ok && !attempt.shadow);
 }
 
-/** One line per scenario: the decision model, its confidence, its latency, its cost and who decided. */
 function summarize(live: LiveDecision): void {
   const first = live.stored[0]?.attempts[0];
   const decided = live.stored[0] === undefined ? undefined : decidingOf(live.stored[0]);
@@ -222,7 +209,6 @@ steps.step("the first attempt of the stored permission check is the decision mod
   expect(first?.endpoint).toBe(Decision);
   expect(first?.features).toMatchObject({ via: "plain" });
   expect(typeof first?.confidence).toBe("number");
-  // the chat executor may be the one that decided, when the decision falls below the floor
   expect<string[]>([Decision, Chat]).toContain(decidingOf(live.stored[0]!)?.endpoint as string);
 });
 

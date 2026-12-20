@@ -2,7 +2,6 @@ import type { SelfEditProcessIdentity } from "./NativeProcess";
 import { selfEditWindowsTools } from "./Windows";
 
 let identity: SelfEditProcessIdentity | undefined;
-/** OS metadata of this engine instance, never a generation token or a PID-liveness inference. */
 export function selfEditProcessIdentity(): SelfEditProcessIdentity {
   if (process.platform !== "win32") throw new Error("Native process identity is unavailable on this platform");
   if (identity) return identity;

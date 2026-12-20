@@ -1,4 +1,3 @@
-// ChatRequest -> the body of `POST /v1/messages`. Pure: the same request, model and ids give the same body and the same report.
 import type { ChatRequest } from "@agent-harness/openrouter";
 
 import { AiReasoningEffort } from "../../generation/Settings";
@@ -14,7 +13,6 @@ import { ANTHROPIC_REASONING_FORMAT } from "./Response";
 
 export const ANTHROPIC_VERSION = "2023-06-01";
 
-/** A content block or any other object of the Messages body; validated against the generated `MessagesRequest` in tests. */
 export type Block = Record<string, unknown>;
 export type AnthropicTurn = { role: "user" | "assistant"; content: Block[] };
 export type AnthropicBody = {
@@ -45,10 +43,8 @@ const CACHE_TTLS: ReadonlySet<string> = new Set(["5m", "1h"]);
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,128}$/;
 const JSON_OBJECT_SUFFIX = "Reply with one valid JSON object and nothing else.";
 
-/** Hints the policy does not classify: dropped and reported when set. */
 const HINTS: readonly (keyof ChatRequest)[] = ["prediction", "prompt_cache_key", "prompt_cache_options"];
 
-/** Anthropic tool ids are `[a-zA-Z0-9_-]+`; the same rewrite on the call and on its result keeps them paired. */
 export function wireToolId(id: string): string {
   return id.replace(/[^a-zA-Z0-9_-]/g, "_");
 }
@@ -67,7 +63,7 @@ function cacheControl(source: CacheSource): Block | undefined {
 
 function textBlock(text: string, source: CacheSource = {}): Block | null {
   if (text.trim() === "") {
-    return null; // Anthropic rejects a blank text block
+    return null;
   }
   const control = cacheControl(source);
   return control === undefined ? { type: "text", text } : { type: "text", text, cache_control: control };
@@ -141,10 +137,6 @@ function contentBlocks(field: string, content: string | readonly Part[] | null |
 type ReasoningDetail = NonNullable<Extract<ChatMessage, { role: "assistant" }>["reasoning_details"]>[number];
 type OpenThinking = { index: number | undefined; thinking: string; signature: string };
 
-/**
- * Thinking blocks go back unmodified, signature included, and only Claude's own. The entries of one block arrive in pieces
- * (text deltas, then the signature) sharing an `index`: they are joined here.
- */
 function replayBlocks(field: string, details: readonly ReasoningDetail[] | undefined, report: ConversionReport): Block[] {
   if (details === undefined) {
     return [];
@@ -207,7 +199,6 @@ function pushTurn(turns: AnthropicTurn[], role: AnthropicTurn["role"], blocks: B
   }
   for (const block of blocks) {
     if (block["type"] === "tool_result") {
-      // Results come first in the user turn that answers the tool calls.
       const firstOther = last.content.findIndex((existing) => existing["type"] !== "tool_result");
       last.content.splice(firstOther === -1 ? last.content.length : firstOther, 0, block);
     } else {
@@ -243,7 +234,6 @@ function convertMessages(messages: ChatRequest["messages"], report: ConversionRe
     switch (message.role) {
       case "system":
       case "developer":
-        // A system message after the conversation began has no slot: it becomes user text where it stands.
         report.adjusted.push({ field, from: message.role, to: "user", reason: "a system message mid-conversation travels as user text" });
         pushTurn(turns, "user", contentBlocks(field, plainText(message.content)));
         return;
@@ -285,7 +275,6 @@ function convertTools(req: ChatRequest, ctx: RequestContext, report: ConversionR
   (req.tools ?? []).forEach((tool, index) => {
     const field = `tools[${index}]`;
     if (tool.type !== "function") {
-      // Server tools run at OpenRouter; no other search engine is run in their place.
       dropOrRefuse(report, ctx.policy.requireParameters, field, `${tool.type} is an OpenRouter server tool, not a Claude one`);
       return;
     }
@@ -339,7 +328,6 @@ function toolChoice(req: ChatRequest, tools: readonly Block[], thinking: boolean
   return { type: "tool", name: named, ...noParallel };
 }
 
-/** Claude's structured outputs take a subset of JSON schema: objects closed, no numeric or string bounds. [U: exact subset] */
 const UNSUPPORTED_SCHEMA: ReadonlySet<string> = new Set([
   "minimum",
   "maximum",
@@ -355,7 +343,6 @@ const UNSUPPORTED_SCHEMA: ReadonlySet<string> = new Set([
 ]);
 const SCHEMA_MAPS: ReadonlySet<string> = new Set(["properties", "$defs", "definitions"]);
 
-/** Walks a schema: objects are closed, unsupported keywords are collected and removed. A key under `properties` is a name, not a keyword. */
 function rewriteSchema(node: unknown, found: Set<string>): unknown {
   if (Array.isArray(node)) {
     return node.map((item) => rewriteSchema(item, found));
@@ -486,7 +473,6 @@ function planThinking(req: ChatRequest, profile: ClaudeProfile | null, maxTokens
   };
 }
 
-/** Anthropic's cache holds at most four breakpoints (the top-level one counts); the last ones are kept. */
 function capBreakpoints(body: AnthropicBody, report: ConversionReport): void {
   const holders: Block[] = [];
   body.tools?.forEach((tool) => holders.push(tool));
@@ -504,14 +490,13 @@ function capBreakpoints(body: AnthropicBody, report: ConversionReport): void {
 
 type Sampling = { temperature?: number; top_p?: number; top_k?: number };
 
-/** Sampling: what this Claude generation takes, and the rules thinking adds. A knob that does not fit is dropped and reported. */
 function sampling(req: ChatRequest, profile: ClaudeProfile | null, thinking: boolean, ctx: RequestContext, report: ConversionReport): Sampling {
   const requireParameters = ctx.policy.requireParameters;
   let temperature = req.temperature ?? undefined;
   let topP = req.top_p ?? undefined;
   let topK = req.top_k ?? undefined;
   if (profile === null || !profile.sampling) {
-    return {}; // the policy has already dropped (or refused) every sampling knob the model does not list
+    return {};
   }
   if (temperature !== undefined && topP !== undefined && exclusiveSampling(profile)) {
     dropOrRefuse(report, requireParameters, "top_p", "Claude takes temperature or top_p, not both; temperature is kept");
@@ -635,7 +620,6 @@ function build(req: ChatRequest, ctx: RequestContext, report: ConversionReport):
   return body;
 }
 
-/** The Messages body for a chat request, the headers it needs, and what was dropped, emulated or adjusted on the way. */
 export function toAnthropicRequest(
   req: ChatRequest,
   ctx: RequestContext,

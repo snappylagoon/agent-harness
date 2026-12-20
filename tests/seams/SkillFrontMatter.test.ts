@@ -13,7 +13,6 @@ afterEach(() => {
   }
 });
 
-/** A skill folder whose SKILL.md is `text`; the file's path. */
 function skill(text: string): { folder: string; file: string } {
   const root = mkdtempSync(join(tmpdir(), "skill-"));
   dirs.push(root);

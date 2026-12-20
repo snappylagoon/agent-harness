@@ -13,8 +13,6 @@ import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// `harnesses.sign_in` over a real server, a scripted pty and a probe with a fake spawn: the login terminal, the re-probe when it ends, the
-// event on the bus, and the refusals. The tests run in order: codex and claude_code start signed out, grok is missing, antigravity has no login command.
 
 const H = `${HARNESS_PREFIX}/harnesses`;
 const temp = mkdtempSync(join(tmpdir(), "api-signin-"));
@@ -120,7 +118,6 @@ describe("a stale probe", () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((done) => (release = done));
     let calls = 0;
-    // calls 1-2: the first probe (signed out); call 3: the old probe's version check, held; 4-5: the newer probe (ready); 6: the old probe's auth check, signed out
     const fake: ProbeSpawn = async (argv) => {
       const n = ++calls;
       if (n === 3) {

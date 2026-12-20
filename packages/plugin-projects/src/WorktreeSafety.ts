@@ -7,7 +7,6 @@ import { runGit } from "./Git";
 import type { GitRunner } from "./Git";
 import { sanitizeBranchName } from "./Worktrees";
 
-/** Why a folder must never be removed as a worktree. */
 export const ProtectedPathReason = {
   RepoPath: "repo_path",
   DriveRoot: "drive_root",
@@ -18,15 +17,12 @@ export const ProtectedPathReason = {
 export type ProtectedPathReason = (typeof ProtectedPathReason)[keyof typeof ProtectedPathReason];
 
 export type ProtectedPathContext = {
-  /** The repo folders (the main checkouts). */
   readonly repoPaths: readonly string[];
   readonly home?: string;
-  /** The other worktree folders; the target itself may be in the list. */
   readonly otherWorktrees: readonly string[];
   readonly platform?: NodeJS.Platform;
 };
 
-/** A resolved path without trailing separators; lower case on Windows. Uses the path rules of `platform`, not of the host. */
 function canonical(path: string, platform: NodeJS.Platform): string {
   const rules = platform === "win32" ? win32 : posix;
   let out = rules.resolve(path);
@@ -40,7 +36,6 @@ function isInside(child: string, parent: string, separator: string): boolean {
   return child !== parent && child.startsWith(prefix);
 }
 
-/** Returns why `target` must not be removed, or null when it may be. */
 export function protectedPathReason(target: string, context: ProtectedPathContext): ProtectedPathReason | null {
   const platform = context.platform ?? process.platform;
   const separator = platform === "win32" ? "\\" : "/";
@@ -71,7 +66,6 @@ function hashOf(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-/** Lists the gitignored files of a worktree that the main checkout does not hold as an identical copy. */
 export function atRiskFiles(worktreePath: string, mainCheckoutPath: string, options: AtRiskOptions = {}): AtRiskResult {
   const git = options.git ?? runGit;
   const now = options.now ?? (() => Date.now());
@@ -110,7 +104,6 @@ function sameCopy(mine: string, size: number, theirs: string): boolean {
   }
 }
 
-/** When the worktree HEAD is detached, keeps its commit on a new branch `preserved/<name>` and returns the branch name; otherwise null. */
 export function preserveDetachedHead(repoPath: string, worktreePath: string, name: string, git: GitRunner = runGit): string | null {
   if (git(["rev-parse", "--abbrev-ref", "HEAD"], worktreePath) !== "HEAD") return null;
   const commit = git(["rev-parse", "HEAD"], worktreePath);

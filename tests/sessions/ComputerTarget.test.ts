@@ -37,7 +37,6 @@ test.each<[string, ComputerTargetState, ComputerTargetEvent, ComputerTargetState
   ["awaiting_person + cancel -> closed", waiting("elevated_window"), { kind: "cancel" }, { phase: "closed", reason: "cancelled" }],
   ["closed event closes a live target", busy, { kind: "closed", reason: "revoked" }, { phase: "closed", reason: "revoked" }],
   ["closed event closes uncertain", uncertain, { kind: "closed", reason: "revoked" }, { phase: "closed", reason: "revoked" }],
-  // stale, duplicate and absorbing
   ["duplicate takeover is inert", waiting("user_takeover"), takeover, waiting("user_takeover")],
   ["elevated report while waiting is inert", waiting("user_takeover"), elevated, waiting("user_takeover")],
   ["takeover for an older epoch is stale", ready, { kind: "takeover_detected", targetEpoch: 2 }, ready],

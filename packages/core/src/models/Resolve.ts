@@ -1,4 +1,3 @@
-/** Resolution: the one merge rule that turns a provider model and its lab model into the resolved model, with its pricing. */
 
 import { systemClock } from "../Clock";
 import { AiReasoningEffort } from "../generation/Settings";
@@ -21,14 +20,12 @@ import type { AiPricing } from "./Pricing";
 
 const SETS: ReadonlySet<string> = new Set(["modalities", "dimensions", "parameters"]);
 
-/** The field names (snake_case paths, see `resolve`) one user layer set on a row; a parent path covers its children. */
 export type UserFields = {
   readonly model?: ReadonlySet<string>;
   readonly provider?: ReadonlySet<string>;
   readonly link?: ReadonlySet<string>;
 };
 
-/** Records which layer supplied a field path. */
 type Mark = (path: string) => void;
 
 const snake = (name: string): string => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
@@ -42,24 +39,6 @@ function covers(fields: ReadonlySet<string>, path: string): boolean {
   return false;
 }
 
-/**
- * Merge lab settings, then the provider's `modelDefaults`, then the provider model's overrides.
- *
- * Numbers and flags: the later layer wins when it sets a value, in either direction. Sets (modalities, parameters,
- * dimensions, reasoning's supported efforts) and modality limits (formats, maxima): the later layer replaces, and over a
- * lab model may only narrow, because a provider cannot make a model see images or take a parameter. Defaults: the later
- * layer wins, and a call's own settings win over all of them. With no lab model the layers must add up to complete
- * settings.
- *
- * A lab model past its `expiresOn` (at `now`, a UTC date) still resolves; the result is flagged `deprecated`.
- *
- * `sources` (on the result) says, per field, which layer supplied the final value: `model` (the card), `provider_default`
- * (the provider's `modelDefaults`), `link` (the offering's own settings, pricing and discount), or `user` (the layer that
- * supplied it was patched by the user on that field, per `userFields`). Paths are snake_case and dot-joined:
- * `input.<field>`, `output.<field>`, `input.limits.<medium>.<field>`, `input.reasoning.<field>`, `defaults.<field>`,
- * `pricing`, `discount`. A field no layer set has no entry. `userFields` entries are such paths; a parent path
- * (`input.limits`) covers its children. `sources` never changes capabilities, defaults or pricing.
- */
 export function resolve(
   provider: AiProvider,
   providerModel: AiProviderModel,
@@ -111,8 +90,6 @@ export function resolve(
   const merged = AiModelDefaultsSchema.parse({ ...defaults, ...(adaptedDefault === undefined ? {} : { reasoning: adaptedDefault }) });
   const unhonoured = unhonouredDefault(merged, capabilities);
   if (unhonoured !== null) {
-    // Filled into every call that leaves the knob unset, it would refuse each one, naming a setting the caller never
-    // passed: one bad row is refused here, once, instead.
     throw new AiResolutionError(`${address} has a default the model cannot honour: ${unhonoured}`);
   }
   const expiresOn = labModel?.expiresOn;
@@ -138,11 +115,6 @@ export function resolve(
   });
 }
 
-/**
- * The price list of an offering over its lab model's: a key the offering sets replaces the card's (a price, `discount`),
- * a key it leaves out keeps the card's. `overrides` is one list, not merged entry by entry: when the offering lists any, they
- * replace the card's whole list, else the card's stay. With neither, the model is unpriced (`undefined`).
- */
 export function mergePricing(card: AiPricing | undefined, offering: AiPricing | undefined): AiPricing | undefined {
   if (card === undefined || offering === undefined) {
     return offering ?? card;
@@ -151,11 +123,6 @@ export function mergePricing(card: AiPricing | undefined, offering: AiPricing | 
   return AiPricingSchema.parse({ ...card, ...definedEntries(own), overrides: overrides.length > 0 ? overrides : card.overrides });
 }
 
-/**
- * The first default the resolved capabilities refuse, judged the way `unsupportedSettings` judges a call that sets it.
- * A default reaches only the calls of its kind: a provider-wide `reasoning=off`, meant for the chat models, is no
- * concern of an embedding model.
- */
 function unhonouredDefault(defaults: AiModelDefaults, capabilities: AiModelCapabilities): string | null {
   if (produces(capabilities, AiOutputModality.Text)) {
     const accepts = capabilities.input;
@@ -165,7 +132,6 @@ function unhonouredDefault(defaults: AiModelDefaults, capabilities: AiModelCapab
     }
     const effort = defaults.reasoning;
     const honoured = accepts.reasoning.supportedEfforts;
-    // `off` passes on a model that does not reason at all, as it does on a call
     if (effort !== undefined && !honoured.has(effort) && (honoured.size > 0 || effort !== AiReasoningEffort.Off)) {
       const efforts = [...honoured].sort();
       return `reasoning=${effort}, not one of ${efforts.length > 0 ? `[${efforts.join(", ")}]` : "none"}`;
@@ -186,7 +152,6 @@ function unhonouredDefault(defaults: AiModelDefaults, capabilities: AiModelCapab
   return null;
 }
 
-/** A later layer's set, which over a lab model may not add to the earlier one's. */
 function checkNarrower(name: string, current: unknown, value: unknown): void {
   if (current instanceof Set && value instanceof Set) {
     const widened = [...value].filter((member) => !current.has(member)).map(String).sort();
@@ -196,7 +161,6 @@ function checkNarrower(name: string, current: unknown, value: unknown): void {
   }
 }
 
-/** Modality limits, merged per modality and per field; over a lab model, formats only shrink and maxima only fall. */
 function mergeLimits(current: unknown, patch: AiModalityLimits, narrowOnly: boolean, prefix: string, mark: Mark): Values {
   const merged: Values = { ...(current as Values | undefined) };
   for (const [medium, fields] of Object.entries(patch)) {
@@ -223,7 +187,6 @@ function mergeLimits(current: unknown, patch: AiModalityLimits, narrowOnly: bool
   return merged;
 }
 
-/** The reasoning object, merged per field; its supported efforts follow the narrowing rule. */
 function mergeReasoning(current: unknown, patch: Values, narrowOnly: boolean, prefix: string, mark: Mark): Values {
   const before = (current ?? {}) as Values;
   const after: Values = { ...before };

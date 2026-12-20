@@ -15,7 +15,6 @@ function flagTable(specs: readonly FlagSpec[]): string {
   return lines.map(([left, right]) => `  ${left.padEnd(width)}  ${right}`).join("\n");
 }
 
-/** `--help` of one command, from its row of the table. */
 export function commandHelp(command: Command): string {
   const name = command.path.join(" ");
   const parts = [`agha ${name}${command.usage === "" ? "" : ` ${command.usage}`}`, "", command.summary];
@@ -35,13 +34,11 @@ const label = (c: Command): string => `${c.path.join(" ")}${c.usage === "" ? "" 
 
 const aliasLine = `Aliases: ${Object.entries(PATH_ALIASES).map(([alias, word]) => `${alias} = ${word}`).join(", ")} (agha sessions list is agha sessions ls)`;
 
-/** `agha <group>`: the commands under a path prefix, with their summaries. */
 export function groupHelp(name: string, commands: readonly Command[]): string {
   const width = Math.max(...commands.map((c) => label(c).length));
   return [`agha ${name}: ${commands.length} commands`, "", ...commands.map((c) => `  ${label(c).padEnd(width)}  ${c.summary}`), "", aliasLine, `\`agha ${name} <command> --help\` shows one command.`].join("\n");
 }
 
-/** `agha --help`: every command with its summary, under a heading per first word (single commands under General). */
 export function topHelp(table: readonly Command[]): string {
   const width = Math.max(...table.map((c) => label(c).length));
   const groups = new Map<string, Command[]>();

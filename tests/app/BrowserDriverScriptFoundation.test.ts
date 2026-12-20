@@ -2,7 +2,6 @@ import { boxes } from "./DriverLayout";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverScript";
 
-// The layout stubs are installed (shared) before the driver is imported.
 const { bootstrap, DRIVER_KEY } = await import("@/features/browser/script/Bootstrap");
 const { fenceUntrusted } = await import("@/features/browser/script/Fence");
 const { createRefTable, nextRefState, RefEvent, RefPhase } = await import("@/features/browser/script/Refs");

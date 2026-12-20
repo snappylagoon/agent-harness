@@ -17,12 +17,10 @@ import { ScriptedGenerator, answer } from "./EngineSupport";
 
 const down = aiCallError({ kind: AiCallErrorKind.Request, code: "invalid_request", message: "no such model", retryable: false });
 
-/** An agent whose model fails, so its turn ends `failed` and `stop_failure` fires. */
 const failing = (): AiAgent => new AiAgent("a", { model: "test:m", client: new ScriptedGenerator(down) });
 
 const settle = async (ms = 30): Promise<void> => await new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A node that asks the gates of `pre_tool_use` and says what they decided: the loop point an event agent will build. */
 class Probe extends AiNode {
   verdicts: Awaited<ReturnType<AiGraphStep["hooks"]["gate"]>>[] = [];
 
@@ -86,11 +84,9 @@ describe("an agent's own hooks", () => {
     const events: AiAgentEvent[] = [];
     await agent.request("hi").onEvent((event) => void events.push(event));
     const hooks = events.filter((event) => event.kind.startsWith("hook."));
-    // observe hooks run side by side, so only each hook's own lines keep their order
     const linesOf = (id: string): string[] => hooks.filter((event) => (event as { hookId: string }).hookId === id).map((event) => event.kind);
     expect(linesOf("fine")).toEqual(["hook.started", "hook.completed"]);
     expect(linesOf("breaks")).toEqual(["hook.started", "hook.failed"]);
-    // the turn went on, and the numbers are one run
     expect(events.map((event) => event.seq)).toEqual(events.map((_event, at) => at + 1));
   });
 });

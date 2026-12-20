@@ -28,7 +28,7 @@ test.skipIf(process.platform!=="win32")("actual controller BEGIN and desktop reb
   const started=(await main(sg,dg,["LAUNCH_BOOTSTRAP",launch,hex(process.execPath),hex(root),hex(connection),hex("synthetic-desktop-private"),"","2",hex(resolve("tests/scripts/fixtures/ManagedApiEngine.ts")),hex(root)])).split(" ");expect(started[0]).toBe("STARTED");
   const expected:ManagedDesktopOffer={version:1,clientTier:"desktop",connectionRef:connection,generation:Number(started[1]),process:{pid:Number(started[2]),createdAt:started[3]!},owner:{pid:Number(receipt[1]),createdAt:receipt[2]!},sourceGeneration:Number(sg),leaseGeneration:Number(dg),artifactDigest:"a".repeat(64),buildId:"fixture",context:{kind:"bootstrap"}};
   const observer=new NativeManagedOwner({binary:ownerBinary,pipeName:pipe,privateWorkingDirectory:root,lease:{owner:expected.owner,sourceGeneration:Number(sg),generation:Number(dg)},credential:async()=>{throw new Error("fixture must not resolve credentials");}});
-  expect(()=>observer.assertLeaseSync({owner:expected.owner,sourceGeneration:Number(sg),generation:Number(dg)})).toThrow(); // Unregistered clients cannot assert controller custody.
+  expect(()=>observer.assertLeaseSync({owner:expected.owner,sourceGeneration:Number(sg),generation:Number(dg)})).toThrow();
   expect(()=>observer.assertLeaseSync({owner:expected.owner,sourceGeneration:Number(oldSg),generation:Number(oldDg)})).toThrow();
   expect(()=>observer.assertLeaseSync({owner:{...expected.owner,createdAt:String(BigInt(expected.owner.createdAt)+1n)},sourceGeneration:Number(sg),generation:Number(dg)})).toThrow();
   const desktopAck=observer.waitDesktopAck(expected,AbortSignal.timeout(10000));

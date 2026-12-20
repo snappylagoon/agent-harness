@@ -1,21 +1,15 @@
-// Reading a JSON Schema for a person: the table of a tool's input or result, not the raw document. Pure, so the dialog only draws it and a table test proves it.
-// What is shown is what a model is given (the engine's schemas are JSON Schema objects: a `type`, `properties`, `required`, `description`, `default`, `enum`).
 
 export type SchemaRow = {
   readonly name: string;
-  /** `string`, `integer`, `array of string`, `string | null` ... */
   readonly type: string;
   readonly required: boolean;
   readonly description: string;
-  /** The default, as text; null when there is none. */
   readonly defaultValue: string | null;
-  /** The values an enum allows, or none. */
   readonly choices: readonly string[];
 };
 
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
 
-/** How a schema names its type: `type`, an array of types, `array of <items>`, the alternatives of `anyOf` / `oneOf`, a `const`; `any` when it says nothing. */
 export function typeLabel(schema: unknown): string {
   const node = record(schema);
   if (node === null) {
@@ -43,7 +37,6 @@ export function typeLabel(schema: unknown): string {
 
 const asText = (value: unknown): string => (typeof value === "string" ? JSON.stringify(value) : JSON.stringify(value) ?? String(value));
 
-/** The properties of an object schema, one row each, in the order the schema lists them. A schema with no properties has no rows. */
 export function schemaRows(schema: unknown): readonly SchemaRow[] {
   const node = record(schema);
   const properties = record(node?.["properties"]);
@@ -64,7 +57,6 @@ export function schemaRows(schema: unknown): readonly SchemaRow[] {
   });
 }
 
-/** What to say of a schema that is not an object with properties (or is an empty one): its type, or that it takes nothing. */
 export function schemaNote(schema: unknown): string | null {
   const node = record(schema);
   if (node === null || Object.keys(node).length === 0) {

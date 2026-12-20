@@ -4,7 +4,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli } from "./Support";
 
-// Every destructive command of the operations groups asks first, and a refusal is a usage error that makes no call.
 const DESTRUCTIVE: readonly (readonly [string, readonly string[], string])[] = [
   ["folders rm", ["folders", "rm", "/srv/data"], "workspace.folders.remove"],
   ["files rm", ["files", "rm", "fil_1"], "files.delete"],

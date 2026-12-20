@@ -6,8 +6,6 @@ import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Count, Id, Timestamp } from "../wire/Primitives";
 import { SESSION_HOOK_NOTICES } from "../NotificationKinds";
 
-// Notifications on the wire (docs/EVENT_BUS.md, "Notifications"): the in-app inbox, the per kind and per channel preferences, and the presence a client reports so
-// that exactly one client shows the OS notice. A row carries ids and a fixed kind and title, never content.
 
 const str = z.string();
 
@@ -21,7 +19,6 @@ export const NotificationView = z.object({
   dismissed_at: Timestamp.nullable(),
 });
 
-/** Kind to channel (`inbox`, `os`, `webhook`) to on or off. A key left out keeps its value (everything is on by default). */
 export const NotificationPreferencesView = z.record(str, z.record(str, z.boolean()));
 
 export const SessionHookNoticeSchema = z.enum(SESSION_HOOK_NOTICES);

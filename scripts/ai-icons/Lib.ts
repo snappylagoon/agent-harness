@@ -1,4 +1,3 @@
-// The logic of `bun run icons:sync` with no network and no disk: it works on what a `Get` returns, so a test feeds it fixtures (docs/AI_ICONS.md).
 import { createHash } from "node:crypto";
 
 export const MAX_SVG_BYTES = 64 * 1024;
@@ -9,7 +8,6 @@ export type IconSource = (typeof IconSource)[keyof typeof IconSource];
 export type IconEntry = { file: string; source: IconSource; sourceId: string; monochrome?: true; mono?: string };
 export type IconManifest = { icons: Record<string, IconEntry>; aliases: Record<string, string>; missing: string[] };
 
-/** What a request answered: null for a network failure that survived the retries. */
 export type Reply = { status: number; type: string; bytes: Uint8Array } | null;
 export type Get = (url: string) => Promise<Reply>;
 
@@ -18,12 +16,10 @@ export const MODELS_DEV_LOGO = (id: string) => `https://models.dev/logos/${id}.s
 export const OPENROUTER_MODELS = "https://openrouter.ai/api/v1/models";
 export const OPENROUTER_PROVIDERS = "https://openrouter.ai/api/v1/providers";
 export const OPENROUTER_BRAND = (slug: string) => `https://openrouter.ai/images/icons/brands/${slug}.svg`;
-/** models.dev answers an unknown id with HTTP 200 and its default icon, so the answer for this id is the default. */
 export const UNKNOWN_ID = "nonexistent-xyz";
 
 export const sha1 = (bytes: Uint8Array): string => createHash("sha1").update(bytes).digest("hex");
 
-// ---- SVG validation --------------------------------------------------------------------------------------------------------------------------------
 
 const PROLOG = /^\uFEFF?\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE[^>[]*>\s*)?<svg[\s>]/i;
 const BAD: readonly [RegExp, string][] = [
@@ -40,7 +36,6 @@ const BAD: readonly [RegExp, string][] = [
 
 export type SvgCheck = { ok: true; svg: string } | { ok: false; why: string };
 
-/** Accept an SVG as it is, or reject it with the reason (never edits it: a file that needs sanitising is a file we do not ship). */
 export function checkSvg(bytes: Uint8Array): SvgCheck {
   if (bytes.byteLength === 0) {
     return { ok: false, why: "empty" };
@@ -60,13 +55,11 @@ export function checkSvg(bytes: Uint8Array): SvgCheck {
   return { ok: true, svg };
 }
 
-// ---- monochrome ------------------------------------------------------------------------------------------------------------------------------------
 
 const DARK = new Set(["none", "currentcolor", "black", "#000", "#000000", "rgb(0,0,0)", "rgb(0%,0%,0%)", "transparent", "inherit"]);
 const COLOR_ATTR = /\b(?:fill|stroke|stop-color|flood-color|color)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 const COLOR_CSS = /(?:^|[;{\s"'])(?:fill|stroke|stop-color|flood-color|color)\s*:\s*([^;}"']+)/gi;
 
-/** Black, or so dark that it vanishes on a dark page: every channel of a hex or rgb() colour is at most 0x40. */
 function isDark(value: string): boolean {
   if (DARK.has(value)) {
     return true;
@@ -80,7 +73,6 @@ function isDark(value: string): boolean {
   return rgb !== null && [rgb[1], rgb[2], rgb[3]].every((channel) => Number(channel) <= 0x40);
 }
 
-/** True when every colour the file names is black or near black (or currentColor, which an `<img>` draws black), so inverting it in a dark theme is safe. */
 export function isMonochrome(svg: string): boolean {
   if (/<image[\s>]|<linearGradient|<radialGradient|<pattern/i.test(svg)) {
     return false;
@@ -95,25 +87,20 @@ export function isMonochrome(svg: string): boolean {
   return values.every((value) => isDark(value.trim().toLowerCase().replace(/\s+/g, "")));
 }
 
-// ---- keys ------------------------------------------------------------------------------------------------------------------------------------------
 
-/** `~openai` is OpenRouter's alias lab of `openai`; a key is lower case and safe as a file name. */
 export const slugKey = (slug: string): string => slug.trim().toLowerCase().replace(/^~+/, "");
 export const safeKey = (key: string): boolean => /^[a-z0-9][a-z0-9._-]*$/.test(key) && !key.includes("..");
 
-// ---- the sync --------------------------------------------------------------------------------------------------------------------------------------
 
 export type SyncInput = {
   get: Get;
   aliases: Readonly<Record<string, string>>;
   log: (line: string) => void;
   concurrency?: number;
-  /** The progress line every N items. */
   every?: number;
 };
 export type SyncResult = { manifest: IconManifest; files: Map<string, string>; rejected: { id: string; source: IconSource; why: string }[] };
 
-/** Run `work` over `items`, `limit` at a time, printing `label n/total` every `every` items. */
 export async function pool<T, R>(label: string, items: readonly T[], limit: number, every: number, log: (line: string) => void, work: (item: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;
@@ -143,7 +130,6 @@ const jsonOf = (reply: Reply, step: string): unknown => {
   return JSON.parse(new TextDecoder().decode(reply.bytes));
 };
 
-/** The OpenRouter labs (the part of a model id before the slash) and provider slugs, `~` stripped. */
 export function openRouterSlugs(models: unknown, providers: unknown): string[] {
   const out = new Set<string>();
   for (const row of (models as { data?: { id?: string }[] }).data ?? []) {
@@ -201,7 +187,6 @@ export async function syncIcons({ get, aliases, log, concurrency = 8, every = 25
   log("step openrouter: model and provider lists");
   const slugs = openRouterSlugs(jsonOf(await get(OPENROUTER_MODELS), "openrouter models"), jsonOf(await get(OPENROUTER_PROVIDERS), "openrouter providers"));
 
-  // every id worth a look: OpenRouter's, an alias's, and the models.dev ids that had no icon
   const wanted = new Set<string>([...slugs, ...Object.keys(aliases), ...providerIds.filter((id) => icons[id] === undefined)]);
   const brandOf = async (slug: string) => {
     const reply = await get(OPENROUTER_BRAND(slug));
@@ -216,7 +201,6 @@ export async function syncIcons({ get, aliases, log, concurrency = 8, every = 25
     return checked.svg;
   };
 
-  // an alias target that has no models.dev icon is looked up on OpenRouter too
   const targets = new Set(Object.values(aliases));
   const toTry = [...new Set([...wanted, ...targets])].filter((id) => safeKey(id) && icons[id] === undefined && !(id in aliases)).sort();
   log(`step openrouter: ${toTry.length} brand icons`);
@@ -236,7 +220,6 @@ export async function syncIcons({ get, aliases, log, concurrency = 8, every = 25
     }
   }
 
-  // the optional mono variant of OpenRouter: `brands/<slug>-mono.svg`, kept next to the icon of the key the slug resolves to
   const monoFor = new Map<string, string>();
   for (const slug of [...wanted].sort()) {
     const key = resolvedAliases[slug] ?? slug;
@@ -258,7 +241,6 @@ export async function syncIcons({ get, aliases, log, concurrency = 8, every = 25
   }
 
   const missing = [...new Set([...providerIds, ...slugs, ...Object.keys(aliases)].filter((id) => icons[id] === undefined && resolvedAliases[id] === undefined))].sort();
-  // an alias that has a key of its own is redundant
   for (const slug of Object.keys(resolvedAliases)) {
     if (icons[slug] !== undefined) {
       delete resolvedAliases[slug];
@@ -267,9 +249,7 @@ export async function syncIcons({ get, aliases, log, concurrency = 8, every = 25
   return { manifest: { icons: sortedRecord(icons), aliases: sortedRecord(resolvedAliases), missing }, files, rejected };
 }
 
-// ---- --check ---------------------------------------------------------------------------------------------------------------------------------------
 
-/** The drift between a manifest and the files of the folder (name -> bytes); empty when they agree. No network. */
 export function verifyManifest(manifest: IconManifest, files: ReadonlyMap<string, Uint8Array>): string[] {
   const problems: string[] = [];
   const listed = new Set<string>();

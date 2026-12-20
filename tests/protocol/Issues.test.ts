@@ -5,7 +5,6 @@ import { METHOD_LIST, Scope } from "@agent-harness/protocol";
 import { IssueActorKind, IssueCloseReason, IssueEventKind, IssueLinkRole, IssueState } from "@agent-harness/core/Issues";
 import { ISSUE_ACTOR_KINDS, ISSUE_CLOSE_REASONS, ISSUE_EVENT_KINDS, ISSUE_LINK_ROLES, ISSUE_STATES } from "@agent-harness/protocol/wire/Issues";
 
-// The contract imports no other package, so it spells the issue vocabularies once; the core's tables are their home.
 
 test.each([
   ["issue states", ISSUE_STATES, IssueState],

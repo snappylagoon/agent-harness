@@ -1,5 +1,3 @@
-// Open the page in headless Edge (Chromium, the engine WebView2 runs) against the server program and print what the page reported.
-//   bun browser.ts <exe, or "bun server.ts">
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 

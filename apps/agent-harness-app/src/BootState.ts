@@ -2,9 +2,6 @@ import { assertNever } from "@agent-harness/client-sdk";
 import type { Connection } from "./connection/Connect";
 import type { SidecarStatus } from "./sidecar/Manager";
 
-// The phases of the start-up as one value and one transition function: Connecting -> Ready | Failed, Ready -> Failed (the engine died
-// after it was up), Ready -> Restarting -> Ready (the engine hands over to an updated one: the same client follows the new endpoint) or Failed (no
-// endpoint in time), Failed or Ready -> Connecting (Try again, or a new plan). Boot renders the state and feeds events; it keeps no other flag.
 
 export const BootPhase = { Connecting: "connecting", Ready: "ready", Restarting: "restarting", Failed: "failed" } as const;
 export type BootPhase = (typeof BootPhase)[keyof typeof BootPhase];
@@ -37,7 +34,6 @@ const STEP_TEXT: Readonly<Record<Extract<SidecarStatus, { readonly phase: "start
 
 export const initialBoot = (): BootState => ({ phase: BootPhase.Connecting, step: STARTING_STEP });
 
-/** The next state; an event that makes no sense in the state (a progress line after the screen failed, a retry while already connecting) keeps it. */
 export function bootStep(state: BootState, event: BootEvent): BootState {
   switch (event.kind) {
     case BootEventKind.Retry:
@@ -46,9 +42,8 @@ export function bootStep(state: BootState, event: BootEvent): BootState {
       const { status } = event;
       if (status.phase === "failed") {
         if (state.phase === BootPhase.Restarting) {
-          return state; // the old engine going away is expected; only a missing new endpoint fails the swap
+          return state;
         }
-        // before the engine was ready the rejected connect says the same; after it, this is the only word of the crash
         return state.phase === BootPhase.Failed ? state : { phase: BootPhase.Failed, message: status.reason, log: status.log };
       }
       if (state.phase === BootPhase.Connecting && status.phase === "starting") {

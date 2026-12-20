@@ -9,13 +9,11 @@ import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { HostOptions, IHost } from "@agent-harness/host";
 
-// Project roles at the doors that are not a session service (`canViewSession`): the event log and the host's own reads. The decision
-// table itself is tests/sessions/ProjectAccess.test.ts; this proves the host mounts it only when asked and that events follow the roles.
 
-const ann = AiCallerSchema.parse({ id: "ann" }); // owns the session and the project
-const vera = AiCallerSchema.parse({ id: "vera" }); // project viewer
-const eddie = AiCallerSchema.parse({ id: "eddie" }); // project editor
-const out = AiCallerSchema.parse({ id: "out" }); // not in the project
+const ann = AiCallerSchema.parse({ id: "ann" });
+const vera = AiCallerSchema.parse({ id: "vera" });
+const eddie = AiCallerSchema.parse({ id: "eddie" });
+const out = AiCallerSchema.parse({ id: "out" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
@@ -50,7 +48,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

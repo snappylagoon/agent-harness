@@ -6,23 +6,16 @@ import { asArray, asDict, asString } from "../../lib/Json";
 import type { Dict } from "../../lib/Json";
 import type { AnswerDuration } from "../approvals/Approvals";
 
-// What the composer's context menu (slot `chat.composer.context_menu`) asks of the person: one ask at a time, an approval or the questions
-// of `ask_user_question`. Two things live here, both pure: the ask itself (read from the turn's tool call; every harness, ours or a CLI's,
-// reaches the same `ask_user_question` call) and the machine of answering it (editing, submitting, failed).
 
 export const AskKind = { Approval: "approval", Question: "question" } as const;
 export type AskKind = (typeof AskKind)[keyof typeof AskKind];
 
-/** The tool the model calls to ask a person (the engine's `ASK_USER_QUESTION`; the app imports neither the protocol nor core). */
 export const QUESTION_TOOL = "ask_user_question";
 
-/** What a question asks for (the engine's `AiQuestionKind`): options and words, or a folder or a file on disk. */
 export const QuestionKind = { Choice: "choice", Path: "path" } as const;
 export type QuestionKind = (typeof QuestionKind)[keyof typeof QuestionKind];
-/** What a `path` question asks the person to pick (the engine's `AiPathKind`). */
 export const PathKind = { Folder: "folder", File: "file" } as const;
 export type PathKind = (typeof PathKind)[keyof typeof PathKind];
-/** The params of a `path` question; the wire names are snake_case (`default_path`). */
 export type PathParams = { readonly kind: PathKind; readonly title: string; readonly defaultPath: string };
 
 export type AskOption = { readonly id: string; readonly title: string; readonly description: string };
@@ -34,7 +27,6 @@ export type AskQuestion = {
   readonly required: boolean;
   readonly options: readonly AskOption[];
   readonly kind: QuestionKind;
-  /** Set for a `path` question. */
   readonly path: PathParams | null;
 };
 
@@ -73,7 +65,6 @@ const readQuestion = (raw: unknown): AskQuestion | null => {
   };
 };
 
-/** The ask a tool call that waits for a person makes, or null when the call is not waiting. */
 export function askOf(tool: ToolView, turnId: string): OpenAsk | null {
   if (tool.status !== "awaiting_approval") {
     return null;
@@ -85,7 +76,6 @@ export function askOf(tool: ToolView, turnId: string): OpenAsk | null {
   return questionAskOf({ ...base, askId: tool.askId ?? `ask:${tool.toolUseId}` }, tool.input);
 }
 
-/** The question ask of an `ask_user_question` call's input (`{ title, description, questions }`). */
 export function questionAskOf(base: AskBase, input: Dict): QuestionAsk {
   return {
     ...base,
@@ -96,7 +86,6 @@ export function questionAskOf(base: AskBase, input: Dict): QuestionAsk {
   };
 }
 
-/** The ask a turn waits on now (the first one in the order the model made the calls), or null. */
 export function openAskOf(view: TurnView | undefined): OpenAsk | null {
   for (const part of view?.parts ?? []) {
     const tool = part.kind === "tool" ? view?.tools[part.callId] : undefined;
@@ -108,21 +97,17 @@ export function openAskOf(view: TurnView | undefined): OpenAsk | null {
   return null;
 }
 
-// ── answering ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const AnswerPhase = { Editing: "editing", Submitting: "submitting", Failed: "failed" } as const;
 export type AnswerPhase = (typeof AnswerPhase)[keyof typeof AnswerPhase];
 
-/** What the person picked and wrote for one question. */
 export type Choice = { readonly chosen: readonly string[]; readonly custom: string };
 const NO_CHOICE: Choice = { chosen: [], custom: "" };
 
 export type AnswerState = {
   readonly phase: AnswerPhase;
-  /** "Remember for", for an approval. */
   readonly duration: AnswerDuration;
   readonly choices: Readonly<Record<string, Choice>>;
-  /** Why the last answer failed; set only in `Failed`. */
   readonly message: string | null;
 };
 
@@ -162,7 +147,6 @@ function edit(state: AnswerState, event: AnswerEvent): AnswerState {
   }
 }
 
-/** One step. While an answer is on its way nothing can be edited or sent again; a failure keeps what was picked and says why. */
 export function reduceAnswer(state: AnswerState, event: AnswerEvent): AnswerState {
   switch (state.phase) {
     case AnswerPhase.Editing:
@@ -178,7 +162,6 @@ export function reduceAnswer(state: AnswerState, event: AnswerEvent): AnswerStat
   }
 }
 
-/** Every required question has a choice or some text; a `path` question may always be left empty (the model reads that as declined). */
 export function readyToAnswer(ask: OpenAsk, state: AnswerState): boolean {
   switch (ask.kind) {
     case AskKind.Approval:
@@ -192,7 +175,6 @@ export function readyToAnswer(ask: OpenAsk, state: AnswerState): boolean {
 
 export type Reply = { readonly questionId: string; readonly chosen: readonly string[]; readonly custom?: string };
 
-/** The replies `approvals.answer` and `turns.answer` take: a question nobody touched is left out (the model reads it as skipped). */
 export function repliesOf(ask: QuestionAsk, state: AnswerState): readonly Reply[] {
   return ask.questions.flatMap((question): Reply[] => {
     const choice = choiceOf(state, question.id);

@@ -1,5 +1,3 @@
-// The sidebar's width in px: its bounds, the keys that move it, and where a viewer's choice is kept (local storage behind try/catch: a
-// blocked storage keeps the default). Pure, so the table tests need no DOM.
 
 export const SIDEBAR_WIDTH_KEY = "agent-harness-sidebar-width";
 export const SIDEBAR_WIDTH_DEFAULT = 256;
@@ -9,7 +7,6 @@ export const SIDEBAR_WIDTH_STEP = 16;
 
 export const clampSidebarWidth = (width: number): number => (Number.isFinite(width) ? Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, Math.round(width))) : SIDEBAR_WIDTH_DEFAULT);
 
-/** The width after a key (Left and Right step, Home and End go to the bounds), or null for a key that does nothing. */
 export function widthAfterKey(width: number, key: string): number | null {
   switch (key) {
     case "ArrowLeft":
@@ -42,6 +39,5 @@ export function saveSidebarWidth(width: number): void {
       window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(width));
     }
   } catch {
-    // A blocked storage: the width lasts until the window closes.
   }
 }

@@ -35,13 +35,11 @@ const PERMISSION = OPERATIONS["permission.check"].id;
 const { Chat, Decision } = ENDPOINT_KINDS;
 const caller = { id: "ana", name: null, kind: "user" as const };
 
-/** A runtime that also serves a shell tool. */
 class Shelled extends FakeRuntime {
   override async tools(): Promise<AiToolSpec[]> {
     return [...(await super.tools()), spec("bash", AiToolAccess.Write), spec("ui_plugin_write", AiToolAccess.Write)];
   }
 
-  /** What the built-in `bash` entry says: a read-only command needs no asking. */
   unasked(call: { readonly tool: string; readonly input: Readonly<Record<string, unknown>> }): boolean {
     return call.tool === "bash" && bashUnasked(call.input, []);
   }
@@ -49,7 +47,6 @@ class Shelled extends FakeRuntime {
 
 type Reply = ExecutorAnswer<unknown> | "error";
 
-/** A decision model that answers `reply` and keeps the calls it was given. */
 function decider(reply: Reply): IOperationExecutor<never, unknown> & { readonly calls: ExecutorCall<never>[] } {
   const calls: ExecutorCall<never>[] = [];
   return {
@@ -69,18 +66,13 @@ type World = {
   tool?: string;
   input?: Record<string, unknown>;
   permissions?: Record<string, unknown>;
-  /** The check's own chat leg, when it is reached (a no, so that it never allows by itself). */
   script?: ConstructorParameters<typeof ScriptedGenerator>;
-  /** A pre_tool_use hook that blocks every call. */
   hookBlocks?: boolean;
-  /** The host's built-in guards (`builtin:secret_path_guard` and the scrub). */
   builtins?: boolean;
-  /** A standing yes for the session on the tool. */
   standing?: boolean;
   spent?: boolean;
 };
 
-/** One call in `auto` mode, the check's chain being a decision model then the chat leg, whose person says yes to whatever is asked. */
 async function turnOf(executor: IOperationExecutor<never, unknown>, world: World = {}) {
   const tool = world.tool ?? "save";
   const runtime = new Shelled(() => aiToolCompleted("done"));
@@ -207,7 +199,6 @@ describe("a decision that is not a clear yes is never an allow", () => {
 
   test("a spent allowance makes no LLM call at all, and the run ends escalated", async () => {
     const turn = await turnOf(decider(yes(0.5)), { spent: true, script: [toolCall("save"), answer("Done.")] });
-    // the model own two calls; none for the check chat leg
     expect(turn.generator.calls).toBe(2);
     const [failed] = eventsOf(turn.events, "operation.failed");
     expect(failed?.run).toMatchObject({ operation: PERMISSION, status: OperationRunStatus.Escalated });
@@ -239,7 +230,6 @@ describe("the default chain and the high-risk list", () => {
 });
 
 describe("the plan's read-only deny list, through the command matcher", () => {
-  // the shipped list of the read-only agents (docs/specs/PROJECT_WORKSPACE_PLAN.md 3.2), written out here on purpose
   const rules = ["git push*", "git commit*", "gh pr merge*", "gh pr create*", "gh api*", "curl*", "rm *", "* > *", "* >> *", "tee*", "sed -i*", "sed * -i*"];
   const blocked = ["git push origin main", "git commit -m x", "gh pr merge 1", "gh pr create", "gh api repos/x", "curl https://x.test", "rm -rf a", "echo x > f", "ls >> f", "ls | tee f", "sed -i s/a/b/ f"];
   const allowed = ["git log", "git status", "git diff", "gh pr view 1", "gh issue list", "ls", "cat a.txt", "rg foo"];

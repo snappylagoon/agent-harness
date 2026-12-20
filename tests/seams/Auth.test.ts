@@ -24,7 +24,6 @@ import type { ApiToken } from "@agent-harness/sessions";
 import type { IAuthCredential, IAuthenticator } from "@agent-harness/sessions/auth/Authenticator";
 import { SecretError } from "@agent-harness/sessions/secrets/SecretStore";
 
-// The auth seam's parts without a host: the token format and hash, the pepper, each authenticator, the chain and its lockout, the audit events.
 
 const V1: IPepper = { version: 1, value: "pepper-one-0123456789" };
 const V2: IPepper = { version: 2, value: "pepper-two-0123456789" };
@@ -32,7 +31,6 @@ const START = new Date("2031-05-06T07:08:09Z");
 
 const bearer = (token: string, source: string | null = null): IAuthCredential => ({ kind: "bearer", token, source });
 
-/** A table of tokens in memory behind the unit the authenticator is given. */
 function memory(rows: ApiToken[] = []) {
   const table = new Map(rows.map((row) => [row.id, row]));
   const touched: string[] = [];
@@ -258,7 +256,6 @@ describe("the launch authenticator", () => {
 
 describe("the chain", () => {
   const clock = new ManualClock(START);
-  /** An authenticator that recognises what `takes` says and counts its calls. */
   const stub = (name: string, takes: (token: string) => boolean, calls: string[] = []): IAuthenticator => ({
     name,
     recognises: (credential) => takes(credential.token),

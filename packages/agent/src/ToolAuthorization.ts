@@ -26,7 +26,6 @@ export type { AiAgentContext } from "./records/Context";
 export { aiAgentContextCalls } from "./records/Context";
 export { AiToolCallState } from "./tools/Call";
 
-/** The original active turn owners, never reconstructed from a session id or a permission flag. */
 export interface AiPendingToolAuthorization {
   readonly step: AiGraphStep;
   readonly context: AiAgentContext;
@@ -39,7 +38,6 @@ export class AiToolAuthorizationRefused extends Error {
 export interface AiToolAuthorization { readonly context: AiAgentContext; readonly call: AiToolCall }
 const decisions = new WeakMap<AiToolAuthorization, { readonly step: AiGraphStep; readonly call: AiToolCall }>();
 
-/** Record an already approved owned effect through the same call-state and journal owners. */
 export async function startAuthorizedTool(input: Pick<AiPendingToolAuthorization, "step">, authorized: AiToolAuthorization): Promise<AiAgentContext> {
   const { step } = input, { context } = authorized, decision = decisions.get(authorized);
   const toolUseId = authorized.call.toolUseId;
@@ -60,7 +58,6 @@ export async function finishAuthorizedTool(input: Pick<AiPendingToolAuthorizatio
   return appendMessages(context, [AiMessageSchema.parse({ id: done.resultMessageId, role: AiRole.TOOL, content: [done.result, ...(outcome.kind === "completed" ? outcome.files : [])] }), ...(done.error ? [stepMessage([AiToolErroredSchema.parse({ toolUseId, error: done.error })])] : [])], step);
 }
 
-/** Use the existing approval node and single transcript/journal owner before an out-of-loop owned operation. */
 export async function authorizePendingTool(input: AiPendingToolAuthorization): Promise<AiToolAuthorization> {
   const { step, context, approval, toolUseId } = input;
   const pending = aiAgentContextCalls(context).filter(call => call.state === AiToolCallState.Pending);

@@ -7,7 +7,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { SAFE_MODE_ENV, UI_PLUGINS_DIR_ENV, installPlugin, readPlugin, restoreSnapshot, setStatus, snapshotOf } from "@agent-harness/plugin-ui/Store";
 
-// The `ui-plugins` plugin and the plugin Store (docs/specs/UI_PLUGINS_PLAN.md 4.1, 6.4, 6.5): a folder per plugin, a status, an integrity.
 
 const PLUGINS = join(import.meta.dir, "..", "..", "packages", "plugin-ui", "src", "Plugins.ts");
 const host = { hostContract: 3, hostVersion: "1.2.0" };
@@ -111,7 +110,6 @@ describe("the plugin store", () => {
     expect(listing()).toEqual([]);
     expect(installPlugin(root, source, { status: "active", host, acceptRisk: risk }).ok).toBe(true);
     expect(readPlugin(root, "acme", host).problems).toEqual([]);
-    // not inherited by another host version
     expect(readPlugin(root, "acme", { ...host, hostVersion: "1.3.0" }).problems.join()).toContain("contract 9");
   });
 

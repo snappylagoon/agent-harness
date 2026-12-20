@@ -7,7 +7,6 @@ import { THEME_CHOICES, isThemeChoice } from "./Theme";
 import type { ThemeChoice } from "./Theme";
 import { useTheme } from "./ThemeProvider";
 
-// Light, dark or system as one icon button (the icon is the current choice) that opens a small menu of radio items.
 
 const ICON: Readonly<Record<ThemeChoice, typeof SunIcon>> = { light: SunIcon, dark: MoonIcon, system: MonitorIcon };
 const LABEL: Readonly<Record<ThemeChoice, string>> = { light: "Light", dark: "Dark", system: "System" };

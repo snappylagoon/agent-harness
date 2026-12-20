@@ -1,4 +1,3 @@
-/** `MikroSessionViewRepository`: `ISessionViewRepository` over MikroORM. */
 
 import type { ISessionViewRepository, SessionView } from "@agent-harness/sessions";
 import { SessionViewEntity } from "../Entities";

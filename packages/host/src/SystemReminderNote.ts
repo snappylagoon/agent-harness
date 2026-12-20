@@ -8,18 +8,10 @@ import type { SessionNoteContext } from "./Notes";
 
 const NEEDS_QUOTE = /[:#\n\r"'`{}[\],&*?|<>=!%@\\]|^\s|\s$/;
 
-/** Minimal YAML scalar encoding: plain text when safe, JSON-quoted otherwise. */
 function yamlScalar(value: string): string {
   return value === "" || NEEDS_QUOTE.test(value) ? JSON.stringify(value) : value;
 }
 
-/**
- * Per-request system reminder note attached to every new user message (`always: true`), formatted as compact YAML:
- * - `session_id`: current session UUID (when present)
- * - `time`: current ISO-8601 UTC timestamp
- * - `task_folder` & `repos`: active repo worktree/checkout paths and live checked-out branches (only for project chats)
- * - `running_subagents`: currently running child sessions (`[]` when none)
- */
 export async function systemReminderNote(context: SessionNoteContext): Promise<AiTurnNote> {
   const lines: string[] = [];
   const sessionId = typeof context.session?.id === "string" && context.session.id !== "" ? context.session.id : null;

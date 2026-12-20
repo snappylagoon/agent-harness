@@ -299,7 +299,7 @@ test("invalid artifact hash cannot create a manifest or turn fixture success int
 
 test("sensitive trace bytes require trace scope, person/admin authority and live capture consent; promotion is forbidden", async () => {
   const f = await fixture(true); const grant = await f.approve(); const run = await f.start();
-  const data = new Uint8Array([80, 75, 3, 4]); // Synthetic archive signature, never a browser trace claim.
+  const data = new Uint8Array([80, 75, 3, 4]);
   const executor = fixtureExecutor(f, data);
   try {
     await executor.driver.sync(run.id); const request = await withTimeout(5, () => executor.entered.promise);
@@ -328,7 +328,6 @@ test("two trusted fixture drivers race one durable claim and only one invokes th
     expect(running.attemptSerial).toBe(1);
     expect(first.starts() + second.starts()).toBe(1);
     expect(running.state).toMatchObject({ attempt: { leaseEpoch: 1 } });
-    // Both fixtures intentionally use one worker name; the durable attempt token still admits only one start.
     first.exited(); second.exited();
   } finally { await first.driver.stopOwned(); await second.driver.stopOwned(); }
 });

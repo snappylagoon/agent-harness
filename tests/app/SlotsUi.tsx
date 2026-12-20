@@ -12,8 +12,6 @@ import { registerBuiltins } from "@agent-harness/app/slots/Builtins";
 
 import { cleanup, fireEvent, render } from "./Dom";
 
-// The slot in the DOM: entries render in order, a plugin's entry appears when it registers (no reload), and an entry that throws leaves a placeholder that names its plugin.
-// Registered by `Ui.test.tsx`.
 
 const NAV = UiSlot.AppNavItem;
 const item = (id: string, order: number, text: string, fail = false) => ({

@@ -8,7 +8,6 @@ import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 import { serve } from "@agent-harness/api/Serve";
 import type { ServeResult } from "@agent-harness/api/Serve";
 
-// --log-file / AGENT_HARNESS_LOG_FILE: the sidecar's standard output and standard error are also appended to a file (docs/API_SERVER.md).
 
 const results: NonNullable<ServeResult>[] = [];
 const dirs: string[] = [];
@@ -18,7 +17,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -28,7 +26,6 @@ const ways = [
   { name: "the environment", args: (_file: string) => [] as string[], env: (file: string) => ({ AGENT_HARNESS_LOG_FILE: file }) },
 ];
 
-// no launch token: the host has no auth seam, so the server writes an `api:` line on standard error
 async function start(way: (typeof ways)[number], out: (line: string) => void): Promise<{ readonly file: string; readonly started: NonNullable<ServeResult> }> {
   const dir = mkdtempSync(join(tmpdir(), "serve-log-"));
   dirs.push(dir);

@@ -12,8 +12,6 @@ import { defineManifest } from "../support/Manifest";
 import { factVectors, plantFact } from "./RecallSupport";
 import type { PlantedWorld } from "./RecallSupport";
 
-// G09c (plan section 2): memory recall and session search find a planted fact by MEANING through the real Titan embedder; with the
-// embedder off the keyword path still answers and says it is not semantic. Structure only: hits, flags, stored rows, never wording.
 const EXTRACT = OPERATIONS["memory.extract"].id;
 
 export const manifest = defineManifest({
@@ -38,7 +36,6 @@ liveDescribe(goldenLabel("G09c"), () => {
     async () => {
       const w = (on ??= await plantFact(manifest.id, true));
       const { host, caller } = w.golden;
-      // the embedding job drains: a drain does what the loop tick does; polled to a deadline, never slept
       const found = await pollUntil("the paraphrase finds the fact", async () => {
         await host.drain();
         const result = await host.searchMemory({ caller, text: w.paraphrase, mode: SearchMode.Semantic });

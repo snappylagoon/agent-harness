@@ -19,11 +19,6 @@ import type { JournalHost } from "../support/JournalVerifier";
 import { defineManifest } from "../support/Manifest";
 import { BEDROCK_MODELS } from "../support/Settings";
 
-/**
- * G40: the CLI against a real host (plan section 2). The CLI runs as a child process (`bun .../bin.ts`), the host is the real
- * sidecar program from `spawnSidecar` (own data dir, `--port 0`, launch token). The token goes through a token file, never `--token`.
- * The offline part uses the fake provider; the live part (LIVE=1) runs one real Bedrock turn.
- */
 export const manifest = defineManifest({
   id: "G40",
   tier: "live",
@@ -56,17 +51,12 @@ function tempDir(): string {
   return dir;
 }
 
-/** A token file in its own temp dir. */
 function tokenFile(token: string): string {
   const path = join(tempDir(), "token.txt");
   writeFileSync(path, `${token}\n`);
   return path;
 }
 
-/**
- * The CLI as a child process. The environment has no token and no url of the person, and the config and home folders point at a
- * temp dir, so the person's own profile is never read.
- */
 async function agha(args: readonly string[], target: Target): Promise<Ran> {
   const home = tempDir();
   const clean = { ...process.env } as Record<string, string | undefined>;
@@ -84,9 +74,7 @@ async function agha(args: readonly string[], target: Target): Promise<Ran> {
   return { code, out, err };
 }
 
-/** A sidecar of its own (stopped in afterEach), and where the CLI finds it. */
 async function host(agentModel: string, env: Record<string, string> = {}): Promise<{ sidecar: SpawnedSidecar; target: Target }> {
-  // a live model needs the Bedrock provider; the scripted one is the consumer set's
   const sidecar = await spawnSidecar({ id: "G40", agentModel, env, bedrock: env["LIVE"] === "1" });
   sidecars.push(sidecar);
   return { sidecar, target: { url: sidecar.url, tokenPath: tokenFile(sidecar.token) } };
@@ -99,10 +87,6 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-/**
- * The verifier reads the stored journal through a client of the same host. `JournalHost` is the in-process host interface; over
- * the API the same records come from the SDK's trace, turn, operation and usage calls, so this adapter maps one to the other.
- */
 function journalHostOver(sidecar: SpawnedSidecar): JournalHost {
   const client = createClient({ baseUrl: sidecar.url, token: sidecar.token });
   return {
@@ -125,14 +109,12 @@ async function newSessionId(target: Target): Promise<string> {
   return (JSON.parse(created.out) as { session: { id: string } }).session.id;
 }
 
-/** The journal of the session against the manifest; `ignore` leaves out the findings whose text matches it. */
 async function expectCleanJournal(sidecar: SpawnedSidecar, sessionId: string, ignore?: RegExp): Promise<void> {
   const result = await verifyJournal({ host: journalHostOver(sidecar), caller: CALLER, sessionIds: [sessionId], manifest });
   const findings = ignore === undefined ? result.findings : result.findings.filter((finding) => !ignore.test(finding.message));
   expect(findings, describeFindings(findings)).toHaveLength(0);
 }
 
-/** One turn from the CLI in a new session; returns the session id. */
 async function runTurn(target: Target): Promise<string> {
   const sessionId = await newSessionId(target);
   const ran = await agha(["run", "--session", sessionId, "Say hello in one short sentence."], target);
@@ -153,7 +135,6 @@ describe(`${goldenLabel("G40")}: offline: the CLI against the sidecar with the f
     await shared?.sidecar.stop();
   });
 
-  // in this order: the session is closed last
   const commands: readonly (readonly [string, (id: string) => string[]])[] = [
     ["health", () => ["health"]],
     ["doctor", () => ["doctor"]],
@@ -177,7 +158,6 @@ describe(`${goldenLabel("G40")}: offline: one turn from the CLI`, () => {
   test("ends in a final answer and its journal has no findings", async () => {
     const { sidecar, target } = await host("fake:scripted");
     const sessionId = await runTurn(target);
-    // the fake provider cannot answer the background operations of the consumer plugin set (title, memory): their failures are not the CLI's
     await expectCleanJournal(sidecar, sessionId, FAKE_OPERATIONS);
   }, TEST_TIMEOUT_MS);
 
@@ -193,8 +173,6 @@ describe(`${goldenLabel("G40")}: offline: one turn from the CLI`, () => {
 });
 
 describe(`${goldenLabel("G40")}: offline: error classes`, () => {
-  // Exit.ts maps a wrong token (401) to `auth`; `refused` is a known request the server forbids. The plan's word "refused" for a
-  // wrong token is the person's; this asserts what Exit.ts maps.
   test("a wrong token is the auth class", async () => {
     const { target } = await host("fake:scripted");
     const wrong = { url: target.url, tokenPath: tokenFile("agha_launch_wrongwrongwrongwrongwrongwrongwrongwrong0") };
@@ -207,7 +185,6 @@ describe(`${goldenLabel("G40")}: offline: error classes`, () => {
   }, TEST_TIMEOUT_MS);
 
   test("no server is the network class", async () => {
-    // a port that was free a moment ago and has nothing listening now
     const probe = Bun.serve({ port: 0, fetch: () => new Response("") });
     const url = `http://127.0.0.1:${probe.port}`;
     await probe.stop(true);

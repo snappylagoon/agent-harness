@@ -6,7 +6,6 @@ import { createBrowserControllerBridge } from "@agent-harness/api/native/Browser
 import { prepareBrowserAction, BrowserCaptureService, getBrowserCapture, readBrowserCapture, cancelBrowserAction, revokeBrowserGrant } from "@agent-harness/sessions/services";
 import { ANN, BOB, cleanup, startServer } from "./Support";
 afterEach(cleanup);
-// Fixed synthetic1x1 PNG; transport/storage fixture, never presented as native browser evidence.
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=", "base64");
 const stream = (data = png) => new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(data); controller.close(); } });
 async function fixture(candidateBytes = png) {

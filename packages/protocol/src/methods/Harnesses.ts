@@ -6,9 +6,6 @@ import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Id } from "../wire/Primitives";
 import { HARNESS_AVAILABILITIES, HARNESS_IDS, HARNESS_MODEL_SOURCES } from "../wire/Harnesses";
 
-// The harnesses domain (docs/specs/2026-12-17-subscription-harnesses-plan.md, step h1): which vendor coding CLIs (Claude Code, Codex, Grok,
-// Antigravity) this host can start. `harnesses.status` probes the executables on the host (version, then login status) and answers one row
-// per harness with a state; it never copies a key or token into a probe. The Settings page lists the rows.
 
 const str = z.string();
 

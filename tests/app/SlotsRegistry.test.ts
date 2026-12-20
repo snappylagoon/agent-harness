@@ -5,8 +5,6 @@ import { readEntry } from "@agent-harness/app/slots/Narrow";
 import { UiSlot, createSlotRegistry } from "@agent-harness/app/slots/Slots";
 import type { AnyContribution } from "@agent-harness/app/slots/Slots";
 
-// The registry's contract-4 rules (docs/specs/UI_SLOTS.md, "Contract 4") and how a manifest entry becomes a contribution. The React side is in
-// ManifestUi.tsx.
 
 const NAV = UiSlot.AppNavItem;
 const COMPOSER = UiSlot.ChatComposer;

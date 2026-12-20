@@ -5,10 +5,6 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { OperationCatalogue } from "../wire/Views";
 
-/**
- * The operations' catalogue: the table the core owns (aspects, operations, prompts, endpoints, defaults, option schemas),
- * described for a client. The protocol package holds no copy of the table: the host builds the answer from it.
- */
 export const operations = methodsOf([
   defineMethod({
     method: "operations.catalogue",

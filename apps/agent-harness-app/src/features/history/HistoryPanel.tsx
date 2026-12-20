@@ -10,13 +10,10 @@ import { VersionCompare } from "./VersionCompare";
 import { VersionList } from "./VersionList";
 import { useVersionRows } from "./useVersions";
 
-// What a host places: the list of versions, the compare of the picked ones and the restore dialog, for one document. The host passes a source (`documentSource`,
-// `sessionSettingsSource`, `typeSettingsSource`) and the query keys of the entity that owns the document, which are read again after a restore.
 
 export type HistoryPanelProps = {
   readonly source: HistorySource;
   readonly invalidate?: readonly QueryKey[];
-  /** The host's reason a version cannot be restored (an MCP snapshot that is redacted or stdio); null or absent: the version's own flags decide. */
   readonly disabledReason?: (row: HistoryRow) => string | null;
   readonly onRestored?: (result: HistoryRestore) => void;
 };

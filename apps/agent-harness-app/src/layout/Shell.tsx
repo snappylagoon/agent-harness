@@ -22,12 +22,8 @@ import { MainArea, PAGE_GUTTERS, ScreenSkeleton } from "./MainArea";
 import { ShellFrame } from "./ShellFrame";
 import { ShellNavigation, useShellNavigationWidth } from "./ShellNavigation";
 
-// The palette (cmdk and its dialog) is a separate chunk, loaded right after the first paint.
 const CommandPalette = lazy(() => import("../features/palette/CommandPalette").then((module) => ({ default: module.CommandPalette })));
 
-// The frame every screen is drawn in: global shell navigation, the shadcn content Sidebar (search, the session list, the icon bar of the route table
-// below), the outlet, the command palette (Ctrl or Cmd + K) and the toasts. The shell also mounts the notification sync (the bus subscription, the presence and
-// the OS notice), so the inbox badge and the system notice work whichever screen is open.
 
 export { PAGE_GUTTERS,ScreenSkeleton };
 
@@ -40,12 +36,11 @@ export function Shell({ routes, home }: { routes: readonly RouteDef[]; home: str
   useBusInvalidation();
 
   const match = matchRoute(routes, acceptedPath);
-  // a path drawn with the shared sidebar is where Back of a screen with its own sidebar (the settings) goes
   const ownSidebar = match?.route.sidebar !== undefined;
   useEffect(() => forgetPlace, []);
   useEffect(() => {
     if (match !== null && (!ownSidebar || match.route.id === "projects")) {
-      rememberPlace(acceptedPath); // the accepted one: `path` already names the settings while the workspace behind it still shows
+      rememberPlace(acceptedPath);
     }
   }, [acceptedPath, match, ownSidebar]);
   useEffect(() => {
@@ -58,7 +53,6 @@ export function Shell({ routes, home }: { routes: readonly RouteDef[]; home: str
   let outlet: ReactNode;
   if (match !== null) {
     outlet = match.route.element(match.params);
-    // A plugin's route (its own, or a panel under /x/) renders inside a boundary of its own: it fails alone, and says whose it is.
     const owner = match.route.owner ?? (match.route.path.startsWith(PLUGIN_ROUTE_PREFIX) ? match.params["owner"] : undefined);
     if (owner !== undefined) {
       outlet = (

@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-//! Three actual retained roles and protected pipes. Synthetic constants never leave private response memory.
+
 #[path = "../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]mod native;
 use native::{normal_provider::{FixedReferences,NormalScope},windows_owner::{private_owner_request,self_identity,process_identity,Descriptor,ProcessIdentity}};
 use std::{ffi::c_void,fs::File,io::{self,BufRead,Read,Write},os::windows::{io::{AsRawHandle,FromRawHandle},process::CommandExt},process::{Child,Command,Stdio},time::{Duration,Instant}};
@@ -35,16 +35,13 @@ fn main()->io::Result<()>{
     }
     let reference=if scenario=="unknown_ref"{"other_env"}else{scope().references.wire()};
     writeln!(input,"NORMAL_PROVIDER1\t{}\t{}\t{reference}\t{}\t{}",scope().nonce,scope().manifest_digest,if scenario=="oversize"{4097}else{19},19)?;
-    // Both constants are 19 bytes; counts and bytes travel only on the protected anonymous input.
     input.write_all(b"NORMAL_DS_SYNTHETIC\nNORMAL_OR_SYNTHETIC\n")?;
     writeln!(input,"NORMAL_ARM1\t{}\t{}\t{}\t{}\t{}\t1\t2\t{}\nNORMAL_FINISH1",bound.pid,bound.created_at,scope().source_directory_file_id,scope().deployment_directory_file_id,scope().data_directory_file_id,scope().launch_key)?;
     if scenario=="trailing"{input.write_all(b"EXTRA\n")?}drop(input);
     if matches!(scenario,"trailing"|"unknown_ref"|"oversize"){assert!(!publisher.0.wait()?.success());println!("STRICT_FRAME_REFUSED");return Ok(())}
     if scenario=="owner_exit"{drop(owner);std::thread::sleep(Duration::from_millis(100));let result=private_owner_request(&name,&identity,&scope().fetch_frame()?,Instant::now()+Duration::from_millis(500));assert!(result.is_err()||result.is_ok_and(|value|value=="REFUSED"));println!("OWNER_EXIT_REFUSED");return Ok(())}
-    // The outer itself is the wrong fetch role. Refusal must not consume the rightful native owner slot.
     assert_eq!(private_owner_request(&name,&identity,&scope().fetch_frame()?,Instant::now()+Duration::from_secs(2))?,"REFUSED");
     writeln!(owner.0.stdin.as_mut().unwrap(),"{name} {} {} {scenario}",identity.pid,identity.created_at)?;owner.0.stdin.take();
-    // stdout was taken for its readiness line. The final owner assertion is its actual exit code.
     assert!(owner.0.wait()?.success());let mut errors=String::new();owner.0.stderr.take().unwrap().take(1024).read_to_string(&mut errors)?;assert!(errors.is_empty());
     println!("NORMAL_PRIVATE_CUSTODY_CONFIRMED");Ok(())
 }

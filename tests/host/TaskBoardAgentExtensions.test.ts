@@ -17,7 +17,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     } catch {
-      // temp cleanup best-effort on Windows
     }
   }
 });

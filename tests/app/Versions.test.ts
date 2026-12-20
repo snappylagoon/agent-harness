@@ -3,9 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { cyclesOf } from "@agent-harness/app/features/chat/Versions";
 import type { Cycle, VersionTimeline } from "@agent-harness/app/features/chat/Versions";
 
-// The versions of a message, from the timelines of a session. Timelines come oldest first; a regenerate or edit of a turn holds the turns
-// before it, then its own turn at the same position (docs/AGENT_SESSIONS.md). Each row: the timelines with their turns, the one shown,
-// and for one turn the answer cycle and the user cycle ("index/count" with the timeline before and after, or null).
 
 const root: VersionTimeline = { id: "root", parentTimelineId: null, branchReason: "root" };
 const made = (id: string, parentTimelineId: string, branchReason: "regenerate" | "edit"): VersionTimeline => ({ id, parentTimelineId, branchReason });

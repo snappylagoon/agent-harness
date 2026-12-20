@@ -1,9 +1,6 @@
 import { CLIENT_LOG_MAX_EVENTS, CLIENT_LOG_MAX_TEXT, ClientEventKind } from "@agent-harness/protocol";
 import type { ClientEventKind as ClientEventKindType } from "@agent-harness/protocol";
 
-// The app reports what it saw that was slow or broken to the host log (`client.log`, docs/LOGGING.md): long tasks, window errors, slow or
-// failed calls. Events are batched, rate limited (at most `MAX_PER_MINUTE` a minute; the rest are dropped) and hold no content: a kind,
-// a short name, a number and a short error message. Nothing here reads a body, a prompt or a token.
 
 export type ClientReportEvent = {
   readonly kind: ClientEventKindType;
@@ -19,17 +16,14 @@ export const SLOW_FETCH_MS = 1000;
 export const MAX_PER_MINUTE = 20;
 export const BATCH_MS = 2000;
 const MINUTE_MS = 60_000;
-/** The path of the call that sends the report: never reported itself. */
 export const CLIENT_LOG_PATH = "/client-log";
 
 const clip = (text: string | undefined): string | undefined => (text === undefined ? undefined : text.slice(0, CLIENT_LOG_MAX_TEXT));
 
 export type ClientReporter = {
   readonly report: (event: ClientReportEvent) => void;
-  /** Where batches go. Events reported before a sender is attached wait for it. */
   readonly attach: (send: ClientReportSender) => void;
   readonly flush: () => void;
-  /** The events dropped by the rate limit so far. */
   readonly dropped: () => number;
 };
 
@@ -52,7 +46,6 @@ export function createClientReporter(options: { readonly now?: () => number; rea
     try {
       void Promise.resolve(send(batch)).catch(() => undefined);
     } catch {
-      // reporting must never break the app
     }
     if (queue.length > 0) {
       schedule();
@@ -91,10 +84,8 @@ export function createClientReporter(options: { readonly now?: () => number; rea
   };
 }
 
-/** The one reporter of the window. */
 export const clientReporter = createClientReporter();
 
-/** Observe long tasks, window errors and unhandled rejections. Returns the remove function. */
 export function installClientReporting(target: Window & typeof globalThis, reporter: ClientReporter = clientReporter): () => void {
   const removers: (() => void)[] = [];
   const onError = (event: ErrorEvent): void => {
@@ -118,7 +109,6 @@ export function installClientReporting(target: Window & typeof globalThis, repor
     observer.observe({ entryTypes: ["longtask"] });
     removers.push(() => observer.disconnect());
   } catch {
-    // a webview without the longtask entry type: the other reports still work
   }
   return () => removers.forEach((remove) => remove());
 }
@@ -133,7 +123,6 @@ const routeOf = (input: RequestInfo | URL, init?: RequestInit): string => {
   }
 };
 
-/** Wrap a fetch: a call slower than `SLOW_FETCH_MS` to its headers, a status of 500 or more, or a thrown error (not an abort) is reported by method and path. */
 export function reportingFetch(inner: typeof fetch, reporter: ClientReporter = clientReporter, now: () => number = () => performance.now()): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const route = routeOf(input, init);

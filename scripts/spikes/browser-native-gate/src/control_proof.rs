@@ -1,4 +1,4 @@
-//! Fixed synthetic native control proof. No model input, generic evaluator or CDP endpoint.
+
 use base64::Engine;
 use serde_json::{json, Value};
 use std::{

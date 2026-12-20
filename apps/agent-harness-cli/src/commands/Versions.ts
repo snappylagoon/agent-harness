@@ -15,7 +15,6 @@ export const YES_FLAG = flag("yes", "boolean", "Do not ask", { short: "y" });
 export const NOTE_FLAG = flag("note", "string", "Free text kept with the new version (500 characters at most)", { value: "<text>" });
 export const EXPECTED_VERSION_FLAG = flag("expected-version", "number", "The latest version you saw; another latest is refused (version_conflict)", { value: "<n>" });
 
-/** A version in a command line: a whole number from 1, `latest`, or (when `builtin` is allowed) `builtin`. */
 export function versionRef(word: string, allowBuiltin = false): string {
   if (word === "latest" || (allowBuiltin && word === "builtin") || (/^\d+$/.test(word) && Number(word) >= 1)) {
     return word;
@@ -23,7 +22,6 @@ export function versionRef(word: string, allowBuiltin = false): string {
   throw new UsageError(`a version is a number from 1, latest${allowBuiltin ? " or builtin" : ""} (got "${word}")`);
 }
 
-/** The history table: one row per version, newest first. */
 export function renderVersions(items: readonly VersionSummary[]): string {
   return orNone(
     renderTable(
@@ -42,7 +40,6 @@ export function renderVersions(items: readonly VersionSummary[]): string {
   );
 }
 
-/** A diff for a person: the line hunks of each text value, then one line per structural change. */
 export function renderDiff(diff: VersionDiff): string {
   const lines = [`v${diff.from} -> v${diff.to}${diff.identical ? " (identical)" : ""}`];
   for (const t of diff.text) {
@@ -57,7 +54,6 @@ export function renderDiff(diff: VersionDiff): string {
   return lines.join("\n");
 }
 
-/** `history`, `versions` (the same), `diff` and `restore` of one group of documents of `kind`; `keyLabel` names the key in usage. */
 export function versionCommands(group: readonly string[], kind: DocumentKind, keyLabel: string, options: { readonly allowBuiltin?: boolean; readonly alias?: string } = {}): Command[] {
   const history = (name: string): Command => ({
     path: [...group, name],
@@ -121,5 +117,4 @@ export function versionCommands(group: readonly string[], kind: DocumentKind, ke
   return [history("history"), ...(options.alias === undefined ? [] : [history(options.alias)]), diff, restore];
 }
 
-/** The history, diff and restore of MCP servers: kept here (not in Mcp.ts, which Versions imports `confirm` from) so the modules do not import each other. */
 export const MCP_VERSION_COMMANDS: readonly Command[] = versionCommands(["mcp"], DOCUMENT_KINDS[3], "server-id");

@@ -10,8 +10,6 @@ import type { SearchAuditWorld } from "./SearchAuditSteps";
 export const edgeSteps = new StepRegistry<SearchAuditWorld>();
 const steps = edgeSteps;
 
-// A turn as the journal leaves it when its process dies after the answer was written: both messages stored, the first edge
-// written when the turn started, the last never.
 async function cutOffTurn(world: SearchAuditWorld, position: number, name: string, state: SessionTurnState, ask: string, answer: string): Promise<void> {
   const seeded = world.seeded(name);
   const turn = await seedTurn(world.uow, seeded.session, seeded.timeline, position, {

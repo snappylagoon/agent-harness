@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { CommandOrigin } from "@agent-harness/kernel";
 import { CommandRefused, parseCommandFile } from "@agent-harness/plugin-commands";
 
-// Command files written for Claude Code say `argument-hint: [focus]`, which YAML reads as a list: found in the real `agent-sdk-dev` plugin, whose command was refused.
 
 const hintOf = (front: string): string | undefined => parseCommandFile(`---\ndescription: d\n${front}\n---\nDo it`, "x.md", [], "x", CommandOrigin.Plugin).entry.argumentHint;
 

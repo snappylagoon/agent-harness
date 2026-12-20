@@ -1,4 +1,3 @@
-// The compiled app loads its modules from the module map, through the plugin loader, which copies option values: the local engine (a class) must still arrive with its methods.
 import { expect, test } from "bun:test";
 import { BUNDLED_MODULES } from "@agent-harness/api/Modules";
 import { startServer, cleanup } from "../api/Support";

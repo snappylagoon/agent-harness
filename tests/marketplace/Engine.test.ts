@@ -21,7 +21,6 @@ interface IRelease {
   extra?: string[];
 }
 
-/** A fake release: the API answer and the asset bodies, served from a table. No network. */
 function table(releases: Record<string, IRelease>, latest: string): Record<string, { status: number; body: unknown }> {
   const out: Record<string, { status: number; body: unknown }> = {};
   const add = (key: string, tag: string, release: IRelease): void => {
@@ -133,7 +132,6 @@ describe("engine installer: update", () => {
     ["a new version with a new hash", { v2: {} }, true, false],
     ["a new capability set", { v2: { manifest: { id: "clock", title: "Clock", description: "d", version: "v2", entry: "index.js", capabilities: ["turn_tools", "hooks_gate"] }, entry: 'export default "v1";' } }, false, true],
   ] as const)("%s needs a new approval", async (_name, next, hashChanged, capabilitiesChanged) => {
-    // v1 is the latest release first; v2 replaces it after the install
     const answers = table({ v1: {} }, "v1");
     const { engine: installer } = setup(answers);
     await installer.install(REPO, { trusted: true });

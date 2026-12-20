@@ -17,7 +17,6 @@ const researcher = () => ({
   agent: delegateAgent("researcher", new ScriptedGenerator(answer("platform-team"))),
 });
 
-/** A lead that calls the researcher, with hooks on `events` that all write to one ordered list. */
 async function world(events: readonly string[]) {
   const base = await subAgentWorld(callThenAnswer("researcher", task), () => [researcher()]);
   const dispatcher = new HookDispatcher();

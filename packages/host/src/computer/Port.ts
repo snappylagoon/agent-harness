@@ -11,24 +11,11 @@ import type { SecretPlaceholders } from "../browser/Secrets";
 import { assessAction, gateErrorVerdict, type GateInput, type GateVerdict } from "./Gate";
 import { deciderAsk, type DeciderVerdict } from "./Decider";
 
-/**
- * The host side of `ctx.computerAutomation` (docs/COMPUTER.md): the narrow port a computer-tools plugin reads. Same shape as the browser port.
- * A plugin never gets `env`, the relay, the bus, the controller identity or a repository.
- *
- * `begin` answers at once, with no database wait. Unavailable reasons, in this order: os (not Windows), elevated_host (the host runs elevated),
- * no_turn (no turn id, no active turn for the session, or a turn id of another turn), then no_controller (no native controller bound).
- * `beginWhenBound` waits a bounded time for a bind when the reason is no_controller, then asks `begin` again.
- * Generation states: active (controller captured at `begin`) -> stale (controller or tenant changed: `check` throws) -> done (`cancelAll`).
- * The restriction (a database read, 5 s) is read once at the first `prepare` or `restriction()`, never in `begin`.
- * Consent: the host sets `implicitConsent: true` inside the journal call; the call type has no such field.
- */
 
-/** The host facts that make computer use unavailable before any turn matters: an unsupported OS, then an elevated host. One home, read by `begin` and by `computer.status`. */
 export function computerHostUnavailable(os: boolean, elevated: boolean): typeof ComputerUnavailableReason.Os | typeof ComputerUnavailableReason.ElevatedHost | undefined {
   if (!os) return ComputerUnavailableReason.Os;
   return elevated ? ComputerUnavailableReason.ElevatedHost : undefined;
 }
-/** Why `computer.status` says unavailable (a missing controller reads `no_controller` there and in `begin`), or undefined when computer use is available. */
 export function computerStatusReason(facts: { os: boolean; elevated: boolean; controller: boolean }): typeof ComputerStatusReason[keyof typeof ComputerStatusReason] | undefined {
   const host = computerHostUnavailable(facts.os, facts.elevated);
   if (host === ComputerUnavailableReason.Os) return ComputerStatusReason.Os;
@@ -36,10 +23,6 @@ export function computerStatusReason(facts: { os: boolean; elevated: boolean; co
   return facts.controller ? undefined : ComputerStatusReason.NoController;
 }
 
-/**
- * The refusal text of a profile restriction for a window to attach, or undefined when it allows it. Names the profile and the rule, never the pattern
- * list; unknown window facts under a restriction are refused (fail closed). The restriction is a trusted host value, never shown to the model.
- */
 export function computerProfileRefusal(restriction: ComputerProfileRestriction | undefined, window: { readonly title: string; readonly processName: string } | undefined): string | undefined {
   if (restriction === undefined) return undefined;
   if (window === undefined) return `rule: ${ComputerRefusalCode.ProfileRefused}: the application of this target is not known, and a profile restricts what can be attached`;
@@ -48,31 +31,22 @@ export function computerProfileRefusal(restriction: ComputerProfileRestriction |
   return `rule: ${ComputerRefusalCode.ProfileRefused}: ${window.processName === "" ? window.title : window.processName} ${verdict.rule === ComputerRestrictionRule.Deny ? "is in the deny list of" : "is not in the allow list of"} profile ${verdict.profileName}`;
 }
 
-/** The turn a computer generation may start for: the session and the services of its active turn. */
 export interface ComputerTurn { readonly session: Session; readonly services: TurnServices }
 
 const activeTurns = new Map<string, ComputerTurn>();
-/** The agent source notes the services of the turn it builds (the latest one per session wins; a closed turn's services refuse every callback). */
 export function noteComputerTurn(session: Session, services: TurnServices): void { activeTurns.set(session.id, { session, services }); }
 
-/** The journal operations the port calls; the defaults are the sessions services. A test gives fakes. */
 export interface ComputerPortOps {
   readonly prepare: typeof prepareComputerAction;
   readonly cancel: typeof cancelComputerAction;
   readonly reconcile: typeof reconcileComputerActions;
   readonly record: typeof getComputerRecord;
-  /** The verified bytes of a ready capture. */
   readonly readCapture: typeof readComputerCapture;
 }
 const DEFAULT_OPS: ComputerPortOps = { prepare: prepareComputerAction, cancel: cancelComputerAction, reconcile: reconcileComputerActions, record: getComputerRecord, readCapture: readComputerCapture };
 
 type Restriction = Awaited<ReturnType<IComputerGeneration["restriction"]>>;
 
-/**
- * The seam for what only the native side knows: the windows the person can see, and whether the host runs elevated. The host has no window list of its own
- * (the `apps` receipt carries no process creation time, which a grant needs), so there is no default: without a directory an `attach` is refused by the journal
- * (`the window to grant is not resolved`), a profile restriction refuses an attach (the window is unknown), and `elevated` reads false. Nothing is faked.
- */
 export interface ComputerWindowDirectory {
   readonly elevated?: () => boolean;
   readonly describeWindow?: (windowId: string) => { readonly title: string; readonly processName: string } | undefined;
@@ -81,29 +55,18 @@ export interface ComputerWindowDirectory {
 
 export interface ComputerPortDeps {
   readonly relay: Pick<HostComputerAutomationRelay, "authority"> & Partial<Pick<HostComputerAutomationRelay, "waitForController">>;
-  /** How long `beginWhenBound` waits for a bind (milliseconds). Default `COMPUTER_BIND_WAIT_MS`. */
   readonly bindWaitMs?: number;
-  /** One line per refusal of `begin`. Absent: nothing is logged. */
   readonly log?: (line: string) => void;
   readonly bus: () => Promise<Bus>;
-  /** Read at each use (the store may be absent). */
   readonly secrets?: () => SecretPlaceholders | undefined;
-  /** The session and active turn services, or undefined when none is active. */
   readonly turn?: (sessionId: string) => ComputerTurn | undefined;
-  /** The session's access profiles (a database read through the turn services). */
   readonly restriction: (turn: ComputerTurn, signal: AbortSignal) => Promise<Restriction>;
-  /** True on a supported OS. Default: Windows. */
   readonly os?: () => boolean;
-  /** True when the host runs elevated (the OS then lets it drive nothing safely). Default: false until the native side reports it. */
   readonly elevated?: () => boolean;
-  /** The title and process name of a window the person can see, or undefined when the host does not know them. With a profile restriction in force an unknown window is refused at attach (fail closed). */
   readonly describeWindow?: (windowId: string) => { readonly title: string; readonly processName: string } | undefined;
-  /** The trusted identity of the window an `attach` names (the native window list). Without it an implicit grant cannot be minted. */
   readonly resolveWindow?: (windowId: string) => ComputerWindowIdentity | undefined;
-  /** The person's consent for pixels to reach the model, read at each use (the relay holds it). Default: off. */
   readonly screenshots?: () => boolean;
   readonly ops?: Partial<ComputerPortOps>;
-  /** Rule 3, the optional decider: asked only for a write action the deterministic gate allowed. Absent means off. A throw or any non-allow is ask, never allow. The host builds it from `decideAction` and a `ComputerDeciderConfig`. */
   readonly decider?: (input: GateInput, signal: AbortSignal) => Promise<DeciderVerdict>;
 }
 
@@ -160,7 +123,6 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
     await withTimeout(5, signal => services.run(scope(signal), env => ops.cancel(env, { caller, actionId }, deps.relay.authority())));
     active.delete(actionId);
   };
-  /** What the gate sees of a write action: the window title of the target (the native side reports no process name yet) and the element of its last snapshot. A target the journal does not show gives nothing, and the journal then refuses it. */
   const gateInput = async (call: Parameters<IComputerGeneration["prepare"]>[0], signal: AbortSignal): Promise<GateInput> => {
     const action = call.action as { kind: string; text?: string; key?: string; elementRef?: string };
     const input: { kind: string; text?: string; key?: string; window?: GateInput["window"]; element?: GateInput["element"] } = { kind: action.kind };
@@ -186,17 +148,14 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
       }
       const signal = AbortSignal.any([call.signal ?? new AbortController().signal, AbortSignal.timeout(5000)]);
       if (WRITE_ACTIONS.includes(call.action.kind)) {
-        // fail closed: a throw while reading the input or running the rules is a deny, never an allow
         let verdict: GateVerdict | DeciderVerdict;
         try {
           const input = await gateInput(call, signal);
           verdict = assessAction(input);
-          // rule 3 only after rules 1 and 2 allowed; a throw is ask
           if (verdict.verdict === "allow" && deps.decider !== undefined) {
             try { verdict = await deps.decider(input, signal); } catch { verdict = deciderAsk("the decider failed"); }
           }
         } catch { verdict = gateErrorVerdict(); }
-        // deny never runs; confirm needs the person's approval, which there is no screen for yet: both end as a refusal that names the rule
         if (verdict.verdict !== "allow") throw new SessionRefused(AiErrorCode.InvalidInput, `rule: gate_denied: ${verdict.text}`);
       }
       const window = call.action.kind === ComputerActionKind.Attach ? deps.resolveWindow?.(String(call.action["windowId"])) : undefined;
@@ -208,7 +167,7 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
       const caller = active.get(actionId);
       if (caller === undefined) throw new Error("computer action unavailable");
       const bus = await deps.bus();
-      const after = await bus.head(); // before the first read: an event after it is seen, one before it is in the read
+      const after = await bus.head();
       let current = await read(actionId, caller, signal);
       if (current.state.phase !== "terminal") {
         await withTimeout(32, async timeout => {
@@ -252,12 +211,10 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
   };
 }
 
-/** Ids and state only: no tenant, caller, request id or controller evidence. */
 function actionView(record: ComputerActionRecord): IComputerActionView {
   return { id: record.id, ...(record.targetId === null ? {} : { targetId: record.targetId }), state: record.state as unknown as IComputerActionView["state"] };
 }
 
-/** `ctx.computerAutomation`: the port as a kernel service, so the guarded plugin context can hand out a checked view of it. */
 export class ComputerAutomationService extends Service implements IComputerAutomationPort {
   private readonly port: IComputerAutomationPort;
   constructor(ctx: Context, deps: ComputerPortDeps) {

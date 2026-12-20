@@ -4,8 +4,6 @@ import type { ReactNode } from "react";
 import { applyTheme, readTheme, saveTheme } from "./Theme";
 import type { ResolvedTheme, ThemeChoice } from "./Theme";
 
-// The theme as React state: `choice` is what the person picked (light, dark or system), `resolved` is what is shown. While the choice is
-// "system" the class follows the operating system when it changes.
 
 type ThemeState = { readonly choice: ThemeChoice; readonly resolved: ResolvedTheme; readonly setChoice: (choice: ThemeChoice) => void };
 

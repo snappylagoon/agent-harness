@@ -1,4 +1,3 @@
-/** The contract between the host and an engine's in-page driver script: requests, results, capabilities. Engine-neutral; no tool surface. */
 import { z } from "zod";
 import { fromWire, toWire } from "./case/Case";
 import { BROWSER_CONTROLLER_LIMITS, BrowserRefusalCode, BrowserUncertainCode } from "./BrowserAutomation";
@@ -36,11 +35,6 @@ export interface BrowserDriverActRequest { readonly kind: BrowserDriverActionKin
 export const BrowserDriverActRequestWireSchema = z.strictObject({ kind: z.enum(BrowserDriverActionKind), ref, text: z.string().max(BROWSER_CONTROLLER_LIMITS.typeChars).refine(text => text.isWellFormed()).nullable(), deadline_ms: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.actionDurationMs), interior: point.nullable() })
   .refine(request => BROWSER_DRIVER_TEXT_KINDS.includes(request.kind) === (request.text !== null), "text is required for type, fill, select and press, and only for those");
 
-/**
- * Observe-after-act: an internal engine capability, not a tool surface. A request asks for the changed snapshot lines (`diff`) and a bounded network settle
- * wait; the result carries an `observation` only when one was requested and only on `ok`. An engine may only honour it when it reports `EngineCapability.NetworkObserve`.
- * Every string in an observation comes from the page and is untrusted: the consumer fences it like any other page text.
- */
 export const BROWSER_OBSERVE_LIMITS = { settleMs: 10000, changedLines: 200, lineChars: 512, networkEntries: 20, urlChars: 2048, methodChars: 16, reasonChars: 256, pageErrors: 20, pageErrorChars: 512 } as const;
 export interface BrowserObserveRequest { readonly diff: boolean; readonly settleMs: number }
 export const BrowserObserveRequestWireSchema = z.strictObject({ diff: z.boolean(), settle_ms: z.number().int().min(0).max(BROWSER_OBSERVE_LIMITS.settleMs) });

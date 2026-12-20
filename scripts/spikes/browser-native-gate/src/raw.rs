@@ -70,7 +70,6 @@ pub fn create(
     let api_navigation = api_target.as_ref().map(|(_, origin)| origin.clone());
     let api_resources = api_navigation.clone();
     let view = WebViewBuilder::new_with_web_context(&mut context)
-        // Explicit empty arguments preserve runtime sandbox/TLS/SmartScreen defaults.
         .with_additional_browser_args("")
         .with_bounds(wry::Rect {
             position: LogicalPosition::new(0., 80.).into(),

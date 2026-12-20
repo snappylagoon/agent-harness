@@ -8,29 +8,16 @@ import { HistoryStrategy } from "../records/Settings";
 import type { SessionConfig } from "../records/Settings";
 import { memoryRecall } from "../SettingsLadder";
 
-/**
- * Compaction inside a turn, for every session graph: `operations.summaries` switched on (`.local/coding-runtime-plan.md` H4).
- *
- *     compactedGraph(config)    // the default loop with a `Summarize` before each model call; none while it is off
- *     operationGraph(config)    // and, as `operations.memory` says, facts recalled first and kept once it answered
- *
- * Past `over_ratio` of the called model's window (its card, less the call's output reserve), the earlier turns, else the
- * middle of the turn in flight's tool loop, are summarised in what the model is sent; the last `keep_recent_turns` turns and
- * `keep_recent_batches` tool batches stay as they are. The transcript is never rewritten (`Summarize`).
- */
 
-/** The `summaries.session` settings of `config`: whether it runs, and the options (the table's values under what the layers say). */
 export function summariesOf(config: SessionConfig) {
   return operationSettings(config.operations, OPERATIONS["summaries.session"].id);
 }
 
-/** Whether earlier turns are replaced by a summary: `summaries.session` is on with the `summarize` strategy. */
 export function summarisesHistory(config: SessionConfig): boolean {
   const summary = summariesOf(config);
   return summary.enabled && summary.options.strategy === HistoryStrategy.Summarize;
 }
 
-/** The node `config` asks for, or null while `summaries.session` is not switched on. */
 export function compactionNode(config: SessionConfig): Summarize | null {
   const summary = summariesOf(config);
   if (!summary.enabled) {
@@ -45,15 +32,11 @@ export function compactionNode(config: SessionConfig): Summarize | null {
   });
 }
 
-/** `graph` with the compaction node before every arrival at `generate`, when it is on. */
 export function compacted(graph: AiGraph, config: SessionConfig): AiGraph {
   const node = compactionNode(config);
   return node === null ? graph : graph.before(GENERATE, node);
 }
 
-/**
- * The default loop, compacted: the graph of an `evaluation` session; null (the default loop) while compaction is off.
- */
 export function compactedGraph(config: SessionConfig): AiGraph | null {
   if (compactionNode(config) === null) {
     return null;
@@ -61,10 +44,6 @@ export function compactedGraph(config: SessionConfig): AiGraph | null {
   return compacted(defaultGraph(), config).named("agent-kit.compacted");
 }
 
-/**
- * `graph` with what is done once the answer is final: the facts to keep and, when switched on, the turn's summary, run
- * together. Nothing is added when neither is asked for.
- */
 export function afterTheAnswer(
   graph: AiGraph,
   what: { readonly facts: boolean; readonly kinds?: Iterable<string> | null; readonly turnSummary: boolean },
@@ -82,15 +61,10 @@ export function afterTheAnswer(
   });
 }
 
-/** `graph` with the `CatalogCheck` of the lazy catalog first, unless `catalogue.select` is switched off (the check makes no call while nothing is unloaded). */
 export function checkingCatalog(graph: AiGraph, config: SessionConfig): AiGraph {
   return operationSettings(config.operations, OPERATIONS["catalogue.select"].id).enabled ? graph.prepend(new CatalogCheck()) : graph;
 }
 
-/**
- * `graph` with a `MemoryRecall` first, while `memory.recall` switches recall on: the judge and
- * the budget are the settings'; the candidates come with the turn.
- */
 export function recalling(graph: AiGraph, config: SessionConfig): AiGraph {
   const policy = memoryRecall(config);
   if (!policy.enabled) {
@@ -100,11 +74,6 @@ export function recalling(graph: AiGraph, config: SessionConfig): AiGraph {
   return graph.prepend(node);
 }
 
-/**
- * An `operation` session's loop: the default loop, compacted while `summaries.session` is on, with the facts of the
- * memory `kinds` kept once the answer is final while `memory.extract` is on, and recalled before the first model call
- * while recall is on. null (the default loop) while all three are off.
- */
 export function operationGraph(config: SessionConfig): AiGraph | null {
   const facts = operationSettings(config.operations, OPERATIONS["memory.extract"].id);
   const summarises = operationSettings(config.operations, OPERATIONS["summaries.turn"].id).enabled;

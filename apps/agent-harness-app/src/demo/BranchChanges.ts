@@ -3,8 +3,6 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 
 import type { DemoContext } from "./Context";
 
-// The branch changes of the demo world (`sessions.branch_changes.*`): a session in a task folder has one small fixed answer per repo of the folder; a session
-// in a shared folder (no task folder) gets `{ off: "no_folder" }`, as the host answers. Nothing is read from a disk.
 
 type Listed = Exclude<MethodResult<"sessions.branch_changes.list">, { off: string }>;
 type Diffed = Exclude<MethodResult<"sessions.branch_changes.diff">, { off: string }>;

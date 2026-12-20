@@ -5,15 +5,12 @@ import { flag } from "../Command";
 import type { Command, Context } from "../Command";
 import { orNone, renderPairs, renderTable, shorten } from "../Format";
 
-// `agha ui plugins ...` (docs/specs/UI_PLUGINS_PLAN.md 6.4): the UI plugins of the engine's own machine. A folder is read by the engine, so the
-// path is made absolute here and must be reachable from where the engine runs. Works against the engine alone, no app.
 
 type Applied = { readonly application: string; readonly nextStep?: string | undefined; readonly problems?: readonly string[] | undefined };
 
 const showApplied = (result: Applied): string =>
   [`${result.application}`, ...(result.nextStep === undefined ? [] : [`next: ${result.nextStep}`]), ...(result.problems ?? []).map((problem) => `  - ${problem}`)].join("\n");
 
-/** A failed application is the command's failure (exit 1) after the result printed. */
 const exitOf = (result: Applied): number => (result.application === "failed" ? 1 : 0);
 
 const ls: Command = {

@@ -7,7 +7,6 @@ import { VERSION } from "../Version";
 
 const perMillion = (price: string | undefined): string => (price === undefined ? "-" : `$${(Number(price) * 1_000_000).toFixed(2)}`);
 
-/** The values of `--decision`: the decision eligibility the host reports on a model, or `any` for no filter. */
 const DECISION_FILTERS = ["native", "structured", "plain", "any"] as const;
 
 const models: Command = {

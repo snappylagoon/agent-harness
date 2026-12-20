@@ -8,19 +8,6 @@ import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS, UiPluginWriteOp } from "@agen
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-/**
- * The hooks the host always runs: guards it owns, built on the hook system (docs/HOOKS.md) instead of a special case in the loop.
- * Each one names, by its matcher, the calls that invoke it; a call it does not match never reaches it. They are registered first
- * (the host's shared dispatcher runs before an agent's or a run's), fail closed, and do not count against a turn's hook cap.
- *
- * | Id | Event | Matcher | What it does |
- * |---|---|---|---|
- * | `builtin:secret_path_guard` | `pre_tool_use` | the shell tools (`HIGH_RISK_TOOLS.shell`) | a command that names a place of secrets (`.env`, a key, `.ssh`) is asked about: a person decides, whatever the mode, a folder given with full access or a standing approval; no model judges it |
- * | `builtin:ui_install_gate` | `pre_tool_use` | `ui_plugin_write` op `install` | installing a UI plugin is always asked about, naming the plugin and version: a person decides, whatever the mode (`full_access`, `bypass_permissions`, autonomous), Auto decide (`auto`) or a standing approval; no model judges it |
- * | `builtin:ui_protected_paths` | `pre_tool_use` | the file tools that write, the shell tools and `ui_plugin_write` op `scaffold` | a call that writes into the live plugins folder (`AGENT_HARNESS_UI_PLUGINS_DIR`, or any `ui-plugins` folder) is blocked: the agent authors in a workspace folder and installs through `ui_plugin_write` op `install` |
- * | `builtin:protected_paths` | `pre_tool_use` | the file tools that write and the shell tools | a call that names a protected path (`PROTECTED_PATHS`: the permission, scope and hook code, the guards, golden manifests, shipped agents, CI, auth, secrets and sidecar launch code) is asked about unless the effective mode is Full access; a call that names the main checkout (`AGENT_HARNESS_MAIN_CHECKOUT`) is blocked |
- * | `builtin:secret_scrub` | `post_tool_use` | every tool | what looks like a secret in a result (`scrubPatterns`) is replaced by `[secret:detected:<kind>]` before the model reads it |
- */
 
 export const BUILTIN_HOOK_IDS = Object.freeze({
   SecretPathGuard: "builtin:secret_path_guard",
@@ -30,16 +17,13 @@ export const BUILTIN_HOOK_IDS = Object.freeze({
   ProtectedPaths: "builtin:protected_paths",
 });
 
-/** The `ask` of the secret path guard, with what the person is shown. */
 export function secretPathDecision(input: unknown): { readonly decision: typeof HookDecisionKind.Ask; readonly reason: string } | null {
   const lines = commandLinesOf(input);
-  // an argv array is one command: its words are checked together as well as apart
   return [...lines, lines.join(" ")].some((command) => namesSecretPath(command))
     ? { decision: HookDecisionKind.Ask, reason: "the command names a place of keys or credentials (.env, a key file, .ssh): a person decides" }
     : null;
 }
 
-/** The result with look-alike secrets taken out, or null when there was nothing to take out (a result that is not text is left to the tool). */
 export function scrubbedResult(response: unknown): { readonly text: string; readonly reason: string } | null {
   if (typeof response !== "string") {
     return null;
@@ -49,12 +33,6 @@ export function scrubbedResult(response: unknown): { readonly text: string; read
   return count === 0 ? null : { text: scrubbed.text, reason: `${count} look-alike secret${count === 1 ? "" : "s"} scrubbed: ${Object.keys(scrubbed.found).join(", ")}` };
 }
 
-/**
- * The `ask` of the UI install gate, naming the plugin and its version (from the call's inline files or, best effort, the manifest in its `path`).
- * Why only a person can satisfy it (verified in the agent's `Approval.ts`): a hook's `ask` marks the call `forced`, and a forced call skips the allow
- * verdict of every mode (`bypass_permissions`, autonomous, Auto decide (`auto`)), the decision model's check and a standing approval, and goes to the
- * approval route. `PermissionSafety.test.ts` proves it with `ui_plugin_write` op `install`.
- */
 export function uiInstallDecision(input: unknown): { readonly decision: typeof HookDecisionKind.Ask; readonly reason: string } {
   const given = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
   let manifest: Record<string, unknown> = {};
@@ -64,7 +42,6 @@ export function uiInstallDecision(input: unknown): { readonly decision: typeof H
     const parsed: unknown = typeof text === "string" ? JSON.parse(text) : {};
     manifest = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
   } catch {
-    // an unreadable manifest is named "unknown": the ask is the same
   }
   const named = (value: unknown): string => (typeof value === "string" && value !== "" ? value : "unknown");
   const folder = typeof given["path"] === "string" ? basename(given["path"]) : undefined;
@@ -73,7 +50,6 @@ export function uiInstallDecision(input: unknown): { readonly decision: typeof H
   return { decision: HookDecisionKind.Ask, reason: `installing the UI plugin "${plugin}" (version ${version}) changes what the app shows and can run code in it: a person decides` };
 }
 
-/** The live plugins folder from the environment (the desktop app sets it to `<app data>/ui-plugins`); null when unset. */
 export const liveUiPluginsFolder = (): string | null => {
   const given = process.env[UI_PLUGINS_DIR_ENV];
   return given === undefined || given === "" ? null : given;
@@ -102,13 +78,6 @@ const touchesFolder = (text: string, folder: string | null): boolean => {
   return (live !== "" && found.includes(live)) || found.includes(`${PROTECTED_SEGMENT}/`) || found.endsWith(PROTECTED_SEGMENT);
 };
 
-/**
- * The block of the protected-paths hook, or null to allow: a call whose target is the live plugins folder (or any path with a `ui-plugins` segment).
- * A file tool and `ui_plugin_write` op `scaffold` are judged by their path inputs, a shell tool by its command text and `cwd`.
- * Honest limit (plan 6.7): bash is not a sandbox. A command can build the path at run time (a variable, a glob, a script it wrote first) and
- * slip past a text match. The real protection is that nothing in the folder is served unless its integrity hash (written by the installer after the
- * validator and the person's approval) still matches, so a file written around the installer fails at load.
- */
 export function uiProtectedPathDecision(input: { readonly toolName: string; readonly toolInput: unknown; readonly folder: string | null }): { readonly decision: typeof HookDecisionKind.Block; readonly reason: string } | null {
   const record = typeof input.toolInput === "object" && input.toolInput !== null && !Array.isArray(input.toolInput) ? (input.toolInput as Record<string, unknown>) : {};
   if (input.toolName === UI_PLUGIN_TOOLS.write && record["op"] !== UiPluginWriteOp.Scaffold) {
@@ -121,14 +90,8 @@ export function uiProtectedPathDecision(input: { readonly toolName: string; read
     : null;
 }
 
-/** The environment variable that names the main checkout: when set, a self-editing agent works only in its worktree and a path in the main checkout is blocked. */
 export const MAIN_CHECKOUT_ENV = "AGENT_HARNESS_MAIN_CHECKOUT";
 
-/**
- * The paths a self-editing agent may not change without a person deciding (plan 4): the rules that grant power, the guards that check them,
- * the golden manifests, the shipped agents, CI, and the code that holds auth, secrets and the sidecar launch, the pty and terminal code (a terminal is a shell) and the WebSocket Origin check, and the self-edit approval policy (`config/self-edit.policy.yaml`, S3.4). Forward slashes, lower case;
- * an entry ending in `/` is a folder (anything under it), another is a file. A path matches when it contains the entry where a name starts (after a separator, a space or a quote).
- */
 export const PROTECTED_PATHS: readonly string[] = Object.freeze([
   "packages/protocol/src/scopes.ts",
   "packages/agent/src/tools/permissions.ts",
@@ -205,13 +168,6 @@ const namesPath = (found: string, entry: string): boolean => {
   return starts(entry) || (entry.endsWith("/") && starts(entry.slice(0, -1)) && found.endsWith(entry.slice(0, -1)));
 };
 
-/**
- * The verdict of the protected-paths hook, or null to allow. The main checkout is a `block` (the agent works only in its worktree: a path, a command
- * text or a `cwd` inside `mainCheckout`, which a sibling `agent-harness-worktrees` folder is not); a protected path is an `ask`, which is forced, so
- * a person decides unless the effective permission mode is Full access. Main-checkout blocks and other guards still apply. File tools are judged by their path inputs, a shell tool also by its command text. Any mention in a command asks:
- * a pure read is asked about too, which is acceptable. Honest limit: bash is not a sandbox. This is a text match, so a command that builds the path
- * at run time (a variable, a glob, a script written first) or a relative path while the cwd is elsewhere slips past; the proof stage and review are the backstop.
- */
 export function protectedPathDecision(input: { readonly toolName: string; readonly toolInput: unknown; readonly mainCheckout: string | null; readonly permissions?: AiPermissionSettings | null }): { readonly decision: typeof HookDecisionKind.Block | typeof HookDecisionKind.Ask; readonly reason: string } | null {
   const record = typeof input.toolInput === "object" && input.toolInput !== null && !Array.isArray(input.toolInput) ? (input.toolInput as Record<string, unknown>) : {};
   const writing = WRITING_FILE_TOOLS.includes(input.toolName);
@@ -280,5 +236,4 @@ const BUILTIN_HOOK_SOURCES: readonly HookInput[] = [
   },
 ];
 
-/** Every entry is minted with `builtinHook`: only the host makes a built-in. */
 export const BUILTIN_HOOKS: readonly HookInput[] = BUILTIN_HOOK_SOURCES.map(builtinHook);

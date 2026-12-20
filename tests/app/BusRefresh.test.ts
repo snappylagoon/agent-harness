@@ -13,8 +13,6 @@ import { keys } from "@agent-harness/app/client/Query";
 
 import { sleep, until } from "./CountingClient";
 
-// The app's one bus-driven refresh (`startBusInvalidation`) on the demo's event log: what an event invalidates, one invalidation per burst, the
-// subscribe that resumes `after` the head read first, a gap, and a dropped connection. One behaviour per test.
 
 const saved = { ...busTiming };
 const stops: (() => void)[] = [];
@@ -93,7 +91,6 @@ test("duplicate scoped turn facts for two sessions are joined through the bus", 
   expect(calls[1]).toEqual([...new Set(ids([...invalidatesOf(EventType.TurnEnded, { session_id: "s1" }), ...invalidatesOf(EventType.TurnEnded, { session_id: "s2" })]))].sort());
 });
 
-/** A demo with the refresh running on it; `calls` is what was invalidated, one entry per invalidation. The first look at everything is waited for. */
 async function world(options: DemoOptions = {}) {
   const demo = createDemoBackend({ validate: true, ...options });
   const calls: string[][] = [];
@@ -211,7 +208,7 @@ describe("resuming", () => {
         const answer = await client.events.read(params);
         if (!committed) {
           committed = true;
-          await put(EventType.TurnEnded, 3); // after the head was read, before the subscribe
+          await put(EventType.TurnEnded, 3);
         }
         return answer;
       };
@@ -258,14 +255,13 @@ describe("a dropped connection", () => {
     await sleep(6 * busTiming.debounceMs);
     expect(calls.length).toBe(2);
     expect(calls[1]).toEqual(ids(INVALIDATES[EventType.TurnEnded]!));
-    await put(EventType.ApprovalSettled, 2); // and the stream is live again
+    await put(EventType.ApprovalSettled, 2);
     await until(() => calls.length === 3, "the next event after the reconnect");
   });
 });
 
 describe("a host that is restarting", () => {
   const endpoint = { baseUrl: "http://127.0.0.1:2", token: "t" };
-  /** The demo with the swap channel and a spy on every subscribe (its `after`). */
   async function swapWorld() {
     const w = await world();
     const swap = createSwapChannel(createEndpointRef({ baseUrl: "http://127.0.0.1:1", token: "t" }));
@@ -287,13 +283,13 @@ describe("a host that is restarting", () => {
     await put(EventType.HostRestarting);
     await until(() => swap.pending(), "the swap marked pending");
     demo.faults.dropConnections();
-    await put(EventType.MemoryChanged, 1); // while the old engine is going away
-    await sleep(8 * busTiming.firstPauseMs); // no growing-pause retry while pending
+    await put(EventType.MemoryChanged, 1);
+    await sleep(8 * busTiming.firstPauseMs);
     expect(afters.length).toBe(1);
     const seen = Number(afters[0]);
     swap.provide(endpoint);
     await until(() => afters.length === 2, "the second subscribe");
-    expect(Number(afters[1])).toBeGreaterThan(seen); // after the restart notice, not the head read first
+    expect(Number(afters[1])).toBeGreaterThan(seen);
     await until(() => calls.length === 2, "the look after the swap");
     expect(calls[1]).toEqual(EVERYTHING);
     expect(swap.pending()).toBe(false);

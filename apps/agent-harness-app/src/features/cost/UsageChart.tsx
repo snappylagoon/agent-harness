@@ -5,8 +5,6 @@ import type { ChartConfig } from "@/components/ui/chart";
 
 import type { ChartRow } from "./Cost";
 
-// Cost and tokens by group, as two bar charts. This file is the only importer of Recharts besides the Chart component; the usage report loads it
-// with a dynamic `import()`, so the library is a chunk of its own and not part of the first load.
 
 const costConfig = { costUsd: { label: "Cost (USD)", color: "var(--chart-1)" } } satisfies ChartConfig;
 const tokenConfig = { inputTokens: { label: "Input tokens", color: "var(--chart-2)" }, outputTokens: { label: "Output tokens", color: "var(--chart-3)" } } satisfies ChartConfig;

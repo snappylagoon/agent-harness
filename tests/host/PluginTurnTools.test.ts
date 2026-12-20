@@ -11,7 +11,6 @@ import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 import { pluginTurnToolRows } from "../../packages/host/src/methods/Commands";
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
-// Plugin turn tools in the host (docs/PLUGIN_CAPABILITIES.md, "Turn tools"): per-turn factories, default closed, fail closed, cleanup once.
 
 const project = mkdtempSync(join(tmpdir(), "host-turn-tools-"));
 afterAll(() => rmSync(project, { recursive: true, force: true }));

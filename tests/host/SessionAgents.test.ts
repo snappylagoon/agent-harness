@@ -9,8 +9,6 @@ import type { AgentOverlay, IHost } from "@agent-harness/host";
 import { quietChat } from "./QuietChat";
 import { FILES } from "../support/FileTools";
 
-// A session bound to an agent (docs/AGENTS.md, "Binding") runs a turn as it: the agent's instructions after the system prompt, its skill
-// selection, its tools. A session with no binding runs as the host's one agent. The model is the fake provider; what it was sent is read back.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -47,7 +45,6 @@ async function open(extra: { readonly catalogDelegates?: boolean } = {}): Promis
   });
   hosts.push(host);
   await quietChat(host);
-  // the catalogue the host reads (the `agents` registry): what the agents plugin fills from files
   const root = host.kernel.root;
   for (const [id, yaml] of Object.entries(AGENTS)) {
     const parsed = parseAgentYaml(yaml);
@@ -65,14 +62,12 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
 
 type Sent = { readonly system: string; readonly tools: readonly string[] };
 
-/** Run a turn and read what the model was sent for it: the system text and the names of the tools offered. */
 async function ask(host: IHost, sessionId: string): Promise<{ sent: Sent; revision: unknown; definition: unknown }> {
   const binding = (host.kernel.root.providers.get("fake") as unknown as { factory(): { requests: { messages: { role: string; content: string | { text?: string }[] }[]; tools?: { function: { name: string } }[] }[] } }).factory();
   const before = binding.requests.length;

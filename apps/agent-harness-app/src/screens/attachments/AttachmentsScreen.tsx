@@ -5,8 +5,6 @@ import { useUploadQueue } from "../../features/attachments/useUploadQueue";
 import { SessionSelect, useChosenSession } from "../../features/sessions/SessionSelect";
 import { hashParam } from "../../lib/Hash";
 
-// Screen 4: the files of a session. The session is the one chosen here (or `?session=`); the panel under it (drop zone, upload queue, files, delete)
-// is the same one the chat's attachments dialog shows. Open a file to read its pages, slides or sheets.
 
 export function AttachmentsScreen() {
   const [chosen, setChosen] = useState<string | null>(null);

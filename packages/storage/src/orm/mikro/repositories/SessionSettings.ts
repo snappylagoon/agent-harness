@@ -1,4 +1,3 @@
-/** `MikroSessionSettingsRepository`: `ISessionSettingsRepository` over MikroORM. */
 
 import type { ISessionSettingsRepository, SessionSettings } from "@agent-harness/sessions";
 import { SessionSettingsEntity } from "../Entities";

@@ -14,11 +14,7 @@ import { createClient } from "@agent-harness/client-sdk/index";
 import { ANN, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// `ui.contributions.list` over a real server (docs/specs/UI_SLOTS.md): what a plugin registers is served as the manifest was written, the
-// token's scopes and the manifest contract filter it, and a plugin reload changes what the next call returns. This is the whole server
-// path the desktop app reads: kernel registry, host, REST binding, the SDK.
 
-// The fixture is handed to the host as a held module: a held module is `bundled` and keeps its power (a path module is `user` and has no grant).
 const FIXTURE = "ui-fixture";
 const HELD = { [FIXTURE]: uiFixture };
 const pin = (label: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -125,7 +121,6 @@ describe("ui.contributions.list", () => {
   });
 });
 
-// `ui.plugins.*`, `include_preview`, `safe` and `ui.watch` over a real server with the `ui-plugins` plugin mounted on a temporary folder.
 describe("ui plugins", () => {
   let plugins: Running;
   let live: string;
@@ -142,7 +137,6 @@ describe("ui plugins", () => {
   const install = async (path: string, status: "preview" | "active") => (await call(plugins, "POST", `${HARNESS_PREFIX}/ui/plugins`, { body: { path, status } })).json.data;
   const served = async (query = ""): Promise<string[]> => labels((await call(plugins, "GET", `${HARNESS_PREFIX}/ui/contributions${query}`)).json.data);
   const listed = async () => (await call(plugins, "GET", `${HARNESS_PREFIX}/ui/plugins`)).json.data.items;
-  /** The plugin reads its folder on a debounced watch: poll until `check` holds (a bounded wait). */
   const settled = async (check: () => Promise<boolean>): Promise<void> => {
     for (let attempt = 0; attempt < 50 && !(await check()); attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 100));

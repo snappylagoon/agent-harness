@@ -1,7 +1,6 @@
 import { settingsAddress } from "./SettingsNav";
 import { SessionsView, VIEW_PARAM, viewQueryValue } from "../operations/View";
 
-// The address of a view of the Sessions page: the address with its `view` set (the general view leaves it out), every other parameter kept.
 
 export function withView(address: string, view: SessionsView): string {
   const at = address.indexOf("?");
@@ -17,5 +16,4 @@ export function withView(address: string, view: SessionsView): string {
   return text === "" ? path : `${path}?${text}`;
 }
 
-/** Settings > Sessions > Archived: where the archived sessions are listed (the sidebar and the composer link here). */
 export const ARCHIVED_SESSIONS_ADDRESS = withView(settingsAddress("types"), SessionsView.Archived);

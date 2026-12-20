@@ -12,7 +12,6 @@ import { cleanup, fireEvent, render, releaseDom, waitFor } from "./Dom";
 releaseDom();
 afterEach(cleanup);
 
-// The body of a file tab: Loading, then Ready or Error (with Retry), from a client whose `files.view` is a stub.
 
 const FILE = { path: "/w/a.ts", content: "const a = 1;\n", size: 13, mtimeMs: 1, truncated: false, encoding: "utf8" };
 

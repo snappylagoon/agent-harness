@@ -9,17 +9,12 @@ import type { IAuth, IAuthCredential, IAuthRefusal, IAuthResult } from "@agent-h
 import { ANN, cleanup, finishedTurn, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// Every watch and `events.subscribe` over a real WebSocket against the real server, through the SDK: live delivery with a real cursor, a socket
-// dropped (after the first event and before any), a cursor below the floor (a gap that survives a resume), an aborted subscription, a bounded
-// queue, a `lagged` close, a silent server, two clients on one API, a second process on the store and a revoked token. The faults are injected by
-// a WebSocket subclass the SDK is given (`Tap`): it cuts a socket after n notifications, goes deaf to a server, or plays a frame.
 
 let running: Running;
 let active = 0;
 
 beforeAll(async () => {
   running = await startServer({}, { ws: { heartbeatSeconds: 1, revalidateSeconds: 1 } });
-  // the number of host streams that are open: what "subscribed" and "unsubscribed" mean server side (every watch is `host.changes` or `host.events`)
   const host = running.host as any;
   for (const name of ["changes", "events"]) {
     const original = host[name].bind(host);
@@ -72,7 +67,6 @@ async function until(condition: () => boolean, what: string, ms = 5000): Promise
 
 const Base = globalThis.WebSocket as unknown as new (url: string, protocols?: string | string[]) => any;
 
-/** The fault-injecting WebSocket the SDK is given. */
 class Tap {
   readonly sockets: any[] = [];
   readonly frames: any[] = [];
@@ -112,7 +106,6 @@ class Tap {
       }
     };
   }
-  /** Cut socket `index` after `n` notifications: the rest of what the server sent on it is never seen. */
   cutAfter(n: number, index = 0): void {
     this.cut = { index, remaining: n };
   }
@@ -130,7 +123,6 @@ function client(tap: Tap, url = running.url, token = "agha_ann_secret", heartbea
   return createClient({ baseUrl: url, token, WebSocket: tap.WebSocket as never, reconnect: FAST, heartbeatMs });
 }
 const opened: Stream[] = [];
-// every test ends with every stream closed and no host stream left open: the counts of the next test start from zero
 afterEach(async () => {
   await Promise.all(opened.splice(0).map((stream) => stream.close().catch(() => undefined)));
   await until(() => active === 0, "streams left open server side");
@@ -142,7 +134,6 @@ const call = (sdk: unknown, method: string, params: Record<string, unknown>, opt
   return stream;
 };
 
-/** The next item; an error when none comes (a test never waits for ever). */
 async function next(stream: Stream, ms = 5000): Promise<any> {
   const timer = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("STALE: no item arrived")), ms));
   const item = await Promise.race([stream.next(), timer]);
@@ -157,7 +148,6 @@ type Row = {
   readonly name: string;
   readonly method: string;
   readonly params: (fixture: Fixture) => Record<string, unknown>;
-  /** One more change; the text each of its items must contain, one per item (a created session is two: created and updated). */
   readonly produce: (fixture: Fixture, n: number) => Promise<string[]>;
 };
 
@@ -206,7 +196,6 @@ const rows: readonly Row[] = [
   },
 ];
 
-/** A stream of `row` that is open server side, with the count of its `reconnected` calls. */
 async function begin(row: Row, options: { cut?: number; params?: Record<string, unknown>; callOptions?: Record<string, unknown> } = {}) {
   const fixture = await finishedTurn(running.host);
   const tap = new Tap();
@@ -227,7 +216,6 @@ async function begin(row: Row, options: { cut?: number; params?: Record<string, 
   return { fixture, tap, stream, reconnects, produce, base };
 }
 
-/** `count` items, each holding the text its event was produced with, in order, with a positive cursor after every one. */
 async function expectEvents(stream: Stream, expected: readonly string[]): Promise<void> {
   for (const text of expected) {
     const item = await next(stream);

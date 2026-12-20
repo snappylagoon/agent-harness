@@ -66,13 +66,11 @@ function checked(capabilities: Capabilities, input: ChatInput, requireParameters
   return checkChat(capabilities, request.value, { requireParameters });
 }
 
-/** The refusal the client gives a text call, or null when it goes. */
 const refusal = (capabilities: Capabilities, input: ChatInput, requireParameters = false): string | null => {
   const result = checked(capabilities, input, requireParameters);
   return isAiCallError(result) ? result.message : null;
 };
 
-/** What the client drops from a text call and reports, by field. */
 const droppedBy = (capabilities: Capabilities, input: ChatInput): string[] => {
   const result = checked(capabilities, input);
   return isAiCallError(result) ? [] : result.report.dropped.map((entry) => entry.field);
@@ -385,7 +383,6 @@ describe("layers may only narrow limits, parameters and efforts", () => {
 
   test("parameters and supported efforts only narrow", () => {
     const widened = served({ input: { parameters: new Set([AiParameter.Temperature, AiParameter.Tools]) } });
-    // the lab has the preset's parameters, so tools and temperature are among them: narrowing passes
     expect(resolve(provider, widened, lab).capabilities.input.parameters.size).toBe(2);
     expect(() => resolve(provider, served({ input: { parameters: new Set([AiParameter.Verbosity]) } }), lab)).toThrow(
       /may only narrow 'parameters'; it adds \[verbosity\]/,

@@ -21,7 +21,6 @@ const movedClean = hunk(1, 1, [
   " }",
 ]);
 
-/** The bug is a deleted line, so it is anchored on the OLD side: the range is in old-file lines. */
 export const REMOVED_BEHAVIOR_CASES: readonly EvalCase[] = [
   {
     id: "deleted_guard_flag", group: EvalGroup.RemovedBehavior, pairId: "deleted_guard", kind: EvalKind.Flag, file: modified("src/transfer.ts", removedFlag), diff: removedFlag,

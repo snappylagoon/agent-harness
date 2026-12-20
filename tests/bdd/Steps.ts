@@ -9,7 +9,6 @@ import { PROVIDERS, World, harnessNamed } from "./World";
 
 export const steps = new StepRegistry<World>();
 
-// ── the agent ────────────────────────────────────────────────────────────────
 
 steps.step("an agent on the {string} harness using the {string} provider", (world: World, harness: string, provider: string) => {
   expect(Object.keys(PROVIDERS)).toContain(provider);
@@ -56,7 +55,6 @@ steps.step("a scripted model that:", (world: World, rows: string[][]) => {
   }
 });
 
-// ── asking ───────────────────────────────────────────────────────────────────
 
 steps.step("I ask {string}", async (world: World, prompt: string) => {
   await world.ask(prompt);
@@ -66,7 +64,6 @@ steps.step("I then ask {string}", async (world: World, prompt: string) => {
   await world.ask(prompt, { continuing: true });
 });
 
-// ── what the turn did ────────────────────────────────────────────────────────
 
 steps.step("the turn completes", (world: World) => {
   expect(world.error?.message ?? null).toBeNull();
@@ -98,7 +95,6 @@ steps.step("tokens were counted", (world: World) => {
   expect(world.last.usage.inputTokens + world.last.usage.outputTokens).toBeGreaterThan(0);
 });
 
-// ── tools ────────────────────────────────────────────────────────────────────
 
 const named = (seen: string, name: string): boolean => seen === name || seen.endsWith(`___${name}`);
 
@@ -137,7 +133,6 @@ steps.step("nothing was saved", (world: World) => {
   expect(world.saved).toEqual([]);
 });
 
-// ── events ───────────────────────────────────────────────────────────────────
 
 steps.step("the events run from {string} to {string}", (world: World, first: string, last: string) => {
   const kinds = world.events.map((event) => event.kind);
@@ -153,7 +148,6 @@ steps.step("the events include {string}", (world: World, kind: string) => {
   expect<string[]>(world.events.map((event) => event.kind)).toContain(kind);
 });
 
-// ── the registry ─────────────────────────────────────────────────────────────
 
 steps.step("a registry with the coding CLIs registered", (world: World) => {
   world.registry = registerHarnesses(AiHarnessRegistry.default());
@@ -185,7 +179,6 @@ steps.step("building it fails saying {string}", (world: World, text: string) => 
   expect((world.built?.error ?? world.buildError)?.message).toContain(text);
 });
 
-// ── sessions, in separate processes ──────────────────────────────────────────
 
 function sessionProcess(world: World, phase: "first" | "resume", prompt: string): void {
   const script = join(import.meta.dir, "..", "..", "examples", "LiveSession.ts");

@@ -1,8 +1,3 @@
-/**
- * A family with no reasoning dialect of its own on the wire: no effort is accepted (the measured families took every
- * reasoning field and ignored it), and the reasoning it writes is never sent back unless `replay` says so. GLM, Kimi, Grok,
- * DeepSeek and Qwen are this, until a measurement says otherwise; a family that learns a dialect gets an adapter file of its own.
- */
 
 import { requestError } from "../bindings/Errors";
 import { AiErrorCode } from "../ErrorCodes";

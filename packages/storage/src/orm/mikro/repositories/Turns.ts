@@ -1,13 +1,3 @@
-/**
- * `MikroSessionTurnRepository`: `ISessionTurnRepository` over MikroORM (every method).
- *
- * The claim, resolve and cancel calls are each one conditional `UPDATE` (`em.nativeUpdate` with a where clause on the
- * state) whose count says who won: two workers that ask together get one `true` between them. It is the call an identity map
- * and `flush` get wrong (a read, a change on the managed entity and a flush lets both win), which is why nothing here is
- * managed. A turn the caller already loaded shows the change (`MikroUnit.refresh`), as a SQLAlchemy identity map would.
- *
- * The timeline queries hydrate their joined turn rows in the same statement. Usage reads only the needed columns.
- */
 
 import { raw } from "@mikro-orm/core";
 
@@ -45,22 +35,18 @@ import type { Dialect, MikroUnit } from "../Unit";
 import { emitEvent, type EmitOptions } from "./Emit";
 import { OPEN_TURN_STATES, type Sql, allOf, effectiveAgent, inList, jsonKey, select, visibilityClause, without } from "./Support";
 
-/** The sessions `executeTurn` runs a turn of. */
 const OPEN_SESSIONS: readonly SessionState[] = [SessionState.Active];
 
 const KIND = "turn";
 
-/** The columns a plain save writes: never the ones another writer owns (`state`, and the cancel mark). */
 function columnsOf(turn: SessionTurn): Record<string, unknown> {
   return without(turn, "id", "state", "cancelRequestedAt", "cancelReason");
 }
 
-/** The cause columns an atomic close writes: the caller's, else the fill-in (`internal_error`, `missing_cause`). */
 function causeOrFill(cause: Readonly<Record<string, unknown>> | null | undefined, where: string): Record<string, unknown> {
   return cause !== null && cause !== undefined && Object.keys(cause).length > 0 ? { ...cause } : causeColumns(missingCause(where));
 }
 
-/** The filters of a usage query, over `sessions` joined to its turns. */
 export function overFilter(dialect: Dialect, where: UsageFilter): (Sql | undefined)[] {
   return [
     visibilityClause(dialect, where.visible),
@@ -88,7 +74,6 @@ type UsageSource = {
   readonly labels: Record<string, string>;
 };
 
-/** Decimal strings compared exactly: negative, zero or positive. */
 function decimalCompare(a: string, b: string): number {
   const difference = decimalAdd(a, b.startsWith("-") ? b.slice(1) : `-${b}`);
   if (difference.startsWith("-")) {
@@ -97,7 +82,6 @@ function decimalCompare(a: string, b: string): number {
   return /^0(\.0+)?$/.test(difference) ? 0 : 1;
 }
 
-/** The usage of one session, from all its turns. */
 const USAGE_FIELDS = ["sessionId", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd", "endedAt"] as const;
 type TurnUsageFields = Pick<SessionTurn, (typeof USAGE_FIELDS)[number]>;
 
@@ -114,7 +98,6 @@ function usageOf(rows: readonly TurnUsageFields[]): SessionUsage {
   });
 }
 
-/** The sum of decimal strings, exactly; none: "0". */
 function decimalSum(values: Iterable<string | null | undefined>): string {
   let total = "0";
   for (const value of values) {
@@ -128,14 +111,12 @@ function decimalSum(values: Iterable<string | null | undefined>): string {
 export class MikroSessionTurnRepository implements ISessionTurnRepository {
   constructor(private readonly unit: MikroUnit) {}
 
-  /** turn.* of a turn that just changed state: ids and the state only (and, for started and cancelled, who did it). */
   private async announce(turn: Pick<SessionTurn, "id" | "sessionId" | "state">, type: EventTypeName, extra: Record<string, unknown> = {}, options?: EmitOptions): Promise<void> {
     const kind = type === EventType.TurnStarted ? ActionKind.Start : type === EventType.TurnCancelled ? ActionKind.Cancel : null;
     const actor = kind === null ? {} : await this.actorOf(turn.id, kind);
     await emitEvent(this.unit, type, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state: turn.state, ...actor, ...extra }, options);
   }
 
-  /** actor_id and actor_kind from the newest action of this kind on the turn; null and null when there is none (a system action). */
   private async actorOf(turnId: string, kind: TurnActionKind): Promise<{ actor_id: string | null; actor_kind: string | null }> {
     const [row] = await this.unit.rows<{ actorId: string | null; actorKind: string | null }>(
       SessionTurnActionEntity,
@@ -145,7 +126,6 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     return { actor_id: row?.actorId ?? null, actor_kind: row?.actorKind ?? null };
   }
 
-  /** The event of a turn an atomic update just changed: read back, so the state is what the database holds. */
   private async announceOf(turnId: string, type: EventTypeName): Promise<void> {
     const turn = await this.row(turnId);
     if (turn !== null) {
@@ -153,12 +133,10 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     }
   }
 
-  /** turn.waiting: the turn holds a call for a person (approval) or is suspended on an ask (question or approval). */
   private async announceWaiting(turn: SessionTurn, suspended = false): Promise<void> {
     const waiting = (turn.suspension as { waiting?: readonly { kind: string; ask: { id: string } }[] }).waiting?.[0];
     let askId: string | null = waiting?.ask.id ?? null;
     if (askId === null) {
-      // a held call: its ask row, when the approvals service already wrote it
       const [ask] = await this.unit.rows<{ askId: string }>(SessionApprovalAskEntity, { raisedTurnId: turn.id, state: "pending" }, { orderBy: { createdAt: "desc" }, limit: 1 });
       askId = ask?.askId ?? null;
     }
@@ -171,7 +149,6 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     await this.announce(turn, type, { ask_id: askId });
   }
 
-  /** The event of a terminal state: cancelled and failed have their own, every other end is turn.ended with its state as the outcome. */
   private async announceEnd(turn: SessionTurn): Promise<void> {
     switch (turn.state) {
       case SessionTurnState.Canceled:
@@ -191,7 +168,6 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     return await this.unit.one<SessionTurn>(SessionTurnEntity, { id: turnId });
   }
 
-  /** The loaded turn, if there is one, shows what an atomic update wrote. */
   private async changed(happened: boolean, turnId: string): Promise<boolean> {
     if (happened) {
       this.unit.refresh(KIND, turnId, await this.row(turnId));
@@ -229,14 +205,14 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     }
     const was = turn.state;
     turn.state = to;
-    fillMissingCause(turn, { where: "turns.move" }); // a missing label is filled in, never a turn that cannot end
+    fillMissingCause(turn, { where: "turns.move" });
     const won = await this.unit.race(
       SessionTurnEntity,
       { id: turn.id, state: { $in: [...turnSources(event)] }, ...(guard.lastEventAt === undefined ? {} : { lastEventAt: guard.lastEventAt }) },
       { ...columnsOf(turn), state: to },
     );
     if (won !== 1) {
-      turn.state = was; // the caller reloads: what another writer committed is the turn's state
+      turn.state = was;
       return false;
     }
     this.seen(turn);
@@ -312,7 +288,6 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     return out;
   }
 
-  /** Read from the database, not from a loaded turn: it sees a state another unit wrote. */
   async stateOf(turnId: string): Promise<SessionTurnState | null> {
     return (await this.row(turnId))?.state ?? null;
   }
@@ -333,7 +308,6 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
       {
         state: turnTarget({ kind: TurnEventKind.Claim }),
         claimedBy: worker,
-        // a resumed turn keeps the start it had
         startedAt: raw("coalesce(started_at, ?)", [at.getTime()]),
         lastEventAt: at,
       },
@@ -357,8 +331,6 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     }));
     const states = inList("sessions.state", [...OPEN_SESSIONS]);
     const where = allOf([{ text: "session_turns.state = ?", params: [SessionTurnState.Pending] }, states, ...held]);
-    // NULLs first: a turn never beaten is the oldest (SQLite sorts them first, PostgreSQL last: said so). Over PostgreSQL the row is locked and
-    // a turn another unit holds is skipped, not waited for: it is left to that unit.
     const [oldest] = await select<{ id: string; tenant: string; owner_id: string }>(
       this.unit,
       `select session_turns.id as id, sessions.tenant, sessions.owner_id from session_turns inner join sessions on sessions.id = session_turns.session_id ` +
@@ -366,7 +338,6 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
       where.params,
     );
     if (oldest === undefined) return null;
-    // The SQLite write lock also protects the session's provenance during the claim.
     const provenance = this.unit.dialect === "sqlite" ? { tenant: oldest.tenant, ownerId: oldest.owner_id } : undefined;
     const turn = await this.claimTurn(oldest.id, worker, at, provenance);
     return turn === null ? null : this.seen(turn);
@@ -508,11 +479,6 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     return rows.map((turn) => this.seen(turn));
   }
 
-  /**
-   * Grouped in code, not by SQL aggregate: the costs are decimal strings, and a SQL `SUM` would make them floats. Equal
-   * to the Python report: a fork's copied turns spend nothing of their own (their origin's cost is the origin's), a turn
-   * that has not started is in no window, and the rows come largest cost first.
-   */
   async usageReport(
     where: UsageFilter,
     options: {
@@ -580,7 +546,7 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
       groups.set(key, [...(groups.get(key) ?? []), row]);
     }
     if (options.group === UsageGroup.None && groups.size === 0) {
-      groups.set(null, []); // the total of nothing is one row of zeros, as an aggregate query gives
+      groups.set(null, []);
     }
     const out: UsageRow[] = [...groups.entries()].map(([key, members]) => ({
       key,
@@ -603,7 +569,6 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
   }
 
   async onTimelinePage(timelineId: string, options: { readonly afterDepth: number; readonly limit: number }): Promise<{ readonly turns: readonly SessionTurn[]; readonly more: boolean }> {
-    // one row more than asked: whether the page is the last
     const rows = await this.unit.selectRows<SessionTurn>(
       SessionTurnEntity,
       `select t.* from session_timeline_turns m join session_turns t on t.id = m.turn_id

@@ -1,10 +1,6 @@
 import { PausableSink } from "./PtyDriver";
 import type { PtyDriver, PtyExit, PtyHandle, PtySpawn } from "./PtyDriver";
 
-/**
- * A scripted pty for the tests (and for hosts that must not start a process): the test feeds output chunks, reads what was typed and resized,
- * simulates an exit, and sees pause and resume (a slow consumer). It never starts a process.
- */
 export class FakePty implements PtyHandle {
   readonly pid: number | null;
   readonly inputs: Uint8Array[] = [];
@@ -24,7 +20,6 @@ export class FakePty implements PtyHandle {
     this.pid = pid;
   }
 
-  /** Everything typed, as text. */
   get typed(): string {
     return this.inputs.map((chunk) => new TextDecoder().decode(chunk)).join("");
   }
@@ -33,12 +28,10 @@ export class FakePty implements PtyHandle {
     return this.sink.isPaused;
   }
 
-  /** The pty writes `data`. */
   emit(data: string | Uint8Array): void {
     this.sink.push(typeof data === "string" ? new TextEncoder().encode(data) : data);
   }
 
-  /** The process ends. */
   end(code: number | null = 0, signal: string | null = null): void {
     if (this.exit !== null) {
       return;
@@ -97,7 +90,6 @@ export class FakePtyDriver implements PtyDriver {
     return pty;
   }
 
-  /** The most recent pty. */
   get last(): FakePty {
     const pty = this.spawned.at(-1);
     if (pty === undefined) {

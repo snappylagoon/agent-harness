@@ -22,7 +22,6 @@ import { fresh } from "../db/support";
 
 const ann: AiCaller = { id: "ann", name: null, kind: "user" };
 
-/** A lead chat bound to a project, an issue on its board, and the setting of the lead. */
 async function world(review: "off" | "reviewer" = "reviewer") {
   const { uow, clock } = fresh();
   await uow.sessionTypes.add(newSessionType({ code: "chat", name: "Chat" }));

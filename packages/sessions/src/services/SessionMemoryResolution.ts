@@ -1,37 +1,3 @@
-/**
- * A new fact linked to the same fact's cluster in its sharing boundary: `resolveMemory` (deduplication.md, layer 2).
- *
- * Each session keeps its own fact row (its provenance, removed with it); identity is a **cluster**, a `clusterId` its
- * members share, with no row of its own. Its **current fact** is its newest active member, a person's (`manual`, `edited`)
- * before an extracted one (`currentFirst`). The embedder resolves a fact right after it embeds it, in the same unit
- * (`embedPendingMemories`); nothing else does, and no turn waits for it. It is **not** one unit with the embedding: the judge is asked
- * with no lock and no unit open, then the boundary's advisory lock, the fact's row lock and the writes are one short unit (see
- * the lock order in `SessionEmbedding.ts`).
- *
- * - **The boundary** (`memoryBoundary`): its type's visibility as its tenant sees it. A `session` fact, a fact of a type
- *   whose `memory.resolve.enabled` is off, and a fact with no scope are each a cluster of their own.
- * - **Near-identical** (cosine to a neighbour at or above `sameAbove`, or an equal `normalStatement`): it joins that
- *   neighbour's cluster, with no model call.
- * - **Uncertain** (the nearest clusters above `askAbove`, at most `candidates`): one `memoryResolve` call on the host's
- *   judge. `same`: it joins. `updates` or `contradicts`: it joins and supersedes the cluster's extracted members. A
- *   person's fact is never superseded by extraction: it joins as a member and supersedes nothing. No `SessionMemoryChange`.
- * - **Otherwise**, and with no judge: a cluster of its own.
- * - **No embedder**: `resolveMemoriesByStatement` (below) clusters by `normalStatement` alone.
- * - **Tags carry over**: a fact that supersedes members takes their tags, and whenever a fact joins a cluster the
- *   cluster's current fact holds the union of its active members' tags (inside the boundary).
- * - **A tombstoned statement is not kept**: an extracted fact whose statement a tombstone of its boundary holds is removed,
- *   under the boundary's lock, before anything else, with a `removed` change by no one.
- * - **Only the fact's current boundary is read and written.**
- * - **A judge that fails** leaves the fact unresolved (`clusterId` null) with one embedder attempt more.
- * - **Two embedders never start twin clusters**: each applies its answer under the boundary's advisory lock, looking again at the
- *   equal statements and the nearest clusters; a cluster the judge was not asked about that has appeared since defers the fact
- *   (`deferred`: nothing written, nothing charged) to the next pass.
- * - **The judge has the host's screen, a caller and an allowance.** Its text goes through `env.screen`; it is called for the owner of
- *   the fact's boundary, else for a system caller; and `judge.options.maxOperationTokens` is the most tokens it may use in one
- *   embedder pass (`ResolveContext`): with that spent a fact is left unresolved, without a call (an attempt more, no failure).
- * - **The judge is a run of `memory.resolve`** (`runOperation`, trigger `background`): its settings, executor chain and budget are the run's, and
- *   the run, its attempts and their usage-ledger rows (purpose `memory.resolve`, the table's id) are the tenant's: no turn, `NO_SESSION`.
- */
 
 import {
   newId,
@@ -62,26 +28,11 @@ import { NO_SESSION, operationHistoryOf, recordOperationRun, tenantScope } from 
 import { recordRemoval, reinstate, visibleTypes } from "./SessionMemoryForget";
 import type { SessionEnv } from "./Support";
 
-/** Who the judge is called for when its boundary has no owner. */
 const SYSTEM_CALLER: AiCaller = AiCallerSchema.parse({ id: `system:${OPERATIONS["memory.resolve"].id}`, kind: AiCallerKind.Service });
-/** As the embedder's: the tenant's spend, no session's. */
 export { NO_SESSION };
-/** Facts read per cluster the judge may see: several nearest facts can be one cluster's. */
 export const NEIGHBOURS_PER_CANDIDATE = 4;
-/**
- * The most embedded facts of a boundary one resolution compares a new fact with: the newest. A boundary of a hundred thousand
- * facts is not read whole for each fact resolved; when the bound cuts, the resolution says so (`MemoryResolution.scanCut`, the
- * log, `EmbedOutcome.scanCut`) and an older near-duplicate may not be found (an equal statement always is: it is an indexed lookup).
- */
 export const NEIGHBOUR_SCAN_BOUND = 2000;
 
-/**
- * own: no boundary, or off; joined: near-identical, unasked; judged_same / updated: the judge's same, or update or
- * contradiction (the members it superseded); member: an extracted update of a person's fact, which stays current; new:
- * nothing near enough, no judge, or the judge said different; unresolved: the judge failed; tombstoned: an extracted fact
- * whose statement was removed everywhere in its boundary, removed again; deferred: the fact was gone, busy or already resolved
- * when the boundary's lock was taken, or a cluster the judge was not asked about had appeared: nothing is written, nothing charged.
- */
 export type ResolveAction =
   | "own"
   | "joined"
@@ -93,31 +44,20 @@ export type ResolveAction =
   | "tombstoned"
   | "deferred";
 
-/** What resolving one fact did. */
 export type MemoryResolution = {
   readonly action: ResolveAction;
   readonly clusterId?: string | null;
-  /** The members the fact now stands for (`updated` only). */
   readonly superseded?: readonly string[];
-  /** Whether the judge was called. */
   readonly judged?: boolean;
-  /** Whether the neighbour scan stopped at `NEIGHBOUR_SCAN_BOUND`: older facts of the boundary were not compared. */
   readonly scanCut?: boolean;
 };
 
-/**
- * The judge a type's `memory.resolve` settings give: the `operations` settings the run resolves its chain, prompt and knobs from, and
- * the most tokens it may use in one pass (`budget.max_tokens`). None when resolution is off or has no chat executor with a model
- * (`inherit` is the operations' `model`): the fact is then a cluster of its own.
- */
 export type ResolveJudge = {
   readonly operations: OperationsSettings | undefined;
-  /** The agent's main model, which an `inherit` executor falls back to: the operations' own `model`. */
   readonly main: string;
   readonly cap: number | null;
 };
 
-/** The judge `config` (a type's layer) asks for, or null: no chat executor with a model, or resolution is off. */
 export function judgeOfConfig(_env: SessionEnv, config: SessionConfig): ResolveJudge | null {
   const operations: OperationsSettings | undefined = config.operations;
   const resolve = operationSettings(operations, OPERATIONS["memory.resolve"].id);
@@ -132,7 +72,6 @@ export function judgeOfConfig(_env: SessionEnv, config: SessionConfig): ResolveJ
   return { operations, main: address, cap: resolve.budget?.max_tokens ?? null };
 }
 
-/** What one embedder pass reads once per tenant and type: the types' visibilities, the `resolve` policies and the judges. */
 export class ResolveContext {
   private readonly visibilities = new Map<string, Map<string, MemoryVisibility>>();
 
@@ -140,10 +79,8 @@ export class ResolveContext {
 
   private readonly judges = new Map<string, ResolveJudge | null>();
 
-  /** Tokens the judge has used in this pass: what the judge's `cap` (`budget.max_tokens`) is counted against. */
   judgeTokens = 0;
 
-  /** The type's judge, or null (read once per pass, like the policy). */
   async judgeOf(env: SessionEnv, tenant: string, sessionType: string): Promise<ResolveJudge | null> {
     const key = `${tenant}${sessionType}`;
     if (!this.judges.has(key)) {
@@ -173,10 +110,6 @@ export class ResolveContext {
     return policy;
   }
 
-  /**
-   * The fact's sharing boundary as its tenant's types' visibilities are now, whatever its type's `resolve` says: the lock
-   * it is resolved under, and where its tombstones are.
-   */
   async sharingBoundary(env: SessionEnv, fact: SessionMemory): Promise<MemoryBoundary | null> {
     if (fact.sessionType === null || fact.sessionType === undefined) {
       return null;
@@ -184,7 +117,6 @@ export class ResolveContext {
     return memoryBoundary(fact, await this.visibilityOf(env, fact.tenant));
   }
 
-  /** The fact's boundary (null: it is its own cluster) and its type's policy. */
   async boundaryOf(env: SessionEnv, fact: SessionMemory): Promise<[MemoryBoundary | null, ResolvePolicy]> {
     if (fact.sessionType === null || fact.sessionType === undefined) {
       return [null, RESOLVE_DEFAULTS];
@@ -220,10 +152,6 @@ function byCurrentFirst(left: SessionMemory, right: SessionMemory): number {
   return 0;
 }
 
-/**
- * The clusters of the nearest facts, nearest first, each with its current fact and its active members inside `boundary`:
- * a member outside it (its type's visibility narrowed since it was linked) is neither.
- */
 async function clustersOf(
   env: SessionEnv,
   near: readonly (readonly [SessionMemory, number])[],
@@ -254,11 +182,6 @@ async function clustersOf(
   return clusters.sort((left, right) => right.similarity - left.similarity);
 }
 
-/**
- * `fact` stands where the cluster's members stood: each active extracted member names it in `supersededBy`, by a write that
- * only succeeds while the member is still active (an edit or a removal may have got to it first: that one wins and the member is
- * not taken). A person's fact is never superseded here. Only `supersededBy`, `clusterId` and `tags` are written.
- */
 async function supersede(env: SessionEnv, fact: SessionMemory, cluster: Cluster): Promise<string[]> {
   const superseded: string[] = [];
   for (const member of cluster.members) {
@@ -269,7 +192,6 @@ async function supersede(env: SessionEnv, fact: SessionMemory, cluster: Cluster)
       continue;
     }
     superseded.push(member.id);
-    // what stands in its place keeps what it was tagged with
     fact.tags = mergedTags(fact.tags, member.tags);
   }
   await env.uow.memories.setCluster(fact.id, fact.clusterId);
@@ -277,7 +199,6 @@ async function supersede(env: SessionEnv, fact: SessionMemory, cluster: Cluster)
   return superseded;
 }
 
-/** `fact` in the cluster; in a boundary, the cluster's current fact then holds every active member's tags. */
 async function join(
   env: SessionEnv,
   fact: SessionMemory,
@@ -291,10 +212,6 @@ async function join(
   }
 }
 
-/**
- * The union of the cluster's active members' tags (inside `boundary`), `fact` among them, on its current fact
- * (`currentFirst`): what any of them was tagged with, a search by tag finds through the fact it shows.
- */
 async function carryTags(env: SessionEnv, fact: SessionMemory, clusterId: string, boundary: MemoryBoundary): Promise<void> {
   const members = (await env.uow.memories.clusterMembers([clusterId])).filter(
     (member) => memoryBoundaryHolds(boundary, member) && member.id !== fact.id,
@@ -304,8 +221,6 @@ async function carryTags(env: SessionEnv, fact: SessionMemory, clusterId: string
   if (current === undefined) {
     return;
   }
-  // the current fact is read again under its row lock (skipping one another unit holds: the next join carries the tags), and
-  // only its tags are written, merged into what they are now: a concurrent edit of them is never overwritten
   const [row] = await env.uow.memories.lockEach([current.id]);
   if (row === undefined) {
     return;
@@ -316,16 +231,11 @@ async function carryTags(env: SessionEnv, fact: SessionMemory, clusterId: string
   }
 }
 
-/**
- * What the judge said of the clusters it was asked about (by their current fact's id), asked before any lock is taken.
- * `answered`: the ids it was shown; a cluster that turns up later, under the lock, was not asked and defers the fact.
- */
 type Verdicts = {
   readonly answered: ReadonlySet<string>;
   readonly verdictOf: (factId: string) => "same" | "updates" | "contradicts" | "different";
 };
 
-/** The clusters near `fact`: the one that joins it unasked, when one is near enough, else the ones the judge is to be asked about. */
 async function askedOf(
   env: SessionEnv,
   fact: SessionMemory,
@@ -356,12 +266,6 @@ async function askedOf(
   };
 }
 
-/**
- * Ask the judge about `fact`, **holding no lock and no open unit**: the reads that find out whether it has to be asked end
- * (commit) before the call, and the call's usage is recorded in a unit of its own, committed. null: it need not be asked (an
- * equal statement or a near-identical fact joins unasked, no judge, nothing uncertain, no vector); "unresolved": it failed.
- * What it answers is applied under the boundary's lock by `applyResolution`, which looks again at what is there.
- */
 async function askJudge(
   env: SessionEnv,
   fact: SessionMemory,
@@ -386,7 +290,6 @@ async function askJudge(
   };
   let outcome: OperationOutcome<AiResolution>;
   try {
-    // the tenant's run: no session, no turn. It never throws for the model's failure; a throw is the store's, and leaves the fact unresolved
     outcome = await runResolveMemory(input, {
       tenant: boundary.tenant,
       sessionId: NO_SESSION,
@@ -400,16 +303,13 @@ async function askJudge(
       redact: env.screen ?? null,
       prompts: env.prompts ?? null,
       history: operationHistoryOf(env.uow),
-      // the pass's allowance (`budget.max_tokens`): the LLM leg only
       sideBudget: { cap: judge.cap, spent: () => context.judgeTokens },
       now: () => env.clock.now(),
-      // billed, so recorded now and kept whatever becomes of the resolution
       report: async (event) => {
         await recordOperationRun(tenantScope(env, boundary.tenant), event.run, event.attempts, env.clock.now());
       },
     });
   } catch (error) {
-    // the judge's failure, whatever it is, leaves the fact unresolved and never fails the pass
     console.warn(`memory resolution: the judge failed on fact ${fact.id}`, error);
     return "unresolved";
   }
@@ -426,10 +326,6 @@ async function askJudge(
   return { answered: new Set(byId.keys()), verdictOf: (factId) => aiResolutionVerdict(resolution, factId) };
 }
 
-/**
- * The boundary's advisory lock, then `fact` read again under its row lock (skipping one another unit holds): null when it is
- * gone, busy, or no longer unresolved (another embedder, or an edit, got to it first). Both locks end with the unit.
- */
 async function lockedUnresolved(env: SessionEnv, fact: SessionMemory, context: ResolveContext): Promise<SessionMemory | null> {
   const sharing = await context.sharingBoundary(env, fact);
   if (sharing !== null) {
@@ -439,7 +335,6 @@ async function lockedUnresolved(env: SessionEnv, fact: SessionMemory, context: R
   return row === undefined || row.clusterId !== null || row.supersededBy !== null ? null : row;
 }
 
-/** An extracted `fact` a tombstone of its boundary holds is removed. Whether it was. Under the boundary's lock. */
 async function buried(env: SessionEnv, fact: SessionMemory, context: ResolveContext): Promise<boolean> {
   const sharing = await context.sharingBoundary(env, fact);
   if (sharing !== null && fact.origin === MemoryOrigin.Extracted && (await tombstoned(env.uow, sharing, [fact.statement])).size > 0) {
@@ -449,19 +344,11 @@ async function buried(env: SessionEnv, fact: SessionMemory, context: ResolveCont
   return false;
 }
 
-/**
- * Link `fact` (embedded, active, no cluster) to the same fact's cluster in its boundary, or start one, as **short units of its
- * own, committed here**: first the judge is asked (when it has to be) with no lock held, then, under the boundary's advisory
- * lock and the fact's row lock, what is there is looked at again (an equal statement, the nearest facts) and the answer applied.
- * Two embedders never start twin clusters: the second, under the lock, sees the first's. A fact gone, busy or resolved
- * meanwhile is `deferred`, not charged. Never raises on the judge: a failure leaves the fact unresolved, and says so.
- */
 export async function resolveMemory(
   env: SessionEnv,
   fact: SessionMemory,
   options: {
     readonly context?: ResolveContext | null;
-    /** The fact's vector (its model and size travel with it): none, and the fact is a cluster of its own. */
     readonly vector?: SessionVector | null;
   } = {},
 ): Promise<MemoryResolution> {
@@ -512,11 +399,8 @@ async function applyResolution(
     return { action: "new", clusterId: fact.clusterId, judged, ...scanCut };
   }
   if (verdicts === null || asked.some((cluster) => !verdicts.answered.has(cluster.current.id))) {
-    // a cluster the judge was not asked about is here now (another embedder resolved a near fact meanwhile): not decided
-    // without it, and no twin cluster is started: the next pass asks again
     return { action: "deferred", judged, ...scanCut };
   }
-  // nearest first: the first one the judge links wins
   for (const cluster of asked) {
     const verdict = verdicts.verdictOf(cluster.current.id);
     if (verdict === "different") {
@@ -528,7 +412,6 @@ async function applyResolution(
     }
     const personCurrent = cluster.current.origin !== MemoryOrigin.Extracted;
     if (personCurrent && fact.origin === MemoryOrigin.Extracted) {
-      // extraction never outranks a person
       await join(env, fact, cluster.clusterId, boundary);
       return { action: "member", clusterId: cluster.clusterId, judged, ...scanCut };
     }
@@ -541,45 +424,23 @@ async function applyResolution(
   return { action: "new", clusterId: fact.clusterId, judged, ...scanCut };
 }
 
-/**
- * An extracted fact a tombstone holds, removed as a removal removes one: by no one, with what it superseded (the
- * journal's `max_items`) active again.
- */
 async function forget(env: SessionEnv, fact: SessionMemory): Promise<void> {
   await env.uow.memories.remove(fact.id);
   await recordRemoval(env, [fact], { by: null });
   await reinstate(env, [fact.id]);
 }
 
-/** Whether the embedder resolves `fact` in this pass: it has a vector (`embedded` holds the ids that do), no cluster, and nobody superseded it. */
 export function needsResolving(fact: SessionMemory, embedded: ReadonlySet<string>): boolean {
   return embedded.has(fact.id) && fact.clusterId === null && fact.supersededBy === null;
 }
 
-/** What one `resolveMemoriesByStatement` pass did. */
 export type StatementResolution = {
-  /** Facts taken: active, with no cluster. */
   readonly claimed: number;
-  /** Joined the cluster of the same statement. */
   readonly joined: number;
-  /** Started a cluster of their own (nothing the same, or no boundary). */
   readonly started: number;
-  /** Extracted facts removed because a tombstone of their boundary holds their statement. */
   readonly tombstoned: number;
 };
 
-/**
- * Resolve without an embedder (the host's `embedding: none`): each active fact with no cluster joins the cluster of the same
- * `normalStatement` in its sharing boundary, or starts a cluster of its own. No vector, no judge, no contradiction detection; a
- * fact with no scope, or of a type that does not resolve, is a cluster of its own, as with the embedder. One tenant's when
- * `tenant` is given. At most `limit` facts (200 by default); call again while `claimed` is not 0. Idempotent: a resolved fact is
- * never taken again. Never raises on a model: there is none.
- *
- * **Short units, the embedder's lock order** (see the module header of `SessionEmbedding.ts`): the facts are read (and the read
- * committed), then each is resolved in a unit of its own, committed here: its boundary's advisory lock, then its row lock (skipping
- * one another unit holds: it is left for the next call), then the writes. Two units that both resolve a boundary's facts
- * serialise on the advisory lock and the second sees the first's clusters, so twin clusters are never started.
- */
 export async function resolveMemoriesByStatement(
   env: SessionEnv,
   options: { readonly tenant?: string | null; readonly limit?: number } = {},
@@ -613,7 +474,6 @@ export async function resolveMemoriesByStatement(
   return outcome;
 }
 
-/** `resolveMemoriesByStatement` until nothing is left to take (at most `maxPasses`, 20 by default), a commit after each pass. The sum. */
 export async function drainStatementResolution(
   env: SessionEnv,
   options: { readonly tenant?: string | null; readonly limit?: number; readonly maxPasses?: number } = {},

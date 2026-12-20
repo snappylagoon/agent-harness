@@ -11,8 +11,6 @@ import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { notifyError } from "../../lib/Toast";
 
-// The list of git branches of a session or a project (optionally one of its task folders) and the one switch in flight, behind the one reducer of `GitBranchChipState.ts`.
-// The hook owns the dispatch: a pick starts the host call only when the reducer takes it, and the answer of an older call is dropped by its request id.
 
 export const GitBranchTargetKind = { Session: "session", Project: "project" } as const;
 export type GitBranchTarget =
@@ -72,7 +70,6 @@ export function useGitBranches(target: GitBranchTarget | null, running: boolean)
   };
   const dispatch = (event: GitBranchEvent): void => {
     apply(event);
-    // a popover that opens reads the branches again: a branch may have been made or taken since
     if (event.kind === GitBranchEventKind.Opened && target !== null) void queries.invalidateQueries({ queryKey });
   };
   const pick = (repo: string, branch: string): void => {

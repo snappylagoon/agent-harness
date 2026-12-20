@@ -1,10 +1,3 @@
-/**
- * Roles: the ARIA role of an element, its accessible name and its description. A compact implementation of the HTML-AAM / accname
- * subset the snapshot needs, written for this project (it is NOT a copy of Playwright's `roleUtils.ts`; see NOTICE.md). Open shadow roots and
- * slots are walked through `flatChildren`.
- *
- * Exports: `implicitRole(el)`, `roleOf(el)` (explicit first token, else implicit), `accessibleName(el)`, `accessibleDescription(el)`, `NAME_FROM_CONTENT_ROLES`.
- */
 import { getAttribute, getRootNode, hasAttribute, localName, NodeKind, nodeType, textData, control, rootCall } from "./Primordials";
 import { flatChildren, flatParent, isRenderedNone } from "./Visibility";
 
@@ -23,7 +16,6 @@ const INPUT_ROLES: Readonly<Record<string, string | null>> = {
   search: "searchbox", hidden: null,
 };
 
-/** Roles whose name may come from their content. */
 export const NAME_FROM_CONTENT_ROLES: ReadonlySet<string> = new Set([
   "button", "cell", "checkbox", "columnheader", "gridcell", "heading", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "row", "rowheader",
   "switch", "tab", "tooltip", "treeitem", "caption", "term", "definition",
@@ -35,7 +27,6 @@ const LABELABLE = new Set(["input", "select", "textarea", "button", "meter", "pr
 const attr = (element: Element, name: string): string | null => getAttribute(element, name);
 const normalize = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-/** The role HTML gives the element by its tag and attributes; null for none (a generic container). */
 export function implicitRole(element: Element): string | null {
   const tag = localName(element);
   if (tag === "a" || tag === "area") return hasAttribute(element, "href") ? "link" : null;
@@ -53,7 +44,6 @@ export function implicitRole(element: Element): string | null {
   return TAG_ROLES[tag] ?? null;
 }
 
-/** The explicit `role` attribute's first token when there is one, else the implicit role. */
 export function roleOf(element: Element): string | null {
   const explicit = (attr(element, "role") ?? "").trim().toLowerCase().split(/\s+/)[0];
   return explicit ? explicit : implicitRole(element);
@@ -168,12 +158,10 @@ function computeName(element: Element, walk: Walk, embedded: boolean): string {
   }
 }
 
-/** The accessible name: aria-labelledby, aria-label, native label / alt / legend / caption, content for the roles that take it, title, placeholder. */
 export function accessibleName(element: Element): string {
   return computeName(element, { visited: new Set(), skip: null }, false);
 }
 
-/** The description: aria-describedby targets' text, else a `title` that is not already the name. */
 export function accessibleDescription(element: Element): string {
   const described = referenced(element, "aria-describedby").map((target) => computeName(target, { visited: new Set(), skip: null }, true)).filter(Boolean).join(" ");
   if (described) return normalize(described);

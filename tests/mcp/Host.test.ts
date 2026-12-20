@@ -12,8 +12,6 @@ import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "../host/QuietChat";
 import { httpFixture } from "./Support";
 
-// The MCP servers through a running host, with real transports: an MCP server over HTTP (this machine) and one started as a process with a command.
-// What a person does in the settings screen (list, connect, disconnect, remove) is these host methods; the commands are the same from a message.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const STDIO_SCRIPT = resolve("tests/mcp/fixtures/StdioServer.ts");
@@ -30,7 +28,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds
     }
   }
   delete process.env["MCP_TEST_TOKEN"];
@@ -102,7 +99,6 @@ describe("servers declared in the plugins file", () => {
     const local = host.kernel.root.tools.get("local___add")!;
     expect(String(await local.handler({ a: 2, b: 3 }, { signal: new AbortController().signal } as never))).toContain("5");
 
-    // the secret reached the server as the header, and is nowhere the host shows
     expect(web.seen.length).toBeGreaterThan(0);
     expect(web.seen.every((header) => header === "Bearer s3cr3t-token-value")).toBe(true);
     expect(JSON.stringify(host.listMcpServers())).not.toContain("s3cr3t-token-value");

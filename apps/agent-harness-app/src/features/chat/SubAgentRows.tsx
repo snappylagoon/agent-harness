@@ -25,18 +25,12 @@ import { useChildTurns } from "../subagents/useChildTurns";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { chipGroups, entryOf, shortName } from "./Models";
 
-// A delegation in the chat, drawn as a tool row (docs/APP.md, "Sub-agent rows"): one header for the sub-agents a lead started in a turn (or that came back
-// to it), then one expandable row per sub-agent. The rows are the chat's own `Trace` pieces, so they look and open like a tool call; the new parts are the
-// sub-agent icon, the live state marker, and the counts, elapsed time and tokens of the header, which come from `sessions.delegates` (`DelegateItem`).
 
-/** One sub-agent row: what the lead's call or the result block says, joined to the delegate's record by its session. */
 export type Entry = {
   readonly key: string;
   readonly sessionId: string | null;
   readonly agentRef: string;
-  /** The task the lead gave it, when its call is known. */
   readonly task: string;
-  /** The result block that came back, when there is one. */
   readonly result: DelegateResult | null;
 };
 
@@ -48,7 +42,6 @@ export const entriesOfResults = (results: readonly DelegateResult[]): Entry[] =>
 
 const REPORT_STATES: Readonly<Record<DelegateResult["status"], RowState>> = { done: RowState.Done, failed: RowState.Failed, stopped: RowState.Failed, budget: RowState.Failed, lost: RowState.Failed };
 
-/** Reports describe a past outcome. Launches follow the child's live state. */
 function stateOf(entry: Entry, item: DelegateItem | undefined): { readonly state: RowState; readonly mark: Mark } {
   if (entry.result !== null) {
     const state = REPORT_STATES[entry.result.status];
@@ -61,7 +54,6 @@ function stateOf(entry: Entry, item: DelegateItem | undefined): { readonly state
   return { state: RowState.Working, mark: Mark.Spinner };
 }
 
-/** Ticks once a second while `active`, so the elapsed time of a running group moves. */
 function useNow(active: boolean): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -87,7 +79,6 @@ function useModelName(address: string | null): string | null {
   }, [address, entries]);
 }
 
-/** With the dock on: open sessions as panes beside the lead. */
 function OpenBeside({ name, sessionIds }: { readonly name: string; readonly sessionIds: readonly string[] }): ReactNode {
   const left = skippedMessage(Math.max(0, new Set(sessionIds).size - MAX_GRID_CELLS));
   const open = (): void => {
@@ -111,7 +102,6 @@ function Card({ children }: { readonly children: ReactNode }): ReactNode {
   );
 }
 
-/** The task title of a row: the delegate's own, else the first line of the task the lead gave. */
 function titleOf(entry: Entry, item: DelegateItem | undefined): string {
   return item === undefined ? taskLine(entry.task) : item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
 }
@@ -123,7 +113,6 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   const mark = address === null ? null : <AiIcon modelId={address} scope={AiIconScope.Lab} className="size-3.5" fallback={<SparkleIcon aria-hidden data-ai-default className="size-3.5" />} />;
   const working = state === RowState.Working;
   const detail = detailLine({ agent: item?.agentRef ?? entry.agentRef, model, tokens: item?.totalTokens ?? 0 });
-  // a sub-agent that ended badly may have said nothing: then the words of its state (Failed, Timed out, Canceled) are what there is
   const nothing = state === RowState.Failed && item !== undefined ? labelOf({ state: item.agentState, cause: item.agentStateCause }) : "No output";
   const output = finalMessage(turns) || (turns.at(-1)?.error ?? "");
   const took = item?.endedAt != null && item.startedAt != null ? Date.parse(item.endedAt) - Date.parse(item.startedAt) : null;
@@ -137,7 +126,7 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   }
   return (
     <div className="flex flex-col gap-2">
-      {/* The output alone, in its left bubble with no header line above it: the trigger (or the row's title) already names the agent. Clamped as before ("Show full message", and the scroll box of `EXPANDED_MAX_HEIGHT` when expanded). */}
+      { }
       <BlockBubble text={output === "" ? nothing : output} meta={[]} clampKey={`${entry.key}:output`} />
       <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         {mark}{[detail, item?.endedAt == null ? "" : `Ended ${timeOfDay(item.endedAt)}`, took === null || Number.isNaN(took) ? "" : formatElapsed(took)].filter((part) => part !== "").join(" · ")}
@@ -149,7 +138,6 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
 export const Phases = { Starting: "starting", Started: "started", Message: "message", Question: "question" } as const;
 export type Phase = (typeof Phases)[keyof typeof Phases];
 
-/** The Open sub-agent chat control of a row with a session: a real button next to the trigger (Tab reaches it, a click on it does not toggle the row). */
 function OpenChat({ sessionId }: { readonly sessionId: string }): ReactNode {
   return (
     <button type="button" data-slot="subagent-open-chat" aria-label="Open sub-agent chat" title="Open sub-agent chat" onClick={() => openSession(sessionId)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
@@ -158,7 +146,6 @@ function OpenChat({ sessionId }: { readonly sessionId: string }): ReactNode {
   );
 }
 
-/** A sub-agent row's trigger (a started or working child, or a report): the avatar, its label ("Starting <Agent>" or "Started <Agent>" for a child, "Message from <Agent>" for a report) and the chevron right after the label. The whole trigger is the button that opens and closes the row; the Open sub-agent chat button sits beside it, on the same line (the edge icon). */
 function RowTrigger({ agentRef, mark, title, label, phase, working, open, onToggle }: { readonly agentRef: string; readonly mark: Mark; readonly title: string; readonly label: string; readonly phase: Phase; readonly working: boolean; readonly open: boolean; readonly onToggle: () => void }): ReactNode {
   return (
     <TraceCollapsibleTrigger data-slot={phase === Phases.Message ? "subagent-report-trigger" : "subagent-trigger"} aria-label={label} aria-expanded={open} title={title} onClick={onToggle} chevron="after-title" className="min-w-0 flex-1">
@@ -171,8 +158,7 @@ function RowTrigger({ agentRef, mark, title, label, phase, working, open, onTogg
   );
 }
 
-/** The sub-agent row's header: its trigger (avatar, label and inline chevron), the Open sub-agent chat button as the row's edge icon when the row has a session, then the time of day. With the dock on the Open beside button follows. */
-function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void; /** A lone reporter: its header is the trigger `Message from <Agent>` instead of the task title. */ readonly merged: boolean; readonly details?: ReactNode }): ReactNode {
+function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void;  readonly merged: boolean; readonly details?: ReactNode }): ReactNode {
   const dock = useFlag("dockEnabled");
   const { state, mark } = stateOf(entry, item);
   const title = titleOf(entry, item);
@@ -211,7 +197,6 @@ type LaunchDisclosure = {
   readonly setGroupOpen: (open: boolean) => void;
 };
 
-/** The group header and its rows: the sub-agents of one turn, started (`KickedOff`) or reported back (`Reported`). */
 export function SubAgentGroup({ kind, entries, sessionId, launch }: {
   readonly entries: readonly Entry[];
   readonly sessionId: string;
@@ -238,7 +223,6 @@ export function SubAgentGroup({ kind, entries, sessionId, launch }: {
       key={entry.key}
       entry={entry}
       item={item}
-      // the merged trigger of a lone reporter is open, as the reported group has always been
       open={launch === undefined ? openedReports[entry.key] ?? merged : launch.opened[entry.key] ?? false}
       setOpen={(open) => {
         if (launch === undefined) setOpenedReports((now) => ({ ...now, [entry.key]: open }));
@@ -267,7 +251,6 @@ export function SubAgentGroup({ kind, entries, sessionId, launch }: {
       </TraceLine>
     </TraceCollapsibleTrigger>
   );
-  // Until the user chooses, reveal the group if it contains an expanded call.
   const groupOpen = launch === undefined ? reportGroupOpen : launch.groupOpen ?? entries.some(({ key }) => launch.opened[key]);
   return (
     <Trace data-slot="subagent-group" data-kind={kind}>

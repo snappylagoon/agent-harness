@@ -15,8 +15,6 @@ import { setNative } from "@agent-harness/app/native/Native";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The chat on the shadcn patterns, in the DOM on the demo world: suggestions, the model selector, the context card, the confirmation, the
-// composer's files and the details panel. One DOM per process: registered by `Ui.test.tsx`.
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });
@@ -60,7 +58,6 @@ export function chatTests(): void {
       expect(bubble.textContent).toContain("Which file?");
       expect(bubble.textContent).not.toContain("<delegate_question");
       expect(ui.container.querySelector("[data-slot=agent-message-meta]")!.textContent).toBe("job j1 · session s1");
-      // the icon and the label are ONE header line, the bubble comes after it
       const header = ui.container.querySelector("[data-slot=agent-message] > [data-slot=agent-message-header]") as HTMLElement;
       expect(header.querySelector("svg")).not.toBeNull();
       expect(header.textContent).toBe("Question from Agent");
@@ -135,7 +132,6 @@ export function chatTests(): void {
       const row = reported(ui.view.container)!;
       await waitFor(() => expect(row.getAttribute("data-state")).toBe("done"), { timeout: 8000 });
       expect(within(row).getByRole("button", { name: "Open sub-agent chat" })).toBeTruthy();
-      // one reporter: ONE merged row (no "1 subagent reported" level above it), its pill open by default and toggling the report
       expect(row.closest("[data-slot=subagent-group]")).toBeNull();
       const pill = within(row).getByRole("button", { name: /^Message from / });
       expect(pill.textContent).toContain("Message from ");
@@ -149,14 +145,12 @@ export function chatTests(): void {
       expect(row.textContent).not.toContain("1 subagent reported");
       expect(row.textContent).not.toContain("has reported");
       expect(pill.getAttribute("aria-expanded")).toBe("true");
-      // the output only: no Input bubble, no Output/Error label line, one left agent bubble
       await waitFor(() => expect(row.querySelector("[data-slot=agent-message] [data-slot=bubble][data-side=left]")).not.toBeNull(), { timeout: 5000 });
       expect(within(row).queryByRole("button", { name: "Input" })).toBeNull();
       expect(within(row).queryByRole("button", { name: "Output" })).toBeNull();
       expect(within(row).queryByRole("button", { name: "Error" })).toBeNull();
       expect(row.querySelector("[data-slot=agent-message-header]")).toBeNull();
       expect(row.querySelectorAll("[data-slot=agent-message]").length).toBe(1);
-      // the pill closes and opens the report
       fireEvent.click(pill);
       expect(pill.getAttribute("aria-expanded")).toBe("false");
       expect(row.querySelector("[data-slot=agent-message]")).toBeNull();
@@ -171,7 +165,6 @@ export function chatTests(): void {
     test("shows up live in a chat that is already open: a turn the engine starts needs no reload", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
-      // open first: nothing in the page starts what follows (it is started from outside, as a finished delegate's result is by the engine)
       const ui = open(`#/sessions/${session.id}`, connection);
       await waitFor(() => ui.view.getByRole("group", { name: "Suggestions" }), { timeout: 5000 });
       await connection.client.turns.start({ sessionId: session.id, message: "delegate and report" });
@@ -203,13 +196,11 @@ export function chatTests(): void {
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
       const title = trigger.querySelector("[data-slot=trace-title]")!;
       expect(title.textContent).toBe("Starting General purpose");
-      // the chevron comes right after the label; the label is not at the end of the trigger, and the row has one expand control (the trigger), not two
       expect(title.nextElementSibling?.getAttribute("data-slot")).toBe("trace-icon");
       expect(title.nextElementSibling?.querySelector("svg")).not.toBeNull();
       const line = trigger.querySelector("[data-slot=trace-line]")!;
       expect(line.getAttribute("data-phase")).toBe("starting");
       expect(line.getAttribute("data-status")).toBe("running");
-      // the chevron is the last thing inside the trigger's line; the Open sub-agent chat control is its own real button beside the trigger (Tab reaches it)
       expect(line.lastElementChild?.getAttribute("data-slot")).toBe("trace-icon");
       expect(within(row).queryByRole("button", { name: "Expand sub-agent" })).toBeNull();
       expect(within(row).getAllByRole("button").filter((button) => button.getAttribute("aria-expanded") !== null)).toHaveLength(1);
@@ -217,10 +208,8 @@ export function chatTests(): void {
       expect(openChat.tagName).toBe("BUTTON");
       expect(openChat.getAttribute("data-slot")).toBe("subagent-open-chat");
       expect(trigger.contains(openChat)).toBe(false);
-      // clicking the Open button does not toggle the row
       fireEvent.click(openChat);
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
-      // the whole trigger opens and closes the row
       fireEvent.click(trigger);
       expect(trigger.getAttribute("aria-expanded")).toBe("true");
       await waitFor(() => expect(row.querySelector("[data-slot=subagent-current-tool]")).not.toBeNull(), { timeout: 8000 });
@@ -267,7 +256,6 @@ export function chatTests(): void {
       const agent = ui.container.querySelector("[data-slot=agent-message][data-kind=delegate_question]") as HTMLElement;
       expect(agent).not.toBeNull();
       const label = within(header!).getByText("Question from Explorer");
-      // the label, then the chevron right after it, then the question's bubble under the header line
       expect(label.nextElementSibling?.getAttribute("data-slot")).toBe("agent-message-chevron");
       expect(header!.getAttribute("aria-expanded")).toBe("true");
       expect(agent.querySelector("[data-slot=bubble][data-side=left]")!.textContent).toContain("Which file?");
@@ -286,7 +274,6 @@ export function chatTests(): void {
           </QueryClientProvider>
         </ClientProvider>,
       );
-      // a question inside a result-started turn stays the named bubble: the agent's avatar and "Question from <Agent>" as its heading (a question that is a turn's own message is the row in the test above instead)
       await waitFor(() => expect(ui.container.querySelector("[data-slot=agent-message-header] [data-slot=subagent-avatar]")).not.toBeNull(), { timeout: 4000 });
       const heading = ui.container.querySelector("[data-slot=agent-message-header]")!.cloneNode(true) as HTMLElement;
       heading.querySelector("[data-slot=subagent-avatar]")!.remove();
@@ -314,7 +301,6 @@ export function chatTests(): void {
         expect(found?.textContent).toContain("Started 3 subagents · 3 working");
         return found!;
       }, { timeout: 8000 });
-      // one group, not one tool row per delegating call
       expect(ui.view.container.querySelectorAll("[data-slot=subagent-group]").length).toBe(1);
       fireEvent.click(within(group).getByText(/Started 3 subagents/));
       const rows = await waitFor(() => {
@@ -342,13 +328,13 @@ export function chatTests(): void {
         return transcript(params);
       };
       const ui = open(`#/sessions/${session.id}`, connection);
-      const alert = await waitFor(() => ui.view.getByText(/the transcript is unreadable/).closest<HTMLElement>("[role=alert]")!, { timeout: 8000 }); // the dock has its own, empty live region with this role
+      const alert = await waitFor(() => ui.view.getByText(/the transcript is unreadable/).closest<HTMLElement>("[role=alert]")!, { timeout: 8000 });
       expect(alert).not.toBeNull();
       expect(ui.view.queryByRole("group", { name: "Suggestions" })).toBeNull();
       failing = false;
       fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
       await waitFor(() => ui.view.getByRole("group", { name: "Suggestions" }), { timeout: 5000 });
-    }, 20000); // the query retries a failed read twice (1 s and 2 s) before it reports the failure
+    }, 20000);
 
     test("an empty session offers suggestions, and a click sends one", async () => {
       const connection = demoConnection();
@@ -371,7 +357,6 @@ export function chatTests(): void {
       fireEvent.click(options[1]!);
       await waitFor(() => ui.view.getByText("0% of 200000"));
       expect(ui.view.getByText("160")).toBeTruthy();
-      // the calls the turn made: its one call, with the context it carried, the tokens and the cost
       fireEvent.click(await waitFor(() => ui.view.getByRole("button", { name: "Model calls (1)" })));
       const calls = await waitFor(() => ui.view.getByRole("list", { name: "Model calls" }));
       expect(within(calls).getAllByRole("listitem")).toHaveLength(1);
@@ -442,8 +427,6 @@ export function chatTests(): void {
       fireEvent.click(meter);
       const kinds = await waitFor(() => ui.view.getByRole("list", { name: "Context by kind" }));
       expect(within(kinds).getAllByRole("listitem").filter((item) => item.hasAttribute("data-kind")).map((item) => item.getAttribute("data-kind"))).toEqual(["system", "skill", "tool_definition", "user", "assistant", "tool_call", "tool_result"]);
-      // each named part sits under its group, with its tokens; the total and the source are said
-      // the tool definitions are shown per server (`byServer`): the built-in tools as one row, each MCP server with its tool count
       const tools = within(kinds).getByRole("list", { name: "Tool definitions in detail" });
       expect(within(tools).getAllByRole("listitem").map((item) => item.getAttribute("data-part")).sort()).toEqual(["Built-in tools (3)", "docs (2)"]);
       expect(ui.view.getByText("The last request to demo:fast: the total is what the provider counted", { exact: false })).toBeTruthy();

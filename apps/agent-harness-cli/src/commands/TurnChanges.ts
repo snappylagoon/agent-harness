@@ -3,9 +3,7 @@ import type { Command } from "../Command";
 import { orNone, renderTable } from "../Format";
 import { confirm } from "./Mcp";
 
-// What each turn of a session changed in its working folder, the diff of a turn, and its undo (`sessions.turn_changes.*`).
 
-/** The line a person reads when the host keeps no snapshots. */
 const offLine = (off: { readonly off: string }): string => `no turn changes: ${off.off}`;
 
 const MARK = { same: " ", removed: "-", added: "+" } as const;

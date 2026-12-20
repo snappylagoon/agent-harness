@@ -1,4 +1,3 @@
-// The kernel is imported by path, not by its package name: the "name is spelled in one place" invariant forbids the literal in tests/.
 import { expect } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,10 +25,8 @@ export class ModelsProvidersWorld {
 
   answer = "";
 
-  /** A client kept across a change of the registries. */
   held: ReturnType<typeof registryClient> | undefined;
 
-  /** The model-file variables as they were before a scenario pointed them at its own files. */
   readonly environment = new Map<string, string | undefined>();
 
   private dir: string | undefined;
@@ -67,7 +64,6 @@ export class ModelsProvidersWorld {
 
 export const modelsProvidersSteps = new StepRegistry<ModelsProvidersWorld>();
 
-/** `<name>` placeholders in options become the written catalogue files' paths. */
 function substitute(world: ModelsProvidersWorld, text: string): string {
   return text.replace(/<([\w.-]+)>/g, (whole, name: string) => world.files.get(name) ?? whole);
 }
@@ -77,7 +73,6 @@ function options(world: ModelsProvidersWorld, text: string): Record<string, unkn
   return parsed as Record<string, unknown>;
 }
 
-/** A module column is `cordis:name` for an in-test plugin and `<dir>/<Name>` for one of ours. */
 function moduleOf(module: string): string {
   return module.startsWith("cordis:") ? module : `${PLUGINS}/plugin-${module.replace("/", "/src/")}.ts`.replaceAll("\\", "/");
 }
@@ -90,7 +85,6 @@ modelsProvidersSteps.step("a catalogue file {string} containing:", (world: Model
   const path = join(world.folder, name);
   writeFileSync(path, text);
   world.files.set(name, path);
-  // the provider plugins find the model files by the environment, as in a deployment
   const variable = name === "model_labs.yaml" ? "AGENT_HARNESS_MODEL_LABS" : name === "model_providers.yaml" ? "AGENT_HARNESS_MODEL_PROVIDERS" : undefined;
   if (variable !== undefined) {
     if (!world.environment.has(variable)) {
@@ -104,7 +98,6 @@ modelsProvidersSteps.step("a kernel with the plugin rows:", async (world: Models
   world.kernel = await bootHarness({
     plugins: [],
     builtins: {
-      // a dependent that is told what happens in a registry (a registry is never replaced, so Cordis does not re-apply it)
       watcher: definePlugin({
         name: "watcher",
         inject: ["providers"],

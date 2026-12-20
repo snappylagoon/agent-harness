@@ -23,10 +23,9 @@ export class AcceptanceFailure extends Error { constructor(readonly fixtureCode:
 const domainCodes = new Set<string>(Object.values(AiErrorCode));
 const fixtureCodes = new Set<string>(Object.values(AcceptanceFailureCode));
 const nativeCodes = new Set<string>([...Object.values(BrowserRefusalCode), ...Object.values(BrowserUncertainCode)]);
-/** Never publish minified names, exception messages/details, stacks or arbitrary error properties. */
 export function acceptanceFailure(error: unknown) {
   let code: unknown, fixture: unknown, native: unknown;
-  try { if (error !== null && typeof error === "object") { code = Object.getOwnPropertyDescriptor(error, "code")?.value; fixture = Object.getOwnPropertyDescriptor(error, "fixtureCode")?.value; native = Object.getOwnPropertyDescriptor(error, "nativeCode")?.value; } } catch { /* unknown exception remains opaque */ }
+  try { if (error !== null && typeof error === "object") { code = Object.getOwnPropertyDescriptor(error, "code")?.value; fixture = Object.getOwnPropertyDescriptor(error, "fixtureCode")?.value; native = Object.getOwnPropertyDescriptor(error, "nativeCode")?.value; } } catch {  }
   const fixtureCode = error instanceof AcceptanceFailure && typeof fixture === "string" && fixtureCodes.has(fixture) ? fixture : null;
   return { error_type: fixtureCode !== null ? "fixture_error" : typeof code === "string" && domainCodes.has(code) ? "domain_error" : "unexpected_error", error_code: typeof code === "string" && domainCodes.has(code) ? code : null, fixture_code: fixtureCode, native_code: fixtureCode !== null && typeof native === "string" && nativeCodes.has(native) ? native : null };
 }
@@ -40,7 +39,6 @@ export function assertAcceptanceController(host: Host, expected?: BrowserControl
   if (expected && (current.controllerInstanceId !== expected.controllerInstanceId || current.controllerEpoch !== expected.controllerEpoch)) throw new AcceptanceFailure(AcceptanceFailureCode.ControllerChanged);
   return Object.freeze({ controllerInstanceId: current.controllerInstanceId, controllerEpoch: current.controllerEpoch });
 }
-/** Parent release/rotation and actual visible Chat selection must precede all listener/grant issuance. No retry/restoration. */
 export async function postReleaseFixture(host: Host, input: { caller: AiCaller; sessionId: string; html: string }, selected: () => Promise<void>, stage: (value: AcceptanceStage) => void) {
   stage(AcceptanceStage.WaitingVisibleChat); await selected();
   const controller = assertAcceptanceController(host);

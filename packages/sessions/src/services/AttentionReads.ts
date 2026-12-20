@@ -1,8 +1,3 @@
-/**
- * The facts the attention tier is computed from (`sessions.attention`, docs/AGENT_SESSIONS.md "Attention tiers"), read for many
- * sessions in a fixed number of queries: the newest turn (state, ended_at, last event), the pending approvals, and the caller's
- * `viewed_at`. No per-session query.
- */
 
 import type { AiCaller } from "@agent-harness/core";
 import type { WireTurnState } from "@agent-harness/core";
@@ -15,11 +10,9 @@ export type AttentionSeed = {
   readonly pendingApprovals: number;
   readonly endedAt: Date | null;
   readonly lastActivityAt: Date;
-  /** The caller's own view of the session. */
   readonly viewedAt: Date | null;
 };
 
-/** The facts of every session in `sessions`, by id. The caller's right to view them is checked by whoever listed them. */
 export async function readAttentionSeeds(env: SessionEnv, caller: AiCaller, sessions: readonly Session[]): Promise<ReadonlyMap<string, AttentionSeed>> {
   const stated = await withState(env, sessions);
   const viewedOf = new Map<string, Date>();

@@ -10,7 +10,6 @@ type Scope = (typeof ReadScope.options)[number];
 
 const MAX_TURN_IDS = 100;
 
-/** `a-b`, `a-`, `-b` or `a` into a range of whole numbers from `min`; a usage error otherwise. */
 function rangeOf(name: string, value: string, min: number): Range {
   const bad = new UsageError(`--${name} is a-b, a-, -b or a, whole numbers from ${min}`);
   const match = /^(\d*)(-?)(\d*)$/.exec(value.trim());
@@ -36,7 +35,6 @@ function rangeOf(name: string, value: string, min: number): Range {
 
 type Target = { sessionId: string; turns?: Range; scope?: Scope; fileId?: string; units?: Range };
 
-/** A session id, or a search hit path (`sessions/<id>/turns/<n>/first|last|summary`, `sessions/<id>/files/<file>/<unit>`). */
 function targetOf(arg: string): Target {
   if (!arg.startsWith("sessions/")) {
     return { sessionId: arg };
@@ -191,5 +189,4 @@ const read: Command = {
   },
 };
 
-/** The history commands. */
 export const HISTORY_COMMANDS: readonly Command[] = [read];

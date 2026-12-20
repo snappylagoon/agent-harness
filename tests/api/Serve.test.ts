@@ -8,7 +8,6 @@ import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 import { serve } from "@agent-harness/api/Serve";
 import type { ServeResult } from "@agent-harness/api/Serve";
 
-// The desktop webview calls the sidecar from its own origin: the server sends a CORS header only for the origins it was told (docs/API_SERVER.md).
 
 const results: NonNullable<ServeResult>[] = [];
 const dirs: string[] = [];
@@ -18,7 +17,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -47,7 +45,6 @@ test("with no origin named, and for an origin not named, no CORS header is sent"
   expect((await healthz({ AGENT_HARNESS_CORS_ORIGINS: "http://localhost:1420" }, "http://evil.example")).headers.get("access-control-allow-origin")).toBeNull();
 });
 
-// the trace store: --trace, AGENT_HARNESS_TRACE_DIR, or <data>/traces for a program with its own rows (without one a turn's trace is `trace_not_configured`)
 test.each([
   { name: "<data>/traces by default", args: [] as string[], env: {}, folder: "traces" },
   { name: "the environment names it", args: [] as string[], env: { AGENT_HARNESS_TRACE_DIR: "@/from-env" }, folder: "from-env" },
@@ -71,7 +68,6 @@ test.each([
   expect(existsSync(join(data, folder))).toBe(true);
 });
 
-// the working folders of the sessions: --workspaces, AGENT_HARNESS_WORKSPACES_DIR, and a row that names neither (the desktop's `options: {}`)
 test.each([
   { name: "the flag", args: ["--workspaces", "@/from-flag"], env: {}, folder: "from-flag" },
   { name: "the environment", args: [] as string[], env: { AGENT_HARNESS_WORKSPACES_DIR: "@/from-env" }, folder: "from-env" },

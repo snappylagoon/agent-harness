@@ -1,4 +1,3 @@
-/** `MikroTurnActionRepository`: `ITurnActionRepository` over MikroORM. Append-only. */
 
 import { EventType } from "@agent-harness/event-bus";
 import { type ITurnActionRepository, type SessionTurnAction, TurnActionKind } from "@agent-harness/sessions";
@@ -13,7 +12,6 @@ export class MikroTurnActionRepository implements ITurnActionRepository {
     action.at ??= this.unit.now();
     await this.unit.insert(SessionTurnActionEntity, action);
     if (action.kind === TurnActionKind.Steer) {
-      // a steer is an action and an event in one unit: turn.steered carries ids and who steered
       await emitEvent(this.unit, EventType.TurnSteered, action.sessionId, {
         session_id: action.sessionId,
         turn_id: action.turnId,

@@ -44,6 +44,5 @@ try{
  step(`PASS: native cookies/login and storage persisted across distinct host/browser PIDs; report ${join(run,"g3-evidence.json")}`);
 }finally{
  stop();await site.stop(true);
- // The read phase normally removes UDFs; this bounded helper also handles an interrupted write phase.
  execFileSync("python",[join(import.meta.dir,"CleanupProfile.py"),run],{cwd:root,timeout:15000,stdio:"inherit"});
 }

@@ -1,14 +1,6 @@
-/**
- * The extractions codec: a field list in, typed values by field name out.
- *
- * Nine field kinds: `text`, `number`, `date`, `time`, `datetime`, `duration`, `list`, `estimate` and `forecast`. A value of
- * `null` is a real answer ("not in the text"); an answer of another kind than the field, a value of the wrong type, or a
- * confidence outside 0..1 is `invalid`, never coerced.
- */
 
 import type { ExtractionsRequest, ExtractionsResult } from "@agent-harness/openrouter";
 
-/** The wire spelling of the field kinds. */
 export const FieldKind = {
   Text: "text",
   Number: "number",
@@ -24,10 +16,8 @@ export type FieldKind = (typeof FieldKind)[keyof typeof FieldKind];
 
 type WireField = ExtractionsRequest["fields"][string];
 
-/** A field to extract: its name, and the wire field (its `type` and knobs, such as `instructions`, `min`, `max`, `horizon`). */
 export type ExtractionField = { readonly name: string } & WireField;
 
-/** The request for `fields` read from `state`. */
 export function extractionsRequest(options: {
   readonly model: string;
   readonly state: string;
@@ -46,10 +36,8 @@ export function extractionsRequest(options: {
   };
 }
 
-/** The typed value of a field: `null` when the text does not hold it. */
 export type FieldValue = string | number | readonly (string | number)[] | null;
 
-/** The model's own odds on a reading: each absent as null. */
 type ReadingOdds = { readonly confidence: number | null; readonly pNull: number | null };
 
 export type FieldReading =
@@ -67,7 +55,6 @@ const matching = (pattern: RegExp) => (value: unknown): value is string => isTex
 const arrayOf = (item: (value: unknown) => boolean) => (value: unknown): value is readonly (string | number)[] =>
   Array.isArray(value) && value.every(item);
 
-/** What a value of each kind must be, when it is not null. */
 const VALUE_CHECKS: Readonly<Record<FieldKind, (value: unknown) => boolean>> = {
   text: isText,
   number: isNumber,
@@ -84,7 +71,6 @@ function isProbability(value: unknown): value is number {
   return isNumber(value) && value >= 0 && value <= 1;
 }
 
-/** Reads one answer of an extractions result as the field's kind. */
 export function readField(field: Pick<ExtractionField, "type">, answer: ExtractionsResult["answers"][string] | undefined): FieldReading {
   if (answer === undefined || answer === null) {
     return { status: "invalid", reason: "no answer for the field" };
@@ -111,7 +97,6 @@ export function readField(field: Pick<ExtractionField, "type">, answer: Extracti
   };
 }
 
-/** Every field of `fields` read from `result`, by name. */
 export function readExtractions(fields: readonly ExtractionField[], result: ExtractionsResult): Record<string, FieldReading> {
   return Object.fromEntries(fields.map((field) => [field.name, readField(field, result.answers[field.name])]));
 }

@@ -1,8 +1,3 @@
-/**
- * `bun scripts/SelfEditProof.ts --report=<golden report dir> --log=<candidate log> [--base=<ref>] [--out=<dir>] [--webview2=<json>] [--journal=<json>]`
- * writes `proof.json` and `proof.md` for the candidate in the current worktree (S3.2, docs/SELF_EDIT.md). Git and the file system
- * are behind `ProofRunner`; the tests use a fake one. It never starts a process but `git`.
- */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -43,7 +38,6 @@ function readJson<T>(runner: ProofRunner, path: string | undefined): T | undefin
   return text === null ? undefined : (JSON.parse(text) as T);
 }
 
-/** Build and write the bundle; returns it with the written paths. */
 export function runProof(args: ProofArgs, runner: ProofRunner): { bundle: ProofBundle; files: string[] } {
   const reportText = runner.read(`${args.report}/${REPORT_JSON}`);
   const logText = runner.read(args.log);

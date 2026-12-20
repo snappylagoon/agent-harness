@@ -7,13 +7,11 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The actions under each message and the versions made by regenerating and editing, in the DOM on the demo world. Registered by `Ui.test.tsx`.
 
 const WAIT = { timeout: 3000 };
 
 type Turn = Awaited<ReturnType<AgentClient["sessions"]["transcript"]>>["items"][number]["turn"];
 
-/** A session with one answered turn ("first"), its chat open. `stored` overrides fields of the stored turn (the model, the state). */
 async function openChat(stored: Partial<Turn> = {}) {
   const demo = createDemoBackend({ validate: true });
   const client: AgentClient = {
@@ -236,7 +234,6 @@ export function messageActionsTests(): void {
       fireEvent.click(chat.assistant().getByRole("button", { name: "Regenerate" }));
       await waitFor(() => chat.assistant().getByRole("group", { name: "Answer, version 2 of 2" }), WAIT);
       await waitFor(() => chat.assistant().getByRole("button", { name: "Message options" }), WAIT);
-      // the demo plugin's button comes after the built-in ones
       await waitFor(() => expect(labelsOf(chat, 1)).toEqual(["Answer, version 2 of 2", "Copy", "Good answer", "Bad answer", "Regenerate", "Branch from here", "Message options", "Remember this answer"]), WAIT);
     });
 
@@ -280,7 +277,6 @@ export function messageActionsTests(): void {
       await waitFor(() => expect(revealed()).toBe("true"));
       fireEvent.pointerLeave(row, { pointerType: "mouse" });
       await waitFor(() => expect(revealed()).toBe("false"));
-      // an open options popover keeps them while the pointer is away
       fireEvent.pointerEnter(row, { pointerType: "mouse" });
       fireEvent.click(within(row).getByRole("button", { name: "Message options" }));
       await waitFor(() => document.body.querySelector("[data-turn-options]")!);

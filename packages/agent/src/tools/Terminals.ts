@@ -8,26 +8,10 @@ import { AiToolFailure } from "./Local";
 import type { AiToolContext, AiToolOptions, LocalRuntime } from "./Local";
 import { classifyCommand } from "./ShellRisk";
 
-/**
- * The agent's terminals: `terminal_open`, `terminal_list`, `terminal_read`, `terminal_send`, `terminal_wait`, `terminal_run` (docs/AGENTS.md, "Terminals").
- *
- *     terminal_open(cwd?, shell?, title?, placement?)             -> {id, title, cwd, status, shell, placement?}   (the chat's card links to the pane, placed as asked)
- *     terminal_list()                                             -> the terminals the chat may see
- *     terminal_read(id, mode?, after_line?, max_lines?)           -> {lines, next_line, truncated, status, exit_code} or {rows, cursor, alternate_screen}
- *     terminal_send(id, text?, enter?, interrupt?)                -> {bytes}
- *     terminal_wait(id, until, text?, idle_ms?, timeout_seconds?) -> {reason, status, exit_code, waited_ms}
- *     terminal_run(id, command, timeout_seconds?)                 -> {reason, exit_code, output, truncated, marks, status, waited_ms}
- *
- * The tools are served only when the host gives a port (`AgentTerminalPort`: terminals on). The port is bound to the session: the chat sees
- * its own agent terminals and the shared terminals of the user, and writes to the same. The typed `text` of `terminal_send` is a command
- * line for the command rules (`deny_commands`, the `read_only` shell profile, the risk class and the hooks: `HIGH_RISK_TOOLS.shell`,
- * `Permissions.ts`; `terminal_run` is checked the same way on its `command`), and `terminalSendUnasked` lets a read-only line through without asking, as `bashUnasked` does for `bash`.
- */
 
 const MAX_READ_LINES = 1000;
 const MAX_WAIT_SECONDS = TERMINAL_WAIT_MAX_MS / 1000;
 const DEFAULT_WAIT_SECONDS = 30;
-/** The tool's own timeout leaves room beyond the longest wait. */
 const WAIT_SLACK_SECONDS = 15;
 
 export const TerminalReadMode = { Stream: "stream", Screen: "screen" } as const;
@@ -35,8 +19,6 @@ export type TerminalReadMode = (typeof TerminalReadMode)[keyof typeof TerminalRe
 
 const json = (value: unknown): string => JSON.stringify(value, null, 2);
 
-/** Whether a `terminal_send` call needs no asking: it types nothing (an interrupt, or only Enter), or every line it types is a read-only command. */
-/** Whether a `terminal_run` call needs no asking: its one command line is read-only (the same rule as `terminalSendUnasked`, on the `command`). */
 export function terminalRunUnasked(input: Readonly<Record<string, unknown>>): boolean {
   const command = typeof input["command"] === "string" ? input["command"] : "";
   return command.trim() !== "" && classifyCommand(command).risk === "safe";
@@ -47,7 +29,6 @@ export function terminalSendUnasked(input: Readonly<Record<string, unknown>>): b
   return text.trim() === "" || classifyCommand(text).risk === "safe";
 }
 
-/** A refusal of the port, as the tool's failure: its code is the protocol's, the kind says who is at fault. */
 function failure(error: unknown): AiToolFailure {
   if (error instanceof AiToolFailure) {
     return error;
@@ -77,7 +58,6 @@ const described = (view: AgentTerminalView) => ({
   shared: view.shared,
 });
 
-/** Register the six terminal tools on `runtime`; `port` is the chat's port, or null when terminals are off (then a call is refused as not configured). */
 export function registerTerminalTools(runtime: LocalRuntime, port: (context: AiToolContext) => AgentTerminalPort | null, serving: ReadonlySet<string>): void {
   const serve = <S extends z.ZodObject>(declaration: AiToolOptions<S>): void => {
     if (serving.has(declaration.name)) {

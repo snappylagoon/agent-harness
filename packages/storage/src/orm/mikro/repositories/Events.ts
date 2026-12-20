@@ -1,4 +1,3 @@
-/** `MikroSessionEventRepository`: `ISessionEventRepository` over MikroORM (all three methods). */
 
 import type { ISessionEventRepository } from "@agent-harness/sessions/repositories/Events";
 import { SessionAppliedEventEntity } from "../Entities";

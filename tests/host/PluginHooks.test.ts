@@ -12,7 +12,6 @@ import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
 import { mountPluginHooks } from "../../packages/host/src/PluginHooks";
 
-// Plugin hooks in the host (docs/HOOKS.md): the `hooks` registry feeds the host's dispatcher, after the built-ins, and follows the plugin's life.
 
 const project = mkdtempSync(join(tmpdir(), "host-hooks-"));
 afterAll(() => rmSync(project, { recursive: true, force: true }));

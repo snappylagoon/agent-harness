@@ -132,7 +132,7 @@ describe("a file store", () => {
     try {
       const connection = storage.mikro.em.getConnection();
       const value = async (name: string): Promise<number> => Number(Object.values((await connection.execute<Record<string, unknown>[]>(`PRAGMA ${name}`))[0] ?? {})[0]);
-      expect(await value("synchronous")).toBe(1); // NORMAL
+      expect(await value("synchronous")).toBe(1);
       expect(await value("journal_size_limit")).toBe(WAL_JOURNAL_SIZE_LIMIT_BYTES);
       expect(await value("wal_autocheckpoint")).toBe(WAL_AUTOCHECKPOINT_PAGES);
     } finally {

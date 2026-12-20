@@ -1,4 +1,3 @@
-/** Waits `ms`; resolves early (never rejects) when the signal aborts, so callers check `signal.aborted` after it. */
 export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
 
 export const abortableSleep: Sleep = (ms, signal) =>

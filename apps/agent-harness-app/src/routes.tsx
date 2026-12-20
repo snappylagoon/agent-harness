@@ -11,8 +11,6 @@ import { sessionsAllRoute, sessionsRoute } from "./screens/sessions/route";
 import { settingsRoute } from "./screens/settings/route";
 import { tracesRoute } from "./screens/traces/route";
 
-// THE ROUTE TABLE. A screen is a folder `src/screens/<name>/` whose `route.tsx` exports one `RouteDef`; adding a screen is one import
-// and one line here (docs/APP.md, "Adding a screen"). Order in this array is match order; the sidebar order is each route's `nav.order`.
 export const routes: readonly RouteDef[] = [
   chatsNewRoute,
   chatsSessionRoute,
@@ -23,7 +21,7 @@ export const routes: readonly RouteDef[] = [
   projectRoute,
   attachmentsRoute,
   boardRoute,
-  sessionsAllRoute, // before the chat: `/sessions/all` is a screen, `/sessions/:id` a session
+  sessionsAllRoute,
   chatRoute,
   fileRoute,
   memoryRoute,
@@ -35,5 +33,4 @@ export const routes: readonly RouteDef[] = [
   tracesRoute,
 ];
 
-/** Where `#/` goes. */
 export const HOME_PATH = "/chats";

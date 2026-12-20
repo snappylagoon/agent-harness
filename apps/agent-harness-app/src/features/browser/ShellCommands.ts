@@ -6,7 +6,6 @@ import {DockCommand} from "../layout/Constants";
 export const NativeShellCommandKind={Palette:"toggle_palette",Sidebar:"toggle_sidebar",Dock:"dock"} as const;
 export type NativeShellCommandKind=typeof NativeShellCommandKind[keyof typeof NativeShellCommandKind];
 type Source={registrationId:string;requested:number;applied:Map<NativeShellCommandKind,number>};
-/** Live-only, app-local command bus. Active instance registration rejects queued commands after disposal. */
 export function createNativeShellCommands(bus:Bus=new MemoryBus({retention:{maxEvents:64}})){
  const sources=new Map<string,Source>();
  return {
@@ -22,7 +21,6 @@ export function createNativeShellCommands(bus:Bus=new MemoryBus({retention:{maxE
    };
   },
   listen(kind:NativeShellCommandKind,apply:(command?:DockCommand)=>void):()=>void{
-   // A newly mounted owner starts live; commands issued before this subscription are cancelled, including delayed duplicates.
    for(const source of sources.values())source.applied.set(kind,Math.max(source.applied.get(kind)??0,source.requested));
    const abort=new AbortController();const stream=bus.subscribe([EventType.UiNativeShellCommandRequested],{signal:abort.signal});
    void(async()=>{for await(const event of stream){

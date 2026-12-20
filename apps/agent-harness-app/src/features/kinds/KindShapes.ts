@@ -1,5 +1,3 @@
-// The 24x24 outline shapes of the kind icons, for the places that draw an icon without React: the composer pills (built with createElementNS) and the
-// transcript chips. They are the lucide shapes of the same icons as `KindIcons.ts`; tests/app/KindIcons.test.tsx renders each lucide icon and checks they are equal.
 import type { KindIconName } from "./KindIconNames";
 
 export type Shape = readonly [tag: string, attributes: Readonly<Record<string, string>>];

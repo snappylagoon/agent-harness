@@ -32,7 +32,6 @@ function invalidRequest(request: ExecutorRequest, now: number): boolean {
   return false;
 }
 
-/** S0 release gate: no caller-supplied flag, receipt or backend can enable execution. */
 export function createManagedExecutor(): ManagedExecutor {
   return {
     async start(request: ExecutorRequest): Promise<StartReceipt> {

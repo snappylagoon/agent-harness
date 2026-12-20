@@ -1,7 +1,3 @@
-/**
- * Why a task folder could not be removed, or why its branch was kept (docs/PROJECTS.md, "Safety"). The wire value is the string.
- * Some reasons come from an error code (`TASK_FOLDER_ERROR_REASON_BY_CODE` in core); the others only appear in a branch outcome.
- */
 export const TaskFolderErrorReason = {
   DetachedHead: "detached_head",
   HeadMoved: "head_moved",

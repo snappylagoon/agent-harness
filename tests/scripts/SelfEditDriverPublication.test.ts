@@ -20,7 +20,6 @@ function fixture(usage = priced) {
   return { read, publication };
 }
 
-// Exact metadata comparison only. These structural fixtures never authorize native publication/admission.
 test.each([priced, { state: U.Unavailable, reason: SelfEditUsageUnavailable.Unpriced } satisfies SelfEditTerminalUsageResult])("final receipt preserves %j usage without repricing or zero fallback", usage => {
   const { read, publication } = fixture(usage);
   expect(driverPublicationSnapshot(publication, read).terminalUsage).toEqual(usage);

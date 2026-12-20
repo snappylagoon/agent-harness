@@ -7,10 +7,7 @@ import { LOCKED_HEADER } from "@agent-harness/app/features/settings/ScrollPages"
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The Models tab and the Models and usage screen in the DOM, on the demo world: the three views as a table and as a grid, the dialogs (editor, view, discard question)
-// the row click opens, and the save through the same client call. Registered by `Ui.test.tsx`.
 
-// the first render of the app is slow on a busy machine
 const wait = <T,>(find: () => T): Promise<T> => waitFor(find, { timeout: 5000 });
 
 const MODELS = "#/settings?tab=models";
@@ -23,7 +20,6 @@ function open(hash: string, existing?: ReturnType<typeof createDemoBackend>) {
 }
 type View = ReturnType<typeof open>;
 
-/** The collection in the mode asked for (the choice is remembered between visits, so every test says it). */
 async function inMode(view: View, mode: "List view" | "Grid view"): Promise<void> {
   fireEvent.click(await wait(() => view.getByRole("button", { name: mode })));
 }
@@ -37,7 +33,6 @@ const row = (view: View, id: string): Promise<HTMLElement> =>
     return found;
   });
 
-// the dialogs are drawn in a portal, outside the app's container
 const dialogForm = (name: string | RegExp): Promise<HTMLElement> =>
   wait(() => {
     const found = [...document.body.querySelectorAll<HTMLElement>("[data-slot=row-editor-dialog] form[aria-label]")].find((one) => (typeof name === "string" ? one.getAttribute("aria-label") === name : name.test(one.getAttribute("aria-label") ?? "")));
@@ -49,7 +44,6 @@ const dialogForm = (name: string | RegExp): Promise<HTMLElement> =>
 const detail = (): Promise<HTMLElement> => wait(() => document.body.querySelector<HTMLElement>("[data-slot=detail-dialog]") ?? (() => { throw new Error("no detail yet"); })());
 const noDialog = (): boolean => document.body.querySelector("[data-slot=row-editor-dialog], [data-slot=detail-dialog]") === null;
 
-/** A cell of the row that is not a button (a click there is the row's own). */
 const plainCell = (target: HTMLElement): HTMLElement => (target.querySelector("td:nth-child(2)") ?? target.querySelector("p") ?? target) as HTMLElement;
 
 const VIEWS = [
@@ -75,7 +69,6 @@ export function modelsTests(): void {
       expect((await row(view, id)).tagName).toBe("LI");
     });
 
-    // one known lab and provider next to the demo's unknown ones (acme, northwind, demo-cloud, local)
     const SEED = [
       { kind: "lab", op: "upsert", id: "anthropic", patch: { name: "Anthropic" } },
       { kind: "model", op: "upsert", id: "anthropic/claude-x", patch: { name: "Claude X", context_length: 200000, architecture: { input_modalities: ["text"], output_modalities: ["text"] } } },
@@ -133,7 +126,6 @@ export function modelsTests(): void {
       expect(within(dialog).getByText("State")).toBeTruthy();
       expect(within(dialog).getByText("Credential").nextElementSibling!.textContent).toMatch(/^(Set|Not set)/);
       expect(document.body.querySelector("[data-slot=row-editor-dialog]")).toBeNull();
-      // from the view, Edit goes to the editor
       fireEvent.click(within(dialog).getByRole("button", { name: "Edit" }));
       await dialogForm("Edit demo-cloud");
     });

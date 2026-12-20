@@ -21,8 +21,6 @@ import { ContextKind } from "@agent-harness/core";
 import { ScriptedGenerator, answer, chatTexts, chatToolNames, chatToolResults, eventsOf, toolCall } from "./EngineSupport";
 import { AT } from "./support";
 
-// The lazy catalog (docs/specs/LAZY_CATALOG_PLAN.md, L1): an on-demand MCP server's tools wait for `load_tools`, the catalog is
-// stored once, and the loaded set only grows and comes back from the transcript. One world: three servers behind a router.
 
 const local = (...tools: readonly (readonly [string, AiToolAccess, string])[]): LocalRuntime => {
   const runtime = new LocalRuntime();
@@ -259,7 +257,6 @@ describe("the context composition counts the tools sent in the request", () => {
     const defined = (index: number): string[] => (asked[index]?.composition ?? []).filter((part) => part.kind === ContextKind.ToolDefinition).map((part) => part.name ?? "");
     expect(asked).toHaveLength(2);
     expect([defined(0).includes("docs___read"), defined(1).includes("docs___read")]).toEqual([false, true]);
-    // the composition is the request's own tools, one definition each
     expect(defined(1).sort()).toEqual(toolNames(w.generator.requests[1] as ChatRequest).sort());
   });
 });

@@ -1,19 +1,3 @@
-// Live check of the prefix cache points and the 1-hour lifetime (docs/specs/CACHE_IMPROVEMENT_PLAN.md, phase C5).
-//
-//   AWS_PROFILE=root-dev AWS_REGION=eu-west-1 bun scripts/CachePrefixLive.ts <model> <mode> [gapSeconds=0] [stepTimeoutSeconds=120] [db]
-//   mode: `default` (one cache point at the end of the last user message), `prefix` (+ a point after the tools and the system
-//         block), `prefix-1h` (the same, asking for the 1-hour lifetime).
-//
-// One agent with 12 tools and a long system text, so both prefix points are over the model's minimum cacheable size, run as
-//   session A, turn 1 and turn 2; a pause of `gapSeconds` (printed every 30 s); session A, turn 3; then a NEW session B, turn 1
-// with the same system text and tools. Read the rows like this:
-//   - A2 reads what A1 wrote: the ordinary hit (every mode).
-//   - B1 reads the tools and the system text only if a point sat after them when A1 wrote (`prefix`, `prefix-1h`): the value of the
-//     prefix points for a session that shares the agent's text. In `default` B1 reads nothing, its first message differs.
-//   - A3 after a pause longer than 5 minutes (`gapSeconds` 330) reads only with `prefix-1h`: the value of the lifetime.
-// Each mode uses its own unique label in the system text, so no mode (and no earlier run) can read another's cache.
-// It is not part of any test. A step that does not finish in time prints `STALE: <step>` and exits 1 (AGENTS.md); a turn that
-// spent no tokens is counted and exits 1.
 
 import { existsSync, rmSync } from "node:fs";
 
@@ -41,7 +25,6 @@ const timeoutMs = Number(timeoutArg) * 1000;
 const started = Date.now();
 const elapsed = (): string => `${((Date.now() - started) / 1000).toFixed(1)}s`;
 
-/** A step that does not finish in time is stale: say which, and stop. */
 async function within<T>(step: string, work: PromiseLike<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stale = new Promise<never>((_, reject) => {
@@ -78,8 +61,6 @@ async function newChat(): Promise<string> {
   return session.id;
 }
 
-// 12 tools whose definitions alone pass the model's smallest cache minimum (512 tokens on Haiku 5.5): the tool point is skipped
-// when the tool prefix is certainly too small, so a tiny tool list would test nothing.
 const TOPICS = ["weather", "currency", "calendar", "units", "timezone", "stocks", "maps", "recipes", "flights", "sports", "movies", "books"];
 const tools = TOPICS.map((topic) =>
   tool({
@@ -95,7 +76,6 @@ const tools = TOPICS.map((topic) =>
   }),
 );
 
-// A system text long enough for the system point to pass the minimum on its own.
 const label = `cache-prefix-${mode}-${Date.now().toString(36)}`;
 const padding = Array.from({ length: 120 }, (_, n) => `Rule ${n + 1} of ${label}: answer in one short sentence, never call a tool and never repeat the question.`).join("\n");
 const registry = registerHarnesses(AiHarnessRegistry.default());
@@ -156,5 +136,4 @@ if (failedTurns > 0) {
   console.error(`FAILED: ${failedTurns} turns spent no tokens (see the lines above); the table is not a measurement`);
   process.exitCode = 1;
 }
-// The database file stays (Windows keeps it locked until exit; the next run deletes it first).
 console.log(`[${elapsed()}] done`);

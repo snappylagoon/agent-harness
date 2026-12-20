@@ -1,4 +1,3 @@
-// What a capture source's `start()` rejects with, so the owner can map it to a session event without knowing which source it is.
 import { AudioSourceErrorKind, type AudioSourceError } from "./AudioSource";
 
 export class AudioSourceFailure extends Error {
@@ -13,7 +12,6 @@ export class AudioSourceFailure extends Error {
 
 const KINDS: readonly string[] = Object.values(AudioSourceErrorKind);
 
-/** Any thrown value as a source error: a failure keeps its kind, anything else is `failed`. */
 export function toSourceError(caught: unknown): AudioSourceError {
   if (caught instanceof AudioSourceFailure) return { kind: caught.kind, message: caught.message };
   const kind = (caught as { kind?: unknown } | null)?.kind;
@@ -21,7 +19,6 @@ export function toSourceError(caught: unknown): AudioSourceError {
   return { kind: typeof kind === "string" && KINDS.includes(kind) ? (kind as AudioSourceErrorKind) : AudioSourceErrorKind.Failed, message };
 }
 
-/** The browser names a refused microphone `NotAllowedError` (or `SecurityError` when the page may not ask). */
 export function mapMediaError(caught: unknown): AudioSourceError {
   const name = (caught as { name?: unknown } | null)?.name;
   const message = caught instanceof Error ? caught.message : String(caught);

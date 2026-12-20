@@ -12,19 +12,12 @@ import type { HistoryRestore, HistorySource } from "./History";
 import { VersionCompare } from "./VersionCompare";
 import { useRestore } from "./useVersions";
 
-// Restore one old version as a new one. The dialog shows what would change (version against the current one), takes a note, and passes the newest version the
-// list showed as `expectedVersion`, so a document changed in the meantime is refused (`version_conflict`) instead of overwritten. The refusal of the host stays in
-// the dialog, with its code; the dialog closes only on success.
 
 export type RestoreDialogProps = {
   readonly source: HistorySource;
-  /** The version to put back; null keeps the dialog closed. */
   readonly version: number | null;
-  /** The newest version the list showed. */
   readonly expectedVersion: number;
-  /** Restore is disabled and this says why (a redacted or stdio MCP snapshot, a purged version). */
   readonly disabledReason?: string | null;
-  /** The owning entity's query keys: read again after a restore, with the history's own. */
   readonly invalidate?: readonly QueryKey[];
   readonly onClose: () => void;
   readonly onRestored?: (result: HistoryRestore) => void;

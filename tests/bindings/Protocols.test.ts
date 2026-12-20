@@ -19,8 +19,6 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 import { REQUEST, collect, fakeFetch, hangingFetch, providerOf, routeOf, sse, sseFetch, textOf } from "./Support";
 
-// One behaviour per test, each over the four protocols: the binding is transport and the converter, so what is checked here is what
-// goes on the wire and what comes back, with a stand-in `fetch` (no network, no real key).
 
 type Case = {
   readonly name: string;
@@ -36,7 +34,6 @@ type Case = {
   readonly authValue: string;
   readonly answer: unknown;
   readonly stream: string;
-  /** A 429 body and the `error_type` it maps to. */
   readonly throttle: unknown;
   readonly invalid: unknown;
 };
@@ -132,7 +129,6 @@ function make(one: Case, fetch: FetchFunction, extra: Partial<HttpBindingOptions
 
 const route = (one: Case) => routeOf(providerOf(one.protocol), one.model);
 
-/** What the converter makes of `REQUEST` for this model: the bytes the binding must send. */
 function expectedBody(one: Case, request: ChatRequest, stream: boolean): string {
   const converted = one.converter.toProviderRequest({ ...request, stream }, { model: { provider: one.protocol, id: one.model }, policy: { requireParameters: false }, media: new Map(), ids: { next: (prefix: string) => prefix } });
   if (!converted.ok) {
@@ -207,7 +203,6 @@ describe.each(CASES.map((one) => [one.name, one] as const))("the %s binding", (_
   });
 
   test("aborting stops the stream and the request", async () => {
-    // the stream up to the first event that carries text, then silence until the abort
     const { fetch, sent } = hangingFetch(one.stream.slice(0, one.stream.indexOf("\n\n", one.stream.indexOf('"H"')) + 2));
     const controller = new AbortController();
     const items: unknown[] = [];

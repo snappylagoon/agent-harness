@@ -8,8 +8,6 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import { DOCX, docx, para } from "../extractors/Fixtures";
 
-// The compiled sidecar and the compiled CLI, end to end (docs/COMPILED_BUILD.md). It builds two 120 MB executables, so it runs only when
-// asked: COMPILED_BUILD=1 bun test tests/host/SidecarBuild.test.ts. Every step has a limit; one that passes it prints STALE and is stopped.
 const enabled = process.env["COMPILED_BUILD"] === "1";
 const root = join(import.meta.dir, "../..");
 const exeName = (name: string): string => (process.platform === "win32" ? `${name}.exe` : name);
@@ -17,7 +15,6 @@ const TOKEN = "agha_launch_sidecar_build_test";
 
 const seconds = (since: number): number => Math.round((performance.now() - since) / 1000);
 
-/** Run a command to its end, or kill it at the limit with a STALE line. */
 async function step(name: string, cmd: string[], timeoutMs: number, env: Record<string, string> = {}, cwd: string = tmpdir()): Promise<{ code: number; out: string }> {
   const started = performance.now();
   const proc = Bun.spawn(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
@@ -45,7 +42,6 @@ describe.skipIf(!enabled)("compiled sidecar and CLI", () => {
       expect((await build("build sidecar", `apps/${HARNESS_NAME}-api/src/Sidecar.ts`, sidecar)).code).toBe(0);
       expect((await build("build cli", `apps/${HARNESS_NAME}-cli/src/bin.ts`, cli)).code).toBe(0);
 
-      // the sidecar: launched as the app launches it (token in the environment, data folder, standard input open)
       const started = performance.now();
       child = launch([sidecar, "--data", join(dir, "data")], dir, { AGENT_HARNESS_LAUNCH_TOKEN: TOKEN });
       const reader = child.stdout.getReader();
@@ -71,7 +67,6 @@ describe.skipIf(!enabled)("compiled sidecar and CLI", () => {
       const { session } = await client.sessions.create({ title: "compiled" });
       const turn = await client.turns.start({ sessionId: session.id, message: "What time is it?" });
       for await (const _event of client.turns.follow({ sessionId: session.id, turnId: turn.turn!.id })) {
-        // read to feed.end
       }
       expect((await client.turns.get({ sessionId: session.id, turnId: turn.turn!.id })).turn.state).toBe("final_answer");
 
@@ -85,14 +80,12 @@ describe.skipIf(!enabled)("compiled sidecar and CLI", () => {
       if (units.units.length === 0) console.log("STALE: docx extraction");
       expect(units.units[0]?.text).toContain("read by the compiled worker");
 
-      // standard input closing stops it
       await child.stdin.end();
       const exited = await Promise.race([child.exited, Bun.sleep(30_000).then(() => "STALE")]);
       if (exited === "STALE") console.log("STALE: sidecar stop");
       expect(exited).toBe(0);
       child = undefined;
 
-      // the compiled CLI runs the engine in process: --local mounts the storage plugin from the module map (the old failure was "no storage plugin is mounted")
       const local = await step("cli --local", [cli, "--json", "config"], 90_000, {
         AGENT_HARNESS_LOCAL: "1",
         AGENT_HARNESS_PLUGINS: join(root, "config/plugins.consumer.yaml"),
@@ -105,7 +98,6 @@ describe.skipIf(!enabled)("compiled sidecar and CLI", () => {
       try {
         rmSync(dir, { recursive: true, force: true });
       } catch {
-        // the executables may still be held
       }
     }
   }, 480_000);

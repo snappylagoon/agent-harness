@@ -7,7 +7,6 @@ import type { TurnHooks } from "./TurnHooks";
 import { NotificationKind } from "@agent-harness/protocol/NotificationKinds";
 export { NotificationKind } from "@agent-harness/protocol/NotificationKinds";
 
-/** The title of each kind: short, fixed, no content. */
 export const NOTIFICATION_TITLES: Readonly<Record<NotificationKind, string>> = {
   [NotificationKind.ApprovalNeeded]: "Approval needed",
   [NotificationKind.QuestionWaiting]: "A question is waiting",
@@ -24,20 +23,13 @@ export const NOTIFICATION_TITLES: Readonly<Record<NotificationKind, string>> = {
   [NotificationKind.IssueCommented]: "New comment on an issue",
 };
 
-/** The request metadata a sub-agent's session sets: its lead's session, so a notification can say where to route it. */
 export const ORIGIN_SESSION_METADATA = "origin_session_id";
 
 const FAILED_STATES: readonly string[] = [AiTurnOutcome.Failed, AiTurnOutcome.Exhausted, AiTurnOutcome.Canceled];
 
-/**
- * `notification`, derived from the loop events the bridge sees: a call or a question that waits for a person, and the end of
- * the turn. One per turn: it remembers the lead's session from `request.received` (a sub-agent's turn names it), and carries
- * no content and no tool input, only the kind, a fixed title and ids.
- */
 export class NotificationProjection {
   private origin: string | null = null;
 
-  /** The notification fields of `event`, or `null` when it is not one that notifies. */
   read(event: AiAgentEvent): HookFields | null {
     switch (event.kind) {
       case AiAgentEventKind.RequestReceived:
@@ -62,7 +54,6 @@ export class NotificationProjection {
   }
 }
 
-/** A sink of the turn's loop events that fires `notification` through `hooks`. */
 export function notificationSink(hooks: TurnHooks): (event: AiAgentEvent) => void {
   const projection = new NotificationProjection();
   return (event) => {

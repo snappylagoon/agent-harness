@@ -14,8 +14,6 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 const API_SRC = `apps/${HARNESS_NAME}-api/src`;
 
-// The candidate tools: a copy of the program started from a checkout, in a temp folder of its own, called with its own token, stopped by the session.
-// The program is a tiny fake (it prints the `listening` line, answers /healthz and two routes, ends when its stdin closes).
 
 const A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";

@@ -4,13 +4,10 @@ import { closeTab, groupOfPane, updatePaneRef } from "./Layout";
 import { movePaneToNewGroup } from "./PaneMoves";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
 
-// The right-click menu of a tab: the pure changes it makes to the layout doc and what it offers for a given tab. The menu (`TabContextMenu.tsx`) only
-// draws this. Actions that need the shell (a new window, a terminal) are not here: the menu shows them as unavailable with a reason.
 
 export const TabColor = { Blue: "blue", Purple: "purple", Pink: "pink", Red: "red", Orange: "orange", Yellow: "yellow", Green: "green" } as const;
 export type TabColor = (typeof TabColor)[keyof typeof TabColor];
 export const TAB_COLORS: readonly TabColor[] = Object.values(TabColor);
-/** The paint of each colour (one dot, the same in light and dark). */
 export const TAB_COLOR_PAINT: Record<TabColor, string> = { blue: "#3b82f6", purple: "#a855f7", pink: "#ec4899", red: "#ef4444", orange: "#f97316", yellow: "#eab308", green: "#22c55e" };
 export const isTabColor = (value: unknown): value is TabColor => typeof value === "string" && (TAB_COLORS as readonly string[]).includes(value);
 
@@ -18,7 +15,6 @@ export const UNAVAILABLE_REASON = { NewWindow: "The app has one window", Termina
 
 export const isPinned = (doc: LayoutDoc, id: PaneId): boolean => doc.panes[id]?.pinned === true || isProjectTasksPane(doc, id);
 
-/** Pin or unpin a tab. */
 export const togglePinned = (doc: LayoutDoc, id: PaneId): LayoutDoc => {
   const ref = doc.panes[id];
   if (ref === undefined) return doc;
@@ -26,7 +22,6 @@ export const togglePinned = (doc: LayoutDoc, id: PaneId): LayoutDoc => {
   return { ...doc, panes: { ...doc.panes, [id]: ref.pinned === true ? rest : { ...rest, pinned: true } } };
 };
 
-/** Set the tab colour; `null` clears it. */
 export const setTabColor = (doc: LayoutDoc, id: PaneId, color: TabColor | null): LayoutDoc => {
   const ref = doc.panes[id];
   if (ref === undefined) return doc;
@@ -34,10 +29,8 @@ export const setTabColor = (doc: LayoutDoc, id: PaneId, color: TabColor | null):
   return { ...doc, panes: { ...doc.panes, [id]: color === null ? rest : { ...rest, color } } };
 };
 
-/** A tab's own title; blank is no change. */
 export const renameTab = (doc: LayoutDoc, id: PaneId, title: string): LayoutDoc => (title.trim() === "" ? doc : updatePaneRef(doc, id, { title: title.trim() }));
 
-/** The tabs Close Others would close: the tabs of the same group, but not pinned ones and not the Tasks tab. */
 export const othersToClose = (doc: LayoutDoc, id: PaneId): PaneId[] => (groupOfPane(doc, id)?.tabs ?? []).filter((one) => one !== id && !isPinned(doc, one));
 
 export const closeOthers = (doc: LayoutDoc, id: PaneId): LayoutDoc => othersToClose(doc, id).reduce((next, one) => closeTab(next, one), doc);
@@ -45,7 +38,6 @@ export const closeOthers = (doc: LayoutDoc, id: PaneId): LayoutDoc => othersToCl
 export type TabMenuModel = {
   readonly pinned: boolean;
   readonly color: TabColor | null;
-  /** Why an entry is unavailable (absent: it is available). */
   readonly split: string | null;
   readonly close: string | null;
   readonly closeOthers: string | null;

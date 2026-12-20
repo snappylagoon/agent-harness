@@ -1,13 +1,11 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
 import { cleanup, fireEvent, releaseDom, waitFor, within } from "./Dom";
 
 import { FolderScope } from "@agent-harness/core/SessionFolders";
 
 import { chat } from "./ComposerUi";
 
-// The chat's Folders modal over the demo backend (docs/APP.md, "Folders"): the scope of an add, the badge of a row, and the Project folders switch.
 
 releaseDom();
 setDefaultTimeout(30_000);
@@ -38,7 +36,6 @@ async function openDialog(ui: Ui): Promise<HTMLElement> {
   return dialog;
 }
 
-/** The add form of the open dialog, filled with `path` and, when given, the scope. */
 async function addFolder(dialog: HTMLElement, path: string, scope?: FolderScope): Promise<void> {
   fireEvent.click(within(dialog).getByRole("button", { name: "Add folder" }));
   const form = await waitFor(() => body().getByRole("dialog", { name: "Add a folder for this chat" }));
@@ -86,7 +83,6 @@ describe("the origin badge and the removals", () => {
     await waitFor(() => expect(rowOf(dialog, NOTES)).toBeTruthy());
     expect(rowOf(dialog, LIBRARY).querySelector("[data-origin]")!.textContent).toBe("Global");
     expect(rowOf(dialog, NOTES).querySelector("[data-origin]")!.textContent).toBe("This chat");
-    // a chat-only row has the plain Remove: it names no other list
     expect(within(rowOf(dialog, NOTES)).queryByRole("button", { name: /from Global$/ })).toBeNull();
   });
 

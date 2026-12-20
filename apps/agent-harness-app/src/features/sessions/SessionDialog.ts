@@ -2,7 +2,6 @@ import { assertNever } from "@agent-harness/client-sdk";
 
 import type { SessionRef } from "./SessionDialogs";
 
-// Which dialog of a session's menu is open: one value, so two cannot be open together (Rename and Settings were two slots).
 
 export const SessionDialogKind = {
   Closed: "closed",
@@ -26,7 +25,6 @@ export type SessionDialogEvent =
 
 export const CLOSED_SESSION_DIALOG: SessionDialog = { kind: SessionDialogKind.Closed };
 
-/** Opening replaces whatever is open; a close only closes the dialog it names (a late close of the one that was replaced does nothing). */
 export function reduceSessionDialog(state: SessionDialog, event: SessionDialogEvent): SessionDialog {
   switch (event.type) {
     case SessionDialogEventType.Open:
@@ -38,7 +36,6 @@ export function reduceSessionDialog(state: SessionDialog, event: SessionDialogEv
   }
 }
 
-/** The session a dialog of this kind is about; null while another (or none) is open. */
 export function sessionOfDialog(state: SessionDialog, kind: typeof SessionDialogKind.Rename | typeof SessionDialogKind.Archive | typeof SessionDialogKind.Delete): SessionRef | null {
   return state.kind === kind ? state.session : null;
 }

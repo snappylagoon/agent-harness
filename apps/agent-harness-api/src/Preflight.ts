@@ -10,12 +10,9 @@ import { PREFLIGHT_EVENT } from "./PreflightContract";
 import type { StorageWitness } from "./PreflightContract";
 export { PREFLIGHT_EVENT, PREFLIGHT_NOT_TOLERATED_EXIT } from "./PreflightContract";
 
-// `--check`: what starting this build on this database would change, computed on a copy (docs/API_SERVER.md "Lifecycle", docs/SELF_EDIT.md "Preflight and schema version").
 
-/** Open a database newer than this build understands (the flag `--allow-downgrade` sets it for the storage plugin). */
 export const ALLOW_DOWNGRADE_ENV = "AGENT_HARNESS_ALLOW_DOWNGRADE";
 
-/** Thrown by `serve` after it printed a report whose `old_build_tolerates` is false; the program exits with `PREFLIGHT_NOT_TOLERATED_EXIT`. */
 export class PreflightNotToleratedError extends Error {
   constructor(readonly report: PreflightReport) {
     super(`preflight: the previous build would not tolerate this migration (${report.reasons.join("; ")})`);
@@ -37,7 +34,6 @@ export type PreflightReport = {
 };
 
 const FILE_URL = /^(sqlite|libsql):(?![\\/]{2}|:memory:$)([^?#]+)$/i;
-/** Private deployment witness: metadata only, after admission/drain; final snapshot still requires OS exit. */
 export function readDeploymentWitness(url: string | undefined): StorageWitness {
   const found = url === undefined ? null : FILE_URL.exec(url);
   if (!found || !existsSync(resolve(found[2]!))) throw new Error("deployment_storage_unsupported");
@@ -52,7 +48,6 @@ export function readDeploymentWitness(url: string | undefined): StorageWitness {
   } finally { db.close(); }
 }
 
-/** The database url of the storage row of the plugins (a file or its rows); undefined when no row names one. */
 export function storageUrlOf(plugins: HostOptions["plugins"]): string | undefined {
   const rows = typeof plugins === "string" ? loadPluginsConfig(plugins).plugins : (plugins ?? []);
   const row = rows.find((one) => one.module.startsWith("@agent-harness/plugin-storage/Storage"));
@@ -60,10 +55,6 @@ export function storageUrlOf(plugins: HostOptions["plugins"]): string | undefine
   return typeof url === "string" ? url : undefined;
 }
 
-/**
- * Before a normal start: refuse a database stamped newer than this build with the typed error. The storage plugin refuses it too, but
- * a plugin that fails to mount only leaves the host without storage (a vaguer message), so the program says it first. Read-only.
- */
 export async function refuseSchemaTooNew(url: string | undefined): Promise<void> {
   const found = url === undefined ? null : FILE_URL.exec(url);
   if (found === null || !existsSync(resolve(found[2]!))) {
@@ -87,7 +78,6 @@ const copyOf = (file: string, folder: string): void => {
   finally { db.close(); }
 };
 
-/** Run the startup migration on a copy of the database `url` names and report it; the database itself is only read (copied). */
 export async function preflight(url: string | undefined, allowDowngrade: boolean): Promise<PreflightReport> {
   const found = url === undefined ? null : FILE_URL.exec(url);
   if (url === undefined || found === null) {
@@ -139,7 +129,6 @@ export async function preflight(url: string | undefined, allowDowngrade: boolean
     try {
       rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // Windows holds a closed database file a moment: the folder is a temp one, left for the OS
     }
   }
 }

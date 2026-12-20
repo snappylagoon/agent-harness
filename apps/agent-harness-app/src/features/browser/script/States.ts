@@ -1,9 +1,3 @@
-/**
- * States: the state flags a snapshot line shows, read from native properties and ARIA attributes. A password value is never returned.
- *
- * Exports: `REDACTED_VALUE`, `ElementStates`, `isDisabled`, `checkedState`, `expandedState`, `selectedState`, `isReadOnly`, `isRequired`,
- * `valueOf`, `isInvalid`, `pressedState`, `readStates(el)`.
- */
 import { control, getAttribute, hasAttribute, localName, NodeKind, nodeType } from "./Primordials";
 import { flatChildren, flatParent } from "./Visibility";
 import { roleOf } from "./Roles";
@@ -36,7 +30,6 @@ const ariaBoolean = (element: Element, name: string): boolean | null => {
 const ariaTristate = (element: Element, name: string): Tristate | null => (aria(element, name) === "mixed" ? "mixed" : ariaBoolean(element, name));
 const elementOf = (node: Node | null): Element | null => (node !== null && nodeType(node) === NodeKind.Element ? (node as Element) : null);
 
-/** Disabled by its own attribute, by an ancestor fieldset (outside that fieldset's first legend), by a disabled optgroup, or by `aria-disabled` on it or an ancestor. */
 export function isDisabled(element: Element): boolean {
   if (DISABLEABLE.has(localName(element)) && hasAttribute(element, "disabled")) return true;
   let previous: Element = element;
@@ -56,7 +49,6 @@ function isInFirstLegend(legend: Element, element: Element, childOfFieldset: Ele
   return childOfFieldset === legend || element === legend;
 }
 
-/** true / false / "mixed" for a checkbox, radio or checkable ARIA role; null for anything else. */
 export function checkedState(element: Element): Tristate | null {
   if (localName(element) === "input") {
     const type = (control<string>(element, "type") ?? "").toLowerCase();
@@ -88,7 +80,6 @@ export function isRequired(element: Element): boolean {
   return ariaBoolean(element, "aria-required") === true;
 }
 
-/** The value of an input, textarea or select; a password field answers `REDACTED_VALUE`; null for other elements. */
 export function valueOf(element: Element): string | null {
   const tag = localName(element);
   if (!VALUE_TAGS.has(tag)) return null;
@@ -96,7 +87,6 @@ export function valueOf(element: Element): string | null {
   return control<string>(element, "value") ?? null;
 }
 
-/** `aria-invalid` other than false, or a form control whose constraint validation fails. */
 export function isInvalid(element: Element): boolean {
   const flag = aria(element, "aria-invalid");
   if (flag !== null) return flag !== "false";

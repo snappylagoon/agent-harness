@@ -6,37 +6,26 @@ import type { GitRunner } from "./Git";
 import { recordedBase, resolveBase } from "./WorktreeBase";
 import type { IWorktreeBase } from "./WorktreeBase";
 
-/** The longest worktree path (the repo folder inside the task folder) allowed on Windows; the system limit is 260. */
 export const WORKTREE_PATH_LIMIT_WINDOWS = 240;
 
-/** How many times `git worktree remove` runs on Windows when a file lock stops it. */
 export const REMOVE_LOCK_ATTEMPTS = 3;
 
-/** The git messages of a file lock (an editor, an indexer or a shell holds a file in the worktree). */
 export const REMOVE_LOCK_ERROR = /Permission denied|being used by another process|Directory not empty|unable to delete/i;
 
-/** The first back-off between two remove attempts; each wait doubles it. */
 const REMOVE_BACKOFF_MS = 200;
 
-/** Waits `ms` without a promise (the git runner is synchronous). */
 function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 export type RemoveWorktreeOptions = {
   readonly platform?: NodeJS.Platform;
-  /** A synchronous wait in milliseconds. */
   readonly sleep?: (ms: number) => void;
   readonly attempts?: number;
 };
 
-/** The suffix of the marker file `linkFolder` writes when a link cannot be made. */
 export const LINK_MARKER_SUFFIX = ".link.json";
 
-/**
- * A branch name git accepts: no spaces, control characters, `~^:?*[\`, `..`, `@{`, leading `-` or `.`, trailing `/`, `.` or `.lock`.
- * Every forbidden run collapses to one `-`; `/` between words is kept. Never empty (`task`).
- */
 export function sanitizeBranchName(name: string): string {
   let out = name
     // eslint-disable-next-line no-control-regex
@@ -57,10 +46,8 @@ export function sanitizeBranchName(name: string): string {
   return out === "" || out === "@" ? "task" : out;
 }
 
-/** One entry of `git worktree list --porcelain`. */
 export interface IWorktreeEntry {
   readonly path: string;
-  /** The short branch name; null for a detached head or a bare entry. */
   readonly branch: string | null;
   readonly head: string | null;
   readonly bare: boolean;
@@ -69,11 +56,6 @@ export interface IWorktreeEntry {
   readonly locked: boolean;
 }
 
-/**
- * Parses `git worktree list --porcelain` in either form. With `-z` (git 2.36 and later) a NUL ends each field and an empty field ends a
- * record, so a path with a newline is safe; the line form ends a field with a newline (CRLF too) and a record with a blank line. A path is
- * never trimmed: git's spelling is kept. The first record is the main worktree.
- */
 export function parseWorktreeList(porcelain: string): IWorktreeEntry[] {
   type Draft = { -readonly [K in keyof IWorktreeEntry]: IWorktreeEntry[K] };
   const entries: IWorktreeEntry[] = [];
@@ -99,7 +81,6 @@ export function parseWorktreeList(porcelain: string): IWorktreeEntry[] {
   return entries;
 }
 
-/** The branch to path map of the entries (a detached or bare entry has no branch, so it is left out). */
 export function worktreesByBranch(entries: readonly IWorktreeEntry[]): Record<string, string> {
   const map: Record<string, string> = {};
   for (const entry of entries) {
@@ -124,22 +105,14 @@ function branchExists(repoPath: string, branch: string, git: GitRunner): boolean
 export interface IAddedWorktree {
   readonly path: string;
   readonly branch: string;
-  /** False when the branch was already checked out at `dest`. */
   readonly created: boolean;
-  /** The start of a new branch (pinned commit and recorded ref). Null when the branch existed or was already at `dest`. */
   readonly base: IWorktreeBase | null;
 }
 
 export interface IAddWorktreeOptions {
-  /** The default branch of the repo: the start of a new branch when no `base` is given. One that does not resolve is ignored. */
   readonly defaultBranch?: string | null;
 }
 
-/**
- * A worktree of `repoPath` at `dest` on `branch`. Idempotent: the branch already checked out at `dest` is returned as is. A branch
- * that exists is checked out untouched. Else it is created at a pinned commit: `base`, then `options.defaultBranch`, then the head
- * (see `resolveBase`), and `branch.<branch>.base` is written once. The write is not locked here: the caller holds the per-repo lock.
- */
 export function addWorktree(
   repoPath: string,
   dest: string,
@@ -165,9 +138,7 @@ export function addWorktree(
 
 export interface IWorktreeStatus {
   readonly branch: string | null;
-  /** Uncommitted files: `git status --porcelain` is not empty. */
   readonly dirty: boolean;
-  /** The branch has commits that neither the default branch nor any remote has. */
   readonly unmerged: boolean;
 }
 
@@ -180,7 +151,6 @@ function resolves(path: string, ref: string, git: GitRunner): boolean {
   }
 }
 
-/** The state of one worktree. `defaultBranch` is the repo's; one that does not resolve is ignored (remotes still count). */
 export function worktreeStatus(path: string, defaultBranch?: string | null, git: GitRunner = runGit): IWorktreeStatus {
   const name = git(["rev-parse", "--abbrev-ref", "HEAD"], path);
   const branch = name === "HEAD" ? null : name;
@@ -190,12 +160,6 @@ export function worktreeStatus(path: string, defaultBranch?: string | null, git:
   return { branch, dirty, unmerged: Number(count) > 0 };
 }
 
-/**
- * Removes the worktree (`force` also drops a dirty one) and prunes. The branch is never touched here: `deleteBranchIfMerged` (BranchDelete.ts) decides, and the caller reads the branch tip before this call. A
- * folder that is already gone is a no-op: `worktree remove` is skipped, the stale entry is pruned and the call succeeds. When
- * `worktree remove` fails the error is rethrown: nothing is pruned. On Windows a file lock error is
- * retried (3 attempts in all, with a back-off); any other error, and any error elsewhere, is thrown at once.
- */
 export function removeWorktree(repoPath: string, dest: string, force: boolean, git: GitRunner = runGit, options: RemoveWorktreeOptions = {}): void {
   const windows = (options.platform ?? process.platform) === "win32";
   const sleep = options.sleep ?? sleepSync;
@@ -217,10 +181,6 @@ export function removeWorktree(repoPath: string, dest: string, force: boolean, g
 
 export type LinkMode = "linked" | "marker";
 
-/**
- * Makes `link` point at `target`: a directory symlink (a junction on Windows, which needs no privilege). When the link cannot be
- * made, a marker file `<link>.link.json` with `{ "target": ... }` is written instead.
- */
 export function linkFolder(target: string, link: string): LinkMode {
   try {
     symlinkSync(resolve(target), link, process.platform === "win32" ? "junction" : "dir");
@@ -231,14 +191,12 @@ export function linkFolder(target: string, link: string): LinkMode {
   }
 }
 
-/** The target a link or its marker points at; null when `link` is neither. */
 export function linkTarget(link: string): string | null {
   try {
     if (lstatSync(link).isSymbolicLink()) {
       return resolve(dirname(link), readlinkSafe(link));
     }
   } catch {
-    // no link: look for the marker
   }
   try {
     return (JSON.parse(readFileSync(`${link}${LINK_MARKER_SUFFIX}`, "utf8")) as { target: string }).target;
@@ -251,7 +209,6 @@ function readlinkSafe(link: string): string {
   return readlinkSync(link);
 }
 
-/** Removes a link or marker made by `linkFolder`; the target is never touched. False when nothing was there. */
 export function unlinkFolder(link: string): boolean {
   let removed = false;
   try {
@@ -260,7 +217,6 @@ export function unlinkFolder(link: string): boolean {
       removed = true;
     }
   } catch {
-    // not there
   }
   const marker = `${link}${LINK_MARKER_SUFFIX}`;
   if (existsSync(marker)) {

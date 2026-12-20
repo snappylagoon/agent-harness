@@ -12,10 +12,8 @@ import { FileBrief } from "./Files";
 const str = z.string();
 const int = z.number().int();
 
-/** What stopped a scan early (`truncated` says something was left unread). */
 export const SearchBound = z.object({ reason: z.enum(["scan_bound", "scan_budget", "timeout"]), limit: int });
 
-// ── history.read parts: "as a model reads them" ─────────────────────────────────
 
 const ReadPart = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("text"), text: str }),
@@ -54,7 +52,6 @@ const ReadTurn = z.object({
 
 const range = z.strictObject({ from: z.number().int().min(1).optional(), to: z.number().int().min(1).optional() });
 
-/** The scope filter of a memory search: `null` is any, a list is one of these, an empty list is none. */
 const nullableList = z.array(str).nullable().optional();
 
 export const search = methodsOf([

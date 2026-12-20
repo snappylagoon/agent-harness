@@ -7,7 +7,6 @@ import { browserTitle,BROWSER_SEARCH } from "./WebAddress";
 import {BrowserSettings} from "./BrowserSettings";
 import {automationBinding,subscribeAutomation} from "./Automation";
 type Props={scopeKey:string;paneId:string;url?:string;visible:boolean;focused?:boolean;layoutRevision:number;onNavigate:(url:string)=>void;onTitle:(title:string)=>void;onNewTab:(url:string)=>void;onFocus:()=>void;onClose:()=>void};
-/** Desktop native content and plain-web local preview are explicit capabilities, with separate URL policies. */
 export function BrowserSurface(props:Props){
   const runtime=useBrowserRuntime();const[mode,setMode]=useState<"native"|"preview">("native");
   const automation=useSyncExternalStore(subscribeAutomation,()=>automationBinding(props.scopeKey,props.paneId),()=>undefined);

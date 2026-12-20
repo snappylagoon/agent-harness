@@ -1,4 +1,3 @@
-/** Fixed trusted fixture: run the actual baseline entry before measuring controller-only privileges. */
 import { NativeManagedOwner } from "../../../scripts/selfedit/ManagedOwner";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

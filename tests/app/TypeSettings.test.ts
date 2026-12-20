@@ -4,7 +4,6 @@ import { AI_LOOP_BUDGET_DEFAULTS } from "../../packages/agent/src/records/Contex
 import { LIMIT_FIELDS, getIn, limitOf, mergeDicts, parseLimit, sameDoc, setIn, stepsHint, widensAutoApprove, withLimit } from "@agent-harness/app/features/settings/TypeSettings";
 import type { LimitState } from "@agent-harness/app/features/settings/TypeSettings";
 
-// The pure part of the session types editor.
 
 const field = (key: string) => LIMIT_FIELDS.find((one) => one.key === key)!;
 
@@ -13,11 +12,9 @@ describe("the limits shown", () => {
     for (const one of LIMIT_FIELDS) {
       expect({ key: one.key, fallback: one.fallback }).toEqual({ key: one.key, fallback: AI_LOOP_BUDGET_DEFAULTS[one.key] });
     }
-    // every limit can be unlimited, and none starts with a number: a limit is what a person or an agent file sets
     expect(LIMIT_FIELDS.filter((one) => !one.nullable || one.fallback !== null)).toEqual([]);
   });
 
-  // [text typed, limit, what it means]
   const typed: [string, string, LimitState | string][] = [
     ["", "maxSteps", { kind: "default" }],
     ["25", "maxSteps", { kind: "value", value: 25 }],

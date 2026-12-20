@@ -9,7 +9,6 @@ import { PLUGIN_EVENT_REDACTED } from "@agent-harness/core";
 import { dataOf } from "@agent-harness/plugin-data";
 import type { Context } from "@agent-harness/kernel";
 
-// The change events of a collection through its handle (docs/PLUGIN_DATA.md, "Change events"): the envelope of each op, and a secret field.
 
 const dir = mkdtempSync(join(tmpdir(), "plugin-events-"));
 let host: IHost | undefined;
@@ -18,7 +17,6 @@ afterAll(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds
   }
 });
 

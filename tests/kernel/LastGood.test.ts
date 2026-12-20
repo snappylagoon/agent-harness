@@ -16,7 +16,6 @@ const LOADING: State = { phase: LastGoodPhase.Loading };
 const SERVING: State = { phase: LastGoodPhase.Serving, good: map({ a: 1 }) };
 const REFUSING: State = { phase: LastGoodPhase.Refusing, good: map({ a: 1 }), refusals: map({ a: { message: "bad" } }) };
 
-// (state, one read) -> the next phase and the good set
 const TABLE: [string, State, LastGoodRead<string, number, Refusal>, LastGoodPhase, Record<string, number>][] = [
   ["loading + all good", LOADING, read({ a: 2, b: 1 }), LastGoodPhase.Serving, { a: 2, b: 1 }],
   ["loading + nothing", LOADING, read({}), LastGoodPhase.Serving, {}],
@@ -87,7 +86,6 @@ describe("LastGoodSet announces a refusal once", () => {
     set.read({ good: new Map(), refused: new Map(["a", "b", "c"].map((key) => [key, { message: "bad" }] as const)) });
     expect(told.length).toBe(3);
     set.read({ good: new Map(), refused: new Map(["a", "b", "c"].map((key) => [key, { message: "bad" }] as const)) });
-    // more refusals at once than the memory holds: the forgotten ones are told again (the price of a bound)
     expect(told.length).toBeGreaterThan(3);
   });
 });

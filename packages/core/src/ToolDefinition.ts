@@ -2,11 +2,9 @@ import { z } from "zod";
 
 import { repr } from "./Base";
 
-// The intersection of what providers accept as a tool name.
 const NAME = /^[A-Za-z0-9_-]{1,64}$/;
 const NAME_PATTERN = "^[A-Za-z0-9_-]{1,64}$";
 
-/** One tool as declarable: what the model is told, not what runs. */
 export const AiToolSchema = z
   .strictObject({
     name: z.string(),

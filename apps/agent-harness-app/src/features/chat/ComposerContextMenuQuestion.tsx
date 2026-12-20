@@ -10,15 +10,10 @@ import { native } from "../../native/Native";
 import { AnswerEventType, AnswerPhase, PathKind, QuestionKind, START_ANSWER, choiceFor, readyToAnswer, reduceAnswer, repliesOf } from "./ComposerContextMenuAsk";
 import type { AskQuestion, QuestionAsk, Reply } from "./ComposerContextMenuAsk";
 
-// The questions of `ask_user_question` in the composer's context menu (slot `chat.composer.context_menu`): each question with its options (one,
-// or several when it says so) and a box for the person's own words, which every question takes. One Send answers them all. A harness's own
-// question tool reaches the same call, so this is the one form for every CLI. It is a protected surface: no plugin replaces it.
 
 export type ComposerContextMenuQuestionProps = {
   readonly ask: QuestionAsk;
-  /** Send the replies; a rejection is shown in the card and the choices stay. */
   readonly onAnswer: (replies: readonly Reply[]) => Promise<void>;
-  /** A folder the person picked or typed for a `path` question: the composer gives it to the file tools (FolderPaths.ts) before the answer goes. */
   readonly onFolderChosen?: (path: string) => Promise<void>;
 };
 
@@ -54,7 +49,6 @@ export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: C
       return;
     }
     const chosen = await native.pickPath({ kind: params.kind, ...(params.title === "" ? {} : { title: params.title }), ...(params.defaultPath === "" ? {} : { defaultPath: params.defaultPath }) });
-    // a cancelled dialog changes nothing: the person may type the path, or send with it empty (the model then reads "declined")
     if (chosen !== null) {
       send({ type: AnswerEventType.Typed, question: question.id, text: chosen });
       if (params.kind === PathKind.Folder) {
@@ -117,7 +111,6 @@ export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: C
               name={`${ask.askId}/${question.id}`}
               className="mt-1"
               checked={choice.chosen.includes(option.id)}
-              // A radio that is already chosen gives no change event, so a click chooses or clears it.
               onChange={() => undefined}
               onClick={() => send({ type: AnswerEventType.Chose, question: question.id, option: option.id, multiple: question.multiple })}
             />

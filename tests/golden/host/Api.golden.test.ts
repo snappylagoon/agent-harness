@@ -23,11 +23,6 @@ import type { JournalHost } from "../support/JournalVerifier";
 import { defineManifest } from "../support/Manifest";
 import { BEDROCK_MODELS } from "../support/Settings";
 
-// G41 (tier live, cost cents): the API as a client sees it, against a real sidecar process (the source entry, or the compiled exe when
-// GOLDEN_SIDECAR_EXE is set): REST, the model API over SSE, a session turn followed over the WebSocket, the two ways to stop it, and the
-// journal verifier over the sessions it made. The offline part runs the scripted fake model; the live part (LIVE=1) a Bedrock model and
-// asserts on structure only (ids, counts, event kinds), never on wording.
-// Each test has its own temp dir and its own sidecar on a free port, stopped in `finally`; the read-only endpoint table shares one.
 
 export const manifest = defineManifest({
   id: "G41",
@@ -51,7 +46,6 @@ const SHUTDOWN_OK = 202;
 const live = new LiveHost(process.env).enabled();
 const liveTest = live ? test : test.skip;
 
-/** Run `work` against a fresh sidecar and always stop it; returns what the sidecar printed on stderr and its exit code with the result. */
 async function withSidecar<T>(work: (sidecar: SpawnedSidecar) => Promise<T>, options: { agentModel?: string; bedrock?: boolean; env?: Record<string, string> } = {}): Promise<T> {
   const sidecar = await spawnSidecar({ id: "G41", ...options });
   try {
@@ -65,7 +59,6 @@ function clientOf(sidecar: SpawnedSidecar): AgentClient {
   return createClient({ baseUrl: sidecar.url, token: sidecar.token });
 }
 
-/** Fail with `STALE:` instead of hanging when a step does not finish. */
 async function within<T>(what: string, work: Promise<T>, ms = TURN_TIMEOUT_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stale = new Promise<never>((_resolve, reject) => {
@@ -80,11 +73,9 @@ async function within<T>(what: string, work: Promise<T>, ms = TURN_TIMEOUT_MS): 
 
 type TurnRun = { readonly sessionId: string; readonly turnId: string; readonly events: readonly { kind: string; state?: unknown }[] };
 
-/** One session turn: create, start (REST), follow the feed over the WebSocket until `feed.end`. */
 async function runTurnOverWs(client: AgentClient, message: string): Promise<TurnRun> {
   const created = await client.sessions.create({});
   const sessionId = created.session.id;
-  // The aspects (title, memory, ...) are off: this test is about the API, and a run of an aspect on the scripted model is another test's subject.
   const off = Object.fromEntries(ASPECT_IDS.map((id) => [id, { enabled: false }]));
   await client.sessions.settings.update({ sessionId, config: { operations: off } });
   const started = await client.turns.start({ sessionId, message });
@@ -110,12 +101,6 @@ async function runTurnOverWs(client: AgentClient, message: string): Promise<Turn
   return { sessionId, turnId, events };
 }
 
-/**
- * The `JournalHost` of the verifier built over the client SDK, so the verifier reads the sessions through the API as a client does:
- * turns from `turns.list`, each turn's lines from the trace lines route (ndjson: `{ c, e }` as stored), the model calls from
- * `turns.calls`, the runs from `sessions.operations.*`, the problems from `traces.session.build`, the tokens from `sessions.usage`.
- * A trace route that answers `trace_not_configured` throws here, and the verifier turns that into a finding: a missing trace store fails the test.
- */
 function journalHostOf(client: AgentClient): JournalHost {
   const host = {
     listTurns: async (input: { sessionId: string }) => client.turns.list({ sessionId: input.sessionId }),
@@ -149,7 +134,6 @@ describe(`${goldenLabel("G41")}: the REST surface of the sidecar`, () => {
   }, 30_000);
 
   const WRONG = launchToken();
-  // [what, path, token (none, wrong, launch), status]
   const rows: readonly (readonly [string, string, "none" | "wrong" | "launch", number])[] = [
     ["the health check needs no token", "/healthz", "none", 200],
     ["the meta route answers the launch token", META_PATH, "launch", 200],
@@ -233,7 +217,6 @@ describe(`${goldenLabel("G41")}: stopping the sidecar`, () => {
       const { status } = await sidecar.fetchJson(SHUTDOWN_PATH, { method: "POST" });
       expect(status).toBe(SHUTDOWN_OK);
     } finally {
-      // the process leaves by itself; `stop` only waits for it (and kills it by its own pid when it does not)
       const { exitCode } = await sidecar.stop();
       expect(exitCode).toBe(0);
     }

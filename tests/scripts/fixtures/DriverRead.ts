@@ -1,4 +1,3 @@
-/** Structural transport metadata only. This fixture carries no native stop, ACK or release authority. */
 import type { SelfEditJob } from "@agent-harness/core";
 import type { DriverCanonicalRead } from "../../../scripts/selfedit/Driver";
 import { driverRuntimeCompletionSchema } from "../../../scripts/selfedit/DriverRuntime";

@@ -3,7 +3,6 @@ import type { Context } from "@agent-harness/kernel";
 import { enabledProviderModels, type AiProvider, type ModelFiles } from "@agent-harness/core";
 import { modelAddress, modelEntry } from "./Entry";
 
-/** One `models` entry per enabled offering of `files`, keyed by its address and carrying its key, lab, lab model and pricing; returns the removals, one per entry. */
 export function registerModels(ctx: Context, files: ModelFiles): (() => void)[] {
   const removes: (() => void)[] = [];
   const cards = new Map(files.labModels.map((card) => [card.id, card]));

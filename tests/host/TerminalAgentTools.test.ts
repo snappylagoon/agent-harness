@@ -12,8 +12,6 @@ import type { IHost } from "@agent-harness/host";
 import { FakePtyDriver } from "@agent-harness/host/terminals/FakePtyDriver";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 
-// The terminal tools in the real host (fake pty): the tools-builtin plugin gets the host's port, the terminal is the agent's with a scrubbed
-// environment, and the end of the session closes it.
 
 const ann = AiCallerSchema.parse({ kind: "user", id: "ann" }) as AiCaller;
 const dirs: string[] = [];
@@ -31,7 +29,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file
     }
   }
 });
@@ -75,7 +72,6 @@ test("an agent opens a terminal, types, waits and reads it back; the session's e
   expect(await tool("terminal_wait", { id, until: "text", text: "hi", timeout_seconds: 2 })).toMatchObject({ reason: "text" });
   expect(await tool("terminal_read", { id })).toMatchObject({ lines: ["hi"], next_line: 1 });
 
-  // terminal_run: the bash of an agent terminal is started with marks; the command's end mark answers it
   const pty = driver.spawned[0]!;
   expect(pty.spec.env).toHaveProperty("PROMPT_COMMAND");
   pty.emit("\x1b]633;A\x07$ ");

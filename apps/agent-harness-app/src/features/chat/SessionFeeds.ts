@@ -1,16 +1,10 @@
 import type { AgentClient } from "@agent-harness/client-sdk";
 
-// One `sessions.watch` subscription per (client, session id), shared by every holder (a chat pane, a strip, a badge). Panes of a dock each hold their
-// own session and keep streaming while another pane has focus, so a feed lives as long as any holder does and fans every change to all of them.
-// The first open reads the head of the log and watches `after` it, so a change committed in between is replayed, not lost; a reopen (after the stream
-// ended or failed, with a growing pause) resumes after the last cursor. A holder is also told for a `gap` item and when the SDK reconnects. A host
-// with no such stream (an older one) is no error: the page then shows the new turn at the next refetch.
 
 const FIRST_PAUSE_MS = 1_000;
 const LONGEST_PAUSE_MS = 30_000;
 const SESSION_EVENTS = ["session.*"];
 
-/** What a holder is told about: the change the host sent (its `kind`, and for a turn its `change`), or nothing for a gap and a reconnect (look at everything). */
 export type SessionFeedChange = { readonly kind?: string; readonly change?: string };
 type Holder = (change?: SessionFeedChange) => void;
 type Feed = { readonly holders: Set<Holder>; readonly stop: () => void };
@@ -42,7 +36,6 @@ function startFeed(client: AgentClient, sessionId: string, holders: Set<Holder>)
         after = stream.cursor ?? after;
       }
     } catch {
-      // an older host, or a transport with no stream: the next refetch covers it
     }
     if (!abort.signal.aborted) {
       attempt += 1;
@@ -56,7 +49,6 @@ function startFeed(client: AgentClient, sessionId: string, holders: Set<Holder>)
   };
 }
 
-/** Hold the feed of a session: `onChange` runs for each change of it. The returned function releases the hold; the last release closes the stream. */
 export function acquireSessionFeed(client: AgentClient, sessionId: string, onChange: Holder): () => void {
   let byId = feeds.get(client);
   if (byId === undefined) {
@@ -69,7 +61,6 @@ export function acquireSessionFeed(client: AgentClient, sessionId: string, onCha
     feed = { holders, stop: startFeed(client, sessionId, holders) };
     byId.set(sessionId, feed);
   }
-  // a holder is its own entry even when the same function is passed twice
   const holder: Holder = (change) => onChange(change);
   feed.holders.add(holder);
   const mine = feed;
@@ -90,10 +81,8 @@ export function acquireSessionFeed(client: AgentClient, sessionId: string, onCha
   };
 }
 
-/** How many feeds are open for a session id (over all clients): the tests. */
 export const sessionFeedCount = (sessionId: string): number => [...feeds.values()].filter((byId) => byId.has(sessionId)).length;
 
-/** Close every feed (the tests). */
 export function resetSessionFeeds(): void {
   for (const byId of feeds.values()) {
     for (const feed of byId.values()) {

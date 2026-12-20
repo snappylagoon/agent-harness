@@ -13,13 +13,10 @@ export { ann, bob, until } from "./ServicesCSupport";
 export { ScriptedGenerator, answer, toolCall } from "../agent/EngineSupport";
 
 export type SubAgentWorld = Awaited<ReturnType<typeof freshEnv>> & {
-  /** What the delegates' `save_note` tool wrote. */
   readonly saved: string[];
-  /** How many times the lead's person was asked. */
   readonly asked: { count: number };
 };
 
-/** A tool that writes: it asks the person, and records what it wrote. */
 export function noteTool(saved: string[]): ReturnType<typeof tool> {
   return tool({
     name: "save_note",
@@ -47,10 +44,6 @@ export function delegateAgent(id: string, generator: ScriptedGenerator, extra: P
   return new AiAgent(id, { model: "test:m", client: generator, ...extra });
 }
 
-/**
- * An in-memory session whose lead (a scripted model) has `delegates`. The lead's person answers `approve` to every ask,
- * and `asked` counts them.
- */
 export async function subAgentWorld(
   leadScript: ConstructorParameters<typeof ScriptedGenerator>,
   delegates: (saved: string[]) => readonly AiDelegate[],
@@ -69,12 +62,10 @@ export async function subAgentWorld(
   return { ...world, saved, asked };
 }
 
-/** The lead's one-delegate script: call `name` with `task`, then say `final`. */
 export function callThenAnswer(name: string, task: string, final = "done"): ConstructorParameters<typeof ScriptedGenerator> {
   return [toolCall(name, { input: { task } }), answer(final)];
 }
 
-/** The children of the world's session, and the lead's turn they hang from. */
 export async function childrenOfLead(world: SubAgentWorld, turn?: SessionTurn): Promise<readonly Session[]> {
   const children = await world.uow.sessions.childrenOf(world.session.id, { parentTurnId: turn?.id ?? null });
   await world.uow.commit();

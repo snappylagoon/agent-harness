@@ -5,8 +5,6 @@ import { newPluginFile, newPluginMigration } from "@agent-harness/sessions/recor
 import type { PluginDataKey } from "@agent-harness/sessions/repositories/index";
 import { fresh } from "../db/support";
 
-// The plugin data ledger and document tier (docs/PLUGIN_DATA.md, docs/STORAGE.md) on the store the tests run on
-// (libSQL, SQLite or PostgreSQL, chosen by STORAGE_URL): one behaviour each.
 
 const KEY: PluginDataKey = { tenant: "t1", plugin: "notes", collection: "note", scopeKind: "user", scopeId: "u1" };
 

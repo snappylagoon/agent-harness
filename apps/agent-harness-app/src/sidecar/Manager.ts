@@ -1,4 +1,3 @@
-/** The page projects native custody; only the external owner starts/stops engines or owns their stdin. */
 export { ManagedSidecarManager as SidecarManager, ManagedDesktopPhase as SidecarPhase } from "./Managed";
 export type SidecarStatus =
   | { readonly phase: "idle" }

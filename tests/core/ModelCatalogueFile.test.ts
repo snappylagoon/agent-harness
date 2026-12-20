@@ -35,7 +35,6 @@ function bedrockFixture(): ModelFiles {
   );
 }
 
-/** A value with its sets as sorted arrays and its undefined fields gone: comparable, and what the snapshot stores. */
 function plain(value: unknown): unknown {
   if (value instanceof Set) {
     return [...value].map(plain).sort((a, b) => (String(a) < String(b) ? -1 : 1));
@@ -149,7 +148,6 @@ describe("the imported Bedrock catalogue fixture", () => {
   test("only Anthropic Claude models turn the prefix cache points on by default", async () => {
     const files = bedrockFixture();
     const provider = files.providers.find((candidate) => candidate.id === "bedrock-eu")!;
-    // a model with no card is described from its Bedrock id (the provider does this at run time)
     const described = ["eu.anthropic.claude-opus-4-8", "eu.anthropic.claude-sonnet-4-5-20250929-v1:0"].map((id) => describeModel(provider, id)!);
     const catalogue = new InMemoryCatalogue({
       providers: files.providers,
@@ -158,16 +156,15 @@ describe("the imported Bedrock catalogue fixture", () => {
       labModels: files.labModels,
     });
     const rows: [string, boolean | undefined][] = [
-      ["bedrock-eu:eu.anthropic.claude-haiku-5-5", true], // a card of the anthropic lab
-      ["bedrock-eu:eu.anthropic.claude-opus-4-8", true], // no card: described from the Bedrock id
-      ["bedrock-eu:eu.anthropic.claude-sonnet-4-5-20250929-v1:0", undefined], // Claude, but Bedrock's table does not list it: unknown, nothing built on it
-      ["bedrock-eu:amazon.titan-embed-text-v2:0", undefined], // not Claude
+      ["bedrock-eu:eu.anthropic.claude-haiku-5-5", true],
+      ["bedrock-eu:eu.anthropic.claude-opus-4-8", true],
+      ["bedrock-eu:eu.anthropic.claude-sonnet-4-5-20250929-v1:0", undefined],
+      ["bedrock-eu:amazon.titan-embed-text-v2:0", undefined],
     ];
     for (const [address, expected] of rows) {
       const resolved = await resolveAddress(catalogue, address);
       expect(isResolvedModel(resolved) ? resolved.capabilities.input.cachePrefixPointsDefault : "unresolved").toBe(expected);
     }
-    // every shipped offering: on only when it is a Claude one
     for (const model of enabledProviderModels(bedrockFixture())) {
       const resolved = await resolveAddress(catalogue, providerModelAddress(model));
       const on = isResolvedModel(resolved) && resolved.capabilities.input.cachePrefixPointsDefault === true;
@@ -195,7 +192,6 @@ describe("the imported Bedrock catalogue fixture", () => {
     expect(cohere4.capabilities.input.inputsPerCall).toBe(96);
     expect(titan.defaults.dimensions).toBe(1024);
     expect(cohere4.defaults.dimensions).toBe(1536);
-    // one fact in two places must agree: the catalogue's rows and Describe's table of the families
     const described: Record<string, unknown> = {
       "bedrock-eu:amazon.titan-embed-text-v2:0": EMBEDDINGS["amazon.titan-embed-text-v2:0"],
       "bedrock-eu:amazon.titan-embed-image-v1": EMBEDDINGS["amazon.titan-embed-image-v1"],
@@ -208,9 +204,6 @@ describe("the imported Bedrock catalogue fixture", () => {
     }
   });
 
-  // The Bedrock price list (USD per 1M tokens), from the AWS Price List API read 2026-12-12; eu./single-region ids at the regional
-  // rate, global. ids at the global rate (see the comment on top of config/model_providers.yaml). One row per priced offering:
-  // [address, input, output, cache read, 5-minute write, 1-hour write]; "-" is a price Bedrock does not list for it.
   const PRICE_LIST: [string, string, string, string, string, string][] = [
     ["bedrock-eu:eu.anthropic.claude-sonnet-5-5", "2.2", "11", "0.11", "2.75", "4.4"],
     ["bedrock-eu:eu.anthropic.claude-haiku-5-5", "0.11", "0.55", "0.011", "0.1375", "0.22"],
@@ -227,10 +220,8 @@ describe("the imported Bedrock catalogue fixture", () => {
     ["bedrock-eu-north:zai.glm-5", "1.2", "3.84", "-", "-", "-"],
     ["bedrock-eu-north:deepseek.v3.2", "0.74", "2.22", "-", "-", "-"],
   ];
-  // A shipped offering with no verified price stays unpriced (cost null), never free.
   const UNPRICED = ["bedrock-eu:global.zai.glm-5.3", "bedrock-eu:amazon.titan-embed-image-v1"];
 
-  // a per-token price as USD per 1M tokens: the decimal point moves six places, nothing is rounded
   const perMillion = (perToken: string | undefined): string => {
     if (perToken === undefined) {
       return "-";
@@ -280,15 +271,10 @@ describe("the imported Bedrock catalogue fixture", () => {
       throw new Error("does not resolve");
     }
     const at = new Date("2026-12-12T00:00:00Z");
-    // 10,000 input x 0.00000011 + 2,000 output x 0.00000055 + 50,000 cache read x 0.000000011 + 5,000 write x 0.0000001375
-    // = 0.0011 + 0.0011 + 0.00055 + 0.0006875 = 0.0034375 (the case that printed $0.0000)
     const small = priceUsage(resolved.pricing, { inputTokens: 10_000, outputTokens: 2_000, cacheReadTokens: 50_000, cacheWriteTokens: 5_000 }, { at });
     expect([small.unpriced, small.usd]).toEqual([false, "0.0034375"]);
-    // 1,000 input + 500 output: 0.00011 + 0.000275 = 0.000385
     expect(priceUsage(resolved.pricing, { inputTokens: 1_000, outputTokens: 500 }, { at }).usd).toBe("0.000385");
-    // total prompt 100,001 > 100,000: input 100,001 x 0.00000055 + output 1,000 x 0.00000275 = 0.05500055 + 0.00275
     expect(priceUsage(resolved.pricing, { inputTokens: 100_001, outputTokens: 1_000 }, { at }).usd).toBe("0.05775055");
-    // exactly 100,000 is not over the threshold: 100,000 x 0.00000011 + 1,000 x 0.00000055
     expect(priceUsage(resolved.pricing, { inputTokens: 100_000, outputTokens: 1_000 }, { at }).usd).toBe("0.01155");
   });
 });
@@ -465,7 +451,6 @@ describe("one card, two providers", () => {
     expect(supports(eu.capabilities, AiParameter.Temperature)).toBe(true);
     expect(us.capabilities.output.maxTokens).toBe(4000);
     expect(eu.defaults.maxOutputTokens).toBe(4000);
-    // the offering's prompt price replaces the card's key by key; the card's other prices stay; the offering's discount rides along
     expect(eu.pricing).toMatchObject({ prompt: "0.0000035", completion: "0.000015", inputCacheRead: "0.0000003" });
     expect(eu.discount).toBe(0.1);
     expect(us.pricing).toMatchObject({ prompt: "0.000003", completion: "0.000015" });
@@ -480,7 +465,6 @@ describe("one card, two providers", () => {
     }
     const usage = { inputTokens: 1000, outputTokens: 100 };
     const at = new Date("2026-12-01T12:00:00Z");
-    // eu: (1000 x 0.0000035 + 100 x 0.000015) x 0.9 = 0.005 x 0.9
     expect(priceUsage(eu.pricing, usage, { at, ...(eu.discount === undefined ? {} : { discount: eu.discount }) }).usd).toBe("0.0045");
     expect(priceUsage(us.pricing, usage, { at }).usd).toBe("0.0045");
   });

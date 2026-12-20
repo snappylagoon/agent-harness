@@ -4,7 +4,6 @@ const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
 
-/** A variable by name; Windows names are case-insensitive. */
 export function envValue(source: EnvSource, name: string, platform: NodeJS.Platform): string | undefined {
   if (platform !== "win32") {
     return source[name];
@@ -13,16 +12,11 @@ export function envValue(source: EnvSource, name: string, platform: NodeJS.Platf
   return key === undefined ? undefined : source[key];
 }
 
-/**
- * The environment of a script: an allow-list, not the parent's environment minus secrets.
- * `SystemRoot`, `TEMP`, `TMP` (Windows) or `TMPDIR`, `HOME` is not passed; `PATH` is the interpreter's folders and a minimal system path; then only the `declared` names.
- */
 export function buildEnv(options: {
   readonly parent: EnvSource;
   readonly platform: NodeJS.Platform;
   readonly pathDirs: readonly string[];
   readonly declared?: readonly string[];
-  /** Variables set by the runner itself (for example `BUN_BE_BUN`). */
   readonly extra?: Readonly<Record<string, string>>;
 }): Record<string, string> {
   const { parent, platform } = options;

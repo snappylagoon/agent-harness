@@ -3,8 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { newToolGroup } from "@agent-harness/sessions/records/index";
 import { fresh } from "../db/support";
 
-// The custom tool groups (docs/TOOL_GROUPS.md) on the libSQL store: one behaviour each. The derived-id and duplicate-name rules
-// are the host's (tests/host/ToolGroups.test.ts), over the repository's unique name.
 
 describe("the tool_groups repository", () => {
   test("a group is created, and read back by id and by name with its members in order", async () => {

@@ -2,8 +2,6 @@ import { PanelBody, TabStrip } from "./Blocks";
 import { bind } from "./Narrow";
 import type { Bindings, ScreenEntry, Section } from "./Narrow";
 
-// A screen entry's body: its sections laid out as the entry says (`stack`: one under the other, `columns`: side by side, `tabs`: one at a time).
-// The title is the page's (PanelScreen draws it); a section's own title is a heading over its blocks.
 
 function SectionView({ section, given }: { section: Section; given: Bindings }) {
   return (

@@ -1,5 +1,5 @@
-//! Reject loader overrides before creating an automation environment. Never
-//! inspect an override's profile contents or change environment/registry policy.
+
+
 use crate::supervisor::windows_owner::{process_identity, ProcessIdentity};
 use std::{
     ffi::OsStr,
@@ -52,9 +52,6 @@ unsafe extern "system" {
     fn RegCloseKey(key: isize) -> i32;
 }
 fn policy_absent() -> Result<(), String> {
-    // Conservative admission: any documented override-policy key makes this
-    // capability unavailable, including policies for another AppId. No values,
-    // account/profile paths or unrelated registry branches are read.
     for root in [0x80000002u32, 0x80000001u32] {
         for view in [0x0100u32, 0x0200u32] {
             for name in [
@@ -132,15 +129,13 @@ pub(crate) struct BrowserViewAttestation {
     pub(crate) process: ProcessIdentity,
     pub(crate) process_handle: Arc<File>,
 }
-/// Native-only metadata and retained process ownership; never an IPC getter.
-/// The caller must run preflight before constructing a new blank environment.
+
+
 pub(crate) fn attest_browser_view(
     environment: &ICoreWebView2Environment,
     controller: &ICoreWebView2Controller,
     expected: &Path,
 ) -> Result<BrowserViewAttestation, String> {
-    // Canonicalize ONLY the exclusively created task profile, never a returned
-    // override path. Read runtime metadata while the new view is still blank.
     let expected =
         std::fs::canonicalize(expected).map_err(|_| "Automation profile identity unavailable")?;
     let expected_text = expected
@@ -180,9 +175,9 @@ pub(crate) fn attest_browser_view(
     }
 }
 
-/// Attest a view opened on a per-site profile lease: same checks as a fresh profile, against the
-/// lease root. The caller runs `preflight` first and keeps the lease until the view is released.
-#[allow(dead_code)] // wired by the in-page engine step
+
+
+#[allow(dead_code)]
 pub(crate) fn attest_site_profile(
     environment: &ICoreWebView2Environment,
     controller: &ICoreWebView2Controller,

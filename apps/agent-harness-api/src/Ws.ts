@@ -13,24 +13,15 @@ import type { RequestTracker } from "./Requests";
 
 import type { IHost } from "@agent-harness/host";
 
-// The WebSocket at `/api/v1/harness/ws` (docs/PROTOCOL.md, "WebSocket messages"): the first message authenticates (`auth.hello`), then the client
-// sends requests (`{ id, method, params }`), the server answers each (`{ id, result }` or `{ id, error }`) and pushes notifications
-// (`{ sub, cursor, event }`) for the subscriptions. A subscription is read on demand: a client that falls behind pauses its feed.
 
 export type WsOptions = {
-  /** Seconds between the server's pings; a peer silent for two and a half intervals is closed (4408). Default 20. */
   readonly heartbeatSeconds: number;
-  /** Seconds a new connection has to send `auth.hello` (4401 after). Default 5. */
   readonly authTimeoutSeconds: number;
   readonly maxSubscriptions: number;
   readonly maxConnections: number;
-  /** The largest frame a client may send; the runtime closes a connection that sends more (1009). */
   readonly maxFrameBytes: number;
-  /** A subscription pauses while more than this is waiting to be sent. */
   readonly highWaterBytes: number;
-  /** A subscription whose reader stays above the high water mark this long is ended (`closed: lagged`). */
   readonly lagSeconds: number;
-  /** Seconds between checks that an authenticated socket's token is still valid; when it is not, each subscription ends with `closed: access_lost` and the socket closes (4401). 0 turns the check off. Default 60. */
   readonly revalidateSeconds: number;
 };
 
@@ -50,7 +41,6 @@ export type WsData = {
   conn: WsConn;
   lastSeen: number;
   readonly subs: Map<string, AbortController>;
-  /** The `client_id`s this socket reported with `presence.set`: forgotten when it closes. */
   readonly presence: Set<string>;
   readonly timers: ReturnType<typeof setTimeout>[];
 };
@@ -62,13 +52,11 @@ export type WsDeps = {
   readonly dispatch: Dispatcher;
   readonly options: WsOptions;
   readonly closing: () => boolean;
-  /** The requests in flight: a method call is registered while it runs, and logged as `slow_request` above the threshold. */
   readonly requests?: RequestTracker;
 };
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The subprotocol a client that asked for it is answered with. */
 export const wsUpgradeHeaders = (request: Request): Record<string, string> =>
   (request.headers.get("sec-websocket-protocol") ?? "").split(",").some((name) => name.trim() === WS_SUBPROTOCOL) ? { "Sec-WebSocket-Protocol": WS_SUBPROTOCOL } : {};
 
@@ -154,7 +142,6 @@ export function createWebSocketHandlers(deps: WsDeps) {
     });
   }
 
-  /** Wait while the socket has more than the high water mark waiting; false when the reader stays behind for too long or the socket closed. */
   async function writable(ws: Socket, abort: AbortSignal): Promise<boolean> {
     const since = Date.now();
     while (ws.getBufferedAmount() > options.highWaterBytes) {
@@ -212,7 +199,6 @@ export function createWebSocketHandlers(deps: WsDeps) {
       send(ws, { id, error: errorFrame(new ApiError(WireErrorCode.TooManySubscriptions, `a connection may hold ${options.maxSubscriptions} subscriptions`)) });
       return;
     }
-    // the slot is taken before the await, and teardown aborts it: a socket that closes meanwhile never registers a pump
     const abort = new AbortController();
     const sub = `s_${++nextSub}`;
     ws.data.subs.set(sub, abort);
@@ -259,7 +245,6 @@ export function createWebSocketHandlers(deps: WsDeps) {
     send(ws, output.ok ? { id: frame.id, result: output.data } : { id: frame.id, error: output.error });
   }
 
-  /** The token is checked again on a timer: when it is no longer valid every subscription ends with `closed: access_lost` and the socket closes. */
   async function revalidate(ws: Socket): Promise<void> {
     const conn = ws.data.conn;
     if (conn.kind !== "authenticated") {
@@ -268,7 +253,6 @@ export function createWebSocketHandlers(deps: WsDeps) {
     try {
       const current = await authenticate(deps.host, conn.token, ws.remoteAddress);
       admitHostTenant(deps.host, current);
-      // Streams retain their admitted identity. Any authority change requires a fresh hello and fresh subscriptions.
       if (JSON.stringify(current.caller) !== JSON.stringify(conn.caller.caller)
         || current.tenant !== conn.caller.tenant
         || current.tokenId !== conn.caller.tokenId
@@ -394,7 +378,6 @@ export function createWebSocketHandlers(deps: WsDeps) {
       },
     },
     newData: (): WsData => ({ id: ++nextConnection, conn: WS_START, lastSeen: Date.now(), subs: new Map(), presence: new Set(), timers: [] }),
-    /** Tell every client the server is stopping and close the sockets. */
     goodbye(): void {
       for (const ws of sockets) {
         send(ws, { ctl: "goodbye", reason: GoodbyeReason.ShuttingDown });

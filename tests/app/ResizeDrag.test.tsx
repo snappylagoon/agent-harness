@@ -19,7 +19,6 @@ afterEach(() => {
 
 const dragging: ResizeDragState = { phase: Phase.Dragging, pointerId: 1 };
 
-// The transition table: one row per (state, event) pair, stale ones included (they change nothing).
 describe("the drag state machine", () => {
   test.each<[string, ResizeDragState, ResizeDragEvent, ResizeDragState]>([
     ["idle + start begins", IDLE_DRAG, { kind: Kind.Start, pointerId: 1 }, dragging],
@@ -134,7 +133,7 @@ describe("the drag hook", () => {
     press();
     expect(document.body.hasAttribute("data-resizing")).toBe(true);
     fireEvent.pointerUp(handle(), { pointerId: 1, clientX: 1 });
-    expect(document.body.hasAttribute("data-resizing")).toBe(true); // settling
+    expect(document.body.hasAttribute("data-resizing")).toBe(true);
     await nextFrame();
     await nextFrame();
     expect(document.body.hasAttribute("data-resizing")).toBe(false);
@@ -180,7 +179,6 @@ describe("the drag hook", () => {
   });
 });
 
-// The pointer shield: a transparent full-viewport layer, there only while the phase is dragging.
 const shield = (): HTMLElement | null => document.querySelector<HTMLElement>(`[data-slot=${DRAG_OVERLAY_SLOT}]`);
 const ENDS: ReadonlyArray<readonly [string, (target: HTMLElement) => void]> = [
   ["release", (target) => fireEvent.pointerUp(target, { pointerId: 1, clientX: 5 })],
@@ -214,7 +212,6 @@ describe("the pointer shield", () => {
   });
 });
 
-// The left sidebar: the drag writes inline widths on the gap and the container only, never the variable on the wrapper.
 describe("the left sidebar rail", () => {
   const box = (slot: string): HTMLElement => document.querySelector<HTMLElement>(`[data-slot=${slot}]`)!;
   const wrapper = (): HTMLElement => box("sidebar-wrapper");

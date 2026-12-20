@@ -1,4 +1,3 @@
-/** Per-OS fake native owner: builds the owner JSON for a platform's transport and a fake `--owner-request` helper process that speaks the owner protocol. */
 import type { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -7,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowserOwnerPlatform, BrowserOwnerTransport } from "@agent-harness/protocol/BrowserDriverCodes";
 
-/** The `process.platform` value of each owner platform. */
 export const NODE_PLATFORM: Record<BrowserOwnerPlatform, string> = { [BrowserOwnerPlatform.Windows]: "win32", [BrowserOwnerPlatform.Macos]: "darwin", [BrowserOwnerPlatform.Linux]: "linux" };
 export const OWNER_PLATFORMS = Object.values(BrowserOwnerPlatform);
 export const OWNER_PID = 4242;
@@ -22,14 +20,11 @@ export type FakeOwner = {
   nodePlatform: string;
   program: string;
   endpoint: string;
-  /** The encoded owner JSON; `override` replaces or (with `undefined`) removes keys. */
   encoded(override?: Record<string, unknown>): string;
   spawnHelper: typeof spawn;
   calls: HelperCall[];
   mode: HelperMode;
-  /** The epoch the owner considers live; a frame for another epoch gets an inactive answer. */
   liveEpoch: number;
-  /** When true the owner answers a drain request with `DRAIN <id>` instead of `CLEAN`. */
   slowDrain: boolean;
   dispose(): Promise<void>;
 };

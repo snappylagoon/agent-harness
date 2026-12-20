@@ -10,10 +10,6 @@ import { AiAgentEventKind } from "@agent-harness/agent";
 import { AiToolCallState } from "@agent-harness/agent/ToolAuthorization";
 import { AghaDeltaKind, acpToolKindOf } from "./Constants.ts";
 
-/**
- * A feed event as `turns.follow` carries it (`FeedLine.e`): `kind` plus the envelope (`turnId`, `seq`) and a payload that is
- * read defensively here (the wire schema types most payload fields as `unknown`). Feed fields stay camelCase (exception E2).
- */
 export type FeedEvent = {
   readonly kind: string;
   readonly turnId?: string;
@@ -21,10 +17,8 @@ export type FeedEvent = {
   readonly [field: string]: unknown;
 };
 
-/** The translator's memory: immutable, a new one is returned each time. */
 export type TranslateContext = {
   readonly sessionId: string;
-  /** The tool call ids (`toolUseId`) already announced to the client as `tool_call`. */
   readonly announced: ReadonlySet<string>;
 };
 
@@ -66,7 +60,6 @@ const toolCallUpdate = (call: ToolCallView, status: AcpToolCallStatus): AcpSessi
   rawInput: call.input,
 });
 
-/** Announces the calls not announced yet, as `tool_call` with `status`. */
 function announce(ctx: TranslateContext, calls: readonly ToolCallView[], status: AcpToolCallStatus): Translation {
   const updates: AcpSessionUpdate[] = [];
   const announced = new Set(ctx.announced);
@@ -81,22 +74,6 @@ function announce(ctx: TranslateContext, calls: readonly ToolCallView[], status:
 
 const NONE = (ctx: TranslateContext): Translation => ({ updates: [], ctx });
 
-/**
- * Feed event to `session/update` payloads (the `update` objects). Pure: the next context comes back with the updates.
- *
- * | feed kind | updates |
- * |---|---|
- * | `model.delta`, delta `text` | `agent_message_chunk` (text block) |
- * | `model.delta`, delta `reasoning` | `agent_thought_chunk` (text block; a redacted or empty one yields nothing) |
- * | `tool.calls_requested` | one `tool_call` (`pending`) per call not announced yet |
- * | `tool.approval_requested` | `tool_call` (`pending`) when not announced; the permission itself is the session machine's job |
- * | `tool.started` | `tool_call` (`in_progress`) when not announced, else `tool_call_update` (`in_progress`) |
- * | `tool.result` | `tool_call` (`pending`) first when not announced, then `tool_call_update` (`completed`, or `failed`) with the output text |
- * | anything else (hooks, context.*, graph.*, model.requested, ask.*, ...) | none |
- *
- * `plan`: agha has no todo or plan tool or event today, so no feed event maps to the ACP `plan` update. A todo-style tool,
- * when one exists, adds its row here.
- */
 export function translateFeedEvent(event: FeedEvent, ctx: TranslateContext): Translation {
   switch (event.kind) {
     case AiAgentEventKind.ModelDelta:

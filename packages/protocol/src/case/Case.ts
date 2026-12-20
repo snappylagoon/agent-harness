@@ -2,18 +2,6 @@ import { z } from "zod";
 
 import { VERBATIM_META_KEY } from "../wire/Verbatim";
 
-// Case mapping between the SDK's camelCase and the wire's snake_case (docs/specs/PROTOCOL_CATALOGUE.md, 1.1), driven by the schemas,
-// which are written in wire spelling:
-//
-//   toWire(schema, value)    camelCase keys to the schema's snake_case keys (SDK to server)
-//   fromWire(schema, value)  snake_case keys to camelCase (server to SDK)
-//
-// The rule is deterministic: `fromWire` turns `_x` into `X` (`session_id` to `sessionId`, `input_cache_write_1h` to
-// `inputCacheWrite1h`); `toWire` finds the schema key whose camelCase spelling the key has, so a key with a digit round trips.
-// What is never converted:
-//   - an open map (`z.record`, `z.unknown`): its keys belong to the caller or to a schema outside the catalogue (`labels`,
-//     `metadata`, tool `input`, `error.details`); the values of a record are still walked by its value schema;
-//   - a schema marked `verbatim` (E1: `settings`; E2: the feed line) and everything under it.
 
 type Node = z.core.$ZodType;
 
@@ -32,13 +20,10 @@ type Def = {
 
 const defOf = (schema: Node): Def => (schema as unknown as { _zod: { def: Def } })._zod.def;
 
-/** `sessionId` to `session_id`. */
 export const toSnake = (key: string): string => key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
-/** `session_id` to `sessionId`; `input_cache_write_1h` to `inputCacheWrite1h`. */
 export const toCamel = (key: string): string => key.replace(/_([a-z0-9])/g, (_match, letter: string) => letter.toUpperCase());
 
-/** Whether a schema is marked as keeping its field names. */
 export function isVerbatim(schema: Node): boolean {
   return (z.globalRegistry.get(schema as z.ZodType) as Record<string, unknown> | undefined)?.[VERBATIM_META_KEY] === "verbatim";
 }
@@ -48,7 +33,6 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 
 const camelIndexes = new WeakMap<object, Map<string, string>>();
 
-/** The schema's keys by their camelCase spelling. */
 function camelIndex(shape: Readonly<Record<string, Node>>): Map<string, string> {
   let index = camelIndexes.get(shape);
   if (index === undefined) {
@@ -62,7 +46,6 @@ type Direction = "toWire" | "fromWire";
 
 const accepts = (schema: Node, value: unknown): boolean => (schema as z.ZodType).safeParse(value).success;
 
-/** How many of the value's keys an option's own field schemas accept: a loose measure to pick the likeliest union option for a partial value. */
 function fit(option: Node, value: unknown): number {
   const def = defOf(option);
   if (def.type === "union") {
@@ -75,7 +58,6 @@ function fit(option: Node, value: unknown): number {
   return Object.entries(value).filter(([key, child]) => shape[key] !== undefined && accepts(shape[key]!, child)).length;
 }
 
-/** The union option that takes the value as is, else (a partial value) the one that fits best, the first on a tie. */
 function pickOption(options: readonly Node[], value: unknown): Node | undefined {
   const exact = options.find((option) => accepts(option, value));
   if (exact !== undefined) {
@@ -160,12 +142,10 @@ function walk(schema: Node, value: unknown, direction: Direction): unknown {
   }
 }
 
-/** SDK to wire: camelCase keys become the schema's snake_case keys. The schema is in wire spelling. */
 export function toWire<T extends z.ZodType>(schema: T, value: unknown): unknown {
   return walk(schema, value, "toWire");
 }
 
-/** Wire to SDK: snake_case keys become camelCase. */
 export function fromWire<T extends z.ZodType>(schema: T, value: unknown): unknown {
   return walk(schema, value, "fromWire");
 }

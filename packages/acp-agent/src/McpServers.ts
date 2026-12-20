@@ -1,11 +1,3 @@
-/**
- * The MCP servers an editor gives in `session/new` and `session/load` (ACP `mcpServers`), turned into the params of
- * `mcp.session_servers.attach`. Pure: the host makes the call.
- *  - stdio `{ name, command, args, env: [{ name, value }] }` becomes `{ name, command, args, env: { NAME: value } }`.
- *  - http `{ type: "http", name, url, headers: [{ name, value }] }` becomes `{ name, url, headers: { Name: value } }`.
- *  - sse is not supported (`mcpCapabilities.sse` is false): skipped, with a note that names the server and says why.
- * The env and header values are the editor's secrets: they go to the attach call and nowhere else (no note carries them).
- */
 import { AcpMcpTransport } from "./Constants.ts";
 
 export interface AttachServer {
@@ -19,13 +11,11 @@ export interface AttachServer {
 
 export interface McpServersToAttach {
   readonly servers: readonly AttachServer[];
-  /** One line per server left out: its name and why (never a value). */
   readonly skipped: readonly string[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** `[{ name, value }]` as a record; an entry without a text name or value is dropped. Undefined when nothing is left. */
 function pairsOf(value: unknown): Record<string, string> | undefined {
   if (!Array.isArray(value)) return undefined;
   const out: Record<string, string> = {};

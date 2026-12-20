@@ -15,13 +15,11 @@ import { WorkspacesTab } from "@agent-harness/app/features/workspaces/Workspaces
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// The Workspaces tab of the right sidebar on the demo host (`projects.workspaces.list`): the project's task folders, read-only, refreshed by the
-// task-folder events through the bus invalidation. Run by `WorkspacesTab.test.tsx`. happy-dom has no layout: structure and state only.
 
-const WAIT = { timeout: 15_000 }; // the full app renders slowly when the machine is loaded
+const WAIT = { timeout: 15_000 };
 const TEST_TIMEOUT = 40_000;
 const SHOP = String.raw`C:\Work\shop`;
-const GIT_REPO = String.raw`C:\Work\shop-repo`; // the demo host treats a folder named *-repo as a git repo, the only kind with an external worktree
+const GIT_REPO = String.raw`C:\Work\shop-repo`;
 
 type Demo = ReturnType<typeof createDemoBackend>;
 
@@ -69,7 +67,7 @@ export function workspacesTabTests(): void {
 
     test("shows a short message and Retry when the list fails, and Retry loads again", async () => {
       let calls = 0;
-      let down = true; // an automatic refetch must not heal the list before the test sees the message
+      let down = true;
       const { demo } = await open(async (demo) => {
         const real = demo.client.projects.workspaces.list.bind(demo.client.projects.workspaces);
         demo.client.projects.workspaces.list = (params) => (++calls && down ? Promise.reject(new Error("host is down")) : real(params));
@@ -78,7 +76,6 @@ export function workspacesTabTests(): void {
       down = false;
       fireEvent.click(await within(panel()).findByRole("button", { name: "Retry" }, WAIT));
       await within(panel()).findByText("No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.", {}, WAIT);
-      // A late invalidation (for example the project event) may add one more fetch; Retry must at least fetch again.
       expect(calls).toBeGreaterThanOrEqual(2);
       expect(demo).toBeDefined();
     }, TEST_TIMEOUT);

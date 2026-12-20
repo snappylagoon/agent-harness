@@ -7,7 +7,6 @@ import type { Session, SessionMemory } from "@agent-harness/sessions/records/ind
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 import { fresh, seedSession, seedTurn } from "../db/support";
 
-/** A store with one session, one turn, and a way to write facts of that session (committed). `made`: another store, such as a PostgreSQL one. */
 export async function factWorld(made: { readonly clock: ManualClock; readonly uow: ISessionUnitOfWork } = fresh(), init: Partial<Session> = {}) {
   const { session, timeline } = await seedSession(made.uow, { ownerId: "ann", tenant: "acme", ...init });
   const turn = await seedTurn(made.uow, session, timeline, 1);
@@ -32,7 +31,6 @@ export async function factWorld(made: { readonly clock: ManualClock; readonly uo
   return { ...made, session, timeline, turn, fact };
 }
 
-/** The boundary of the seeded session's facts (tenant visibility, the session's type). */
 export const boundaryOf = (session: { tenant: string; agentRef: string; sessionType: string }): MemoryBoundary => ({
   tenant: session.tenant,
   agentRef: session.agentRef,
@@ -42,7 +40,6 @@ export const boundaryOf = (session: { tenant: string; agentRef: string; sessionT
   teamRef: null,
 });
 
-/** `fact` clustered and embedded with `vector` (model `m`), as the embedder leaves a resolved fact. */
 export async function embedded(world: Awaited<ReturnType<typeof factWorld>>, statement: string, vector: number[], at: Date): Promise<SessionMemory> {
   const memory = await world.fact(statement, { clusterId: `cluster-${statement}` });
   await world.uow.vectors.write(
@@ -52,19 +49,12 @@ export async function embedded(world: Awaited<ReturnType<typeof factWorld>>, sta
   return memory;
 }
 
-/** What the embedder asks of the model's capabilities. */
 const CAPABILITIES = { input: { purposes: false, inputsPerCall: 16, maxTokens: 512, limits: {} }, output: { dimensions: new Set<number>() } };
 
-/**
- * A model client that embeds each text as `[1, 0]`, unless `capabilities` throws (`down: "capabilities"`) or every call
- * fails (`down: "calls"`). `calls` counts what was sent to it.
- */
 export function fakeModel(down: "capabilities" | "calls" | null = null, hold: Promise<void> | null = null) {
   const model = {
     calls: 0,
-    /** What each call reports it billed. */
     usage: null as Record<string, unknown> | null,
-    /** The catalogue's side of a call: no price known, so usage is recorded unpriced. */
     async resolve(): Promise<unknown> {
       return { code: "unknown_model" };
     },
@@ -86,7 +76,6 @@ export function fakeModel(down: "capabilities" | "calls" | null = null, hold: Pr
   return model;
 }
 
-/** The environment the embedder runs in over the world's store, with `client` as its model. */
 export function embedderEnv(
   world: { readonly uow: ISessionUnitOfWork; readonly clock: ManualClock },
   client: ReturnType<typeof fakeModel>,

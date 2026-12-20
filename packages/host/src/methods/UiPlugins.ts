@@ -1,9 +1,3 @@
-/**
- * `ui.plugins.*` (docs/specs/UI_PLUGINS_PLAN.md, 4.1, 6.4): list, validate, install, set the status of and restore the UI plugins in the folder of installed
- * plugins (`AGENT_HARNESS_UI_PLUGINS_DIR`). The file work is `@agent-harness/plugin-ui/Store` (a pure library); this file adds what only the host has: the
- * `ui_plugin` version history and the typed answer. An install is refused before any file is written when the plugin is incompatible with this host
- * (`refusal`), unless the caller names exactly this plugin, version and host in `acceptRisk`. The `ui-plugins` plugin sees the folder change and serves it.
- */
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { VersionSource } from "@agent-harness/core";
@@ -58,15 +52,9 @@ export type UiPluginListed = {
   readonly refusals: readonly { readonly path: string; readonly message: string }[];
   readonly entries: readonly Entry[];
   readonly hasModule: boolean;
-  /** Always `user`: an installed plugin is the person's or an agent's own. */
   readonly origin: PluginOrigin;
 };
 
-/**
- * The restore of the `ui_plugin` kind, registered by the host when it opens its history. The `ui-plugins` plugin mounts before the host provides the `versions`
- * seam (a desktop sidecar), so a registration made by the plugin at mount finds no seam; the host knows the folder and the checks, so it registers the kind itself.
- * The plugin sees the rewritten folder on its next pass and serves it.
- */
 export const uiPluginVersionRegistration = (): IVersionRegistration => ({
   applier: {
     async apply(_key, content): Promise<void> {
@@ -81,7 +69,6 @@ export const uiPluginVersionRegistration = (): IVersionRegistration => ({
   },
 });
 
-/** Where a change came from, for the history: the transport that called. */
 export type UiPluginCaller = { readonly id?: string; readonly source: Extract<VersionSource, "app" | "api" | "cli"> };
 
 const rootOf = (): string => {
@@ -100,12 +87,10 @@ const entriesOf = (manifest: Readonly<Record<string, unknown>> | undefined): Ent
     ...(typeof entry["label"] === "string" ? { label: entry["label"] } : {}),
   }));
 
-/** L1 plugins are manifests; a plugin that ships a `module.js` has code (a later phase serves it). */
 const hasModuleIn = (names: Iterable<string>): boolean => [...names].some((name) => name === "module.js" || name.endsWith(".mjs"));
 
 const textOf = (value: unknown, fallback: string): string => (typeof value === "string" ? value : fallback);
 
-/** `ui.plugins.list`. */
 export function listUiPlugins(): { readonly items: readonly UiPluginListed[] } {
   const root = process.env[UI_PLUGINS_DIR_ENV];
   if (root === undefined || root === "" || !existsSync(root)) {
@@ -117,7 +102,6 @@ export function listUiPlugins(): { readonly items: readonly UiPluginListed[] } {
       try {
         names = Object.keys(snapshotOf(read.folder).files);
       } catch {
-        // a folder that cannot be read lists with the problems readPlugin found
       }
       return {
         id: read.id,
@@ -144,12 +128,10 @@ function checkOf(source: UiPluginSource): IFolderCheck {
     const parsed = JSON.parse(source.files["ui.plugin.json"] ?? "{}") as { id?: unknown };
     id = typeof parsed.id === "string" ? parsed.id : id;
   } catch {
-    // the manifest problem is reported by the check itself
   }
   return validateFiles(source.files, { ...facts, folderName: id });
 }
 
-/** `ui.plugins.validate`: every problem, nothing written. */
 export function validateUiPlugin(source: UiPluginSource): UiPluginValidated {
   const check = checkOf(source);
   const messages = [...check.problems, ...(check.unmet === null ? [] : uiPluginUnmetMessages(check.unmet))];
@@ -163,7 +145,6 @@ export function validateUiPlugin(source: UiPluginSource): UiPluginValidated {
   };
 }
 
-/** Record the folder's state as the next `ui_plugin` version; the number, or undefined when the host keeps no history. */
 async function recordOf(host: IHost, id: string, folder: string, caller: UiPluginCaller, note: string): Promise<number | undefined> {
   const versions = versionsOf(host);
   if (versions === null || !versions.enabled) {
@@ -173,7 +154,6 @@ async function recordOf(host: IHost, id: string, folder: string, caller: UiPlugi
   return recorded.version ?? undefined;
 }
 
-/** `ui.plugins.install`: refuse before any write when incompatible, else copy, seal with the integrity, swap in and record a version. */
 export async function installUiPlugin(
   host: IHost,
   input: UiPluginSource & { readonly status?: "preview" | "active"; readonly acceptRisk?: UiPluginAcceptRisk | undefined },
@@ -196,7 +176,6 @@ export async function installUiPlugin(
   };
 }
 
-/** `ui.plugins.set_status`: `preview`, `active` or `disabled`; an enable of a plugin that is not good for this host is refused with its problems. */
 export async function setUiPluginStatus(host: IHost, input: { readonly id: string; readonly status: UiPluginStatus }, caller: UiPluginCaller): Promise<UiPluginApplied> {
   const root = rootOf();
   if (input.status === UiPluginStatus.Failed) {
@@ -217,11 +196,6 @@ export async function setUiPluginStatus(host: IHost, input: { readonly id: strin
   return { application: "applied" };
 }
 
-/**
- * `ui.plugins.remove`: record the plugin's state as the next `ui_plugin` version, then delete its folder. The version is the way back (`ui.plugins.restore`), so a host that
- * keeps no history refuses: there the person disables the plugin instead, which keeps its files. A tombstone is recorded after the state, so the state is never the
- * version that is current (restoring the current version is a no-op).
- */
 export async function removeUiPlugin(host: IHost, input: { readonly id: string }, caller: UiPluginCaller): Promise<UiPluginApplied & { readonly documentVersion?: number }> {
   const root = rootOf();
   const folder = resolve(root, input.id);
@@ -238,7 +212,6 @@ export async function removeUiPlugin(host: IHost, input: { readonly id: string }
   return { application: "applied", documentVersion };
 }
 
-/** `ui.plugins.restore`: put version `version` back as a new version (the `ui_plugin` applier of the `ui-plugins` plugin re-runs every check). */
 export async function restoreUiPlugin(host: IHost, input: { readonly id: string; readonly version: number }, caller: UiPluginCaller): Promise<UiPluginApplied> {
   try {
     await restoreVersionOf(host, { kind: "ui_plugin", key: input.id, version: String(input.version), ...(caller.id === undefined ? {} : { caller: { id: caller.id } }) });

@@ -36,7 +36,7 @@ describe("probe", () => {
       observeRequests: (cb) => ((onRequest = cb), () => void (fetchRestored = true)),
     };
     const probe = createFreezeProbe(env);
-    probe.mark(FreezeMark.Send); // not started: ignored
+    probe.mark(FreezeMark.Send);
     probe.start();
     onRequest();
     clock = 100;

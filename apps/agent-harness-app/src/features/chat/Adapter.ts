@@ -1,10 +1,7 @@
 import type { ToolStatus, ToolView } from "../../feed/Reducer";
 import { sumDecimals } from "../../lib/Format";
 
-// The adapter between our `TurnView` and the shadcn chat patterns (Message, Trace). The patterns take plain props, so nothing here
-// depends on the Vercel `ai` package: this file only decides which line status and title a tool call or a reasoning block gets.
 
-/** The `status` of a `TraceLine`; none is a finished call. */
 export type LineStatus = "running" | "error" | "warning" | "pending" | undefined;
 
 const LINE_STATUS: Readonly<Record<ToolStatus, LineStatus>> = {
@@ -25,16 +22,12 @@ const TITLE: Readonly<Record<ToolStatus, (name: string) => string>> = {
   denied: (name) => `Denied ${name}`,
 };
 
-/** The detail of a shell call the turn's cancellation killed: the row is a warning (orange), not a failure. */
 export const CANCELLED_DETAIL = "cancelled";
 
-/** Display outcome only: process failures do not change a completed tool's transport state. */
 export type ToolPresentationOutcome =
   | { readonly status: Exclude<ToolStatus, "failed"> }
   | { readonly status: "failed"; readonly detail: string | null };
 
-// Active execution wins over stale result text. Terminal errors win over a successful shell header.
-// Completed shell results: nonzero/absent exit, timeout or cancellation -> failed; zero -> succeeded.
 export function toolPresentationOutcome(tool: ToolView, shell = bashView(tool)): ToolPresentationOutcome {
   switch (tool.status) {
     case "pending":
@@ -59,14 +52,11 @@ export const toolLine = (tool: ToolView, outcome = toolPresentationOutcome(tool)
   title: outcome.status === "failed" && outcome.detail !== null ? `Failed ${tool.name} (${outcome.detail})` : TITLE[outcome.status](tool.name),
 });
 
-/** Reasoning is a running line while the turn is live, a collapsed "Thought" after. */
 export const reasoningLine = (live: boolean): { readonly status: LineStatus; readonly title: string } =>
   live ? { status: "running", title: "Thinking" } : { status: undefined, title: "Thought" };
 
-// ---- turn state, usage and the model's window
 
 
-/** The context window of a model offering, in tokens: `capabilities.input.maxTokens`; null when the offering does not say. */
 export function contextWindowOf(offering: { readonly capabilities: Readonly<Record<string, unknown>> } | undefined): number | null {
   const input = offering?.capabilities["input"];
   const maxTokens = typeof input === "object" && input !== null ? (input as Record<string, unknown>)["maxTokens"] : undefined;
@@ -75,13 +65,11 @@ export function contextWindowOf(offering: { readonly capabilities: Readonly<Reco
 
 export type ContextUsage = { readonly tokens: number; readonly window: number | null; readonly percent: number | null };
 
-/** Tokens of a turn against the model's window: the percent is only there when the window is known (capped at 100). */
 export function contextUsage(usage: { readonly inputTokens: number; readonly outputTokens: number }, window: number | null): ContextUsage {
   const tokens = usage.inputTokens + usage.outputTokens;
   return { tokens, window, percent: window === null ? null : Math.min(100, Math.round((tokens / window) * 100)) };
 }
 
-/** One named part of the request (the SDK's camelCase of `sessions.context.measure`'s `components`). */
 export type ContextComponent = {
   readonly kind: string;
   readonly name: string | null;
@@ -90,13 +78,10 @@ export type ContextComponent = {
   readonly costUsd: string | null;
 };
 
-/** The tool definitions of one MCP server (`sessions.context.measure`'s `byServer`); a null server is the tools of no server, the built-in ones. */
 export type ContextServer = { readonly server: string | null; readonly tools: number; readonly tokens: number; readonly costUsd: string | null };
 
-/** The name a server row shows. */
 export const serverLabel = (server: string | null): string => server ?? "Built-in tools";
 
-/** What `sessions.context.measure` answers. */
 export type ContextMeasure = {
   readonly source: "last_request" | "transcript";
   readonly model?: string | null;
@@ -108,11 +93,9 @@ export type ContextMeasure = {
   readonly outputCostUsd: string | null;
   readonly components: readonly ContextComponent[];
   readonly notRecorded: readonly string[];
-  /** The tool definitions per MCP server, largest first; the tool definitions group shows these as its parts when present. */
   readonly byServer?: readonly ContextServer[];
 };
 
-/** A group of the card: the kinds that read as one line, in the order a request is sent. */
 const CONTEXT_GROUPS: readonly { readonly id: string; readonly label: string; readonly kinds: readonly string[]; readonly always?: boolean; readonly child: string }[] = [
   { id: "system", label: "System prompt", kinds: ["system"], always: true, child: "" },
   { id: "skill", label: "Skills", kinds: ["skill"], child: "skill" },
@@ -126,41 +109,30 @@ const CONTEXT_GROUPS: readonly { readonly id: string; readonly label: string; re
   { id: "tool_result", label: "Tool results", kinds: ["tool_result"], always: true, child: "tool" },
 ];
 
-/** What a stored transcript cannot show, as the card names it: a group whose kind is listed in `notRecorded` says so instead of 0. */
 const NOT_RECORDED_GROUP: Readonly<Record<string, string>> = { system: "system", skill: "skill", tool_definition: "tool_definition" };
 
 export type ContextTone = "ok" | "warn" | "danger";
 
 export type ContextRow = {
-  /** The group's id (`system`, `skill`, `tool_definition`, `user` ...). */
   readonly kind: string;
   readonly label: string;
   readonly tokens: number;
-  /** Of the request's tokens. */
   readonly percent: number;
-  /** The group's share of the input cost; null while unpriced or not recorded. */
   readonly costUsd: string | null;
-  /** The measure could not see this group (a stored transcript has no system prompt or tool definitions). */
   readonly notRecorded: boolean;
-  /** Each named part (a skill, a tool), largest first, when the group has names. */
   readonly parts: readonly { readonly name: string; readonly tokens: number; readonly costUsd: string | null }[];
 };
 
 export type ContextMeter = {
   readonly tokens: number;
   readonly window: number | null;
-  /** Of the window; null when it is not known (capped at 100). */
   readonly percent: number | null;
-  /** Amber from 70 percent of the window, red from 90. */
   readonly tone: ContextTone;
-  /** One row per group of what the request holds, in the order it is sent; a group with nothing is left out unless it is a fixed one. */
   readonly rows: readonly ContextRow[];
 };
 
-/** The sum of the costs when every one is known (a decimal string), else null: a group with an unpriced part has no cost. */
 const sumCost = (costs: readonly (string | null)[]): string | null => (costs.length === 0 || costs.some((cost) => cost === null) ? null : sumDecimals(costs as readonly string[]));
 
-/** The context in use against the window, and each group of the request with its tokens, share and cost; `bySize` puts the largest first. */
 export function contextMeter(measure: ContextMeasure, window: number | null, options: { readonly bySize?: boolean } = {}): ContextMeter {
   const sum = measure.components.reduce((total, part) => total + part.tokens, 0);
   const percent = window === null ? null : Math.min(100, Math.round((measure.totalTokens / window) * 100));
@@ -192,16 +164,12 @@ export function contextMeter(measure: ContextMeasure, window: number | null, opt
   };
 }
 
-// ---- the shell tool (`bash`)
 
-/** The name of the built-in shell tool: the one place the app spells it. */
 export const BASH_TOOL = "bash";
 
-/** A `bash` call as the chat shows it: the command, where it ran, how it ended, and its output without the status line. */
 export type BashView = {
   readonly command: string;
   readonly workdir: string | null;
-  /** The process's exit code; null when it was killed or the call failed before it ran. */
   readonly exit: number | null;
   readonly timedOut: boolean;
   readonly aborted: boolean;
@@ -211,7 +179,6 @@ export type BashView = {
 
 const STATUS_LINE = /^\[(exit (-?\d+|none) in [\d.]+ s|timed out after [^\]\r\n]*|aborted after [^\]\r\n]*)\](?:\r?\n|$)/;
 
-/** The view of a `bash` call (`tool.name` is `bash`), or null for any other tool. The output is the tool's own text, shown as it is, never as markup. */
 export function bashView(tool: ToolView): BashView | null {
   if (tool.name !== BASH_TOOL) {
     return null;
@@ -233,7 +200,6 @@ export function bashView(tool: ToolView): BashView | null {
   };
 }
 
-/** The line a `bash` call gets in the trace: the first line of its command, cut at 80 characters. */
 export function bashTitle(command: string): string {
   const first = command.split("\n")[0] ?? "";
   return first.length > 80 ? `${first.slice(0, 79)}…` : first;

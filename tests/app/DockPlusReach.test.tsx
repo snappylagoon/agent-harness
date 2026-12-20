@@ -11,9 +11,6 @@ import { RightSidebarEventKind, dispatchRightSidebar, resetRightSidebar } from "
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { cleanup, render, waitFor } from "./Dom";
 
-// The "+" of a tab strip sits at the strip's right end, which is also where the right sidebar's toggle is drawn over the strip. The toggle's box is absolutely placed over
-// the strip, so it must exist only while the toggle is drawn in it: an empty box still takes the pointer and the "+" under it never gets a click (happy-dom has no hit testing,
-// so the test asserts that no empty overlay is left over the strip).
 
 beforeEach(() => { window.history.replaceState(null, "", "#/chats"); resetPluginState(); resetLayouts(); resetRightSidebar(); });
 afterEach(() => { cleanup(); resetLayouts(); resetFlags(); resetRightSidebar(); });

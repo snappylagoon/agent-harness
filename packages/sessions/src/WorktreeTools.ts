@@ -1,12 +1,3 @@
-/**
- * The two worktree tools an agent manages project git worktrees (task folders) with:
- * - `worktree_read` (ops `list`, `status`, `discover`, `lineage`)
- * - `worktree_write` (ops `create`, `recreate`, `sync`, `remove`)
- *
- * Built over `ProjectWorkspaceService` so every call reuses the host's per-repo locking, rollback,
- * Windows file-lock retries, dirty/unmerged safety checks, and lineage tracking. Every call is
- * scoped to the project bound to the calling chat (or its root chat for a delegate).
- */
 
 import { z } from "zod";
 
@@ -46,19 +37,12 @@ export const WORKTREE_LEAD =
   "Project worktrees (task folders) of this chat's project, as data.";
 
 export type WorktreeToolsInit = {
-  /** The unit of work a call works in, and how it is given back (a write is committed there). */
   readonly open: () => Promise<LookupUnit>;
-  /** The tenant whose projects the tools work on; a function is read at each call. */
   readonly tenant?: string | (() => string);
-  /** The access policy (`OWNER_ONLY` by default). */
   readonly policy?: IAccessPolicy;
-  /** Root directory under which project folders live (`projectsBase`). */
   readonly projectsBase: string | (() => string);
-  /** Optional git runner override (tests). */
   readonly runGit?: GitRunner;
-  /** Scrubs secrets from text returned to the model. */
   readonly scrub?: (text: string) => string;
-  /** How long a call may run, in seconds (60 by default, because git worktree ops can be slow). */
   readonly timeoutSeconds?: number;
 };
 

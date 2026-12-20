@@ -9,7 +9,6 @@ import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
 import { gated, hostOf, jobWorld, runningTurn } from "./JobsSupport";
 import { ScriptedGenerator, SlowModel, ann, answer, childrenOfLead, delegateAgent, subAgentWorld, toolCall, until } from "./SubAgentSupport";
 
-// A catalog delegate as `catalogDelegates` builds it: background, with a running cap (docs/specs/PROJECT_WORKSPACE_PLAN.md, 3.2a).
 
 const helper = (maxRunning: number | undefined, delayMs = 400): AiDelegate => ({
   name: "explorer",

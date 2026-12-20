@@ -1,15 +1,3 @@
-// The shared-folder picker of a project's Add folder form (docs/APP.md, "Composer modals"): one reducer for its lifecycle.
-//
-// | state  | event                         | next                                   |
-// |--------|-------------------------------|----------------------------------------|
-// | Loading| list_ok (current request)     | Ready{items}                           |
-// | Loading| list_error (current request)  | Failed{message} (the path field works) |
-// | Ready  | pick(path)                    | Picked{items, path}                    |
-// | Picked | pick(path)                    | Picked{items, path}                    |
-// | Picked | edit_path(other text)         | Ready{items}                           |
-// | Picked | add_ok                        | Closed                                 |
-// | Picked | add_error(message)            | Picked{error}                          |
-// | any    | a list result of an old request, or any other event | unchanged         |
 
 export interface SharedFolderItem {
   path: string;
@@ -68,17 +56,13 @@ export function folderPickerReducer(state: FolderPickerState, event: FolderPicke
   }
 }
 
-/** The rows the section lists: none unless the list was read; none when nothing is shared. */
 export const pickerItems = (state: FolderPickerState): readonly SharedFolderItem[] =>
   state.phase === FolderPickerPhase.Ready || state.phase === FolderPickerPhase.Picked ? state.items : [];
 
-/** The section shows only with at least one shared folder. */
 export const showPickerList = (state: FolderPickerState): boolean => pickerItems(state).length > 0;
 
-/** The row's title: the base name of the folder. */
 export const folderBaseName = (path: string): string => path.split(/[\\/]/).filter((part) => part !== "").at(-1) ?? path;
 
-/** Rows whose path or any project name contains the text (case-insensitive); empty text keeps all. */
 export function filterSharedFolders(items: readonly SharedFolderItem[], search: string): readonly SharedFolderItem[] {
   const needle = search.trim().toLowerCase();
   if (needle === "") {

@@ -1,10 +1,3 @@
-/**
- * The seam between the chat shape and the harness's call types, for a binding that is transport plus converter:
- * `ChunkDeltas` turns the converter's `ChatStreamChunk`s into the deltas the stream assembler reads (thinking and text each get a
- * block; a switch between them closes one and opens the next; each tool call is its own opened, filled and closed block;
- * signed and redacted reasoning keep their signature and bytes), and `callErrorOfChat` turns a converter's error into the
- * `AiCallError` the retry and recovery rules read.
- */
 
 import { AiErrorCode } from "../ErrorCodes";
 import { AiCallErrorKind } from "../Errors";
@@ -35,7 +28,6 @@ type ErrorFacts = {
   readonly retryable: boolean;
 };
 
-/** The error as the retry and recovery rules read it, keeping the HTTP status and the chat shape's `error_type` it came with. */
 function callErrorOf(facts: ErrorFacts): AiCallError {
   const code = facts.providerCode ?? facts.errorType ?? AiErrorCode.StreamError;
   const origin = { status: facts.httpStatus, ...(facts.errorType === undefined ? {} : { errorType: facts.errorType }) };
@@ -48,18 +40,15 @@ function callErrorOf(facts: ErrorFacts): AiCallError {
   return aiCallError({ kind: facts.retryable ? AiCallErrorKind.Transport : AiCallErrorKind.Request, code, message: facts.message, retryable: facts.retryable, ...origin });
 }
 
-/** A converter's `ChatError` as the `AiCallError` the client retries or surfaces: its own `retryable` decides. */
 export function callErrorOfChat(error: ChatError): AiCallError {
   const body = error.body.error;
   return callErrorOf({ message: body.message, httpStatus: error.status, errorType: body.metadata.error_type, providerCode: body.metadata.provider_code, retryable: error.retryable });
 }
 
-/** The error a stream chunk carries (the chunk has no `retryable`: the status says it, as on the wire). */
 export function callErrorOfChunk(error: NonNullable<ChatStreamChunk["error"]>): AiCallError {
   return callErrorOf({ message: error.message, httpStatus: error.code, errorType: error.metadata?.error_type, providerCode: error.metadata?.provider_code, retryable: retryableStatus(error.code) });
 }
 
-/** Whether a chunk says anything the deltas carry: a role-only opening chunk does not, and so does not count as the stream having begun (a failure after it is still retried). */
 function carriesNothing(chunk: ChatStreamChunk): boolean {
   return (
     chunk.usage === undefined &&
@@ -76,10 +65,6 @@ function carriesNothing(chunk: ChatStreamChunk): boolean {
   );
 }
 
-/**
- * The chunks of one provider frame as what a binding's stream yields: each chunk with what only the raw frame knows, and a chunk
- * that carries nothing is left out, and a chunk that carries an error as the `AiCallError` that ends the list (so the binding's retry sees it before anything is delivered).
- */
 export function chatPieces(
   chunks: readonly ChatStreamChunk[],
   facts: { readonly providerStop?: string | undefined; readonly cacheWrite1hTokens?: number | null | undefined } = {},
@@ -123,7 +108,6 @@ export class ChunkDeltas {
   private next = 0;
   private open: { readonly kind: string; readonly index: number } | null = null;
 
-  /** `providerStop` is the provider's own stop reason of the frame the chunk came from, when it has one: it tells a full window from a full output cap. */
   chunk(chunk: ChatStreamChunk, providerStop?: string): AiDelta[] | AiCallError {
     if (chunk.error !== undefined) {
       return callErrorOfChunk(chunk.error);
@@ -132,12 +116,10 @@ export class ChunkDeltas {
     for (const choice of chunk.choices) {
       const delta = choice.delta;
       if (delta.reasoning_details !== undefined && delta.reasoning_details.length > 0) {
-        // the details say all of it (text, signature, redacted bytes): `reasoning` repeats their text
         for (const detail of delta.reasoning_details) {
           const text = "text" in detail && typeof detail.text === "string" ? detail.text : "";
           const signature = "signature" in detail && typeof detail.signature === "string" ? detail.signature : null;
           const redactedData = "data" in detail && typeof detail.data === "string" ? detail.data : null;
-          // a detail is its own block by its `index`: Claude's redacted thinking is a block beside the signed one
           const kind = "index" in detail && typeof detail.index === "number" ? `${BLOCK_REASONING}:${detail.index}` : BLOCK_REASONING;
           deltas.push(AiReasoningDeltaSchema.parse({ index: this.block(kind, deltas), text, signature, redactedData }));
         }
@@ -148,7 +130,6 @@ export class ChunkDeltas {
         deltas.push(AiTextDeltaSchema.parse({ index: this.block(BLOCK_TEXT, deltas), text: delta.content }));
       }
       for (const call of delta.tool_calls ?? []) {
-        // a call opens on its first chunk (id and name) and its argument fragments follow under the same `index`
         const kind = `${BLOCK_TOOL}:${call.index}`;
         const opening = this.open?.kind !== kind;
         const index = this.block(kind, deltas);

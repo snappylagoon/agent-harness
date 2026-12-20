@@ -6,7 +6,6 @@ import { FileExtractors } from "@agent-harness/sessions/files/Extractor";
 
 import { docxWith, fixtureBytes, markerOf, NOTES_MARKER, nonceWord, pdfWith, PDF_MARKER, pngOfWord, pptxWith, xlsxWith } from "./Fixtures";
 
-// OFFLINE: the fixtures of G11 to G13 are what they say they are (magic bytes, the marker is recoverable by the real extractors).
 
 const registry = defaultExtractors().reduce((all, one) => all.register(one), new FileExtractors());
 const textOf = async (bytes: Uint8Array, mediaType: string): Promise<string> => (await registry.extract({ bytes, mediaType }, {})).units.map((unit) => unit.text).join("\n");

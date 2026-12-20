@@ -5,8 +5,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import type { DemoContext } from "./Context";
 
-// The folders given to the file tools in the demo world (docs/PLUGINS.md, "Folders you add"): a list in memory, with the host's refusals (a path that is not
-// absolute, a whole drive, a folder of keys, `full` access for a caller who is not an operator) and nothing behind it: no folder is looked at.
 
 type Access = "ask" | "full";
 type Folder = { path: string; access: Access };
@@ -15,10 +13,8 @@ const ABSOLUTE = /^([A-Za-z]:[\\/]|\/|\\\\)/;
 const DRIVE_ROOT = /^([A-Za-z]:[\\/]?|\/)$/;
 const SECRET = /(^|[\\/])\.(ssh|aws|gnupg|kube|docker|git)([\\/]|$)/i;
 
-/** A chat's list: copied from the library on the first read or write (the host's seed), then its own; `projectFolders` is the toggle. */
 type ChatList = { folders: Folder[]; projectFolders: boolean };
 
-/** The refusals of an added folder, as the host's `workspace.folders.add` gives them. */
 function assertFolderPath(path: string): void {
   if (!ABSOLUTE.test(path)) {
     throw fail("workspace_folder_invalid", `'${path}' is not an absolute path`);
@@ -112,7 +108,6 @@ export function createFolders(context: DemoContext): Script {
     "session.folders.remove": (params) => {
       const { sessionId, path, scope } = params as { sessionId: string; path: string; scope?: FolderScope };
       const list = listOf(sessionId);
-      // the library only (the chats keep their copies), or this chat only
       const from = scope === FolderScope.Global ? folders : list.folders;
       const at = from.findIndex((folder) => same(folder.path, path));
       if (at < 0) {

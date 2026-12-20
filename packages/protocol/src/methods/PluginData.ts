@@ -9,11 +9,7 @@ import { verbatim } from "../wire/Verbatim";
 import { SubscriptionResult } from "../ws/Messages";
 import { WatchGap } from "./Subscriptions";
 
-// The public API of plugin data (docs/PLUGIN_DATA.md, "Public API"): a fixed generic method set over the collections plugins declare.
-// The collection is a path segment, never a method name: a hot-loaded plugin needs no new route. The plugin's own field names live in
-// `data`, open JSON that the case mapping leaves alone (a `z.record` is never mapped, docs/PROTOCOL.md).
 
-/** The most operations of one batch: the same number as `PLUGIN_DATA_BATCH_MAX` in `packages/plugin-data` (a test keeps them equal). */
 export const PLUGIN_DATA_API_BATCH_MAX = 100;
 
 const str = z.string();
@@ -45,7 +41,6 @@ export const PluginDataSchema = PluginDataCollection.extend({
   fields: z.record(z.string(), z.unknown()).optional().meta({ description: "The declared field types (what a filter may name)" }),
 });
 
-/** The record envelope: `data` is the plugin's own JSON. */
 export const PluginDataRecord = z.object({
   id: str,
   version,
@@ -69,11 +64,9 @@ const BatchOp = z.strictObject({
   scope_id: scopeId,
 });
 
-/** The ops a change event can carry (`PluginChangeOp` in `packages/core`). */
 export const PLUGIN_DATA_SUBSCRIBE_OPS = ["create", "update", "delete"] as const;
 export const PLUGIN_DATA_SUBSCRIBE_INCLUDES = ["ids", "full"] as const;
 
-/** The change event of a plugin collection in wire spelling; `before` and `after` are null when `include` is `ids`. */
 export const PluginDataChangeEvent = z.object({
   id: str,
   seq: z.number().int(),
@@ -97,7 +90,6 @@ export const PluginDataChangeEvent = z.object({
 const field = str.min(1).meta({ description: "The name of a field of type `file` in the collection's manifest" });
 const bytes = str.meta({ format: "binary", description: "The bytes of the file, as the response body" });
 
-/** What a stored file is: the hash and size are the store's, the rest is what the put named. */
 export const PluginDataFileMeta = z.object({
   record_id: str,
   field: str,
@@ -107,15 +99,12 @@ export const PluginDataFileMeta = z.object({
   name: str,
 });
 
-/** The search modes: the same strings as `VectorQueryMode` in `packages/plugin-data` (a test keeps them equal). */
 export const PLUGIN_DATA_SEARCH_MODES = ["vector", "text", "hybrid"] as const;
 
-/** The kinds of a reaction action and the access levels of a woken agent: the same words as `PluginReactionActionKind` and `PluginReactionAccess` in `packages/core` (a test keeps them equal; the core imports this package, so it cannot be imported here). */
 export const PLUGIN_REACTION_ACTION_KINDS = ["automation", "webhook", "agent_wake"] as const;
 export const PLUGIN_REACTION_ACCESS_LEVELS = ["read", "write", "delete"] as const;
 
 const reactionId = str.min(1).meta({ description: "The reaction's id" });
-// The action keeps its snake_case names at every depth (the binding parser of the host reads them as written).
 const ReactionActionInput = verbatim(
   z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("automation"), grant_id: str.min(1), script_id: str.min(1).optional() }),
@@ -157,7 +146,6 @@ const readErrors = ["plugin_data_not_found", "invalid_input", "forbidden_scope"]
 const writeErrors = ["plugin_data_not_found", "invalid_input", "forbidden_scope", "version_conflict", "plugin_data_quota"] as const;
 
 export const pluginData = methodsOf([
-  // Declared before `plugin_data.collections`: its alternative route `{plugin}` would otherwise match `openapi.json`.
   defineMethod({
     method: "plugin_data.openapi",
     transport: "rest",

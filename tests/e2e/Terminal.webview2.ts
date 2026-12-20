@@ -1,8 +1,3 @@
-// The terminal pane of the dock (plan docs/specs/DOCK_WORKSPACE_PLAN.md, D4), checked in the real desktop app. Deterministic and with no model: the flag is switched on in
-// Settings, the chat is made through the app's own client, the terminal is the palette command "New terminal here", and what the shell printed is read through the pane's
-// own screen hook (`aghText`: the screen is a canvas) and through the host (`terminals.get`). The marker technique of scripts/spikes/PtySpike.ts is used: the command typed is
-// never the text it prints (a product of two numbers), so the typed echo cannot pass for the output. The last checks restart the app on the same data and window profile
-// (ptys end with the engine: the pane says so and respawns) and look for orphan shell processes by pid.
 import { isAbsolute, join } from "node:path";
 import type { Page } from "playwright-core";
 
@@ -11,19 +6,14 @@ import type { AppClient } from "./Client";
 import { assert, goTo, launch, newRun, runSpec } from "./Steps";
 import { waitFor } from "./support/Index";
 
-const SETTLE_MS = 8_000; // the layout is written 500 ms after its last change, and WebView2 commits localStorage to disk about 5 s after a write (the app is killed, not closed)
-const MARKER = "21003"; // the product of 7001 and 3: no command below types it
+const SETTLE_MS = 8_000;
+const MARKER = "21003";
 
-/** What to type to print the marker without typing it, by the kind of shell. */
 const PRODUCT: Readonly<Record<string, string>> = { powershell: "7001*3", pwsh: "7001*3", cmd: "set /a 7001*3" };
 const productOf = (kind: string): string => PRODUCT[kind] ?? "echo $((7001*3))";
-/** A command that prints `a * 3` without typing it, for another `a` than the marker's. */
 const productFor = (kind: string, a: number): string => productOf(kind).replace("7001", String(a));
-/** A command that runs for two minutes unless it is interrupted. */
-// a program the shell starts: Windows PowerShell's own `Start-Sleep` is not ended by Ctrl+C (tests/host/TerminalsPty.test.ts)
 const SLEEP: Readonly<Record<string, string>> = { powershell: "ping -n 120 127.0.0.1 > nul", pwsh: "ping -n 120 127.0.0.1 > nul", cmd: "ping -n 120 127.0.0.1 > nul" };
 const sleepOf = (kind: string): string => SLEEP[kind] ?? "sleep 120";
-/** A command that prints the pty's size as the shell sees it; `sizeIn` reads it back (the last one printed). The typed text never holds the printed digits. */
 const SIZE: Readonly<Record<string, string>> = {
   powershell: 'Write-Output ("SZ{0}x{1}" -f $Host.UI.RawUI.WindowSize.Width, $Host.UI.RawUI.WindowSize.Height)',
   pwsh: 'Write-Output ("SZ{0}x{1}" -f $Host.UI.RawUI.WindowSize.Width, $Host.UI.RawUI.WindowSize.Height)',
@@ -36,7 +26,6 @@ function sizeIn(kind: string, text: string): { cols: number; rows: number } | nu
     const cols = [...text.matchAll(/Columns:\s+(\d+)/g)].pop()?.[1];
     return rows === undefined || cols === undefined ? null : { cols: Number(cols), rows: Number(rows) };
   }
-  // powershell prints columns x rows; `stty size` prints rows then columns
   const found = [...text.matchAll(/SZ(\d+)x(\d+)/g)].pop();
   if (found === undefined) {
     return null;
@@ -49,7 +38,6 @@ const panes = (page: Page) => page.locator("[data-pane-id]");
 const terminal = (page: Page) => page.locator("[data-terminal-id]");
 const screenText = async (page: Page): Promise<string> =>
   (await terminal(page).first().evaluate((frame) => (frame as unknown as { aghText?: () => string }).aghText?.() ?? "")) ?? "";
-/** What the host's pty has printed so far, read through the client (`terminals.attach` replays the kept screen): proves the host side apart from the screen. */
 async function hostText(app: AppClient, id: string, ms = 1_500): Promise<string> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), ms);
@@ -61,7 +49,6 @@ async function hostText(app: AppClient, id: string, ms = 1_500): Promise<string>
       }
     }
   } catch {
-    // the read window ended
   } finally {
     clearTimeout(timer);
   }
@@ -114,16 +101,14 @@ await runSpec("terminal", async (checks) => {
     assert(made.cwdSource !== "explicit", `cwd source: ${made.cwdSource}`);
     pid = made.pid ?? 0;
     await typeLine(page, productOf(kind));
-    // the keys must reach the shell (the host's buffer) and be drawn (the pane's screen): each is proved apart
     await waitFor(async () => (await hostText(app, terminalId)).includes(MARKER), 30_000, `the marker ${MARKER} in the host's buffer`);
     await waitFor(async () => (await screenText(page)).includes(MARKER), 30_000, `the marker ${MARKER} on the screen`);
   });
-  // --- keys beyond the marker: interrupt, history, a size change from the host and a multi-line paste (the host-side halves also run as unit tests on a real pty: tests/host/TerminalsPty.test.ts) ---
   await checks.check("Ctrl+C interrupts a running command and the prompt returns", async () => {
     await typeLine(page, sleepOf(kind));
-    await page.waitForTimeout(1_500); // the command is running: nothing typed next could run until it ends
+    await page.waitForTimeout(1_500);
     await page.keyboard.press("Control+C");
-    await page.waitForTimeout(2_500); // a shell that ignores the interrupt has what it runs ended by the host after about 1 s
+    await page.waitForTimeout(2_500);
     await typeLine(page, productFor(kind, 7002));
     await waitFor(async () => (await hostText(app, terminalId)).includes("21006"), 20_000, "the output 21006 of a command typed after Ctrl+C (the host's buffer; the sleep would still hold the shell)");
   });
@@ -145,8 +130,6 @@ await runSpec("terminal", async (checks) => {
   await checks.check("a multi-line paste runs each line", async () => {
     await terminal(page).first().locator("[data-slot=terminal-screen]").click();
     const text = `${productFor(kind, 7004)}\n${productFor(kind, 7005)}\n`;
-    // the clipboard event xterm listens to on its input element: the shell gets the lines as a paste (bracketed when it asked), not as typed keys
-    // (the page's own types are not in this project, so the code runs as text)
     await page.evaluate(`(() => {
       const area = document.querySelector("[data-terminal-id] textarea");
       const data = new DataTransfer();
@@ -174,12 +157,11 @@ await runSpec("terminal", async (checks) => {
   await checks.check("after a restart on the same data the pane says the process ended, and Respawn gives a prompt again", async () => {
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     const profile = join(desktop.runDir, "webview");
-    const workspaces = desktop.workspacesDir; // the chat's folder stays the same: the host takes a Respawn cwd only inside the chat's, the project's or a workspace folder
+    const workspaces = desktop.workspacesDir;
     await desktop.stop();
     desktop = await launch("terminal-again", run, { env: { WEBVIEW2_USER_DATA_FOLDER: profile, AGENT_HARNESS_WORKSPACES_DIR: workspaces } });
     page = desktop.page;
     app = await connectClient(page);
-    // the app opens on the chat it was left on; the address is set again here so the spec does not depend on it
     await goTo(page, `#/sessions/${chat}`);
     await page.locator("[data-slot=terminal-ended]").waitFor({ state: "visible", timeout: 60_000 });
     await page.getByRole("button", { name: "Respawn" }).click();
@@ -192,7 +174,6 @@ await runSpec("terminal", async (checks) => {
   await checks.check("closing the pane closes the terminal on the host and leaves no shell process", async () => {
     assert(pid > 0 && alive(pid), "the shell is not running before the close");
     await terminal(page).first().locator("[data-slot=terminal-screen]").click();
-    // Ctrl+K is the shell's while the terminal has the keyboard; the dock's own chord (Ctrl+Alt+W, "Close pane") still reaches the app
     await page.keyboard.press("Control+Alt+W");
     await waitFor(async () => (await app.client.terminals.list({})).items.length === 0, 30_000, "no terminal on the host");
     await waitFor(() => !alive(pid), 30_000, `the shell process ${pid} is gone`);

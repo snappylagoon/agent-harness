@@ -6,8 +6,6 @@ import { inUnit, seed, storeOf } from "./StorageSteps";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// The conformance steps of the attachment metadata (`session_files`): what every database must do the same. The sessions are the
-// ones `a pending turn is committed` seeds (the first) and `a second session of the first one's tenant is committed`.
 
 type Files = { second: string | null; ids: Map<string, string>; returned: SessionFileBlob[] };
 
@@ -23,7 +21,6 @@ function filesOf(world: World): Files {
   return files;
 }
 
-/** A hash is one hex digit in a table, repeated to the 64 a `sha256` has. */
 const sha = (digit: string): string => digit.repeat(64);
 const blobOf = (tenant: string, digit: string): SessionFileBlob => ({ tenant, sha256: sha(digit), storeKey: `${tenant}/${sha(digit)}` });
 const body = (rows: string[][]): string[][] => rows.slice(1);
@@ -34,7 +31,6 @@ steps.step("a second session of the first one's tenant is committed", async (wor
   filesOf(world).second = session.id;
 });
 
-/** Rows `label | session | tenant | hash | state | order`: the session is 1 or 2, the state live or deleted, the order is the minute it was created. */
 steps.step("these files are stored:", async (world: World, rows: string[][]) => {
   const store = storeOf(world);
   const files = filesOf(world);

@@ -12,8 +12,6 @@ import type { Visibility } from "@agent-harness/sessions/Access";
 import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
 import { updateSessionTypeSettings } from "@agent-harness/sessions/services/SessionTypeSettings";
 
-// The label registry on a host: seeded at start, administered by a tenant administrator, and what a turn's extraction does with it
-// (the registry goes to the operation as its own argument, and what the model proposes is kept or dropped by the mode).
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const root = AiCallerSchema.parse({ id: "root" });
@@ -23,7 +21,6 @@ class WithAdmin extends OwnerOnly {
     return caller.id === "root" ? createVisibility({ everything: true, tenant: "default" }) : super.visibility(caller);
   }
 
-  // the default policy lets every caller configure types: here only the administrator does
   override canConfigureTypes(caller: AiCaller): boolean {
     return caller.id === "root";
   }
@@ -59,7 +56,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

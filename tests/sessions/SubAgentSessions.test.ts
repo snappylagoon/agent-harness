@@ -22,7 +22,6 @@ import {
   until,
 } from "./SubAgentSupport";
 
-/** The state of the first turn of a session (a child's only turn), read and the read transaction ended. */
 const stateOf = async (world: Awaited<ReturnType<typeof subAgentWorld>>, sessionId: string): Promise<string> => {
   const session = await world.uow.sessions.get(sessionId);
   const turns = await world.uow.turns.onTimeline(session!.activeTimelineId as string);
@@ -30,7 +29,6 @@ const stateOf = async (world: Awaited<ReturnType<typeof subAgentWorld>>, session
   return turns[0]!.state;
 };
 
-/** The states of a turn that has not ended. */
 const LIVE_STATES: readonly string[] = [
   SessionTurnState.Pending,
   SessionTurnState.Running,
@@ -139,7 +137,6 @@ describe("listSubAgentSessions", () => {
     const ofSecond = await listSubAgentSessions(world.env, { caller: ann, sessionId: world.session.id, turnId: second.turn.id });
     expect(ofSecond.map((child) => child.title)).toEqual(["researcher: second"]);
 
-    // the lead's owner reads the child; a stranger finds neither it nor its parent
     const child = all[0]!;
     expect((await getSession(world.env, { caller: ann, sessionId: child.id })).session.id).toBe(child.id);
     await expect(getSession(world.env, { caller: bob, sessionId: child.id })).rejects.toMatchObject({ code: "session_not_found" });
@@ -157,7 +154,6 @@ describe("listSubAgentSessions", () => {
     await world.uow.commit();
     const child = (await childrenOfLead(world))[0]!;
     const parentId = world.session.id;
-    // bob may view the lead's session only
     const env = { ...world.env, access: { ...world.env.access, canView: (_caller: unknown, session: { id: string }) => session.id === parentId } };
     const seen = await getSession(env as typeof world.env, { caller: bob, sessionId: child.id });
     expect(seen.session.id).toBe(child.id);
@@ -205,16 +201,14 @@ describe("stopping the lead", () => {
       { name: "worker", description: "d", agent: delegateAgent("worker", workerModel, { tools: [noteTool(saved)] }) },
     ]);
     const run = generate(world.env, { caller: ann, sessionId: world.session.id, message: "go" });
-    // stop the lead while the child is certainly working (its model call has begun and has 400 ms to go), not at a guessed time
     void workerModel.started.then(() => run.cancel("stop"));
     const out = await run;
     await world.uow.commit();
     expect(out.turn.state).toBe(SessionTurnState.Canceled);
-    // give the child what it would need to do what it would have done: its model call is over, and its turn has ended
     await workerModel.waited;
     const child = (await childrenOfLead(world))[0]!;
     await until(async () => !LIVE_STATES.includes(await stateOf(world, child.id)), 30_000);
-    await new Promise((resolve) => setTimeout(resolve, 100)); // grace for a write that must not happen
+    await new Promise((resolve) => setTimeout(resolve, 100));
     const turns = await world.uow.turns.onTimeline(child.activeTimelineId as string);
     await world.uow.commit();
     expect(turns[0]!.state).toBe(SessionTurnState.Canceled);
@@ -240,7 +234,6 @@ describe("a grandchild", () => {
     await world.uow.commit();
     expect(grand).toHaveLength(1);
     expect(grand[0]).toMatchObject({ agentRef: "digger", parentSessionId: child.id, parentTurnId: turns[0]!.id, ownerId: "ann" });
-    // the grandchild is reached through the lead's session too: whoever views the lead views it
     expect(grand[0]!.parentSessionId).not.toBe(world.session.id);
   });
 });
@@ -293,7 +286,6 @@ describe("a background delegate", () => {
 
     const turns = await world.uow.turns.onTimeline(child.activeTimelineId as string);
     await world.uow.commit();
-    // the lead is done; the child is still working
     expect(turns[0]!.state === SessionTurnState.Running || turns[0]!.state === SessionTurnState.Pending).toBe(true);
     await until(async () => {
       const now = await world.uow.turns.get(turns[0]!.id);
@@ -319,7 +311,6 @@ describe("a background delegate and its job", () => {
     const lead = new SlowModel(300, toolCall("slowpoke", { input: { task: "think" } }), answer("started"));
     const world = await subAgentWorld([], slow, { lead });
     const run = generate(world.env, { caller: ann, sessionId: world.session.id, message: "go" });
-    // stop the lead once the background call has returned its handle (the child exists), while the lead is in its second model call
     void until(async () => (await childrenOfLead(world)).length === 1, 30_000).then(() => run.cancel("stop"));
     const out = await run;
     await world.uow.commit();
@@ -362,7 +353,6 @@ describe("listDelegates: what the Agents tab shows of a lead spawned with the sc
       ["digger", "done"],
       ["middle", "done"],
     ]);
-    // the nested one still names the delegate that started it
     expect(byName.get("digger")!.parentSessionId).toBe(byName.get("middle")!.id);
   });
 

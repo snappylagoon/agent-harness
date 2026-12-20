@@ -3,8 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { NEW_ARGUMENT, NEW_PROMPT, checkPrompt, checkPromptText, duplicateOf, namedPlaceholders, parsePrompt, serializePrompt, visiblePrompts } from "@agent-harness/app/features/settings/PromptCommands";
 import type { PromptForm, PromptRow } from "@agent-harness/app/features/settings/PromptCommands";
 
-// The pure part of the Prompts tab: the form and the file that stand for each other, the live check that mirrors the host's rules, and the library's filter
-// and search. The host's own reading of a file is tested in tests/host.
 
 const form = (patch: Partial<PromptForm>): PromptForm => ({ ...NEW_PROMPT, name: "review", body: "Review it.", ...patch });
 const argument = (patch: Partial<(typeof NEW_ARGUMENT)>) => ({ ...NEW_ARGUMENT, name: "focus", ...patch });

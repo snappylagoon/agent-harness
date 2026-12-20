@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { ROW_CAP, dropLast, toggleValue, unknownOf, visibleRows } from "@agent-harness/app/features/pickers/Select";
 
-// The pure part of the entity picker: toggling, the names the list lacks, and the rows a search leaves under the cap.
 
 describe("the entity picker's pure helpers", () => {
   test.each([

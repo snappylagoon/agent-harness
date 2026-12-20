@@ -10,32 +10,16 @@ import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 
-/**
- * A plugin bundle (docs/MARKETPLACE.md): one folder that holds skills and commands, with a name and a version, in the layout of a Claude Code plugin.
- *
- *   <bundle>/.claude-plugin/plugin.json     (or .codex-plugin/plugin.json, as Codex writes it) { "name": "my-bundle", "version": "1.0.0", "description": "...", "skills": "skills", "commands": "commands" }
- *   <bundle>/skills/<skill>/SKILL.md        (default folder: `skills`)
- *   <bundle>/commands/<command>.md          (default folder: `commands`)
- *   <bundle>/agents/<agent>.agent.yaml      (default folder: `agents`; the manifest's `agents` may list folders or files inside the bundle; docs/AGENTS.md)
- *
- * What is loaded: skills as `bundle:skill` (and the command `/bundle:skill`), commands as `/bundle:command`, agents as `bundle:agent` (read with the `bundle` scope of the agent
- * definition: no approvals, nothing wider than the host, no command, path or secret; a file that breaks a rule is a warning that names the key). What is not: `hooks/`, Codex's `apps`,
- * and an agent file that is not a `.agent.yaml`: each is named in a warning, never silently dropped. MCP servers (`.mcp.json`, `mcpServers`) are read and handed to `mcp-servers`.
- */
 
-/** Where a bundle's manifest may be: Claude Code's place first, then Codex's. */
 export const BUNDLE_MANIFESTS = [join(".claude-plugin", "plugin.json"), join(".codex-plugin", "plugin.json")] as const;
 
-/** The manifest of the bundle in `folder`, or null when it has none. */
 export function manifestOf(folder: string): string | null {
   const found = BUNDLE_MANIFESTS.find((one) => existsSync(join(folder, one)));
   return found === undefined ? null : join(folder, found);
 }
 
-/** The name grammar of a bundle: lowercase words joined by hyphens (it prefixes every skill and command it ships). */
 export const BUNDLE_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** A bundle that cannot be read: names the file. */
 export class BundleRefused extends Error {
   constructor(
     readonly path: string,
@@ -63,20 +47,16 @@ export interface IBundleManifest {
   readonly name: string;
   readonly version: string | null;
   readonly description: string;
-  /** Folders of the bundle that hold skill folders and command files. */
   readonly skills: readonly string[];
   readonly commands: readonly string[];
-  /** Folders and `*.agent.yaml` files of the bundle that hold its agents. */
   readonly agents: readonly string[];
 }
 
-/** What reading a bundle left out or did not act on, named. */
 export interface IBundleWarning {
   readonly path: string;
   readonly message: string;
 }
 
-/** A folder named by a manifest must stay inside the bundle. */
 function insideOf(folder: string, given: string, manifest: string): string {
   const target = resolve(folder, given);
   const out = relative(resolve(folder), target);
@@ -86,7 +66,6 @@ function insideOf(folder: string, given: string, manifest: string): string {
   return target;
 }
 
-/** The manifest of the bundle in `folder`. Throws `BundleRefused`. */
 export function readManifest(folder: string): IBundleManifest {
   const path = manifestOf(folder);
   if (path === null) {
@@ -116,15 +95,12 @@ export function readManifest(folder: string): IBundleManifest {
   };
 }
 
-/** An agent file of a bundle that read. */
 export interface IBundleAgent {
-  /** The registry id: `<bundle>:<slug>`. */
   readonly id: string;
   readonly path: string;
   readonly parsed: AgentParsed;
 }
 
-/** The agent files named by `targets` (a folder: its `*.agent.yaml` files; or a file), those that read under the `bundle` scope, and a warning for each that did not. */
 function agentsOf(bundle: string, targets: readonly string[], warnings: IBundleWarning[]): IBundleAgent[] {
   const files: string[] = [];
   const notAgent = (path: string): void => {
@@ -165,20 +141,16 @@ function agentsOf(bundle: string, targets: readonly string[], warnings: IBundleW
   return found;
 }
 
-/** A bundle read: its manifest, the skills (under their own names) and commands (named `bundle:name`), and what was left out. */
 export interface IBundle {
   readonly folder: string;
   readonly manifest: IBundleManifest;
   readonly skills: readonly AiSkill[];
   readonly commands: readonly { readonly name: string; readonly entry: ICommandEntry }[];
-  /** The agents it ships that read under the `bundle` scope, by registry id `<bundle>:<slug>`. */
   readonly agents: readonly IBundleAgent[];
-  /** The MCP servers it ships, by their own names, as written (`.mcp.json`, `mcpServers` of the manifest: inline or the path of a file inside the bundle). */
   readonly mcpServers: Readonly<Record<string, unknown>>;
   readonly warnings: readonly IBundleWarning[];
 }
 
-/** The servers of one `mcpServers` value or `.mcp.json` file: `{ mcpServers: {...} }` or the map itself. */
 function serversIn(value: unknown): Record<string, unknown> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
@@ -220,7 +192,6 @@ function mcpServersOf(folder: string, manifestPath: string, raw: Record<string, 
   return found;
 }
 
-/** Read the bundle in `folder`. A skill or command file that does not load is a warning; a manifest that does not is `BundleRefused`. */
 export function readBundle(folder: string): IBundle {
   const manifest = readManifest(folder);
   const warnings: IBundleWarning[] = [];
@@ -257,7 +228,6 @@ export function readBundle(folder: string): IBundle {
   const commands: { name: string; entry: ICommandEntry }[] = [];
   for (const directory of manifest.commands) {
     for (const found of commandPaths(directory)) {
-      // `_conventions.md` is a document the other files point to (Codex plugins write them), not a command
       if (found.base.startsWith("_")) {
         continue;
       }
@@ -272,29 +242,23 @@ export function readBundle(folder: string): IBundle {
   return { folder, manifest, skills, commands, agents: agentsOf(manifest.name, manifest.agents, warnings), mcpServers: mcpServersOf(folder, manifestPath, raw, warnings), warnings };
 }
 
-/** What a person is told before a bundle is installed: what it ships, and what could run. */
 export interface IBundleContents {
   readonly name: string;
   readonly version: string | null;
   readonly skills: number;
   readonly commands: number;
-  /** Files that are code (scripts, binaries) or sit in `scripts/` or `bin/`: what a skill could be told to run. */
   readonly scripts: readonly string[];
   readonly hooks: boolean;
   readonly mcp: boolean;
-  /** Codex "apps" (connectors): not loaded here. */
   readonly apps: boolean;
-  /** The agents it ships (`*.agent.yaml`), each with what it needs, so the trust step can list them. */
   readonly agents: readonly IBundleAgentSummary[];
 }
 
-/** An agent of a bundle as the trust review lists it. */
 export interface IBundleAgentSummary {
   readonly name: string;
   readonly description: string;
   readonly skills: readonly string[];
   readonly mcp: readonly string[];
-  /** The start of its instructions: model-facing text a person reads before it is enabled. */
   readonly instructions: string;
 }
 
@@ -353,7 +317,6 @@ export function bundleContents(folder: string): IBundleContents {
   };
 }
 
-/** The bundle folders directly inside `directory` (those with a manifest), or `directory` itself when it is one. */
 export function bundleFolders(directory: string): string[] {
   const root = resolve(directory);
   if (manifestOf(root) !== null) {

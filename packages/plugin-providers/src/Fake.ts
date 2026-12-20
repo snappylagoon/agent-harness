@@ -27,15 +27,12 @@ import { bindingEntry } from "./Entry";
 import { scriptedChatChunks, scriptedChatResult, textOfRequest } from "./ScriptedChat";
 import type { ScriptedChatAnswer } from "./ScriptedChat";
 
-/** A scripted tool call: the tool's registry id and the input the model gives it. */
 export const ScriptedToolCallSchema = z.strictObject({
   name: z.string().min(1),
   input: z.record(z.string(), z.unknown()).default(() => ({})),
-  /** The `tool_use` id; left out, `call-<n>` counting the calls scripted so far. */
   id: z.string().min(1).optional(),
 });
 
-/** One scripted reply: text, or text and tool calls (the model then stops to use them), with the tokens it reports. */
 export const ScriptedReplySchema = z.union([
   z.string(),
   z.strictObject({
@@ -46,16 +43,10 @@ export const ScriptedReplySchema = z.union([
 ]);
 export type ScriptedReply = z.input<typeof ScriptedReplySchema>;
 
-/**
- * The ids a request names, as an operation's transcript writes them (`[id] user: ...`), in order: what a scripted answer cannot
- * know ahead of time. `$MESSAGE_ID` in a scripted text is the first of them and `$MESSAGE_IDS` the list, as JSON; `$FACT_ID` and `$FACT_IDS` are the same for the
- * JSON lines (`{"id":...`) a judge is shown.
- */
 export function messageIdsOf(request: ChatRequest): string[] {
   return [...textOfRequest(request).matchAll(/^\[([^\]\n]+)\] (?:user|assistant|system|tool):/gm)].map((found) => found[1] as string);
 }
 
-/** The `"id"` of each JSON line of a request, in order: the facts a judge is shown (`$FACT_ID` is the first, `$FACT_IDS` the list). */
 export function factIdsOf(request: ChatRequest): string[] {
   return [...textOfRequest(request).matchAll(/^\{"id":"([^"]+)"/gm)].map((found) => found[1] as string);
 }
@@ -73,7 +64,6 @@ function filled(text: string, request: ChatRequest): string {
     .replaceAll("$FACT_ID", facts[0] ?? "no-fact");
 }
 
-/** The chunks of a whole `ChatResult`: the text, one chunk per tool call, then the finish with the usage. */
 function chatChunksOf(result: ChatResult): ChatStreamItem[] {
   const message = (result.choices[0]?.message ?? {}) as { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] };
   const usage = result.usage;
@@ -85,14 +75,9 @@ function chatChunksOf(result: ChatResult): ChatStreamItem[] {
   });
 }
 
-/**
- * A binding that answers from a script and records every `ChatRequest` it is sent. No network. The script cycles by default (one
- * reply is an answer that never changes); `cycle: false` keeps the last reply once the script has run out.
- */
 export class ScriptedBinding implements IAiBinding {
   readonly shape = BINDING_SHAPE_CHAT;
 
-  /** Every request the script was sent, in order: the exact `ChatRequest` the client checked. */
   readonly requests: ChatRequest[] = [];
 
   private next = 0;
@@ -133,15 +118,12 @@ export class ScriptedBinding implements IAiBinding {
   }
 }
 
-/** The size of the vectors `HashEmbeddingBinding` makes: a hashing embedder's own, recorded with each vector. */
 export const FAKE_EMBEDDING_DIMENSIONS = 1024;
 
-/** A word as the fake embedder sees it: lower case letters and digits. */
 function wordsOf(text: string): string[] {
   return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
-/** FNV-1a over a word: the same word is the same dimension, in every process. */
 function bucketOf(word: string, dimensions: number = FAKE_EMBEDDING_DIMENSIONS): number {
   let hash = 0x811c9dc5;
   for (const char of word) {
@@ -151,12 +133,10 @@ function bucketOf(word: string, dimensions: number = FAKE_EMBEDDING_DIMENSIONS):
   return hash % dimensions;
 }
 
-/** The dimension a word lands in: two words of one bucket are the same to the hashing embedder, which a scenario uses as its synonym. */
 export function embeddingBucketOf(word: string, dimensions: number = FAKE_EMBEDDING_DIMENSIONS): number {
   return bucketOf(word.toLowerCase(), dimensions);
 }
 
-/** One text as a unit vector: its words hashed into `dimensions` buckets (1,024 by default). Texts that share words are near; texts that share none are orthogonal. */
 export function hashEmbedding(text: string, dimensions: number = FAKE_EMBEDDING_DIMENSIONS): number[] {
   const vector = new Array<number>(dimensions).fill(0);
   for (const word of wordsOf(text)) {
@@ -167,7 +147,6 @@ export function hashEmbedding(text: string, dimensions: number = FAKE_EMBEDDING_
   return norm === 0 ? vector : vector.map((value) => value / norm);
 }
 
-/** One file as a unit vector: its bytes hashed (FNV-1a, four seeds) into buckets. The same bytes are the same vector, in every process. */
 export function bytesEmbedding(data: Uint8Array, dimensions: number = FAKE_EMBEDDING_DIMENSIONS): number[] {
   const vector = new Array<number>(dimensions).fill(0);
   for (let seed = 0; seed < 4; seed += 1) {
@@ -184,31 +163,19 @@ export function bytesEmbedding(data: Uint8Array, dimensions: number = FAKE_EMBED
 }
 
 
-/**
- * A deterministic embedder, offline: a bag of hashed words (`hashEmbedding`). Not meaning, but enough to say that two texts
- * that share words are near and a text that shares none is not, which is what a memory scenario needs from a model. It
- * records every text it was asked to embed; `failing` makes it answer a transport error (a model that is down), and so does
- * `failOn` for a call that holds an input with that text in it (a model that fails some inputs). A file input is embedded as
- * a hash of its bytes (`bytesEmbedding`), and counted in `files`. It serves embeddings only: a chat call is a `request` error.
- */
 export class HashEmbeddingBinding implements IAiBinding {
   readonly shape = BINDING_SHAPE_CHAT;
 
   constructor(readonly dimensions: number = FAKE_EMBEDDING_DIMENSIONS) {}
 
-  /** Every text embedded, in order. */
   readonly embedded: string[] = [];
 
-  /** Calls made, failed ones too. */
   calls = 0;
 
-  /** While true, every call is a transport error: the embedding model is down. */
   failing = false;
 
-  /** A call with a text input that contains this is a transport error, others are answered. */
   failOn: string | null = null;
 
-  /** Files embedded, in order: their sizes in bytes. */
   readonly files: number[] = [];
 
   async embed(request: EmbedRequest, _signal?: AbortSignal): Promise<AiTurn | AiCallError> {
@@ -243,19 +210,15 @@ export class HashEmbeddingBinding implements IAiBinding {
   }
 }
 
-/** The fake provider's binding: the script answers text, the hashed bag of words answers embeddings. */
 export class FakeBinding implements IAiBinding {
   readonly shape = BINDING_SHAPE_CHAT;
 
   readonly embedding = new HashEmbeddingBinding();
 
-  /** The embedder of a narrower model (`narrowEmbedModel`), whose vectors have another size. */
   readonly narrow: HashEmbeddingBinding;
 
-  /** The id of the narrow model, when the provider has one. */
   narrowModelId: string | null = null;
 
-  /** Every request the script was sent (an embedding call is not one): what a scenario reads of the text models' requests. */
   get requests(): ChatRequest[] {
     return this.scripted.requests;
   }
@@ -282,33 +245,22 @@ export class FakeBinding implements IAiBinding {
 }
 
 export const FakeOptionsSchema = z.strictObject({
-  /** The provider id; its one model is registered as `<id>:<model>`. */
   id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).default("fake"),
   model: z.string().min(1).default("scripted"),
-  /** Text, or `{ text?, tools: [{ name, input, id? }], usage? }` for a reply that asks for tools. */
   replies: z.array(ScriptedReplySchema).min(1).default(["fake answer"]),
-  /** Start again from the first reply when the script ends (the default); false: the last reply is repeated. */
   cycle: z.boolean().default(true),
-  /** The model's card: its context window and its largest reply (what a compaction threshold is sized from). */
   contextTokens: z.number().int().min(1).default(100_000),
   outputTokens: z.number().int().min(1).default(4000),
-  /** What the scripted model reads besides text (a message with a picture is refused by a model that does not list it). */
   scriptedMedia: z.array(z.enum(["image", "audio", "video"])).default([]),
-  /** A second model of the provider, `<id>:<embedModel>`, that embeds (`HashEmbeddingBinding`); none when left out. */
   embedModel: z.string().min(1).optional(),
-  /** A third model, `<id>:<multimodalEmbedModel>`, that embeds text and images (a file is a hash of its bytes); none when left out. */
   multimodalEmbedModel: z.string().min(1).optional(),
-  /** A fourth model, `<id>:<narrowEmbedModel>`, that embeds text in vectors of `narrowEmbedDimensions` (a model of another size than 1,024); none when left out. */
   narrowEmbedModel: z.string().min(1).optional(),
   narrowEmbedDimensions: z.number().int().min(2).default(256),
-  /** The input window (tokens) of the embedding models: what a text is chunked to. */
   embedInputTokens: z.number().int().min(1).default(8000),
-  /** Inputs per call of the embedding models. */
   embedInputsPerCall: z.number().int().min(1).default(64),
 });
 export type FakeOptions = z.input<typeof FakeOptionsSchema>;
 
-/** For tests: a scripted provider and one model it serves (so a scenario needs no network and no credentials). */
 export default definePlugin<FakeOptions>({
   name: "provider-fake",
   inject: ["providers", "models"],

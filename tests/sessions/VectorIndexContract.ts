@@ -6,13 +6,11 @@ import type { NearestQuery } from "@agent-harness/sessions/repositories/VectorIn
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 import { seedSession } from "../db/support";
 
-// The rules of `IVectorIndex` (the default brute-force one): the database decides the candidates, the index only ranks them.
 
 const T1 = "acme";
 const T2 = "other";
 const at = (minute: number): Date => new Date(Date.UTC(2026, 0, 1, 12, minute));
 
-/** Sessions of ann and bob in tenant `acme`, one of carol in `other`; each has one owner of the same vector, so only the rules tell them apart. */
 export async function world(open: () => Promise<ISessionUnitOfWork>) {
   const uow = await open();
   const vectors = [
@@ -30,10 +28,6 @@ export async function world(open: () => Promise<ISessionUnitOfWork>) {
   return uow;
 }
 
-/**
- * The same three sessions as `world`, each with one file and one unit of it whose vector is the owner `file-<name>` (the unit's id): the
- * rules of a `file_unit` owner are those of any owner, and a unit whose file was deleted is no candidate (the file row only marked).
- */
 export async function fileUnitWorld(open: () => Promise<ISessionUnitOfWork>, deleted: readonly string[] = []) {
   const uow = await open();
   for (const [order, one] of [{ name: "ann", tenant: T1 }, { name: "bob", tenant: T1 }, { name: "carol", tenant: T2 }].entries()) {
@@ -54,7 +48,6 @@ export async function fileUnitWorld(open: () => Promise<ISessionUnitOfWork>, del
 const newSessionUnit = (tenant: string, sessionId: string, fileId: string, id: string) =>
   ({ ...newSessionFileUnit({ tenant, sessionId, fileId, unitIndex: 0, kind: FileUnitKind.Page, label: "page 1", text: "text", extractor: "pdf", extractorVersion: "1" }), id });
 
-/** What a history search passes with its candidates: no filter of its own. */
 const NO_FILTERS = { sessionTypes: null, labels: null, since: null, until: null, timeline: "active", edge: null } as const;
 
 export const askUnits = (extra: Partial<NearestQuery["within"]> = {}): NearestQuery =>
@@ -69,7 +62,6 @@ export const ask = (extra: Partial<NearestQuery["within"]> = {}, rest: Partial<N
   ...rest,
 });
 
-/** The rules every `IVectorIndex` keeps (the default brute force, and the opt-in pgvector one): `open` gives a unit of work on a fresh store. `timeoutMs` is the per-test ceiling of a server-backed index (`setDefaultTimeout` of another file in the same process decides the default, so it is not relied on). */
 export function vectorIndexRules(name: string, open: () => Promise<ISessionUnitOfWork>, timeoutMs?: number): void {
   describe(`the vector index: ${name}`, () => {
     test("ranks by cosine, nearest first, and keeps Float32 precision", async () => {

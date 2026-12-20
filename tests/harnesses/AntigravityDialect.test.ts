@@ -1,4 +1,3 @@
-/** The Antigravity dialect: argv, env rules, version gate, and a scripted `agy acp` peer. */
 import { describe, expect, test } from "bun:test";
 import { createScriptedAcpPeer, step, type PeerStep } from "../../packages/acp/src/testing";
 import {

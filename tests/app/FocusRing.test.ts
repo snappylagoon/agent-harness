@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Focus rings: inputs draw the ring inside their border box; the chat history panel draws none. Class strings are read from the sources (happy-dom has no layout).
 
 const APP = ["agent", "harness", "app"].join("-");
 const UI = join(import.meta.dir, "..", "..", "apps", APP, "src", "components", "ui");

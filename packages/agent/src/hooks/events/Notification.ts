@@ -7,12 +7,6 @@ import { HookEvent } from "../Names";
 import { NotificationKind } from "../Notifications";
 import { hookPayload } from "../Payload";
 
-/**
- * Something needs a person's attention: an approval or a question is waiting, or a turn finished or failed. Derived from
- * `tool.approval_requested`, `ask.requested` and `turn.ended` (`hooks/Notifications.ts`), so a UI or a webhook can notify.
- * It carries no content and no tool arguments: the kind, a fixed title, and ids. `ref` is what an answer names (the ask),
- * `state` the turn's end, `origin_session_id` the lead's session when the turn is a sub-agent's.
- */
 export const NotificationPayloadSchema = hookPayload(HookEvent.Notification, {
   kind: z.enum(NotificationKind),
   title: z.string().min(1),
@@ -36,6 +30,5 @@ export const Notification = {
   matcherField: "kind",
   modifies: { input: null, output: null },
   schema: NotificationPayloadSchema,
-  // derived, not read one event at a time: the bridge runs a per-turn `NotificationProjection` (it remembers the lead's session)
   fromLoop: () => null,
 } as const satisfies HookEventDescriptor;

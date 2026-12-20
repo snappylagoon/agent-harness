@@ -26,7 +26,6 @@ export const draftOf = (document: AutomationScriptDocument): Draft => ({ name: d
 export const dirty = (state: EditorState): boolean => "draft" in state && (state.base === null ? state.draft.name !== "" || state.draft.source !== "" : state.draft.name !== state.base.name || state.draft.source !== state.base.source || state.draft.language !== state.base.manifest.language);
 export const busy = (state: EditorState): boolean => state.phase === EditorPhase.Loading || state.phase === EditorPhase.Saving || state.phase === EditorPhase.Deleting;
 
-/** Async replies require the matching request/phase; refetches never replace an unsaved draft. */
 export function editorTransition(state: EditorState, event: Event): EditorState {
   switch (event.type) {
     case EditorEvent.New: return busy(state) ? state : { phase: EditorPhase.Draft, base: null, draft: { name: "", source: "", language: "typescript" } };

@@ -17,14 +17,12 @@ import type { FileRuntime } from "./PluginFiles";
 import type { VectorDrain, VectorDrainOutcome } from "./VectorDrain";
 import type { PluginVectorPort, VectorQueryMode, VectorResult } from "./VectorPort";
 
-/** Where a document lives: the kind is one of the manifest's `scopes`, the id says which one (a user id, a project id). */
 export type PluginScope = { readonly kind: string; readonly id: string };
 
 export const PLUGIN_DATA_LIST_MAX = 200;
 export const PLUGIN_DATA_BATCH_MAX = 100;
 
 export type PluginListOptions = {
-  /** The scopes to read, in order of rising priority: on the same id the LATER scope wins (`[user, project]`: the project one). */
   readonly scopes: readonly PluginScope[];
   readonly filter?: unknown;
   readonly order?: unknown;
@@ -33,7 +31,6 @@ export type PluginListOptions = {
 };
 export type PluginListPage = { readonly rows: readonly PluginRecord[]; readonly nextCursor: string | null };
 
-/** Why a write happened, for its change event: who caused it, the chain it belongs to, and how many reactions deep it is. Left out: caused by the plugin itself, depth 0. */
 export type PluginCause = {
   readonly causedBy?: Record<string, unknown>;
   readonly correlationId?: string;
@@ -44,10 +41,8 @@ export type PluginWriteOptions = { readonly scope: PluginScope; readonly cause?:
 
 export const PLUGIN_EVENTS_PAGE_MAX = 500;
 export type PluginEventsOptions = { readonly scope?: PluginScope; readonly afterSeq: number; readonly limit?: number };
-/** A page of change events, oldest first, and the highest seq of the collection (where a new reader starts). */
 export type PluginEventsPage = { readonly events: readonly PluginChangeEvent[]; readonly head: number };
 
-/** The wire shape (snake_case) of a stored change event. */
 export function toChangeEvent(row: PluginEventRecord): PluginChangeEvent {
   return {
     id: row.id,
@@ -70,9 +65,7 @@ export function toChangeEvent(row: PluginEventRecord): PluginChangeEvent {
   };
 }
 export type PluginUpdateOptions = PluginWriteOptions & {
-  /** The version the caller read. Left out: the version read now (last writer wins). A stale one raises `version_conflict`. */
   readonly expectedVersion?: number;
-  /** Merge the top-level keys of `data` into the stored data, instead of replacing it. */
   readonly merge?: boolean;
 };
 
@@ -82,7 +75,6 @@ export type PluginBatchOp =
   | { readonly op: "upsert"; readonly scope: PluginScope; readonly id: string; readonly data: Record<string, unknown> }
   | { readonly op: "delete"; readonly scope: PluginScope; readonly id: string };
 
-/** What a handle needs from its service. */
 export interface CollectionDeps {
   readonly open: () => Promise<ISessionUnitOfWork>;
   readonly tenant: () => string;
@@ -90,7 +82,6 @@ export interface CollectionDeps {
   readonly limits: BudgetLimits;
   readonly rate: WriteRate;
   readonly files: FileRuntime;
-  /** Present when the manifest declares a `vector` field. */
   readonly vectors?: { readonly port: PluginVectorPort; readonly drain: VectorDrain };
 }
 
@@ -107,13 +98,7 @@ const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}
 
 const paths = (errors: readonly PluginDataFilterError[]): string => errors.map((e) => `${e.path === "" ? "(root)" : e.path}: ${e.message}`).join("; ");
 
-/**
- * One collection of one plugin (document tier). The plugin and collection come from the handle and the tenant from the host:
- * the caller never names them, so a plugin cannot reach the data of another. Each call is one unit of work, committed or rolled
- * back; `transaction` gives a handle bound to one unit for several calls.
- */
 export class PluginCollection {
-  /** The file scope: put, get, list, delete (metadata only) and presign. The bytes live in the `files` seam. */
   readonly files: PluginFiles;
 
   constructor(
@@ -133,7 +118,6 @@ export class PluginCollection {
     });
   }
 
-  /** The repository of the collection's tier: the document rows in `plugin_records`, or the real table. Events and file metadata are always the ledger's. */
   private repo(uow: ISessionUnitOfWork): Pick<IPluginDataRepository, "get" | "query" | "count" | "usage" | "create" | "update" | "upsert" | "delete"> {
     return this.manifest.tier === PluginDataTier.Table ? uow.pluginTable({ plugin: this.plugin, manifest: this.manifest }) : uow.pluginData;
   }
@@ -171,7 +155,6 @@ export class PluginCollection {
     );
   }
 
-  /** Search the `vector` field: by vector, by words, or both fused (rank fusion). Scopes follow the same rule as `list`. Raises `invalid_input` when the manifest has no vector. */
   async search(options: PluginSearchOptions): Promise<VectorResult & { readonly rows: readonly PluginRecord[] }> {
     const port = this.deps.vectors?.port;
     if (port === undefined) {
@@ -198,7 +181,6 @@ export class PluginCollection {
     return { ...result, rows };
   }
 
-  /** One embed pass over the queue of this collection (the host schedules it). Null: no vector field. */
   async backfill(batchSize?: number): Promise<VectorDrainOutcome | null> {
     return (await this.deps.vectors?.drain.run(batchSize)) ?? null;
   }
@@ -230,12 +212,10 @@ export class PluginCollection {
     return (await this.writes([{ op: "upsert", scope: options.scope, id, data }], options.cause))[0] as PluginRecord;
   }
 
-  /** A soft delete; whether a live row was there. */
   async delete(id: string, options: PluginWriteOptions): Promise<boolean> {
     return (await this.writes([{ op: "delete", scope: options.scope, id }], options.cause))[0] === true;
   }
 
-  /** Up to 100 writes in one unit of work: all of them or none. One result per op, in order (a record, or a boolean for a delete). */
   async batch(ops: readonly PluginBatchOp[], cause?: PluginCause): Promise<readonly (PluginRecord | boolean)[]> {
     if (ops.length === 0 || ops.length > PLUGIN_DATA_BATCH_MAX) {
       throw invalid(`a batch holds 1 to ${PLUGIN_DATA_BATCH_MAX} operations`, { count: ops.length });
@@ -243,11 +223,6 @@ export class PluginCollection {
     return await this.writes(ops, cause);
   }
 
-  /**
-   * Pull replay: the change events of the collection after `afterSeq` (one scope, or all of them), oldest first, and the head seq.
-   * `cursor_expired` propagates when `afterSeq` is older than the retained events. The scope filter applies after the read, so a
-   * page can hold fewer than `limit` events: continue from the last `seq` you saw.
-   */
   async events(options: PluginEventsOptions): Promise<PluginEventsPage> {
     if (options.scope !== undefined) {
       this.key(options.scope);
@@ -262,7 +237,6 @@ export class PluginCollection {
     });
   }
 
-  /** Runs `work` with a handle bound to one unit of work: committed when it returns, rolled back when it throws. */
   async transaction<T>(work: (handle: PluginCollection) => Promise<T>): Promise<T> {
     if (this.bound !== null) {
       return await work(this);
@@ -324,7 +298,6 @@ export class PluginCollection {
     }
   }
 
-  /** The meta every write carries: the secret fields and schema version of the manifest, and the cause. */
   private metaOf(cause: PluginCause | undefined): PluginWriteMeta {
     const secretFields = Object.entries(this.manifest.fields ?? {})
       .filter(([, field]) => (field as { secret?: boolean }).secret === true)
@@ -339,7 +312,6 @@ export class PluginCollection {
   }
 
   private async writes(ops: readonly PluginBatchOp[], cause?: PluginCause): Promise<readonly (PluginRecord | boolean)[]> {
-    // everything that needs no database is checked before the unit opens
     let addRows = 0;
     let addBytes = 0;
     for (const op of ops) {
@@ -407,11 +379,9 @@ export class PluginCollection {
         return row;
       }
       case "delete": {
-        // the vectors go in the same unit as the soft delete
         await this.deps.vectors?.port.delete(op.id, op.scope, uow);
         const gone = await this.repo(uow).delete(key, op.id, meta);
         if (gone) {
-          // metadata only: the blobs stay for the sweep
           await this.files.dropRecord(uow, key, op.id);
         }
         return gone;

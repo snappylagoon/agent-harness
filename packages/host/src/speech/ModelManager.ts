@@ -11,25 +11,17 @@ import type { ModelEntry } from "./Catalogue";
 import { DownloadEventKind, DownloadFailure, initialDownload, reduceDownload } from "./ModelDownloadState";
 import type { DownloadEvent, DownloadState } from "./ModelDownloadState";
 
-/** The model's state as the wire shows it (`SpeechModelStatus`): `reason` says why a failed download failed. */
 export type ModelStatus =
   | { readonly state: typeof SpeechModelState.NotDownloaded | typeof SpeechModelState.Ready; readonly percent: null; readonly error: null; readonly reason: null }
   | { readonly state: typeof SpeechModelState.Downloading; readonly percent: number; readonly error: null; readonly reason: null }
   | { readonly state: typeof SpeechModelState.Failed; readonly percent: null; readonly error: string; readonly reason: DownloadFailure };
 
 export type ModelManagerOptions = {
-  /** The data folder; the model lives in `<dataDir>/speech/models/<revision>/<file>`. */
   readonly dataDir: string;
-  /** Injected in tests: no real network there. */
   readonly fetch?: typeof fetch;
   readonly entry?: ModelEntry;
 };
 
-/**
- * Downloads and keeps one pinned model (the library, `ModelLibrary.ts`, holds one manager per catalogue model). Nothing is fetched without `download(true)` (the person's consent). A download streams to
- * `<file>.part<attempt>`, is checked for size and sha256, then renamed into place (atomic); a cancel or a failure removes the partial file.
- * The state is the pure reducer of `ModelDownloadState.ts`.
- */
 export class ModelManager {
   private state: DownloadState = initialDownload;
   private abort: AbortController | null = null;
@@ -76,17 +68,14 @@ export class ModelManager {
     }
   }
 
-  /** The reason of a failed download, for the report; null otherwise. */
   get failure(): DownloadFailure | null {
     return this.state.phase === SpeechModelState.Failed ? this.state.reason : null;
   }
 
-  /** The path of the verified model, or null while it is not ready. */
   modelPath(): string | null {
     return this.state.phase === SpeechModelState.Ready ? this.modelFile() : null;
   }
 
-  /** Start the download (idempotent while downloading or ready; a failed one is retried). Without consent: `speech_consent_required`, nothing is fetched. */
   download(consent: boolean): ModelStatus {
     if (!consent) {
       throw new SpeechError(AiErrorCode.SpeechConsentRequired, "downloading the speech model needs the person's consent");
@@ -109,7 +98,6 @@ export class ModelManager {
     return this.status();
   }
 
-  /** Delete the model from disk (a ready or failed model; a running download is cancelled first, so its part file is not pulled from under it). */
   remove(): ModelStatus {
     if (this.state.phase === SpeechModelState.Downloading) {
       return this.status();
@@ -119,7 +107,6 @@ export class ModelManager {
     return this.status();
   }
 
-  /** Resolves when the running download has ended (for tests and for a clean stop). */
   idle(): Promise<void> {
     return this.running;
   }

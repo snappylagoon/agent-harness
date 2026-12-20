@@ -6,7 +6,6 @@ import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import { DATA_TAGS, neutral, saidBlock, transcript } from "@agent-harness/core/operations/Inputs";
 import { StepRegistry } from "../../Gherkin";
 
-/** The world of the data-block scenarios: the transcript last written. */
 export class DataBlockWorld {
   written = "";
 
@@ -16,7 +15,6 @@ export class DataBlockWorld {
 export const dataBlockSteps = new StepRegistry<DataBlockWorld>();
 const steps = dataBlockSteps;
 
-// A scenario writes a line break as a word, so that no layer between the file and the test reads an escape in it.
 function breaksOf(text: string): string {
   return text
     .replaceAll("{CR}", "\r")
@@ -41,7 +39,6 @@ steps.step("the tag {word} cannot be written inside data, opened or closed, in a
 steps.step("a kept message saying {string} is written as a said block", (_world: DataBlockWorld, text: string) => {
   const block = saidBlock("m1", breaksOf(text));
   const lines = block.split("\n");
-  // one opening line and one closing line: whatever the message says, no other tag of ours is in the block
   expect(lines[0]).toBe('<said id="m1">');
   expect(lines.at(-1)).toBe("</said>");
   const inside = lines.slice(1, -1).join("\n");
@@ -73,7 +70,6 @@ steps.step("every tag written around data in the sources is one of ours", () => 
   const found = new Set<string>();
   for (const file of files) {
     const source = readFileSync(join(root, file), "utf8");
-    // a tag opening a block of a prompt: <name> or <name id=...> followed by the new line of the template
     for (const match of source.matchAll(/<([a-z_]+)(?: id=[^>]*)?>(?:\\n|\n)/g)) {
       found.add(match[1] as string);
     }

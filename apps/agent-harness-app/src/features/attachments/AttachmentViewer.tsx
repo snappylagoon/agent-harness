@@ -11,18 +11,15 @@ import type { MessageAttachment } from "./MessageAttachments";
 const ViewKind = { Image: "image", Pdf: "pdf", Other: "other" } as const;
 type ViewKind = typeof ViewKind[keyof typeof ViewKind];
 
-/** What the viewer shows a file as: `image` is true only for a raster type the card already vets, a PDF is embedded, anything else is a download. */
 export function viewKindOf(mediaType: string, image: boolean): ViewKind {
   if (image) return ViewKind.Image;
   return mediaType.split(";", 1)[0]!.trim().toLowerCase() === "application/pdf" ? ViewKind.Pdf : ViewKind.Other;
 }
 
-/** A PDF or other file above this is not read into memory to be shown: the modal offers a download instead, read only on a click. */
 export const VIEW_LIMIT_BYTES = 50 * 1024 * 1024;
 
 type Loaded = { readonly state: "loading" } | { readonly state: "failed" } | { readonly state: "large" } | { readonly state: "ready"; readonly url: string };
 
-/** Read a file and hand it to the browser as a download, then release the object URL. */
 async function saveFile(client: ReturnType<typeof useClient>, fileId: string, name: string): Promise<void> {
   const blob = await (await client.files.read({ fileId })).blob();
   const url = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }));
@@ -33,8 +30,6 @@ async function saveFile(client: ReturnType<typeof useClient>, fileId: string, na
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-// The bytes of a PDF or other file are read when the dialog opens and released when it closes (the object URL is revoked with the body).
-// A PDF gets its own type so the browser's viewer shows it; anything else is an opaque download, never rendered, so a file cannot run in the page.
 function ViewerBody({ attachment, mediaType, kind, imageUrl, bytes }: { readonly attachment: MessageAttachment; readonly mediaType: string; readonly kind: ViewKind; readonly imageUrl: string | null; readonly bytes: number | null }) {
   const client = useClient();
   const { fileId, name } = attachment;
@@ -48,7 +43,6 @@ function ViewerBody({ attachment, mediaType, kind, imageUrl, bytes }: { readonly
     void (async () => {
       try {
         const response = await client.files.read({ fileId }, { signal: abort.signal });
-        // The metadata may be missing; the response's own length is the second check, before any body is read.
         if ((response.contentLength ?? 0) > VIEW_LIMIT_BYTES) {
           await response.body.cancel().catch(() => undefined);
           if (!abort.signal.aborted) setLoaded({ state: "large" });
@@ -87,7 +81,6 @@ function ViewerBody({ attachment, mediaType, kind, imageUrl, bytes }: { readonly
   }
   if (kind === ViewKind.Image) return <img src={loaded.url} alt={name} className="mx-auto max-h-[70dvh] max-w-full rounded object-contain" />;
   if (kind === ViewKind.Pdf) {
-    // The embedded viewer depends on the webview (WebView2 has one, WebKit may not), so the download stays beside it.
     return (
       <div className="flex flex-col items-start gap-2">
         <iframe src={loaded.url} title={name} className="h-[70dvh] w-full rounded border" />
@@ -103,12 +96,10 @@ function ViewerBody({ attachment, mediaType, kind, imageUrl, bytes }: { readonly
   );
 }
 
-/** A modal that shows one attached file: an image, a PDF, or a download for any other type. Esc, the overlay and the close button close it. */
 export function AttachmentViewer({ attachment, mediaType, kind, imageUrl, bytes, open, onOpenChange }: {
   readonly attachment: MessageAttachment;
   readonly mediaType: string;
   readonly kind: ViewKind;
-  /** The decoded image the card already holds, for an image; the viewer reads the file itself otherwise. */
   readonly imageUrl: string | null;
   readonly bytes: number | null;
   readonly open: boolean;

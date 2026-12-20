@@ -44,7 +44,6 @@ describe("a child's effective permission grant", () => {
   });
 });
 
-// The one place that decides what a call may do before anyone is asked: pinned as a table over the settings that matter.
 describe("verdictFor: mode x rule x access x autoApprove", () => {
   const table: readonly {
     name: string;

@@ -138,7 +138,6 @@ describe("sessions.attention on a host", () => {
       try {
         rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } catch {
-        // a file the OS still holds is a temp file: left for it
       }
     }
   });

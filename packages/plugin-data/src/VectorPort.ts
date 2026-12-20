@@ -22,10 +22,8 @@ import { SessionConflict } from "@agent-harness/sessions/services";
 import { rrf, textScore, wordsOf } from "./Hybrid";
 import type { PluginScope } from "./PluginCollection";
 
-/** What the vectors of a collection are made with: the manifest's `vector` block (the model and dimension make a generation). */
 export type VectorSpec = PluginDataVectorSpec;
 
-/** Embeds texts with the model of the collection: one vector per text, or null for a text that failed. Never raises on the model. */
 export interface TextEmbedder {
   readonly maxAttempts: number;
   readonly batch: number;
@@ -37,17 +35,14 @@ export type VectorQueryMode = (typeof VectorQueryMode)[keyof typeof VectorQueryM
 
 export type VectorQuery = {
   readonly mode: VectorQueryMode;
-  /** The query vector (mode `vector`, or the vector half of `hybrid`); left out, `text` is embedded. */
   readonly vector?: readonly number[];
   readonly text?: string;
   readonly k: number;
-  /** In order of rising priority: on the same id the LATER scope wins (the same rule as `list`). */
   readonly scopes: readonly PluginScope[];
 };
 
 export type VectorHit = { readonly id: string; readonly scope: PluginScope; readonly score: number };
 
-/** What a search says about itself: `truncated` and `scanned` of a bounded scan, the generation that answered and the lifecycle state. */
 export type VectorResult = {
   readonly hits: readonly VectorHit[];
   readonly truncated: boolean;
@@ -56,7 +51,6 @@ export type VectorResult = {
   readonly state: S;
 };
 
-/** The generations a collection serves and builds; null while there is none. */
 export type VectorGenerations = {
   readonly activeGeneration: number | null;
   readonly buildingGeneration: number | null;
@@ -70,7 +64,6 @@ export type VectorStatus = VectorGenerations & {
   readonly reason: string | null;
 };
 
-/** The vectors of one collection. `uow` (where given) is the caller's unit: the call joins it, and the caller commits. */
 export interface VectorPort {
   ensure(spec: VectorSpec): Promise<VectorStatus>;
   upsert(recordId: string, scope: PluginScope, input: readonly number[] | string, uow?: ISessionUnitOfWork): Promise<void>;
@@ -83,22 +76,17 @@ export interface VectorPort {
 export type VectorPortDeps = {
   readonly plugin: string;
   readonly collection: string;
-  /** The manifest's `vector.from`: the field the text of a record is read from. */
   readonly from: string;
   readonly open: () => Promise<ISessionUnitOfWork>;
   readonly tenant: () => string;
-  /** The embedder of the collection's model; null: none is set (a text cannot be embedded). */
   readonly embedder: () => TextEmbedder | null;
 };
 
-/** The most vectors one brute-force search ranks (the newest ones); a search that cut says `truncated`. */
 export const VECTOR_SCAN_LIMIT = 5000;
-/** The most rows the minimal text path reads per scope. */
 export const TEXT_SCAN_LIMIT = 2000;
 
 const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}): SessionConflict => new SessionConflict(AiErrorCode.InvalidInput, message, detail);
 
-/** The lifecycle a state row stands for. */
 export function vectorLifecycleOf(record: PluginVectorStateRecord): PluginDataVectorLifecycle {
   const active = record.activeGeneration;
   const building = record.buildingGeneration;
@@ -116,7 +104,6 @@ export function vectorLifecycleOf(record: PluginVectorStateRecord): PluginDataVe
   }
 }
 
-/** The generation fields of a lifecycle. */
 function generationsOf(l: PluginDataVectorLifecycle): { activeGeneration: number | null; buildingGeneration: number | null; reason: string | null } {
   switch (l.state) {
     case S.Empty:
@@ -146,12 +133,10 @@ const statusOf = (r: PluginVectorStateRecord): VectorStatus => ({
   reason: r.reason,
 });
 
-/** The name a record is queued under: the model AND the dimension (a new dimension of the same model needs new vectors). */
 export const queueModelOf = (spec: Pick<VectorSpec, "model" | "dimension">): string => `${spec.model}@${spec.dimension}`;
 
 const scopeKey = (scope: PluginScope, id: string): string => `${scope.kind}\u0000${scope.id}\u0000${id}`;
 
-/** The text of a record: its `from` field as a string (other values as JSON); null when absent. */
 export function sourceTextOf(record: PluginRecord, from: string): string | null {
   const value = record.data[from];
   if (value === undefined || value === null) {
@@ -160,7 +145,6 @@ export function sourceTextOf(record: PluginRecord, from: string): string | null 
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-/** `VectorPort` over `uow.pluginVectors`, for one collection of one plugin. */
 export class PluginVectorPort implements VectorPort {
   constructor(private readonly deps: VectorPortDeps) {}
 
@@ -189,10 +173,6 @@ export class PluginVectorPort implements VectorPort {
     return await uow.pluginVectors.putState({ ...base, ...generationsOf(lifecycle), state: lifecycle.state, model: spec.model, dimension: spec.dimension, metric: spec.metric });
   }
 
-  /**
-   * Reads or creates the state row. A first call starts the backfill of generation 1. A changed model or dimension makes the next
-   * generation (`ModelChanged`): the old one keeps serving, a half-built one that nothing serves is dropped.
-   */
   async ensure(spec: VectorSpec): Promise<VectorStatus> {
     return await this.unit(undefined, async (uow) => {
       const stored = await uow.pluginVectors.getState(this.key);
@@ -229,7 +209,6 @@ export class PluginVectorPort implements VectorPort {
     return await this.unit(undefined, async (uow) => await uow.pluginVectors.capabilities());
   }
 
-  /** Applies a lifecycle event to the stored state; a stale or illegal one changes nothing. */
   async apply(event: PluginDataVectorEvent, uow?: ISessionUnitOfWork): Promise<VectorStatus | null> {
     return await this.unit(uow, async (u) => {
       const stored = await u.pluginVectors.getState(this.key);
@@ -241,10 +220,6 @@ export class PluginVectorPort implements VectorPort {
     });
   }
 
-  /**
-   * The backfill is done when no live record is left in the queue: a build that was Backfilling is Ready; a Migrating one swaps in ONE
-   * unit (the active generation and the state together). The old generation's vectors go in a unit of their own, never in the swap.
-   */
   async finish(): Promise<"pending" | "ready"> {
     let retired: number | null = null;
     const status = await this.unit(undefined, async (uow) => {
@@ -278,7 +253,6 @@ export class PluginVectorPort implements VectorPort {
     await this.apply({ kind: E.Retry });
   }
 
-  /** Every vector of the collection goes with its data (`purge`), and the state starts over. */
   async purge(uow: ISessionUnitOfWork): Promise<void> {
     const stored = await uow.pluginVectors.getState(this.key);
     if (stored === null) {
@@ -302,7 +276,6 @@ export class PluginVectorPort implements VectorPort {
     });
   }
 
-  /** One vector into `generation`. A length other than the declared dimension raises `vector_dimension_mismatch`; nothing is cut or padded. */
   async write(uow: ISessionUnitOfWork, state: PluginVectorStateRecord, generation: number, recordId: string, scope: PluginScope, vector: readonly number[]): Promise<void> {
     await uow.pluginVectors.put(
       newPluginVector({
@@ -379,7 +352,6 @@ export class PluginVectorPort implements VectorPort {
     });
   }
 
-  /** The minimal text path: the live rows read in order (at most `TEXT_SCAN_LIMIT` per scope), ranked by how many query words the `from` field holds. */
   private async textHits(uow: ISessionUnitOfWork, text: string, scopes: readonly PluginScope[], limit: number): Promise<VectorHit[]> {
     const words = wordsOf(text);
     const out: VectorHit[] = [];
@@ -406,7 +378,6 @@ export class PluginVectorPort implements VectorPort {
   }
 }
 
-/** Reciprocal rank fusion of the lists of hits; the score of a fused hit is its fused rank value. */
 function fuse(lists: readonly (readonly VectorHit[])[]): VectorHit[] {
   const byKey = new Map<string, VectorHit>();
   for (const list of lists) {
@@ -418,7 +389,6 @@ function fuse(lists: readonly (readonly VectorHit[])[]): VectorHit[] {
   return order.map((id, rank) => ({ ...(byKey.get(id) as VectorHit), score: 1 / (61 + rank) }));
 }
 
-/** On the same id the later scope wins: a hit of an earlier scope whose id a later scope holds a hit for is dropped. */
 function shadow(scopes: readonly PluginScope[], hits: readonly VectorHit[]): VectorHit[] {
   const priority = (hit: VectorHit): number => scopes.findIndex((s) => s.kind === hit.scope.kind && s.id === hit.scope.id);
   const best = new Map<string, number>();

@@ -1,15 +1,13 @@
-//! Native microphone capture for dictation (cpal), the Rust half of the `AudioSource` named "native".
-//!
-//! Compiled on Windows only so far; the macOS and Linux paths and a real window are not yet exercised.
-//!
-//! Contract with `src/features/dictation` (names are spelled the same there):
-//!   - `dictation_native_available() -> bool`: a default input device exists.
-//!   - `dictation_capture_start(device_id, on_frame)`: opens the input at its own config, downmixes to mono, resamples to 16 kHz
-//!     (linear, the same algorithm as `createResampler` in `Audio.ts`), cuts 1600-sample frames and sends them over the channel.
-//!   - `dictation_capture_stop()`: drops the stream; idempotent.
-//!
-//! The pure part (`Pipeline`, `float_to_pcm16`, `pcm16_level`) is kept apart from the cpal glue so it can be unit tested without a device.
-//! cpal streams are not `Send` on every platform, so the stream lives on its own thread and is stopped through a channel.
+
+
+
+
+
+
+
+
+
+
 
 use std::sync::{mpsc, Mutex};
 use std::thread::JoinHandle;
@@ -23,13 +21,13 @@ use tauri::ipc::Channel;
 pub const SAMPLE_RATE_HZ: u32 = 16_000;
 pub const FRAME_SAMPLES: usize = 1600;
 
-/// What the page receives. `kind` and `error_kind` are wire strings (snake_case), the same as the TS `AudioSourceErrorKind`.
+
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DictationNativeEvent {
-    /// 100 ms of 16 kHz mono PCM16 little-endian, base64.
+
     Frame { pcm_b64: String },
-    /// 0..1 RMS of the frame just sent.
+
     Level { level: f32 },
     Error { error_kind: String, message: String },
 }
@@ -38,9 +36,8 @@ pub const ERR_PERMISSION_DENIED: &str = "permission_denied";
 pub const ERR_DEVICE_LOST: &str = "device_lost";
 pub const ERR_FAILED: &str = "failed";
 
-// ---------------------------------------------------------------- pure part
 
-/// Averages interleaved channels into one.
+
 pub fn downmix_to_mono(input: &[f32], channels: usize) -> Vec<f32> {
     if channels <= 1 {
         return input.to_vec();
@@ -51,7 +48,7 @@ pub fn downmix_to_mono(input: &[f32], channels: usize) -> Vec<f32> {
         .collect()
 }
 
-/// Streaming linear resampler to 16 kHz; the fractional position carries across calls (mirrors `createResampler`).
+
 pub struct Resampler {
     input_rate: u32,
     step: f64,
@@ -85,7 +82,7 @@ impl Resampler {
     }
 }
 
-/// Clamps to [-1, 1] and scales to signed 16 bit (same rounding as `floatToPcm16`).
+
 pub fn float_to_pcm16(input: &[f32]) -> Vec<i16> {
     input
         .iter()
@@ -96,7 +93,7 @@ pub fn float_to_pcm16(input: &[f32]) -> Vec<i16> {
         .collect()
 }
 
-/// RMS level 0..1 of a PCM16 frame.
+
 pub fn pcm16_level(frame: &[i16]) -> f32 {
     if frame.is_empty() {
         return 0.0;
@@ -105,12 +102,12 @@ pub fn pcm16_level(frame: &[i16]) -> f32 {
     ((sum / frame.len() as f64).sqrt() / 32768.0).min(1.0) as f32
 }
 
-/// Little-endian bytes of PCM16 samples.
+
 pub fn pcm16_bytes(samples: &[i16]) -> Vec<u8> {
     samples.iter().flat_map(|s| s.to_le_bytes()).collect()
 }
 
-/// Interleaved device samples in, exact 1600-sample PCM16 frames out.
+
 pub struct Pipeline {
     channels: usize,
     resampler: Resampler,
@@ -134,7 +131,7 @@ impl Pipeline {
     }
 }
 
-/// Maps a backend error message to the wire kind. cpal reports a denied microphone only as a backend-specific string.
+
 pub fn classify_backend_message(message: &str) -> &'static str {
     let m = message.to_ascii_lowercase();
     if m.contains("denied") || m.contains("permission") || m.contains("not authorized") || m.contains("access") {
@@ -146,14 +143,13 @@ pub fn classify_backend_message(message: &str) -> &'static str {
     }
 }
 
-// ---------------------------------------------------------------- cpal glue
 
 struct Running {
     stop: mpsc::Sender<()>,
     thread: JoinHandle<()>,
 }
 
-/// One capture at a time.
+
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
 
 fn send(channel: &Channel<DictationNativeEvent>, event: DictationNativeEvent) {
@@ -260,7 +256,6 @@ pub fn dictation_capture_start(device_id: Option<String>, on_frame: Channel<Dict
     let thread = std::thread::spawn(move || match open_stream(device_id.as_deref(), &channel) {
         Ok(stream) => {
             let _ = ready_tx.send(Ok(()));
-            // Hold the stream until stop (or until the sender is dropped), then drop it.
             let _ = stop_rx.recv();
             drop(stream);
         }
@@ -291,10 +286,9 @@ pub fn dictation_capture_stop() -> Result<(), String> {
     Ok(())
 }
 
-// ---------------------------------------------------------------- webview permissions (the web source)
 
-/// Windows: allow the WebView2 microphone permission for the app origin only; every other kind and origin is denied.
-/// Installed once on the main webview.
+
+
 #[cfg(windows)]
 pub fn install_main_webview_permissions(view: &tauri::Webview) {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -324,7 +318,7 @@ pub fn install_main_webview_permissions(view: &tauri::Webview) {
     });
 }
 
-/// The page origins of the app itself (the same list as the `agh-ui` scheme's allowed origins in `lib.rs`).
+
 pub fn is_app_origin(uri: &str) -> bool {
     let rest_ok = |rest: &str| rest.starts_with('/') || rest.starts_with('?') || rest.starts_with('#');
     if ["http://tauri.localhost", "tauri://localhost", "http://localhost:1420"]
@@ -333,12 +327,11 @@ pub fn is_app_origin(uri: &str) -> bool {
     {
         return true;
     }
-    // a debug build on another dev port (`AGENT_HARNESS_DEV_PORT`): the origin is the uri up to its path
     let end = uri.find(['/', '?', '#']).unwrap_or(uri.len());
     crate::main_origin_allowed(&uri[..end])
 }
 
-/// Linux: WebKitGTK ships media streams off; turn them on for the main webview so `getUserMedia` can work.
+
 #[cfg(target_os = "linux")]
 pub fn enable_media_stream(view: &tauri::Webview) {
     let _ = view.with_webview(|platform| {
@@ -396,9 +389,7 @@ mod tests {
     #[test]
     fn pipeline_emits_exact_frames_and_keeps_the_remainder() {
         let mut p = Pipeline::new(16_000, 2);
-        // 1000 stereo frames = 1000 mono samples: no frame yet.
         assert!(p.push(&vec![0.5; 2000]).is_empty());
-        // 1000 more: one full frame (1600), 400 pending.
         let frames = p.push(&vec![0.5; 2000]);
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].len(), FRAME_SAMPLES);

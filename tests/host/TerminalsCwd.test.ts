@@ -4,7 +4,6 @@ import { AiErrorCode, TerminalCwdSource } from "@agent-harness/core";
 import { resolveTerminalCwd } from "@agent-harness/host/terminals/Cwd";
 import type { CwdDeps } from "@agent-harness/host/terminals/Cwd";
 
-// `resolveTerminalCwd` is one function with five rows (explicit, session, project, first folder the session reaches, the base), refused outside the granted roots.
 
 type World = { session?: string; project?: string; folders?: string[]; base: string; made?: string[]; fail?: boolean };
 
@@ -56,7 +55,6 @@ describe("resolveTerminalCwd", () => {
       return;
     }
     expect(await run).toEqual(expected);
-    // the folder is made when it is missing
     expect(made).toEqual([expected.cwd]);
   });
 

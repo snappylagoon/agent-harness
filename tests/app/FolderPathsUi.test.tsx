@@ -11,7 +11,6 @@ import { ComposerContextMenuQuestion } from "@agent-harness/app/features/chat/Co
 import { setNative } from "@agent-harness/app/native/Native";
 import type { PickPathOptions } from "@agent-harness/app/native/Native";
 
-// Folder paths in the composer (docs/FILES.md, "Folders named in the composer") and the `path` question, in a DOM with a fake picker.
 
 releaseDom();
 beforeEach(() => {
@@ -22,7 +21,6 @@ afterEach(() => cleanup());
 const DOWNLOADS = String.raw`C:\Users\U005345\Downloads`;
 const PICTURES = String.raw`C:\Users\U005345\Pictures`;
 const SENTENCE = `please identify all of the pictures in this folder "${DOWNLOADS}" and move them into the images folder "${PICTURES}"`;
-// a pasted folder goes to the chat's own list, not to the library
 const listed = async (ui: Awaited<ReturnType<typeof chat>>): Promise<string[]> => (await ui.client.session.folders.list({ sessionId: ui.sessionId })).items.map((folder) => folder.path);
 const library = async (ui: Awaited<ReturnType<typeof chat>>): Promise<string[]> => (await ui.client.workspace.folders.list({})).items.map((folder) => folder.path);
 

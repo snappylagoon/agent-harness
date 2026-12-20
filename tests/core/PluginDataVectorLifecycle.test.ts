@@ -10,7 +10,6 @@ import {
 } from "@agent-harness/core";
 import type { PluginDataVectorEvent, PluginDataVectorLifecycle } from "@agent-harness/core";
 
-// The vector lifecycle (docs/PLUGIN_DATA.md): one reducer, one table of legal edges.
 
 const empty: PluginDataVectorLifecycle = { state: S.Empty };
 const filling = (generation: number): PluginDataVectorLifecycle => ({ state: S.Backfilling, generation });

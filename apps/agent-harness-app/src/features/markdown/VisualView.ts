@@ -9,7 +9,6 @@ export type ViewEvent =
 const Gesture = { Idle: "idle", Dragging: "dragging" } as const;
 export type VisualView = { zoom: number; x: number; y: number; gesture: { kind: typeof Gesture.Idle } | { kind: typeof Gesture.Dragging; id: number; x: number; y: number } };
 export const INITIAL_VISUAL_VIEW: VisualView = { zoom: 1, x: 0, y: 0, gesture: { kind: Gesture.Idle } };
-/** Reset cancels a drag; move/end events from other pointers are stale and ignored. */
 export function visualView(state: VisualView, event: ViewEvent): VisualView {
   switch (event.kind) {
     case ViewEvent.Reset: return INITIAL_VISUAL_VIEW;

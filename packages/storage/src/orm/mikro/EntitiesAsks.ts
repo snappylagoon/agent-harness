@@ -1,7 +1,3 @@
-/**
- * The mikro adapter's schema, part: requests and approval asks (the usage tables are in `EntitiesRecords.ts`). Same rules as
- * `EntitiesCore.ts`: one `EntitySchema` per table (`Columns.ts`), property for property the record's fields.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -26,7 +22,6 @@ export const SessionRequestEntity: EntitySchema<any> = table(
     options: json("options"),
     reason: nullableText("reason"),
     idempotencyKey: nullableText("idempotency_key"),
-    // lineage, not integrity: no foreign keys, so a request outlives the turn it became
     timelineId: nullableText("timeline_id"),
     appliedToTurnId: nullableText("applied_to_turn_id"),
     coalescedIntoId: nullableText("coalesced_into_id"),
@@ -44,7 +39,6 @@ export const SessionRequestEntity: EntitySchema<any> = table(
   },
 );
 
-// A table of its own, so `createSchema` adds it to an existing store. One lease per session: the queue has one editor at a time.
 export const SessionQueueLeaseEntity: EntitySchema<any> = table(
   "SessionQueueLease",
   "session_queue_leases",
@@ -62,7 +56,6 @@ export const SessionQueueLeaseEntity: EntitySchema<any> = table(
   },
 );
 
-// A table of its own: the actions on turns and who did them, append-only. Lineage, not integrity: no foreign keys.
 export const SessionTurnActionEntity: EntitySchema<any> = table(
   "SessionTurnAction",
   "turn_actions",
@@ -111,7 +104,6 @@ export const SessionApprovalAskEntity: EntitySchema<any> = table(
   },
 );
 
-// A table of its own: who looks at a pending ask, one row per ask (advisory). No foreign keys: the row goes when the ask settles.
 export const SessionApprovalClaimEntity: EntitySchema<any> = table("SessionApprovalClaim", "approval_claims", {
   approvalId: text("approval_id", { primary: true }),
   tenant: text("tenant"),
@@ -120,7 +112,6 @@ export const SessionApprovalClaimEntity: EntitySchema<any> = table("SessionAppro
   expiresAt: epoch("expires_at", { nullable: false }),
 });
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const ASKS_ENTITIES: readonly EntitySchema<any>[] = [
   SessionRequestEntity,
   SessionQueueLeaseEntity,
@@ -131,7 +122,6 @@ export const ASKS_ENTITIES: readonly EntitySchema<any>[] = [
 
 const fieldsOf = (record: object): string[] => Object.keys(record);
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const ASKS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   SessionRequest: {
     entity: SessionRequestEntity,

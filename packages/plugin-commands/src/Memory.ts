@@ -4,10 +4,8 @@ import { action, callerOf, client, domain, done, hostOf, refused, text } from ".
 import { ClientAction } from "./ClientActions";
 import { given } from "./Sessions";
 
-/** The kind of the fact `/remember` writes. */
 const REMEMBERED_KIND = "fact";
 
-/** Plugin `commands-memory`: /remember /forget, and the client commands /memory /labels. */
 export default domain("commands-memory", {
   remember: action(CommandAccess.Write, { description: "Remember something about this conversation", arguments: [text("text", "What to remember", true)], requires: CommandRequires.Admin }, async (values, context) => {
     const statement = given(values, "text");

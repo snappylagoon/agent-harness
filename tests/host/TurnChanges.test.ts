@@ -12,8 +12,6 @@ import type { SnapshotOffReason, TurnSnapshots } from "@agent-harness/host/Snaps
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "@agent-harness/host/methods/TurnChanges";
 import type { TurnChangesHost } from "@agent-harness/host/methods/TurnChanges";
 
-// `sessions.turn_changes.*` (F6b): the host side. The undo of a task folder session is in tests/host/TurnRestore.test.ts. A real host answers who may see and who may run the session; the folder and the snapshots are a temp folder
-// and a temp store, never the person's own.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -43,11 +41,9 @@ afterAll(async () => {
   try {
     rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds is a temp file: left for it
   }
 });
 
-/** A world: a folder, a snapshot store, and the host's own access checks over them. */
 function world(folder: string | null = "work") {
   const dir = mkdtempSync(join(base, "w-"));
   const work = join(dir, "work");
@@ -61,7 +57,6 @@ function world(folder: string | null = "work") {
     mkdirSync(join(work, path, ".."), { recursive: true });
     writeFileSync(join(work, path), text);
   };
-  /** A turn: the base snapshot, the edit, the end snapshot. */
   const turn = async (id: string, edit: () => void): Promise<void> => {
     await snapshots.checkpoint(sessionId, work, baseSnapshotId(id));
     edit();
@@ -70,7 +65,6 @@ function world(folder: string | null = "work") {
   return { dir, work, snapshots, mine, put, turn };
 }
 
-// read when used: the session is made in beforeAll
 const call = { caller: ann, get sessionId() { return sessionId; } };
 
 describe("list and diff", () => {
@@ -137,7 +131,6 @@ describe("the turn events", () => {
     const turnId = `ev${(seq += 1)}`;
     const send = (type: string): Promise<void> => bus.publish({ type, source: "test", subject: sessionId, data: { session_id: sessionId, turn_id: turnId } });
     await send(EventType.TurnStarted);
-    // the start snapshot is taken in the background: the turn's own edits come after it
     for (let i = 0; i < 100 && !(await w.snapshots.list(sessionId)).includes(baseSnapshotId(turnId)); i += 1) {
       await Bun.sleep(50);
     }

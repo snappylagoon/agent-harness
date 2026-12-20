@@ -34,7 +34,6 @@ describe("buildUiModule", () => {
     try {
       const module = (await import(pathToFileURL(built.jsPath).href)) as { default: (api: unknown) => React.ReactElement };
       const api = { contract: 5, client: {}, navigate() {}, toast() {}, theme: { mode: "light" }, store: { get: () => null, set() {}, remove() {} } };
-      // the factory calls useState: render it as a component so the hook runs in the host's React
       const { renderToString } = await import("react-dom/server");
       const Root = () => module.default(api);
       renderToString(React.createElement(Root));

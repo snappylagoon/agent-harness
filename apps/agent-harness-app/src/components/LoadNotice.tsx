@@ -6,10 +6,6 @@ import { LoadState } from "../client/LoadState";
 import { messageOf } from "../lib/Errors";
 import { ProblemAlert } from "./ProblemAlert";
 
-/**
- * What a list or a panel says besides its rows, for one query state: `loading` while it loads, the failure in place, `empty` when it loaded and has
- * no rows to draw (`emptyNow`: the query's data, or what a filter leaves of it, is empty). A switch over the whole enum: a new state fails to compile here.
- */
 export function LoadNotice({ state, error, loading = null, empty = null, emptyNow }: { state: LoadState; error: unknown; loading?: ReactNode; empty?: ReactNode; emptyNow: boolean }) {
   switch (state) {
     case LoadState.Loading:

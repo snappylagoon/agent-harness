@@ -13,8 +13,6 @@ import { DEMO_INPUT_TOKENS, DEMO_OUTPUT_TOKENS } from "./Composition";
 import type { DemoContext } from "./Context";
 import { money } from "./Context";
 
-// The operations in the demo world: the catalogue (made from the core's table, so a new operation shows up here by itself), the runs of a session
-// (a few seeded, and the ones a person starts: a title, a compaction) and their attempts. Everything answers in the shape `sessions.operations.*` has.
 
 type Dict = Record<string, unknown>;
 type Usage = { promptTokens: number; completionTokens: number; totalTokens: number };
@@ -23,7 +21,6 @@ type Attempt = AttemptOptional & { runId: string; n: number; endpoint: string; m
 type RunOptional = { turnId: string | null; skipReason: string | null; supersedesRunId: string | null; finishedAt: string | null; costUsd: string | null };
 export type DemoOperationRun = RunOptional & { id: string; sessionId: string; timelineId: string; aspect: string; operation: string; trigger: string; status: string; result: unknown; refs: Dict; settingsDigest: string; inputDigest: string; decidedBy: string; startedAt: string; attemptCount: number; usage: Usage; attempts: Attempt[] };
 
-/** What a person is told of each aspect (the host's catalogue says the same). */
 const ASPECT_TEXT: Readonly<Record<AspectId, { readonly title: string; readonly description: string }>> = {
   title: { title: "Title", description: "Names the session from what it is about." },
   memory: { title: "Memory", description: "Extracts, resolves and recalls the facts worth keeping across sessions." },
@@ -41,7 +38,6 @@ const jsonSchema = (schema: z.ZodType): Record<string, unknown> => {
 };
 const plain = (value: unknown): Dict => jsonCopy(value) as Dict;
 
-/** The catalogue as `operations.catalogue` answers (camelCase keys: the client spells them). */
 export function demoCatalogue(): Dict {
   const defaultExecutors = [{ endpoint: ENDPOINT_KINDS.Chat, model: "inherit" }];
   return {
@@ -75,20 +71,16 @@ export function demoCatalogue(): Dict {
 const usageOf = (prompt: number, completion: number): Usage => ({ promptTokens: prompt, completionTokens: completion, totalTokens: prompt + completion });
 const NO_USAGE = usageOf(0, 0);
 
-/** The operations a person can start by hand in the demo: the others run inside a turn. */
 const RUNNABLE: readonly OperationId[] = [OPERATIONS["title.generate"].id, OPERATIONS["summaries.session"].id];
 
 export type DemoOperations = {
   readonly script: Script;
-  /** The runs of a session, newest first (seeded on first use). */
   runsOf(sessionId: string): DemoOperationRun[];
-  /** Every run of every session known so far: the spend the usage report groups by aspect and operation. */
   all(): DemoOperationRun[];
 };
 
 export function createOperations(context: DemoContext): DemoOperations {
   const runs = new Map<string, DemoOperationRun[]>();
-  // how many ended turns each session had when it was last compacted: a second /compact with no new turn has nothing to do
   const compacted = new Map<string, number>();
 
   const attemptOf = (runId: string, n: number, over: Partial<Attempt>): Attempt => ({
@@ -140,7 +132,6 @@ export function createOperations(context: DemoContext): DemoOperations {
     return run;
   };
 
-  // a session shows a few runs the first time its runs are read: a memory resolution, a permission check the model was unsure of (escalated to a person) and a skipped title
   const runsOf = (sessionId: string): DemoOperationRun[] => {
     if (!runs.has(sessionId)) {
       const session = context.sessionOf(sessionId);
@@ -186,7 +177,6 @@ export function createOperations(context: DemoContext): DemoOperations {
       }
       return detail(run) as never;
     },
-    // a manual run: a title (the person's own, or one made from the first words) and a compaction (the demo's context shrinks to a quarter, once per new turn)
     "sessions.operations.run": (params) => {
       const session = context.sessionOf(params.sessionId);
       if (!isOperationId(params.operation)) {

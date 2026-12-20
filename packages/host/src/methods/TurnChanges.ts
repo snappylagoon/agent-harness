@@ -1,10 +1,3 @@
-/**
- * Turn changes (docs/specs/FREEHAND_ADOPTION_PLAN.md, F6b): what each turn changed in the session's working folder, its diff, and its undo.
- * The snapshots are `Snapshots.ts`: one at each turn's start (`<turn id>.base`) and one at its end (`<turn id>`). The host takes them in the
- * background from the turn events of its bus (`startTurnSnapshots`), so a turn never waits for one and a failure never fails a turn; the methods wait
- * for the snapshots of the session that are running first (`settled`). A session with no working folder, or a host with no `snapshotsDir`, answers `{ off }`.
- * A session in a task folder takes hidden-ref checkpoints of its repo worktrees instead (`TurnCheckpoints.ts`); they need no `snapshotsDir`. Only such a session can undo, by checkpoint ref (`TurnRestore.ts`); any other is refused `task_folder_required`.
- */
 
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent } from "@agent-harness/event-bus";
@@ -19,10 +12,8 @@ import { checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, turnChangesFro
 import type { TurnCheckpointHost } from "./TurnCheckpoints";
 import { restoreTurns } from "./TurnRestore";
 
-/** What the methods need of the host. */
 export type TurnChangesHost = Pick<IHost, "tenant" | "withEnv" | "bus" | "listTurns"> & TurnCheckpointHost & {
   readonly snapshots: TurnSnapshots | null;
-  /** The folder the session's turns work in, or null when it has none (access is the caller's to check first). */
   snapshotFolder(sessionId: string): Promise<string | null>;
 };
 
@@ -35,7 +26,6 @@ export type TurnChangesInput = { readonly caller: AiCaller; readonly sessionId: 
 export type TurnChangesDiffInput = TurnChangesInput & { readonly turnId: string; readonly path?: string | undefined };
 export type TurnChangesUndoInput = TurnChangesInput & {
   readonly turnId: string;
-  /** Undo this turn and every turn after it (default: this turn only). */
   readonly after?: boolean | undefined;
 };
 
@@ -43,10 +33,8 @@ const str = (value: unknown): string => (typeof value === "string" ? value : "")
 
 const sum = (files: readonly SnapshotFileStat[], key: "added" | "removed"): number => files.reduce((total, file) => total + (file[key] ?? 0), 0);
 
-/** The ref checkpoints being taken in the background (a method waits for them, like `settled` of the snapshots). */
 const refWork = new Set<Promise<void>>();
 
-/** The snapshots of the session, or its repo worktrees when it is in a task folder, once the access is checked (`action`); an `off` answer when there is nothing to read. */
 async function open(host: TurnChangesHost, caller: AiCaller, sessionId: string, action: SessionAction): Promise<{ readonly snapshots: TurnSnapshots; readonly turns: SnapshotTurn[] } | { readonly repos: readonly string[] } | SnapshotOffResult> {
   await host.withEnv(async (env) => await loadSession(env, sessionId, caller, { action }));
   const repos = await taskFolderRepos(host, sessionId);
@@ -110,11 +98,9 @@ export async function turnChangesDiff(host: TurnChangesHost, input: TurnChangesD
 }
 
 export async function turnChangesUndo(host: TurnChangesHost, input: TurnChangesUndoInput): Promise<TurnChangesUndoOutput> {
-  // an undo is a write: it needs the right to run the session
   await host.withEnv(async (env) => await loadSession(env, input.sessionId, input.caller, { action: SessionAction.Run }));
   await Promise.allSettled([...refWork]);
   const undone = await restoreTurns(host, { caller: input.caller, sessionId: input.sessionId, turnId: input.turnId, after: input.after === true, repos: await taskFolderRepos(host, input.sessionId) });
-  // the audit record of the write
   await publishHostEvent(host, EventType.TurnChangesUndone, input.sessionId, {
     session_id: input.sessionId,
     turn_id: input.turnId,
@@ -125,7 +111,6 @@ export async function turnChangesUndo(host: TurnChangesHost, input: TurnChangesU
   return { undone };
 }
 
-/** One turn event: the start snapshot (once per turn), or the end snapshot followed by the announcement of what the turn changed. */
 async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots | null, event: BusEvent): Promise<void> {
   const sessionId = str(event.data["session_id"]);
   const turnId = str(event.data["turn_id"]);
@@ -134,7 +119,6 @@ async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots | nul
   }
   const repos = await taskFolderRepos(host, sessionId);
   if (repos.length > 0) {
-    // a task folder session: hidden-ref checkpoints of its worktrees, no snapshot of the folder
     if (event.type === EventType.TurnStarted) {
       checkpointTurnStart(repos, sessionId, turnId);
       return;
@@ -150,7 +134,6 @@ async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots | nul
   }
   const folder = await host.snapshotFolder(sessionId);
   if (event.type === EventType.TurnStarted) {
-    // a turn that goes on after a wait announces its start again: the first state is the base
     if (!(await snapshots.list(sessionId)).includes(baseSnapshotId(turnId))) {
       await snapshots.checkpoint(sessionId, folder, baseSnapshotId(turnId));
     }
@@ -166,10 +149,6 @@ async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots | nul
   }
 }
 
-/**
- * Follows the turns of `bus` (live) and takes their snapshots in the background; returns the stop (it waits for the snapshots being taken). A snapshot that fails is dropped: the turn is not told.
- * A turn that failed or was cancelled still changed files, so its end is recorded too.
- */
 export function startTurnSnapshots(host: TurnChangesHost, bus: Bus): () => Promise<void> {
   const snapshots = host.snapshots;
   const running = new Set<Promise<void>>();

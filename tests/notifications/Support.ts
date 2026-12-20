@@ -3,14 +3,11 @@ import { EventType, MemoryBus } from "@agent-harness/event-bus";
 import { type Channel, type Notification, NotificationService, type NotificationServiceOptions } from "@agent-harness/notifications";
 import type { INotificationRepository, NotificationListOptions, NotificationPreferenceRecord, NotificationRecord } from "@agent-harness/storage/Notifications";
 
-/** The port over a Map: what the storage test proves on the real tables. */
 export class MemoryNotifications implements INotificationRepository {
   readonly rows = new Map<string, NotificationRecord>();
-  /** notification id -> person -> that person's state. A row with no entry is a legacy row visible to everyone with its own state. */
   readonly recipients = new Map<string, Map<string, { seenAt: Date | null; dismissedAt: Date | null }>>();
   readonly preferences = new Map<string, NotificationPreferenceRecord[]>();
 
-  /** The row as one person sees it, or null when they may not. */
   private viewFor(personId: string, row: NotificationRecord): NotificationRecord | null {
     const people = this.recipients.get(row.id);
     if (people === undefined) {
@@ -147,7 +144,6 @@ export function setup(options: Partial<NotificationServiceOptions> = {}) {
   return { bus, repository, service, clock };
 }
 
-/** The `notification.*` events on the bus, in order. */
 export async function published(bus: MemoryBus): Promise<BusEvent[]> {
   return (await bus.read(["notification.*"], 0, 1000)).events;
 }

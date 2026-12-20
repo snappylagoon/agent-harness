@@ -20,22 +20,12 @@ import { BEDROCK_MODELS } from "../support/Settings";
 import { GOLDEN_CALLER, goldenName } from "./Support";
 import type { GoldenHost } from "./Support";
 
-/**
- * A golden host whose agent the test builds itself (`createHost({ agents })`): the same real host as `openGoldenHost` (own temp folder, own
- * libSQL file, the Bedrock provider, the shipped catalogue, a trace store), but each turn runs the agent the test makes, with the host's
- * REAL client. Needed where the side call is a node of the agent's graph (`decisions.decide`, `decisions.classify`) or where a tool call
- * is scripted (the permission check): the registry agent has neither. `Support.ts` is left as it is.
- */
 
-/** What the test's agent is built from: the host's real model client and the sink that commits the turn. */
 export type AgentMaterials = { readonly client: AiClient; readonly commit: AiEventSink; readonly config: SessionConfig };
 
 export type AgentHostOptions = {
-  /** The golden test id (`G04a`): it names the temp folder. */
   readonly id: string;
-  /** The agent of one turn; the test may read its own state here (what the next turn asks). */
   readonly agent: (materials: AgentMaterials) => AiAgent | BuiltAgent;
-  /** Mount Titan v2 as the embedder (memory tests); off by default. */
   readonly embedder?: boolean;
 };
 
@@ -91,22 +81,16 @@ function removeFolder(dir: string): void {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds is a temp file: left for it
   }
 }
 
 const { Chat, Decision } = ENDPOINT_KINDS;
 
-/** The model chain of a decision aspect as the gate runs it: the decision model on plain JSON at 0.85, then the chat model. */
 export function decisionChain(options: { readonly shadow?: boolean; readonly chat?: boolean } = {}): readonly Record<string, unknown>[] {
   const decision = { endpoint: Decision, model: BEDROCK_MODELS.Haiku55, request: { json_mode: "plain" }, min_confidence: 0.85, shadow: options.shadow === true };
   return options.chat === false ? [decision] : [decision, { endpoint: Chat }];
 }
 
-/**
- * A host whose agent runs the `Title` node as a graph node of its own. The session graph adds the title nodes only while the aspect is on
- * (`chatGraph`), so a run that is `skipped` for `disabled` exists only where a node runs over a disabled aspect: this agent is that case.
- */
 export async function openTitleNodeHost(id: string): Promise<GoldenHost> {
   return await openAgentHost({
     id,
@@ -115,11 +99,6 @@ export async function openTitleNodeHost(id: string): Promise<GoldenHost> {
   });
 }
 
-/**
- * A host with the Titan embedder whose agent is the chat agent of the session type (its graph, built from the type's settings) and may
- * recall the tenant's facts (`memory_access.recall`): without that, recall reads only the session's own facts, so a second session never
- * gets the first one's fact. The registry agent has no such access, so cross-session recall needs this agent.
- */
 export async function openRecallHost(id: string): Promise<GoldenHost> {
   return await openAgentHost({
     id,

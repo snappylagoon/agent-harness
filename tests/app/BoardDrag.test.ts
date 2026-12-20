@@ -4,7 +4,6 @@ import type { BoardColumn, BoardIssue } from "@agent-harness/app/features/board/
 import { DRAG_IDLE, DragEffectKind, DragEventKind, DragPhase, applyMove, dragStep, edgeSpeed, positionPlan, slotIndexAt } from "@agent-harness/app/features/board/BoardDrag";
 import type { DragEvent, DragState } from "@agent-harness/app/features/board/BoardDrag";
 
-// The drag state machine, as a table: each row is a start state, an event, the phase and slot after it, and the effect.
 
 const press: DragEvent = { kind: DragEventKind.Press, cardId: "a", from: "open", fromIndex: 1, allowed: ["open", "in_progress"], pointer: { x: 10, y: 10 }, offset: { x: 3, y: 4 } };
 const pressed = dragStep(DRAG_IDLE, press).state;

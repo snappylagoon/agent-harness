@@ -1,4 +1,3 @@
-/** Fixed native assertion transport. Credentials travel only through private child stdin. */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
@@ -12,15 +11,12 @@ export const BROWSER_BOOTSTRAP_ENV = "AGENT_HARNESS_BROWSER_CONTROLLER_BOOTSTRAP
 const ownerProgram = { program: z.string().min(1), program_digest: z.string().regex(/^[a-f0-9]{64}$/), owner: z.strictObject({ pid: z.number().int().positive().safe(), created_at: z.string().regex(/^[0-9]{1,24}$/) }) };
 const SOCKET_SUFFIX = "-browser.sock";
 const SOCKET_WAIT_SUFFIX = "-browser-wait.sock";
-/** sun_path is 104 bytes on macOS (108 on Linux): the longest derived endpoint (the wait socket) must fit. */
 const SOCKET_PATH_MAX_BYTES = 100;
 const SOCKET_DERIVED_MAX_BYTES = 104;
-/** An absolute POSIX path with no NUL byte and no `..` segment, short enough for a Unix socket, ending in the fixed suffix. */
 const socketPath = z.string().refine(value => posix.isAbsolute(value) && !value.includes("\0") && !value.split("/").includes("..") && value.endsWith(SOCKET_SUFFIX)
   && Buffer.byteLength(value) <= SOCKET_PATH_MAX_BYTES && Buffer.byteLength(value) - SOCKET_SUFFIX.length + SOCKET_WAIT_SUFFIX.length <= SOCKET_DERIVED_MAX_BYTES);
 const namedPipeOwner = z.strictObject({ transport: z.literal(BrowserOwnerTransport.NamedPipe), ...ownerProgram, pipe_name: z.string().regex(/^[A-Za-z0-9-]{1,120}-browser$/) });
 const unixSocketOwner = z.strictObject({ transport: z.literal(BrowserOwnerTransport.UnixSocket), ...ownerProgram, socket_path: socketPath });
-/** The owner JSON: a strict union on `transport`; an absent key means the named pipe, so Windows owners written before the key existed keep working. */
 const ownerSchema = z.preprocess(value => typeof value === "object" && value !== null && !Array.isArray(value) && !("transport" in value) ? { transport: BrowserOwnerTransport.NamedPipe, ...value } : value, z.discriminatedUnion("transport", [namedPipeOwner, unixSocketOwner]));
 const platformTransport: Record<BrowserOwnerPlatform, BrowserOwnerTransport> = { [BrowserOwnerPlatform.Windows]: BrowserOwnerTransport.NamedPipe, [BrowserOwnerPlatform.Macos]: BrowserOwnerTransport.UnixSocket, [BrowserOwnerPlatform.Linux]: BrowserOwnerTransport.UnixSocket };
 export type NativeOwnerAssertion = ((bootstrap: BrowserControllerBootstrap,mode?:"input"|"cleanup") => Promise<boolean>) & {drain?:(signal:AbortSignal,operationId?:string)=>Promise<void>};
@@ -32,12 +28,10 @@ export async function createBrowserNativeAssertion(encoded: string, options: Nat
   const platform = browserOwnerPlatform(options.platform ?? process.platform);
   const spawnHelper = options.spawnHelper ?? spawn;
   if (platform === null || platformTransport[platform] !== owner.transport || !isAbsolute(owner.program)) throw new Error("browser_native_owner_unavailable");
-  // The actual owner retains this image's file pin for its lifetime. Verify that same measured image.
   const info = await lstat(owner.program);
   if (!info.isFile() || info.isSymbolicLink() || info.size > 64 * 1024 * 1024) throw new Error("browser_native_owner_unavailable");
   const program = await readFile(owner.program, { signal: AbortSignal.timeout(5000) });
   if (createHash("sha256").update(program).digest("hex") !== owner.program_digest) throw new Error("browser_native_owner_unavailable");
-  // Only the endpoint derivation differs per transport; the helper protocol is shared.
   const endpoints = owner.transport === BrowserOwnerTransport.NamedPipe
     ? { assert: owner.pipe_name, base: owner.pipe_name.slice(0, -8), wait: `${owner.pipe_name}-wait` }
     : { assert: owner.socket_path, base: `${owner.socket_path.slice(0, -SOCKET_SUFFIX.length)}.sock`, wait: `${owner.socket_path.slice(0, -SOCKET_SUFFIX.length)}${SOCKET_WAIT_SUFFIX}` };

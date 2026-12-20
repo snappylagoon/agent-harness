@@ -3,24 +3,17 @@ import { UiSlot, isUiSlot } from "./Slots";
 import type { When } from "./Slots";
 import { isManifestAction } from "../features/chat/ActionIds";
 
-// A manifest entry as the app reads it (docs/specs/UI_SLOTS.md). The host validated it, but the app does not trust that: every field is
-// narrowed here by hand (the app imports neither the protocol nor core) and an entry that is not what it expects is skipped with one warning,
-// never thrown. The safety rules are kept here too: https links only, actions from a short list, no kind a slot does not take.
 
 export { UiKind };
 
-/** The kinds each slot accepts: the contract's table. A `command` is also projected into the palette slot (`slots/Manifest.tsx`). */
 export const SLOT_KINDS: Readonly<Record<UiSlot, readonly UiKind[]>> = ContractKinds;
 
-/** The read-only lists a badge may count (the contract's `UI_BADGE_METHODS`). */
 export const BADGE_METHODS = ["plugins.list", "skills.list", "tools.list", "commands.list"] as const;
 export type BadgeMethod = (typeof BADGE_METHODS)[number];
 
-/** The read-only methods a block's `source` may call (the contract's `UI_DATA_METHODS`). */
 export const DATA_METHODS = [...BADGE_METHODS, "sessions.list", "projects.list", "files.tree"] as const;
 export type DataMethod = (typeof DATA_METHODS)[number];
 
-/** The contract's `UI_LIMITS` the app enforces again when it draws (it imports neither the protocol nor core). */
 export const LIMITS = { rows: 200, columns: 20, items: 200, cell: 500, blocks: 10, tabs: 10, sections: 10, refresh: { min: 5, max: 86_400 } } as const;
 
 export type Args = Readonly<Record<string, string>>;
@@ -30,7 +23,6 @@ export type UiAction =
   | { readonly type: "navigate"; readonly to: string }
   | { readonly type: "command"; readonly name: string; readonly args: Args; readonly params: Params };
 
-/** Where a block reads its data: one read-only method, its parameters (bound text) and when to read again. */
 export type Source = { readonly method: DataMethod; readonly params: Args; readonly refresh: "on_change" | number };
 
 export type KeyValueBlock = {
@@ -98,7 +90,6 @@ export type Section = { readonly title: string | null; readonly blocks: readonly
 export type ScreenEntry = Common & { readonly kind: typeof UiKind.Screen; readonly title: string; readonly icon: string | undefined; readonly layout: Layout; readonly sections: readonly Section[] };
 export type CommandEntry = Common & { readonly kind: typeof UiKind.Command; readonly title: string; readonly icon: string | undefined; readonly action: UiAction; readonly shortcut: string | undefined };
 export type BlockEntry = Common & (KeyValueBlock | TableBlock | MarkdownBlock);
-/** A code module (contract 5): the files live in the plugin folder; the served view's `module` descriptor says which plugin, file and hash. */
 export type ModuleEntry = Common & {
   readonly kind: typeof UiKind.Module;
   readonly title: string;
@@ -111,14 +102,11 @@ export type ModuleEntry = Common & {
 };
 export type Entry = LinkEntry | ButtonEntry | BadgeEntry | PanelEntry | ScreenEntry | CommandEntry | BlockEntry | ModuleEntry;
 
-/** The served `module` descriptor of a view: which plugin, which file, and the file's hash (it keys the cache). */
 export type ModuleView = { readonly plugin: string; readonly file: string; readonly css?: string | undefined; readonly hash: string;
-  /** The scopes the entry declared in `requires.scope`: the module's `api.client` is narrowed to them. */
   readonly scope: readonly string[];
 };
 
 const MODULE_PATH = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/;
-/** The served module descriptor, read defensively; null when it is absent or not what the app builds an address from. */
 export function readModuleView(value: unknown): ModuleView | null {
   if (typeof value !== "object" || value === null) {
     return null;
@@ -141,13 +129,11 @@ const isRecord = (value: unknown): value is Raw => typeof value === "object" && 
 const text = (raw: Raw, name: string): string | null => (typeof raw[name] === "string" ? (raw[name] as string) : null);
 const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 const FIELD_PATH = /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/;
-/** A dotted field path, or null when absent or not one. */
 const fieldPath = (raw: Raw, name: string): string | null => {
   const value = text(raw, name);
   return value !== null && FIELD_PATH.test(value) ? value : null;
 };
 
-/** An https address, or null: the scheme is checked again here, whatever the host said. */
 export function httpsUrl(value: string): string | null {
   try {
     const url = new URL(value);
@@ -157,7 +143,6 @@ export function httpsUrl(value: string): string | null {
   }
 }
 
-/** An app path: it starts at the root, never leaves it, and is neither an address (`//host`) nor a scheme. */
 export const isAppPath = (value: string): boolean => /^\/[A-Za-z0-9/_$.{}:?=&%-]*$/.test(value) && !value.startsWith("//") && !value.includes("..");
 
 function readArgs(value: unknown): Args | null {
@@ -233,7 +218,6 @@ export function readWhen(value: unknown, depth = 0): When | null {
   return Object.keys(leaf).length === 0 ? null : leaf;
 }
 
-/** A block's `source`: null when absent, `undefined` when present but not one this app may run (the block is then refused). */
 function readSource(value: unknown): Source | null | undefined {
   if (value === undefined) {
     return null;
@@ -333,7 +317,6 @@ const readBlocks = (value: unknown): readonly Block[] | null => {
 
 const readPosition = (value: unknown): Position | undefined => (isRecord(value) && typeof value["x"] === "number" && typeof value["y"] === "number" ? { x: value["x"], y: value["y"] } : undefined);
 
-/** Read one served entry, or null (and a warning) when it is not one this app can show. */
 export function readEntry(value: unknown, warn: (message: string) => void = (message) => console.warn(message)): Entry | null {
   const refuse = (why: string): null => {
     warn(`UI entry skipped: ${why}`);
@@ -448,9 +431,7 @@ export function readEntry(value: unknown, warn: (message: string) => void = (mes
   }
 }
 
-// ── bindings ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** What `${...}` can name: the context of the slot, as plain data. */
 export type Bindings = {
   readonly sessionId?: string;
   readonly projectId?: string;
@@ -462,7 +443,6 @@ export type Bindings = {
   readonly output?: unknown;
 };
 
-/** A JSON value by dotted path; a missing step is undefined. A string that holds JSON is read as JSON (a tool's output is text). */
 function byPath(root: unknown, path: readonly string[]): unknown {
   let current = root;
   if (typeof current === "string") {
@@ -507,7 +487,6 @@ function valueOf(name: string, given: Bindings): string {
   }
 }
 
-/** A field of one result item by dotted path (`workspace.path`); each step is tried as written, then in camelCase (the client reads `session_id` as `sessionId`). Text is never evaluated. */
 export function fieldOf(item: unknown, path: string): unknown {
   let current = item;
   for (const step of path.split(".")) {
@@ -520,7 +499,6 @@ export function fieldOf(item: unknown, path: string): unknown {
   return current;
 }
 
-/** Substitute `${name}`. A name the slot does not offer, or a missing path, is the empty string: the text is data, never evaluated. */
 export const bind = (template: string, given: Bindings): string => template.replace(/\$\{([^}]*)\}/g, (_match, name: string) => valueOf(name, given));
 
 export const bindArgs = (args: Args, given: Bindings): Args => Object.fromEntries(Object.entries(args).map(([name, value]) => [name, bind(value, given)]));

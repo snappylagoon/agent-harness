@@ -12,7 +12,6 @@ import type { ModelEntry } from "@agent-harness/host/speech/Catalogue";
 import { ModelLibrary } from "@agent-harness/host/speech/ModelLibrary";
 import { SpeechState, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechModelRemove, hostSpeechStatus } from "@agent-harness/host/methods/Speech";
 
-// One download machine per model: independent downloads, per-model cancel and remove, the status list, and the id errors. No network: a fetch per model.
 
 const bodyOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 const tiny = (entry: ModelEntry, body: Uint8Array<ArrayBuffer>): ModelEntry => ({ ...entry, url: `https://example.test/${entry.id}.gguf`, sizeBytes: body.length, sha256: createHash("sha256").update(body).digest("hex") });
@@ -22,7 +21,6 @@ const ENTRY_A = tiny(WHISPER_TINY, A);
 const ENTRY_B = tiny(PARAKEET_TDT_V3, B);
 const CALLER = { caller: {} as never };
 
-/** A fetch per url: a body that answers at once, or one that waits for an abort (a download that never ends by itself). */
 function fetchOf(bodies: Record<string, Uint8Array<ArrayBuffer> | "hang">): typeof fetch {
   return ((url: string, init?: RequestInit) => {
     const body = bodies[url.replace("https://example.test/", "").replace(".gguf", "")];

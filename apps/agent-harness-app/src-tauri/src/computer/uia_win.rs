@@ -1,5 +1,5 @@
-//! The thin UI Automation layer: it reads one window into the plain `UiaNode` tree and decides nothing.
-//! A password element is not read beyond its flag; its value and children are never requested.
+
+
 use super::input::{ElementFacts, Rect, StepResult};
 use super::uia::*;
 use ::windows::core::{Interface, BSTR};
@@ -23,7 +23,7 @@ impl Automation {
         Ok(Automation { automation, walker })
     }
 
-    /// Read the control view of one top-level window, bounded by `MAX_WALK_NODES` and `MAX_WALK_DEPTH`.
+
     pub(crate) fn read_window(&self, hwnd: HWND) -> ::windows::core::Result<UiaNode> {
         let root = unsafe { self.automation.ElementFromHandle(hwnd)? };
         let mut budget = MAX_WALK_NODES;
@@ -93,10 +93,9 @@ fn runtime_id(element: &IUIAutomationElement) -> RuntimeId {
     ids
 }
 
-// Acting on elements: patterns only; every decision (which step, what next) is in `input.rs`.
 
 impl Automation {
-    /// The live element behind a runtime id of the latest snapshot, searched in the window under the same bounds as the read.
+
     pub(crate) fn find(&self, hwnd: HWND, id: &RuntimeId) -> Option<IUIAutomationElement> {
         let root = unsafe { self.automation.ElementFromHandle(hwnd).ok()? };
         let mut budget = MAX_WALK_NODES;
@@ -125,7 +124,7 @@ impl Automation {
     }
 }
 
-/// What the planner needs of a live element, and its bounding rectangle. An unreadable password flag counts as a password.
+
 pub(crate) fn facts(element: &IUIAutomationElement) -> (ElementFacts, Option<Rect>) {
     let is_password = unsafe { element.CurrentIsPassword() }.map(|b| b.as_bool()).unwrap_or(true);
     let enabled = unsafe { element.CurrentIsEnabled() }.map(|b| b.as_bool()).unwrap_or(false);
@@ -142,7 +141,7 @@ fn value_pattern(element: &IUIAutomationElement) -> Option<IUIAutomationValuePat
     unsafe { element.GetCurrentPattern(UIA_ValuePatternId) }.ok()?.cast().ok()
 }
 
-/// Invoke, else toggle, else select. A missing pattern is `NotSupported` (nothing happened); a failing one is `Failed`.
+
 pub(crate) fn invoke(element: &IUIAutomationElement) -> StepResult {
     if let Some(pattern) = unsafe { element.GetCurrentPattern(UIA_InvokePatternId) }.ok().and_then(|p| p.cast::<IUIAutomationInvokePattern>().ok()) {
         return done_or_failed(unsafe { pattern.Invoke() });

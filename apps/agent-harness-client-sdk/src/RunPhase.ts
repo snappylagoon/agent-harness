@@ -1,16 +1,8 @@
 import type { AgentError } from "./AgentError";
 
-// The life of one subscription `Run` as a state machine. `runStep` is the only place a phase changes; it is pure, so the whole
-// table (every phase x every event) is tested without a socket.
-//
-// A connection "proves useful" when it delivered an event or stayed subscribed for `STABLE_MS`. Only a useful connection resets the
-// attempt counter, so a server that accepts the subscribe and then drops every socket still reaches `maxAttempts` and fails the
-// stream with the retry-limit error.
 
-/** How long a subscribed connection must stay up before it counts as useful when it delivered no event (an idle feed). */
 export const STABLE_MS = 5_000;
 
-/** Why a run ended. */
 export type RunEnd =
   | { readonly kind: "done" }
   | { readonly kind: "stopped" }
@@ -22,7 +14,6 @@ export type RunPhase =
   | { readonly kind: "backoff"; readonly attempt: number }
   | { readonly kind: "ended"; readonly reason: RunEnd };
 
-/** How a connection ended, as the loop sees it. */
 export type RunOutcome =
   | { readonly kind: "ended" }
   | { readonly kind: "stopped" }
@@ -38,7 +29,6 @@ export type RunEvent =
 
 export type RunConfig = { readonly maxAttempts: number; readonly retryable: (error: AgentError) => boolean };
 
-/** The compiler proves a switch covers every case; this is the runtime half. (Local copy: the SDK cannot import core.) */
 function assertNever(value: never, what = "value"): never {
   throw new Error(`Unhandled ${what}: ${JSON.stringify(value)}`);
 }
@@ -47,7 +37,6 @@ export const RUN_START: RunPhase = { kind: "connecting", attempt: 0 };
 
 const ended = (reason: RunEnd): RunPhase => ({ kind: "ended", reason });
 
-/** An event that does not apply to the phase leaves it as it is. */
 export function runStep(phase: RunPhase, event: RunEvent, config: RunConfig): RunPhase {
   switch (phase.kind) {
     case "ended":

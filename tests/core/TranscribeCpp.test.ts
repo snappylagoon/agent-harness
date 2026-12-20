@@ -8,7 +8,6 @@ import { encodePcm16Wav } from "@agent-harness/core/Wav";
 
 import { localClient } from "./LocalClient";
 
-// The `transcribe_cpp` binding over the shipped `local` provider and a fake port: no engine, no network.
 
 const ADDRESS = "local:whisper-tiny";
 

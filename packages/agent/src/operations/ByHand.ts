@@ -1,9 +1,3 @@
-/**
- * The operations an agent runs by hand (`agent.title(...)`, `summarize`, `factExtraction`, `turnSummary`, `classify`,
- * `decide`): what the graph's aspect nodes do, with no graph, on this agent's settings, prompts and redactor. Each is one
- * `runOperation`, reported as the one `operation.*` event to the agent's subscribers. `AiAgent` keeps one-line methods that
- * call these, so its public surface is unchanged.
- */
 
 import {
   type AiCaller,
@@ -36,7 +30,6 @@ import type { OperationDefinition } from "./RunOperation";
 import { standaloneOperationContext, valueOrError } from "./Standalone";
 import { placedOperations } from "./Wire";
 
-/** What the agent hands its by-hand operations: its defaults, prompts, redactor, ids, clock, subscribers and client. */
 export type ByHandDeps = {
   readonly agentId: string;
   readonly defaults: AiAgentDefaults;
@@ -44,11 +37,8 @@ export type ByHandDeps = {
   readonly redact: ((text: string) => string) | null;
   readonly ids: IdFactory;
   readonly clock: Clock;
-  /** The agent's own list: a subscriber added later is heard. */
   readonly subscribers: readonly AiEventSink[];
-  /** The client given, else the default one: built on first use. */
   readonly client: () => IAiGenerator;
-  /** Executors beside the chat one. */
   readonly executors?: ExecutorMap;
 };
 
@@ -57,11 +47,6 @@ type Given = Record<string, unknown>;
 export class ByHandOperations {
   constructor(private readonly deps: ByHandDeps) {}
 
-  /**
-   * A title for `input` (a context, messages or text), on the model, with the prompt and settings of this agent's
-   * `title.generate` operation (those the context carries, when it is one). `caller`, `stop` and the operation's own
-   * arguments (`maxWords`, `language`) are passed on.
-   */
   async title(input: AiAgentContext | AiOperationInput, given: Given = {}): Promise<AiTitle | AiCallError> {
     const messages = isAgentContext(input) ? sentMessagesOf(input) : messagesOf(input);
     const about = typeof given["about"] === "string" ? given["about"] : "";
@@ -70,17 +55,12 @@ export class ByHandOperations {
     return this.run<TitleInput, AiTitle>(OPERATIONS["title.generate"].id, value, input, { stop, caller }, {});
   }
 
-  /** A summary of `input`, as the `summaries.session` operation: the text and the messages it covers. It changes nothing. */
   async summarize(input: AiAgentContext | AiOperationInput, given: Given = {}): Promise<AiSummary | AiCallError> {
     const { stop, caller, ...extra } = given;
     const value: SessionSummaryInput = { input: isAgentContext(input) ? sentMessagesOf(input) : input, extra };
     return this.run<SessionSummaryInput, AiSummary>(OPERATIONS["summaries.session"].id, value, input, { stop, caller }, {});
   }
 
-  /**
-   * Summarise `context` now, whatever its size, as the `summarize` node would past its threshold (`compactContext`): the
-   * outcome says what to store. It changes nothing and emits nothing.
-   */
   async compact(context: AiAgentContext, options: { readonly instructions?: string | null; readonly stop?: Promise<string> } = {}): Promise<CompactionOutcome> {
     return await compactContext(
       context,
@@ -96,11 +76,6 @@ export class ByHandOperations {
     );
   }
 
-  /**
-   * What is worth keeping from `input`. Given a context, what its record already holds is not repeated, and what its turn
-   * was given from memory (recalled, searched: `givenStatements`) is known, not learned, as the graph's `FactExtraction` node
-   * tells it.
-   */
   async factExtraction(input: AiAgentContext | AiOperationInput, given: Given = {}): Promise<AiFacts | AiCallError> {
     const { stop, caller, known: knownGiven, ...extra } = given;
     const known = [...(Array.isArray(knownGiven) ? (knownGiven as string[]) : [])];
@@ -111,10 +86,6 @@ export class ByHandOperations {
     return this.run<ExtractInput, AiFacts>(OPERATIONS["memory.extract"].id, value, input, { stop, caller }, {});
   }
 
-  /**
-   * A short summary of one turn, for search. Given a context, it reads the turn's own messages (what the `turn_summary` node
-   * reads), not the whole conversation.
-   */
   async turnSummary(input: AiAgentContext | AiOperationInput, given: Given = {}): Promise<AiTurnSummary | AiCallError> {
     const { stop, caller, ...extra } = given;
     let messages;
@@ -128,7 +99,6 @@ export class ByHandOperations {
     return this.run<TurnSummaryInput, AiTurnSummary>(OPERATIONS["summaries.turn"].id, value, input, { stop, caller }, {});
   }
 
-  /** The one of `labels` that fits `input`. */
   async classify(
     input: AiAgentContext | AiOperationInput,
     options: { labels: readonly string[] } & Given,
@@ -149,7 +119,6 @@ export class ByHandOperations {
     );
   }
 
-  /** Whether the answer to `question` is yes, given `context` if it is about something. */
   async decide(
     question: string,
     options: { context?: AiAgentContext | AiOperationInput | null } & Given = {},
@@ -161,10 +130,6 @@ export class ByHandOperations {
     return this.run<DecideInput, AiDecision>(OPERATIONS["decisions.decide"].id, value, about, { stop, caller }, {});
   }
 
-  /**
-   * One operation with this agent's settings for it: the model, the prompt, the knobs and the redactor, the context's own
-   * when the input is one. Reported as the one `operation.*` event to the subscribers, like a node's.
-   */
   private async run<I extends InputExtras, V>(
     id: OperationId,
     value: I,
@@ -206,7 +171,6 @@ export class ByHandOperations {
         redact: this.deps.redact,
         prompts: this.deps.prompts,
         ...(this.deps.executors === undefined ? {} : { executors: this.deps.executors }),
-        // the turn's allowance for side calls (`maxOperationTokens`) holds here as in its nodes
         ...(context === null
           ? {}
           : { sideBudget: { cap: context.budget.maxOperationTokens, spent: () => aiTurnSpendOperationsTokens(context.turn.spend) } }),

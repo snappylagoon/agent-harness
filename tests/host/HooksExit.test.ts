@@ -16,7 +16,6 @@ const caller = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** A host whose one agent is a lead that delegates to `researcher` (a scripted model of its own), with `hooks` shared. */
 async function open(lead: ScriptedGenerator, worker: ScriptedGenerator, hooks: HookDispatcher): Promise<IHost> {
   const dir = mkdtempSync(join(tmpdir(), "host-hooks-exit-"));
   dirs.push(dir);
@@ -47,7 +46,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -72,10 +70,8 @@ describe("the exit guard through the host, with a real sub-agent", () => {
     const out = await host.generate({ caller, sessionId: session.id, message: "go" });
     await hooks.idle(out.turn.id, 2000);
 
-    // the lead ended at its own gate once, and only `stop` fired for it
     expect(stops).toHaveLength(1);
     expect(stops[0]).toMatchObject({ event: "stop", session_id: session.id, answer_text: "lead done", continues: 0 });
-    // the delegate was kept going once, then ended
     expect(worker.calls).toBe(2);
     expect(chatSaid(worker.requests[1]!).at(-1)?.text).toBe("[from hook worker_exit] verify the draft");
     expect(subStops.map((payload) => [payload["continues"], payload["answer_text"]])).toEqual([

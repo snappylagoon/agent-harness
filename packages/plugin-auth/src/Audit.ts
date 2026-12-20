@@ -1,9 +1,5 @@
 import type { AuthRefusalCode } from "@agent-harness/sessions/auth/Authenticator";
 
-/**
- * The audit events of the `auth` seam, on the host event stream (`host.onEvent`, kind `audit`). They never carry a token or a
- * secret: the id of a token is public, and the source is where the request came from.
- */
 export const AuthAuditKind = {
   Succeeded: "auth.succeeded",
   Failed: "auth.failed",
@@ -26,10 +22,8 @@ export type AuthAuditEvent =
       readonly kind: typeof AuthAuditKind.Failed;
       readonly at: string;
       readonly code: AuthRefusalCode;
-      /** The token's id when its shape was right (null for a malformed one). */
       readonly tokenId: string | null;
       readonly source: string | null;
-      /** True when the attempt was refused for the failures already counted, without checking the token. */
       readonly lockedOut: boolean;
     }
   | {

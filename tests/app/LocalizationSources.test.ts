@@ -4,12 +4,9 @@ import { join } from "node:path";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import ts from "typescript-ast";
 
-// App-owned extraction inputs: keep feature boundaries explicit instead of excluding
-// the whole app from migration checks. ICU compilation/coverage belongs to i18n.
 const directory = join(import.meta.dir, `../../apps/${HARNESS_NAME}-app/src/locales`);
 const namespaces = ["browser-consent", "composer", "format", "notifications", "projects", "settings", "shell", "sidebar", "voice"];
 
-// Presence indicators live with the notifications feature.
 const extraPrefixes: Record<string, string[]> = { notifications: ["presence"] };
 
 test("pilot extraction sources have one owner per ID and translator context", () => {
@@ -46,7 +43,6 @@ test.each(pilotSources)("migrated pilot labels in %s use catalog expressions", (
     }
     if (ts.isJsxText(node) && /[a-z]/i.test(node.text)) {
       const text = node.text.trim();
-      // Product monogram and physical key legends are identifiers, not messages.
       const keyLegend = ts.isJsxElement(node.parent) && node.parent.openingElement.tagName.getText(source) === "Kbd";
       const monogram = file === "layout/ShellNavigation.tsx" && text === "AH";
       if (!keyLegend && !monogram) literals.push(text);

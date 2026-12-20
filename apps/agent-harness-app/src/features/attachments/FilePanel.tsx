@@ -21,16 +21,11 @@ import { citationPath } from "../files/Citation";
 import { ingestOf, ingestSentence } from "../files/Ingest";
 import { usePollWhile } from "../files/Uploads";
 
-// One file, open at the page, slide or sheet `unit`: its extracted text is read through `files.units.read`. The text of a document is untrusted, so
-// it goes through Markdown, which shows markup as text and never loads an image or a script. The file screen shows it with the part in the address
-// (`?unit=<index>`, links); the chat's attachments dialog shows it `embedded`: the part is state (`onUnit`), the controls are buttons, nothing navigates.
 
 export type FilePanelProps = {
   readonly fileId: string;
   readonly unit: number;
-  /** What comes first in the header: the screen's link back to the list, or the dialog's Back button. */
   readonly leading: (sessionId: string | null) => ReactNode;
-  /** Embedded only: show another part. */
   readonly onUnit?: (unit: number) => void;
 };
 
@@ -64,7 +59,6 @@ export function FilePanel({ fileId, unit, leading, onUnit }: FilePanelProps) {
   const at = shown === undefined ? -1 : all.indexOf(shown);
   const move = (to: number | undefined) => ({
     href: to === undefined || embedded ? undefined : hashOf(citationPath(fileId, to)),
-    // Embedded, a part is state and there is no address: the control is a button (focusable, Enter and Space press it).
     ...(embedded && to !== undefined ? { role: "button", tabIndex: 0, onKeyDown: (event: { key: string; preventDefault: () => void }) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onUnit(to); } } } : {}),
     "aria-disabled": to === undefined ? true : undefined,
     className: to === undefined ? "pointer-events-none opacity-50" : "cursor-pointer",

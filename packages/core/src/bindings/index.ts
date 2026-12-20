@@ -1,10 +1,3 @@
-/**
- * The bindings, and the registry that picks one by a provider's `protocol`.
- *
- * Keyed by protocol, not provider: `bedrock-eu` and `bedrock-us` are two providers over one binding class with two
- * regions. Model selection stays with the caller. Bindings are imported statically and build their SDK clients at
- * construction, so an Ollama-only process builds no AWS client.
- */
 
 import { AiClient } from "../Client";
 import { systemClock } from "../Clock";
@@ -40,10 +33,8 @@ export const OPENAI = ConverterProtocol.OpenAi;
 export const OPENROUTER = ConverterProtocol.OpenRouter;
 export const ANTHROPIC_MESSAGES = ConverterProtocol.AnthropicMessages;
 export const GEMINI_GENERATE_CONTENT = ConverterProtocol.GeminiGenerateContent;
-/** The local speech-to-text protocol: it serves transcription through a port, so it has no chat converter. */
 export const TRANSCRIBE_CPP = "transcribe_cpp";
 
-/** `deps` carries what a host adds beside the row: the secrets resolver the HTTP bindings read a `credentialRef` through, a `fetch`. */
 export type BindingFactory = (provider: AiProvider, clock: Clock, deps?: BindingDeps) => IAiBinding;
 
 function buildOllama(provider: AiProvider, clock: Clock): IAiBinding {
@@ -68,13 +59,8 @@ function describeBedrock(provider: AiProvider, modelId: string): AiProviderModel
   return describeModel(provider, modelId);
 }
 
-/** A protocol whose provider can describe a model from its id alone, with no call (see `bedrock/Describe.ts`). */
 export const DESCRIBERS: Readonly<Record<string, Describe>> = { [BEDROCK_CONVERSE]: describeBedrock };
 
-/**
- * The binding for `provider`'s protocol. An unknown protocol throws: it is a configuration error, and the client turns it
- * into a `request` error naming the provider.
- */
 export function bindingFor(
   provider: AiProvider,
   options: { readonly clock?: Clock; readonly protocols?: Readonly<Record<string, BindingFactory>>; readonly deps?: BindingDeps } = {},
@@ -102,11 +88,6 @@ function discoverer(provider: AiProvider, binding: (provider: AiProvider) => IAi
   };
 }
 
-/**
- * A client over an `InMemoryCatalogue` of these values, with one binding per provider shared by calls and discovery. The
- * composition root of a process calls this once; a persisted catalogue is wired the same way by passing it to `AiClient`
- * directly.
- */
 export function buildClient(options: {
   readonly providers: Iterable<AiProvider>;
   readonly providerModels?: Iterable<AiProviderModel>;
@@ -167,5 +148,4 @@ export { envSecretResolver, keySourceOf } from "./Credentials";
 export type { ApiKeySource, SecretResolver } from "./Credentials";
 export type { BindingDeps } from "./http/Deps";
 export type { FetchFunction } from "./http/HttpBinding";
-// After the names above, which `Defaults` imports from here.
 export { defaultClient, defaultProviders } from "./Defaults";

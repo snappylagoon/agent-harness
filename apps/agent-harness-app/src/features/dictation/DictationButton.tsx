@@ -11,13 +11,10 @@ import { DictationPhase } from "./DictationState";
 import { dictationLabel, type Translate } from "./Messages";
 import type { DictationApi } from "./useDictation";
 
-// The microphone button of the composer's footer, with its cancel. Its look follows the ButtonState: hidden, a quiet setup button (a click opens Settings > Voice and records nothing) or ready. The phase comes from the session machine: the label,
-// the meter (only while listening) and the busy spinner (preparing and stopping) are all derived from it. Sizes come from the chrome tokens.
 
 const BARS = [0.55, 1, 0.7] as const;
 const CHROME = "size-[var(--chrome-control-height)] rounded-full";
 
-/** Three bars whose height follows the microphone level; the height does not animate under prefers-reduced-motion. */
 function LevelMeter({ level }: { level: number }) {
   return (
     <span aria-hidden="true" data-slot="dictation-level" data-level={level.toFixed(2)} className="flex h-4 items-center gap-0.5">
@@ -28,7 +25,6 @@ function LevelMeter({ level }: { level: number }) {
   );
 }
 
-/** The name and tip of a setup button: what is missing, and that the click opens Settings > Voice. */
 function setupText(t: Translate, state: DictationButtonState): string {
   switch (state.kind) {
     case DictationButtonKind.SetupEngine: return t("app.composer.dictationSetupEngine");

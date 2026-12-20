@@ -19,7 +19,6 @@ const scopeSchema = z.strictObject({ jobId: text, attempt: z.number().int().posi
 type SourceScope = z.infer<typeof scopeSchema>;
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-/** Fixed local FF effect, using the existing native process owner and the preparation owner's exact Git callback policy. */
 export class SelfEditSourceGit {
   private readonly root: string;
   private readonly owner = selfEditProcessIdentity();
@@ -63,7 +62,6 @@ export class SelfEditSourceGit {
     if (receipt.exitCode !== 0 || receipt.timedOut || this.observe(id, job) !== "stopped") throw new Error("source_git_effect_uncertain");
     return hash({ sourceIntentId: id, operation: receipt });
   }
-  /** Only this live creator can prove it never dispatched the prepared operation. A restarted owner must query native custody. */
   async abandon(id: string, fence: NativePromotionFence): Promise<void> {
     const value = scopeSchema.parse(JSON.parse(readFileSync(this.path(id), "utf8")));
     if (hash(value) !== id || !isDeepStrictEqual(value.operation.owner, this.owner) || this.started.has(id)) throw new Error("source_git_abandon_unconfirmed");

@@ -1,7 +1,5 @@
 import { definePlugin, registerHook } from "@agent-harness/kernel";
 
-// A plugin that declares both hook capabilities and registers an observer and a gate with forbidden extras (`builtin`, an open failure,
-// a long timeout, a prefixed id). Each refusal is kept in `globalThis.hookRefusals` by row id.
 const refusals = ((globalThis as Record<string, unknown>)["hookRefusals"] ??= {}) as Record<string, string[]>;
 
 export default definePlugin({

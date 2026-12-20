@@ -1,7 +1,3 @@
-/**
- * `MikroSessionFileUnits`: `ISessionFileUnits` over MikroORM. A unit's id is the owner id of its `file_unit` vectors and jobs, so every
- * method that removes units removes those with them (`dropOwners`). Leaf rows: no lock beyond the session's.
- */
 
 import type { ISessionUnitOfWork, SessionFileUnit } from "@agent-harness/sessions";
 import { VectorOwnerKind } from "@agent-harness/sessions";

@@ -8,7 +8,6 @@ import { fileUnit, seedSession, START } from "../db/support";
 
 const LATER = new Date(START.getTime() + 300_000);
 
-/** A store with one committed pending ask: its path, so each person gets a connection of their own, and the ask's id. */
 async function committedAsk(): Promise<{ path: string; id: string }> {
   const path = join(mkdtempSync(join(tmpdir(), "claims-")), "claims.sqlite");
   const uow = fileUnit(path, true);

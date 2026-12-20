@@ -5,9 +5,6 @@ import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
 import { CHAT, EVALUATION } from "@agent-harness/sessions/Seed";
 import { validatedJson } from "@agent-harness/storage/orm/mikro/Types";
 
-// A settings row the earlier version stored (a type seeded then, a session's own settings) holds `graph.history`, `graph.title`
-// and `graph.memory`. The schema no longer has them, and the stored column is validated on every read: it stopped the engine at
-// start (`unrecognized_keys` at `graph`). The column now reads such a row as what it means today.
 
 const OLD_CHAT = {
   agent: { budget: { maxSteps: null } },

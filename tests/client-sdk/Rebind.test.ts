@@ -5,7 +5,6 @@ import { createClient, createEndpointRef } from "@agent-harness/client-sdk/index
 
 import { authOk, fakeWebSocket, tick } from "./Stubs";
 
-// A live subscription follows a moved endpoint: the next connection uses the new url and token, and resumes after the last cursor.
 
 const A = { baseUrl: "http://a.test", token: "token-a" };
 const B = { baseUrl: "https://b.test/prefix", token: "token-b" };
@@ -22,7 +21,6 @@ test("a subscription live on endpoint A reconnects to B with B's token and resum
       if (socket.index === 0) {
         queueMicrotask(() => socket.send({ sub, cursor: "1", event: { n: 1 } }));
       } else {
-        // the new server replays the event the client already has, then sends a new one
         queueMicrotask(() => {
           socket.send({ sub, cursor: "1", event: { n: 1 } });
           socket.send({ sub, cursor: "2", event: { n: 2 } });

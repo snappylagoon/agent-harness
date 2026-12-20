@@ -14,10 +14,6 @@ import { PROCESS_PREFIX } from "../../../scripts/Golden";
 import { defineManifest } from "../support/Manifest";
 import { goldenLabel } from "../support/Titles";
 
-/**
- * G65: the folders of a chat (docs/specs/2026-12-18-chat-folder-scopes-plan.md). A real host with the fake provider, no model call and
- * no credential: the chat list is per chat and the library does not hold it; the project folders toggle changes the reach of one chat.
- */
 export const manifest = defineManifest({ id: "G65", tier: "live", cost: "free", lane: "parallel" });
 
 const root = AiCallerSchema.parse({ id: "root" });
@@ -30,7 +26,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

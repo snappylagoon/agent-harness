@@ -1,10 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/**
- * The addresses the person agreed to send audio to (a remote transcription model). A JSON list at `<dataDir>/speech/consent.json`, read once,
- * written on change (temp file, then rename). In memory only when there is no data folder.
- */
 export class ConsentStore {
   private readonly addresses = new Set<string>();
   private readonly file: string | null;
@@ -22,7 +18,6 @@ export class ConsentStore {
           }
         }
       } catch {
-        // a damaged file counts as no consent
       }
     }
   }

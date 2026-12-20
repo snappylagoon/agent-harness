@@ -8,7 +8,6 @@ import { inUnit, storeOf } from "./StorageSteps";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// The conformance steps of the agent bindings (`session_agents`): what every database must do the same, the partial unique index first.
 
 const BASE = Date.UTC(2026, 0, 1);
 const bindingOf = (session: string, agent: string, role: string, minute: number): SessionAgent =>

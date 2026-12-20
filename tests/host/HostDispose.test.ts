@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { createHost } from "@agent-harness/host";
 import type { HostOptions, IHost } from "@agent-harness/host";
 
-// The host's lifecycle is a phase union (HostPhase.ts): dispose is idempotent and shared, and work after it is refused with `host_disposed`.
 
 const dirs: string[] = [];
 const hosts: IHost[] = [];
@@ -36,7 +35,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

@@ -3,7 +3,6 @@ import { dirname, join, sep } from "node:path";
 
 import { parseCapability } from "./Capabilities";
 
-/** The category of a plugin, as shown in the plugin list. */
 export const PluginCategory = {
   Browser: "browser",
   Computer: "computer",
@@ -20,7 +19,6 @@ export const MANIFEST_FILE = "plugin.json";
 export const PACKAGE_FILE = "package.json";
 export const DESCRIPTION_MAX = 120;
 
-/** A plugin manifest. On the wire (`plugin.json`) `minHostVersion` is `min_host_version`. */
 export type PluginManifest = {
   readonly id: string;
   readonly title: string;
@@ -76,7 +74,6 @@ const OPTIONAL_STRINGS = ["min_host_version", "author", "repo", "homepage", "ent
 
 const err = (code: ManifestErrorCode, path: string, message: string): ManifestError => ({ code, path, message });
 
-/** Parse the snake_case `plugin.json` shape. Strict: an unknown key is an error. All errors are returned together. */
 export function parsePluginManifest(raw: unknown): ManifestParse {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, errors: [err(ManifestErrorCode.NotObject, "", "the manifest must be a JSON object")] };
@@ -185,7 +182,6 @@ export type ManifestLoad =
   | { readonly ok: true; readonly manifest: PluginManifest; readonly source: ManifestSource }
   | { readonly ok: false; readonly errors: readonly ManifestError[] };
 
-/** `@scope/plugin-clock` and `@scope/clock` give `clock`; an unscoped `plugin-clock` gives `clock`. */
 export function idFromPackageName(name: string): string {
   const bare = name.replace(/^@[^/]+\//, "");
   return bare.startsWith("plugin-") && bare.length > "plugin-".length ? bare.slice("plugin-".length) : bare;
@@ -214,7 +210,6 @@ function readJson(file: string): { readonly ok: true; readonly value: unknown } 
   }
 }
 
-/** Read `<folder>/plugin.json`; without it, fall back to `<folder>/package.json` (category `other`, description clipped to 120). */
 export function loadPluginManifest(folder: string): ManifestLoad {
   const manifestFile = join(folder, MANIFEST_FILE);
   if (existsSync(manifestFile)) {
@@ -259,7 +254,6 @@ export function loadPluginManifest(folder: string): ManifestLoad {
   };
 }
 
-/** Walk up from a resolved source file to the folder that holds `package.json`; never enter or cross a `node_modules` boundary. */
 export function manifestFolderOf(modulePath: string): string | undefined {
   let current = dirname(modulePath);
   for (;;) {
@@ -284,7 +278,6 @@ export type ManifestMismatch =
   | { readonly code: typeof ManifestMismatchCode.IdMismatch; readonly manifestId: string; readonly codeName: string }
   | { readonly code: typeof ManifestMismatchCode.CapabilitiesMismatch; readonly missing: readonly string[]; readonly extra: readonly string[] };
 
-/** Compare a manifest with what `definePlugin` declares. `missing` is in the code but not the manifest; `extra` is in the manifest only. */
 export function checkManifestAgainstCode(manifest: PluginManifest, code: { readonly name: string; readonly capabilities?: readonly string[] }): ManifestMismatch[] {
   const out: ManifestMismatch[] = [];
   if (manifest.id !== code.name) {

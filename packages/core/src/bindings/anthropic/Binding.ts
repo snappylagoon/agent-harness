@@ -1,9 +1,3 @@
-/**
- * `AnthropicBinding`: the Messages API over HTTP (`POST {base_url}/v1/messages`). The converter sets `anthropic-version`, the
- * `cache_control` breakpoints and the thinking blocks with their signatures; the binding adds the key as `x-api-key`. Built from
- * a provider's `connection`: `{"base_url": "https://api.anthropic.com", "read_timeout": 300, "attempts": 3, "headers":
- * {"anthropic-beta": "..."}}`; the key is the row's `credentialRef` (required). `GET /v1/models` is the discovery.
- */
 
 import { ANTHROPIC_VERSION, anthropicConverter, createAnthropicSseDecoder } from "../../converters/anthropic";
 import type { AnthropicBody, AnthropicResponse, AnthropicStreamEvent } from "../../converters/anthropic";
@@ -35,7 +29,6 @@ export class AnthropicBinding extends HttpChatBinding<AnthropicBody, AnthropicRe
     return new AnthropicBinding(httpOptionsOf(provider, ANTHROPIC_BASE_URL, deps));
   }
 
-  /** The models the account can call, page by page. */
   async discover(provider: AiProvider): Promise<AiProviderModel[]> {
     const models: AiProviderModel[] = [];
     let after: string | undefined;

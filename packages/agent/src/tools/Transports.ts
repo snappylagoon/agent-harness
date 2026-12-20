@@ -1,16 +1,3 @@
-/**
- * How a session with an MCP server is opened: the one thing that differs between a compose container, an engineer's
- * `npx` server and a test.
- *
- * Every transport is `open(onToolsChanged)`: it connects and initialises an SDK `Client` and returns it with a `close`.
- * `McpRuntime` holds one open for a run and reuses it for every call.
- *
- * | Transport | Opens | For |
- * |---|---|---|
- * | `http(url, { headers, fetch })` | the SDK's streamable HTTP client | Context Lake, a compose container |
- * | `stdio(command, { env, cwd })` | a subprocess speaking JSON-RPC on stdin and stdout | `npx`, `uvx` and binary servers |
- * | `memory(server)` | the SDK's in-memory pair to a server in this process | tests: no socket, no process |
- */
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -23,24 +10,17 @@ import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/typ
 import type { IAiAuth } from "./Auth";
 import { authenticatedFetch } from "./Auth";
 
-/**
- * How long one tool call may take, by default, on every MCP server (`McpRuntime`, its HTTP transport): a
- * client's tool bundle may run a slow tool for minutes.
- */
 export const DEFAULT_TIMEOUT_SECONDS = 300;
 
-/** An open, initialised session: the client, and how to end it. */
 export interface IAiMcpSession {
   readonly client: Client;
   close(): Promise<void>;
 }
 
-/** `onToolsChanged` is called when the server says its tool list changed. */
 export interface IAiMcpTransport {
   open(onToolsChanged?: () => void): Promise<IAiMcpSession>;
 }
 
-/** The server side of a test: anything the SDK can `connect` a transport to (an `McpServer` or a low-level `Server`). */
 export interface IMcpServerLike {
   connect(transport: Transport): Promise<void>;
   close(): Promise<void>;
@@ -72,7 +52,6 @@ async function connected(transport: Transport, onToolsChanged: (() => void) | un
 }
 
 export class HttpTransport implements IAiMcpTransport {
-  /** `headers` may carry a token, `fetch` authenticates every request (bearer). */
   constructor(
     readonly url: string,
     private readonly headers: Readonly<Record<string, string>> = {},
@@ -94,7 +73,6 @@ export class HttpTransport implements IAiMcpTransport {
 }
 
 export class StdioTransport implements IAiMcpTransport {
-  /** The command and the env may carry a token: neither is in `toString()`. */
   constructor(
     private readonly command: readonly string[],
     private readonly env: Readonly<Record<string, string>> | undefined = undefined,
@@ -135,7 +113,6 @@ export function http(
   url: string,
   options: {
     readonly headers?: Readonly<Record<string, string>>;
-    /** Authenticates each request (bearer); a request it cannot authenticate is never sent. */
     readonly auth?: IAiAuth;
     readonly fetch?: typeof fetch;
     readonly timeoutSeconds?: number;

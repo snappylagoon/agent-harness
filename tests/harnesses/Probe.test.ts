@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core";
 import { HarnessProbe, NewerVersionPolicy, classifyVersion, descriptorOf, type HarnessDescriptor, type ProbeSpawn } from "@agent-harness/harnesses";
 
-// Stub executables: a bun script per behaviour, behind a `.cmd` shim on Windows and a shell script elsewhere.
-// Behaviour comes from a file `<name>.json` beside the stub: { version, versionExit, auth (exit code), sleep }.
 const dir = mkdtempSync(join(tmpdir(), "h1-probe-"));
 const isWin = process.platform === "win32";
 
@@ -59,7 +57,6 @@ describe("HarnessProbe against stub executables", () => {
 
   test("a version above the recorded one is ready when newer versions are allowed", async () => {
     const state = await new HarnessProbe({ path: dir }).probe(HarnessId.Antigravity);
-    // agy has no status command: auth exit code 1 is never asked, so it is ready
     expect(state).toMatchObject({ kind: HarnessAvailability.Ready, version: "3.0.0" });
   });
 
@@ -107,14 +104,13 @@ describe("HarnessProbe ids and cache", () => {
     const spawn: ProbeSpawn = async () => {
       const n = ++calls;
       if (n === 1) {
-        await slow; // the first probe answers last
+        await slow;
         return { exitCode: 0, stdout: "claude 2.1.3", stderr: "", timedOut: false };
       }
       return { exitCode: 1, stdout: "claude 2.1.3", stderr: "", timedOut: false };
     };
     const probe = new HarnessProbe({ resolve: () => "x", spawn, path: "" });
     const first = probe.probe(HarnessId.ClaudeCode);
-    // the second probe: version call (n=2) exits 1 -> missing
     const second = await probe.probe(HarnessId.ClaudeCode);
     expect(second).toMatchObject({ kind: HarnessAvailability.Missing, probeId: 2 });
     release();

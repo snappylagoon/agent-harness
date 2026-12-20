@@ -21,13 +21,9 @@ import { asDict, asString, show } from "../../lib/Json";
 import { Link, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../sessions/paths";
 
-// Screen 9: the trace of one turn. Three views of the same turn: the spans the trace writer stored, the explanation built from the stored
-// session (each step with the plugin that served it and its cost), and the lines of the trace itself. Everything that came from a model, a
-// tool or a person is shown as text: the answer through Markdown, tool input, output and errors in a Code Block.
 
 const Heading = ({ children }: { children: string }) => <h3 className="mb-2 text-base font-medium">{children}</h3>;
 
-// "Not set up" is a standing condition of the host, so it stays; any other failure is a notice that can be dismissed.
 function Unavailable({ error }: { error: unknown }) {
   if ((error as { code?: string }).code === WireErrorCode.TraceNotConfigured) {
     return (
@@ -41,7 +37,6 @@ function Unavailable({ error }: { error: unknown }) {
 
 const ICON: Readonly<Record<string, typeof CheckIcon>> = { tool_call: WrenchIcon, tool_result: WrenchIcon, separator: SplitIcon };
 
-/** One step: its line (what, who served it, how long, what it cost), and below it the text, the tool input or output, or the failure. */
 function Step({ node, depth }: { node: TraceNode; depth: number }) {
   const data = asDict(node.data);
   const text = asString(data.text);

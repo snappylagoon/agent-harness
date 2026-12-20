@@ -9,10 +9,9 @@ import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { createHost } from "@agent-harness/host";
 import type { ChangeGap, DomainChange, IHost } from "@agent-harness/host";
 
-// A second process writes through the real repositories; the host's watches hear each write in order, within the bus wake-up interval.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
-const WAKE_MS = 1000; // StoredBus default `pollMs`: the host does not set it
+const WAKE_MS = 1000;
 const TOLERANCE_MS = 1500;
 const dirs: string[] = [];
 const hosts: IHost[] = [];
@@ -26,7 +25,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -111,11 +109,10 @@ describe("sessions.watch over the API", () => {
     const { host } = await open();
     const abort = new AbortController();
     const context = { host, caller: { caller: ann, tenant: "default", scopes: ["*"] }, signal: abort.signal } as unknown as CallContext;
-    await host.createSession({ caller: ann }); // so the head is a valid cursor (a positive seq)
+    await host.createSession({ caller: ann });
     const head = await (await host.bus()).head();
     const first = (await host.createSession({ caller: ann })).session;
     const later = (await host.createSession({ caller: ann })).session;
-    // written after `later` but stamped before `first`: a mark on updated_at would have passed it
     await host.withEnv((env) => env.uow.sessions.add({ ...first, id: "late-old", createdAt: new Date(0), updatedAt: new Date(0) }));
 
     const stream = HOST_STREAMS["sessions.watch"]!(context, { after: String(head) });

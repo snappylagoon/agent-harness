@@ -7,11 +7,6 @@ import { AspectNode } from "./AspectNode";
 import type { AspectInit } from "./AspectNode";
 import { AiRead } from "./Read";
 
-/**
- * Summarise this turn (or whatever `of` reads) in one short text, for search. It runs once the answer is final and leaves an
- * `AiTurnSummarized` record, which the sessions layer stores for the turn's timeline (`graph.turnSummary.enabled`). It is a
- * side call like the others: the side calls' allowance counts it, and a failure leaves the turn as it is (`operation.failed`).
- */
 export class TurnSummary extends AspectNode<TurnSummaryInput, AiTurnSummary, AiTurnSummarized> {
   protected readonly operationId = OPERATIONS["summaries.turn"].id;
   private readonly own: { readonly guidance?: string };

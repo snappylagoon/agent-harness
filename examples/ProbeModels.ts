@@ -7,10 +7,6 @@ import {
   aiMessageText,
 } from "@agent-harness/core";
 
-// Call every enabled chat model of the catalogue files (config/model_labs.yaml and config/model_providers.yaml, or the files
-// AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS name) once, and say which this account can use. An embedding model
-// is embedded once instead (the model's output modality decides).
-//   AWS_PROFILE=root-dev bun examples/ProbeModels.ts
 if (import.meta.main) {
   process.env["AWS_REGION"] ??= "eu-west-1";
   const files = loadModelFiles();

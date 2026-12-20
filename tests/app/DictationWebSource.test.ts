@@ -70,7 +70,6 @@ describe("web source", () => {
     const frames: Int16Array[] = [];
     w.source.onFrame((f) => frames.push(f));
     await w.source.start({});
-    // 4800 stereo frames at 48 kHz are 100 ms
     w.post(2, new Array(4800 * 2 + 6).fill(0.25));
     expect(frames.length).toBe(1);
     expect(frames[0]!.length).toBe(1600);

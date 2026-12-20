@@ -22,8 +22,6 @@ import { notifyError, notifySuccess } from "../../lib/Toast";
 import { LABEL_ORIGIN, PURPOSE_LABEL, sortLabels } from "./Labels";
 import type { Label } from "./Labels";
 
-// The labels manager of the Memory screen: the tenant's registry, with the system labels locked. A label is added, edited (a system label's
-// description only), and removed; a label that facts carry is removed by moving the facts to another label, or by taking it off them.
 
 type Draft = { readonly id: string | null; readonly name: string; readonly purpose: "category" | "tag"; readonly description: string; readonly system: boolean };
 type Removal = { readonly label: Label; readonly choice: "reassign" | "strip"; readonly to: string };
@@ -36,7 +34,6 @@ export function LabelsManager() {
   const labels = useQuery({ queryKey: keys.memory.labels, queryFn: async () => (await client.memory.labels.list({})).items });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removal, setRemoval] = useState<Removal | null>(null);
-  // a label whose facts are all history is "used" for the engine, though it counts none: the removal says so and offers the choice
   const [used, setUsed] = useState(false);
   const changed = (): void => void queries.invalidateQueries({ queryKey: keys.memory.all });
 

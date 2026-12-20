@@ -9,7 +9,6 @@ import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { newProject, newProjectPerson, newSessionApprovalAsk, newSessionProject } from "@agent-harness/sessions";
 
-// approvals.inbox, claim and release through the host with the project team policy: the service's own rules are in tests/sessions/ApprovalClaims.test.ts.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const ed = AiCallerSchema.parse({ id: "ed" });
@@ -23,12 +22,10 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
 
-/** A project with ann (owner of the session) and ed (editor), one session bound to it and one pending ask. */
 async function world() {
   const dir = mkdtempSync(join(tmpdir(), "host-apr-"));
   dirs.push(dir);

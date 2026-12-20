@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { pluginOfScript, pluginOfStack } from "@agent-harness/app/modules/Attribution";
 
-// Which plugin an uncaught error belongs to, from the address of the script that threw.
 
 describe("module attribution", () => {
   test.each([

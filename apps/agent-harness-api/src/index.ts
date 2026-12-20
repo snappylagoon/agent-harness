@@ -1,5 +1,3 @@
-// The public entry of the API app (docs/API_SERVER.md): the in-process dispatcher both transports call, the server, and the table
-// that binds protocol methods to host calls.
 export { createDispatcher } from "./Dispatcher";
 export type { DispatchInput, DispatchOutput, Dispatcher, DispatcherOptions, SubscribeInput, Subscription } from "./Dispatcher";
 export { HOST_BINDINGS, HOST_STREAMS } from "./Bindings";
@@ -32,10 +30,8 @@ export type { WebBundle, WebIo, WebPointer } from "./WebBundle";
 export { createDeploymentControl, installDeploymentControl, deploymentControlRequestSchema, deploymentControlReplySchema, DeploymentControlKind, DEPLOYMENT_CONTROL_EVENT } from "./DeploymentControl";
 export type { DeploymentControlRequest, DeploymentControlReply } from "./DeploymentControl";
 export { readDeploymentWitness } from "./Preflight";
-/** Trusted native embedding ports; these do not add any public API install route. */
 export { createBrowserControllerBridge } from "./native/BrowserController";
 export type { BrowserControllerRelay, BrowserControllerOperation } from "./native/BrowserController";
 export { privateBrowserLifecycle, type NativeOwnerAssertion } from "./native/BrowserCustody";
-/** Fixed private metadata transport; no ordinary-token registration route. */
 export { createSelfEditDiscoveryBridge, SelfEditDiscoveryPrivatePath, SELF_EDIT_DISCOVERY_CAPABILITY_HEADER, SelfEditDiscoveryPrivateKind, selfEditDiscoveryRegistrationSchema } from "./native/SelfEditDiscovery";
 export type { SelfEditDiscoveryRegistration } from "./native/SelfEditDiscovery";

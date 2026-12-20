@@ -37,12 +37,7 @@ import { useScopedSessions } from "./ScopedSessions";
 import { Tip } from "./Tip";
 import { ModelText } from "../models/AiIcon";
 
-// The sidebar's middle: the sessions, most recent first, in one flat list. The ones that need a person (a pending approval) come first with their
-// own marking and no header. A row is the title, then the model and the time (no avatar). Each row has a "More options" button (it slides in and pushes the row's content aside on hover and keyboard focus, always there on touch; `RowReveal.ts`), preceded in the open chat's root row, when it has sub-agents, by the sub-agent disclosure toggle (`SubAgentToggle`, whose column then opens to two control widths) with Rename, Settings and Archive, and the right mouse button (or the ContextMenu key) opens the row's context menu (`RowMenu.ts`). Archived
-// sessions (the engine's `closed`) are not in the list and have no row here: Settings > Sessions > Archived has them, where they are restored or
-// deleted. It shares the sessions list query, so what refreshes the chat refreshes it.
 
-/** The sort toggle (by attention or by time). It sits in the search row of the sidebar header (`SidebarFrame.tsx`), on the same row as the search input, in Chats and in Projects. */
 export function SortButton() {
   const sort = useSortMode();
   const smart = sort === SortMode.Smart;
@@ -64,33 +59,22 @@ function Time({ iso }: { iso: string }) {
   );
 }
 
-/** With the dock on a row can be dragged onto it (the drop opens the session in a pane there). */
 function useRowDrag(sessionId: string): { draggable?: true; onDragStart?: (event: DragEvent<HTMLElement>) => void } {
   const dock = useFlag("dockEnabled");
   return dock ? { draggable: true, onDragStart: (event) => { event.dataTransfer.setData(SESSION_DRAG_MIME, sessionId); event.dataTransfer.effectAllowed = "copyMove"; } } : {};
 }
 
-/** The dot of a row, with the dock on: needs you (the working and done states show only where the list already knows them, which it does not). */
 function RowDot({ blocked }: { blocked: boolean }) {
   const dock = useFlag("dockEnabled");
   return dock && blocked ? <StateDot state={AttentionState.NeedsYou} /> : null;
 }
 
-/** The sessions whose sub-agent tree has work in progress: the rows that show the working spinner while a sub-agent works (`workingSessionsOf`, `Agents.ts`). */
 const WorkingChildren = createContext<ReadonlySet<string>>(new Set());
 
-// The row is the link only: the hover and current background belong to the container (`SESSION_ROW`), which also holds the More options button, so one surface lights up.
 const ROW = "block rounded-lg py-1 outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring/50";
 
-/**
- * The container of a session section (its row, trailing buttons, sub-agent strip and nested sub-agents): one hover surface, one active surface,
- * one open-menu surface. Only the More options menu trigger (`aria-haspopup=menu`) opens the surface by its `aria-expanded`: the sub-agent toggle
- * in the same row has `aria-expanded` too and must not light the section up while sub-agents are shown (the current page still does, via its link
- * or an active child button).
- */
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
-/** The second line of every row: the model (truncating) and the time. */
 function Secondary({ row, tier }: { row: SessionRow; tier?: AttentionItem }) {
   const model = useRowModel(row);
   const owner = ownerLabel(row, useWhoami());
@@ -108,7 +92,6 @@ function Secondary({ row, tier }: { row: SessionRow; tier?: AttentionItem }) {
   );
 }
 
-/** A session that needs attention: the title in bold with the approval marking (its text is for a screen reader), then the model and the time. */
 function AttentionItem({ row, current, tier }: { row: SessionRow; current: boolean; tier?: AttentionItem }) {
   const drag = useRowDrag(row.id);
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
@@ -128,7 +111,6 @@ function AttentionItem({ row, current, tier }: { row: SessionRow; current: boole
   );
 }
 
-/** A spinner for work in progress or a dot for unseen completion, with an accessible label. */
 function RowStatus({ indicator }: { indicator: RowIndicator }) {
   if (indicator === RowIndicator.None) return null;
   const label = indicator === RowIndicator.Working ? ATTENTION_TEXT.working : ATTENTION_TEXT.doneUnseen;
@@ -143,7 +125,6 @@ function RowStatus({ indicator }: { indicator: RowIndicator }) {
   );
 }
 
-/** A session with nothing waiting: the title (with a working spinner or a done-unseen dot when applicable), then the model and the time. */
 export function PlainItem({ row, current, tier, showTier = false }: { row: SessionRow; current: boolean; tier?: AttentionItem; showTier?: boolean }) {
   const drag = useRowDrag(row.id);
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
@@ -161,19 +142,11 @@ export function PlainItem({ row, current, tier, showTier = false }: { row: Sessi
   );
 }
 
-/**
- * A session section: the session row, its always-visible sub-agent toggle (whenever the session has sub-agents), its hover-revealed More options
- * button (`RowReveal.ts`), and its nested sub-agent strip/list — all inside one `SESSION_ROW` container so the whole section shares hover, active
- * and open-menu surfaces.
- */
-function SessionSection({ row, label, actions, run, menu, currentId, isRoot, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; /** The open chat's root row: its sub-agents start expanded and it shows their loading and error notes. */ isRoot: boolean; children: ReactNode }) {
+function SessionSection({ row, label, actions, run, menu, currentId, isRoot, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null;  isRoot: boolean; children: ReactNode }) {
   const reveal = useRowReveal();
-  // Each row owns its delegate read and disclosure state: the hook is called here, per row, never inside a call of the list's map, so the order of hooks never depends on the rows.
   const disclosure = useNestedDisclosure(row.id, isRoot);
   const title = sessionTitle(row);
-  // The row's own delegate read (`sessions.delegates` through `useNestedDisclosure`, the `keys.agents` entry the strip shares: one request per row) tells whether work is in progress in the row's sub-agent tree, so the row's status shows the working spinner.
   const working = workingSessionsOf(disclosure.query.data ?? []);
-  // The row keeps the layout it opened the menu with (row hover and pointer focus count while the menu is open, `ProjectRowState.ts`).
   const menuOpenChange = (open: boolean): void => {
     reveal.onMenuOpenChange(open);
   };
@@ -201,9 +174,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const tiers = useAttentionTiers(projectId).data;
   const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, { sort, tiers }), [sessions.data, needsApproval, query, sort, tiers]);
   const tierOf = (id: string): AttentionItem | undefined => tiers?.get(id);
-  // Deleting the open session leaves its chat: it is gone.
   const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
-  // The sub-agents nest under the row of the open chat's root (the chat itself, or the parent of the open sub-agent).
   const { rootId } = useRootScope(currentId);
   const isCurrent = (id: string): boolean => id === currentId;
   const run = useRowActionRunner();

@@ -1,5 +1,3 @@
-// Server-sent events for `/chat/completions` with `stream: true`: `data: <json>` frames, `: keep-alive` comment lines while the model is
-// silent, then `data: [DONE]`. A failure after the stream began is one more chunk (the error shape of the spec), never a broken connection.
 
 export const SSE_KEEP_ALIVE = ": keep-alive\n\n";
 export const SSE_DONE = "data: [DONE]\n\n";
@@ -11,11 +9,8 @@ export type SseTimers = {
 };
 
 export type SseOptions = {
-  /** A comment line is sent when nothing was sent for this long. 0 or less: never. */
   readonly keepAliveMs: number;
-  /** The chunk that tells the client the stream failed (the error shape of the spec). */
   readonly errorChunk: (error: unknown) => unknown;
-  /** Called once when the client goes away (the model call is cancelled by the request's signal). */
   readonly onCancel?: () => void;
   readonly timers?: SseTimers;
 };
@@ -25,7 +20,6 @@ const REAL_TIMERS: SseTimers = {
   clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
 };
 
-/** The body of an SSE response over an iterator of chunks. */
 export function sseBody(source: AsyncIterator<unknown>, options: SseOptions): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   const timers = options.timers ?? REAL_TIMERS;
@@ -91,7 +85,6 @@ export function sseBody(source: AsyncIterator<unknown>, options: SseOptions): Re
   });
 }
 
-/** An iterator that yields `first` and then the rest of `iterator` (a first chunk was read to learn the generation id and to refuse before any byte). */
 export function withFirst<T>(first: T, iterator: AsyncIterator<T>): AsyncIterator<T> {
   let given = false;
   return {

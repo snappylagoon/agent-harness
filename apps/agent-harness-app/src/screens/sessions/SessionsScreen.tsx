@@ -26,12 +26,9 @@ import { Link, pathFor } from "../../router/Router";
 import { NewSessionDialog } from "./NewSessionDialog";
 import { SESSION_ROUTE } from "./paths";
 
-// All sessions (`/sessions/all`): the sessions of the caller, newest activity first, with a filter box, a delete per row and the new-session
-// dialog (agent, model, title). The sidebar's "Sessions" is the new-session landing; this list is one link away from it.
 
 type Row = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
 
-/** The rows that match every word of `search` in the title, id, model or a label value. */
 export function filterSessions<T extends Row>(rows: readonly T[], search: string): T[] {
   const words = search.toLowerCase().split(/\s+/).filter((word) => word !== "");
   if (words.length === 0) {

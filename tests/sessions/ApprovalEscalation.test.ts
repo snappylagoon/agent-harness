@@ -23,18 +23,15 @@ describe("an approval with nobody to ask moves up to the origin session", () => 
     const middle = (await childrenOf(world, world.rootId))[0]!;
     const digger = (await childrenOf(world, middle.id))[0]!;
 
-    // nothing is written while it waits
     expect(world.saved).toEqual([]);
     expect(ask).toMatchObject({ tool: "save_note", input: { text: "deep" }, raisedSessionId: digger.id, rootSessionId: world.rootId });
     expect(ask!.path).toEqual([world.rootId, middle.id, digger.id]);
     expect(ask!.raisedTurnId).toBe((await turnOf(world, digger)).id);
-    // the same ask, from the child and from the grandchild
     for (const sessionId of [middle.id, digger.id]) {
       const seen = await pendingAt(world, sessionId);
       expect(seen.map((one) => one.id)).toEqual([ask!.id]);
       expect(seen[0]!.path).toEqual([world.rootId, middle.id, digger.id]);
     }
-    // a turn waits on it: the grandchild's turn is held, no one needs to open it
     expect(await waitTurn(world, digger, [SessionTurnState.AwaitingApproval, SessionTurnState.Running])).toBeDefined();
 
     const answered = await answerApproval(world.other, { caller: ann, sessionId: world.rootId, askId: ask!.askId, approved: true });
@@ -64,7 +61,6 @@ describe("an approval with nobody to ask moves up to the origin session", () => 
     const leadCalls = await world.other.uow.toolCalls.ofTurn(out.turn.id);
     await world.other.uow.commit();
     expect(middleCalls.find((row) => row.call.name === "digger")?.call.state).toBe("failed");
-    // the middle agent's model went on after the denied call and answered: its own turn, and so the lead's call, completed
     expect((await turnOf(world, middle)).state).toBe(SessionTurnState.FinalAnswer);
     expect(leadCalls.find((row) => row.call.name === "middle")?.call.state).toBe("succeeded");
     expect(JSON.stringify(middleCalls.find((row) => row.call.name === "digger")?.call.result)).toContain("denied");
@@ -157,7 +153,6 @@ describe("answering what is not there", () => {
     const [ask] = await waitPending(world, world.rootId);
     const middle = (await childrenOf(world, world.rootId))[0]!;
     const digger = (await childrenOf(world, middle.id))[0]!;
-    // the grandchild's own session is on the path; a session that is not (a sibling of nothing: a fresh one) is not
     const lonely = await world.other.uow.sessions.get(world.rootId);
     await world.other.uow.commit();
     expect(lonely).not.toBeNull();

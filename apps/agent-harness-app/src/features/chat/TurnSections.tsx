@@ -2,8 +2,6 @@ import { Slot, useSlot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
 import type { TurnSlotContext } from "../../slots/Slots";
 
-// A section of the turn's options popover that a plugin fills (`chat.turn.panel`: more about the turn; `chat.turn.history`: its history). Add-only: with
-// no entry there is no section and no heading, so the popover is what it was.
 
 type SectionSlot = typeof UiSlot.TurnPanel | typeof UiSlot.TurnHistory;
 

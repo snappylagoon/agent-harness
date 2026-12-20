@@ -15,18 +15,8 @@ import type { AspectInit } from "./AspectNode";
 import { emitOperationRunEvent } from "../../operations/Emit";
 import { AiRead } from "./Read";
 
-/** The most of the agent's system prompt a title is fitted to, unless the node says otherwise (`systemPromptChars`). */
 export const SYSTEM_PROMPT_CHARS = 2000;
 
-/**
- * Name the conversation by what the person asked for: it reads the latest user message (`of` says otherwise), never the
- * answer, so it can run alongside the loop from the moment the turn starts (`Alongside`). With `once: true` it does nothing
- * when the record already holds a model's title: the first request names it.
- *
- * The model is told where the conversation takes place, as background it is never to follow (`title({ about })`): the
- * `guidance` this node was given (a session type's: what kind of conversation this is) and the start of the agent's system
- * prompt (up to `systemPromptChars`, default `SYSTEM_PROMPT_CHARS`; a cut is marked), so "deploy" is named as the platform's engineers mean it.
- */
 export class Title extends AspectNode<TitleInput, AiTitle, AiTitled> {
   protected readonly operationId = OPERATIONS["title.generate"].id;
   private readonly once: boolean;
@@ -49,10 +39,8 @@ export class Title extends AspectNode<TitleInput, AiTitle, AiTitled> {
     this.extra = init.options ?? {};
   }
 
-  /** The background a title is fitted to: this node's guidance, then the start of the agent's system prompt. */
   about(context: AiAgentContext, configured = ""): string {
     const parts: string[] = [];
-    // the node's own guidance wins over the operation's `guidance` option
     const guidance = this.guidance || configured.trim();
     if (guidance) {
       parts.push(`Where the conversation takes place: ${guidance}`);
@@ -65,7 +53,6 @@ export class Title extends AspectNode<TitleInput, AiTitle, AiTitled> {
   }
 
   protected override skips(context: AiAgentContext): boolean {
-    // a title a model made is final; the first sentence (`FirstTitle`) is only there until one is
     const current = titled(context.messages);
     return this.once && current !== null && current.address !== FIRST_SENTENCE;
   }
@@ -78,10 +65,7 @@ export class Title extends AspectNode<TitleInput, AiTitle, AiTitled> {
   }
 
   protected override async fallback(step: AiGraphStep, context: AiAgentContext): Promise<AiNodeOutput> {
-    // a title that could not be made is the first sentence of what the person first said: the conversation is never left
-    // unnamed. Its record has no cost and the address `FIRST_SENTENCE`, so it is told apart from a model's
     if (titled(context.messages) !== null) {
-      // one is already there (the first sentence, from `FirstTitle`): it stays
       return AiNodeOutput.success();
     }
     return firstSentenceTitle(this.name, step, context);
@@ -92,10 +76,6 @@ export class Title extends AspectNode<TitleInput, AiTitle, AiTitled> {
   }
 }
 
-/**
- * The conversation titled with the first sentence of what the person first said: no model call, no cost. Nothing when there
- * is nothing to say.
- */
 async function firstSentenceTitle(node: string, step: AiGraphStep, context: AiAgentContext): Promise<AiNodeOutput> {
   const first = aiAgentContextSentMessages(context).find((m) => m.role === AiRole.USER);
   const text = first !== undefined ? firstSentence(aiMessageModelText(first)) : "";
@@ -108,7 +88,6 @@ async function firstSentenceTitle(node: string, step: AiGraphStep, context: AiAg
     address: FIRST_SENTENCE,
     usage: AiUsageSchema.parse({ inputTokens: 0, outputTokens: 0 }),
   });
-  // the session's title is a run's result (the journal projects it): the first sentence is a run with no attempt, told apart by its address
   const now = step.clock.now();
   const session = context.conversationId ?? "";
   await emitOperationRunEvent(step, {
@@ -141,10 +120,6 @@ async function firstSentenceTitle(node: string, step: AiGraphStep, context: AiAg
   return AiNodeOutput.success([stepMessage([record])]);
 }
 
-/**
- * Title the conversation at once, with the first sentence of what the person said: it is there before the model has
- * answered, and it is what stays if `Title` later fails. It does nothing when the record already holds a title.
- */
 export class FirstTitle extends AiNode {
   constructor(name?: string | null) {
     super(name ?? "first_title");

@@ -1,12 +1,5 @@
-/**
- * `bun run test:unit`: the unit tests of core, agent and sessions in parallel `bun test` processes: one for the slow files, and the rest split in shards.
- * The self-edit binding tests prepare a real workspace per case (15 to 50 s each, 20+ cases); run in line with the
- * other 3,900 tests they alone push the step past 25 minutes. Each lane prints its own bun output; the last lines
- * are one combined summary so a reader of the log (the golden runner) sees one total.
- */
 const SLOW = ["tests/sessions/SelfEditBindings.test.ts", "tests/sessions/SelfEditRuns.test.ts"];
 const SHARDS = 3;
-/** The default 5 s per test is too short for git clones and process spawns when the lanes share the machine. */
 const TEST_TIMEOUT_MS = 30000;
 const ROOTS = ["tests/core", "tests/agent", "tests/sessions"];
 

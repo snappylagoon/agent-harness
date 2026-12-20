@@ -1,10 +1,8 @@
 import { AI_REASONING_EFFORTS, AiReasoningEffort } from "./Effort";
 
-/** Composer presentation is deliberately smaller than the compatible engine/wire vocabulary. */
 export const LOCAL_REASONING_CHOICES = [AiReasoningEffort.Off, AiReasoningEffort.Low, AiReasoningEffort.Medium, AiReasoningEffort.High, AiReasoningEffort.XHigh] as const;
 export type LocalReasoningChoice = (typeof LOCAL_REASONING_CHOICES)[number];
 
-/** Mutually exclusive advertised states; missing metadata must never become non-reasoning or supported. */
 export const ReasoningChoiceKind = { Levels: "levels", None: "none", Unknown: "unknown" } as const;
 export type ReasoningChoiceKind = (typeof ReasoningChoiceKind)[keyof typeof ReasoningChoiceKind];
 export type ReasoningChoiceState =
@@ -27,16 +25,10 @@ const supportedOf = (caps: ReasoningChoicesInput): NativeEffort[] => {
   return NATIVE_SCALE.filter((effort) => values.includes(effort) && !(effort === "off" && caps.mandatory === true));
 };
 
-/** Old persisted labels remain readable; saving a new composer choice uses the five local labels. */
 export function localReasoningChoice(value: string): string {
   return value === "minimal" ? "low" : value === "max" ? "xhigh" : value;
 }
 
-/**
- * Capability-driven effort adapter. Keep supported native/legacy values exactly. Otherwise choose the next supported
- * enabled effort at or above the requested rank, saturating at the highest. Off never becomes enabled reasoning.
- * Thus low/medium/high/xhigh on a low/high/max provider become low/high/high/max. No support is inferred from a name.
- */
 export function adaptReasoningEffort(value: string, caps: ReasoningChoicesInput): NativeEffort | undefined {
   if (!nativeEffort(value)) return undefined;
   const supported = supportedOf(caps);

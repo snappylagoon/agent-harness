@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
 import { cleanup, fireEvent, releaseDom, waitFor, within } from "./Dom";
 
 import { body, chat } from "./ComposerUi";
@@ -11,11 +10,9 @@ import { boxKey, readBox } from "@agent-harness/app/modules/ComposerApi";
 import { act } from "react";
 
 
-// The pickers open for a trigger anywhere in the text, in both message boxes: the textarea and the CodeMirror box.
 
 releaseDom();
 setDefaultTimeout(30_000);
-// a cold start transpiles the lazy chunks (the picker, the CodeMirror box and the chat screen): more than the 5 s of a hook
 beforeAll(async () => {
   await Promise.all([
     ...["chat/ChatScreen", "sessions/NewSessionScreen", "sessions/SessionsScreen", "settings/SettingsScreen"].map((screen) => import(`@agent-harness/app/screens/${screen}`)),
@@ -45,7 +42,6 @@ type CmView = {
   dispatch(spec: unknown): void;
 };
 
-/** The view hangs on the content element as `cmTile` (this CodeMirror) or `cmView` (older ones). */
 const viewOf = (content: HTMLElement): CmView => {
   const hung = content as unknown as { cmTile?: { view: CmView }; cmView?: { view: CmView } };
   return (hung.cmTile ?? hung.cmView)!.view;
@@ -57,7 +53,6 @@ const EDITORS: readonly Editor[] = [
   { name: "CodeMirror", flag: true },
 ];
 
-/** The box with `text` in it and the caret at `caret`, typed as a person types it (the last typed character is the one before the caret). */
 async function typed(editor: Editor, text: string, caret: number) {
   setFlag("composerCodemirror", editor.flag);
   const ui = await chat(false);
@@ -67,7 +62,6 @@ async function typed(editor: Editor, text: string, caret: number) {
       if (found === null) throw new Error("the editor is still loading");
       return found;
     });
-    // the editor view hangs on its content element (CodeMirror keeps it there); the tests have no direct import of it
     const view = viewOf(content);
     act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: caret }, userEvent: "input.type" }));
     return { ...ui, key: (name: string) => fireEvent.keyDown(content, { key: name }), moveCaret: (to: number) => act(() => view.dispatch({ selection: { anchor: to } })), caret: () => view.state.selection.main.head, text: () => view.state.doc.toString() };
@@ -82,7 +76,6 @@ async function typed(editor: Editor, text: string, caret: number) {
 const list = (name: "Commands" | "Skills") => body().getByRole("listbox", { name });
 const options = (name: "Commands" | "Skills" = "Commands") => within(list(name)).getAllByRole("option");
 const nameOf = (option: HTMLElement) => option.querySelector("span.font-mono")!.textContent!;
-/** The heading labels of the open list, and how many rows each section holds. */
 const sections = (name: "Commands" | "Skills") =>
   [...list(name).querySelectorAll("[cmdk-group]")].map((group) => [group.querySelector("[cmdk-group-heading]")?.textContent, group.querySelectorAll("[cmdk-item]").length] as const);
 

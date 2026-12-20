@@ -25,7 +25,6 @@ const queries: readonly HotQuery[] = [
   {
     index: "ix_session_turn_edges_tenant",
     run: unit => unit.search.edges("default", { visible, sessionTypes: null, labels: null, since: null, until: null, timeline: "all", edge: null, limit: 50 }),
-    // Edge recency comes from the joined turn.
     sortsJoin: true,
   },
   { index: "ix_session_turns_session_state", run: unit => unit.turns.inFlight("session") },

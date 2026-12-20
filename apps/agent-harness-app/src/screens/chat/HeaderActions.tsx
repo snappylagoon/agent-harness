@@ -15,17 +15,13 @@ import type { SlotRegistry } from "../../slots/Slots";
 import { AgentSessionMenuItems, useOpenSession } from "../sessions/AgentSessionMenu";
 import { SESSIONS_ROUTE } from "../sessions/paths";
 
-// The chat header's own buttons as built-ins of `chat.header.actions` (owner `app`): Attachments, Session settings and New session. A plugin's
-// button sorts with them by `order` (the built-ins sit at -30, -20 and 1000). The sidebar toggle and the session picker are not actions: they stay in the header.
 
-/** What the header hands its built-in buttons: the state they act on. */
 export type HeaderApi = {
   readonly attachmentsOpen: boolean;
   readonly setAttachmentsOpen: (open: boolean) => void;
   readonly openSettings: () => void;
 };
 
-/** In a project, the button starts another Orchestrator session in that project (the rail's New session button does the same); elsewhere it opens the sessions page. */
 function NewSessionButton() {
   const openSession = useOpenSession();
   const restoreTriggerFocus = useRef(true);
@@ -52,7 +48,7 @@ function NewSessionButton() {
           </DropdownMenuTrigger>
         </Tip>
         <DropdownMenuContent align="end" className="w-64" aria-label="Choose agent for new session" finalFocus={() => restoreTriggerFocus.current}>
-          {/* A selection navigates to another pane; restoring this trigger would refocus the old chat. Escape still restores it. */}
+          { }
           <AgentSessionMenuItems onChoose={(agent) => {
             restoreTriggerFocus.current = false;
             void openSession(agent);
@@ -63,7 +59,6 @@ function NewSessionButton() {
   );
 }
 
-/** Put the header's built-in buttons into `registry`. Returns the remover of all of them. */
 export function registerHeaderActions(registry: SlotRegistry): () => void {
   const removers = [
     registry.register({

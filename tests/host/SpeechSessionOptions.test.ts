@@ -15,7 +15,6 @@ import { SpeechState, hostSpeechStart, transcribeWith } from "@agent-harness/hos
 import { METHOD_LIST } from "@agent-harness/protocol/methods/index";
 import { WHISPER_TINY } from "@agent-harness/host/speech/Catalogue";
 
-// The session options of `speech.start`: the cleanup of every phrase and of the final text, the hints for the engine, the engine settings and the refusals.
 
 const loud = bytesToBase64(new Uint8Array(new Int16Array(SPEECH_FRAME_BYTES / 2).fill(6500).buffer));
 const CALLER = { caller: {} as never };

@@ -7,8 +7,6 @@ import { pathToFileURL } from "node:url";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 
-// The life of a plugin row in the kernel: its stored phase, one operation at a time per id, and the disposed kernel
-// (docs/specs/investigations/STATE_MACHINE_REVIEW_KERNEL_STORAGE_PLUGINS.md, findings 14 and 15).
 
 const project = mkdtempSync(join(tmpdir(), "kernel-lifecycle-"));
 afterAll(() => rmSync(project, { recursive: true, force: true }));
@@ -16,7 +14,6 @@ const baseUrl = pathToFileURL(`${project}/`).href;
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A builtin that counts how many of its applies are alive (apply, then dispose) and the most there were at once. */
 function counting(applyMs = 0) {
   const seen = { live: 0, most: 0, applies: 0 };
   const plugin = {

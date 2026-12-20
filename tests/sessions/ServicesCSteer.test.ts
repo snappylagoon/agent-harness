@@ -46,7 +46,6 @@ describe("steer", () => {
 
     const resumed = await executeTurn(env, { turnId: first.turn.id, worker: "w2" });
     expect(resumed.turn.state).toBe(SessionTurnState.FinalAnswer);
-    // the call that was waiting for a yes never ran
     expect(ran).toEqual([]);
   });
 

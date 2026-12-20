@@ -14,7 +14,6 @@ export type AccountOrderEvent =
   | { kind: typeof OrderEvent.Move; id: string; to: number }
   | { kind: typeof OrderEvent.Reconcile; ids: string[] };
 
-/** Saved IDs are a preference, not the source of accounts: discard stale/duplicate IDs and append new accounts. */
 export function reconcileAccountOrder(value: unknown, ids: readonly string[]): string[] {
   const saved = Array.isArray(value) ? value.filter((id): id is string => typeof id === "string" && ids.includes(id)) : [];
   return [...new Set([...saved, ...ids])];
@@ -25,7 +24,6 @@ function move(order: string[], id: string, to: number): string[] {
   result.splice(Math.max(0, Math.min(result.length, to)), 0, id);
   return result;
 }
-/** Idle -> start -> dragging -> drop commits; cancel restores. Only the owning pointer can move/drop/cancel. */
 export function accountOrder(state: AccountOrder, event: AccountOrderEvent): AccountOrder {
   switch (event.kind) {
     case OrderEvent.Start: return state.kind !== OrderPhase.Idle || !state.order.includes(event.id) ? state : { kind: OrderPhase.Dragging, order: state.order, before: state.order, id: event.id, pointerId: event.pointerId };

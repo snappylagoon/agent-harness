@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
 import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
@@ -8,12 +7,9 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { chat } from "./ComposerUi";
 
-// The composer's Folders modal follows the scope: a chat lists its own list (session.folders.*), a project lists its own folders (docs/APP.md, "Composer modals").
 
 releaseDom();
-// a cold lazy chunk plus a session round trip can take over bun's 5 s default (as in Ui.test.tsx)
 setDefaultTimeout(30_000);
-// the screens and the dock are lazy chunks: loaded once up front, as Ui.test.tsx does
 beforeAll(async () => {
   await Promise.all([
     ...["chat/ChatScreen", "sessions/NewSessionScreen", "settings/SettingsScreen"].map((screen) => import(`@agent-harness/app/screens/${screen}`)),
@@ -32,7 +28,6 @@ afterEach(() => cleanup());
 const SHOP = String.raw`C:\Demo\Shop`;
 const body = () => within(document.body);
 
-/** A project with one folder, its new-session page open. */
 async function projectPage() {
   const demo = createDemoBackend({ validate: true });
   const client = demo.client;
@@ -61,7 +56,6 @@ describe("the Folders modal in a project", () => {
     const entry = await waitFor(() => dialog.querySelector<HTMLElement>("[data-folder]")!);
     expect(dialog.querySelector("[data-slot=scroll-pages]")!.className).toContain("[&_[data-slot=table-header]_th]:sticky");
     expect(dialog.querySelector("table") !== null).toBe(view === "List view");
-    // the kind line (the branch cell of a table, the badge of a card) is a plain part of the row
     fireEvent.click(entry.querySelector("td:nth-child(2), span[data-slot=badge]")!);
     const detail = await waitFor(() => body().getByRole("dialog", { name: "Shop" }));
     for (const label of ["Name", "Kind", "Path", "Branch", "Remotes"]) {
@@ -69,7 +63,6 @@ describe("the Folders modal in a project", () => {
     }
     fireEvent.keyDown(detail, { key: "Escape" });
     await waitUntilGone(() => body().queryByRole("dialog", { name: "Shop" }));
-    // the Remove button is its own: it opens no detail
     fireEvent.click(within(entry).getByRole("button", { name: `Remove ${SHOP}` }));
     expect(body().queryByRole("dialog", { name: "Shop" })).toBeNull();
   });
@@ -97,7 +90,6 @@ describe("the Folders modal in a chat", () => {
     const ui = await chat(false);
     fireEvent.click(await waitFor(() => ui.view.container.querySelector<HTMLElement>("[data-slot=folders-chip]")!));
     const dialog = await waitFor(() => body().getByRole("dialog", { name: "Folders for this chat" }));
-    // the chat list, not the library: each access select names this chat, and the line under the title says the list is the chat's
     await waitFor(() => within(dialog).getAllByLabelText(/^Access of .* in this chat$/));
     expect(within(dialog).getByText(/in this chat only/)).toBeTruthy();
   });
@@ -109,7 +101,6 @@ describe("the chip and the modal share one list", () => {
     const chip = () => ui.view.container.querySelector<HTMLElement>("[data-slot=folders-chip]");
     fireEvent.click(await waitFor(() => chip()!));
     const dialog = await waitFor(() => body().getByRole("dialog", { name: "Folders for this project" }));
-    // a read by the modal (Refresh, or an Add or Remove, or the list going stale) refills the key the chip reads
     await waitFor(() => within(dialog).getByRole("button", { name: `Remove ${SHOP}` }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Refresh folders" }));
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Refresh folders" }).hasAttribute("disabled")).toBe(false));

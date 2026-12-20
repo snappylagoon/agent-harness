@@ -25,8 +25,6 @@ import type { RerankRequest, RerankResult } from "@agent-harness/openrouter";
 import { ScriptedGenerator, answer, chatTexts, chatToolNames } from "./EngineSupport";
 import { AT } from "./support";
 
-// The per-request check of the lazy catalog (docs/specs/LAZY_CATALOG_PLAN.md, L2): `op_catalog_select` over what is not loaded.
-// One world: an on-demand server (`docs`), an always-on one (`notes`) and one on-demand skill, behind the default graph with the node first.
 
 const READ = AiToolAccess.Read;
 const BODY = "SECRET-BODY-OF-THE-PDF-SKILL";
@@ -52,7 +50,6 @@ const servers = (loading: CatalogServer["loading"]): CatalogServer[] => [
   { id: "notes", status: "connected", loading: MCP_LOADING.Always, tools: [{ name: "notes___add", access: READ, description: "add tool." }] },
 ];
 
-/** A reranker that scores the documents of its request in order. */
 type Rerank = { readonly scores: readonly number[]; readonly entry?: Record<string, unknown>; readonly options?: Record<string, unknown> };
 
 type Options = { mode?: CatalogCheckMode; docs?: CatalogServer["loading"]; skills?: boolean; rerank?: Rerank };
@@ -64,7 +61,6 @@ function world(script: ConstructorParameters<typeof ScriptedGenerator>, options:
   const reranker = {
     async rerank(request: RerankRequest): Promise<RerankResult> {
       requests.push(request);
-      // one score per document it is given: a later turn has fewer candidates (a loaded tool is not one)
       const scores = (rerank?.scores ?? []).slice(0, request.documents.length);
       return { model: request.model, provider: "p", results: scores.map((score, index) => ({ index, document: { text: "" }, relevance_score: score })), usage: { total_tokens: 3 } } as RerankResult;
     },
@@ -174,7 +170,6 @@ describe("CatalogCheck: a failing call", () => {
 });
 
 describe("CatalogCheck: a reranker in front of the LLM", () => {
-  // the unloaded candidates, in order: docs___read, docs___write, the pdf skill
   const docs = (request: ChatRequest): string[] => toolNames(request).filter((name) => name.startsWith("docs___"));
 
   test("a tool scored high is loaded with no LLM call, and the others are dropped", async () => {

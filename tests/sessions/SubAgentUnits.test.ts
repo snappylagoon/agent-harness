@@ -7,7 +7,6 @@ import { ScriptedGenerator, delegateAgent, subAgentWorld } from "./SubAgentSuppo
 test("a child's unit is let go when its set-up throws", async () => {
   const world = await subAgentWorld([], () => []);
   let letGo = 0;
-  // a child unit whose first statement fails, and that counts how it is ended
   const child = new Proxy(world.uow, {
     get: (target, property) => {
       if (property === "sessionTypes") {

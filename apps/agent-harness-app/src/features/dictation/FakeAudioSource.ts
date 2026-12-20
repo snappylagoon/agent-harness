@@ -4,7 +4,6 @@ import { AudioSourceKind, type AudioSource, type AudioSourceError, type AudioSou
 export interface FakeAudioSource extends AudioSource {
   running: boolean;
   startCalls: AudioSourceStartOptions[];
-  /** Delivers a frame (and its level) to the subscribers while running. */
   emitFrame(pcm: Int16Array): void;
   emitError(error: AudioSourceError): void;
 }
@@ -22,7 +21,6 @@ function subscribers<T>() {
   };
 }
 
-/** A drivable source for tests: no device, no timers. */
 export function createFakeAudioSource(kind: AudioSourceKind = AudioSourceKind.Web): FakeAudioSource {
   const frames = subscribers<Int16Array>();
   const levels = subscribers<number>();

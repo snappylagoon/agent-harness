@@ -15,7 +15,6 @@ try {
     if (!$userAllowed) { throw 'missing owner rights' }
   }
   if ($Action -eq 'restrict') {
-    # Bootstrap the existing private destination DACL before CodeDom can write its first compiler temporary.
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetOwner($sid)
     $acl.SetAccessRuleProtection($true, $false)

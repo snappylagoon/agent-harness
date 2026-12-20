@@ -8,7 +8,6 @@ import type { PartialConfig, PartialEffect, PartialEvent, PartialState } from "@
 import { SpeechService } from "@agent-harness/host/speech/SpeechService";
 import type { SpeechEvent, SpeechServiceOptions } from "@agent-harness/host/speech/SpeechService";
 
-// The pure state first (a table of event scripts), then the service with a fake clock. Frames: S (loud) or . (quiet), 100 ms each.
 
 const config: PartialConfig = { everyMs: SPEECH_PARTIAL_EVERY_MS, maxSamples: (SPEECH_PARTIAL_MAX_PHRASE_MS * SPEECH_SAMPLE_RATE) / 1000 };
 const samples = (ms: number): number => (ms * SPEECH_SAMPLE_RATE) / 1000;

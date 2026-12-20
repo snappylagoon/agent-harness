@@ -9,24 +9,14 @@ import { AiToolCallState } from "@agent-harness/agent/ToolAuthorization";
 import { AcpCommandPrefix, AcpModeId, AghaDeltaKind } from "./Constants.ts";
 import { newTranslateContext, translateFeedEvent, type FeedEvent, type TranslateContext } from "./Translate.ts";
 
-/**
- * Stored history to ACP, for `session/load` and the command list. All pure: the host fetches (`sessions.transcript`,
- * `commands.list`, `skills.list`, `sessions.settings.get`), these turn the answers into `session/update` payloads.
- *
- * The transcript is read as the SDK gives it (camelCase, the wire's `TranscriptTurn`), defensively: a part it does not know is skipped.
- * Assistant text, reasoning and tool calls go through `translateFeedEvent` as synthetic feed events, so a replayed turn and a live
- * one show the same updates; only the user's message (not in the feed) is built here.
- */
 
 type Rec = Record<string, unknown>;
 const isRecord = (value: unknown): value is Rec => typeof value === "object" && value !== null;
 const str = (value: unknown): string | null => (typeof value === "string" ? value : null);
 const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
-/** The text parts the model reads but the person never typed (a skill body, a command's expansion) are not shown. */
 const HIDDEN_TEXT_SOURCES: ReadonlySet<string> = new Set(["skill", "command"]);
 
-/** The tool call states that mean "no result will come". */
 const NO_RESULT_STATES: ReadonlySet<string> = new Set([AiToolCallState.Failed, AiToolCallState.Denied, AiToolCallState.Canceled]);
 
 type OpenCall = { readonly name: string; readonly input: unknown };
@@ -46,7 +36,6 @@ function userUpdates(content: readonly unknown[]): AcpSessionUpdate[] {
   return out;
 }
 
-/** The updates of the stored turns, in order. `turns` are the `items` of `sessions.transcript` pages, oldest first. */
 export function transcriptToUpdates(turns: readonly unknown[], sessionId = "replay"): AcpSessionUpdate[] {
   const updates: AcpSessionUpdate[] = [];
   let ctx: TranslateContext = newTranslateContext(sessionId);
@@ -83,7 +72,6 @@ export function transcriptToUpdates(turns: readonly unknown[], sessionId = "repl
         if (!isRecord(part)) {
           continue;
         }
-        // the stored part is open wire data (any kind a later version writes): an unknown kind is skipped, so the switch is on a plain string
         const kind = str(part.kind);
         switch (kind) {
           case "text":
@@ -116,7 +104,6 @@ export function transcriptToUpdates(turns: readonly unknown[], sessionId = "repl
         }
       }
     }
-    // a call that ended with no result message (denied, canceled, failed): close it, so the editor shows no call that never ends
     for (const [toolUseId, call] of open) {
       const state = states.get(toolUseId) ?? "";
       if (NO_RESULT_STATES.has(state)) {
@@ -132,7 +119,6 @@ const resultEvent = (toolUseId: string, call: OpenCall, failed: boolean, output:
   call: { toolUseId, name: call.name, input: call.input, state: failed ? AiToolCallState.Failed : AiToolCallState.Succeeded, result: { output } },
 });
 
-/** `commands.list` and `skills.list` items to the editor's command list: `cmd:<name>` and `skill:<name>` (typed with a slash), with an input hint when they take input. */
 export function commandsToAvailable(commands: readonly unknown[], skills: readonly unknown[]): AcpAvailableCommand[] {
   const out: AcpAvailableCommand[] = [];
   for (const item of commands) {
@@ -159,7 +145,6 @@ const available = (name: string, description: string | null, hint: string): AcpA
   ...(hint === "" ? {} : { input: { hint } }),
 });
 
-/** The permission mode a `sessions.settings.get` view runs with: `effective.agent.permissions` (`autonomous: true` is the older spelling), else manual. */
 export function modeOfSettings(view: unknown): AcpModeId {
   const effective = isRecord(view) && isRecord(view.settings) ? view.settings.effective : null;
   const agent = isRecord(effective) && isRecord(effective.agent) ? effective.agent : null;

@@ -1,10 +1,3 @@
-/**
- * `operations.catalogue`: the six aspects and their operations, built from the operations table in core (`Names.ts`) and the
- * default prompts, so a client (the desktop app, the CLI, an SDK) learns ids, prompt ids, endpoint kinds, the default chain, the
- * options' JSON Schema and the prompt's parameters from the host and never copies them.
- *
- * Pure data: it needs no session and no store. Keys are camelCase; the dispatcher spells them in snake_case.
- */
 
 import { DEFAULT_EXECUTORS } from "@agent-harness/agent";
 import { jsonCopy } from "@agent-harness/core";
@@ -62,7 +55,6 @@ export type OperationCatalogue = {
   readonly aspects: readonly OperationCatalogueAspect[];
 };
 
-/** What a person is told of each aspect. */
 const ASPECT_TEXT: Readonly<Record<AspectId, { readonly title: string; readonly description: string }>> = {
   title: { title: "Title", description: "Names the session from what it is about." },
   memory: { title: "Memory", description: "Extracts, resolves and recalls the facts worth keeping across sessions." },
@@ -72,7 +64,6 @@ const ASPECT_TEXT: Readonly<Record<AspectId, { readonly title: string; readonly 
   catalogue: { title: "Catalogue", description: "Chooses which skills and tools of a large catalogue to load for a request." },
 };
 
-/** The default prompt of each operation, by the operation's id: the source of the parameters its prompt fills. */
 const DEFAULT_PROMPTS: Readonly<Record<OperationId, AiPrompt>> = {
   [OPERATIONS["title.generate"].id]: TITLE_PROMPT,
   [OPERATIONS["memory.extract"].id]: FACT_EXTRACTION_PROMPT,
@@ -107,7 +98,6 @@ function entryOf(id: OperationId): OperationCatalogueEntry {
   };
 }
 
-/** The catalogue, in the order the table lists the aspects and their operations. */
 export function operationCatalogue(): OperationCatalogue {
   return {
     endpointKinds: [...ENDPOINT_KIND_LIST],

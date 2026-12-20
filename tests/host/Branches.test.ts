@@ -11,7 +11,6 @@ import { branchesList, branchesSwitch } from "@agent-harness/host/methods/Branch
 import type { BranchesHost } from "@agent-harness/host/methods/Branches";
 import { runGit } from "@agent-harness/plugin-projects";
 
-// `sessions.branches.list` and `sessions.branches.switch`: the host side, over real temp git repos (no network).
 
 setDefaultTimeout(60_000);
 
@@ -19,7 +18,6 @@ const ann = AiCallerSchema.parse({ id: "ann" });
 let base: string;
 let host: IHost;
 let sessionId: string;
-/** The folders the fake session reaches; each test sets it. */
 let folders: string[] = [];
 let running = false;
 
@@ -45,7 +43,6 @@ afterAll(async () => {
   try {
     rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // left for the OS
   }
 });
 
@@ -63,7 +60,6 @@ const fake = (): BranchesHost => ({
 const call = (extra: object = {}) => ({ caller: ann, get sessionId() { return sessionId; }, ...extra });
 const git = (dir: string, ...args: string[]): string => runGit(args, dir);
 
-/** A repo on `main` with branches `dev` and `feat/x`, one tracked file. */
 function repo(name = "r"): string {
   const dir = join(mkdtempSync(join(base, "r-")), name);
   mkdirSync(dir);
@@ -255,7 +251,6 @@ describe("projects.branches.list and projects.branches.switch", () => {
     try {
       await host.createProject({ caller: ann, name: "Project branches refusals", repos: [linked] });
     } catch {
-      // already created by an earlier row
     }
     expect(await refusal(runCall())).toBe(code);
   });

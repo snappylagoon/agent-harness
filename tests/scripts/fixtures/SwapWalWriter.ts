@@ -1,4 +1,3 @@
-/** Unpacked trusted-runtime fixture: leave an acknowledged SQLite WAL after forced process exit. */
 import { Database } from "bun:sqlite";
 import { isAbsolute } from "node:path";
 const path = process.argv[2]!;

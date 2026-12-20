@@ -10,7 +10,6 @@ import { AccountUsage } from "../wire/AccountUsage";
 
 const str = z.string();
 
-/** The filter `usage.report` and `usage.active` share. */
 const usageScope = {
   owner_id: Id.optional(),
   agent_ref: str.optional(),

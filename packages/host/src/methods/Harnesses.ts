@@ -6,14 +6,7 @@ import { TerminalError } from "../terminals/Errors";
 import { pickShell } from "../terminals/Shells";
 import { admit, hostCreateTerminal, type CreateTerminalInput, type TerminalsState } from "./Terminals";
 
-/**
- * `harnesses.status` (docs/HARNESSES.md, "Availability and probe"): which subscription harnesses this host can start. No gate beyond the
- * transport's authentication: the probe runs fixed read-only commands (version, login status) with a minimal env, so it needs no scope of its own.
- * `harnesses.sign_in` (step h2): opens a terminal that runs the harness's login command, then re-probes when that terminal ends. It runs a shell,
- * so it has the gate of `terminals.create` (terminals on, an operator).
- */
 
-/** What `harness.availability_changed` carries (snake_case on the bus; the host adds `tenant`). `previous_state` is null before the first probe. */
 export type HarnessAvailabilityChange = {
   readonly harness_id: HarnessId;
   readonly state: HarnessAvailability;
@@ -21,24 +14,17 @@ export type HarnessAvailabilityChange = {
   readonly probe_id: number;
 };
 
-/** Publishes one availability change on the bus (best effort); the host passes `publishHostEvent`. */
 export type HarnessAnnouncer = (change: HarnessAvailabilityChange) => Promise<void>;
 
-/** The terminal size of a sign-in terminal when the caller names none. */
 const SIGN_IN_COLS = 120;
 const SIGN_IN_ROWS = 30;
-/** One wait on the login terminal; a longer login waits again. */
 const SIGN_IN_WAIT_MS = 120_000;
 
-/** The host's `harnesses` option. */
 export type HarnessesOptions = {
-  /** The probe; tests pass one with stub executables or a fake spawn. Default: one on the process PATH, made at first use. */
   readonly probe?: HarnessProbe;
-  /** Model discovery seam. By default Codex uses app-server; injected probes remain offline unless discovery is supplied. */
   readonly discover?: HarnessModelDiscover;
 };
 
-/** One harness as `harnesses.status` lists it. */
 export type HarnessStatusView = {
   readonly harnessId: HarnessId;
   readonly name: string;
@@ -54,22 +40,17 @@ export type HarnessStatusView = {
   readonly canSignIn: boolean;
   readonly canInstall: boolean;
   readonly probeId: number;
-  /** When it was last probed; absent before the first probe. */
   readonly probedAt?: string;
 };
 
-/** The probe the host holds, and when each harness was last probed. Made at first use; nothing runs until a status call. */
 export class HarnessesState {
   readonly #options: HarnessesOptions;
   #probe: HarnessProbe | null = null;
   #models: HarnessModelCache | null = null;
   readonly #probedAt = new Map<HarnessId, string>();
   readonly #inFlight = new Map<HarnessId, Promise<HarnessAvailabilityState>>();
-  /** The state kind last announced per harness: a change is announced once, whichever probe brought it. */
   readonly #announced = new Map<HarnessId, HarnessAvailability>();
-  /** The open sign-in terminal per harness: one login at a time. */
   readonly #logins = new Map<HarnessId, string>();
-  /** The open install terminal per harness: one install at a time. */
   readonly #installs = new Map<HarnessId, string>();
   readonly #watchers = new Set<Promise<void>>();
   readonly #stopping = new AbortController();
@@ -80,7 +61,6 @@ export class HarnessesState {
     this.#announce = announce;
   }
 
-  /** Announces the state of `id` when its kind differs from the last one announced. */
   async #publish(id: HarnessId): Promise<void> {
     const state = this.probe.state(id);
     if (state.kind === UNPROBED || this.#announced.get(id) === state.kind) {
@@ -91,7 +71,6 @@ export class HarnessesState {
     await this.#announce?.({ harness_id: id, state: state.kind, previous_state: previous, probe_id: state.probeId });
   }
 
-  /** The state of `id`, probed first when it never was. */
   async stateOf(id: HarnessId): Promise<HarnessAvailabilityState> {
     if (this.probe.state(id).kind === UNPROBED) {
       await this.#run(id);
@@ -99,12 +78,10 @@ export class HarnessesState {
     return this.probe.state(id);
   }
 
-  /** The terminal of the login that is open for `id`, if any (checked against the registry by the caller). */
   loginTerminal(id: HarnessId): string | undefined {
     return this.#logins.get(id);
   }
 
-  /** Remember the sign-in terminal of `id` and watch it: when it exits or is closed, probe again as `login_finished`. */
   watchLogin(id: HarnessId, terminalId: string, state: TerminalsState): void {
     this.#logins.set(id, terminalId);
     const watching = this.#watchLogin(id, terminalId, state).finally(() => this.#watchers.delete(watching));
@@ -123,7 +100,6 @@ export class HarnessesState {
         }
       }
     } catch {
-      // the terminal is already gone (closed before the wait began): the login is over
     }
     if (this.#logins.get(id) === terminalId) {
       this.#logins.delete(id);
@@ -131,18 +107,15 @@ export class HarnessesState {
     if (this.#stopping.signal.aborted) {
       return;
     }
-    // login_finished applies only from signed_out, and a stale probe id is ignored by the reducer
     await this.probe.probe(id, {}, AvailabilityEventKind.LoginFinished);
     this.#probedAt.set(id, new Date().toISOString());
     await this.#publish(id);
   }
 
-  /** The terminal of the install that is open for `id`, if any (checked against the registry by the caller). */
   installTerminal(id: HarnessId): string | undefined {
     return this.#installs.get(id);
   }
 
-  /** Remember the install terminal of `id` and watch it: when it exits or is closed, probe again as `probe_result`. */
   watchInstall(id: HarnessId, terminalId: string, state: TerminalsState): void {
     this.#installs.set(id, terminalId);
     const watching = this.#watchInstall(id, terminalId, state).finally(() => this.#watchers.delete(watching));
@@ -161,7 +134,6 @@ export class HarnessesState {
         }
       }
     } catch {
-      // the terminal is already gone (closed before the wait began): the install is over
     }
     if (this.#installs.get(id) === terminalId) {
       this.#installs.delete(id);
@@ -174,7 +146,6 @@ export class HarnessesState {
     await this.#publish(id);
   }
 
-  /** The host stops: the login watchers end without a probe. */
   async stop(): Promise<void> {
     this.#stopping.abort();
     await Promise.allSettled([...this.#watchers]);
@@ -200,13 +171,11 @@ export class HarnessesState {
     return this.#models;
   }
 
-  /** The models of each harness: shares the status call (and its probe), then the cache keyed by probe id. */
   async modelLists(ids: readonly HarnessId[], refresh: boolean): Promise<HarnessModelList[]> {
     await this.status(ids, refresh);
     return Promise.all(ids.map((id) => this.models.list(id, this.probe.state(id))));
   }
 
-  /** One probe per harness at a time: a call that arrives while one runs shares it. */
   #run(id: HarnessId): Promise<HarnessAvailabilityState> {
     let running = this.#inFlight.get(id);
     if (running === undefined) {
@@ -236,7 +205,6 @@ export class HarnessesState {
   #view(id: HarnessId, state: HarnessAvailabilityState): HarnessStatusView {
     const descriptor = descriptorOf(id);
     const flags = availabilityFlags(state);
-    // `unprobed` is not a wire value: a call probes first, so it only shows when a probe could not be applied; read it as missing.
     const wireState = state.kind === UNPROBED ? HarnessAvailability.Missing : state.kind;
     const probedAt = this.#probedAt.get(id);
     return {
@@ -267,16 +235,10 @@ export function hostHarnessesStatus(state: HarnessesState, input: { readonly cal
 export type SignInInput = { readonly caller: AiCaller; readonly harnessId: HarnessId; readonly cols?: number | undefined; readonly rows?: number | undefined };
 export type SignInResult = { readonly harnessId: HarnessId; readonly terminalId: string; readonly command: string };
 
-/** The one line the sign-in terminal gets: the login command, then `exit` so the shell (and the terminal) ends with the login. */
 function loginLine(command: string, shellKind: TerminalShellKind): string {
   return `${command}${shellKind === TerminalShellKind.Cmd ? " & " : "; "}exit`;
 }
 
-/**
- * `harnesses.sign_in`: open one terminal that runs the login command of a `signed_out` harness and watch it. Gate: terminals on and an operator
- * (`terminals_not_configured`, `session_forbidden`). A harness with no login command (`harness_no_login_command`) or in any other state
- * (`harness_not_signed_out`) is refused. A second call while that login's terminal is open answers the same terminal.
- */
 export async function hostHarnessesSignIn(host: Parameters<typeof hostCreateTerminal>[0], harnesses: HarnessesState, terminals: TerminalsState | null, input: SignInInput): Promise<SignInResult> {
   const ready = admit(host, terminals, input.caller);
   const descriptor = descriptorOf(input.harnessId);
@@ -291,7 +253,6 @@ export async function hostHarnessesSignIn(host: Parameters<typeof hostCreateTerm
         return { harnessId: input.harnessId, terminalId: open, command };
       }
     } catch {
-      // closed meanwhile: start a new one
     }
   }
   const state = await harnesses.stateOf(input.harnessId);
@@ -315,12 +276,6 @@ export async function hostHarnessesSignIn(host: Parameters<typeof hostCreateTerm
 export type InstallInput = SignInInput;
 export type InstallResult = SignInResult;
 
-/**
- * `harnesses.install`: open one terminal that runs the install command of a `missing` or `outdated` harness and watch it.
- * Gate: terminals on and an operator (`terminals_not_configured`, `session_forbidden`). A harness with no CLI install command
- * (`harness_no_install_command`) or in any other state (`harness_not_installable`) is refused. A second call while that
- * install's terminal is open answers the same terminal.
- */
 export async function hostHarnessesInstall(host: Parameters<typeof hostCreateTerminal>[0], harnesses: HarnessesState, terminals: TerminalsState | null, input: InstallInput): Promise<InstallResult> {
   const ready = admit(host, terminals, input.caller);
   const descriptor = descriptorOf(input.harnessId);
@@ -335,7 +290,6 @@ export async function hostHarnessesInstall(host: Parameters<typeof hostCreateTer
         return { harnessId: input.harnessId, terminalId: open, command };
       }
     } catch {
-      // closed meanwhile: start a new one
     }
   }
   const state = await harnesses.stateOf(input.harnessId);

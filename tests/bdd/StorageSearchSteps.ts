@@ -26,14 +26,11 @@ import { steps } from "./Steps";
 import { moveTurnTo } from "./TurnMoves";
 import type { World } from "./World";
 
-// The conformance steps of search storage (docs/STORAGE.md): turn edges, vectors, the embedding queue, and the memory facts that
-// keep their vector and tries there. They run on every database the outlines name.
 
 type State = {
   factId: string | null;
   summaryId: string | null;
   requeued: number;
-  /** The jobs each connection claimed and held in `both connections claim`. */
   held: string[];
   branched: string | null;
 };
@@ -61,7 +58,6 @@ async function messageOf(uow: ISessionUnitOfWork, store: Store, id: string, sequ
 
 const turnOf = (store: Store) => ({ turnId: store.turn!.id, sessionId: store.session!.id, tenant: store.session!.tenant });
 
-/** The first and the last message of a turn written with its edges. */
 async function writeTurn(store: Store, ids: readonly string[]): Promise<void> {
   await inUnit(store, async (uow) => {
     for (const [index, id] of ids.entries()) {
@@ -78,7 +74,6 @@ async function writeTurn(store: Store, ids: readonly string[]): Promise<void> {
 const flat = (items: readonly { readonly edge: string; readonly messageId: string }[]): string =>
   items.map((one) => `${one.edge}:${one.messageId}`).join(", ");
 
-// ── edges ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("the turn's only message {string} is written with its edges", async (world: World, id: string) => {
   await writeTurn(storeOf(world), [id]);
@@ -135,7 +130,6 @@ steps.step("an edge onto a message that is not there is refused", async (world: 
   expect(error).not.toBeNull();
 });
 
-// ── turn summaries ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("a summary of the turn is written", async (world: World) => {
   const store = storeOf(world);
@@ -170,9 +164,7 @@ steps.step("the summaries of the session are {int}", async (world: World, count:
   expect(found).toHaveLength(count);
 });
 
-// ── vectors ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A vector of `dimensions` numbers that depends on `seed`. */
 const vectorOf = (dimensions: number, seed: number): number[] => Array.from({ length: dimensions }, (_, index) => (index + 1) * 0.5 + seed);
 
 steps.step(
@@ -247,7 +239,6 @@ steps.step("the vectors of the {string} {string} are deleted", async (world: Wor
   expect(removed).toBeGreaterThan(0);
 });
 
-// ── the queue ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const ids = (list: string): string[] => list.split(",").map((one) => one.trim()).filter((one) => one !== "");
 
@@ -267,7 +258,6 @@ steps.step(
   async (world: World, limit: number, kind: string, attempts: number, expected: string) => {
     const claimed = await inUnit(storeOf(world), async (uow) => {
       const jobs = await uow.embeddingJobs.claim(kind as VectorOwnerKind, limit, attempts, leaseOf());
-      // what is asked is the queue's order, not the lease: let go, so the next claim sees the same queue
       await uow.embeddingJobs.releaseClaims(leaseOf().by);
       return jobs;
     });
@@ -323,7 +313,6 @@ steps.step("both connections claim one {string} job each and hold it until both 
         state.held.push(...(await uow.embeddingJobs.claim(kind as VectorOwnerKind, 1, 3, leaseOf())).map((job) => job.ownerId));
       }
     } else {
-      // one connection per process: they take their turn
       for (const uow of units) {
         state.held.push(...(await uow.embeddingJobs.claim(kind as VectorOwnerKind, 1, 3, leaseOf())).map((job) => job.ownerId));
         await uow.commit();
@@ -347,7 +336,6 @@ steps.step("where the database can skip locked rows the two jobs are different",
   }
 });
 
-// ── memory facts over the vector table ───────────────────────────────────────────────────────────────────────────────────
 
 function factOf(store: Store): SessionMemory {
   return newSessionMemory({
@@ -434,7 +422,6 @@ steps.step("{int} facts were queued again", (world: World, count: number) => {
   expect(stateOf(world).requeued).toBe(count);
 });
 
-// ── cascades ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const EDGE_KINDS = [TurnEdgeKind.First, TurnEdgeKind.Last] as const;
 
@@ -522,7 +509,6 @@ steps.step("the edges' and the summary's vectors and jobs are gone and the fact'
   });
 });
 
-// ── branching from a message ──
 
 steps.step("the turn ends and its answer {string} is branched into a new session", async (world: World, answer: string) => {
   const store = storeOf(world);

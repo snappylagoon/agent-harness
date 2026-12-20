@@ -1,4 +1,3 @@
-/** Short owned DB process. The surviving controller never borrows its storage connection. */
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -51,7 +50,6 @@ const terminalUsageSchema: z.ZodType<SelfEditTerminalUsageResult> = z.discrimina
       value.turnIds.every((turnId, index) => turnId === value.turnSequences[index]!.turnId && (index === 0 || value.turnIds[index - 1]! < turnId))),
 ]);
 export { terminalUsageSchema as runtimeTerminalUsageSchema };
-/** Structure only: actual canonical/ledger provenance comes from this measured worker and its native receipt. */
 export const runtimeWorkerResultSchema: z.ZodType<RuntimeWorkerResult> = z.strictObject({ version: z.literal(1), kind: z.enum(["job_read", "runtime_committed"]),
   job: selfEditJobSchema, terminalUsage: terminalUsageSchema, process: sourceWorkerProcessSchema });
 
@@ -60,7 +58,6 @@ export async function runRuntimeWorker(reference: { path: string; digest: string
   reference = sourceWorkerFileReferenceSchema.parse(reference);
   const envelope = runtimeWorkerEnvelopeSchema.parse(await readSourceWorkerReference(reference));
   const root = join(envelope.custody.roots.deploymentRoot, "jobs", envelope.jobId);
-  // Runtime readers are retained in the same recorded Source history so final data-fence scans cannot omit them.
   const operationRoot = join(root, "source");
   for (const path of [reference.path, envelope.config.path, envelope.operation.directory, envelope.operation.intent.path, envelope.outputPath]) sourceWorkerOwnedPath(operationRoot, path);
   if (existsSync(envelope.outputPath)) throw new Error("runtime_worker_output_already_exists");
@@ -76,7 +73,6 @@ export async function runRuntimeWorker(reference: { path: string; digest: string
   const native = await verifySourceWorkerCustody({ custody: envelope.custody, workingDirectory: root, signal });
   const intent = await readSourceWorkerOperation(envelope.operation.intent, envelope.operation.directory);
   if (intent.jobId !== envelope.jobId || intent.owner.processId !== envelope.custody.controller.process.pid || intent.owner.creationTime !== envelope.custody.controller.process.createdAt) throw new Error("runtime_worker_operation_invalid");
-  // The verifier above checks the reference. This fixed native command separately proves actual caller job membership.
   await native.driverEndpoint(envelope.engine.launchId, envelope.engine, signal);
   for (const [path, digest] of [[reference.path, reference.digest], [envelope.config.path, envelope.config.digest], [envelope.operation.intent.path, envelope.operation.intent.digest]] as const) {
     await native.pin(path, signal); if (swapDigest(path) !== digest) throw new Error("runtime_worker_reference_changed");
@@ -93,7 +89,6 @@ export async function runRuntimeWorker(reference: { path: string; digest: string
     assertJournal(); journal = new SupervisorJournal(envelope.journal.path, assertJournal);
   }
   native.assertLeaseSync(envelope.custody.lease);
-  // Use only the captured installed driver. No createHost, migrations, dynamic install or background loop runs here.
   const storage = await openStorage(config.storageUrl, { modules: options.modules });
   let job: SelfEditJob, terminalUsage: SelfEditTerminalUsageResult;
   try {
@@ -126,7 +121,6 @@ export async function runRuntimeWorker(reference: { path: string; digest: string
         const state = await native.control(envelope.engine.launchId, { request_id: randomUUID(), receipt_id: offer.connectionRef, generation: offer.generation,
           deadline: Date.now() + 5000, kind: "observe" }, signal);
         if (!state.ok || state.kind !== "observe" || state.data.phase !== "probation" || state.data.accepted_user_writes || state.data.verification !== "acknowledged" || state.data.build_id !== offer.buildId) throw new Error("runtime_worker_admission_unconfirmed");
-        // Saved engine/app proofs are queried only. A DB-backed probe while the catch-up unit owns its transaction would deadlock.
         if (!isDeepStrictEqual(await native.assertDesktopAck(offer, signal), offer)) throw new Error("runtime_worker_desktop_ack_unconfirmed");
         native.assertLeaseSync(envelope.custody.lease);
       };
@@ -134,8 +128,6 @@ export async function runRuntimeWorker(reference: { path: string; digest: string
     }
     {
       await using unit = await storage.unitOfWork();
-      // This is ledger metadata only. Unavailable cost never substitutes for native stop,
-      // nor prevents the existing storage-close barrier and canonical result from returning.
       terminalUsage = await readSelfEditTerminalUsage(unit, job); await unit.commit();
     }
   } finally { await storage.close(); }

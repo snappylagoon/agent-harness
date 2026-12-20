@@ -6,7 +6,6 @@ import { offMessage } from "./Changes";
 import { DiffView } from "./DiffView";
 import { showTurnChanges } from "./Focus";
 
-/** Query owns pending/error/success and retry; changing the identity cannot display an older file's answer. */
 export function TurnDiffPane({ sessionId, turnId, path }: { sessionId: string; turnId: string; path: string }) {
   const client = useClient();
   const query = useQuery({ queryKey: [...keys.sessions.turnChanges(sessionId), "diff", turnId, path], queryFn: () => client.sessions.turnChanges.diff({ sessionId, turnId, path }), retry: false });

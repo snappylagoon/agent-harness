@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/** libSQL exposes no statement finalizer. Let the native GC finish before removing a closed file on Windows. */
 export async function withLocalFile<T>(name: string, work: (file: string) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), name));
   try {

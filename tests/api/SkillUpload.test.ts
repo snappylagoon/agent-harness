@@ -8,8 +8,6 @@ import { zipSync } from "fflate";
 
 import { createClient, isAgentError } from "@agent-harness/client-sdk";
 
-// Skills from a zip or a folder the app chose, through the real API program and the real client: the zip goes up as the raw body of `marketplace.upload`,
-// is inspected, refused untrusted, imported, and then its skills are in `skills.list`. (docs/MARKETPLACE.md, "Skill repositories")
 
 const ROOT = join(import.meta.dir, "..", "..");
 const BIN = join(dirname(Bun.resolveSync("@agent-harness/api", ROOT)), "bin.ts");
@@ -21,7 +19,6 @@ const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 const skillMd = (name: string): string => `---\ndescription: The ${name} skill\n---\nDo ${name}.`;
 const zipOf = (files: Record<string, string>): Uint8Array<ArrayBuffer> => new Uint8Array(zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, enc(text)]))));
 
-/** The plugins file of the program under test: with the `marketplace` and `bundles` rows, or without them. */
 function plugins(withMarketplace = true): string {
   const dir = mkdtempSync(join(tmpdir(), "api-upload-"));
   dirs.push(dir);
@@ -70,7 +67,6 @@ afterEach(() => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // held by the OS for a moment: a temp folder
     }
   }
 }, 30_000);

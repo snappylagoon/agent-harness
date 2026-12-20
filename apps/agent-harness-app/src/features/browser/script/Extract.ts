@@ -1,14 +1,3 @@
-/**
- * Extract: the readable text of a page. `read` turns the main content into markdown; `grep` searches the readable lines and names the nearest interactive
- * ancestor's ref. Both outputs are fenced (`fenceUntrusted`): page text is data.
- *
- * `read` works on a CLONE (`cloneNode(true)`), so the page is never touched. A hidden element is found on the live original (the clone has no styles), by walking
- * the original and the clone in step. Then, Readability-style: an explicit `main` / `article` / `[role=main]` holding a good share of the text wins, else the
- * block with the best paragraph score (length, commas, discounted by link density), else the whole body. The conversion to markdown (turndown-style:
- * headings, links, lists, code, tables, emphasis, quotes, images) is written for this project; see NOTICE-extract.md.
- *
- * Exports: `ReadRequest`, `ReadResult`, `GrepRequest`, `GrepResult`, `read`, `grep`, `toMarkdown`, `readableLines`.
- */
 import { BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverCodes";
 import type { DriverContext } from "./Bootstrap";
 import { fenceUntrusted } from "./Fence";
@@ -42,7 +31,6 @@ function shouldStrip(original: Element): boolean {
   return isHidden(original);
 }
 
-/** Removes from `copy` every node whose original is stripped; both are walked by position (a clone has the same shape). */
 function pruneClone(original: Node, copy: Node): void {
   const originals = Array.from(childNodes(original));
   const copies = Array.from(childNodes(copy));
@@ -65,7 +53,6 @@ function linkDensity(element: Element): number {
   return Math.min(1, linked / total);
 }
 
-/** The element that holds the main content of an already pruned clone. */
 function pickContent(body: Element): Element {
   const total = textOf(body).length;
   const explicit = Array.from(body.querySelectorAll(EXPLICIT_MAIN)).sort((a, b) => textOf(b).length - textOf(a).length)[0];
@@ -213,7 +200,6 @@ function emphasis(text: string, mark: string): string {
   return `${text.startsWith(" ") ? " " : ""}${mark}${trimmed}${mark}${text.endsWith(" ") ? " " : ""}`;
 }
 
-/** Markdown of a DOM subtree (turndown-style); blank lines between blocks, no more than one in a row. */
 export function toMarkdown(root: Element): string {
   return convertNode(root).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -243,7 +229,6 @@ const GREP_SKIPPED = new Set(["script", "style", "noscript", "template", "head",
 
 interface ReadableLine { text: string; ref: string | null }
 
-/** The visible text of the page as lines (a line break at each block element), each with the ref of its first interactive ancestor. */
 export function readableLines(ctx: DriverContext): ReadableLine[] {
   const lines: ReadableLine[] = [];
   let current: ReadableLine = { text: "", ref: null };

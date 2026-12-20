@@ -8,7 +8,6 @@ import { StepRegistry } from "./Gherkin";
 
 const EXAMPLES = join(import.meta.dir, "..", "..", "examples");
 
-/** A run of one example as its own process, and the consumer project the preparation script wrote. */
 export class ConsumersWorld {
   stdout = "";
   code: number | null = null;

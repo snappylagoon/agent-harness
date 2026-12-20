@@ -1,7 +1,3 @@
-/**
- * The host methods of models and usage (docs/specs/PROTOCOL_CATALOGUE.md 4.8): the model catalogue as the registries hold it, and
- * what sessions have used. Functions over the host's `withEnv` and kernel; `Host.ts` delegates in one line each.
- */
 
 import { AiReasoningEffort, decisionEligibility, isResolvedModel } from "@agent-harness/core";
 import type { DecisionEligibilityKind } from "@agent-harness/core";
@@ -19,9 +15,7 @@ import type { IHost } from "../Host";
 
 type AiResolvedModel = Extract<Awaited<ReturnType<IHost["client"]["resolve"]>>, { readonly capabilities: unknown }>;
 
-/** One model offering as a client sees it: the provider's `connection` and `credential_ref` are never part of it. */
 export type ModelOffering = {
-  /** `<provider>:<model>`. */
   readonly address: string;
   readonly key: string | null;
   readonly providerId: string;
@@ -39,16 +33,13 @@ export type ModelOffering = {
     readonly isModerated: boolean | null;
   } | null;
   readonly capabilities: AiResolvedModel["capabilities"];
-  /** The card's list price with the offering's own laid over it; null: unpriced. */
   readonly pricing: NonNullable<AiResolvedModel["pricing"]> | null;
   readonly discount: number | null;
   readonly enabled: boolean;
   readonly deprecated: boolean;
-  /** How the model serves a decision call, from its capabilities (`decisionEligibility` in core). */
   readonly decision?: DecisionEligibilityKind;
 };
 
-/** Codes of `core/models/Lookup.ts`, and the class of refusal each is (the wire statuses 422, 404, 409, 404, 409, 422). */
 const LOOKUP_CLASSES = {
   malformed_address: SessionRefused,
   unknown_provider: SessionNotFound,
@@ -100,7 +91,6 @@ export function offeringOf(resolved: AiResolvedModel, entry: IModelCatalogueEntr
   };
 }
 
-/** Every enabled offering that resolves (optionally one provider's), with its capabilities and price. Deployment-wide data: any caller. */
 export async function listModels(host: IHost, input: { readonly providerId?: string } = {}): Promise<readonly ModelOffering[]> {
     const offerings: ModelOffering[] = [];
   for (const { entry } of entriesOf(host)) {
@@ -108,7 +98,6 @@ export async function listModels(host: IHost, input: { readonly providerId?: str
       continue;
     }
     const resolved = await host.client.resolve(`${entry.providerModel.providerId}:${entry.providerModel.id}`);
-    // an offering that does not resolve is left out of a listing; asking for it says why
     if (isResolvedModel(resolved)) {
       offerings.push(offeringOf(resolved, entry));
     }
@@ -116,7 +105,6 @@ export async function listModels(host: IHost, input: { readonly providerId?: str
   return offerings;
 }
 
-/** One offering by its address (`<provider>:<model>`, split on the first colon) or catalogue key; a coded refusal when it does not resolve. */
 export async function getModel(host: IHost, input: { readonly address: string }): Promise<ModelOffering> {
   const byKey = entriesOf(host).find((row) => row.entry.key === input.address);
   const address = byKey === undefined ? input.address : `${byKey.entry.providerModel.providerId}:${byKey.entry.providerModel.id}`;
@@ -132,22 +120,18 @@ export async function getModel(host: IHost, input: { readonly address: string })
   );
 }
 
-/** Turns, tokens and cost over the sessions the caller may view, grouped as asked. */
 export async function getUsageReport(host: IHost, input: UsageReportInput): Promise<UsageReportOutput> {
   return await host.withEnv((env) => usageReport(env, input));
 }
 
-/** The turns not ended, by state, over the sessions the caller may view. */
 export async function getActiveTurns(host: IHost, input: CountActiveTurnsInput): Promise<CountActiveTurnsOutput> {
   return await host.withEnv((env) => countActiveTurns(env, input));
 }
 
-/** The calls one turn made, each with its usage and composition. */
 export async function getTurnCalls(host: IHost, input: ListTurnCallsInput): Promise<Awaited<ReturnType<typeof listTurnCalls>>> {
   return await host.withEnv((env) => listTurnCalls(env, input));
 }
 
-/** What one session has used; `session_not_found` when the caller may not view it. */
 export async function getUsageOfSession(host: IHost, input: GetSessionUsageInput): Promise<Awaited<ReturnType<typeof getSessionUsage>>> {
   return await host.withEnv((env) => getSessionUsage(env, input));
 }

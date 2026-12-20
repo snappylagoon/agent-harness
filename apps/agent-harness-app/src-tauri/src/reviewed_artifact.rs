@@ -1,4 +1,4 @@
-//! Installer/fixture supplied exact artifacts. A pathname or an unsigned pointer cannot authorize execution.
+
 use std::{
     ffi::c_void,
     fs::{File, OpenOptions},
@@ -114,14 +114,14 @@ pub struct PinnedArtifact {
     _files: Vec<File>,
 }
 impl PinnedArtifact {
-    /// Read the actual immutable leaf handle, rather than reopening a supplied path.
-    /// Used for the task-only reference configuration and complete closure manifest.
+
+
     pub fn private_bytes(&mut self, maximum:usize)->io::Result<Vec<u8>>{
         super::windows_owner::verify_private_file(self._files.first().ok_or_else(refused)?)?;
         self.verified_bytes(maximum)
     }
-    /// Bounded public artifact metadata from the already digest-verified immutable leaf.
-    /// Unlike task credential configuration, compiled installation manifests contain no secret.
+
+
     pub(crate) fn verified_bytes(&mut self,maximum:usize)->io::Result<Vec<u8>>{
         use std::io::{Seek,SeekFrom};
         let file=self._files.first_mut().ok_or_else(refused)?;
@@ -179,7 +179,7 @@ pub fn safe_absolute(path: &Path) -> io::Result<()> {
     }
     Ok(())
 }
-/// Prevent path replacement as well as file modification while the owner retains the pins.
+
 pub fn pin_path(path: &Path) -> io::Result<Vec<File>> {
     safe_absolute(path)?;
     let mut pins = Vec::new();
@@ -187,8 +187,6 @@ pub fn pin_path(path: &Path) -> io::Result<Vec<File>> {
         let directory=std::fs::metadata(ancestor)?.is_dir();
         let file = OpenOptions::new()
             .read(true)
-            // Directory writes include safe child publication. Denying DELETE still pins its name.
-            // Immutable regular files continue to deny both write and delete sharing.
             .share_mode(if directory {3}else{1})
             .custom_flags(0x02200000)
             .open(ancestor)?;

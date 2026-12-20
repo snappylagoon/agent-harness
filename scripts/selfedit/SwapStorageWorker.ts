@@ -1,4 +1,3 @@
-/** Bounded by its owning subprocess runner; stdout contains metadata only. Never run on an unowned database. */
 import { Database } from "bun:sqlite";
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, statSync } from "node:fs";
 import { assertSwapFile, placeSwapArtifact, swapDigest } from "./SwapFiles";
@@ -34,7 +33,6 @@ export function snapshotSqlite(source: string, destination: string, expected: St
     const acknowledged = db.query("SELECT id FROM events WHERE seq = ?").get(expected.eventSeq) as { id: string } | null;
     if (observed.eventSeq < expected.eventSeq || acknowledged?.id !== expected.eventId || observed.schemaVersion !== expected.schemaVersion) throw new Error("acknowledged_write_mismatch");
     db.exec("COMMIT");
-    // SQLite itself reads a consistent image, including a committed WAL; never copy live DB/WAL independently.
     db.query("VACUUM INTO ?").run(destination);
   } finally { db.close(); }
   const proof = inspectSqlite(destination, expected);

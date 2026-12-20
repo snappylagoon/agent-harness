@@ -1,4 +1,3 @@
-/** The loop guard on the harness side: a child ACP agent gets the depth of the parent's environment plus 1. */
 import { describe, expect, it } from "bun:test";
 import { ACP_DEPTH_ENV, acpDepthOf, nextAcpDepthEnv } from "../../packages/acp/src";
 import { acpChildEnv } from "../../packages/harnesses/src/acp/AcpProcess";

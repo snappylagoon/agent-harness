@@ -4,7 +4,6 @@ import { AgentError } from "@agent-harness/client-sdk";
 import { UNDO_LIST_CAP, chipText, conflictMessage, countsText, hunkRows, offMessage, statusLabel, undoConfirmText, undoFiles } from "@agent-harness/app/features/changes/Changes";
 import type { ChangedFile, TurnChanges } from "@agent-harness/app/features/changes/Changes";
 
-// The pure parts of the Changes view: the chip text, the words for a status, a refusal and a folder with no snapshots, the undo question and the rows of a diff.
 
 const file = (path: string, added: number | null = 1, removed: number | null = 0, extra: Partial<ChangedFile> = {}): ChangedFile => ({ path, status: "modified", added, removed, ...extra });
 const turn = (turnId: string, files: ChangedFile[]): TurnChanges => ({

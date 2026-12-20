@@ -12,16 +12,12 @@ import type { Confirm } from "@agent-harness/app/features/chat/useRunCommand";
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 import { body, chat, type } from "./ComposerUi";
 
-// The composer's inline pickers (`/` and `$`), the command runner and the "+" menu's lists, on the demo backend (its commands are in
-// src/demo/Commands.ts). The logic is proved in PickerState.test.ts, RunCommand.test.ts and ClientActions.test.ts; these prove the box wires it.
-// Registered by `Ui.test.tsx`.
 
 type Ui = Awaited<ReturnType<typeof chat>>;
 
 const key = (box: HTMLElement, name: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(box, { key: name, ...init });
 const picker = (label: "Commands" | "Skills") => body().getByRole("listbox", { name: label });
 const optionNames = (list: HTMLElement) => within(list).getAllByRole("option").map((option) => option.querySelector("span.font-mono")?.textContent ?? "");
-/** The commands of a `/` list (it lists the skills after them, as `$name`). */
 const commandNames = (list: HTMLElement) => optionNames(list).filter((name) => name.startsWith("/"));
 const openPicker = async (ui: Ui, text: string, label: "Commands" | "Skills" = "Commands") => {
   type(ui.box, text);
@@ -36,7 +32,7 @@ export function pickerTests(): void {
   });
   afterEach(() => {
     cleanup();
-    dismissToasts(); // a toast outlives the page it came from
+    dismissToasts();
   });
 
   describe("the / picker", () => {
@@ -45,7 +41,7 @@ export function pickerTests(): void {
       const all = commandNames(await openPicker(ui, "/"));
       expect(all.length).toBeGreaterThan(20);
       type(ui.box, "/arch");
-      await waitFor(() => expect(commandNames(picker("Commands"))).toEqual(["/archive", "/restore"])); // the name first, then a description that says archived
+      await waitFor(() => expect(commandNames(picker("Commands"))).toEqual(["/archive", "/restore"]));
     });
 
     test("the description and the namespace are searched too", async () => {
@@ -100,7 +96,6 @@ export function pickerTests(): void {
     test("the arrows move over the rows, skipping what cannot be chosen", async () => {
       const ui = await chat(false);
       const list = await openPicker(ui, "/ren");
-      // /rename (the built-in) and /rename (colliding with a file: off) are two rows; only the first can be highlighted, down wraps back to it
       const rows = within(list).getAllByRole("option");
       expect(rows.map((row) => row.getAttribute("aria-disabled"))).toEqual(["false", "true"]);
       key(ui.box, "ArrowDown");
@@ -312,7 +307,6 @@ export function pickerTests(): void {
   });
 
   describe("the confirmation of a command", () => {
-    // A probe that runs a command the engine wants confirmed and exposes what the hook says.
     const probe = () => {
       const seen: { confirm: Confirm; run: (name: string) => Promise<string> } = { confirm: { kind: ConfirmKind.Closed }, run: async () => "" };
       const client = { commands: { run: async () => Promise.reject(new AgentError({ code: "command_needs_confirmation", message: "sure?", details: null })) } } as unknown as AgentClient;

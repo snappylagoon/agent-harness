@@ -3,7 +3,6 @@ import { CommandAccess } from "@agent-harness/kernel";
 import { action, callerOf, client, domain, done, hostOf, refused } from "./Builtin";
 import { ClientAction } from "./ClientActions";
 
-/** Plugin `commands-files`: the client commands /attach /files /workspace, and /pwd (an action: it answers with the path). */
 export default domain("commands-files", {
   attach: client(ClientAction.AttachFiles, { description: "Attach files to the next message" }),
   files: client(ClientAction.OpenFiles, { description: "Show the files attached to this conversation" }),

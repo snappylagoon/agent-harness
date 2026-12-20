@@ -8,23 +8,6 @@ import type { EncodeOptions, GatewayFailure, GatewayRequest, IGatewayCodec } fro
 import { imagePart, limitOf, openAiFailure, openAiRequestError, openAiStatus, samplingKnobs, textOf, toolChoiceOf, toolOf } from "./OpenAiCommon";
 import { isMcpNamespace } from "@agent-harness/core/McpNames";
 
-/**
- * OpenAI's Responses API as Agent Harness types (`POST /v1/responses`): what Codex sends, decoded to the canonical request,
- * and a model's stream encoded as the typed events Codex reads. Sources and what is verified: `docs/MODEL_GATEWAY.md`.
- *
- * Request: `instructions` and `developer` / `system` items are the system text; `input` is a string or a list of items:
- * `message` (user, assistant), `function_call` (an assistant tool call: `call_id`, `name`, `arguments` as a JSON string)
- * and `function_call_output` (its result). Consecutive items of one role become one message, so parallel calls and their
- * results stay paired. `reasoning` items are OpenAI's own (encrypted) and are dropped; so are item types this gateway has
- * no equivalent for. `function` tools are taken, and so are the tools of a `namespace` named `mcp__*` (how Codex offers an MCP server's tools: found live, they were dropped
- * and the model was never offered one of ours): each is flattened to `<namespace>__<tool>`, and a call to it is written back as the tool in its
- * namespace. `web_search`, `custom` and the other namespaces are left out.
- *
- * Response: `response.created`, `response.in_progress`, then per output item `response.output_item.added`, its part and
- * delta events, and `response.output_item.done`, then `response.completed` (`response.incomplete` when the model ran out
- * of output, `response.failed` when the call failed after the stream began). Every event has a `sequence_number`.
- * Codex acts on `response.output_item.done` and reads `response.id` and `usage` from the completed event.
- */
 
 const INCOMPLETE_REASONS: Readonly<Record<string, string>> = {
   [AiStopReason.MaxTokens]: "max_output_tokens",
@@ -33,9 +16,7 @@ const INCOMPLETE_REASONS: Readonly<Record<string, string>> = {
   [AiStopReason.Refusal]: "content_filter",
 };
 
-// ── request ────────────────────────────────────────────────────────────────────
 
-/** A Responses request as the canonical form. Throws `GatewayRequestError` for one that is not a request. */
 export function decodeResponsesRequest(body: unknown): GatewayRequest {
   try {
     return decode(body);
@@ -134,7 +115,6 @@ function readItem(conversation: Conversation, item: Record<string, unknown>, whe
     }
     conversation.toolResult(String(item.call_id), outputText(item.output));
   }
-  // `reasoning` (OpenAI's own, encrypted), `item_reference` and the hosted tools' items: nothing to replay to another model
 }
 
 function outputText(output: unknown): string {
@@ -183,7 +163,6 @@ function* toolsOf(tools: unknown): Generator<AiTool> {
   }
 }
 
-/** An MCP server's namespace: `mcp__<server>`. */
 function isOurs(name: unknown): name is string {
   return typeof name === "string" && isMcpNamespace(name);
 }
@@ -196,13 +175,11 @@ function namespacesOf(tools: unknown): string[] {
   return Array.isArray(tools) ? tools.flatMap((tool) => (isRecord(tool) && tool.type === "namespace" && isOurs(tool.name) ? [String(tool.name)] : [])) : [];
 }
 
-/** `mcp__atlas__session_search` as `{ namespace: "mcp__atlas", name: "session_search" }` when `mcp__atlas` was a namespace of the request. */
 function inNamespace(name: string, namespaces: readonly string[] | undefined): Record<string, string> {
   const own = (namespaces ?? []).find((space) => name.startsWith(`${space.replace(/_+$/, "")}__`));
   return own === undefined ? { name } : { namespace: own, name: name.slice(own.replace(/_+$/, "").length + 2) };
 }
 
-// ── response ───────────────────────────────────────────────────────────────────
 
 function usageOf(usage: AiUsage | null | undefined): Record<string, unknown> {
   const input = usage === null || usage === undefined ? 0 : promptTokens(usage);
@@ -218,7 +195,6 @@ function usageOf(usage: AiUsage | null | undefined): Record<string, unknown> {
 
 type Item = Record<string, unknown>;
 
-/** One output item while it fills. */
 type Open = {
   readonly kind: "message" | "function_call" | "reasoning";
   readonly outputIndex: number;
@@ -249,9 +225,7 @@ function responseObject(
   };
 }
 
-/** Our deltas as the Responses API's typed events, numbered, with the output items they build. */
 export class ResponsesStreamEncoder {
-  // our block index -> the output item it builds
   private readonly blocks = new Map<number, Open>();
   private readonly output: Item[] = [];
   private sequence = 0;
@@ -293,14 +267,12 @@ export class ResponsesStreamEncoder {
         this.usage = event.usage;
         return [];
       case "unrecognised":
-        // a frame a binding did not know is recorded by the call; it has no wire form here
         return [];
       default:
         return assertNever(event, "stream event");
     }
   }
 
-  /** The end of a stream that finished: blocks left open are closed, then `completed` or `incomplete`. */
   end(generation: AiTurn): Uint8Array[] {
     const out = [...this.blocks.keys()].flatMap((index) => this.close(index));
     const reason = INCOMPLETE_REASONS[this.stop ?? generation.stopReason];
@@ -314,7 +286,6 @@ export class ResponsesStreamEncoder {
     return out;
   }
 
-  /** The end of a stream whose call failed after it began. */
   fail(error: AiCallError): Uint8Array[] {
     const out = [...this.blocks.keys()].flatMap((index) => this.close(index));
     const code = { context: "context_length_exceeded", throttle: "rate_limit_exceeded" }[failureClass(error) as "context"] ?? "server_error";
@@ -414,7 +385,6 @@ export class ResponsesStreamEncoder {
   }
 }
 
-/** The model's stream as Responses events, from `response.created` to `response.completed` (or `incomplete`, `failed`). */
 export async function* encodeResponsesStream(
   events: AsyncIterable<AiStreamEvent>,
   options: EncodeOptions,
@@ -442,7 +412,6 @@ export async function* encodeResponsesStream(
   }
 }
 
-/** A whole answer, for a request that did not ask for a stream. */
 export function encodeResponsesMessage(generation: AiTurn, options: EncodeOptions): Record<string, unknown> {
   const output: Item[] = [];
   generation.message.content.forEach((part) => {
@@ -465,7 +434,6 @@ export function encodeResponsesMessage(generation: AiTurn, options: EncodeOption
   return responseObject(options, "incomplete", output, { usage, incomplete_details: { reason } });
 }
 
-/** The Responses codec: `POST /v1/responses`. */
 export const openAiResponsesCodec: IGatewayCodec = {
   name: "openai-responses",
   paths: ["/v1/responses"],

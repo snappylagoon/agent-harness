@@ -7,7 +7,6 @@ export type MessageInput = MethodParams<"turns.start">["message"];
 type CreateSession = (requestKey: string, signal: AbortSignal) => Promise<string>;
 type Delivery = { readonly receipts?: Readonly<Record<string, FileReceipt>>; readonly requestKey?: string; readonly message?: MessageInput; readonly createSession?: CreateSession };
 
-/** SDK types only: no core resolver/runtime dependency in the browser. */
 export function messageWithFiles(text: string, files: readonly FileReceipt[]): MessageInput {
   if (files.length === 0) return text;
   return { role: "user", content: [
@@ -22,16 +21,12 @@ export function messageWithFiles(text: string, files: readonly FileReceipt[]): M
 type StartParams = MethodParams<"turns.start">;
 type StartInput = { readonly sessionId: string; readonly message: MessageInput; readonly references?: Readonly<StartParams["references"]> | undefined; readonly timelineId?: string | null | undefined; readonly settings?: StartParams["settings"] | undefined };
 
-/** The one `turns.start` request of a send: `references` only when there are some, `timelineId` and `settings` only when set. */
 export function startRequest({ sessionId, message, references, timelineId, settings }: StartInput): StartParams {
   return { sessionId, message, expandCommands: true, ...(references === undefined || references.length === 0 ? {} : { references: [...references] }), ...(timelineId === undefined || timelineId === null ? {} : { timelineId }), ...(settings === undefined ? {} : { settings }) };
 }
 
 const unknownOutcome = (error: unknown): boolean => error instanceof AgentError && (error.code === WireErrorCode.RequestTimeout || (error.status !== null ? error.status >= 500 || error.status === 408 : [CLIENT_ERROR_CODES.network, CLIENT_ERROR_CODES.aborted, CLIENT_ERROR_CODES.badResponse].some((code) => code === error.code)));
 
-// The first message of the new-session landing is three calls: create the session, attach the files, start the turn. This is the machine
-// of that submit: Idle, Creating, Attaching(sessionId), Starting(sessionId) or Failed(step, sessionId). A retry after a failure RESUMES at the step
-// that failed (the session made is kept, the files already attached are skipped), so it never makes a second session and orphans the first.
 
 export const SendStep = { Create: "create", Attach: "attach", Start: "start" } as const;
 export type SendStep = (typeof SendStep)[keyof typeof SendStep];
@@ -43,7 +38,6 @@ export type SendState = { readonly kind: typeof SendKind.Idle } | (Delivery & (
   | { readonly kind: typeof SendKind.Creating }
   | { readonly kind: typeof SendKind.Attaching; readonly sessionId: string; readonly attached: readonly string[] }
   | { readonly kind: typeof SendKind.Starting; readonly sessionId: string; readonly attached: readonly string[] }
-  /** `sessionId` is null when the failure was the creation itself. */
   | { readonly kind: typeof SendKind.Failed; readonly step: SendStep; readonly sessionId: string | null; readonly attached: readonly string[]; readonly error: unknown; readonly fileKey?: string | null }
   | { readonly kind: typeof SendKind.Uncertain; readonly step: SendStep; readonly sessionId: string | null; readonly attached: readonly string[]; readonly fileKey: string | null; readonly error: unknown }));
 
@@ -53,10 +47,8 @@ export const SendEventType = { Begin: "begin", Created: "created", Attached: "at
 export type SendEvent =
   | { readonly type: typeof SendEventType.Begin; readonly requestKey?: string; readonly createSession?: CreateSession }
   | { readonly type: typeof SendEventType.Created; readonly sessionId: string }
-  /** `key` names the file (`fileKey`), so a retry with the same files skips it. */
   | { readonly type: typeof SendEventType.Attached; readonly key: string; readonly receipt: FileReceipt }
   | { readonly type: typeof SendEventType.FilesDone }
-  /** A retry brings files that are not attached yet: back to attaching, on the same session. */
   | { readonly type: typeof SendEventType.MoreFiles }
   | { readonly type: typeof SendEventType.Started }
   | { readonly type: typeof SendEventType.Failed; readonly error: unknown; readonly fileKey?: string | null }
@@ -68,7 +60,6 @@ function failed(state: Delivery & { readonly sessionId?: string | null; readonly
   return unknownOutcome(event.error) ? { ...base, kind: SendKind.Uncertain, fileKey: event.fileKey ?? null } : { ...base, kind: SendKind.Failed };
 }
 
-/** Where a failed submit resumes, as the state that is in flight again. */
 function resumed(state: Extract<SendState, { readonly kind: typeof SendKind.Failed }>): SendState {
   switch (state.step) {
     case SendStep.Create:
@@ -82,7 +73,6 @@ function resumed(state: Extract<SendState, { readonly kind: typeof SendKind.Fail
   }
 }
 
-/** An event that does not fit the state (a second Begin while a call is in flight, a late reply after a failure) keeps it. */
 export function reduceSend(state: SendState, event: SendEvent): SendState {
   switch (event.type) {
     case SendEventType.MessagePrepared:
@@ -137,7 +127,6 @@ export function reduceSend(state: SendState, event: SendEvent): SendState {
   }
 }
 
-/** Stable identity of one staged File; equal name/size/time never collapses distinct files. */
 const fileIds = new WeakMap<object, string>();
 let nextFileId = 0;
 export function fileKey(file: object): string {
@@ -152,13 +141,8 @@ export type SendCalls<F extends { readonly name: string; readonly size: number; 
   readonly start: (sessionId: string, message: MessageInput, requestKey: string, signal: AbortSignal) => Promise<void>;
 };
 
-/** Holds the machine between attempts (a ref in the screen): `current()` is its state, `dispatch` steps it. */
 export type SendStore = { current: SendState; abort?: AbortController; readonly changed?: () => void };
 
-/**
- * One attempt of the submit, from wherever the store stands: a fresh Idle creates; a Failed one resumes at its step; one in flight is refused (a
- * double click). Resolves with the session id when the turn started; rejects with the failing call's error, the store then holding Failed.
- */
 export async function runSend<F extends { readonly name: string; readonly size: number; readonly lastModified?: number }>(store: SendStore, calls: SendCalls<F>, files: readonly F[], text = ""): Promise<string | null> {
   const step = (event: SendEvent): void => {
     store.current = reduceSend(store.current, event);
@@ -174,7 +158,7 @@ export async function runSend<F extends { readonly name: string; readonly size: 
   const before = store.current;
   if (uncertain.kind !== SendKind.Uncertain) step({ type: SendEventType.Begin, requestKey: newId(), createSession: calls.create });
   if (uncertain.kind !== SendKind.Uncertain && store.current === before && before.kind !== SendKind.Idle && before.kind !== SendKind.Failed) {
-    return null; // a call is already in flight
+    return null;
   }
   let uploading: string | null = null;
   const abort = new AbortController();

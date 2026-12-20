@@ -3,10 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { ratchetProblems } from "./Ratchet";
 import { matchesOutside } from "./SourceScan";
 
-// One definition of each small helper (report 08). A second one, under the helper's name or in its shape, fails here: import
-// the shared one. Definitions that existed when the guard landed are recorded in `ratchet-exceptions.json` and may only shrink.
 
-// A function declaration, or a top-level arrow, with one of the names.
 const defines = (names: string): string => `\\bfunction\\s+(?:${names})\\b|^(?:export\\s+)?const\\s+(?:${names})\\s*=\\s*(?:async\\s*)?\\(`;
 
 const RULES: readonly (readonly [helper: string, pattern: RegExp, homes: readonly string[]])[] = [

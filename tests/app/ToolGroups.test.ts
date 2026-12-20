@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { draftMatches, matchMembers } from "@agent-harness/app/features/settings/ToolGroupEditor";
 import { groupTools, sectionLabel } from "@agent-harness/app/features/settings/ToolGroups";
 
-// The matching of members and the sections of the grouped Tools view.
 
 const names = ["browser_open", "browser_click", "bash", "files___read", "Bash"];
 

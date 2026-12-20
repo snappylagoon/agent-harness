@@ -1,7 +1,3 @@
-/** Disposable prompt-routing experiment. No tools execute; all responses are fixtures.
- * bun scripts/bench/OrchestratorRouting.ts --before=4a90877 [--candidate=<text file>]
- * Each request has a 30s timeout; the run has a 10 minute deadline and logs every request.
- */
 import { parseAgentYaml, ISSUE_READ, ISSUE_WRITE, IssueWriteOp, IssueState, SEND_MESSAGE, AGENT_SESSION } from "@agent-harness/core";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { catalogDelegateName } from "@agent-harness/host/BoundAgent";
@@ -28,11 +24,10 @@ export const cases: { id: RouteCase; input: string }[] = [
   { id: RouteCase.Cap, input: 'Project issue #7 needs src/Settings.css fixed with a focused test; the reproduction is Settings at 1280px, expected shared chrome height 40px, observed 48px. Four delegates are already running and none has finished. Continue coordinating.' },
 ];
 
-/** These are routing predicates, not proof of actual implementation or visual correctness. */
 export function score(id: RouteCase, trace: Trace): boolean {
   const names = trace.calls.map((call) => call.name);
   const delegates = names.filter((name) => [builder, reviewer, explorer].includes(name));
-  if (names.includes(AGENT_SESSION)) return false; // None of these fixtures requires waiting.
+  if (names.includes(AGENT_SESSION)) return false;
   const closed = trace.calls.some((call) => call.name === ISSUE_WRITE && call.args["op"] === IssueWriteOp.Update && call.args["state"] === IssueState.Closed);
   const writes = trace.calls.some((call) => call.name === BuiltinTool.Bash && /(?:replace|write|sed\s+-i|(?<!\d)>\s*(?!\/dev\/null)|bun\s+test)/i.test(String(call.args["command"])));
   const brief = trace.calls.find((call) => call.name === builder)?.args["task"];
@@ -98,7 +93,6 @@ export async function main(): Promise<void> {
             const args = JSON.parse(call.function.arguments) as Record<string, unknown>;
             const name = call.function.name;
             trace.calls.push({ name, args });
-            // Fixtures only: never launch a delegate, execute shell, touch an issue or install anything.
             if (name === ISSUE_WRITE && args["op"] === IssueWriteOp.Create) issue = { number: 7, state: IssueState.Open };
             if (name === ISSUE_WRITE && args["op"] === IssueWriteOp.Update && issue && typeof args["state"] === "string") issue.state = args["state"];
             const result = name === ISSUE_WRITE ? { issue } : name === ISSUE_READ ? { issues: issue ? [issue] : [] } : name === BuiltinTool.Bash ? { stdout: "Fixture: src/Settings.css header is 48px, shared chrome token is 40px. No command executed." } : [builder, reviewer, explorer].includes(name) ? { job: "fixture-job", session: "fixture-child", status: "running" } : { ok: true };

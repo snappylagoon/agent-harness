@@ -23,7 +23,6 @@ function agent(id: string, generator: ScriptedGenerator, extra: Partial<AiAgentO
 
 type Seen = { readonly name: string; readonly state: string };
 
-/** Ask the lead, and collect which of its tool calls ended how. */
 async function ask(lead: AiAgent, prompt = "go"): Promise<{ response: Awaited<ReturnType<AiAgent["request"]>>; calls: Seen[] }> {
   const calls: Seen[] = [];
   const response = await lead.request(prompt, { caller: ann }).onEvent((event: AiAgentEvent) => {
@@ -66,7 +65,6 @@ describe("a delegate is a tool the lead calls", () => {
     expect(response.status).toBe("completed");
     expect(aiAgentResponseOutputText(response)).toBe("It is platform-team.");
     expect(calls).toEqual([{ name: "researcher", state: "succeeded" }]);
-    // the delegate saw its task, and only its task
     expect(child.requests).toHaveLength(1);
     expect(chatSaid(child.requests[0]!)).toEqual([{ role: "user", text: "who owns atlas?" }]);
   });
@@ -288,7 +286,6 @@ describe("the stack of agents is checked when it is built", () => {
   });
 });
 
-/** Wait until `check` holds, polling: a delegate's end is real time. */
 async function until(check: () => boolean, what: string, timeoutMs = 30_000): Promise<void> {
   const stop = Date.now() + timeoutMs;
   while (!check()) {
@@ -314,13 +311,11 @@ describe("stopping the lead stops its delegates", () => {
       delegates: [{ name: "worker", description: "d", agent: worker, onFinish: (finish) => void finished.push(finish) }],
     });
     const run = lead.request("go", { caller: ann });
-    // stop the lead while the delegate is certainly working (its model call has begun and has 400 ms to go)
     void workerModel.started.then(() => run.cancel("the person pressed stop"));
     const response = await run;
-    // give a sub-agent that was not stopped what it needs to do what it would have done: its model call over, its end seen
     await workerModel.waited;
     await until(() => finished.length > 0, "the delegate to finish");
-    await new Promise((resolve) => setTimeout(resolve, 100)); // grace for a write that must not happen
+    await new Promise((resolve) => setTimeout(resolve, 100));
     return { leadStatus: response.status, finished, saved, asked };
   };
 
@@ -341,7 +336,6 @@ describe("stopping the lead stops its delegates", () => {
     let asking: () => void = () => undefined;
     const asked = new Promise<void>((resolve) => (asking = resolve));
     const lead = agent("lead", new ScriptedGenerator(toolCall("worker", { input: { task: "save" } }), answer("ok")), {
-      // a person who never answers
       approver: () => {
         asking();
         return new Promise<boolean>(() => undefined);
@@ -349,11 +343,10 @@ describe("stopping the lead stops its delegates", () => {
       delegates: [{ name: "worker", description: "d", agent: worker, onFinish: (finish) => void finished.push(finish) }],
     });
     const run = lead.request("go", { caller: ann });
-    // stop the lead once the delegate is waiting for the person
     void asked.then(() => run.cancel("the person pressed stop"));
     const response = await run;
     await until(() => finished.length > 0, "the delegate to finish");
-    await new Promise((resolve) => setTimeout(resolve, 100)); // grace for a write that must not happen
+    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(response.status).toBe("canceled");
     expect(finished.map((finish) => finish.response.status)).toEqual(["canceled"]);
     expect(saved).toEqual([]);

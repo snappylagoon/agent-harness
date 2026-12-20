@@ -16,8 +16,6 @@ import * as clock from "@agent-harness/plugin-clock/System";
 
 import { DOCX, docx, para } from "../extractors/Fixtures";
 
-// The options a bundled program (bun build --compile) passes instead of dynamic imports by name (docs/COMPILED_BUILD.md):
-// they are exercised here without compiling.
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 afterEach(async () => {
@@ -26,7 +24,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file
     }
   }
 });
@@ -70,7 +67,6 @@ describe("modules map", () => {
 });
 
 describe("worker location", () => {
-  // The extractor's worker spec names a module that does not exist: only a lookup by name can run it.
   const lost: IFileExtractor = Object.create(docxExtractor, { worker: { value: { module: "file:///no/such/Docx.ts", export: "docxExtractor" } } });
   const input = { bytes: docx(para("hello")), mediaType: DOCX };
   const entry = pathToFileURL(join(import.meta.dir, "../../packages/plugin-extractors/src/Worker.ts"));

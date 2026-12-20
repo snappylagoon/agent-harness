@@ -1,6 +1,5 @@
 import { isAbsolute, join, parse } from "node:path";
 
-/** Native launcher supplies OS SystemRoot. Resolve trusted tools without PATH or ambient user environment. */
 export function selfEditWindowsTools(compilerDirectory?: string) {
   const systemRoot = process.env.SystemRoot;
   if (!systemRoot || !isAbsolute(systemRoot)) throw new Error("OS Windows root is unavailable");

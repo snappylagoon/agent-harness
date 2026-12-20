@@ -1,21 +1,21 @@
-//! Engine 1: Windows WebView2 over the DevTools protocol (CDP). Windows only.
-//!
-//! `automation.rs` keeps the pane/operation state, the relay attestation and the reply chain
-//! (`advance`) on the UI thread: WebView2 replies arrive as callbacks there, so the chain can
-//! never block. This module owns everything engine specific: the step list, the exact CDP
-//! `(method, params)` of every step, the reply ceilings, the send helper, object release,
-//! execution termination, the engine facts (`CdpEngine`) and the opt-in network observer.
-//!
-//! CDP method names, params and order are part of the golden request fixture and must not
-//! change. `CdpEngine::evaluate_script` and `capture_viewport` are synchronous trait methods and
-//! WebView2 only answers on the UI thread, so they return `EngineFault::Unavailable`; the Windows
-//! path keeps using the callback chain. `CdpEngineFactory` / `BrowserProfileGuard` are not
-//! implemented here: profile attestation is tied to a live wry view (`automation_profile.rs`)
-//! and the pane registry in `automation.rs`, neither of which is reachable from this module.
-//!
-//! Observe-after-act is internal and off by default: only an `Operation` carrying an
-//! `ObserveRequest` starts a `CdpNetworkObserver` (`Network.enable` + `Runtime.enable`), and no
-//! current code path sets one. Page-derived strings are bounded by `NetworkLedger`.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 use super::engine::*;
 use super::observe::{diff_lines, NetworkEvent, NetworkLedger};
 use ::windows::core::{HSTRING, PWSTR};
@@ -44,19 +44,19 @@ pub(crate) enum Step {
     Capture,
 }
 
-/// Inputs of the atomic input step (`automation_dom.js`).
+
 pub(crate) struct AtomicInput<'a> {
     pub native_interior: [f64; 4],
     pub object: Option<&'a str>,
-    /// `(kind, text)`; `None` when the action is not a click or a type.
+
     pub input: Option<(&'a str, &'a str)>,
-    /// `None`: any public http(s) origin.
+
     pub origins: Option<Vec<String>>,
     pub deadline_at: u64,
 }
 
 pub(crate) struct StepInput<'a> {
-    /// Backend node and frame of the selected element.
+
     pub selected: Option<(i64, &'a str)>,
     pub scope: &'a str,
     pub context: i64,
@@ -64,7 +64,7 @@ pub(crate) struct StepInput<'a> {
     pub atomic: Option<AtomicInput<'a>>,
 }
 
-/// The CDP call of a step. Errors are internal result codes.
+
 pub(crate) fn step_call(step: Step, input: &StepInput) -> Result<(&'static str, Value), String> {
     let backend = input.selected.map(|(b, _)| b).unwrap_or(0);
     Ok(match step {
@@ -107,7 +107,7 @@ pub(crate) fn reply_ceiling(step: Step) -> usize {
     }
 }
 
-/// Size-check and parse a reply. Errors are internal result codes.
+
 pub(crate) fn parse_reply(step: Step, output: &str) -> Result<Value, String> {
     if output.len() > reply_ceiling(step) {
         return Err("unsupported_target".into());
@@ -115,7 +115,7 @@ pub(crate) fn parse_reply(step: Step, output: &str) -> Result<Value, String> {
     serde_json::from_str(output).map_err(|_| "unsupported_target".to_string())
 }
 
-/// Send one CDP call. `on_reply` runs on the UI thread with the status error or the raw reply.
+
 pub(crate) fn cdp_send(
     core: &ICoreWebView2,
     method: &str,
@@ -145,13 +145,13 @@ pub(crate) fn release_objects(core: &ICoreWebView2, object_group: &str) {
     cdp_fire(core, "Runtime.releaseObjectGroup", &json!({"objectGroup":object_group}));
 }
 
-/// Cancels only the already-dispatched operation in this exclusive page. It cannot undo prior
-/// effects and never produces success.
+
+
 pub(crate) fn terminate_execution(core: &ICoreWebView2) {
     cdp_fire(core, "Runtime.terminateExecution", &json!({}));
 }
 
-/// Engine facts of one WebView2 pane.
+
 pub(crate) struct CdpEngine {
     core: ICoreWebView2,
     instance_id: String,
@@ -203,7 +203,7 @@ impl BrowserEngine for CdpEngine {
     }
 }
 
-/// Map one CDP event to a ledger event. Pure.
+
 pub(crate) fn network_event(method: &str, params: &Value) -> Option<NetworkEvent> {
     let id = || params["requestId"].as_str().map(str::to_string);
     match method {
@@ -235,12 +235,12 @@ const OBSERVED_EVENTS: [&str; 4] = [
     "Runtime.exceptionThrown",
 ];
 
-/// True when no event arrived for `settle_ms`.
+
 pub(crate) fn is_quiet(last_event: Instant, now: Instant, settle_ms: u64) -> bool {
     now.saturating_duration_since(last_event) >= Duration::from_millis(settle_ms)
 }
 
-/// Observation of one act: lines of `after` not in `before` plus the ledger report.
+
 pub(crate) fn assemble_observation(
     before: &str,
     after: &str,
@@ -253,8 +253,8 @@ pub(crate) fn assemble_observation(
     Observation { changed_lines, changed_lines_truncated, network: ledger.report(quiet) }
 }
 
-/// Feeds a `NetworkLedger` from CDP events while it lives. The caller waits for the settle
-/// window on the UI thread (a timer, never a blocking sleep) and reads `observation`.
+
+
 pub(crate) struct CdpNetworkObserver {
     core: ICoreWebView2,
     ledger: Rc<RefCell<NetworkLedger>>,
@@ -263,8 +263,8 @@ pub(crate) struct CdpNetworkObserver {
 }
 
 impl CdpNetworkObserver {
-    /// Enables the CDP domains and subscribes. Only called for an operation with an
-    /// `ObserveRequest`.
+
+
     pub(crate) fn start(core: &ICoreWebView2) -> Result<Self, String> {
         let ledger = Rc::new(RefCell::new(NetworkLedger::default()));
         let last_event = Rc::new(Cell::new(Instant::now()));

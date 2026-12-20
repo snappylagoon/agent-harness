@@ -4,13 +4,6 @@ import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import { builtinPrompt } from "./Defaults";
 import { editablePrompts, fileTextOf, knownPrompt, promptSnapshot, readOverride, refusalOf, removeOverride, writeOverride } from "./Edit";
 
-/**
- * Plugin `prompts-tools`: the agent's two tools for the operation prompts, the same check-and-write as the app's `prompts.set` (`Edit.ts`).
- *
- * `prompt_get` reads (no approval): with no `id` the ids of the prompts that can be edited, with one the built-in, the text that runs now, whether a file
- * overrides it, the file text an editor starts from, and why that file is refused. `prompt_edit` writes (asks a person every call, who sees the exact id and
- * text): `text` is the whole prompt file and is checked before anything is written; `reset: true` removes the override so the built-in runs again.
- */
 
 const TITLE_PROMPT_ID = OPERATIONS["title.generate"].promptId;
 
@@ -88,7 +81,6 @@ export default definePlugin<Record<string, never>>({
           const author = typeof call.extras?.conversationId === "string" ? call.extras.conversationId : null;
           const versions = ctx.get("versions");
           if (input.reset === true) {
-            // the tombstone is recorded first: a history that fails refuses the reset and the file stays
             const current = readOverride(folder(), id);
             if (versions !== undefined && current !== null) {
               try {

@@ -1,4 +1,3 @@
-// The Bedrock Converse converter: `Converse` and `ConverseStream`, from and to the OpenRouter chat shape.
 import type { ChatResult, ConversionRefusal, ConversionReport, ProviderConverter, Result } from "../Converter";
 import { bedrockCapabilities } from "./Capabilities";
 import { bedrockError } from "./Errors";
@@ -20,7 +19,6 @@ export type { Wire } from "./Wire";
 
 export type BedrockConverter = ProviderConverter<BedrockBody, Wire, Wire, BedrockFailure>;
 
-/** The converter for one Bedrock provider: how a summary of the model's thinking is asked for comes from its connection. */
 export function createBedrockConverter(options: { readonly reasoningDisplay?: string } = {}): BedrockConverter {
   return {
     id: BEDROCK_CONVERTER_ID,

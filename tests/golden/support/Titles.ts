@@ -1,9 +1,3 @@
-/**
- * The title and the one-line description of every golden test id: the one home. The runner (progress lines, report.md, report.json)
- * and the test files (`describe(goldenLabel("G07"), ...)`) read it; docs/GOLDEN.md ("What each test proves") is kept true by
- * Titles.test.ts. No imports: scripts/golden imports this file by its relative path without a package cycle.
- * Style: title at most 6 words, description at most 14 words, plain nouns, no code.
- */
 export type GoldenTitle = { title: string; description: string };
 
 export const GOLDEN_TITLES: Record<string, GoldenTitle> = {
@@ -56,20 +50,14 @@ export const GOLDEN_TITLES: Record<string, GoldenTitle> = {
   G66: { title: "Background council", description: "Chat continues during a council and receives one answer after it finishes." },
 };
 
-/** The entry of an id; throws for an id that has none. */
 export function goldenTitle(id: string): GoldenTitle {
   const found = GOLDEN_TITLES[id];
   if (!found) throw new Error(`no golden title for id "${id}": add it to tests/golden/support/Titles.ts`);
   return found;
 }
 
-/** `"G07 Skill and tool picking"`: the start of a top-level `describe` name. */
 export const goldenLabel = (id: string): string => `${id} ${goldenTitle(id).title}`;
 
-/**
- * The entries a runner step answers to: its covered ids (or its own id), each resolved by exact id or, for a step name such as
- * `G30-Seams`, by the leading golden id. Ids with no entry are left out (the runner never throws on a name).
- */
 export function stepTitles(id: string, covers?: readonly string[]): GoldenTitle[] {
   const out: GoldenTitle[] = [];
   for (const one of covers && covers.length > 0 ? covers : [id]) {
@@ -79,11 +67,9 @@ export function stepTitles(id: string, covers?: readonly string[]): GoldenTitle[
   return out;
 }
 
-/** `Memory extraction; Memory recall` (empty when none). */
 export const titleText = (titles: readonly GoldenTitle[]): string => titles.map((t) => t.title).join("; ");
 export const descriptionText = (titles: readonly GoldenTitle[]): string => titles.map((t) => t.description).join(" ");
 
-/** The markdown table of docs/GOLDEN.md ("What each test proves"); Titles.test.ts fails when the page differs. */
 export function titlesTable(): string {
   const rows = Object.entries(GOLDEN_TITLES).map(([id, t]) => `| ${id} | ${t.title} | ${t.description} |`);
   return ["| Id | Title | What it proves |", "|---|---|---|", ...rows].join("\n");

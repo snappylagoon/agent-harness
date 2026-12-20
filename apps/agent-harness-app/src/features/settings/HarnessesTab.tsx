@@ -20,8 +20,6 @@ import { HarnessActionKind, HarnessTone, SIGN_IN_IDLE, SignInEventKind, SignInPh
 import type { HarnessRow } from "./HarnessesModel";
 import { useHarnessStatus } from "./UseHarnessStatus";
 
-// Settings > Harnesses (docs/HARNESSES.md): the coding CLIs agha can run, each with its state. The rows are the host's `harnesses.status` answer; the first call probes,
-// and Refresh asks it to probe again. A signed-out row has a Sign in button (it opens the login terminal; the host's `harness.availability_changed` event refreshes the list); a missing or outdated row shows the install hint and a guide link. A row is a chrome-height line.
 
 const BADGE_CLASS: Readonly<Record<HarnessTone, string>> = {
   [HarnessTone.Good]: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
@@ -39,11 +37,9 @@ function CopyHint({ text }: { text: string }) {
   );
 }
 
-/** The Sign in button of a row (or its failure text): the phase of the row comes from the reducer, never from flags. */
 function SignIn({ row, command }: { row: HarnessRow; command: string }) {
   const client = useClient();
   const [state, dispatch] = useReducer(signInReducer, SIGN_IN_IDLE);
-  // The refetch after the host's availability event changed the row out of signed_out: the sign in is over.
   useEffect(() => {
     if (row.state !== HarnessAvailability.SignedOut) dispatch({ kind: SignInEventKind.AvailabilityChanged });
   }, [row.state]);
@@ -75,7 +71,6 @@ function SignIn({ row, command }: { row: HarnessRow; command: string }) {
   );
 }
 
-/** The Install button of a missing/outdated row: opens a terminal running the CLI install command and watches availability. */
 function Install({ row, command }: { row: HarnessRow; command: string }) {
   const client = useClient();
   const [state, dispatch] = useReducer(signInReducer, SIGN_IN_IDLE);
@@ -147,7 +142,6 @@ function Row({ row }: { row: HarnessRow }) {
   );
 }
 
-/** The terms note: static text at the top of the page (docs/SUBSCRIPTION_HARNESSES.md). It names the programs as labels only. */
 export const HARNESS_TERMS_NOTE =
   "agha runs the program you installed and signed in to with your own account (claude, codex, grok or agy). agha does not store or share that login. The terms of service of each vendor apply to your use. One login serves one person.";
 

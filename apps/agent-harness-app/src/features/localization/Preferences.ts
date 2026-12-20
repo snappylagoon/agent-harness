@@ -16,7 +16,6 @@ export function saveLanguagePreference(preference: LanguagePreference): void {
   writePluginState("app", "language", preference);
 }
 
-/** Platform detection is optional: blocked or absent browser APIs keep English usable. */
 export function detectLanguages(): readonly string[] {
   try { return navigator.languages?.length ? [...navigator.languages] : navigator.language ? [navigator.language] : []; }
   catch { return []; }

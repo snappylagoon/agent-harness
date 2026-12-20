@@ -2,7 +2,6 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { taskFolderReasonOf } from "@agent-harness/core/TaskFolderErrorReasons";
 import { TaskFolderErrorReason } from "@agent-harness/protocol/TaskFolderErrorReason";
 
-/** The one table of plain messages: why a task folder could not be made or removed, or why its branch was kept. A new reason fails the compile here. */
 export const TASK_FOLDER_REASON_MESSAGES: Readonly<Record<TaskFolderErrorReason, string>> = {
   [TaskFolderErrorReason.DetachedHead]: "The folder had a detached HEAD. Its commits were saved on a preserved branch.",
   [TaskFolderErrorReason.HeadMoved]: "The branch moved since the folder was made.",
@@ -24,7 +23,6 @@ export interface WorkspaceErrorLike {
   readonly message: string;
 }
 
-/** The message of a failed create or remove: the table for a known reason, the host message otherwise (a bad name has no reason). */
 export function workspaceErrorMessage(error: WorkspaceErrorLike): string {
   if (error.code === AiErrorCode.WorkspaceNameInvalid) return error.message;
   const reason = taskFolderReasonOf(error.code);

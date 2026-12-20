@@ -18,20 +18,9 @@ import {
 import { MAX_OUTPUT_CHARS } from "./Content";
 import { AiToolFiles } from "./Local";
 
-/**
- * One tool answered by a function its host gives it: the tool declares its spec and does not know where its answer comes from
- * (the host's storage, its tenant, its policy). `answer` gets the call's input as the model wrote it, to be parsed by the
- * host's own schema, and the caller of the call (never the input) as the person the call is for. It returns the text the model
- * reads, or the call's error.
- *
- * What comes back is bounded: a text over `MAX_OUTPUT_CHARS` is cut and the cut is said. A host bounds what it returns tighter
- * than that, in a form that stays valid (a result is data, and a JSON block cut in the middle is not). A call that does not
- * answer within the spec's timeout is the call's error (`timeout`), and the turn goes on.
- */
 export type HostedAnswer = (
   input: Record<string, unknown>,
   caller: AiCaller | null,
-  /** Where the call runs: the conversation of the turn (a session's id without dashes), when the loop gave one. */
   where: { readonly conversationId: string | null; readonly callId: string; readonly signal: AbortSignal },
 ) => Promise<string | AiToolFiles | AiToolError>;
 

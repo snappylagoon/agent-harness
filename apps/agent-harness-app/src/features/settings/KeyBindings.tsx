@@ -7,10 +7,7 @@ import { activeBindings, activeKeymap, chordOf, DEFAULT_BINDINGS, setBinding, su
 import type { DockBinding } from "../layout/Keymap";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
 
-// The "Keyboard shortcuts" section of the dock options: each dock command with its chord, an input that records the next chord pressed, and Reset.
-// A chord that is not valid, that the app keeps (Ctrl+B, Ctrl+Shift+B, Ctrl+K, Alt+Left, Ctrl+W) or that another command holds is refused with the reason.
 
-/** The dock keymap with the active chords; renders again when one is rebound. */
 export function useActiveKeymap(): readonly DockBinding[] {
   useSyncExternalStore(subscribeBindings, activeBindings, activeBindings);
   return activeKeymap();

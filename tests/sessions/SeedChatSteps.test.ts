@@ -15,7 +15,6 @@ describe("the chat type seeds with no step limit", () => {
     expect(CHAT.config.agent?.budget).toEqual({ maxSteps: null });
   });
 
-  // [name, what the type holds before, outcome list, steps of the latest settings after]
   const cases: [string, typeof EDITED | null, "unchanged" | "drifted" | "seeded", unknown][] = [
     ["a type someone edited is left alone", EDITED, "drifted", undefined],
     ["a type already at the new seed is unchanged", CHAT.config, "unchanged", null],

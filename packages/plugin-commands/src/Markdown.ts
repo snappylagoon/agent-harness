@@ -4,23 +4,7 @@ import type { CommandOrigin, ICommandArgument, ICommandEntry } from "@agent-harn
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 
-/**
- * A command as a markdown file (docs/COMMANDS.md, "Command files"): YAML front matter, then the template.
- *
- *     ---
- *     description: Review the changes in the working folder
- *     arguments: [{ name: focus, description: what to look at, required: false }]
- *     argument-hint: "[focus]"
- *     confirm: false
- *     override: false
- *     ---
- *     Review the changes in the working folder. $ARGUMENTS
- *
- * The file name is the command name; a subfolder is a namespace (`git/status.md` is `git:status`). A file that cannot be read is refused by
- * name (`CommandRefused`).
- */
 
-/** A command file that cannot be read as a command: names the file and says why. */
 export class CommandRefused extends Error {
   constructor(
     readonly path: string,
@@ -35,7 +19,6 @@ const reason = (error: unknown): string => (error instanceof Error ? error.messa
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
-/** Split a file into its YAML front matter and its body. */
 export function parseCommandMarkdown(text: string, path = "command.md"): { readonly data: Readonly<Record<string, unknown>>; readonly body: string } {
   const found = FRONTMATTER.exec(text);
   if (found === null) {
@@ -85,16 +68,11 @@ function argumentOf(raw: unknown, path: string): ICommandArgument {
   };
 }
 
-/** What a file reads as: the name a person types (with its namespace) and the entry. */
 export interface ICommandFile {
   readonly name: string;
   readonly entry: ICommandEntry;
 }
 
-/**
- * Read one command file. `namespace` is the folders above it (`["git"]`), `fallback` the file name without `.md`, `origin` where
- * the folder comes from. A `name` in the front matter replaces the file name (not the namespace).
- */
 export function parseCommandFile(text: string, path: string, namespace: readonly string[], fallback: string, origin: CommandOrigin): ICommandFile {
   const { data, body } = parseCommandMarkdown(text, path);
   const own = data["name"] ?? fallback;
@@ -120,7 +98,6 @@ export function parseCommandFile(text: string, path: string, namespace: readonly
   if (declared !== undefined && !Array.isArray(declared)) {
     throw new CommandRefused(path, "arguments is a list");
   }
-  // `argument-hint: [focus]` is a YAML list to the parser and the text "[focus]" to the author (Claude Code's own commands write it so): a list of words is read back as that text
   const given = data["argument-hint"];
   const hint = Array.isArray(given) && given.every((one) => typeof one === "string" || typeof one === "number") ? `[${given.join(", ")}]` : given;
   if (hint !== undefined && typeof hint !== "string") {
@@ -159,14 +136,12 @@ export function parseCommandFile(text: string, path: string, namespace: readonly
   return { name, entry };
 }
 
-/** A file of a folder: its path and the namespace its folders give. */
 export interface ICommandPath {
   readonly path: string;
   readonly namespace: readonly string[];
   readonly base: string;
 }
 
-/** The `.md` files under a folder, subfolders as namespaces; `README.md` is not a command. A folder that is not there has none. */
 export function commandPaths(directory: string): ICommandPath[] {
   const root = resolve(directory);
   if (!existsSync(root) || !statSync(root).isDirectory()) {
@@ -187,7 +162,6 @@ export function commandPaths(directory: string): ICommandPath[] {
   return found.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-/** Every folder under `directory` (and itself), for watching: a change directly inside one is a change of a command. */
 export function commandFolders(directory: string): string[] {
   const root = resolve(directory);
   if (!existsSync(root) || !statSync(root).isDirectory()) {
@@ -196,7 +170,6 @@ export function commandFolders(directory: string): string[] {
   return [root, ...new Set(commandPaths(root).map((one) => join(...[root, ...one.namespace])))].filter((folder, index, all) => all.indexOf(folder) === index);
 }
 
-/** The text of a file, or a `CommandRefused` naming it. */
 export function readCommandText(path: string): string {
   try {
     return readFileSync(path, "utf8");

@@ -1,6 +1,3 @@
-// Live (F6c, docs/specs/FREEHAND_ADOPTION_PLAN.md): the Changes view. A real agent creates and then edits a file in the project folder; the turn chip shows on the turn card, the
-// Changes pane opens on it and shows the diff, an undo asks first and puts the file back, and an undo after a manual edit is refused with the conflict shown.
-// The page is read by the slots the app owns (`turn-changes-chip`, `changes-*`), never the agent's words; the folder is read from disk. Run alone, after `app:sidecar`.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,7 +14,6 @@ await runLiveSpec("changes", async (checks, live) => {
   const desktop = await launch("changes", run, { fileTools: AUTHOR_TOOLS });
   const page = desktop.page;
   const app = await connect(page);
-  // the project's own folder (`<data>/projects/<slug>`), not the linked repo in the seed
   const file = join(run.dataDir, "projects", NAME, "notes.txt");
   const chips = page.locator('[data-slot="turn-changes-chip"]');
   const send = async (text: string): Promise<void> => {

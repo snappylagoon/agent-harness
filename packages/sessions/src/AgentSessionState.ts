@@ -1,14 +1,3 @@
-/**
- * The state of a session as `agent_session` reports it (docs/specs/2026-12-17-agent-session-plan.md). Derived, never stored.
- *
- * | Condition                                          | State     |
- * |----------------------------------------------------|-----------|
- * | the current turn is not terminal, or the job is not | `working` |
- * | no turn ran yet                                     | `idle`    |
- * | the last turn ended in `final_answer`               | `done`    |
- * | the last turn was canceled                          | `stopped` |
- * | any other ended turn                                | `failed`  |
- */
 
 import { aiJobStateTerminal } from "@agent-harness/agent";
 import type { SessionJob, SessionTurn } from "./records";
@@ -24,11 +13,8 @@ export const AgentSessionState = {
 export type AgentSessionState = (typeof AgentSessionState)[keyof typeof AgentSessionState];
 
 export type AgentSessionStateInput = {
-  /** The turn that is open now, if any. */
   readonly currentTurn: Pick<SessionTurn, "state"> | null;
-  /** The turn that ran last on the active timeline, if any. */
   readonly lastTurn: Pick<SessionTurn, "state"> | null;
-  /** The job that started the session, if it was started by one. */
   readonly job: Pick<SessionJob, "state"> | null;
 };
 

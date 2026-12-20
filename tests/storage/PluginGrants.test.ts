@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import type { MikroPluginGrantsRepository } from "@agent-harness/storage/orm/mikro/repositories/PluginGrants";
 import { fresh } from "../db/support";
 
-// The plugin grants table (docs/PLUGIN_CAPABILITIES.md) on the store the tests run on: one behaviour each.
 
 const grants = (): MikroPluginGrantsRepository => (fresh().uow as unknown as { pluginGrants: MikroPluginGrantsRepository }).pluginGrants;
 const KEY = { plugin: "p1", bundleHash: "h1", capability: "cap_one" };

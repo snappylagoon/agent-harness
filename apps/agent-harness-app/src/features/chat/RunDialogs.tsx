@@ -10,9 +10,7 @@ import { KIND_LABEL, ORIGIN_LABEL, commandRow, filterRows, groupByOrigin, usageO
 import { findCommand } from "./RunCommand";
 import type { CommandLine } from "./RunCommand";
 
-// The two dialogs a command can raise (a lazy chunk): the confirmation of a command that asks first, and the list of commands (`/help`).
 
-/** "Run /delete?": what the command does and the arguments it will run with; Run answers yes, Cancel (or Esc) no. */
 export function RunConfirm({ sessionId, line, onAnswer }: { sessionId: string | null; line: CommandLine; onAnswer: (confirmed: boolean) => void }) {
   const commands = useCommandList(sessionId, true);
   const command = findCommand(commands.data ?? [], line.name);
@@ -37,7 +35,6 @@ export function RunConfirm({ sessionId, line, onAnswer }: { sessionId: string | 
   );
 }
 
-/** Every command, grouped by where it came from, with a search box; `search` is what `/help <name>` asked for. */
 export function HelpDialog({ sessionId, search, onClose }: { sessionId: string | null; search: string; onClose: () => void }) {
   const commands = useCommandList(sessionId, true);
   const [query, setQuery] = useState(search);

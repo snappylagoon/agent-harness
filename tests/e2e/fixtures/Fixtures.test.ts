@@ -6,8 +6,6 @@ import { BROKEN_PROBLEM_FRAGMENT, BROKEN_SLOT, FUTURE_ENGINES_RANGE, PluginId } 
 import { MANIFEST_FILE, brokenPlugin, incompatiblePlugin, navPluginV1, navPluginV2 } from "./Plugins";
 import type { PluginFiles } from "./Plugins";
 
-// The fixtures of the loop spec, checked by the host's own validator (in memory): the good ones pass, the broken one is refused with the sentence the spec waits for,
-// the future one is refused as incompatible.
 
 const host = { hostContract: 5, hostVersion: "0.1.0" };
 const check = (id: string, files: PluginFiles) => validateFiles({ ...files }, { ...host, folderName: id });

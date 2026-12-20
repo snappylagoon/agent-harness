@@ -5,8 +5,6 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 import { comparisonOf, documentSource, hunkLine, latestOf, refusalOf, restoreBlock, sessionSettingsSource, sideBySide, toggleSelection, typeSettingsSource, valueText } from "@agent-harness/app/features/history/History";
 import type { HistoryRow } from "@agent-harness/app/features/history/History";
 
-// The pure parts of the history UI (docs/APP.md, "Version history"): the selection, what it compares, why a restore is blocked, the hunk rows, and the three
-// adapters over a stub client (which wire call each one makes).
 
 const row = (version: number, extra: Partial<HistoryRow> = {}): HistoryRow => ({ version, source: "app", author: "me", createdAt: null, note: null, restoredFrom: null, redacted: false, purged: false, ...extra });
 

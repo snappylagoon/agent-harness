@@ -20,19 +20,7 @@ import type { AiUsage } from "@agent-harness/core/generation/index";
 import type { ExtractInput, TitleInput } from "./Chat";
 import type { ExecutorAnswer, ExecutorCall, ExecutorMap, IOperationExecutor } from "./Executor";
 
-/**
- * The extractions executor: the `extraction` endpoint of an operation's chain. A model that reads typed fields from a state
- * serves two operations, and gives back the SAME value the chat runner gives:
- *
- * - `title.generate`: one `text` field, the title. An empty or missing title is no answer.
- * - `memory.extract`: one `list` field of statements. Each becomes a fact of the first kind the operation allows, that came from the
- *   last message of the transcript (a list of strings carries neither a kind nor a source); statements already known are dropped.
- *
- * An answer that is incomplete (the state was truncated, a field has no value or the wrong type) is an `invalid_output` error, never a
- * value: the cascade then hands over to the next executor. The confidence is the least of the fields' own; absent when none gave one.
- */
 
-/** What the executor needs of a client: `AiClient` has it. */
 export type IExtractor = Pick<IAiDecider, "extract">;
 
 export type ExtractionExecutorDeps = {
@@ -40,10 +28,8 @@ export type ExtractionExecutorDeps = {
   readonly redact: ((text: string) => string) | null;
 };
 
-/** The names of the fields this executor asks for (names in the request, not operation ids). */
 const TITLE_FIELD = "title";
 const STATEMENTS_FIELD = "statements";
-/** The most statements read from one conversation, when the operation's `max_items` says nothing. */
 const DEFAULT_STATEMENTS = 8;
 const DEFAULT_WORDS = 8;
 const DEFAULT_KINDS: readonly string[] = ["fact"];
@@ -56,7 +42,6 @@ function usageOf(input: number, output: number): AiUsage {
   return { inputTokens: input, outputTokens: output, cacheReadTokens: 0, cacheWriteTokens: 0, units: [] };
 }
 
-/** The extractions executor over `deps`: the `extraction` entry of a chain. */
 export function extractionExecutor(deps: ExtractionExecutorDeps): IOperationExecutor<never, unknown> {
   return {
     async run(call: ExecutorCall<never>): Promise<ExecutorAnswer<unknown> | AiCallError> {
@@ -139,7 +124,6 @@ export function extractionExecutor(deps: ExtractionExecutorDeps): IOperationExec
   };
 }
 
-/** The `extraction` entry of an `ExecutorMap` over `deps.client`: given when the client can `extract`, else none (a chain naming it is passed over). */
 export function extractionExecutors(deps: { readonly client: unknown; readonly redact: ((text: string) => string) | null }): ExecutorMap {
   const client = deps.client as Partial<IExtractor>;
   return typeof client.extract === "function" ? { [ENDPOINT_KINDS.Extraction]: extractionExecutor({ client: client as IExtractor, redact: deps.redact }) } : {};

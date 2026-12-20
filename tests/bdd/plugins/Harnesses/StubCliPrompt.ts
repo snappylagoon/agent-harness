@@ -1,5 +1,3 @@
-// StubCli, and it keeps what it was given on stdin: `bun StubCliPrompt.ts <text> <file>` writes the prompt to <file>, then answers
-// `text` in the shape a recorded `claude` turn has. For scenarios that ask what a CLI is told of the conversation.
 import { writeFileSync } from "node:fs";
 
 const text = process.argv[2] ?? "stub";

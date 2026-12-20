@@ -1,25 +1,25 @@
-//! Platform-neutral browser surface: the owner of one native view (create, navigate, geometry,
-//! close, evaluate, capture) plus the pure plan that decides engine, capabilities and profile
-//! isolation per OS. Compiled everywhere; the wry owners are `macos.rs` and `linux.rs`
-//! (WKWebView and WebKitGTK), the Windows owner stays `windows.rs` and is not part of this plan.
-//!
-//! Plan (`SurfacePlan::for_target`), one row per target:
-//!
-//! | target        | requested engine | result                                                      |
-//! |---------------|------------------|-------------------------------------------------------------|
-//! | any           | not `in_page`    | refused `native_unavailable` (CDP is the Windows owner's)   |
-//! | Windows       | `in_page`        | plan, isolation = WebView2 user-data folder                 |
-//! | macOS >= 14   | `in_page`        | plan, isolation = data store id (`with_data_store_identifier`) |
-//! | macOS < 14    | `in_page`        | refused `native_unavailable`; never the shared default store |
-//! | Linux         | `in_page`        | plan, isolation = profile directory                         |
-//! | other OS      | any              | refused `native_unavailable`                                |
-//!
-//! Capabilities are the `in_page` row of `ENGINE_CAPABILITIES_BY_PLATFORM`
-//! (`packages/protocol/src/BrowserDriverCodes.ts`): `trusted_input` stays false until a
-//! `NativeInputBackend` exists (none does); `dialogs` and `downloads` come from the wry hooks.
-//!
-//! Watchdog: dialog, download and popup events go through `driver::watchdog` (transition table in
-//! its header); the resulting fact leaves on the facts channel as `watchdog_fact_body`.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 use super::driver::profile::ProfileMode;
 use super::driver::{code, CaptureLimits, CapturedPng, CleanupFact, EngineCapabilities, EngineFault, EngineKind, WatchdogFact};
 use super::{Command, Geometry};
@@ -35,17 +35,17 @@ pub(crate) mod macos;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;
 
-/// Owner platform strings, spelled as `BrowserOwnerPlatform` in `packages/protocol/src/BrowserDriverCodes.ts`.
+
 pub(crate) mod platform {
     pub const WINDOWS: &str = "windows";
     pub const MACOS: &str = "macos";
     pub const LINUX: &str = "linux";
 }
 
-/// First macOS release with `with_data_store_identifier` (WKWebsiteDataStore(forIdentifier:)).
+
 pub(crate) const MACOS_DATA_STORE_MIN_MAJOR: u32 = 14;
 
-/// Where the surface runs; macOS carries its major version because the profile choice depends on it.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SurfaceTarget {
     Windows,
@@ -55,7 +55,7 @@ pub(crate) enum SurfaceTarget {
 }
 
 impl SurfaceTarget {
-    /// The target this binary was built for. `macos_major` is read by the macOS owner at run time.
+
     pub(crate) fn current(macos_major: u32) -> Self {
         let _ = macos_major;
         if cfg!(windows) {
@@ -70,14 +70,14 @@ impl SurfaceTarget {
     }
 }
 
-/// How a page's profile is isolated from the person's browsing data and from other sites.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ProfileIsolation {
-    /// A WebView2 user-data folder (`WebContext::new(Some(dir))`).
+
     WebView2UserDataFolder,
-    /// A named `WKWebsiteDataStore` (macOS 14+); a fresh page uses the non-persistent store.
+
     MacDataStoreId,
-    /// A WebKitGTK data directory.
+
     LinuxDirectory,
 }
 
@@ -87,7 +87,7 @@ pub(crate) enum SurfaceRefusal {
 }
 
 impl SurfaceRefusal {
-    /// The receipt code (`code::NATIVE_UNAVAILABLE`).
+
     pub(crate) fn code(self) -> &'static str {
         match self {
             Self::NativeUnavailable => code::NATIVE_UNAVAILABLE,
@@ -95,11 +95,11 @@ impl SurfaceRefusal {
     }
 }
 
-/// Extension point for trusted (OS level) input on a platform. No implementation exists: the
-/// in-page engine dispatches synthetic page events, so `trusted_input` is false everywhere. A
-/// backend, when written, is passed to `SurfacePlan::for_target` and flips that one capability.
+
+
+
 pub(crate) trait NativeInputBackend {
-    /// Platform it injects input on (one of `platform::*`).
+
     fn platform(&self) -> &'static str;
 }
 
@@ -109,7 +109,7 @@ pub(crate) struct SurfacePlan {
     pub engine: EngineKind,
     pub capabilities: EngineCapabilities,
     pub isolation: ProfileIsolation,
-    /// `true` when the profile outlives the page (`ProfileMode::Site`).
+
     pub persistent_profile: bool,
 }
 
@@ -140,14 +140,14 @@ impl SurfacePlan {
     }
 }
 
-/// Major version of a `sw_vers -productVersion` style string (`14.5` -> 14, `15` -> 15).
+
 pub(crate) fn parse_macos_major(version: &str) -> Option<u32> {
     version.trim().split('.').next()?.parse().ok()
 }
 
-/// A stable 16 byte `WKWebsiteDataStore` identifier for a site profile key: two FNV-1a 64 rounds
-/// (different offsets) over a namespaced key. Not a secret and not a hash for security: it only
-/// names the store, so the same site always reopens the same store.
+
+
+
 pub(crate) fn data_store_identifier(site_key: &str) -> [u8; 16] {
     fn fnv(offset: u64, bytes: &[u8]) -> u64 {
         bytes.iter().fold(offset, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3))
@@ -159,9 +159,9 @@ pub(crate) fn data_store_identifier(site_key: &str) -> [u8; 16] {
     out
 }
 
-/// What the facts channel carries for one watchdog fact. Same envelope as the other facts of the
-/// surface (`kind`, then scope, pane, instance and `seq` added by the sender); the watchdog kind
-/// string is `BrowserWatchdogKind`. Page-derived detail is bounded by the reducer before this.
+
+
+
 pub(crate) fn watchdog_fact_body(fact: WatchdogFact, detail: Option<&str>) -> Value {
     let mut body = json!({ "kind": "watchdog", "watchdog": fact.kind() });
     if let Some(detail) = detail {
@@ -170,7 +170,7 @@ pub(crate) fn watchdog_fact_body(fact: WatchdogFact, detail: Option<&str>) -> Va
     body
 }
 
-/// Width and height from the IHDR chunk of a PNG, `None` when `bytes` is not a PNG.
+
 pub(crate) fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
     const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
     if bytes.len() < 24 || bytes[..8] != SIGNATURE || &bytes[12..16] != b"IHDR" {
@@ -180,7 +180,7 @@ pub(crate) fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
     Some((word(16), word(20)))
 }
 
-/// Loopback host: `localhost`, `*.localhost` or a loopback IP literal (the Windows owner's rule).
+
 pub(crate) fn loopback(url: &tauri::Url) -> bool {
     let host = url.host_str().unwrap_or("");
     host == "localhost"
@@ -190,8 +190,8 @@ pub(crate) fn loopback(url: &tauri::Url) -> bool {
         })
 }
 
-/// May a pane navigate to `value`? http(s) only, no credentials, never the app's own UI or API
-/// origin (same rule as `windows.rs` `page_allowed`).
+
+
 pub(crate) fn page_allowed(value: &str, api: &tauri::Url) -> bool {
     let Ok(url) = tauri::Url::parse(value) else {
         return false;
@@ -206,8 +206,8 @@ pub(crate) fn page_allowed(value: &str, api: &tauri::Url) -> bool {
         && !api_endpoint
 }
 
-/// Finite, positive scale, bounded size (the bounds `windows.rs` `geometry` enforces; the clip
-/// region is Windows only).
+
+
 pub(crate) fn geometry_valid(g: &Geometry) -> bool {
     [g.x, g.y, g.width, g.height, g.scale].iter().all(|n| n.is_finite())
         && g.width >= 0.
@@ -217,7 +217,7 @@ pub(crate) fn geometry_valid(g: &Geometry) -> bool {
         && g.height <= 32768.
 }
 
-/// Everything a surface needs to be created.
+
 pub(crate) struct SurfaceSpec<'a> {
     pub command: &'a Command,
     pub plan: &'a SurfacePlan,
@@ -225,26 +225,26 @@ pub(crate) struct SurfaceSpec<'a> {
     pub geometry: &'a Geometry,
 }
 
-/// Sends one fact body on the session facts channel (adds identity and `seq`).
+
 pub(crate) type FactSink = std::rc::Rc<dyn Fn(Value)>;
 
-/// Completion of a non-blocking owner call; runs on whichever thread finishes the work.
+
 pub(crate) type Done<T> = Box<dyn FnOnce(Result<T, EngineFault>) + Send>;
 
-/// The owner of one native view. Every method runs on the UI thread and returns at once: the
-/// result of `evaluate` and `capture_viewport` arrives through `done` (a blocking wait on the UI
-/// thread would deadlock the callbacks that complete it). `wry_owner::MarshalHost` turns these into
-/// blocking calls for the engine, which runs off the UI thread.
+
+
+
+
 pub(crate) trait SurfaceOwner: Sized {
     fn create(window: &tauri::Window, spec: SurfaceSpec<'_>, facts: FactSink) -> Result<Self, String>;
     fn navigate(&self, url: &str) -> Result<(), String>;
     fn set_geometry(&self, geometry: &Geometry) -> Result<(), String>;
-    /// Tear the view down; the cleanup fact says what was released.
+
     fn close(&mut self) -> CleanupFact;
-    /// Run `script` in the top frame; the JSON result arrives in `done` (`null` stays `null`).
+
     fn evaluate(&self, script: &str, done: Done<Value>);
     fn capture_viewport(&self, limits: CaptureLimits, done: Done<CapturedPng>);
-    /// The facts the watchdog produced since the last call.
+
     fn drain_watchdog(&self) -> Vec<WatchdogFact>;
 }
 
@@ -287,7 +287,6 @@ mod tests {
         for target in [SurfaceTarget::Windows, SurfaceTarget::Macos { major: 14 }, SurfaceTarget::Linux] {
             let plan = SurfacePlan::for_target(target, IN_PAGE, ProfileMode::Site, None).unwrap();
             let c = plan.capabilities;
-            // ENGINE_CAPABILITIES_BY_PLATFORM: dialogs, downloads, screenshot only
             assert_eq!(
                 [c.trusted_input, c.ax_tree, c.cross_origin_frames, c.network_observe, c.dialogs, c.downloads, c.file_upload, c.screenshot],
                 [false, false, false, false, true, true, false, true],

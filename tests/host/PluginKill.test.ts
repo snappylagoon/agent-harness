@@ -10,7 +10,6 @@ import { readSafeModeFlag } from "@agent-harness/host/methods/PluginKill";
 import { cleanup, startServer } from "../api/Support";
 import type { Running } from "../api/Support";
 
-// The host side of kill, global kill and safe mode (docs/PLUGIN_CAPABILITIES.md, "Safe mode, kill switch, audit").
 
 let base: string;
 let overrides: string;

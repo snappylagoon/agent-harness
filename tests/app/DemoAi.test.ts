@@ -4,7 +4,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { KINDS } from "../../packages/core/src/ai/Kinds";
 import { AiErrorCode } from "../../packages/core/src/ErrorCodes";
 
-// The demo's model API: the capabilities of the kinds table, the models by output modality, and 501 for what the demo does not call.
 
 describe("the demo model API", () => {
   const { ai } = createDemoBackend();

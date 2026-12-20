@@ -19,16 +19,12 @@ import { BEDROCK_MODELS, aspect } from "../support/Settings";
 import { GOLDEN_CALLER, GOLDEN_TIMEOUT_MS, ask, configureSessionType, goldenName, liveDescribe, liveTest, logUsage, settleRuns, verify } from "./Support";
 import type { GoldenHost } from "./Support";
 
-// G06a and G06b (plan section 2), with G24 (the summary survives a reboot over the same libSQL file).
-// G06a: three short turns, a manual compact (run by hand: deterministic, not driven by the output length), then the checks of the
-// summary row and the run (the PreCompact hook belongs to the in-turn Summarize node, not to a manual compact), a next turn that still has the early codeword, and a reboot.
 const SESSION_SUMMARY = OPERATIONS["summaries.session"].id;
 const TURN_SUMMARY = OPERATIONS["summaries.turn"].id;
 const TURNS_BEFORE_COMPACT = 3;
 
 const turnEnded = (min: number) => ({ kind: AiAgentEventKind.TurnEnded, min, where: { field: "state", value: AiTurnOutcome.Completed } }) as const;
 
-/** G06a: the three turns before the compact. A person's run has no attempt and no event of its own, so the journal is verified before it. */
 export const manifest = defineManifest({ id: "G06a", tier: "live", cost: "cents", events: [turnEnded(TURNS_BEFORE_COMPACT)] });
 
 const turnManifest = (status: "ok" | "skipped") =>
@@ -40,7 +36,6 @@ const turnManifest = (status: "ok" | "skipped") =>
     runs: [{ operation: TURN_SUMMARY, status, ...(status === "skipped" ? { skipReason: OperationSkipReason.NotNeeded } : {}), min: 1 }],
   });
 
-/** G06b: the turn summary completes. */
 export const manifestTurn = turnManifest(OperationRunStatus.Ok);
 const manifestTurnSkipped = turnManifest(OperationRunStatus.Skipped);
 export const manifests = [manifest, manifestTurn] as const;
@@ -56,12 +51,10 @@ afterAll(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file
     }
   }
 });
 
-/** A real host on Bedrock over the libSQL file of `dir`: opened again over the same `dir`, it is a reboot. The folder is removed at the end of the file. */
 async function openOver(dir: string): Promise<GoldenHost> {
   mkdirSync(join(dir, "traces"), { recursive: true });
   const host = await createHost({
@@ -98,7 +91,6 @@ function newDir(id: string): string {
   return dir;
 }
 
-/** The text of what the assistant said in the last turn of the session. */
 async function lastAnswer(golden: GoldenHost, sessionId: string): Promise<string> {
   const { items } = await golden.host.getTranscript({ caller: golden.caller, sessionId, limit: 200 });
   const last = items[items.length - 1];
@@ -135,7 +127,6 @@ liveDescribe(`${goldenLabel("G06a")}; ${goldenLabel("G06b")}`, () => {
       expect(next.state).toBe(SessionTurnState.FinalAnswer);
       expect(await lastAnswer(first, session.id)).toContain(nonce);
 
-      // G24: dispose the host, open a new one over the same folder
       await first.dispose();
       open.splice(open.indexOf(first), 1);
       const second = await openOver(dir);

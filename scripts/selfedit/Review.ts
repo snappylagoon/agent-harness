@@ -17,14 +17,12 @@ function identity(receipt: SelfEditChildRunReceipt, expected: { jobId: string; a
   if (receipt.role !== SelfEditRunRole.Reviewer || receipt.jobId !== expected.jobId || receipt.attempt !== expected.attempt || receipt.candidateSha !== commitSha || receipt.sourceMerged !== false ||
     !/^[A-Za-z0-9_.:-]{1,128}$/.test(receipt.childSessionId)) throw new Error("self_edit_review_report_stale");
 }
-/** A completed child is not an implicit accepting review. Its explicit bounded report must name the exact current input. */
 export function candidateReviewReport(receipt: SelfEditChildRunReceipt, expected: { jobId: string; attempt: number; candidateSha: string }) {
   const report = parse(receipt.output, candidate);
   identity(receipt, expected, expected.candidateSha);
   if (report.job_id !== expected.jobId || report.attempt !== expected.attempt || report.candidate_sha !== expected.candidateSha || report.accepted && report.unresolved_findings !== 0) throw new Error("self_edit_review_report_stale");
   return { candidateSha: report.candidate_sha, reviewerSessionId: receipt.childSessionId, accepted: report.accepted, unresolvedFindings: report.unresolved_findings };
 }
-/** Every final pin is supplied explicitly by the reviewer; no missing field is filled in as an acceptance. */
 export function finalReviewReport(receipt: SelfEditChildRunReceipt, expected: IntegrationPins): IntegrationReview {
   const report = parse(receipt.output, final);
   identity(receipt, expected, expected.mergeSha);

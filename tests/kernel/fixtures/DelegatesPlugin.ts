@@ -1,7 +1,5 @@
 import { definePlugin, registerDelegateOptions } from "@agent-harness/kernel";
 
-// A plugin that registers delegate options under three local ids (plain, `plugin:other:x`, `builtin:y`). Each refusal is kept in
-// `globalThis.delegatesRefusals` by row id.
 const refusals = ((globalThis as Record<string, unknown>)["delegatesRefusals"] ??= {}) as Record<string, string[]>;
 
 export default definePlugin({

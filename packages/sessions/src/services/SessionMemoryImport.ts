@@ -1,4 +1,3 @@
-/** `importSessionMemories`: facts brought in, idempotent on their key. */
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { SessionAction } from "../Access";
 import { effectiveAgentRef } from "../EffectiveAgent";
@@ -10,20 +9,12 @@ import type { SessionEnv } from "./Support";
 import { invalid, requireText, tagsChecked, factOf, changed, saidAgain } from "./SessionMemoryShared";
 import { checkedKind, checkedLabelTags } from "./SessionMemoryLabels";
 
-// ── import ─────────────────────────────────────────────────────────────────────
 
-/**
- * One fact a client brings in, with what it keeps of where it came from: its own key (an import asked again is the same
- * fact), when it was made, its tags, and the key of the fact that superseded it (in this import or an earlier one into the
- * same session).
- */
 export type ImportedFact = {
-  /** 1 to 200 characters. */
   readonly externalKey: string;
   readonly kind: string;
   readonly statement: string;
   readonly tags?: readonly string[];
-  /** When it was first kept; now when left out. */
   readonly createdAt?: Date | null;
   readonly supersededByKey?: string | null;
 };
@@ -31,22 +22,14 @@ export type ImportedFact = {
 export type ImportSessionMemoriesInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;
-  /** The branch they are about; the active one when left out. */
   readonly timelineId?: string | null;
-  /** 1 to 500. */
   readonly items: readonly ImportedFact[];
 };
 
 export type ImportSessionMemoriesOutput = {
-  /** `[externalKey, the fact, whether this import made it]`. */
   readonly items: readonly (readonly [string, SessionMemory, boolean])[];
 };
 
-/**
- * Facts brought into a session, as `addSessionMemory` adds one (a person's: `manual`, by the caller, its kind one the
- * session may keep, the timeline's head its source turn, a tombstone of its statement cleared, one `added` change), each
- * idempotent on its `externalKey` in the session. Embedding and resolution follow as for an added fact.
- */
 export async function importSessionMemories(
   env: SessionEnv,
   input: ImportSessionMemoriesInput,
@@ -108,7 +91,6 @@ export async function importSessionMemories(
     made.push(memory);
     out.push([item.externalKey, memory, true]);
   }
-  // supersession by key, once every fact of the import is there
   for (const item of input.items) {
     if (item.supersededByKey === null || item.supersededByKey === undefined) {
       continue;

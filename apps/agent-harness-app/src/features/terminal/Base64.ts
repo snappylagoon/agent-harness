@@ -1,4 +1,3 @@
-// Bytes and text as base64 for the JSON frames of `terminals.*` (pure; the browser's `atob` and `btoa` do the work).
 
 export function decodeBase64(text: string): Uint8Array {
   const binary = atob(text);

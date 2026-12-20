@@ -14,7 +14,6 @@ const agent: AiCaller = { id: "ann", name: null, kind: AiCallerKind.Service };
 const win = (id: string): ComputerWindowIdentity => ({ windowId: id, processId: 7, processCreationTime: 100 });
 const attach = (id: string, mode: typeof ComputerGrantMode[keyof typeof ComputerGrantMode] = ComputerGrantMode.Drive): ComputerAction => ({ kind: ComputerActionKind.Attach, windowId: id, mode });
 
-/** A small in-memory repository with the unique request identity and the revision race of the real one. */
 function fakeRepository(): IComputerAutomationRepository {
   const rows = new Map<string, ComputerAutomationRecord>();
   const of = <K extends ComputerAutomationRecord["kind"]>(kind: K) => [...rows.values()].filter((row): row is Extract<ComputerAutomationRecord, { kind: K }> => row.kind === kind);
@@ -40,7 +39,6 @@ function world() {
 const prepare = (env: SessionEnv, extra: Record<string, unknown>) => prepareComputerAction(env, { caller: agent, sessionId: "s1", requestId: "r1", action: attach("w1"), ...extra } as never, scope);
 const identityOf = (action: Awaited<ReturnType<typeof prepare>>) => action.request.identity;
 const attached = (action: Awaited<ReturnType<typeof prepare>>, window = win("w1")): ComputerActionReceipt => ({ kind: "attached", identity: identityOf(action), actionId: action.id, targetEpoch: 1, window, title: "Notepad" });
-/** Attach a window by implicit consent and settle the attach so the target is ready at epoch 1. */
 async function attachReady(w: ReturnType<typeof world>, sessionId = "s1", windowId = "w1", requestId = "r1") {
   const action = await prepareComputerAction(w.env, { caller: agent, sessionId, requestId, action: attach(windowId), implicitConsent: true, window: win(windowId) }, scope);
   await claimComputerAction(w.env, action.id, controller, scope);

@@ -5,7 +5,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown } from "@agent-harness/app/features/markdown/Markdown";
 import { safeLinkUrl } from "@agent-harness/app/features/markdown/Sanitize";
 
-// Model and tool output is untrusted: whatever it says, the page must get no script, no event handler, no dangerous link and no remote image.
 const MALICIOUS = [
   "<script>alert('xss')</script>",
   '<img src=x onerror="alert(1)">',
@@ -21,7 +20,6 @@ const MALICIOUS = [
 describe.each([false, true])("Markdown streaming=%s", (streaming) => {
   const html = renderToStaticMarkup(<Markdown streaming={streaming}>{MALICIOUS}</Markdown>);
 
-  // Text is escaped (`&lt;`), so a real `<` in the output is a real element: these look at the elements and attributes the page would get.
   test.each([
     ["an active element", /<(script|iframe|img|object|embed|style|link|form)\b/i],
     ["an event handler attribute", /<[^>]*\son\w+\s*=/i],

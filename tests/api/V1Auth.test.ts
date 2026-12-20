@@ -8,7 +8,6 @@ import type { IAuth, IAuthCredential, IAuthRefusal, IAuthResult, ITokenLimits } 
 import { ANN, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// What a token may do on the model API: the door (token, scope), the token's limits, and the envelope of every refusal.
 
 const NOTHING = `${AI_PREFIX}/nothing`;
 const NO_LIMITS: ITokenLimits = { requestsPerMinute: null, maxOutputTokens: null, allowedModels: null, dailyUsd: null };
@@ -59,7 +58,6 @@ const cases: Case[] = [
   ["fewer output tokens than maxOutputTokens", "agha_short_secret", V1Path.ChatCompletions, "POST", { ...chat, max_tokens: 5 }, 200, null],
   ["a body that is not the spec's shape", "agha_call_secret", V1Path.ChatCompletions, "POST", {}, 400, ChatErrorType.InvalidRequest],
   ["a generation nobody made", "agha_call_secret", `${V1Path.Generation}?id=gen-nothing`, "GET", undefined, 404, ChatErrorType.NotFound],
-  // the ai:<category> scopes: a row that passes the door answers 400 for the empty body, never 403
   ["ai:judgement reaches decisions", "agha_judge_secret", V1Path.Decisions, "POST", {}, 400, ChatErrorType.InvalidRequest],
   ["ai:judgement does not reach chat", "agha_judge_secret", V1Path.ChatCompletions, "POST", chat, 403, ChatErrorType.PermissionDenied],
   ["ai:generation reaches chat", "agha_gen_secret", V1Path.ChatCompletions, "POST", chat, 200, null],

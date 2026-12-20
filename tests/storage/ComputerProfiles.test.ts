@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { newComputerProfile } from "@agent-harness/sessions/records/index";
 import { fresh } from "../db/support";
 
-// The computer access profiles (docs/COMPUTER.md) on the libSQL store: one behaviour each. The name and pattern rules are the host's.
 
 describe("the computer_profiles repository", () => {
   test("a profile is created, and read back by id and by name with its patterns in order", async () => {

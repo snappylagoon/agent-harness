@@ -4,8 +4,6 @@ import { dirname, join } from "node:path";
 
 import { RECENT_SESSIONS, recentSessions } from "@agent-harness/app/screens/sessions/Recent";
 
-// The logic of the new-session landing as tables: which sessions are offered, and the shimmer of its title in the stylesheet (happy-dom
-// loads no stylesheet, so the CSS is read as text).
 
 const css = readFileSync(join(dirname(Bun.resolveSync("@agent-harness/app/App", import.meta.dir)), "index.css"), "utf8");
 const at = (iso: string) => ({ updatedAt: iso });
@@ -29,7 +27,7 @@ describe("recentSessions", () => {
 describe("the shimmer of the landing's title", () => {
   test("it sweeps a clipped gradient with a keyframes animation", () => {
     expect(css).toMatch(/\.shimmer-text\s*\{[^}]*background-clip:\s*text[^}]*animation:\s*shimmer-sweep/);
-    expect(css).toMatch(/@keyframes shimmer-sweep\s*\{\s*from\s*\{\s*background-position:\s*100% 0;\s*\}\s*to\s*\{\s*background-position:\s*0% 0;/); // 100% to 0%: left to right
+    expect(css).toMatch(/@keyframes shimmer-sweep\s*\{\s*from\s*\{\s*background-position:\s*100% 0;\s*\}\s*to\s*\{\s*background-position:\s*0% 0;/);
   });
 
   test("the line box has room for the descenders (the clip is the padding box)", () => {

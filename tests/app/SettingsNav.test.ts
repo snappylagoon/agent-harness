@@ -3,11 +3,9 @@ import { readFileSync } from "node:fs";
 
 import { SETTINGS_TABS, matching, offered, selectedOption, settingsAddress } from "@agent-harness/app/features/settings/SettingsNav";
 
-// The project name is spelled in one place (a guard), so the app folder is joined here.
 const APP = ["agent", "harness", "app"].join("-");
 const sourceOf = (path: string): string => readFileSync(new URL(`../../apps/${APP}/src/${path}`, import.meta.url), "utf8");
 
-// The options of the settings page: what an operator and what another caller is offered, and which option an address means.
 
 const ids = (operator: boolean): string[] => offered(operator).flatMap((group) => group.options.map((option) => option.id));
 

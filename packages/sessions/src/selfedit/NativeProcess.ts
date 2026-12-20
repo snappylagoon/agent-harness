@@ -29,7 +29,6 @@ export type SelfEditOperationObservation =
   | { readonly state: "stopped"; readonly evidence: "completion" | "exited_owner_empty_job" }
   | { readonly state: "unconfirmed" };
 
-/** Read-only recovery proof. A missing completion alone never establishes stopped consumers. */
 export function observeSelfEditOperation(intent: SelfEditOperationIntent, directory: string): SelfEditOperationObservation {
   const unconfirmed = { state: "unconfirmed" } as const;
   try {
@@ -53,7 +52,6 @@ export function observeSelfEditOperation(intent: SelfEditOperationIntent, direct
   } catch { return unconfirmed; }
 }
 
-/** Real Windows descendant ownership, independent of the trusted-same-user filesystem/network policy. */
 export async function runSelfEditOwnedProcess(input: SelfEditOwnedProcessInput): Promise<SelfEditOperationReceipt> {
   input = { ...input, owner: { ...input.owner }, arguments: [...input.arguments], environment: { ...input.environment } };
   if (process.platform !== "win32") throw new Error("Native descendant ownership is unavailable on this platform");
@@ -72,7 +70,6 @@ export async function runSelfEditOwnedProcess(input: SelfEditOwnedProcessInput):
     input.signal.addEventListener("abort", cancel, { once: true });
     const receive = (chunk: Buffer, stream: "stdout" | "stderr") => { try { input.receive(chunk, stream); } catch { outputRefused = true; cancel(); } };
     child.stdout.on("data", (chunk: Buffer) => receive(chunk, "stdout")); child.stderr.on("data", (chunk: Buffer) => receive(chunk, "stderr"));
-    // Values cross only this private anonymous pipe after compilation; they are never persisted or logged.
     child.stdin.write(`${JSON.stringify({ executable: input.executable, arguments: input.arguments, cwd: input.cwd, environmentNames: Object.keys(input.environment), environmentValues: input.environment, timeoutMs: input.timeoutMs, operationId: input.operationId, jobName, receiptPath: input.receiptPath, jobId: input.jobId, attempt: input.attempt, sessionId: input.sessionId, ownerProcessId: input.owner.processId, ownerCreationTime: input.owner.creationTime })}\n`);
     if (input.signal.aborted) cancel();
     const close = () => { clearTimeout(timer); input.signal.removeEventListener("abort", cancel); };

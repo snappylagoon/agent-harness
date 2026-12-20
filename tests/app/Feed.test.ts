@@ -169,7 +169,6 @@ describe("delegate results in a turn's user messages", () => {
     }) as unknown as TranscriptTurn;
   const live = (...users: string[]): LiveTurn => fold(users.map((value, at) => line(at + 1, FeedKind.messageAppended, { message: user(value) })), emptyLiveTurn("", "t1"));
 
-  // [name, the turn's user messages, userText, the jobs of its cards, trigger]
   const cases: [string, string[], string, string[], string | null][] = [
     ["an idle result turn", [block("j1")], "", ["j1"], "job_result"],
     ["a batch of two in one message", [`${block("j1")}\n\n${block("j2")}`], "", ["j1", "j2"], "job_result"],

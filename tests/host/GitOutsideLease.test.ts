@@ -9,15 +9,12 @@ import type { IHost } from "@agent-harness/host";
 import { GitError, runGit, runGitAsync } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 
-// Git for the projects runs off the event loop and outside the database lease (docs/HOST.md, "Git and the lease"): a slow git call
-// must not stop the timers of the process, and must not keep another request waiting for the one unit of work.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const SLOW_MS = 300;
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** The runner of the host: real and sync while a project is made, then a slow async fake that counts its calls. */
 const git = { slow: false, calls: 0 };
 const runner: GitRunnerLike = (args, cwd, options) => {
   if (!git.slow) return runGit(args, cwd, options);
@@ -62,7 +59,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

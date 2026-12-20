@@ -1,7 +1,3 @@
-// Layout presets, pane moves and named saved layouts of the dock (plan docs/specs/DOCK_WORKSPACE_PLAN.md, D13), checked in the real desktop app. No model: the four sessions are made through the
-// app's own client and opened side by side with real pointer drags of sidebar rows (as Dock.webview2.ts does); every operation is the palette command, then the geometry is read from the
-// bounding boxes of the `[data-pane-id]` panes (equal columns, the main share of about 60 %, a 2x2 grid, a stack) and the group count from the library's `.dv-groupview` elements.
-// A saved layout is checked across a restart by kill (after the settle wait: WebView2 commits localStorage about 5 s after a write) and across a graceful quit (the tray's Quit path, no wait).
 import { join } from "node:path";
 import type { Page } from "playwright-core";
 
@@ -9,16 +5,15 @@ import { connectClient } from "./Client";
 import { assert, goTo, launch, newRun, runSpec, sessionIdOf } from "./Steps";
 import { dropRightOf, paneOf, palette, panes, waitFor } from "./support/Index";
 
-const SETTLE_MS = 8_000; // the layout is written 500 ms after its last change; WebView2 commits localStorage to disk about 5 s after a write (the app is killed, not closed)
-const PX = 6; // a pixel tolerance for the gutters and the rounding of the library
-const SHARE = 0.06; // a tolerance on a share of the dock (the tab header of a group is not in the pane's box)
+const SETTLE_MS = 8_000;
+const PX = 6;
+const SHARE = 0.06;
 
 const groups = (page: Page) => page.locator(".dv-groupview");
 const sessionsShown = async (page: Page): Promise<string[]> => (await panes(page).evaluateAll((all) => all.map((one) => (one as { getAttribute(name: string): string | null }).getAttribute("data-pane-session") ?? ""))).sort();
 
 type Box = { x: number; y: number; width: number; height: number };
 
-/** The box of the pane of each session. */
 async function boxesOf(page: Page, ids: readonly string[]): Promise<Record<string, Box>> {
   const found: Record<string, Box> = {};
   for (const id of ids) {
@@ -29,7 +24,6 @@ async function boxesOf(page: Page, ids: readonly string[]): Promise<Record<strin
   return found;
 }
 
-/** The sessions in reading order: the panes in rows (the top within a tolerance) from left to right, rows from top to bottom. */
 function readingOrder(boxes: Record<string, Box>): string[] {
   return Object.entries(boxes)
     .sort(([, a], [, b]) => (Math.abs(a.y - b.y) > PX * 4 ? a.y - b.y : a.x - b.x))
@@ -44,7 +38,6 @@ const hull = (boxes: Box[]): Box => {
   return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y };
 };
 
-/** Wait until the panes' geometry satisfies `rule` (given the boxes in reading order); on a timeout the last boxes are in the message. */
 async function geometry(page: Page, ids: readonly string[], label: string, rule: (ordered: Box[], order: string[]) => boolean): Promise<string[]> {
   let last = "";
   try {
@@ -63,7 +56,6 @@ async function geometry(page: Page, ids: readonly string[], label: string, rule:
   }
 }
 
-/** Every pane of the four sessions is still there, once, and the dock has `count` groups. */
 async function intact(page: Page, ids: readonly string[], count?: number): Promise<void> {
   assert.deepEqual(await sessionsShown(page), [...ids].sort(), "a pane lost its session, or one was added");
   if (count !== undefined) {
@@ -94,7 +86,6 @@ await runSpec("dock-presets", async (checks) => {
   await checks.check("four panes, one per session, side by side", async () => {
     await goTo(page, `#/sessions/${one}`);
     await panes(page).first().waitFor({ state: "visible", timeout: 30_000 });
-    // the sessions were made through the client after the page loaded: reload once when the sidebar has not followed the bus yet
     try {
       await waitFor(async () => (await page.getByRole("link", { name: titles[3] as string }).count()) > 0, 10_000, "the sidebar lists the sessions made through the client");
     } catch {
@@ -109,7 +100,7 @@ await runSpec("dock-presets", async (checks) => {
     await dropRightOf(page, titles[3] as string, three);
     await waitFor(async () => (await paneOf(page, four).count()) >= 1, 30_000, "a pane of the fourth session");
     await intact(page, ids, 4);
-    await paneOf(page, one).first().click(); // the focused pane is the main one of the main presets
+    await paneOf(page, one).first().click();
   });
 
   await checks.check("even horizontal: four equal columns of one height, in the order they were opened", async () => {
@@ -157,7 +148,7 @@ await runSpec("dock-presets", async (checks) => {
   });
 
   await checks.check("next preset steps from the tiled layout round to even horizontal", async () => {
-    await page.keyboard.press("Control+Alt+L"); // the chord of "Layout: next preset": tiled is the last, so the first comes next
+    await page.keyboard.press("Control+Alt+L");
     await geometry(page, ids, "four equal columns again", (boxes) => all(boxes.map((box) => box.width), PX) && all(boxes.map((box) => box.y), PX));
     await intact(page, ids, 4);
   });
@@ -167,7 +158,7 @@ await runSpec("dock-presets", async (checks) => {
     const rotated = await geometry(page, ids, "the order after a rotate", (_boxes, order) => order[0] === four && order[1] === one);
     assert.deepEqual(rotated, [four, one, two, three], "rotate: the last pane comes first");
     await paneOf(page, four).first().click();
-    await page.keyboard.press("Control+Alt+Shift+ArrowRight"); // the chord of "Pane: swap right"
+    await page.keyboard.press("Control+Alt+Shift+ArrowRight");
     const swapped = await geometry(page, ids, "the order after a swap right", (_boxes, order) => order[0] === one && order[1] === four);
     assert.deepEqual(swapped, [one, four, two, three], "swap right: the focused pane trades places with the one on its right");
     assert.equal(await sessionIdOf(page), four, "the focus followed the pane that moved");
@@ -191,7 +182,7 @@ await runSpec("dock-presets", async (checks) => {
   });
 
   let saved = "";
-  const profile = join(desktop.runDir, "webview"); // the window's storage (the layout and the saved layouts), kept across every restart: the first run's folder, not the one of a relaunch
+  const profile = join(desktop.runDir, "webview");
 
   await checks.check("a saved layout applies after the arrangement changed, with the same panes", async () => {
     await paneOf(page, one).first().click();
@@ -225,7 +216,6 @@ await runSpec("dock-presets", async (checks) => {
 
   await checks.check("a saved layout survives a graceful quit with no settle wait", async () => {
     await saveLayoutAs(page, "Quick");
-    // the tray's Quit path (as in Dock.webview2.ts): the page's `quit-requested` listener flushes the layouts, stops the sidecar and calls `quit`
     await page.evaluate(`window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "quit-requested", payload: null })`).catch(() => undefined);
     const browser = desktop.browserContext.browser();
     await waitFor(() => browser === null || !browser.isConnected(), 30_000, "the app to exit after a graceful quit");

@@ -31,15 +31,6 @@ import { sameDoc } from "../settings/TypeSettings";
 import type { Dict } from "../settings/TypeSettings";
 import { SubAgentTree, Summaries, Timelines } from "../tree/SessionPanel";
 
-// The settings of one session. A session inherits its type's settings and overrides what it sets (the engine's session layer, docs/CONFIGURATION.md):
-// every field shows the value the session runs with and where it comes from, an edit is an override, and "Reset to inherited" gives it up. The
-// sections are the session types editor's (`SettingsSections`). What else about the session is here, so the chat header can stay bare: its
-// title, its model and reasoning level (the labels `model` and `reasoning`, the composer's own choice), its branches, its sub-agents and summaries,
-// and what it has used.
-//
-// The model is not part of the layer: the selector's choice travels with every message (it is the call's own setting, which wins over any layer),
-// and the CLI and the composer share it as labels, so a second place for it here would be shadowed by the first. The layer's own
-// `agent.generation.text.model` stays reachable in Advanced (JSON), where it applies to a turn no label or call names a model for.
 
 type Settings = MethodResult<"sessions.settings.get">["settings"];
 
@@ -112,7 +103,6 @@ function Editor({ sessionId, session, settings, onClose, shownTimelineId, onShow
   const window = contextWindowOf(offerings.data?.find((offering) => offering.address === session.labels[MODEL_LABEL]));
 
   const save = useMutation({
-    // Two calls; a retry after the second failed does not write the layer again (SaveSteps.ts).
     mutationFn: () =>
       runSave(
         saved,
@@ -185,7 +175,7 @@ function Editor({ sessionId, session, settings, onClose, shownTimelineId, onShow
               {historyOpen ? "Hide history" : "Show history"}
             </Button>
           </div>
-          {/* a restore runs the host's guards again: a refusal (a widening, a fixed graph) stays in the dialog */}
+          { }
           {historyOpen ? <HistoryPanel source={source} invalidate={[keys.sessions.settings(sessionId), keys.rowModel(sessionId), keys.sessions.all]} /> : null}
         </section>
 

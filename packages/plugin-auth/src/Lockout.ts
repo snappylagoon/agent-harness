@@ -1,15 +1,9 @@
 import type { IClock } from "@agent-harness/core";
 
-/** How many failures in how long lock a key out. */
 export const DEFAULT_LOCKOUT = { failures: 10, windowSeconds: 300 } as const;
 
 export type LockoutLimit = { readonly failures: number; readonly windowSeconds: number };
 
-/**
- * Failure counting in memory, per key (a source address, a token id), over a sliding window: `failures` in `windowSeconds`
- * lock the key out until the oldest of them ages out. Time comes from the clock seam, so a test moves it by hand. A restart
- * forgets the counts; a second process counts its own.
- */
 export class FailureCounter {
   private readonly seen = new Map<string, number[]>();
 
@@ -29,12 +23,10 @@ export class FailureCounter {
     return kept;
   }
 
-  /** Whether the key has used up its failures in the window. */
   blocked(key: string): boolean {
     return this.recent(key).length >= this.limit.failures;
   }
 
-  /** Count a failure now. */
   record(key: string): void {
     const kept = this.recent(key);
     kept.push(this.clock.now().getTime());

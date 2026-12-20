@@ -1,5 +1,3 @@
-// The proof of docs/specs/EVENT_BUS_PLAN.md: for every review problem (section 1) and every done-when item (section 5), the test file and the exact
-// title (as written in the source) of a test that covers it. Problems.test.ts checks that each file holds its title; docs/EVENT_BUS.md renders this list.
 
 export type ProblemTest = { problem: number; file: string; test: string };
 export type DoneWhenTest = { item: number; file: string; test: string };

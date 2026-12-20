@@ -9,8 +9,6 @@ import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/Un
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// features/fake/storage_file_defaults.feature: what a file store does by default when connections contend, on libSQL and SQLite.
-// The store is opened twice in one process on purpose: the drivers are synchronous, which is what a blocking wait would stall.
 
 type Contenders = {
   readonly url: string;
@@ -78,7 +76,6 @@ function secondOf(state: Contenders): IStorage {
   return state.second;
 }
 
-/** Watch the event loop: the longest a 10 ms timer was late, from now on. */
 function watchLoop(state: Contenders): void {
   state.maxGap = 0;
   state.lastTick = performance.now();
@@ -92,7 +89,6 @@ function watchLoop(state: Contenders): void {
   }, 10);
 }
 
-/** The longest the loop was held, counting a block that has only just ended and has not ticked yet. */
 function gapOf(state: Contenders): number {
   return Math.max(state.maxGap, performance.now() - state.lastTick - 10);
 }

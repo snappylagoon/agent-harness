@@ -94,5 +94,4 @@ const hostDrain: Command = {
   },
 };
 
-// `admin shutdown` is not built: the SDK has no method for POST /api/v1/harness/shutdown (a route outside the method catalogue).
 export const ADMIN_COMMANDS: readonly Command[] = [drain, filesCollect, hostDrain];

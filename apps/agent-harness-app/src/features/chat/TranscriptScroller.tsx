@@ -9,13 +9,6 @@ import { END_EDGE, FOLLOWING, FollowEventType, FollowKind, followingOf, reduceFo
 import type { FollowEvent, FollowState } from "./ScrollFollow";
 import { sendScrollOf } from "./SendScroll";
 
-// The chat transcript's scroller: the Message Scroller library plus the follow machine (`ScrollFollow.ts`). The machine decides when the view is pinned to the end
-// (`autoScroll`); this file only turns DOM events into its events. The library's own escape (a wheel, a touch or a key, ignored for 180ms after each pin, and undone
-// by any scroll that ends within 8px of the end) lost against streaming content.
-//
-// Besides the library's pins, the scroller makes one programmatic scroll: revealing the message just sent while the person reads history (`revealMessage`, the
-// `reveal_required` state in `ScrollFollow.ts`). Its scroll events are not the person's (they never reach the machine), any input or a press elsewhere cancels
-// it, and every reveal has a token: a frame, timer or press of an older reveal, a newer reveal or an unmount does nothing.
 
 type Props = {
   readonly className?: string;
@@ -23,26 +16,18 @@ type Props = {
   readonly viewportStyle?: CSSProperties;
   readonly buttonStyle?: CSSProperties;
   readonly children: ReactNode;
-  /** Drawn over the scroller, inside its provider: the message rail (`MessageRailView.tsx`) reads the scroller and jumps through it. */
   readonly overlay?: ReactNode;
-  /** The scroller's controls for the screen that owns the session (docs/APP.md, "Transcript scrolling"): the send's reveal, and a new session dropping what was pending. */
   readonly handle?: Ref<TranscriptScrollerHandle>;
 };
 
-/** What the screen owning the transcript may ask of its scroller. */
 export type TranscriptScrollerHandle = {
-  /** The state of the follow machine now, for `sendScrollOf`. */
   readonly state: () => FollowState;
-  /** Send a follow event asked at the send (its reveal, or nothing; see `SendScroll.ts`). A late one lands in the machine's table (a cancelled reveal or an escape is not pulled back). */
   readonly send: (event: FollowEvent) => void;
-  /** Drop a pending reveal (a session change, a send that never became a turn): late frames, timers and presses of it do nothing. */
   readonly cancel: () => void;
 };
 
-/** Reveal the message of an item (`MessageScrollerItem` `messageId`, the same as `data-message-id`) by scrolling the transcript only as far as it takes. */
 export type TranscriptReveal = (messageId: string) => void;
 
-/** The reveal of the transcript whose content surrounds the reader; null outside a `TranscriptScroller`. The screen takes it when it sends, so a send reaches the scroller that is mounted. */
 export const TranscriptRevealContext = createContext<TranscriptReveal | null>(null);
 
 export function useTranscriptReveal(): TranscriptReveal | null {
@@ -57,26 +42,20 @@ const JumpDirection = { Start: "start", End: "end" } as const;
 type JumpDirection = (typeof JumpDirection)[keyof typeof JumpDirection];
 type ScrollJump = { readonly direction: JumpDirection; readonly sequence: number };
 
-/** Frames a sent message may take to be drawn (the turn is read again and its live view arrives) before the reveal gives up; and the same bound in milliseconds for a window whose frames are paused. */
 const WAIT_FRAMES = 60;
 const WAIT_MS = 1000;
-/** The guard of our own reveal scroll: the scroll events it raises, and the clamp growth causes within it, are not passed to the machine. */
 const SETTLE_MS = 120;
 
 type Pending = {
   readonly token: number;
-  /** The message still to be found; null once it is drawn and the view has been placed. */
   readonly messageId: string | null;
-  /** The item element: a press inside it keeps the follow that the reveal took away (opening the options of the sent message). */
   readonly target: HTMLElement | null;
-  /** `performance.now()` of the reveal's own scroll (0 when nothing moved), and the top it reached: the scroll events that stay there are its own. */
   readonly movedAt: number;
   readonly settledTop: number;
 };
 
 const itemOf = (viewport: HTMLElement, messageId: string): HTMLElement | null => viewport.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`);
 
-/** The top that shows `item` whole: its top at the top of the viewport if it fits below, else the least scroll that shows its end, and the end of the content at most. */
 export function revealTopOf(viewport: HTMLElement, item: HTMLElement): number {
   const view = viewport.getBoundingClientRect();
   const rect = item.getBoundingClientRect();
@@ -88,14 +67,12 @@ export function revealTopOf(viewport: HTMLElement, item: HTMLElement): number {
   return Math.max(0, Math.min(wanted, max));
 }
 
-/** Whether `item` shows whole in the viewport, or the view is at the end already (there is nothing below to scroll from). */
 export function shownAt(viewport: HTMLElement, item: HTMLElement): boolean {
   const view = viewport.getBoundingClientRect();
   const rect = item.getBoundingClientRect();
   return distanceOf(viewport) <= END_EDGE || (rect.top >= view.top - 1 && rect.bottom <= view.bottom + 1);
 }
 
-/** Whether a scroll event still belongs to our reveal: its own scroll, which stays where it left the view, put the view at the end, or was clamped there by growth or lazy rendering. */
 function ours(viewport: HTMLElement, top: number, pending: Pending): boolean {
   if (pending.movedAt === 0) return true;
   const edge = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
@@ -113,12 +90,9 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
 
   const frame = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The library pins only while the machine follows AND no reveal is pending (a reveal still waits for its message while the machine is back in Following):
-  // `pinTick` renders that change, since `reveal` is a ref.
   const [, setPinTick] = useState(0);
   const renderPin = useCallback((): void => setPinTick((tick) => tick + 1), []);
 
-  // The machine is read synchronously (a frame or a timer runs before the next render) and mirrored to the reducer that renders.
   const send = useCallback((event: FollowEvent): void => {
     phase.current = reduceFollow(phase.current, event);
     dispatch(event);
@@ -135,14 +109,12 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   }, []);
   useEffect(() => () => stop(), [stop]);
 
-  /** The pending reveal is over (placed, or the message never came: a queued or failed send): a late frame, timer or press of it does nothing (token), and the machine leaves `reveal_required`. */
   const finish = useCallback((id: number): void => {
     if (token.current !== id || reveal.current === null) return;
     stop();
     send({ type: FollowEventType.Revealed });
   }, [send, stop]);
 
-  /** The message is drawn: place the view when it is not in view, then wait out the guard of our own scroll before the reveal is done. */
   const place = useCallback((id: number, node: HTMLElement, item: HTMLElement | null): void => {
     const current = reveal.current;
     if (current === null || current.token !== id) return;
@@ -154,7 +126,6 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     }
     node.scrollTo({ top: revealTopOf(node, item), behavior: "instant" });
     previousTop.current = node.scrollTop;
-    // The message may be gone already (a session change, a newer reveal): the token says so, and nothing pending stays.
     if (token.current !== id || reveal.current === null) return;
     reveal.current = { ...current, messageId: null, target: item, movedAt: performance.now(), settledTop: node.scrollTop };
     const guard = (): void => {
@@ -176,7 +147,6 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     frame.current = requestAnimationFrame(() => { frame.current = null; look(id, frames - 1); });
   }, [finish, place]);
 
-  // The person's input cancels a pending reveal at once, and the reveal is done.
   const cancelByInput = useCallback((): void => {
     const current = reveal.current;
     if (current === null) return;
@@ -189,8 +159,6 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     cancel: () => cancelByInput(),
   }), [cancelByInput, send]);
 
-  // A wheel over an expanded message's own scroll box (`ClampedContent`) that still has room in that direction scrolls the box, not the chat: it is not the person leaving the end.
-  // At the box's end the wheel chains to the chat (the box does not trap it), and then it counts.
   const onWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
     const box = event.target instanceof Element ? event.target.closest("[data-scrolling]") : null;
     if (box !== null && event.currentTarget.contains(box) && boxTakesWheel({ deltaY: event.deltaY, scrollTop: box.scrollTop, clientHeight: box.clientHeight, scrollHeight: box.scrollHeight })) return;
@@ -209,14 +177,11 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     previousTop.current = top;
     const current = reveal.current;
     if (current !== null) {
-      // Our own scroll and its clamp are not the person's; a scroll that moves the view off where the reveal left it is, and ends the reveal.
       if (ours(event.currentTarget, top, current)) return;
       finish(current.token);
     }
     send({ type: FollowEventType.Scrolled, previousTop: before, top, distance: distanceOf(event.currentTarget) });
   }, [finish, send]);
-  // A closed "Worked for" row pressed open grows the content above the end: stop pinning, so the pressed row stays where the pointer is. A press inside the
-  // message a reveal placed keeps the follow that the reveal took away (its own scroll is not the person leaving the message); a press elsewhere cancels it.
   const onClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
     const target = event.target instanceof Element ? event.target : null;
     const trigger = target === null ? null : target.closest("[data-slot=work-drawer-trigger]");
@@ -237,10 +202,8 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   }, [cancelByInput, send]);
   const onEndSettled = useCallback(() => send({ type: FollowEventType.ScrollToEndSettled }), [send]);
 
-  // A message was just sent: reveal it. A view already at the end needs nothing (the pin brings it in view), a jump in flight cancels (the reveal takes over).
   const revealMessage = useCallback((messageId: string): void => {
     const node = viewport.current;
-    // Only a state that takes a reveal is asked (see SendScroll.ts): elsewhere the request is not sent here (the caller asked with `sendScrollOf`).
     const event = sendScrollOf(phase.current, 0, 1);
     if (event === null || event.type !== FollowEventType.RevealRequired) return;
     if (node !== null && phase.current.kind === FollowKind.Following && distanceOf(node) <= END_EDGE) return;
@@ -271,8 +234,6 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   );
 }
 
-/** Both directions use native smooth scrolling. Bottom restores following only
- * after scrollend reaches the current end, continuing smoothly if lazy content grew. */
 function ScrollControls({ jump, phase, viewport, onEndSettled, onPress, endStyle }: { readonly jump: ScrollJump | null; readonly phase: FollowKind; readonly viewport: RefObject<HTMLDivElement | null>; readonly onEndSettled: () => void; readonly onPress: (direction: JumpDirection) => void; readonly endStyle?: CSSProperties }) {
   const { scrollToStart, scrollToEnd } = useMessageScroller();
   const scrollable = useMessageScrollerScrollable();
@@ -293,7 +254,6 @@ function ScrollControls({ jump, phase, viewport, onEndSettled, onPress, endStyle
     settle();
     return () => {
       node.removeEventListener("scrollend", settle);
-      // Input, a newer jump or unmount cancels the previous native animation.
       if (distanceOf(node) > END_EDGE) node.scrollTo({ top: node.scrollTop, behavior: "instant" });
     };
   }, [jump, phase, viewport, onEndSettled, scrollToStart, scrollToEnd]);

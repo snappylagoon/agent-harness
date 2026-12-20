@@ -5,12 +5,6 @@ import { projectTasksPaneId } from "./ProjectTasksIdentity";
 
 const TASKS_REF: PaneRef = { kind: PaneKind.Tasks, title: "Tasks" };
 
-/**
- * Project Tasks layout policy.
- * - Global scope -> strips all Tasks panes.
- * - Project scope with `available === true` -> ensures one canonical `tasks:project:<id>` at its saved position.
- * - Project scope with `available === false` -> preserves any saved canonical Tasks placement without creating a new one.
- */
 export function reconcileProjectTasks(doc: LayoutDoc, available = true): LayoutDoc {
   const projectId = doc.scope.kind === LayoutScopeKind.Project ? doc.scope.id : null;
   const canonical = projectId === null ? null : projectTasksPaneId(projectId);
@@ -19,7 +13,6 @@ export function reconcileProjectTasks(doc: LayoutDoc, available = true): LayoutD
   if (projectId !== null && !available) {
     return doc;
   }
-  // Retain a moved canonical pane's position; otherwise replace the first legacy Tasks.
   const anchor = canonical !== null && groups.some((group) => group.tabs.includes(canonical))
     ? canonical
     : groups.flatMap((group) => group.tabs).find((id) => taskIds.has(id));
@@ -45,17 +38,11 @@ export function reconcileProjectTasks(doc: LayoutDoc, available = true): LayoutD
     dock: mapTree(doc.dock),
     active: doc.active !== null && taskIds.has(doc.active) ? canonical : doc.active,
   });
-  // Keep subscribers and the dock quiet when the policy has nothing to repair.
   const samePanes = Object.keys(next.panes).length === Object.keys(doc.panes).length &&
     Object.entries(next.panes).every(([id, ref]) => JSON.stringify(ref) === JSON.stringify(doc.panes[id]));
   return samePanes && next.active === doc.active && JSON.stringify(next.dock) === JSON.stringify(doc.dock) ? doc : next;
 }
 
-/**
- * Projects `doc` for rendering in Dockview / FallbackWorkspace:
- * when Task Board is unavailable (`available === false`), hides `PaneKind.Tasks` panes from the rendered
- * dock while leaving the persisted `LayoutDoc` (and its saved Tasks placement) intact in `LayoutStore`.
- */
 export function projectVisibleTasks(doc: LayoutDoc, available: boolean): LayoutDoc {
   if (available) {
     return doc;

@@ -13,25 +13,17 @@ import { KINDS } from "../../features/pickers/Kinds";
 import type { PickerItem, PickerKind } from "../../features/pickers/Kinds";
 import { dropLast, toggleValue, unknownOf, visibleRows } from "../../features/pickers/Select";
 
-// The entity picker: one list for every kind of thing a form names (sessions, agents, prompts, skills, MCP servers, tools, session types), with the
-// rows of the kind (features/pickers/Kinds.ts). Single mode: a pick closes. Multiple mode: a pick toggles a check mark, the list stays open and the value
-// shows as chips. The search is client-side over the row's `searchText`; at most 100 rows are drawn, with a hint to type to search for the rest.
-// Like the model field, the list is drawn INLINE in the flow of a form (`variant="field"`, the default: inside a Dialog a floating popover cannot be
-// tested and fights the focus trap); `variant="popover"` is for a page.
 
 type Common = {
   readonly kind: PickerKind;
   readonly disabled?: boolean;
   readonly placeholder?: string;
-  /** The element that opens the list (popover variant only; it replaces the default button). */
   readonly trigger?: ReactElement;
-  /** Names of the value the list lacks show as warning chips and stay in the value. */
   readonly allowUnknown?: boolean;
   readonly filter?: (item: PickerItem) => boolean;
   readonly ariaLabel?: string;
   readonly id?: string;
   readonly variant?: "popover" | "field";
-  /** Single mode: a button with this text (shown while a value is chosen) gives the value up: `onChange("")`. */
   readonly clearLabel?: string;
 };
 export type EntityPickerProps =

@@ -8,7 +8,6 @@ import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli, feed } from "./Support";
 
-// `run` and `chat`: the turn's feed streams to the terminal in order, approvals and questions are asked on it, the exit code says how the turn ended.
 
 const started = { request: {}, turn: { id: "trn_1", state: "pending" }, queued: false, waitingOn: null, created: true };
 const SCRIPT: Script = {
@@ -23,7 +22,6 @@ const ended = (state: string) => ({ kind: "turn.ended", state });
 const stream = (...events: Record<string, unknown>[]): StreamScript => ({ "turns.follow": events.map((e, i) => feed(i + 1, e)) });
 const approval = { kind: "tool.approval_requested", askId: "approve:tu1", call: { name: "shell", toolUseId: "tu1", input: { command: "ls" } } };
 
-// a test is not at a terminal: the default policy would be fail, so the tests that type an answer ask for it
 const ASK = ["--on-approval", "ask"] as const;
 
 describe("agha run", () => {
@@ -208,7 +206,6 @@ describe("--on-approval", () => {
   const answersOf = (fake: { readonly calls: readonly { readonly method: string; readonly params: Record<string, unknown> }[] }) => fake.calls.filter((c) => c.method === "turns.answer").map((c) => c.params);
   const refused = { approved: false, reason: "no one to ask (--on-approval fail)" };
 
-  // [what is given, at a terminal, the answer the server gets, exit code, how often the turn was canceled]
   test.each([
     ["--on-approval yes", ["--on-approval", "yes"], false, { approved: true, duration: "once" }, 0, 0],
     ["--on-approval no", ["--on-approval", "no"], false, { approved: false, reason: "denied by --on-approval no" }, 0, 0],

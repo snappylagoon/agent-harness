@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChatMode } from "./ChatMode";
 
-/** What the thread says when it has no turns to show: a placeholder while the transcript loads, the failure with Retry when it did not. */
 export function ThreadNotice({ mode, message, onRetry }: { mode: ChatMode; message: string; onRetry: () => void }) {
   switch (mode) {
     case ChatMode.Loading:

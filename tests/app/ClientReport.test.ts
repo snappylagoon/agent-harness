@@ -4,7 +4,6 @@ import { BATCH_MS, MAX_PER_MINUTE, createClientReporter, reportingFetch } from "
 import type { ClientReportEvent } from "@agent-harness/app/lib/ClientReport";
 import { ClientEventKind } from "@agent-harness/protocol";
 
-// The app's reports to the host log are batched, rate limited and hold no content (docs/LOGGING.md).
 
 function harness() {
   let clock = 0;

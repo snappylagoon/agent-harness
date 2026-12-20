@@ -17,7 +17,6 @@ class OpenView extends OwnerOnly {
   }
 }
 
-/** A session of `ownerId`. */
 function everyoneSession(ownerId: string) {
   return newSession({ agentRef: "agent", sessionType: "chat", ownerId });
 }

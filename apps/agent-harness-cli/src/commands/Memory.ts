@@ -10,7 +10,6 @@ import { orNone, renderPairs, renderTable, shorten } from "../Format";
 const TAGS_MODES = ["any", "all"] as const;
 const IMPORT_CHUNK = 500;
 
-/** Asks `question` unless --yes; a refusal is a usage error (exit 2) that names what was not done. */
 async function confirm(ctx: Context, question: string, refused: string): Promise<void> {
   if (ctx.flags.bool("yes")) {
     return;
@@ -197,7 +196,6 @@ function text(item: Record<string, unknown>, ...names: string[]): string | undef
   return undefined;
 }
 
-/** One entry of an import file: the item itself, or a row of `memory export --all` (`{ memory, history }`). */
 function importItem(raw: unknown, index: number): ImportItem {
   const fail = (why: string): never => {
     throw new UsageError(`item ${index}: ${why}`);
@@ -239,7 +237,6 @@ function importItem(raw: unknown, index: number): ImportItem {
   return out;
 }
 
-/** A JSON array, `{ items: [...] }`, or JSON lines. */
 function importList(body: string, source: string): unknown[] {
   try {
     const parsed: unknown = JSON.parse(body);
@@ -251,7 +248,6 @@ function importList(body: string, source: string): unknown[] {
     }
     return [parsed];
   } catch {
-    // not one document: one JSON value per line
   }
   const lines = body.split(/\r?\n/).filter((line) => line.trim() !== "");
   return lines.map((line, i) => {

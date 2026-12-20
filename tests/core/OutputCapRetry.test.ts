@@ -8,7 +8,6 @@ import { turnSummary } from "@agent-harness/core/operations/TurnSummary";
 import type { ScriptedGenerator as Generator } from "../agent/EngineSupport";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 
-// Live (docs/specs/reports/LIVE_BEDROCK_CHECK.md): Sonnet 5.5 `summarize` ended with `invalid_output: ran out of output tokens (669)` in 3 of 7 calls.
 const ADDRESS = "test:m";
 const heard = (id: string, text: string) => aiMessageFromText(AiRole.ASSISTANT, text, { id });
 const cut = answer('{"summary": "Goal: finish the migra', { stop: AiStopReason.MaxTokens });

@@ -28,14 +28,9 @@ import { defineManifest } from "../support/Manifest";
 import type { ExpectedEvent } from "../support/Manifest";
 import { GITHUB_ORIGIN, git, isInside, makeRepo, samePath } from "./Repos";
 
-// G60: the projects base on a real model. G60a: a session bound to a two-repo project reads both repos. G60b: work in a task folder lands
-// in the worktree on the task branch, never in the linked checkout, and the removal guards hold. G60c: the same projects through the real
-// sidecar (CLI and REST), with the token scope and the roles. Structure only (events, tool calls and paths, files, branches, error codes);
-// the nonce in an answer is the one wording check, as in G10.
 
 const K = AiAgentEventKind;
 
-/** The code of the path guard of the file tools and of the shell's workdir (the same one G10 asserts). */
 const OUTSIDE_ROOT = "outside_root";
 
 const toolEvents: readonly ExpectedEvent[] = [
@@ -49,7 +44,6 @@ export const manifestB = defineManifest({ id: "G60b", tier: "live", cost: "cents
 export const manifestC = defineManifest({ id: "G60c", tier: "live", cost: "cents", lane: "parallel" });
 export const manifests = [manifest, manifestB, manifestC] as const;
 
-/** The task-folder write the guard refuses: no write succeeds, so only the result and the end of the turn are expected. */
 const guardManifest = defineManifest({ id: "G60b", tier: "live", cost: "cents", lane: "parallel", events: [{ kind: K.ToolResult, min: 1 }, { kind: K.TurnEnded, min: 1 }] });
 
 const nonce = (): string => `zq${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`;
@@ -68,7 +62,6 @@ afterAll(() => {
   }
 });
 
-/** The text of every project note stored in the session's messages, by turn. */
 async function projectNotes(world: LiveHost, sessionId: string): Promise<string[][]> {
   const { host, caller } = world;
   const open = `<note name="${PROJECT_NOTE}">`;
@@ -129,7 +122,6 @@ describe.skipIf(!live)(goldenLabel("G60a"), () => {
     expect(lineOf("web")).not.toContain("[");
     expect(notes![0]).toContain(`"${made.project.name}" (kind ${ProjectKind.Coding})`);
 
-    // a second turn: the project is unchanged, so the note is not written again
     const second = await askAndWait(host(), sessionId, "Say done.");
     expect(second.state).toBe(FINAL_ANSWER);
     expect((await projectNotes(host(), sessionId)).map((found) => found.length)).toEqual([1, 0]);
@@ -147,7 +139,6 @@ describe.skipIf(!live)(goldenLabel("G60b"), () => {
     world = null;
   });
 
-  /** A project of two repos, a task folder with a worktree per repo on its own branch, and a session bound to the folder. */
   async function taskWorld() {
     const root = tempDir("g60b");
     const code = nonce();
@@ -181,7 +172,6 @@ describe.skipIf(!live)(goldenLabel("G60b"), () => {
 
     const written = (await toolCalls(host(), w.sessionId)).filter((call) => call.name === BuiltinTool.Bash).at(-1);
     expect(written?.state).toBe(AiToolCallState.Succeeded);
-    // the project note names the task folder's worktrees, never the linked checkouts
     const [notes] = await projectNotes(host(), w.sessionId);
     expect(notes?.[0]).toContain(w.tree("api"));
     expect(notes?.[0]).not.toContain(`api: ${w.api} `);
@@ -191,7 +181,6 @@ describe.skipIf(!live)(goldenLabel("G60b"), () => {
   test("a command outside the task folder is refused by the workdir guard", async () => {
     const w = await taskWorld();
     const outside = join(tempFolder(w.root, "outside"), `${w.code}.txt`);
-    // the model may decline a path it thinks is outside before it calls the tool; the test is about the tool's guard, so it is told to call
     await askAndWait(
       host(),
       w.sessionId,
@@ -260,7 +249,6 @@ describe.skipIf(!live)(goldenLabel("G60c"), () => {
     const auth = { id: "auth", module: "@agent-harness/plugin-auth/Auth", options: { static: [ann, bob, blind].map(row) } };
     const plugins = join(root, "plugins.json");
     writeFileSync(plugins, JSON.stringify({ plugins: [...consumerRows(root), auth] }));
-    // an empty launch token: the plugins file is then the one place of auth; the projects base is the sidecar's own temp folder
     sidecar = await spawnSidecar({ id: "G60c", plugins, token: "", env: { AGENT_HARNESS_TOKEN_PEPPER: PEPPER, [PROJECTS_ENV]: tempFolder(root, "projects") } });
   }, 90_000);
 
@@ -268,7 +256,6 @@ describe.skipIf(!live)(goldenLabel("G60c"), () => {
     await sidecar?.stop();
   }, 30_000);
 
-  /** One REST call as `who`; the answer is the wire (snake_case) `data` of a success, else the error envelope. */
   async function rest(who: Who, verb: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
     const response = await fetch(`${sidecar.url}${path}`, {
       method: verb,
@@ -279,7 +266,6 @@ describe.skipIf(!live)(goldenLabel("G60c"), () => {
     return { status: response.status, json: answer?.ok === true ? answer.data : answer };
   }
 
-  /** `agha` as a child process with a token file and a clean environment; the answer of `--json` is parsed. */
   async function agha(who: Who, args: readonly string[]): Promise<any> {
     const home = tempDir("g60c-home");
     const tokenPath = join(home, "token.txt");
@@ -301,7 +287,6 @@ describe.skipIf(!live)(goldenLabel("G60c"), () => {
   }
 
   type Detected = { remotes?: { forge: string | null }[] } | null;
-  /** What both spellings (the SDK's camelCase and the wire's snake_case) agree on: the kind, and each repo's kind and forge. */
   const shape = (project: { kind: string; repos: { name: string; kind: string; detected: Detected }[] }) => ({
     kind: project.kind,
     repos: project.repos.map((repo) => ({ name: repo.name, kind: repo.kind, forges: (repo.detected?.remotes ?? []).map((remote) => remote.forge) })),

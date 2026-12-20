@@ -7,8 +7,6 @@ import type { ActionEnv } from "@agent-harness/app/features/chat/ClientActions";
 import { FailureKind, LineKind, OutcomeKind, decideLine, deletedSession, failureOf, outcomeOf, parseCommandLine, staleOf, usageText } from "@agent-harness/app/features/chat/RunCommand";
 import type { Failure, Outcome, RunResult } from "@agent-harness/app/features/chat/RunCommand";
 
-// The command runner's decisions, pure: is a message a command line, what each answer and each refusal of `commands.run` asks of the app, what an
-// action made stale, and the client actions the app performs.
 
 describe("the command line", () => {
   test.each([

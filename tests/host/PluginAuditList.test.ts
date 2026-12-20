@@ -4,7 +4,6 @@ import { EventType, MemoryBus, PluginAuditKind } from "@agent-harness/event-bus"
 import type { PluginAuditPayload } from "@agent-harness/event-bus";
 import { listPluginAudit } from "@agent-harness/host/methods/PluginAuditList";
 
-// `plugins.audit.list`: the stored `plugin.audit` events become rows of five fields, newest first, at most `limit`.
 
 const TENANT = "t1";
 const fact = (n: number): PluginAuditPayload => ({ kind: PluginAuditKind.Kill, plugin: `p${n}`, capability: "", tier: "user", code_hash: "h", actor: "ann", at: n, before_hash: "b", after_hash: "a" });
@@ -14,7 +13,6 @@ async function world(count: number) {
   for (let n = 1; n <= count; n++) {
     await bus.publish({ type: EventType.PluginAudit, source: "host", subject: `p${n}`, data: { ...fact(n), tenant: TENANT } });
   }
-  // a fact of another tenant is not listed
   await bus.publish({ type: EventType.PluginAudit, source: "host", subject: "x", data: { ...fact(99), tenant: "other" } });
   return { tenant: TENANT, bus: async () => bus };
 }

@@ -1,19 +1,3 @@
-/**
- * Forgetting a fact everywhere in its sharing boundary, and what any removal leaves behind
- * (specs/session-memory-search/deduplication.md, layer 4).
- *
- * - **Everywhere** (`everywhereOf`): every fact of the removed fact's cluster inside its boundary as it is now
- *   (`memoryBoundary` over the tenant's types' visibilities read now, never the cluster's past), superseded ones too,
- *   each with its edited history, and the active copies there that the embedder has not resolved yet and that say one of
- *   its active members' statements. A member outside the boundary is never taken, even though it shares the cluster.
- * - **What a removal records** (`recordRemoval`): one `removed` change per session it took facts from, with the
- *   statements that session's earlier changes keep of them blanked.
- * - **No fact is left superseded by a fact that is gone** (`reinstate`): after any removal, of the facts that named a
- *   removed one in `supersededBy`, the first in a cluster's order (`currentFirst`) becomes active again, and the rest
- *   name it instead. Grouped by boundary (a `session` fact by its session). No `SessionMemoryChange` is recorded.
- * - **Visibilities** (`visibleTypes`): every type whose facts a cross-session search may find for a tenant, with its
- *   visibility; the boundary rule and the search read the same.
- */
 
 import { memoryBoundary, memoryBoundaryHolds, memoryBoundaryLockKey } from "../MemoryBoundary";
 import type { MemoryBoundary } from "../MemoryBoundary";
@@ -23,10 +7,8 @@ import type { MemoryVisibility, SessionMemory } from "../records";
 import { memoryVisibility } from "../SettingsLadder";
 import type { SessionEnv } from "./Support";
 
-/** Every type whose facts a cross-session search may find for `tenant`, with its visibility (`owner` or `tenant`). */
 export async function visibleTypes(env: SessionEnv, tenant: string): Promise<Map<string, MemoryVisibility>> {
   const visible = new Map<string, MemoryVisibility>();
-  // every type's latest settings at once: the number of statements does not grow with the number of types
   for (const [code, layer] of await env.uow.sessionTypes.latestSettingsOfAll()) {
     const visibility = memoryVisibility(layer.config);
     if (visibility !== "session") {
@@ -36,7 +18,6 @@ export async function visibleTypes(env: SessionEnv, tenant: string): Promise<Map
   return visible;
 }
 
-/** The facts `memory` replaced by edits: while a fact is `edited`, the one it superseded, back to the first. */
 export function historyOf(memory: SessionMemory, every: readonly SessionMemory[]): SessionMemory[] {
   const replacedBy = new Map<string, SessionMemory>();
   for (const fact of every) {
@@ -57,7 +38,6 @@ export function historyOf(memory: SessionMemory, every: readonly SessionMemory[]
   return chain;
 }
 
-/** The statements a removal everywhere buries: the active facts' (an earlier version is not the fact any more). */
 export function statementsOf(facts: Iterable<SessionMemory>): string[] {
   return [...facts].filter((fact) => fact.supersededBy === null).map((fact) => fact.statement);
 }
@@ -72,7 +52,6 @@ function createdOrder(left: SessionMemory, right: SessionMemory): number {
   return left.createdAt.getTime() - right.createdAt.getTime();
 }
 
-/** What removing `fact` everywhere takes: `fact` first, then the rest oldest first (see the module). */
 export async function everywhereOf(
   env: SessionEnv,
   fact: SessionMemory,
@@ -111,10 +90,6 @@ export async function everywhereOf(
   return [fact, ...rest];
 }
 
-/**
- * One `removed` change per session `gone` took facts from, in the caller's unit, each naming that session's facts (in
- * the order of `gone`) and blanking the statements its earlier changes keep of them.
- */
 export async function recordRemoval(
   env: SessionEnv,
   gone: readonly SessionMemory[],
@@ -132,7 +107,6 @@ export async function recordRemoval(
     if (first === undefined) {
       continue;
     }
-    // before its own change, which keeps none
     await env.uow.memories.forgetStatements(sessionId, removed);
     await env.uow.memories.addChange(
       newSessionMemoryChange({
@@ -164,10 +138,6 @@ function compareCurrentFirst(left: SessionMemory, right: SessionMemory): number 
   return 0;
 }
 
-/**
- * Of the facts that named a removed one in `supersededBy`, the first of each boundary's group (`currentFirst`) active
- * again and the rest naming it, so none is superseded by a fact that is gone. The ids made active.
- */
 export async function reinstate(env: SessionEnv, removed: readonly string[]): Promise<string[]> {
   const gone = new Set(removed);
   const left = (await env.uow.memories.supersededByAny(removed)).filter((fact) => !gone.has(fact.id));
@@ -194,7 +164,6 @@ export async function reinstate(env: SessionEnv, removed: readonly string[]): Pr
     if (first === undefined) {
       continue;
     }
-    // only `supersededBy`, and only while it still names what was removed: a fact another unit changed meanwhile is theirs
     if ((await env.uow.memories.setSupersededBy(first.id, null, first.supersededBy)) > 0) {
       reactivated.push(first.id);
     }

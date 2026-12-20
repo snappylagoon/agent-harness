@@ -30,10 +30,6 @@ import type { GroupDraft } from "./ToolGroupEditor";
 import { groupTools } from "./ToolGroups";
 import { ToolGroupsView } from "./ToolGroupsView";
 
-// The Tools tab of the settings screen: the catalogue of the tools the agent can call, read-only, in the layout of the other collections (title and search,
-// list or grid and refresh, then the filters). Whether a tool reads or writes, and whether it is on, is what the engine says; the tools are not changed here. What can be changed
-// are the custom tool groups (docs/TOOL_GROUPS.md): a switcher narrows the list to one group, the list is drawn as one section per group, and New group, Edit and Delete
-// make and change the custom ones (ToolGroupEditorDialog, ToolGroupsView).
 
 type Access = "all" | "read" | "write";
 const ACCESS_FILTER: readonly { readonly value: Access; readonly label: string }[] = [
@@ -42,7 +38,6 @@ const ACCESS_FILTER: readonly { readonly value: Access; readonly label: string }
   { value: "write", label: "Write" },
 ];
 
-/** Under a tool's description: the skills that name it (read lazily from `tools.get`, the query the inspect dialog shares); nothing while loading, on an error or for none. */
 function ToolDetail({ tool }: { tool: ToolItem }) {
   const client = useClient();
   const detail = useQuery({ queryKey: keys.commands.tool(tool.name), queryFn: async () => (await client.tools.get({ name: tool.name })).tool, retry: false });
@@ -81,10 +76,8 @@ function Badges({ tool }: { tool: ToolItem }) {
   );
 }
 
-/** What each server's tool definitions add to every request, as the host estimates it: the cost of keeping a server on. */
 function ServerTotals({ tools }: { tools: readonly ToolItem[] }) {
   const client = useClient();
-  // the toggle needs the servers list (the config admin scope): without it the strip is only the figures
   const servers = useQuery({ queryKey: keys.mcp.servers, queryFn: async () => (await client.mcp.servers.list({})).items, retry: false });
   const loadingOf = (id: string | null) => (id === null ? undefined : servers.data?.find((one) => one.id === id));
   return (
@@ -146,7 +139,6 @@ function ToolsGrid({ tools }: { tools: readonly ToolItem[] }) {
   );
 }
 
-/** The ids of the groups a tool is listed under are what `tools.list` says; the groups themselves come from `tool_groups.list`. */
 function useToolGroups() {
   const client = useClient();
   return useQuery({ queryKey: keys.commands.toolGroups, queryFn: async () => (await client.toolGroups.list({})).items, retry: false });
@@ -158,7 +150,6 @@ const draftOf = (group: GroupView): GroupDraft => ({ id: group.id, name: group.n
 
 const ALL_GROUPS = "";
 
-/** What the editor is doing for the tab: nothing, a new group, or the custom group with this id. */
 type EditorTarget = { readonly kind: "none" } | { readonly kind: "new" } | { readonly kind: "edit"; readonly draft: GroupDraft };
 const NO_EDITOR: EditorTarget = { kind: "none" };
 
@@ -176,11 +167,9 @@ export function ToolsTab() {
   const [view, setView] = useCollectionView("tools");
   const all = tools.data ?? [];
   const known = groups.data ?? [];
-  // a group that is gone (deleted here or elsewhere) leaves the All view
   const selected = known.some((one) => one.id === group) ? group : ALL_GROUPS;
   const filtered = all.filter((tool) => (access === "all" || tool.access === access) && matchesSearch(search, tool.name, tool.description));
   const narrowed = selected === ALL_GROUPS ? filtered : filtered.filter((tool) => tool.groups.includes(selected));
-  // with a search or an access filter, a group with no tool left is not listed; without one, an empty group shows its note
   const filtering = search !== "" || access !== "all";
   const sections = groupTools(filtered, known, selected === ALL_GROUPS ? null : selected).filter((section) => !filtering || section.tools.length > 0);
   const grouped = groups.data !== undefined && known.length > 0;

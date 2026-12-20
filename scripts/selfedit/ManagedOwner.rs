@@ -1,4 +1,4 @@
-//! Private, same-process extension of PromotionLease. Not an installed production launcher.
+
 use super::managed_browser::{BrowserCustody, DesktopClientSlot};
 use super::native::{
     acceptance_credential::{AcceptanceGate,AcceptanceScope,EngineClosure,ClosureEntry,ConsumedEngineGrant},
@@ -22,8 +22,6 @@ use std::{
 fn refused() -> io::Error {
     io::Error::other("managed_owner_refused")
 }
-// The engine still owns full schema parsing. This closed tag reader rejects escaped
-// or duplicate root property names so a native freeze cannot be disguised as observe.
 fn control_kind(input: &str) -> io::Result<&str> {
     let b = input.as_bytes();
     let mut i = 0;
@@ -507,8 +505,6 @@ impl Owner<'_> {
             "NORMAL_PROVIDER_BIND"=>{
                 if self.credential_role!=StartupCredentialRole::Unbound||self.live.is_some()||!self.controller.as_ref().is_some_and(|controller|matches!(controller.phase(),Ok(ControllerPhase::Ready))){return Err(refused())}
                 let desktop={let slot=self.desktop_client.lock().map_err(|_|refused())?;let desktop=slot.as_ref().filter(|client|client.accepts(caller)).ok_or_else(refused)?;DesktopClient::open(&desktop.identity())?};
-                // One intentional authenticated bind attempt. A malformed scope cannot be corrected into a refetch.
-                // Foreign callers above cannot retire the rightful desktop's intent.
                 self.credential_role=StartupCredentialRole::NormalRetired;
                 if p.len()<27{return Err(refused())}
                 let count=usize::try_from(number(p[26])?).map_err(|_|refused())?;if count>32||p.len()!=27+count*3{return Err(refused())}
@@ -765,8 +761,6 @@ impl Owner<'_> {
                 if prior_sg != self.sg || prior_dg != self.dg {
                     return Err(refused());
                 }
-                // Caller durably pins its canonical job before requesting a fresh resource generation.
-                // A torn counter is never guessed or reset. Existing managed engine custody stays here.
                 self.browser.invalidate_cleanup_scope()?;
                 self.sg = advance_counter(self.source)?;
                 self.dg = advance_counter(self.deployment)?;
@@ -923,7 +917,6 @@ impl Owner<'_> {
                     };
                 let engine=if let Some((credentials,_))=&normal{ManagedEngine::launch_normal(spec,credentials,deadline,record_birth)?}else{ManagedEngine::launch(spec,deadline,record_birth)?};
                 self.browser.bind(&engine)?;
-                // Retain custody even if startup metadata times out; reconciliation must observe/stop it.
                 self.live = Some(Live {
                     launch_id,
                     generation,
@@ -939,7 +932,6 @@ impl Owner<'_> {
                 });
                 let live = self.live.as_mut().unwrap();
                 live.listening = match live.engine.read_metadata(deadline){Ok(value)=>value,Err(error)=>{
-                    // Closed fixed classifier only; raw child stderr and credentials are never durable.
                     if let Ok(mut result)=OpenOptions::new().write(true).create_new(true).share_mode(1).open(self.root.join(format!("engine-{}.startup-refusal",live.launch_id))){
                         let _=result.write_all(live.engine.startup_failure().unwrap_or("startup_unconfirmed").as_bytes());let _=result.sync_all();
                     }
@@ -1037,7 +1029,6 @@ impl Owner<'_> {
                         let session = unhex(p[12])?;
                         reference(&session)?;
                         let cursor = number(p[13])?;
-                        // Retained turn/approval identifiers share one bounded, private field.
                         let retained = unhex(p[14])?;
                         let (turns, approvals) = retained.split_once('|').ok_or_else(refused)?;
                         format!("{{\"kind\":\"job\",\"jobId\":\"{job}\",\"attempt\":{attempt},\"supervisorReceiptId\":\"{receipt}\",\"sessionId\":\"{session}\",\"cursor\":{cursor},\"turnIds\":{},\"approvalIds\":{}}}", references(turns)?, references(approvals)?)
@@ -1130,7 +1121,6 @@ impl Owner<'_> {
                                 return Err(refused());
                             }
                         }
-                        // Secrets return only across verified native IPC, never a descriptor event/journal.
                         Ok(format!(
                             "CONNECTION {} {}",
                             hex(&live.listening),
@@ -1791,7 +1781,6 @@ pub fn serve(
         if closed {
             return Ok(());
         }
-        // Client/session disappearance does not drop the kernel leases or engine stdio owner.
     }
 }
 #[cfg(test)]

@@ -1,10 +1,3 @@
-/**
- * `host.drain` (docs/SELF_EDIT.md, "Drain and restart"): get the host ready to stop. New turns are refused (`shutting_down`), the turns
- * running are let end or reach a wait, and after the timeout the rest are cancelled (`turn.cancelled`), with the delegates and jobs.
- *
- * `DrainGate` holds the state: the draining flag (read by the doors that start a turn, and by the server) and the one run, so a second call
- * while draining answers with the first call's outcome.
- */
 
 import type { AiCaller } from "@agent-harness/core";
 import { AiErrorCode } from "@agent-harness/core";
@@ -18,38 +11,29 @@ import { publishHostEvent } from "./Changes";
 export const DEFAULT_DRAIN_SECONDS = 30;
 const POLL_MS = 250;
 const MAX_ROWS = 1000;
-/** The reason of the turns and jobs a drain cancels. */
 export const DRAIN_REASON = "host_draining";
 
 export type HostDrainInput = {
   readonly caller: AiCaller;
-  /** How long running turns may take to end or wait: 30 when left out. */
   readonly timeoutSeconds?: number;
-  /** Cancel what is still running when the time is up (true when left out). */
   readonly cancelAfterTimeout?: boolean;
-  /** The host is about to be replaced: publish `host.restarting` first (false when left out). */
   readonly restart?: boolean;
-  /** The swap the restart belongs to, told in `host.restarting`. */
   readonly pendingSwap?: string;
 };
 
 export type HostDrainOutput = {
   readonly draining: true;
-  /** Turns that were running when the drain began and ended or waited by themselves. */
   readonly turnsEnded: number;
-  /** Turns holding for a person or a tool when the drain ended: they resume after the restart. */
   readonly turnsWaiting: number;
   readonly turnsCancelled: number;
   readonly delegatesCancelled: number;
   readonly jobsCancelled: number;
-  /** Turns still running (the cancel was off, or failed). */
   readonly turnsRunning: number;
   readonly timedOut: boolean;
   readonly restarting: boolean;
   readonly errors: readonly string[];
 };
 
-/** The time the drain reads: tests give a fake one. */
 export type DrainTiming = { now(): number; sleep(ms: number): Promise<void> };
 
 export const realTiming: DrainTiming = { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
@@ -63,14 +47,12 @@ export class DrainGate {
     return this.run !== null;
   }
 
-  /** The door of everything that starts a turn. */
   assertOpen(door: string): void {
     if (this.run !== null) {
       throw new SessionRefused(AiErrorCode.ShuttingDown, `the host is draining: ${door} is refused`);
     }
   }
 
-  /** The first call starts `work`; any other, while draining or after, gets its outcome. */
   begin(work: () => Promise<HostDrainOutput>): Promise<HostDrainOutput> {
     this.run ??= work();
     return this.run;
@@ -88,7 +70,6 @@ async function drainRun(host: DrainHost, timing: DrainTiming, input: HostDrainIn
   const restarting = input.restart === true;
   const errors: string[] = [];
   if (restarting) {
-    // published (and stored) before anything stops, so a client waiting for the new host hears it first
     const data = { reason: "restart", ...(input.pendingSwap === undefined ? {} : { pending_swap: input.pendingSwap }) };
     await publishHostEvent(host, EventType.HostRestarting, null, data);
   }
@@ -131,7 +112,6 @@ async function drainRun(host: DrainHost, timing: DrainTiming, input: HostDrainIn
     }
   }
   if (cancel) {
-    // a terminal does not survive the restart: its shell tree is killed and its clients are told in the terminal itself
     try {
       await host.closeAllTerminals("the host is restarting: this terminal is closed");
     } catch (error) {

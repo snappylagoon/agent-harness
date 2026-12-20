@@ -13,17 +13,9 @@ import { writeFileAtomic } from "@agent-harness/plugin-prompts";
 import { canEditCommand, listCommands } from "./Commands";
 import type { CommandHolds, CommandListed } from "./Commands";
 
-/**
- * The host's methods for the user's prompt commands (docs/COMMANDS.md, "Writing, importing and exporting"): one `<name>.md` file per command in the
- * `commandsDir` folder, which the `commands-directory` plugin reads. A text is checked with the plugin's own `parseCommandFile` before anything is
- * written, so the file the host writes is one the plugin accepts, and then with the rules below, which keep a file a person pastes from doing more than
- * a prompt may. A write or a removal re-reads the folder at once (`commandsFiles`), so the command is listed and runnable straight away.
- */
 
 export type CommandDetailed = CommandListed & {
-  /** The body of a prompt command: placeholders `$ARGUMENTS`, `$1` to `$9`, `$name`, `$$`. Empty for an action or a client command. */
   readonly template: string;
-  /** The file as written (a command of the user's folder), or the file a prompt command would be written as (any other); empty for an action or a client command. */
   readonly fileText: string;
 };
 
@@ -60,7 +52,6 @@ type Registered = { readonly id: string; readonly entry: ICommandEntry };
 const registered = (host: IHost): Registered[] => host.kernel.root.commands.list().map(({ id, entry }) => ({ id, entry }));
 const nameOf = (one: Registered): string => one.entry.name ?? one.id;
 
-/** The command a caller names: a registry id as `commands.list` gives it, else a name (`/name` is also taken). */
 function find(host: IHost, key: string): Registered {
   const all = registered(host);
   const wanted = key.startsWith("/") ? key.slice(1) : key;
@@ -71,7 +62,6 @@ function find(host: IHost, key: string): Registered {
   return found;
 }
 
-/** The file of a command of the user's folder, which a person may change: `command_read_only` for any other. */
 function editable(host: IHost, found: Registered): string {
   if (!canEditCommand(host, found.entry) || found.entry.file === undefined) {
     throw new SessionForbidden(CommandFileErrorCode.ReadOnly, `'${nameOf(found)}' is not a file of the user's commands folder and cannot be changed or removed: copy its text into a new command to edit it`);
@@ -79,16 +69,13 @@ function editable(host: IHost, found: Registered): string {
   return found.entry.file;
 }
 
-// --- the text of a command file ---
 
 const json = (value: unknown): string => JSON.stringify(value);
 
-/** The file a prompt command would be written as: the keys a saved file may carry (`name`, `description`, `argument-hint`, `arguments`) and the template. Empty for a command with no template. */
 export function commandFileText(name: string, entry: ICommandEntry): string {
   if (entry.kind !== CommandKind.Prompt || entry.template === undefined) {
     return "";
   }
-  // JSON is YAML: a quoted string or a flow table is read back as it was written
   const lines = ["---", `name: ${json(name)}`, `description: ${json(entry.description)}`];
   if (entry.argumentHint !== undefined && entry.argumentHint !== "") {
     lines.push(`argument-hint: ${json(entry.argumentHint)}`);
@@ -104,10 +91,6 @@ const LABEL = "the command";
 
 type Read = { readonly name: string; readonly entry: ICommandEntry };
 
-/**
- * The command `text` reads as, or a `command_invalid` that says why not: the plugin's own refusals, then the rules of a saved file (a flat name; no `override`,
- * `confirm`, `model` or `allowed-tools`). `fallback` is the name a file without `name` has (the file being updated); null: `name` is needed.
- */
 function checked(text: string, fallback: string | null): Read {
   const invalid = (why: string): SessionRefused => new SessionRefused(CommandFileErrorCode.Invalid, why);
   let read: Read;
@@ -141,9 +124,7 @@ function checked(text: string, fallback: string | null): Read {
   return read;
 }
 
-// --- reading ---
 
-/** The file as it is on disk for a command of the user's folder, else the file a prompt command would be written as. */
 function fileTextOf(host: IHost, found: Registered): string {
   const path = canEditCommand(host, found.entry) ? found.entry.file : undefined;
   return path !== undefined && existsSync(path) ? readFileSync(path, "utf8") : commandFileText(nameOf(found), found.entry);
@@ -157,18 +138,11 @@ async function detailOf(host: IHost, input: CommandCallerInput, found: Registere
   return { ...listed, template: found.entry.template ?? "", fileText: fileTextOf(host, found) };
 }
 
-/** `commands.get`: one command as `commands.list` shows it, with its template and the text of its file. `command_not_found` when none has that id or name. */
 export async function getCommand(host: IHost, input: CommandCallerInput & { readonly commandId: string }): Promise<CommandDetailed> {
   return await detailOf(host, input, find(host, input.commandId));
 }
 
-// --- writing ---
 
-/**
- * `commands.save`: check `text` (the whole file), then write it atomically as `<name>.md` in the user's folder. With `commandId` the command is updated (a
- * changed `name` renames the file); only a file of the folder can be (`command_read_only`). Without it a new command is made, and a name that any command
- * already has is `command_exists`. A text that is refused is `command_invalid` and nothing is written.
- */
 export async function saveCommand(host: IHost, input: SaveCommandInput): Promise<CommandDetailed> {
   const folder = folderOf(host);
   const replacing = input.commandId === undefined ? undefined : find(host, input.commandId);
@@ -191,7 +165,6 @@ export async function saveCommand(host: IHost, input: SaveCommandInput): Promise
   return await detailOf(host, input, written);
 }
 
-/** `commands.delete`: remove the file of a command of the user's folder. */
 export function deleteCommand(host: IHost, commandId: string): Record<string, never> {
   folderOf(host);
   rmSync(editable(host, find(host, commandId)), { force: true });
@@ -199,7 +172,6 @@ export function deleteCommand(host: IHost, commandId: string): Record<string, ne
   return {};
 }
 
-/** `commands.import`: check the text as `commands.save` does and say what it is, and write it only when `save` is true. It runs nothing. A text that does not read answers `valid: false`. */
 export async function importCommand(host: IHost, input: CommandCallerInput & { readonly text: string; readonly save?: boolean }): Promise<ImportCommandOutput> {
   let read: Read;
   try {
@@ -217,7 +189,6 @@ export async function importCommand(host: IHost, input: CommandCallerInput & { r
   return { valid: true, errors: [], preview, exists, saved };
 }
 
-/** `commands.export`: the text of a prompt command to share, and a name for its file. A file of the user's folder is its text as written when it names itself, else the file it would be saved as. */
 export function exportCommand(host: IHost, commandId: string): { readonly text: string; readonly fileName: string } {
   const found = find(host, commandId);
   const name = nameOf(found);

@@ -1,4 +1,3 @@
-// The pure part of "Load allow list into origins" in the Browser consent dialog (docs/BROWSER_PROFILES.md, "Pickers and consent"). Loading only fills the text; nothing is granted until Approve.
 
 import { BROWSER_CONSENT_MAX_ORIGINS } from "@agent-harness/protocol/BrowserAutomation";
 import { BrowserAccessProfileMode } from "../../../../../packages/core/src/BrowserProfiles";
@@ -11,7 +10,6 @@ export type ProfileLoad =
   | { readonly kind: "deny_list" }
   | { readonly kind: "nothing" };
 
-/** The origins text after loading an allow list: the lines already there are kept, each exact host adds a distinct `https://host` line, up to the grant cap. A deny list cannot load. */
 export function loadProfileOrigins(profile: Pick<ProfileRow, "mode" | "patterns">, existingText: string): ProfileLoad {
   if (profile.mode !== BrowserAccessProfileMode.AllowList) return { kind: "deny_list" };
   const lines = existingText.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);

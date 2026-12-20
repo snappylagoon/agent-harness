@@ -1,9 +1,3 @@
-/**
- * A deep copy of `value` as JSON would write it (`toJSON` called, `undefined` and functions left out, a date as its text,
- * a non-finite number as null), with one difference: bytes stay bytes. A file part's `data` is a `Uint8Array`; through
- * `JSON.parse(JSON.stringify(...))` it becomes `{"0":1,...}`, which no longer parses as a file. The storage codec writes
- * bytes as `$bytes` and reads them back.
- */
 export function jsonCopy<T>(value: T): T {
   return copied(value) as T;
 }

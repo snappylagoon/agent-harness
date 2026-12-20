@@ -12,7 +12,6 @@ import { ISSUE_LABEL_KEY } from "@agent-harness/sessions/services/DelegateIssues
 import { newProject, newSessionProject } from "@agent-harness/sessions/records/index";
 import { fresh, seedSession, seedTurn } from "../db/support";
 
-// The three issue tools (issue_read, issue_write with an op, issue_review) as a model calls them: on the board of the chat the call runs in, through the same service as the host.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -44,7 +43,6 @@ async function world() {
       }),
     );
   };
-  /** The JSON a completed call gives, after its lead. */
   const json = (outcome: AiToolOutcome): any => {
     expect(outcome.kind).toBe("completed");
     const text = (outcome as { output: string }).output;
@@ -78,7 +76,6 @@ describe("on the board of the chat", () => {
 });
 
 describe("the scope of issue_read", () => {
-  /** Task "mine" on the chat, "other chat" on a second chat of the same project, "elsewhere" on a chat of another project. */
   async function board() {
     const w = await world();
     const second = (await seedSession(w.uow, { ownerId: ann.id, tenant: "default", agentRef: "orchestrator" })).session;
@@ -207,7 +204,6 @@ describe("the origin link of a created issue", () => {
 });
 
 describe("issue_review", () => {
-  /** Issue 1 on the board, moved to the state; the delegate that works on it is assigned. */
   async function inState(w: World, state: IssueState) {
     await w.call(ISSUE_WRITE, { op: IssueWriteOp.Create, title: "work" });
     await w.call(ISSUE_WRITE, { op: IssueWriteOp.Update, number: 1, assignee: "builder" });

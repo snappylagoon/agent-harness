@@ -100,7 +100,6 @@ describe("delivery: the three places the origin turn can be", () => {
     expect(steers[0]).toMatchObject({ kind: SessionRequestKind.Steer, idempotencyKey: `job:${job.id}`, state: SessionRequestState.Queued });
     expect(steers[0]?.content.content[0]).toMatchObject({ text: jobResultText(stored) });
     expect(steers[0]?.options["metadata"]).toMatchObject({ trigger: "job_result", job_id: job.id, origin_turn_id: turn.id });
-    // no turn was started for it
     expect((await world.uow.turns.current(world.session.id))?.id).toBe(turn.id);
   });
 
@@ -128,7 +127,6 @@ describe("delivery: the three places the origin turn can be", () => {
     expect(textOf(pending)).toBe(jobResultText(stored));
     expect(textOf(pending)).toContain(`status="done">\nrun_tests succeeded\n212 passed`);
 
-    // it runs, and its first message is the job's result
     const ran = await executeTurn(world.env, { turnId: pending.id, worker: "w2" });
     await world.uow.commit();
     expect(ran.turn.state).toBe(SessionTurnState.FinalAnswer);
@@ -221,7 +219,6 @@ describe("lost jobs", () => {
     expect(textOf(turn)).toContain(
       `job="${dead.id}" call="call-1" status="lost">\nrun_tests lost\nthe process that ran it stopped; whatever it had done stays done`,
     );
-    // a second sweep finds nothing more
     expect(await recoverLostJobs(world.env, { workerGone: (id) => id === "w-dead" })).toMatchObject({ lost: [], delivered: [] });
   });
 
@@ -288,7 +285,6 @@ describe("a job outlives its turn", () => {
 
     await requestCancel(world.env, { caller: ann, sessionId: world.session.id, reason: "stop" });
     await world.uow.commit();
-    // the turn's process stops it: closed canceled
     turn.endedAt = new Date();
     await sayCanceled(world.env, turn);
     expect(await world.uow.turns.move(turn, { kind: TurnEventKind.End, to: SessionTurnState.Canceled })).toBe(true);

@@ -12,8 +12,6 @@ import type { SessionBinding } from "@agent-harness/host/ProjectBinding";
 import { ProjectKind } from "@agent-harness/core";
 import { quietChat } from "./QuietChat";
 
-// A chat in a project starts as the shipped orchestrator, is offered the agents of its allowlist as background delegates (with the
-// running cap), and reads the reference folders of its layer (read only). The model is the fake provider.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -61,7 +59,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
@@ -137,7 +134,6 @@ describe("project workspace Orchestrator initialization", () => {
   });
 });
 
-/** The tool names the model is sent on the first turn of a session. */
 async function offered(host: IHost, sessionId: string): Promise<string[]> {
   const binding = (host.kernel.root.providers.get("fake") as unknown as { factory(): { requests: { tools?: { function: { name: string } }[] }[] } }).factory();
   const before = binding.requests.length;

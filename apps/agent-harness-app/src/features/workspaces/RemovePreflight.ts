@@ -4,7 +4,6 @@ import { TaskFolderErrorReason } from "@agent-harness/protocol/TaskFolderErrorRe
 
 import { TASK_FOLDER_REASON_MESSAGES } from "./WorkspaceMessages";
 
-/** The parts of a `projects.workspaces.list` item the dialog reads. */
 export interface RemoveItem {
   readonly name: string;
   readonly sessions: readonly string[];
@@ -24,14 +23,11 @@ export type RemoveBlockerKind = (typeof RemoveBlockerKind)[keyof typeof RemoveBl
 
 export interface RemoveBlocker {
   readonly kind: RemoveBlockerKind;
-  /** Null for the whole folder. */
   readonly repo: string | null;
   readonly text: string;
-  /** Ignored files with no copy, for at_risk. */
   readonly files: readonly string[];
 }
 
-/** What a failed remove carries: its code and host details (`atRisk: {repo, files[]}[]`, `complete`). */
 export interface RemoveFailure {
   readonly code?: string;
   readonly message: string;
@@ -39,14 +35,11 @@ export interface RemoveFailure {
 }
 
 export interface RemoveOffer {
-  /** The Force button may show. Never for a folder in use or a protected path. */
   readonly canForce: boolean;
-  /** Without force the host refuses: something is dirty, unmerged or at risk. */
   readonly forceNeeded: boolean;
   readonly blockers: readonly RemoveBlocker[];
 }
 
-/** The at-risk entries of a refusal; empty when the host sent none. */
 export function atRiskOf(failure: RemoveFailure | null): { repo: string; files: string[] }[] {
   const raw = failure?.details?.atRisk;
   if (!Array.isArray(raw)) return [];
@@ -58,7 +51,6 @@ export function atRiskOf(failure: RemoveFailure | null): { repo: string; files: 
   });
 }
 
-/** The rows the Remove dialog shows before the call, from the list item, plus what the last refusal taught. At-risk files and the branch fate are not known before the call. */
 export function removeOffer(item: RemoveItem, failure: RemoveFailure | null = null): RemoveOffer {
   const blockers: RemoveBlocker[] = [];
   for (const repo of item.repos) {
@@ -88,14 +80,12 @@ export interface RemoveParams {
   readonly force?: boolean;
 }
 
-/** Force is sent only when true. */
 export function removeParams(projectId: string, name: string, force: boolean): RemoveParams {
   return { projectId, name, ...(force ? { force: true } : {}) };
 }
 
 export type BranchOutcomeLike = { readonly name: string | null; readonly deleted: true } | { readonly name: string | null; readonly kept: true; readonly reason: TaskFolderErrorReason };
 
-/** One line per repo after Done: the branch is deleted, or kept with the reason from the table. */
 export function branchOutcomeLines(repos: readonly { readonly repo: string; readonly branch: BranchOutcomeLike }[]): string[] {
   return repos.map(({ repo, branch }) => {
     const label = branch.name === null ? repo : `${repo} (${branch.name})`;

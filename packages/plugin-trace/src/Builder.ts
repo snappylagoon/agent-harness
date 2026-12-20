@@ -6,7 +6,6 @@ import { SessionEventKind, describeSeparator, type TurnSeparator, type Session, 
 import { streamTurnTrace, loadSession, type SessionEnv } from "@agent-harness/sessions/services";
 import { AiAgentEventKind } from "@agent-harness/agent";
 
-/** What a step of a trace is. */
 export const TraceKind = {
   Session: "session",
   Turn: "turn",
@@ -17,48 +16,36 @@ export const TraceKind = {
   Approval: "approval",
   EscalatedApproval: "escalated_approval",
   Job: "job",
-  /** A run of an operation that has no step of its own (the title, a decision, a permission check, the catalogue pick, a turn summary): its status, result and what it made. */
   Operation: "operation",
-  /** One executor the run tried: its endpoint, model, status, confidence and usage. */
   OperationAttempt: "operation_attempt",
-  /** A compaction: the run of `summaries.session` (or the attempt that failed). */
   Summary: "summary",
-  /** What recall gave a turn: the run of `memory.recall`, the facts injected and what judged them. */
   MemoryRecalled: "memory_recalled",
-  /** What a turn's fact extraction kept: the run of `memory.extract`, the facts written. */
   MemoryExtracted: "memory_extracted",
-  /** What changed since the timeline's previous turn (model, reasoning, a day gap, a branch): a label between turns, never context. */
   Separator: "separator",
   Skill: "skill",
 } as const;
 export type TraceKind = (typeof TraceKind)[keyof typeof TraceKind];
 
-/** The step kind of the operations that have one of their own; every other operation's run is an `operation` step. */
 const TRACE_KIND_OF_OPERATION: Readonly<Record<string, TraceKind>> = {
   [OPERATIONS["summaries.session"].id]: TraceKind.Summary,
   [OPERATIONS["memory.recall"].id]: TraceKind.MemoryRecalled,
   [OPERATIONS["memory.extract"].id]: TraceKind.MemoryExtracted,
 };
 
-/** Which plugin provided something, as the kernel recorded it when the call was made. */
 export interface ITraceProvenance {
   readonly kind: string;
   readonly registry: string;
   readonly id: string;
-  /** The plugin row; `null`: nothing provided it (an agent's own tool, or the plugin was gone). */
   readonly plugin: string | null;
   readonly bundle?: string;
   readonly version?: string;
   readonly swaps?: number;
-  /** The boot of the kernel that noted it. */
   readonly boot?: string;
 }
 
 export interface ITraceNode {
-  /** `<kind>:<key>`: unique in the trace. */
   readonly id: string;
   readonly kind: TraceKind;
-  /** The step this one hangs from; `null` for the root of the trace only. */
   readonly parentId: string | null;
   readonly sessionId: string;
   readonly turnId?: string;
@@ -72,18 +59,14 @@ export interface ITraceNode {
 
 export interface ISessionTrace {
   readonly sessionId: string;
-  /** Every step of the session and of every sub-agent session below it, in the order they began. */
   readonly nodes: readonly ITraceNode[];
   readonly sessions: readonly { readonly id: string; readonly parentSessionId: string | null; readonly agentRef: string; readonly sessionType: string }[];
-  /** Why the trace cannot be trusted as complete: steps with no parent, a call with no result; empty for a sound one. */
   readonly problems: readonly string[];
 }
 
-/** What a trace is built from: the stores of a deployment, and who may read them. No plugin and no registry is consulted. */
 export interface ITraceSource {
   readonly env: SessionEnv;
   readonly caller: AiCaller;
-  /** The provenance archived for a turn (`TraceArchive.read`, or `readProvenance` over its folder). */
   provenanceOf(turnId: string): readonly IProvenanceRecord[] | Promise<readonly IProvenanceRecord[]>;
 }
 
@@ -113,7 +96,6 @@ function textOf(value: unknown, max = 200): string {
   return text.length > max ? `${text.slice(0, max)}...` : text;
 }
 
-/** Collects the steps of one build. */
 class Collector {
   readonly nodes: ITraceNode[] = [];
 
@@ -130,7 +112,6 @@ class Collector {
   }
 }
 
-/** A turn's steps, from its stored events (the trace store) and its stored provenance. */
 async function addTurn(source: ITraceSource, out: Collector, session: Session, turn: SessionTurn, parentId: string): Promise<void> {
   const records = await source.provenanceOf(turn.id);
   const turnNode = `turn:${turn.id}`;
@@ -153,8 +134,6 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
     provenance,
   });
 
-  // what recall injected and what extraction found are records of the turn's own transcript (stored messages), so a trace shows them
-  // as the turn saw them, whatever became of the facts since
   const stored = (await source.env.uow.messages.ofTurns([turn.id])).map((row) => row.message);
   const recalledOf = stored.flatMap((message) => aiMessageExtensions(message, AiMemoryRecalledExtension));
   const written = (await source.env.uow.memories.ofSession(session.id)).filter((fact) => fact.sourceTurnId === turn.id);
@@ -220,7 +199,6 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
         }
       }
     } else if (kind === AiAgentEventKind.OperationCompleted || kind === AiAgentEventKind.OperationFailed || kind === AiAgentEventKind.OperationSkipped) {
-      // one event per run: the run is a step, each executor attempt a step below it
       const run = e["run"] as Json;
       const attempts = (e["attempts"] ?? []) as Json[];
       const operation = String(run["operation"]);
@@ -337,7 +315,6 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
           data: { ...asked.data, ...decided },
         };
       } else {
-        // decided without being asked (the run allowed it): the decision is the whole step
         steps.push({
           ...base,
           id,
@@ -358,7 +335,6 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
       const begun = started.get(String(call["callId"]));
       const output = call["result"]?.output ?? call["error"]?.message ?? "";
       if (begun === undefined) {
-        // a call that never started (denied, or refused) is made from its result
         steps.push(callNode(call, at, []));
       }
       steps.push({
@@ -407,18 +383,10 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
   }
 }
 
-/**
- * The explanation of a session, from stored data alone: its turns, their model requests and responses, tool calls and results,
- * approvals (the loop's, and the ones a sub-agent raised at the origin session), the sub-agent sessions below it and the jobs it
- * started, each step naming the step it hangs from, with which plugin (row, bundle hash, version) served the model, the tool and
- * the harness when it was called. It reads the session stores, the turn trace and the provenance archive: nothing live.
- */
 export async function buildSessionTrace(source: ITraceSource, sessionId: string): Promise<ISessionTrace> {
   const out = new Collector();
   const uow = source.env.uow;
-  /** The turn a job's end started, to the job: that turn hangs from the job it delivers. */
   const deliveredBy = new Map<string, string>();
-  // the caller must be able to view it: a session they may not see is not found (a coded refusal, not a plain Error)
   const root = await loadSession(source.env, sessionId, source.caller);
 
   const walk = async (session: Session, parentId: string | null): Promise<void> => {
@@ -477,7 +445,6 @@ export async function buildSessionTrace(source: ITraceSource, sessionId: string)
   };
   await walk(root, null);
 
-  // the approvals sub-agents raised at the origin session: each hangs from the step that asked, in the session that raised it
   const known = new Set(out.sessions.map((one) => one.id));
   for (const ask of await uow.approvalAsks.ofRoot(root.id)) {
     if (!known.has(ask.raisedSessionId)) {
@@ -509,7 +476,6 @@ export async function buildSessionTrace(source: ITraceSource, sessionId: string)
     });
   }
 
-  // in the order the steps began; a step keeps its place among equals
   const ordered = out.nodes
     .map((node): ITraceNode => (node.kind === TraceKind.Turn && deliveredBy.has(node.turnId!) ? { ...node, parentId: deliveredBy.get(node.turnId!)! } : node))
     .map((node, index) => ({ node, index }))
@@ -518,10 +484,6 @@ export async function buildSessionTrace(source: ITraceSource, sessionId: string)
   return { sessionId, nodes: ordered, sessions: out.sessions, problems: traceProblems(ordered) };
 }
 
-/**
- * What is wrong with a trace as an explanation: a step that names a parent the trace does not have, more than one root, a
- * tool call with no result, or a turn whose own counts of model and tool calls are more than the trace holds.
- */
 export function traceProblems(nodes: readonly ITraceNode[]): string[] {
   const problems: string[] = [];
   const ids = new Set(nodes.map((node) => node.id));
@@ -537,7 +499,6 @@ export function traceProblems(nodes: readonly ITraceNode[]): string[] {
       problems.push(`${node.id} has no result`);
     }
   }
-  // what the turn row counted is in the trace: a turn whose events were lost is not explained by the steps that are left
   for (const turn of nodes.filter((node) => node.kind === TraceKind.Turn)) {
     const models = nodes.filter((node) => node.turnId === turn.turnId && node.kind === TraceKind.ModelResponse).length;
     const calls = nodes.filter((node) => node.turnId === turn.turnId && node.kind === TraceKind.ToolCall).length;
@@ -551,7 +512,6 @@ export function traceProblems(nodes: readonly ITraceNode[]): string[] {
   return problems;
 }
 
-/** What a model response's trace node shows of its usage: the counts, and the share of the input the provider's cache served. */
 function cacheUsage(usage: Json): Json {
   const counts = {
     inputTokens: Number(usage.inputTokens ?? 0),

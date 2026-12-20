@@ -4,9 +4,6 @@ import type { ComposerProps } from "../chat/Composer";
 import { probeRender } from "../../lib/RenderProbe";
 import { ComposerSlot } from "./ComposerSlot";
 
-// The composer of a chat re-rendered on every streamed delta because the chat built new closures for it on each render. This wrapper hands the
-// composer FIXED functions (each calls the latest one the chat gave) and renders it again only when a value it shows changes, so a delta of
-// the answer does not touch the composer and its chrome (pickers, meter, tooltips).
 
 type Props = ComposerProps;
 const sameValues = (before: Props, after: Props): boolean => {
@@ -15,7 +12,6 @@ const sameValues = (before: Props, after: Props): boolean => {
     const a = before[key];
     const b = after[key];
     if (typeof a === "function" && typeof b === "function") continue;
-    // the ask the model waits on is rebuilt by the chat each render: compare what it says
     if (key === "ask" ? JSON.stringify(a) !== JSON.stringify(b) : !Object.is(a, b)) return false;
   }
   return true;

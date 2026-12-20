@@ -11,15 +11,12 @@ import { native, setNative } from "@agent-harness/app/native/Native";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The inbox, the badge, the presence and the OS notice, over the demo's in-memory bus. A second window is played by calling the demo client directly.
-// Registered by `Ui.test.tsx`, which owns the one DOM.
 
 const body = () => within(document.body);
 const badge = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-testid="inbox-badge"]');
 const count = (demo: DemoBackend, method: string): number => demo.calls.filter((call) => call.method === method).length;
 
 export function notificationsTests(): void {
-  // the hooks below belong to this describe: at the top level they would stub the native opener for every test of Ui.test.tsx
   describe("notifications", () => {
     let demo: DemoBackend;
     let restore: (() => void) | null = null;
@@ -60,7 +57,6 @@ export function notificationsTests(): void {
 
       test("the list shows the fixed titles; opening one marks it seen once, dismiss calls the SDK once", async () => {
         open();
-        // the app opens a session only once it resolves it: the notifications name sessions the demo really has
         const [s1, s2] = [(await demo.client.sessions.create({})).session.id, (await demo.client.sessions.create({})).session.id];
         demo.notifications.raise("approval_needed", s1);
         demo.notifications.raise("turn_failed", s2);
@@ -103,7 +99,6 @@ export function notificationsTests(): void {
       ])("os_client_id of %s: %p notices besides the sentinel", async (_name, target, shown) => {
         open();
         await waitFor(() => expect(count(demo, "presence.set")).toBeGreaterThan(0));
-        // events are ordered: the sentinel naming this window is shown last, so what came before it has been handled by then
         await body().findByRole("button", { name: "Notifications" });
         await new Promise((resolve) => setTimeout(resolve, 20));
         demo.notifications.publish("notification.created", { notification_id: "n-x", kind: "turn_failed", session_id: null, os_client_id: target() });
@@ -120,7 +115,6 @@ export function notificationsTests(): void {
         return session.id;
       };
       const quiet = () => new Promise((resolve) => setTimeout(resolve, 2_000));
-      // A hidden window is no OS target of the demo's own `notification.created`, so these tests see the ask notice alone (the server notice is the OS notice's tests above).
       const visibility = (state: string): void => void Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
       beforeEach(() => visibility("hidden"));
       afterEach(() => visibility("visible"));
@@ -135,7 +129,7 @@ export function notificationsTests(): void {
         const id = await ask("One");
         await waitFor(() => expect(notices).toEqual(["Allow write_note?"]), { timeout: 4_000 });
         clicks[0]!();
-        await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${id}`)); // a workspace address is committed once its session resolved
+        await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${id}`));
       }, 10_000);
 
       test("two asks in a burst coalesce into one notice", async () => {
@@ -194,7 +188,6 @@ export function notificationsTests(): void {
         open(`#/sessions/${session.id}`);
         await body().findByRole("button", { name: "Notifications" });
         expect(document.querySelector('[data-testid="presence-bar"]')).toBeNull();
-        // another window of the same person looks at the chat: the header shows it
         await demo.client.presence.set({ clientId: "other-window", visible: true, focusedSessionId: session.id });
         await waitFor(() => expect(document.querySelector('[data-testid="presence-bar"]')).not.toBeNull());
         expect(document.querySelector('[data-testid="presence-typing"]')).toBeNull();

@@ -1,4 +1,3 @@
-/** `client.log`: the app's slow and failed events, written to the host log as `client_event` (docs/LOGGING.md). Ids, names and numbers only. */
 
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import type { AiCaller } from "@agent-harness/core";
@@ -13,7 +12,6 @@ export type ClientLogEvent = {
 };
 export type ClientLogInput = { readonly caller: AiCaller; readonly events: readonly ClientLogEvent[] };
 
-/** Write each event; a long task or slow call is a warning, an error or failed call an error. Returns how many were written. */
 export function logClientEvents(input: ClientLogInput): number {
   for (const { kind, ...rest } of input.events) {
     const level = kind === ClientEventKind.ResizeProbe ? HostLogLevel.Info : undefined;

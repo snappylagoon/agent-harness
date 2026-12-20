@@ -29,15 +29,9 @@ import type { ArgumentType, OriginFilter, PromptArgumentForm, PromptCheck, Promp
 import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
 
-// The Prompts tab of the settings screen (docs/APP.md, "Prompts"): the person's own reusable prompts, the prompt commands that run as `/name` in the composer.
-// <search> <list or grid> <Import> <New prompt>, then the prompts with where each comes from (Mine, Shipped, Workspace) as a badge and an Origin filter. A
-// prompt of the person's own opens in the editor (a form next to the whole file); a shipped or a working folder's opens read-only, with "Duplicate to edit"
-// (a copy under a free name). Export gives the file to copy or download; Import reads a file from a text box or a file input and shows its text before
-// anything is written. The editor's check is the app's reading of the host's rules; what the host refuses is shown under the editor.
 
 const refreshKey = ["commands"] as const;
 
-/** A host with no folder for the person's commands answers 501: the tab says so, not that something failed. */
 const notConfigured = (error: unknown): boolean => isAgentError(error) && error.status === 501;
 
 function Badges({ row }: { row: PromptRow }) {
@@ -90,7 +84,6 @@ function Actions({ row, act, busy }: { row: PromptRow; act: Act; busy: boolean }
   );
 }
 
-/** The name as the one tab stop of its row or card: Enter opens the same editor or view as the Edit or View button, as a click on the rest of the row does. */
 function NameButton({ row, act }: { row: PromptRow; act: Act }) {
   return (
     <button type="button" className="text-left font-mono text-sm font-medium hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => act.open(row)}>
@@ -144,7 +137,6 @@ function PromptsGrid({ rows, act, acting }: { rows: readonly PromptRow[]; act: A
   );
 }
 
-/** What the check says about a prompt: what keeps it from being saved, and what is allowed and probably not meant. */
 function CheckPanel({ check, shown }: { check: PromptCheck; shown: boolean }) {
   return (
     <>
@@ -207,24 +199,20 @@ function ArgumentRows({ args, view, onChange }: { args: readonly PromptArgumentF
 }
 
 type EditorProps = {
-  /** The prompt being edited or viewed; null for a new one. */
   readonly row: PromptRow | null;
   readonly view: boolean;
   readonly start: PromptForm;
-  /** The file as it is, when it cannot be shown as a form (a refused file): the editor opens on the file. */
   readonly startText: string | null;
   readonly onDuplicate: (form: PromptForm) => void;
   readonly onClose: () => void;
   readonly onSaved: () => void;
 };
 
-/** The editor: a form and the whole file of the same document, one shown at a time (the file is the escape hatch: it can say what the form does not). */
 function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: EditorProps) {
   const client = useClient();
   const [mode, setMode] = useState<"form" | "text">(startText === null ? "form" : "text");
   const [form, setForm] = useState<PromptForm>(start);
   const [text, setText] = useState(startText ?? "");
-  // what is wrong is said once the person has touched the editor (a new prompt starts empty), and at once for a file that opens as text
   const [touched, setTouched] = useState(startText !== null);
   const editingId = row !== null && row.canEdit ? row.id : undefined;
   const check = mode === "form" ? checkPrompt(form) : checkPromptText(text);
@@ -342,10 +330,8 @@ function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: 
   );
 }
 
-/** What opening a prompt of the library means: change it, look at it, or start a copy of it. */
 type Opening = "edit" | "view" | "copy";
 
-/** Opens the editor on the file the host holds (a shipped or a working folder's too: for those it is the file they would be saved as). */
 function EditorOf({ row, how, taken, onDuplicate, onClose, onSaved }: { row: PromptRow; how: Opening; taken: readonly string[]; onDuplicate: (form: PromptForm) => void; onClose: () => void; onSaved: () => void }) {
   const client = useClient();
   const detail = useQuery({ queryKey: keys.commands.file(row.id), queryFn: async () => (await client.commands.get({ commandId: row.id })).command, retry: false });
@@ -415,7 +401,6 @@ function ExportDialog({ row, onClose }: { row: PromptRow; onClose: () => void })
   );
 }
 
-/** Import: the file from a text box or a file input; checked by the host, its text shown (it becomes the person's own message), written only when asked. */
 function ImportDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const client = useClient();
   const [text, setText] = useState("");
@@ -516,9 +501,7 @@ export function PromptLibraryTab() {
   const [view, setView] = useCollectionView("prompts");
   const [dialog, setDialog] = useState<Dialogs>({ kind: "none" });
   const [acting, setActing] = useState<string | null>(null);
-  // every command is read (the names that are taken are the actions' too); the library shows the prompts among them
   const list = useQuery({ queryKey: keys.commands.library, queryFn: async () => (await client.commands.list({})).items, retry: false });
-  // the composer's lists are under the same key prefix: a change shows there too
   const refresh = (): Promise<void> => queries.invalidateQueries({ queryKey: refreshKey });
   const remove = useMutation({
     mutationFn: async (row: PromptRow) => {

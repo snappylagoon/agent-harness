@@ -17,8 +17,6 @@ import { filterProfiles, modeLabel, patternCountLabel, sortProfiles } from "./Br
 import { CollectionToolbar } from "./CollectionToolbar";
 import { LOCKED_HEADER, ScrollPages } from "./ScrollPages";
 
-// The Browser profiles tab of the settings screen (docs/BROWSER_PROFILES.md): the named allow and deny lists of sites the browser may open. A list with search, New, and Edit and Delete
-// per row; the editor is BrowserProfileEditorDialog, driven by the reducer held here. Only an operator is offered the tab (SettingsNav).
 
 export function BrowserProfilesTab() {
   const client = useClient();
@@ -40,7 +38,6 @@ export function BrowserProfilesTab() {
       notifyError(error);
     },
   });
-  // a refetched list that no longer says what the draft was opened on (changed, or gone) outdates the draft still being written
   const target = editor.kind === BrowserProfileEditorKind.Editing ? editor.target : null;
   const seen = target === null ? undefined : list.data?.find((one) => one.id === target.id);
   const seenRevision = seen?.revision ?? null;

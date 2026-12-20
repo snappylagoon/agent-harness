@@ -18,14 +18,9 @@ import { SettingsSections, useSettingsForm } from "./SettingsSections";
 import type { SectionName } from "./SettingsSections";
 import type { Dict } from "./TypeSettings";
 
-// The session types editor: the settings of one type over the same document the type stores, in two views. General is labelled sections, each with a short help (the
-// ones a session's own settings use too, `SettingsSections`, without what the Operations view holds: Automations and Memory); Operations is one card per aspect of the
-// engine's own work (`OperationsView`). Both edit one draft, so one Save settings keeps both. Save writes the draft as the type's next version
-// (`expectedVersion`: a stale form is refused, not merged).
 
 export type StoredTypeSettings = MethodResult<"session_types.settings.get">["settings"];
 
-/** What the Operations view holds, so General leaves it out. */
 const OPERATION_SECTIONS: readonly SectionName[] = ["automations", "memory"];
 
 export function TypeSettingsEditor({ code, stored, view = SessionsView.General }: { code: string; stored: StoredTypeSettings | undefined; view?: SessionsView }) {
@@ -63,10 +58,6 @@ export function TypeSettingsEditor({ code, stored, view = SessionsView.General }
   );
 }
 
-/**
- * The history of one type's stored settings (`session_types.settings.*`): list, compare and restore. A restore passes the newest version as `expectedVersion`
- * (a stale one is refused with `settings_version_conflict`, shown in the dialog) and reads the stored settings again, which resets the editor's draft.
- */
 export function TypeHistory({ code }: { code: string }) {
   const client = useClient();
   const source = useMemo(() => typeSettingsSource(client, code), [client, code]);

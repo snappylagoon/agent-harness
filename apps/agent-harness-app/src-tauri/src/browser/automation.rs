@@ -1,12 +1,12 @@
-//! Fixed visible-browser controller. Only the private parent's immutable claim
-//! supplies authority. No page bridge, arbitrary evaluator, selector or debugger endpoint.
-//! Input uses one fixed isolated-world DOM function; synthetic events grant no user activation.
-//!
-//! Page: absent -> loading(epoch) -> ready(epoch) -> revoked (terminal).
-//! Action: claimed -> reserved -> dispatched -> completed OR uncertain.
-//! Observation failures refuse; after first possible input, failures are uncertain.
-//! Each action ID is consumed once. Navigation invalidates every element ref;
-//! same-document input revalidates the original document/backend node immediately.
+
+
+
+
+
+
+
+
+
 use super::{
     automation_cleanup::{self, Completion, CompletionState, PageCleanup},
     automation_contract::{Action, Identity, Request},
@@ -80,7 +80,7 @@ struct Pane {
     disposal: Cell<Disposal>,
     app: Option<tauri::AppHandle>,
     denied_navigation: Cell<u64>,
-    /// Engine chosen by the trusted `open` request; `Cdp` unless it said `in_page`.
+
     engine: super::driver::EngineKind,
 }
 enum Claim {
@@ -456,7 +456,7 @@ struct Operation {
     object_group: String,
     context: Cell<i64>,
     object: RefCell<Option<String>>,
-    /// Internal observe-after-act request. No current code path sets it (always `None`).
+
     #[allow(dead_code)]
     observe: Option<super::driver::ObserveRequest>,
     #[allow(dead_code)]
@@ -597,7 +597,6 @@ fn call_attested(op: Rc<Operation>, step: Step) -> Result<(), String> {
     let object = op.object.borrow().clone();
     let atomic = if matches!(step, Step::Atomic) {
         let native_interior = windows::automation_input_bounds(&op.request.identity.instance_id)?;
-        // null: any public http(s) origin (the page script then checks only the scheme)
         let origins = match &op.pane.authority.navigation {
             super::automation_contract::Navigation::ApprovedOrigins { origins } => {
                 Some(origins.clone())
@@ -632,7 +631,6 @@ fn call_attested(op: Rc<Operation>, step: Step) -> Result<(), String> {
             atomic,
         },
     )?;
-    // One fixed node-bound synchronous DOM operation may run reentrant handlers.
     op.check().map_err(str::to_string)?;
     if matches!(step, Step::Atomic) {
         *op.phase.borrow_mut() = Phase::Dispatched;
@@ -891,7 +889,6 @@ fn begin(
         observer: RefCell::new(None),
     });
     if op.observe.is_some() {
-        // Opt-in only: starts the CDP network observer; no current request sets `observe`.
         *op.observer.borrow_mut() = cdp::CdpNetworkObserver::start(&op.core).ok();
     }
     let prior = p.active.borrow().clone();
@@ -904,7 +901,6 @@ fn begin(
         op.fail(code);
         return Ok(());
     }
-    // The in-page engine is driven off the UI thread through `driver::inpage::ChannelHost`; its Windows wiring is a pending manual proof, so the page refuses instead of silently using CDP.
     if p.engine == super::driver::EngineKind::InPage {
         op.fail(super::driver::code::NATIVE_UNAVAILABLE);
         return Ok(());
@@ -1059,7 +1055,7 @@ async fn close_set(
     })
     .await
 }
-/// Native-parent-only drain; no shell/JS receipt or completion input exists.
+
 pub(crate) async fn close_automation(
     app: &tauri::AppHandle,
     deadline: Instant,
@@ -1250,8 +1246,6 @@ pub(super) async fn control(window: WebviewWindow, value: Value) -> Result<Value
                     })
                 }
             };
-            // Posting is separate from effects. A failed publication never retries
-            // an operation; retained host action state records uncertainty.
             let r = relay.clone();
             tauri::async_runtime::spawn_blocking(move||{
                 if let Some(png)=completed.png.take(){
@@ -1269,9 +1263,9 @@ pub(super) async fn control(window: WebviewWindow, value: Value) -> Result<Value
     }
 }
 
-/// Fixed owned native fixture only; never registered in the product IPC table.
-/// It exercises the same claim store and COM operations, without representing
-/// a retained parent or model-driven tool acceptance.
+
+
+
 #[cfg(debug_assertions)]
 #[allow(dead_code)]
 pub(crate) async fn fixture_prepare(window: &WebviewWindow, value: Value) -> Result<Value, String> {

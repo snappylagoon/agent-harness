@@ -7,8 +7,6 @@ import { pathToFileURL } from "node:url";
 import { LEGACY_CAPABILITIES, PluginCapability, PluginTrust, bootHarness, definePlugin, effectiveSetOf, legacyCapabilitiesWarning } from "@agent-harness/kernel";
 import type { PluginCapabilityName } from "@agent-harness/kernel";
 
-// The capability rule of docs/PLUGIN_CAPABILITIES.md: no `capabilities` field gives the legacy set (the six contribute_* names, nothing
-// else); a field gives exactly the listed names. One warning per bundled plugin that has no field.
 
 const contribute = [...LEGACY_CAPABILITIES].sort();
 const rows: { name: string; capabilities: readonly string[] | undefined; expected: readonly PluginCapabilityName[] }[] = [

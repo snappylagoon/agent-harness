@@ -33,37 +33,28 @@ import { EndToEndWorld, endToEndSteps } from "../EndToEnd/EndToEndSteps";
 
 const REPO_PLUGINS = resolve(import.meta.dir, "../../../../packages").replaceAll("\\", "/");
 
-/** A feature says `<own>` for our own loop, whatever it is called. */
 function named(text: string): string {
   return text.replaceAll("<own>", INTERNAL_HARNESS_NAME);
 }
 
 const names = (list: string): string[] => list.split(",").map((one) => one.trim()).filter((one) => one !== "");
 
-/** What a person asked the agent of a session to be, kept as data: the agent is built again from the registries at every turn. */
 export interface IAgentPlan {
   harness: string;
   model: string;
-  /** Registry tool ids the agent may use; null: all that are mounted. */
   tools: string[] | null;
-  /** Whether the agent has a person of its own that approves every ask. */
   approves: boolean;
-  /** The person's answer to an ask when `approves`: true (the default) allows it. */
   allows?: boolean;
-  /** Sub-agents: name, the model it runs on and the tools it may use. Each asks nobody of its own. */
   delegates: { name: string; model: string; tools: string[] }[];
-  /** How the agent keeps its conversation inside its model's window; undefined: the registry agent's default. */
   compaction?: IRegistryCompaction | false;
 }
 
-/** A hook run by an event of the loop, between two iterations: what a scenario does to the plugins while a turn is under way. */
 interface ILoopHook {
   readonly tool: string;
   readonly act: () => Promise<void>;
   done: boolean;
 }
 
-/** One scenario: a kernel from a plugins file, agents built from its registries, sessions on its storage seam, and the trace of them. */
 export class FullLoopWorld extends EndToEndWorld {
   readonly agentEvents: AiAgentEvent[] = [];
 
@@ -75,13 +66,10 @@ export class FullLoopWorld extends EndToEndWorld {
 
   readonly caller = AiCallerSchema.parse({ id: "ann" });
 
-  /** The scripted providers of the standard plugins: provider id to its replies. */
   readonly providers = new Map<string, unknown[]>();
 
-  /** The cards of the scripted models: provider id to its context window and largest reply. */
   readonly cards = new Map<string, { contextTokens: number; outputTokens: number }>();
 
-  /** More rows for the plugins file, beside the standard ones. */
   readonly extraRows: Record<string, unknown>[] = [];
 
   host: IHost | undefined;
@@ -104,7 +92,6 @@ export class FullLoopWorld extends EndToEndWorld {
     return this.path("archive");
   }
 
-  /** The agent of a plan, built from the registries as they are now. */
   async agentFor(plan: IAgentPlan, extra: Partial<IRegistryAgentSpec> = {}): Promise<Awaited<ReturnType<typeof registryAgent>>> {
     const root = this.live.root;
     const delegates: AiDelegate[] = [];
@@ -113,7 +100,6 @@ export class FullLoopWorld extends EndToEndWorld {
         name: one.name,
         description: `${one.name} does its part of the work.`,
         agent: await registryAgent(root, { name: one.name, model: one.model, tools: one.tools, approver: null }),
-        // a session host runs a delegate on its lead's model unless the lead's call names another: the lead may name any model here, as the scenarios do
         validateModel: async () => null,
       });
     }
@@ -130,7 +116,6 @@ export class FullLoopWorld extends EndToEndWorld {
     });
   }
 
-  /** Hooks fire after a tool's result is on the record, before the next model call: the loop is between two iterations. */
   protected async between(event: AiAgentEvent): Promise<void> {
     this.agentEvents.push(event);
     if (event.kind !== "tool.result") {
@@ -150,7 +135,6 @@ export class FullLoopWorld extends EndToEndWorld {
     this.response = await agent.request(prompt, { caller: this.caller });
   }
 
-  /** Where a turn's agent comes from: built per turn from the registries, by the scenario's plan. */
   agentSource(): IAgentSource {
     return new StaticAgentSource(async (_session, _config, commit) => {
       const agent = await this.agentFor(this.plan, { commit });
@@ -159,12 +143,10 @@ export class FullLoopWorld extends EndToEndWorld {
     });
   }
 
-  /** What a world adds to the host it opens (a screen, a search timeout ...). */
   hostOptions(): Partial<HostOptions> {
     return {};
   }
 
-  /** The host of the booted kernel, and the environment sessions run in: its unit of work, its members live from the registries and seams. */
   async openEnv(): Promise<SessionEnv> {
     await this.host?.dispose();
     this.host = await createHost({
@@ -173,7 +155,6 @@ export class FullLoopWorld extends EndToEndWorld {
       agents: this.agentSource(),
       polling: { heartbeatSeconds: 0 },
       trace: { directory: this.path("archive/traces"), flushSeconds: 0.05 },
-      // the worlds make their own session types
       seedSessionTypes: false,
       ...this.hostOptions(),
     });
@@ -211,8 +192,6 @@ export class FullLoopWorld extends EndToEndWorld {
   async explain(): Promise<ISessionTrace> {
     const build = () => buildSessionTrace({ env: this.sessionEnv, caller: this.caller, provenanceOf: this.provenanceOf }, this.sessionId!);
     this.trace = await build();
-    // The host's trace writer flushes on a short timer, so a turn that just ended (one a job's end started) can still be a flush behind:
-    // read again for up to 5 s while the trace complains. A real problem stays and the step that checks it fails as before.
     for (let waited = 0; this.trace.problems.length > 0 && waited < 5000; waited += 50) {
       await new Promise((resolve) => setTimeout(resolve, 50));
       this.trace = await build();
@@ -225,7 +204,6 @@ export class FullLoopWorld extends EndToEndWorld {
     return (this.trace?.nodes ?? []).filter((node) => node.kind === kind);
   }
 
-  /** The standard deployment: clock, storage, scripted providers, our own loop, the router, file tools, a tool plugin of ours, skills, the trace archive. */
   standardRows(): Record<string, unknown>[] {
     return [
       { id: "clock", module: `${REPO_PLUGINS}/plugin-clock/src/Manual.ts`, options: { start: "2031-05-06T07:08:09Z" } },
@@ -248,12 +226,10 @@ export class FullLoopWorld extends EndToEndWorld {
   async bootStandard(): Promise<void> {
     mkdirSync(this.path("box"), { recursive: true });
     mkdirSync(this.path("data"), { recursive: true });
-    // JSON is YAML
     writeFileSync(this.path("plugins.yaml"), JSON.stringify({ plugins: this.standardRows() }, null, 2));
     await this.boot("plugins.yaml");
   }
 
-  /** The kernel is stopped and booted again from `file`: another process, over the same database file and archive. */
   async reboot(file: string): Promise<void> {
     await this.host?.dispose();
     this.host = undefined;
@@ -269,7 +245,6 @@ export const fullLoopSteps = new StepRegistry<FullLoopWorld>();
 const steps = fullLoopSteps;
 fullLoopSteps.use(endToEndSteps as unknown as StepRegistry<FullLoopWorld>);
 
-// ── the deployment ──
 
 steps.step("the provider {string} replies:", (world: FullLoopWorld, id: string, yaml: string) => {
   world.providers.set(id, Bun.YAML.parse(world.fill(yaml)) as unknown[]);
@@ -298,7 +273,6 @@ steps.step("the file {string} does not exist", (world: FullLoopWorld, file: stri
   expect(existsSync(world.path(file))).toBe(false);
 });
 
-// ── the agent, built from the registries ──
 
 function describeMessage(message: AiMessage): string[] {
   return message.content.map((part) => {
@@ -319,7 +293,6 @@ function transcriptOf(response: AiAgentResponse): string[] {
   return response.output.flatMap((message) => describeMessage(message));
 }
 
-/** A line of a transcript, with `*` standing for anything up to the next fixed text (times, ids). */
 function matches(expected: string, actual: string): boolean {
   const pattern = expected.split("*").map((piece) => piece.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
   return new RegExp(`^${pattern}$`).test(actual);
@@ -424,7 +397,6 @@ steps.step("the turn's tool result for {string} says {string}", (world: FullLoop
   expect(JSON.stringify(call!.result ?? call!.error)).toContain(text);
 });
 
-// ── sessions on the storage seam ──
 
 steps.step("I open a session on the storage seam", async (world: FullLoopWorld) => {
   await world.openSession();
@@ -490,7 +462,6 @@ steps.step("the origin session approves it", async (world: FullLoopWorld) => {
   await answerApproval(world.sessionEnv, { caller: world.caller, sessionId: world.sessionId!, askId: ask!.askId, approved: true, reason: "yes" });
 });
 
-// ── background jobs ──
 
 async function jobsOf(world: FullLoopWorld): Promise<Awaited<ReturnType<ISessionUnitOfWork["jobs"]["listBySession"]>>> {
   const found = await world.sessionEnv.uow.jobs.listBySession(world.sessionId!);
@@ -503,7 +474,6 @@ steps.step("the background work of the tool plugin is released and its end deliv
   const until = Date.now() + 8000;
   for (;;) {
     const [job] = await jobsOf(world);
-    // the claim commits first, the delivery after: wait for both
     if (job?.deliveredAt != null && job.delivery !== null) {
       return;
     }
@@ -514,7 +484,6 @@ steps.step("the background work of the tool plugin is released and its end deliv
   }
 });
 
-// The host runs the turn a job's delivery made (its `onTurnPending` is `runDetached`), so the step waits for that run to end; it does not claim the turn itself.
 steps.step("the turn the job's end started is run and ends as {string}", async (world: FullLoopWorld, state: string) => {
   const [job] = await jobsOf(world);
   expect(job!.deliveredTurnId).not.toBeNull();
@@ -535,12 +504,10 @@ steps.step("the trace has a job for {string} that {word} with {string}, delivere
   const call = world.trace!.nodes.find((node) => node.id === jobs[0]!.parentId);
   expect(call?.kind).toBe(TraceKind.ToolCall);
   expect(call?.data["tool"]).toBe(tool);
-  // the turn that delivered its end hangs from the job
   const delivered = world.trace!.nodes.find((node) => node.kind === TraceKind.Turn && node.turnId === jobs[0]!.data["deliveredTurnId"]);
   expect(delivered?.parentId).toBe(jobs[0]!.id);
 });
 
-// ── the trace, explained from stored data ──
 
 steps.step("I explain the session from its stored data", async (world: FullLoopWorld) => {
   await world.explain();
@@ -575,7 +542,6 @@ steps.step("every tool call of the trace hangs from the model response that aske
     const parent = byId.get(call.parentId!);
     expect(parent?.kind, `${call.id} hangs from ${call.parentId}`).toBe(TraceKind.ModelResponse);
     expect(parent!.data["requestedTools"] as string[]).toContain(String(call.data["tool"]));
-    // the model response is the message the call names as its source
     expect(parent!.data["messageId"]).toBe(call.data["sourceMessageId"]);
     const result = byId.get(`tool_result:${call.turnId}:${call.data["callId"]}`);
     expect(result?.parentId).toBe(call.id);
@@ -601,7 +567,6 @@ steps.step("the trace's turns used {int} tokens in and {int} tokens out in {int}
   const sum = (key: "inputTokens" | "outputTokens"): number => responses.reduce((total, node) => total + Number((node.data["usage"] as Record<string, number>)[key]), 0);
   expect(sum("inputTokens")).toBe(input);
   expect(sum("outputTokens")).toBe(output);
-  // and what the turn rows say is what the responses add up to
   const turns = world.nodes(TraceKind.Turn);
   expect(turns.reduce((total, node) => total + Number((node.data["usage"] as Record<string, number>)["inputTokens"]), 0)).toBe(input);
 });
@@ -697,7 +662,6 @@ steps.step("the trace reaches the session of the sub-agent {string} from the lea
   expect(call.data["tool"]).toBe(name);
   expect(call.sessionId).toBe(world.sessionId!);
   expect(child.data["parentSessionId"]).toBe(world.sessionId!);
-  // the child's own turn, model calls and tool calls are under it
   const below = new Set<string>([child.id]);
   for (const node of world.trace!.nodes) {
     if (node.parentId !== null && below.has(node.parentId)) {

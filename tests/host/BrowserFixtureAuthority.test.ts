@@ -3,7 +3,6 @@ import { authorizeBrowser, prepareBrowserAction, revokeBrowserGrant, type Browse
 import { ANN, BOB, cleanup, startServer } from "../api/Support";
 import { AiCallerKind } from "@agent-harness/core";
 afterEach(cleanup);
-// Server start and loopback fetches slow down under the full golden run; bound them generously, not tightly.
 const LOAD_TIMEOUT_MS = 20_000;
 const html = "<!doctype html><title>Synthetic fixture</title><p>No user data</p>";
 async function fixture() {

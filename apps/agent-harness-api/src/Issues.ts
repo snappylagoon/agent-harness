@@ -4,15 +4,12 @@ import { WireErrorCode } from "@agent-harness/protocol";
 
 import { ApiError } from "./Errors";
 
-/** A link on the wire: the record without its own id and its issue. */
 export type IssueLinkView = Pick<IssueLink, "role" | "sessionId" | "turnId" | "jobId" | "agentRef" | "createdAt">;
 
-/** The wire's issue view holds its labels and links; the host returns them beside the record. */
 export function issueView(view: { readonly issue: Issue; readonly labels: readonly string[]; readonly links: readonly IssueLink[] }): Issue & { readonly labels: readonly string[]; readonly links: readonly IssueLinkView[] } {
   return { ...view.issue, labels: view.labels, links: view.links.map(({ role, sessionId, turnId, jobId, agentRef, createdAt }) => ({ role, sessionId, turnId, jobId, agentRef, createdAt })) };
 }
 
-/** `issues.list`'s cursor is the offset the next page starts at (the service pages by `limit` and `offset`). */
 export function offsetOf(cursor: unknown): number {
   if (cursor === undefined) {
     return 0;
@@ -24,7 +21,6 @@ export function offsetOf(cursor: unknown): number {
   return offset;
 }
 
-/** The `assignee` filter: `person:<id>` or `agent:<name>`. */
 export function assigneeFilterOf(value: unknown): { readonly kind: IssueActorKind; readonly ref: string } | undefined {
   if (value === undefined) {
     return undefined;
@@ -39,7 +35,6 @@ export function assigneeFilterOf(value: unknown): { readonly kind: IssueActorKin
   return { kind: kind as IssueActorKind, ref };
 }
 
-/** One page of a board: a full page may have a next one (its cursor is the offset after it); a short one is the last. */
 export function issuePage<T>(rows: readonly T[], limit: number, offset: number): { readonly items: readonly T[]; readonly nextCursor: string | null } {
   return { items: rows, nextCursor: rows.length >= limit ? String(offset + rows.length) : null };
 }

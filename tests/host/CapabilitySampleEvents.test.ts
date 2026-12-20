@@ -14,8 +14,6 @@ import type { IPluginEventView } from "@agent-harness/kernel";
 import { SampleEvent, SampleIds, SamplePlugin } from "../../packages/plugin-capability-sample/src/Names";
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
-// Seam 3 of the capability sample: the plugin events (E1, E2, E6, E7, E9a of docs/specs/2026-12-18-plugin-sample-proof-plan.md).
-// The sample is a path row (trust user), so the grant is an explicit operator allow entry in the plugins file.
 
 const SAMPLE_MODULE = join(import.meta.dir, "../../packages/plugin-capability-sample/src/Sample.ts").replaceAll("\\", "/");
 const ALLOW = [
@@ -35,7 +33,6 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "sample-events-"));
   const slash = dir.replaceAll("\\", "/");
   const file = join(dir, "plugins.yaml");
-  // JSON is YAML
   writeFileSync(
     file,
     JSON.stringify({
@@ -55,7 +52,6 @@ afterEach(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a libSQL file the OS still holds
   }
 }, 60_000);
 
@@ -72,7 +68,6 @@ const service = () => (host.kernel.root as unknown as { pluginEvents: { subscrib
 
 describe("capability sample: the plugin events", () => {
   test("E9a mounting the sample puts exactly one changed event on the bus", async () => {
-    // the plugin sends it at mount, or at the first tool call when the service was not there yet: a call must not add a second one
     await callTool({ text: NOTE_TEXT });
     const changed = await eventsOf(SampleEvent.Changed);
     expect(changed).toHaveLength(1);

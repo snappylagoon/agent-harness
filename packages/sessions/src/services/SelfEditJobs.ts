@@ -12,7 +12,6 @@ import { selfEditProcessIdentity } from "../selfedit/ProcessIdentity";
 
 export type SelfEditJobsOptions = { readonly uow: ISessionUnitOfWork; readonly tenant: string; readonly access: IAccessPolicy; readonly now?: () => Date; readonly redactor?: Pick<ISecretRedactor, "scrub"> };
 export type SelfEditCommandInput = { readonly jobId: string; readonly commandId: string; readonly expectedRevision: number };
-/** Caller owns commit/rollback. This service requests work; effects and their verified facts belong to the runner. */
 export class SelfEditJobsService {
   constructor(private readonly options: SelfEditJobsOptions) {}
   async create(caller: AiCaller, raw: CreateSelfEditInput): Promise<SelfEditJob> {
@@ -56,7 +55,6 @@ export class SelfEditJobsService {
     const eventId = `cancel:${input.commandId}`;
     if (job.appliedEventIds.includes(eventId) || selfEditTerminal(job.phase) || job.phase === SelfEditPhase.Cancelling || job.phase === SelfEditPhase.RollingBack) return job;
     const cancelling = await this.apply({ ...this.envelope(job, input.expectedRevision, eventId), kind: SelfEditEventKind.CancelRequested, payload: {} });
-    // CAS prevents a runner from validating a requested job while this no-effects cancellation commits.
     if (job.phase === SelfEditPhase.Requested) return this.apply({ ...this.envelope(cancelling, cancelling.revision, `cancel_verified:${input.commandId}`), kind: SelfEditEventKind.CancellationVerified, payload: { resultReceiptId: `no_effects:${input.commandId}`, sourceMerged: false } });
     return cancelling;
   }
@@ -69,7 +67,6 @@ export class SelfEditJobsService {
     if (job.phase !== SelfEditPhase.Blocked || job.retry.kind !== "ready") throw new SessionConflict(AiErrorCode.SelfEditConflict, "retry requires a reconciled checkpoint without an active effect owner");
     return this.apply({ ...this.envelope(job, input.expectedRevision, eventId), kind: SelfEditEventKind.RetryRequested, payload: {} });
   }
-  /** Trusted adapter entrypoint, deliberately absent from IHost and protocol. Never accept event payloads from clients. */
   async apply(event: SelfEditEvent): Promise<SelfEditJob> {
     const job = await this.options.uow.selfEditJobs.get(this.options.tenant, event.jobId);
     if (!job) throw new SessionNotFound(AiErrorCode.SelfEditNotFound, "self-edit job not found");
@@ -82,7 +79,6 @@ export class SelfEditJobsService {
     return result.job;
   }
   private now(): Date { return this.options.now?.() ?? new Date(); }
-  /** The actual claimed Source frame supplies this identity; commit stays with its transaction owner. */
   async bindUsageParent(job: SelfEditJob, parent: Omit<SelfEditUsageParent, "attempt">): Promise<SelfEditJob> {
     return this.apply({ ...this.envelope(job, job.revision, newId()), kind: SelfEditEventKind.ParentTurnBound, payload: structuredClone(parent) });
   }

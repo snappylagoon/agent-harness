@@ -14,20 +14,12 @@ import { abortableSleep, type Sleep } from "./Sleep";
 import { matchesAny, type TopicFilter } from "./Topic";
 
 export type Retention = {
-  /** Keep at most this many events. */
   maxEvents?: number;
-  /** Drop events older than this many ms (by the event time). */
   maxAgeMs?: number;
 };
 
-/**
- * Fault injection for tests of apps and SDKs. It acts on the delivery to subscribers only, never on the log:
- * `read()` always sees the true log. A dropped event leaves a hole the client must detect through its cursor
- * (the next event's seq is not cursor + 1) and repair by reading from the cursor.
- */
 export type Faults = {
   drop?: (event: BusEvent) => boolean;
-  /** Milliseconds to wait before the event is delivered. */
   delay?: (event: BusEvent) => number;
   duplicate?: (event: BusEvent) => boolean;
 };
@@ -36,18 +28,10 @@ export type MemoryBusOptions = {
   retention?: Retention;
   now?: () => number;
   faults?: Faults;
-  /** Shared across "restarts" of the consumers of this bus; a new in-memory store by default. */
   consumerStore?: ConsumerStore;
   sleep?: Sleep;
 };
 
-/**
- * The in-memory bus (tests and the demo backend). The log is an array with seq 1, 2, 3, ...
- * `floor` is the lowest seq a reader can still get: the first held seq, or `head + 1` when nothing is held
- * (a never-used bus has floor 1). A cursor `after < floor - 1` has lost events and gets a gap.
- * A subscriber holds only a cursor and is woken on publish: it reads the log at its own pace, so nothing queues per
- * subscriber, and one that falls behind the floor gets a gap instead of the lost events.
- */
 export class MemoryBus implements Bus {
   faults: Faults;
   readonly consumerStore: ConsumerStore;
@@ -96,7 +80,6 @@ export class MemoryBus implements Bus {
   }
 
   subscribe(filter: TopicFilter, options: SubscribeOptions = {}): AsyncIterable<BusEvent | BusGap> {
-    // The start is fixed now, not at the first next(), so "live only" means from this call.
     return this.iterate(filter, options.after ?? this.lastSeq, options.signal);
   }
 
@@ -109,7 +92,6 @@ export class MemoryBus implements Bus {
     return runConsumer(this, this.consumerStore, name, filter, handler, options);
   }
 
-  /** Applies the retention and raises the floor. Runs on every publish too. */
   trim(): void {
     const { maxEvents, maxAgeMs } = this.retention;
     let drop = 0;
@@ -127,7 +109,6 @@ export class MemoryBus implements Bus {
     }
   }
 
-  /** Drops every event with seq below `floor` (a test hook that forces a gap). */
   trimTo(floor: number): void {
     let drop = 0;
     while (drop < this.log.length && (this.log[drop]?.seq ?? floor) < floor) {
@@ -145,7 +126,6 @@ export class MemoryBus implements Bus {
     }
   }
 
-  // Index in the log of the first event with seq > after.
   private indexAfter(after: number): number {
     const first = this.log[0];
     if (!first) {
@@ -178,7 +158,6 @@ export class MemoryBus implements Bus {
     let cursor = start;
     while (!signal?.aborted) {
       if (cursor < this.floor() - 1) {
-        // the head is taken before the yield: an event published while the reader is away is after the gap, not inside it
         const head = this.lastSeq;
         yield { kind: "gap", floor: this.floor(), head };
         cursor = head;

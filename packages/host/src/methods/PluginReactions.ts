@@ -1,11 +1,3 @@
-/**
- * Plugin reactions on the host (docs/PLUGIN_DATA.md, "Reactions"): bind a change of a plugin collection to an action, and read, change, delete
- * and retry the bindings. These are HOST methods only: the public protocol rows (scope `plugin_data:admin`) wait for step p2b.
- *
- * Creating a binding is the approval of what a woken agent may do: the answer of `createPluginReaction` for an `agent_wake` shows the exact tools
- * and the access level the binding fixed (`approval`), and the turns it starts never ask for a permission. The tools and the access of a binding
- * cannot be edited: a different set is a new binding, answered and approved again. The records go out in the wire's spelling (snake_case).
- */
 
 import { AiErrorCode, PluginReactionActionKind, newId, parseReactionBinding } from "@agent-harness/core";
 import type { PluginReactionAction, PluginReactionDeliveryState, PluginReactionFilter } from "@agent-harness/core";
@@ -39,7 +31,6 @@ export type PluginReactionWire = {
   readonly cursor_seq: number;
 };
 
-/** The retry bookkeeping of a delivery on the wire: the time of the next attempt (ISO) and the last error. */
 export type PluginReactionRetryWire = {
   readonly next_attempt_at: string | null;
   readonly last_error: string | null;
@@ -56,13 +47,10 @@ export type PluginReactionDeliveryWire = PluginReactionRetryWire & {
   readonly updated_at: string | null;
 };
 
-/** What a client sends: a binding as `parseReactionBinding` takes it; a webhook action has a `url` and no `secret_ref` (the host makes the secret). */
 export type CreatePluginReactionInput = Readonly<Record<string, unknown>>;
 export type CreatePluginReactionOutput = {
   readonly reaction: PluginReactionWire;
-  /** A webhook's signing secret, answered once. */
   readonly secret?: string;
-  /** An agent wake: exactly what the turns it starts may use. This answer is the approval, shown to the user once. */
   readonly approval?: { readonly session_id: string; readonly tools: string[]; readonly access: string; readonly asks_permission: false };
 };
 export type UpdatePluginReactionInput = {
@@ -70,14 +58,12 @@ export type UpdatePluginReactionInput = {
   readonly enabled?: boolean;
   readonly ops?: readonly string[];
   readonly filter?: PluginReactionFilter | null;
-  /** The text of an `agent_wake` message (the tools and the access are not editable). */
   readonly template?: string;
 };
 export type PluginReactionDeliveriesInput = { readonly id: string; readonly state?: PluginReactionDeliveryState };
 
 export type PluginReactionMethodsDeps = {
   readonly tenant: string;
-  /** Each call of the port owns its host transaction. */
   readonly reactions: IPluginReactionRepository;
   readonly data: Pick<IPluginDataRepository, "getCollection">;
   readonly secrets: SecretPort;
@@ -129,7 +115,6 @@ const secretName = (id: string): string => `plugin-reaction-${id}`;
 export async function createPluginReactionOf(deps: PluginReactionMethodsDeps, input: CreatePluginReactionInput): Promise<CreatePluginReactionOutput> {
   const action = input.action as { kind?: string; secret_ref?: string } | undefined;
   const isWebhook = action?.kind === PluginReactionActionKind.Webhook;
-  // a webhook's secret does not exist yet: it is made after the checks
   const parsed = parseReactionBinding(isWebhook ? { ...input, action: { ...action, secret_ref: "pending" } } : input);
   if (!parsed.ok) {
     throw new SessionRefused(AiErrorCode.ReactionInvalid, parsed.errors.map((error) => `${error.path}: ${error.message}`).join("; "), { errors: parsed.errors });
@@ -191,7 +176,6 @@ export async function updatePluginReactionOf(deps: PluginReactionMethodsDeps, in
   if (record === null) throw notFound(input.id);
   if (input.template !== undefined && record.action.kind !== PluginReactionActionKind.AgentWake) throw invalid("only an agent_wake reaction has a template");
   const action = input.template === undefined ? record.action : { ...record.action, template: input.template };
-  // the merged binding must still be valid
   const parsed = parseReactionBinding({
     plugin: record.plugin,
     collection: record.collection,
@@ -229,7 +213,6 @@ export async function listPluginReactionDeliveriesOf(deps: PluginReactionMethods
   return { deliveries: (await deps.reactions.listDeliveries(input.id, input.state)).map(reactionDeliveryWire) };
 }
 
-/** Each port call owns its host transaction (as `hostWebhookStore`). */
 export function hostReactionPorts(host: Pick<OpsHost, "withEnv">): { reactions: IPluginReactionRepository; data: Pick<IPluginDataRepository, "getCollection" | "events" | "eventHead"> } {
   const reactionsOf = <T>(work: (store: IPluginReactionRepository) => Promise<T>): Promise<T> => host.withEnv((env) => work(env.uow.pluginReactions));
   const dataOf = <T>(work: (store: IPluginDataRepository) => Promise<T>): Promise<T> => host.withEnv((env) => work(env.uow.pluginData));

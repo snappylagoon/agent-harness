@@ -13,20 +13,15 @@ import { BEDROCK_MODELS, aspect } from "../support/Settings";
 import { GOLDEN_TIMEOUT_MS, ask, configureSessionType, liveDescribe, liveTest, logUsage, pollUntil, verify } from "./Support";
 import type { GoldenHost } from "./Support";
 
-// G03c (plan section 2): memory.resolve on pairs of facts of one owner, and the negative recall (an unrelated question gets no fact).
-// The judge is a model, so no row is a rule of its own: the table has a pass-rate floor. Resolve is a tenant background run (no session,
-// no turn), so the result read here is what it wrote on the facts: the cluster a new fact joined, never the judge's words.
 const PASS_FLOOR = 0.8;
 const KIND = "preference";
 const HELLO = "Hello.";
 
-/** The runs of memory.resolve have no session, so the manifest only holds the sessions' journals to the order rules. */
 export const manifest = defineManifest({ id: "G03c", tier: "live", cost: "cents" });
 
 type Outcome = "same" | "new" | "nothing_recalled";
 type Row = { readonly name: string; readonly first: string; readonly second: string; readonly expected: Outcome };
 
-/** Unambiguous pairs: a restatement the judge must join (`same`, including the band where the judge is asked), and facts that differ (`new`). */
 const PAIRS: readonly Row[] = [
   { name: "a verbatim restatement joins", first: "My favourite colour is green.", second: "Green is my favourite colour.", expected: "same" },
   { name: "a paraphrase in the asked band joins", first: "I work as a nurse at the Acme hospital.", second: "I am a nurse at Acme hospital.", expected: "same" },
@@ -55,7 +50,6 @@ async function open(): Promise<NonNullable<typeof world>> {
   return world;
 }
 
-/** A session of the owner with one finished turn (a fact needs a turn to stand on). */
 async function session(w: NonNullable<typeof world>, message = HELLO): Promise<string> {
   const { session: made } = await w.golden.host.createSession({ caller: w.golden.caller });
   w.sessions.push(made.id);
@@ -63,7 +57,6 @@ async function session(w: NonNullable<typeof world>, message = HELLO): Promise<s
   return made.id;
 }
 
-/** Add a fact by hand and let the embedder resolve it (a drain is the loop's tick, run now: no sleeps). */
 async function plant(w: NonNullable<typeof world>, sessionId: string, statement: string): Promise<string> {
   const { host, caller } = w.golden;
   const { memory } = await host.addMemory({ caller, sessionId, kind: KIND, statement });

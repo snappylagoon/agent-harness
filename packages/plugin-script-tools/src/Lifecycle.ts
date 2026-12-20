@@ -1,18 +1,3 @@
-/**
- * The lifecycle of one script tool version, as one pure reducer.
- *
- * | state \ event | validated  | activated | disabled | enabled | hash_mismatch | update_started | update_validated | update_failed | deleted |
- * |---------------|------------|-----------|----------|---------|---------------|----------------|------------------|---------------|---------|
- * | draft         | validated  | -         | -        | -       | failed        | -              | -                | -             | gone    |
- * | validated     | -          | active    | disabled | -       | failed        | -              | -                | -             | gone    |
- * | active        | -          | -         | disabled | -       | failed        | pending set    | new version      | reason kept   | gone    |
- * | disabled      | -          | -         | -        | active  | failed        | -              | -                | -             | gone    |
- * | failed        | validated  | -         | -        | -       | failed        | -              | -                | -             | gone    |
- *
- * A dash is an illegal transition: the state is returned unchanged (same reference). An event for a version older than the state (or older than the
- * pending version, for an update event) is stale: also unchanged. `deleted` returns null (the tool is gone; every later event on null is ignored).
- * An update in flight keeps the previous version active and offered; only `update_validated` swaps it, and `update_failed` records the reason.
- */
 
 export const ToolState = { draft: "draft", validated: "validated", active: "active", disabled: "disabled", failed: "failed" } as const;
 export type ToolState = (typeof ToolState)[keyof typeof ToolState];
@@ -58,7 +43,6 @@ export type ToolEvent =
   | { readonly kind: typeof ToolEventKind.updateFailed; readonly version: number; readonly reason: string }
   | { readonly kind: typeof ToolEventKind.deleted; readonly version: number };
 
-/** The state of a new tool: written, not yet validated. */
 export function newTool(version: number, hash: string): ToolLifecycle {
   return { kind: ToolState.draft, version, hash };
 }
@@ -66,7 +50,6 @@ export function newTool(version: number, hash: string): ToolLifecycle {
 const E = ToolEventKind;
 const S = ToolState;
 
-/** Which events each state accepts. The reducer reads it; a test checks that every other pair leaves the state unchanged. */
 export const TRANSITIONS: Readonly<Record<ToolState, readonly ToolEventKind[]>> = {
   [S.draft]: [E.validated, E.hashMismatch, E.deleted],
   [S.validated]: [E.activated, E.disabled, E.hashMismatch, E.deleted],
@@ -82,7 +65,6 @@ function isStale(state: ToolLifecycle, event: ToolEvent): boolean {
   return event.version < state.version;
 }
 
-/** The next state. Unchanged (same reference) for an illegal or stale event; null after `deleted`. */
 export function reduceTool(state: ToolLifecycle | null, event: ToolEvent): ToolLifecycle | null {
   if (state === null) {
     return null;
@@ -129,12 +111,10 @@ export function reduceTool(state: ToolLifecycle | null, event: ToolEvent): ToolL
   }
 }
 
-/** The tool can run: its active version is running (also while an update is in flight). */
 export function isRunnable(state: ToolLifecycle | null): boolean {
   return state !== null && state.kind === S.active;
 }
 
-/** The tool is offered to the model. Same as runnable: an update in flight does not hide the previous version. */
 export function isOffered(state: ToolLifecycle | null): boolean {
   return isRunnable(state);
 }

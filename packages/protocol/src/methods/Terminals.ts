@@ -9,9 +9,6 @@ import { TERMINAL_CHANGES, TERMINAL_INTENTS, TERMINAL_RESTORES, TERMINAL_STATUSE
 import { Terminal, TerminalShell } from "../wire/Views";
 import { WatchGap } from "./Subscriptions";
 
-// The terminals domain (docs/specs/DOCK_WORKSPACE_PLAN.md, 5.3 and 6). A terminal is a shell on a pty the host runs. The bytes travel
-// as base64 in JSON frames of the existing WebSocket: `terminals.attach` pushes them, `terminals.input` sends them, `terminals.ack`
-// tells the host how many characters the client has written to its screen (flow control).
 
 const str = z.string();
 const int = z.number().int();
@@ -20,7 +17,6 @@ const b64 = str.meta({ description: "Bytes, base64" });
 
 const NEW = { host: "NEW", hostStatus: "NEW" } as const;
 
-/** What `terminals.attach` pushes (the gap marker first: a loose event object must not swallow it). */
 export const TerminalStreamEvent = z.union([
   WatchGap,
   z.object({ kind: z.literal("output"), data_b64: b64, offset: int.meta({ description: "The byte offset of the first byte of `data_b64`; the next event starts at offset plus its length" }) }),
@@ -28,7 +24,6 @@ export const TerminalStreamEvent = z.union([
   z.object({ kind: z.literal("exit"), exit_code: int.nullable(), signal: str.nullable().optional() }),
 ]);
 
-/** What `terminals.watch` pushes. */
 export const TerminalChangeEvent = z.union([
   WatchGap,
   z.object({ change: z.enum(TERMINAL_CHANGES), terminal: Terminal }),

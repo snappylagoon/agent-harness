@@ -16,8 +16,6 @@ import {
 } from "@agent-harness/kernel";
 import type { GrantState, IGrantSource, PluginCapabilityName } from "@agent-harness/kernel";
 
-// The refusal table of docs/PLUGIN_CAPABILITIES.md: trust tier by capability by grant state, through `effectiveSetOf` and `guardCtx`,
-// and one boot of a path row (default closed, then an operator allow).
 
 const granted: GrantState = { status: GrantStatus.Granted, grantedBy: "owner", grantedAt: 1, expiresAt: null, bundleHash: "h", requestId: "r" };
 const grantsOf = (wires: readonly string[]): IGrantSource => ({ get: (_id, _hash, wire) => (wires.includes(wire) ? granted : null) });

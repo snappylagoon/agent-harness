@@ -9,7 +9,6 @@ import { issueView } from "@agent-harness/api/Issues";
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// The issues routes over a real server: the wire shapes, the status of a refusal and the paging. The rules are in tests/sessions/Issues.test.ts.
 
 const I = `${HARNESS_PREFIX}/issues`;
 const temp = mkdtempSync(join(tmpdir(), "api-iss-"));

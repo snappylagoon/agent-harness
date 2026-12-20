@@ -1,7 +1,3 @@
-/**
- * The mikro adapter's schema, part: the API tokens of the `auth` seam. Same rules as `EntitiesCore.ts`: one `EntitySchema` per
- * table (`Columns.ts`), property for property the record's fields.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -12,7 +8,6 @@ export const ApiTokenEntity: EntitySchema<any> = table(
   "ApiToken",
   "api_tokens",
   {
-    // the public id inside the token
     id: text("id", { primary: true }),
     tenant: text("tenant"),
     callerId: text("caller_id"),
@@ -35,10 +30,8 @@ export const ApiTokenEntity: EntitySchema<any> = table(
   { indexes: [{ name: "ix_api_tokens_caller", properties: ["tenant", "callerId"] }] },
 );
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const AUTH_ENTITIES: readonly EntitySchema<any>[] = [ApiTokenEntity];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const AUTH_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   ApiToken: {
     entity: ApiTokenEntity,

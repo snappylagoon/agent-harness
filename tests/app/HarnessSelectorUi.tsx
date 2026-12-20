@@ -7,7 +7,6 @@ import { HarnessSection, useHarnessPicker } from "@agent-harness/app/features/ch
 import { body, chat } from "./ComposerUi";
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// The Harness section of the model popover on the demo world: where it sits, its options, the layer key it writes, and the model list under a harness. The pure rules are in HarnessSelectorModel.test.ts.
 
 const modelButton = (form: ReturnType<typeof within>) => form.getByRole("button", { name: "Choose model" });
 const layerOf = async (client: Awaited<ReturnType<typeof chat>>["client"], sessionId: string) => (await client.sessions.settings.get({ sessionId })).settings.config as Record<string, unknown>;
@@ -16,7 +15,6 @@ async function openSection(form: ReturnType<typeof within>): Promise<{ popover: 
   fireEvent.click(modelButton(form));
   const popover = (await waitFor(() => body().getByLabelText("Search models"))).closest("[data-slot=popover-content]") as HTMLElement;
   const section = within(popover).getByRole("region", { name: "Harness" });
-  // the rows come with `harnesses.status`
   await waitFor(() => expect(section.querySelectorAll("[data-chip]").length).toBe(5));
   return { popover, section };
 }

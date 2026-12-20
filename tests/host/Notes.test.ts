@@ -13,7 +13,6 @@ import type { SessionBinding } from "@agent-harness/host/ProjectBinding";
 import { foldersNote } from "@agent-harness/host/Workspace";
 import type { GivenFolder } from "@agent-harness/host/Workspace";
 
-// The note sources of the host: their order, the skip rule (a source that throws or hangs never fails the turn), and the unchanged text of the folders and project notes.
 
 const folders: readonly GivenFolder[] = [{ path: "/b", access: "ask" }, { path: "/a", access: "full" }];
 const project: SessionBinding = {
@@ -27,7 +26,6 @@ const project: SessionBinding = {
 
 const context = (overrides: Partial<SessionNoteContext> = {}): SessionNoteContext => ({
   session: { id: "sess-1" } as SessionNoteContext["session"],
-  // no gated note is on: the folders and project tests see only their own notes
   settings: { notes: { enabled: [] } } as SessionNoteContext["settings"],
   folders: null,
   project: null,
@@ -79,7 +77,6 @@ describe("the note sources", () => {
       ].join("\n"),
     );
 
-    // Even with identical content on the next request, `always: true` attaches it again.
     const history = [aiMessageWithTurnNotes(aiMessageFromText(AiRole.USER, "start"), [], firstNotes)];
     const second = aiMessageWithTurnNotes(aiMessageFromText(AiRole.USER, "again"), history, firstNotes);
     expect(second.content.some((p) => p.kind === "text" && p.text.startsWith('<note name="system_reminder">'))).toBe(true);

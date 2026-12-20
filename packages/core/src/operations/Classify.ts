@@ -14,7 +14,6 @@ import { OPERATIONS } from "./Names";
 import { backgroundOf, callerOf, conversationOf, readingOf, refused } from "./Support";
 import { AiErrorCode } from "../ErrorCodes";
 
-/** `classify` and `decide`: choose one label for a text, or answer a yes/no question. */
 
 const LabelSchema = z.object({ label: z.string(), reason: z.string().default("") });
 
@@ -29,17 +28,12 @@ const YesSchema = z.object({
 });
 
 export type ClassifyOptions = AiOperationOptions & {
-  /** One or more distinct, non-empty strings. */
   readonly labels: readonly string[];
-  /** The label to give when none fits (it must be one of `labels`). */
   readonly fallback?: string | null;
-  /** What `input` is about, if it needs it. */
   readonly context?: AiOperationInput | null;
-  /** Extra instruction for the model. */
   readonly guidance?: string;
 };
 
-/** The one of `labels` that fits `input` (text, messages or a context), and why. */
 export async function classify(
   address: string,
   input: AiOperationInput,
@@ -98,12 +92,10 @@ export async function classify(
 }
 
 export type DecideOptions = AiOperationOptions & {
-  /** What the question is about, if it is about something. */
   readonly context?: AiOperationInput | null;
   readonly guidance?: string;
 };
 
-/** Whether the answer to `question` is yes, given `context` if it is about something. Read `result.yes`. */
 export async function decide(
   address: string,
   question: string,
@@ -143,7 +135,6 @@ export async function decide(
   });
 }
 
-/** Free text as it is; messages or a context as the transcript. */
 function textOf(input: AiOperationInput, reading: TranscriptOptions): string | AiCallError {
   if (typeof input === "string") {
     return neutral(reading.redact ? reading.redact(input) : input);

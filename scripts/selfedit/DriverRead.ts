@@ -1,4 +1,3 @@
-/** Domain decoding follows, rather than substitutes for, the fixed launch/native stop/hash chain. */
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { SelfEditDriverExecution } from "./DriverRegistration";
@@ -8,7 +7,6 @@ import { runtimeWorkerEnvelopeSchema, runtimeWorkerResultSchema } from "./Runtim
 import { readSourceWorkerOperation, readSourceWorkerReference, sourceWorkerFileReferenceSchema, sourceWorkerOperationIntentSchema } from "./SourceWorker";
 
 type Reference = { path: string; digest: string };
-/** C's trusted constructor supplies a fixed-scope private envelope; it cannot substitute a per-request execution closure. */
 export function bindDriverCanonicalRead(input: { execution: Pick<Extract<SelfEditDriverExecution, { kind: "self_edit" }>, "configuration" | "runtimeWorker">; scope: SelfEditDriverPorts["scope"];
   envelope(jobId: string, signal: AbortSignal, request: DriverReadRequest): Promise<Reference> }): SelfEditDriverPorts["readCanonical"] {
   const execution = z.object({ configuration: sourceWorkerFileReferenceSchema, runtimeWorker: sourceWorkerFileReferenceSchema }).parse(input.execution);

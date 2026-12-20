@@ -1,29 +1,3 @@
-/**
- * `Agent`: the loop around one model call.
- *
- * Exports its own layer and nothing below it: nothing here may import `sessions`, a database driver, or the network.
- *
- * `agent.request()` returns an `AiAgentRun`: await it for the `AiAgentResponse`, or iterate it for the events and then the
- * response. The run walks a graph that runs itself. Four parts, each importing only those before it: `records`, `events`,
- * `engine`, `default`, and the surface beside them.
- *
- * - `Agent.ts`: `AiAgent`: an identity, its defaults, its graph, and `request()`
- * - `Run.ts`: `AiAgentRun`: await it, iterate it, observe it, cancel it
- * - `Turn.ts`: the turn's frame: `start` (a request becomes a context) and `end` (a context a response)
- * - `default/`: the kit's own graph, the spec's, built with the engine below
- *
- * - `AgentIdentity.ts`: `AiAgentIdentity`: who is running; the one surface file the layers below may import
- * - `Request.ts`: `AiAgentRequest`: what `request()` was asked; `AiAgentDefaults`: what it overrides
- * - `Response.ts`: `AiAgentResponse`: what a run returns
- * - `Pricer.ts`: `IAiPricer`: what a model call cost, from a host's price list (the budget's `maxCostUsd`)
- *
- * `harness/`: who runs the loop: `InternalHarness` is our graph; every other harness reports `AiHarnessSignal`s and `drive`
- * makes the same events, records and spend of them. A coding CLI is driven as a process (`harness/cli/`).
- *
- * Skills are `skills/`' and the tool contract is `tools/`': the loop uses both; this entry re-exports only `tool`, `builtinTools` and `AiToolAccess`, which a consumer writes tools with.
- *
- * Python's protocols are `I`-prefixed here (`IAiHarness`, `IAiPricer`) with no un-prefixed alias.
- */
 export { aiToolCallStateTerminal } from "./tools/Call";
 
 export { AiAgent } from "./Agent";
@@ -295,12 +269,10 @@ export type {
   HookVerdict,
 } from "./hooks/index";
 
-// The tool surface a consumer writes tools against and the loop's built-in tools (docs/GETTING_STARTED.md).
 export { BuiltinRuntime, builtinTools } from "./tools/Builtin";
 export { fnmatchCase } from "./tools/Fnmatch";
 export { holdsSecrets } from "./tools/FilePaths";
 export { ProcessRegistry } from "./tools/Processes";
-// The names of the built-in tools, the default set, and the working folder per session the file tools resolve (docs/PLUGINS.md).
 export { BuiltinTool, FileReadOp, FileWriteOp, CANDIDATE_TOOLS, DEFAULT_BUILTIN_TOOLS, FILE_TOOLS, FOLDER_TOOLS, PROCESS_TOOLS, TERMINAL_TOOLS } from "./tools/BuiltinNames";
 export { ASK_USER_QUESTION } from "./tools/Ask";
 export type { AgentTerminalPort } from "@agent-harness/core";
@@ -337,7 +309,6 @@ export type { AiSkill } from "./skills/Skill";
 export { HIGH_RISK_TOOLS, AiPermissionMode, aiPermissionSettingsEffectiveMode, aiPermissionSettingsInherited, aiPermissionSettingsNarrowed, commandLinesOf, AiShellProfile, AiShellProfileSchema } from "./tools/Permissions";
 export type { AiPermissionSettings } from "./tools/Permissions";
 export { AiToolFailure, AiToolFiles, LocalRuntime, tool, validationMessage } from "./tools/Local";
-// An MCP server as a tool runtime, and the three ways to reach one (`mcpHttp`, `mcpStdio`, `mcpMemory`); what `plugin-mcp` mounts from config.
 export { McpRuntime } from "./tools/Mcp";
 export { http as mcpHttp, memory as mcpMemory, stdio as mcpStdio } from "./tools/Transports";
 export type { IAiMcpTransport } from "./tools/Transports";
@@ -348,7 +319,6 @@ export type { AiToolError, AiToolSpec, AiUnaskedCall, IAiToolRuntime, AiToolInvo
 export { SCRIPT_TOOL_TRUST } from "./tools/ScriptToolsService";
 export type { IScriptToolsService, ScriptToolListing, ScriptToolTrust } from "./tools/ScriptToolsService";
 export type { ISkillWriterService, SkillWriterScope } from "./skills/SkillWriterService";
-// A screen over every tool result before the model reads it (`ScreenedRuntime`), and what a host gives it (`IAiRedactor`): the PII scrubber, the secrets redactor.
 export { ScreenedRuntime } from "./tools/Screen";
 export type { AiRedaction, IAiRedactor } from "./tools/Screen";
 

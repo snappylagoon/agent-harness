@@ -23,9 +23,6 @@ import type { CommunityPlugin, PluginCapabilityRow, PluginTrust } from "./Plugin
 import { rowActivates } from "./RowActivation";
 import { settingsAddress } from "./SettingsNav";
 
-// The Community plugins settings page (docs/specs/2026-12-18-core-community-plugins-plan.md, 5.4): the plugins that do not ship with the host. Two
-// views: Installed (from a marketplace), Yours (made by you or by an agent) and Browse (the catalogue, with install, behind the community gate). A card has the trust, the version,
-// what the plugin asks for in plain words with Approve, Deny and Revoke for each, the switch, and Remove with Undo.
 
 const CommunityView = { Installed: "installed", Yours: "yours", Browse: "browse" } as const;
 type CommunityView = (typeof CommunityView)[keyof typeof CommunityView];
@@ -36,7 +33,6 @@ const VIEWS: readonly { readonly value: CommunityView; readonly label: string }[
   { value: CommunityView.Browse, label: "Browse" },
 ];
 
-/** What each trust tier says in plain words. A community plugin is never `bundled`. */
 export const TRUST_WORDS: Readonly<Record<PluginTrust, string>> = {
   bundled: "Ships with the app",
   marketplace: "From a marketplace",
@@ -44,12 +40,10 @@ export const TRUST_WORDS: Readonly<Record<PluginTrust, string>> = {
   self_edited: "Changed by an agent",
 };
 
-/** What the manager keeps to tell the person what just happened: a removed plugin can be put back at once. */
 type Removed = ({ readonly kind: "ui"; readonly version: number } | ({ readonly kind: "catalogue" } & Pick<RemovedCard, "version">)) & { readonly id: string; readonly name: string };
 
 const statusVariant = (status: string): "secondary" | "destructive" | "outline" => (status === "failed" ? "destructive" : status === "active" || status === "mounted" ? "secondary" : "outline");
 
-/** A plugin with a row in `ui.plugins.list`: its switch, its removal and its history go through the UI plugin calls. */
 const isUiPlugin = (plugin: CommunityPlugin): boolean => plugin.origin !== null;
 
 function Capability({ plugin, row }: { plugin: CommunityPlugin; row: PluginCapabilityRow }) {
@@ -94,7 +88,6 @@ function CommunityRow({ plugin, settingsTab, onShow, onHistory, onRemove }: { pl
   const [asking, setAsking] = useState(false);
   const ui = isUiPlugin(plugin);
   const change = useMutation({
-    // the answer is the note the host gives when the change is not applied at once (a UI plugin only)
     mutationFn: async (): Promise<string | null> => {
       if (!ui) {
         await client.plugins.setEnabled({ id: plugin.id, enabled: !plugin.enabled });
@@ -202,7 +195,6 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow, children }
   const refresh = useCommunityRefresh();
   const gate = useCommunityGate();
   const flow = useCommunityFlow();
-  // the first step of Add from GitHub URL (the address) is open
   const [adding, setAdding] = useState<boolean>(false);
   const allowed = gate.gate === CommunityGate.Allowed;
   const remove = useMutation({
@@ -215,7 +207,6 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow, children }
     onSettled: invalidate,
   });
   const undo = useMutation({
-    // a plugin of the catalogue comes back through an install of the version that was removed, which the person already trusted by removing it
     mutationFn: async (gone: Removed) => {
       if (gone.kind === "ui") {
         await client.ui.plugins.restore({ id: gone.id, version: gone.version });

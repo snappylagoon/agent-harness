@@ -55,47 +55,18 @@ import {
 import { TurnEndResultKind } from "./StopReason.ts";
 import { newTranslateContext, translateFeedEvent, type FeedEvent, type TranslateContext } from "./Translate.ts";
 
-/**
- * The runtime host of `agha acp`: one `AcpConnection`, one `reduceSession` state per ACP session, and an `AgentClient`.
- * The host only turns inputs (ACP requests, feed lines, watch items, client answers, the stream closing) into `SessionEvent`s and
- * runs the `SessionEffect`s the reducer returns, feeding each result back as an event. It decides no transition itself.
- *
- * Which agha call serves which ACP message (docs/ACP.md has the table):
- *
- * | ACP | agha |
- * |---|---|
- * | `initialize` | `meta.info` (the version; the options version when it fails) |
- * | `session/new` | `projects.add` (the cwd), `sessions.create` |
- * | `session/load` | `sessions.get`, `sessions.transcript` (every page), `sessions.settings.get`, then the commands (below) |
- * | `session/set_mode` | `sessions.settings.update` (`agent.permissions.mode`) |
- * | commands after `session/new` and `session/load` | `commands.list`, `skills.list` |
- * | `session/prompt` | `turns.start`, `turns.follow` (and `turns.get` when the feed ends without `turn.ended`) |
- * | `session/cancel` | `turns.cancel` |
- * | permission for a turn's own ask (`tool.approval_requested` in the feed) | `turns.answer` |
- * | permission for a sub-agent's stored ask (`approvals.watch`) | `approvals.answer` |
- *
- * A failed `turns.start` (an error, or the message queued behind a turn in flight) goes through the reducer as a synthetic turn
- * that starts and fails at once (`START_FAILED_TURN`), so the prompt is answered by the one reducer.
- */
 export type AcpAgentHostOptions = {
   readonly client: AcpHostClient;
-  /** The connection to the editor (the CLI adapts stdin and stdout to it; a test passes one end of `createAcpPipePair`). */
   readonly duplex: AcpDuplex;
-  /** The folder the process runs in: the default when a request has no usable cwd. */
   readonly cwd: string;
-  /** The environment the depth guard reads. The host sets nothing in it. */
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** Aborts like the stream closing. */
   readonly signal?: AbortSignal;
-  /** A log line for the person (standard error: standard output carries frames only). */
   readonly note: (text: string) => void;
-  /** The version in `agentInfo` when `meta.info` cannot say. */
   readonly version: string;
 };
 
 export const AGENT_NAME = "agha";
 
-/** The turn id of a `turns.start` that failed: it exists only inside the host, never on the wire. */
 export const START_FAILED_TURN = "start_failed";
 
 const FOLLOW_RETRY_MS = 250;
@@ -103,7 +74,6 @@ const TRANSCRIPT_PAGE = 200;
 
 type RequestId = string | number;
 
-/** Where an answer to a permission goes. */
 type AskRoute = { readonly kind: "turn" } | { readonly kind: "stored"; readonly raisedSessionId: string | null };
 type PendingAsk = { readonly askId: string; readonly toolCall: AcpToolCallUpdateFields; readonly route: AskRoute };
 type OpenPrompt = {
@@ -112,17 +82,14 @@ type OpenPrompt = {
   readonly reject: (error: unknown) => void;
 };
 
-/** What the host keeps beside the reducer state of one session. */
 type Live = {
   readonly id: string;
   state: SessionState;
   tctx: TranslateContext;
   readonly prompts: Map<RequestId, OpenPrompt>;
-  /** Stops the follow and the watch of the open turn. */
   turn: AbortController | null;
   readonly routes: Map<string, AskRoute>;
   readonly seen: Set<string>;
-  /** A second ask that came while one waits for the client: held until the first is answered. */
   readonly held: PendingAsk[];
   readonly permissions: Map<RequestId, AbortController>;
 };
@@ -130,7 +97,6 @@ type Live = {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const textOf = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
-/** The text of a prompt: the text blocks, embedded text resources and the links, one per line. The capabilities promise nothing more. */
 export function promptText(blocks: readonly AcpContentBlock[]): string {
   const parts: string[] = [];
   for (const block of blocks) {
@@ -157,7 +123,6 @@ export function promptText(blocks: readonly AcpContentBlock[]): string {
   return parts.join("\n");
 }
 
-/** The turn states that end a turn, and the outcome of each. Any other state (`pending`, `running`, `awaiting_*`) is not an end. */
 const END_OUTCOME: Readonly<Record<string, AiTurnOutcome>> = {
   [AiTurnOutcome.Completed]: AiTurnOutcome.Completed,
   [WireTurnState.FinalAnswer]: AiTurnOutcome.Completed,
@@ -169,7 +134,6 @@ const END_OUTCOME: Readonly<Record<string, AiTurnOutcome>> = {
 
 const failedError = (message: string): AiCallError => ({ kind: AiCallErrorKind.Request, code: "turn_failed", message, retryable: false, partial: null });
 
-/** The `AiTurnEnd` of a `turn.ended` event or a turn state; null when the state is not an end. `turn.ended` carries an outcome (`completed`), the turn record a state (`final_answer`). */
 export function turnEndOf(state: unknown, detail: Record<string, unknown> = {}): AiTurnEnd | null {
   const outcome = typeof state === "string" && Object.hasOwn(END_OUTCOME, state) ? END_OUTCOME[state]! : null;
   if (outcome === null) {
@@ -199,7 +163,6 @@ function rpcErrorOf(error: unknown): AcpRpcError {
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Runs the agent until the stream closes or the signal aborts. Resolves with the exit code; never rejects. */
 export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number> {
   const { client, duplex, note } = options;
   const depth = acpDepthOf(options.env);
@@ -211,7 +174,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
 
   const sessions = new Map<string, Live>();
   const work = new Set<Promise<unknown>>();
-  /** The sessions that have editor MCP servers attached (so they are detached on a second load and at shutdown). */
   const attached = new Set<string>();
   let nextPermissionId = 1;
   let finished = false;
@@ -225,7 +187,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     onDiagnostic: (diagnostic) => note(`acp: ${diagnostic.kind}`),
   });
 
-  /** Runs async work that must not crash the host: a failure is a log line. Shutdown waits for it. */
   const track = (promise: Promise<unknown>, what: string): void => {
     const guarded = promise.catch((error: unknown) => note(`${what} failed: ${messageOf(error)}`));
     work.add(guarded);
@@ -239,22 +200,18 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     finished = true;
     for (const live of sessions.values()) {
       dispatch(live, { kind: SessionEventKind.StdinClosed });
-      // the cancel calls are out; the follows and the open permission requests would wait for ever
       live.turn?.abort();
       for (const abort of live.permissions.values()) {
         abort.abort();
       }
     }
     await Promise.allSettled([...work]);
-    // the editor's own MCP servers go with its sessions
     await Promise.allSettled([...attached].map((id) => detachServers(id)));
     connection.close("agha acp is shutting down");
     finish(AcpExitCode.Ok);
   }
 
-  // ---- the editor's MCP servers ----
 
-  /** Detaches what the session has (a failure is a note: the host goes on). */
   async function detachServers(id: string): Promise<void> {
     attached.delete(id);
     try {
@@ -264,7 +221,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     }
   }
 
-  /** Mounts the servers of `session/new` and `session/load` for one session (a load replaces what the session had). Never throws: a failure is a note, not a failed session. */
   async function attachServers(id: string, mcpServers: unknown): Promise<void> {
     if (attached.has(id)) {
       await detachServers(id);
@@ -279,7 +235,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     attached.add(id);
     try {
       const page = await client.mcp.sessionServers.attach({ sessionId: id, servers: servers.map((server) => ({ ...server, ...(server.args === undefined ? {} : { args: [...server.args] }) })) });
-      // the view has the target, never the env or header values
       for (const view of page.items) {
         note(`mcp: ${view.id} (${view.transport}) ${view.status}${view.error === null ? "" : `: ${view.error}`}`);
       }
@@ -288,7 +243,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     }
   }
 
-  // ---- the one place that applies the reducer ----
 
   function dispatch(live: Live, event: SessionEvent): void {
     const reduction = reduceSession(live.state, event);
@@ -313,7 +267,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     dispatch(live, { kind: SessionEventKind.ApprovalRequested, turnId, askId: ask.askId, permissionRequestId: nextPermissionId++, toolCall: ask.toolCall });
   }
 
-  /** A permission the turn needs: sent now, or held while another one waits for the client. Duplicates and late asks are dropped. */
   function offerAsk(live: Live, ask: PendingAsk): void {
     if (live.seen.has(ask.askId)) {
       return;
@@ -373,7 +326,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     return prompt;
   }
 
-  // ---- effects that call agha ----
 
   function startTurn(live: Live, requestId: RequestId): void {
     const message = live.prompts.get(requestId)?.text ?? "";
@@ -408,7 +360,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     );
   }
 
-  /** Feed lines to events, until the turn ends. A feed that ends without `turn.ended` is settled from the turn record. */
   async function followTurn(live: Live, turnId: string, signal: AbortSignal): Promise<void> {
     let after: string | null = null;
     while (!signal.aborted) {
@@ -446,7 +397,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
         dispatch(live, { kind: SessionEventKind.TurnEnded, turnId, end: failedEnd(messageOf(error)) });
         return;
       }
-      // the turn waits (a question, a tool): follow again from the last cursor
       await new Promise<void>((resolve) => setTimeout(resolve, FOLLOW_RETRY_MS));
     }
   }
@@ -466,7 +416,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     }
   }
 
-  /** The stored asks of sub-agents (`approvals.watch`): the turn's own asks come from the feed, so the `turn` form is skipped. */
   async function watchApprovals(live: Live, signal: AbortSignal): Promise<void> {
     try {
       for await (const raw of client.approvals.watch({ sessionId: live.id }, { signal })) {
@@ -519,11 +468,9 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     }
   }
 
-  // ---- ACP requests ----
 
   const newLive = (id: string): Live => ({ id, state: IDLE_STATE, tctx: newTranslateContext(id), prompts: new Map(), turn: null, routes: new Map(), seen: new Set(), held: [], permissions: new Map() });
 
-  /** The modes of a session: the current one is read from its settings; a failed read is a note and the default. */
   async function modesOf(sessionId: string): Promise<AcpSessionModeState> {
     const view = await client.sessions.settings.get({ sessionId }).catch((error: unknown) => {
       note(`sessions.settings.get failed: ${messageOf(error)} (mode shown as manual)`);
@@ -532,7 +479,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     return acpModeState(view === null ? AcpModeId.Manual : modeOfSettings(view));
   }
 
-  /** Runs `send` on the next macrotask: the response of the request being answered is written before it. Shutdown waits for it. */
   function afterResponse(send: () => Promise<void> | void, what: string): void {
     track(new Promise<void>((resolve) => setTimeout(resolve, 0)).then(send), what);
   }
@@ -545,7 +491,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     }, "session/update");
   }
 
-  /** The one `available_commands_update`: a list that fails is a note and an empty part, never a failed request. */
   function sendCommandsAfterResponse(sessionId: string): void {
     afterResponse(async () => {
       const items = async (what: string, call: () => Promise<{ readonly items: readonly unknown[] }>): Promise<readonly unknown[]> => {
@@ -583,7 +528,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     return {
       protocolVersion: ACP_PROTOCOL_VERSION,
       agentInfo: { name: AGENT_NAME, title: "agha", version: info?.serverVersion ?? options.version },
-      // only what is true: loadSession (the stored transcript is replayed), text prompts only, client MCP servers over stdio and http (not sse), no use of the client's files or terminals
       agentCapabilities: {
         loadSession: true,
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
@@ -635,7 +579,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
       throw invalidParams("session/load needs a cwd");
     }
     const existing = sessions.get(id);
-    // the replay would interleave with the live updates of the open turn: refused (the editor loads again when the prompt ends)
     if (existing !== undefined && existing.state.phase !== AcpAgentPhase.Idle) {
       throw new AcpRpcError(JsonRpcErrorCode.InvalidRequest, `session ${id} has a prompt open: load it when the prompt ends`);
     }
@@ -654,7 +597,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
         cursor = page.nextCursor ?? undefined;
       } while (cursor !== undefined);
       const modes = await modesOf(id);
-      // the fetches took time: a prompt may have opened meanwhile (the same refusal)
       if (sessions.get(id) !== undefined && sessions.get(id)!.state.phase !== AcpAgentPhase.Idle) {
         throw new AcpRpcError(JsonRpcErrorCode.InvalidRequest, `session ${id} has a prompt open: load it when the prompt ends`);
       }
@@ -679,7 +621,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
       throw invalidParams(`unknown mode ${modeId ?? "(no modeId)"}`);
     }
     try {
-      // the permission mode of the session's own settings layer: the next turn runs with it (the open turn keeps the one it started with)
       await client.sessions.settings.update({ sessionId: live.id, config: { agent: { permissions: { mode: modeId } } } });
     } catch (error) {
       throw rpcErrorOf(error);
@@ -695,10 +636,8 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
       throw invalidParams("session/prompt needs a prompt (a list of content blocks)");
     }
     return new Promise<AcpPromptResult>((resolve, reject) => {
-      // a refused (second) prompt must not replace the text of the open one
       if (live.state.phase === AcpAgentPhase.Idle) {
         live.prompts.set(ctx.id, { text: promptText(blocks), resolve, reject });
-        // `$/cancel_request` on the prompt behaves like `session/cancel`; the connection has answered the request already
         ctx.signal.addEventListener("abort", () => dispatch(live, { kind: SessionEventKind.CancelReceived }), { once: true });
       } else {
         live.prompts.set(ctx.id, { text: "", resolve, reject });
@@ -715,7 +654,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     }
   });
 
-  // ---- lifetime ----
 
   if (options.signal?.aborted === true) {
     void shutdown();

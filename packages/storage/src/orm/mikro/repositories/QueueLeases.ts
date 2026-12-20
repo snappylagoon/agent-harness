@@ -1,4 +1,3 @@
-/** `MikroSessionQueueLeaseRepository`: `ISessionQueueLeaseRepository` over MikroORM. */
 
 import type { ISessionQueueLeaseRepository, SessionQueueLease } from "@agent-harness/sessions";
 import { SessionQueueLeaseEntity } from "../Entities";

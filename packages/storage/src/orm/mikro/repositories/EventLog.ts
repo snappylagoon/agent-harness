@@ -1,4 +1,3 @@
-/** `MikroEventLog`: `IEventLog` over MikroORM, on one `MikroUnit`. */
 
 import type { BusEvent } from "@agent-harness/event-bus";
 import type { EventAppend, EventConsumerRecord, EventDeadLetterRecord, IEventLog } from "../../../EventLog";
@@ -11,11 +10,9 @@ export class MikroEventLog implements IEventLog {
   async get(id: string): Promise<BusEvent | null> { return this.unit.one<BusEvent>(EventLogEntity, { id }); }
 
   async append(event: EventAppend): Promise<BusEvent> {
-    // not `unit.insert`: the new seq is wanted back, and an event is not a store change the watchers hear of
     const seq = await this.unit.use(async (em) => {
       const inserted = await em.insert(EventLogEntity, { ...event } as never);
       if (this.unit.dialect === "postgres") {
-        // delivered when this transaction commits, never when it rolls back; the payload is the seq only
         await em.execute("select pg_notify(?, ?)", [eventChannel(this.unit.schema), String(inserted)]);
       }
       return inserted;
@@ -28,10 +25,6 @@ export class MikroEventLog implements IEventLog {
     return await this.unit.rows<BusEvent>(EventLogEntity, where, { orderBy: { seq: "asc" }, limit });
   }
 
-  /**
-   * The highest seq given. On SQLite the key is AUTOINCREMENT (`sqlite_sequence` keeps the high-water mark), on PostgreSQL a
-   * sequence: when every row was trimmed the mark is read from there, so head never goes backwards.
-   */
   async head(): Promise<number> {
     if (this.unit.dialect === "sqlite") {
       return await this.unit.use(async (em) => {
@@ -64,7 +57,6 @@ export class MikroEventLog implements IEventLog {
   }
 
   async trimByAge(cutoff: Date, batch?: number): Promise<number> {
-    // `time` is ISO 8601 UTC, so text order is time order
     const time = cutoff.toISOString();
     if (batch === undefined) return await this.unit.delete(EventLogEntity, { time: { $lt: time } });
     return await this.unit.use(async (em) => {
@@ -86,7 +78,6 @@ export class MikroEventLog implements IEventLog {
     if (kept === 0) {
       return await this.deleteOldest({}, batch);
     }
-    // the oldest row of the newest `kept`
     const oldest = await this.unit.use(
       async (em) => await em.find(EventLogEntity, {} as never, { orderBy: { seq: "desc" }, offset: kept - 1, limit: 1, disableIdentityMap: true } as never),
     );
@@ -94,14 +85,12 @@ export class MikroEventLog implements IEventLog {
     return await this.deleteOldest({ seq: { $lt: from } }, batch);
   }
 
-  /** Delete the rows of `where`, or only the oldest `batch` of them (a short write transaction). */
   private async deleteOldest(where: Record<string, unknown>, batch?: number): Promise<number> {
     if (batch === undefined) {
       return await this.unit.delete(EventLogEntity, where);
     }
     const last = await this.unit.rows<{ seq: number }>(EventLogEntity, where, { fields: ["seq"], orderBy: { seq: "asc" }, offset: Math.max(1, batch) - 1, limit: 1 });
     if (last[0] === undefined) {
-      // fewer rows than one batch: all of them
       return await this.unit.delete(EventLogEntity, where);
     }
     return await this.unit.delete(EventLogEntity, { $and: [where, { seq: { $lte: Number(last[0].seq) } }] });
@@ -121,7 +110,6 @@ export class MikroEventLog implements IEventLog {
       await this.unit.insert(EventConsumerEntity, row);
       return row;
     } catch (error) {
-      // another process created it first
       const found = await this.loadConsumer(name);
       if (found === null) {
         throw error;

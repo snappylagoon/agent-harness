@@ -8,8 +8,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { PROJECT_AGENTS_FOLDER } from "@agent-harness/plugin-agents";
 
-// The agents catalogue (docs/AGENTS.md): the `agents-directory` plugin reads `*.agent.yaml` of the shipped, user, project and bundle scopes into the
-// `agents` registry. A name of a higher scope shadows the lower, a bundle's agent is namespaced, a bad file is refused and the last good one stays.
 
 let kernel: IKernel | undefined;
 const dirs: string[] = [];
@@ -39,10 +37,8 @@ const put = (dir: string, slug: string, description: string, extra = ""): void =
   writeFileSync(join(dir, `${slug}.agent.yaml`), agentText(slug, description, extra));
 };
 
-/** The three folders of a test: the user's, a project's agents folder (the project is `project`) and a bundle's. */
 const places = (root: string) => ({ user: join(root, "user"), project: join(root, "project"), projectAgents: join(root, "project", PROJECT_AGENTS_FOLDER), bundle: join(root, "bundle") });
 
-// the warnings of the first read are told while the plugin mounts, before a listener can be added: they are read from the console line the plugin writes
 async function boot(options: Record<string, unknown>): Promise<void> {
   warnSpy = spyOn(console, "warn").mockImplementation((line: unknown) => {
     if (String(line).startsWith("agent warning: ")) {

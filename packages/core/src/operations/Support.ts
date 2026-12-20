@@ -6,14 +6,11 @@ import { AiOperationInputError, answering, messagesOf, transcript } from "./Inpu
 import type { AiOperationInput, AiRedact, TranscriptOptions } from "./Inputs";
 import { AiErrorCode } from "../ErrorCodes";
 
-/** What every operation shares: refusing in words, and the data it sends as the user message. */
 
-/** A mistake in what the caller gave, as an error value. */
 export function refused(code: string, message: string): AiCallError {
   return aiCallError({ kind: AiCallErrorKind.Request, code, message, retryable: false });
 }
 
-/** The input as the transcript a model reads, and the ids of its messages, or why it cannot be read. */
 export function conversationOf(
   input: AiOperationInput,
   reading: TranscriptOptions = {},
@@ -32,7 +29,6 @@ export function conversationOf(
   }
 }
 
-/** Whom an operation is for: the `caller` it was given, else whom the first of `inputs` that says is answering. */
 export function callerOf(
   inputs: readonly (AiOperationInput | null | undefined)[],
   caller?: AiCaller | null,
@@ -58,7 +54,6 @@ export function callerOf(
   return null;
 }
 
-/** What the question is about, as a block of the user message: nothing when there is no context. */
 export function backgroundOf(
   context: AiOperationInput | null | undefined,
   reading: TranscriptOptions = {},
@@ -73,7 +68,6 @@ export function backgroundOf(
   return `<background>\n${read.text}\n</background>\n\n`;
 }
 
-/** How an operation reads its input: its `redact` and `toolResultChars`. */
 export function readingOf(options: { readonly redact?: AiRedact | null; readonly toolResultChars?: number }): TranscriptOptions {
   return { redact: options.redact, toolResultChars: options.toolResultChars };
 }

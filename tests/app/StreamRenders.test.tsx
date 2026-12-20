@@ -12,7 +12,6 @@ import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import { renderProbe } from "@agent-harness/app/lib/RenderProbe";
 import { cleanup, releaseDom, render, setOnScreen, waitFor } from "./Dom";
 
-// Streaming: the lines of a frame fold into one render, and a delta does not render the composer.
 
 releaseDom();
 afterEach(() => { cleanup(); resetSessionFeeds(); renderProbe.on = null; setOnScreen(() => true); });
@@ -125,6 +124,5 @@ test("the composer is not rendered again for each delta of an answer", async () 
   await waitFor(() => expect(document.querySelector("article[data-turn]")?.textContent ?? "").toContain("You said"), { timeout: 8000 });
   await new Promise((done) => setTimeout(done, 1200));
   lines = composer;
-  // the demo answer streams in a handful of deltas, plus the state changes of a turn: the composer renders for those, not once per line
   expect(lines).toBeLessThanOrEqual(12);
 }, 40000);

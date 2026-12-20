@@ -7,7 +7,6 @@ import { TaskFolderPhase } from "@agent-harness/protocol";
 import { readRepoStatus, statusChanged, StatusFreshness } from "./TaskFolderStatus";
 import type { TaskFolderRepoStatus, TaskFolderStatus } from "./TaskFolderStatus";
 
-/** Why a refresh runs. */
 export const RefreshReason = {
   Watcher: "watcher",
   Focus: "focus",
@@ -17,7 +16,6 @@ export const RefreshReason = {
 } as const;
 export type RefreshReason = (typeof RefreshReason)[keyof typeof RefreshReason];
 
-/** Timers and time, injected so tests use a fake. */
 export interface IClock {
   now(): number;
   setTimer(run: () => void, ms: number): unknown;
@@ -30,10 +28,8 @@ export const systemClock: IClock = {
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-/** Watches a directory and calls `listener` on any change in it. Returns the close function. */
 export type DirWatch = (dir: string, listener: () => void) => () => void;
 
-/** The default adapter: `fs.watch` on the directory. A watch error closes quietly; the focus and turn-end refreshes still run. */
 export const fsDirWatch: DirWatch = (dir, listener) => {
   try {
     const handle = fsWatch(dir, { persistent: false }, () => listener());
@@ -44,7 +40,6 @@ export const fsDirWatch: DirWatch = (dir, listener) => {
   }
 };
 
-/** One repo to read and watch. `gitDir` is the git directory (for a linked worktree: its own); `commonDir` holds the branch refs when it differs. */
 export interface IWatchedRepo {
   readonly name: string;
   readonly path: string;
@@ -61,13 +56,10 @@ export interface ITaskFolderStatusWatcherOptions {
   readonly git?: GitRunnerLike;
   readonly watch?: DirWatch;
   readonly clock?: IClock;
-  /** Trailing debounce of watcher bursts (default 750 ms: a git status is costly, so a burst of file events must settle first). */
   readonly debounceMs?: number;
-  /** Own-write window (default 500 ms). */
   readonly suppressMs?: number;
 }
 
-/** Idle: no read runs. Reading: one read runs, and `rerun` holds the reason of the one more read that must follow it. */
 type Refresh =
   | { readonly kind: "idle" }
   | { readonly kind: "reading"; readonly running: Promise<TaskFolderStatus>; rerun: RefreshReason | null };
@@ -88,11 +80,6 @@ interface Entry {
 
 const keyOf = (projectId: string, name: string): string => `${projectId}\0${name}`;
 
-/**
- * Keeps one cached status per tracked task folder and tells `onChange` listeners when it differs from the last one.
- * Triggers: a watcher on each repo's git directory (never on HEAD alone: git renames HEAD.lock), and explicit `refresh` calls
- * (focus, turn end, own write, manual). Own writes call `suppress`: the watcher is muted for a short window, then one refresh runs.
- */
 export class TaskFolderStatusWatcher {
   private readonly git: GitRunnerLike;
   private readonly watchDir: DirWatch;
@@ -111,7 +98,6 @@ export class TaskFolderStatusWatcher {
     this.suppressMs = options.suppressMs ?? 500;
   }
 
-  /** Starts (or restarts) watching a task folder. Does not read: call `refresh` for the first snapshot. */
   track(projectId: string, name: string, repos: readonly IWatchedRepo[], phase: TaskFolderPhase = TaskFolderPhase.Ready): void {
     if (this.disposed) return;
     const key = keyOf(projectId, name);
@@ -131,7 +117,6 @@ export class TaskFolderStatusWatcher {
     this.entries.delete(key);
   }
 
-  /** The last status, or `null` when never read. */
   snapshot(projectId: string, name: string): TaskFolderStatus | null {
     return this.entries.get(keyOf(projectId, name))?.snapshot ?? null;
   }
@@ -141,7 +126,6 @@ export class TaskFolderStatusWatcher {
     return () => this.listeners.delete(callback);
   }
 
-  /** Mutes the watcher for the own-write window. When the window ends, one refresh runs. Calling again extends the window. */
   suppress(projectId: string, name: string): void {
     const entry = this.entries.get(keyOf(projectId, name));
     if (entry === undefined || this.disposed) return;
@@ -153,7 +137,6 @@ export class TaskFolderStatusWatcher {
     }, this.suppressMs);
   }
 
-  /** Reads the folder now and publishes when it changed. Calls that overlap a running read share one follow-up read. Returns the new snapshot. */
   async refresh(projectId: string, name: string, reason: RefreshReason): Promise<TaskFolderStatus | null> {
     const entry = this.entries.get(keyOf(projectId, name));
     if (entry === undefined || this.disposed) return null;
@@ -172,7 +155,6 @@ export class TaskFolderStatusWatcher {
     this.listeners.clear();
   }
 
-  /** A refresh nobody awaits: a folder removed under it makes the git read fail, and that is not an error to raise. */
   private refreshQuietly(projectId: string, name: string, reason: RefreshReason): void {
     this.refresh(projectId, name, reason).catch(() => undefined);
   }
@@ -198,7 +180,6 @@ export class TaskFolderStatusWatcher {
     const sleep = (ms: number): Promise<void> => new Promise((done) => this.clock.setTimer(done, ms));
     const previous = entry.snapshot;
     let freshness: StatusFreshness = StatusFreshness.Live;
-    // the repos of one folder are read together; the git limiter keeps the process count down
     const reads = await Promise.all(entry.repos.map((repo) => {
       const cached = previous?.repos.find((known) => known.repo === repo.path);
       return readRepoStatus(repo.path, this.git, { sleep, ...(cached === undefined ? {} : { cached }) });

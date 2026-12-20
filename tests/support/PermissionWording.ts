@@ -4,7 +4,6 @@ import { ProjectKind, ProjectRepoKind } from "@agent-harness/core";
 import { projectNote } from "../../packages/host/src/ProjectBinding";
 import { foldersNote } from "../../packages/host/src/Workspace";
 
-/** Stable synthetic inputs for the benchmark and evidence hashes; no folder or session is opened. */
 export async function permissionWordingTexts(): Promise<Record<string, string>> {
   const runtime = builtinTools("/work/project", {
     tools: [BuiltinTool.FileWrite, BuiltinTool.Bash],

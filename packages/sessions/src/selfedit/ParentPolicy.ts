@@ -17,16 +17,13 @@ type Policy = z.infer<typeof policySchema>;
 const digest = (policy: Policy) => createHash("sha256").update(JSON.stringify(policy)).digest("hex");
 
 
-/** Immutable effect receipt, not job state: retries retain the first actual invocation's permission ceiling. */
 export class SelfEditParentPolicy {
   private constructor(private readonly path: string, private readonly policy: Policy, private readonly seal: string) {}
   static async open(input: {
     readonly directory: string; readonly scope: Scope; readonly permissions: AiPermissionSettings; readonly autoApprove: AiToolAccess | null;
     readonly safe: (text: string) => boolean;
     readonly reserve: () => Promise<() => Promise<void>>;
-    /** Read canonical capture state after acquiring the reservation, never from a pre-reservation snapshot. */
     readonly readPin: () => Promise<SelfEditParentPolicyPin | null>;
-    /** Commit the canonical capture fact before the first successful open returns. */
     readonly capture: (pin: SelfEditParentPolicyPin) => Promise<void>;
     readonly verifyOriginal: (scope: Scope) => Promise<void>;
   }): Promise<SelfEditParentPolicy> {

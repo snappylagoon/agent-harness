@@ -4,7 +4,6 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 
 import { acquireSessionFeed, resetSessionFeeds, sessionFeedCount } from "@agent-harness/app/features/chat/SessionFeeds";
 
-// The shared session feed: one `sessions.watch` per (client, session), fanned out to every holder, closed by the last release.
 
 type Stream = { push: () => void; aborted: boolean };
 

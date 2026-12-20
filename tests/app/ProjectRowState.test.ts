@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { REST, RowEventKind, RowStateKind, reduceRow, settingsRevealed } from "@agent-harness/app/features/sidebar/ProjectRowState";
 import type { RowState } from "@agent-harness/app/features/sidebar/ProjectRowState";
 
-// The project selector row's state machine (features/sidebar/ProjectRowState.ts): the transition table, and when the Settings button is available.
 
 const hover: RowState = { kind: RowStateKind.Hover };
 const focus: RowState = { kind: RowStateKind.Focus };

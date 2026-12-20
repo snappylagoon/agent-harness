@@ -13,7 +13,6 @@ import { openTestStore } from "../event-bus/StoreSupport";
 const store = await openTestStore();
 afterAll(async () => await store.close());
 
-// Computer access profiles (docs/COMPUTER.md): the four methods over a store, with a recording stand-in for the version history.
 
 type Recorded = { readonly key: string; readonly content: Record<string, unknown> | null; readonly source: string };
 

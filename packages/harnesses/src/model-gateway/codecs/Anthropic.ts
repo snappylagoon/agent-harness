@@ -24,33 +24,7 @@ import type { AiTool } from "@agent-harness/core/ToolDefinition";
 import { CONTEXT_CODES, GatewayRequestError, isRecord, sse, str } from "../Codec";
 import type { Block, EncodeOptions, GatewayFailure, GatewayRequest, IGatewayCodec } from "../Codec";
 
-/**
- * Anthropic's Messages API as Agent Harness types: what Claude Code sends, decoded into a context, and a model's stream,
- * encoded back as the server-sent events Claude Code reads. Pure: no server and no model call (`Gateway.ts`).
- *
- * Claude Code speaks only this API. On Bedrock it sends Anthropic's own request body, which only Anthropic models take
- * (a partner model answers `400 Request metadata contains a value that violates the regular expression`), so a partner
- * model is reached through a local endpoint (`ANTHROPIC_BASE_URL`) that hands each request to the agent's client: one
- * Converse path for every model, with its region, cache points and reasoning rules (the client's catalogue).
- *
- * Recorded against Claude Code 2.1.293. What it sends that needs care:
- *
- * - **`system` messages inside `messages`** (the `mid-conversation-system` beta: the environment, a `<total_tokens>`
- *   note). A context keeps one system message, so each is said as user text where it stands: on the user message before
- *   it, else as a user message of its own.
- * - **Anthropic's own knobs** (`thinking`, `output_config.effort`, `context_management`, `metadata`) and the
- *   `x-anthropic-billing-header` system block mean nothing to another model: dropped. Reasoning a model returns is still
- *   streamed back as `thinking` blocks and replayed as reasoning, signature and all.
- * - **`cache_control`** marks where Claude Code wants a cache point; which messages carry one is kept
- *   (`GatewayRequest.cached`) and the gateway places them as the model allows.
- * - **A tool result's content** may be blocks: its text is kept, anything else is named in the text, since a tool result
- *   is text here.
- *
- * Deviation from the Python: a decoded message that our types refuse (a `ZodError`) is a `GatewayRequestError`
- * (a 400) here; Python let the `ValidationError` out of the decoder.
- */
 
-/** Claude Code's first system block: not an instruction. */
 export const BILLING_HEADER = "x-anthropic-billing-header:";
 
 const STOP_REASONS: Readonly<Record<string, string>> = {
@@ -63,12 +37,8 @@ const STOP_REASONS: Readonly<Record<string, string>> = {
   [AiStopReason.Refusal]: "refusal",
 };
 
-// What Claude Code reads in an error: its `type` decides whether it retries (`overloaded_error`, `rate_limit_error`,
-// `api_error`), and "prompt is too long" in a 400 is what makes it compact the conversation.
 
-// ── request ────────────────────────────────────────────────────────────────────
 
-/** A Messages request as Agent Harness types. Throws `GatewayRequestError` for one that is not a request. */
 export function decodeRequest(body: unknown): GatewayRequest {
   try {
     return decode(body);
@@ -123,10 +93,6 @@ function decode(body: unknown): GatewayRequest {
   };
 }
 
-/**
- * Anthropic's messages as ours: a user message's tool results become a `tool` message before its other content, and a
- * mid-conversation `system` message is user text where it stands.
- */
 class Messages {
   readonly messages: AiMessage[] = [];
   readonly cached = new Set<number>();
@@ -212,7 +178,6 @@ function userPart(block: Block): AiContent[] {
   return [{ kind: "text", text: `[${String(kind)} content not supported by this model]` }];
 }
 
-/** An image or a document: inlined bytes as a file, a document's text as text, and anything else named. */
 function fileOf(block: Block): AiContent {
   const source = isRecord(block.source) ? block.source : {};
   const kind = block.type;
@@ -278,7 +243,6 @@ function assistantPart(block: Block): AiContent[] {
       },
     ];
   }
-  // A server tool's call and result (web search) ran at Anthropic: nothing to replay to another model.
   return [];
 }
 
@@ -296,7 +260,6 @@ function systemOf(system: unknown): string | null {
   return texts.join("\n\n") || null;
 }
 
-/** Client tools; a server tool (one with no `input_schema`: web search, code execution) runs at Anthropic: left out. */
 function* toolsOf(tools: unknown): Generator<AiTool> {
   if (!Array.isArray(tools)) {
     return;
@@ -341,16 +304,11 @@ function knobsOf(body: Block): Record<string, unknown> {
   return knobs;
 }
 
-/**
- * `/v1/messages/count_tokens`: an estimate (core's rough count, by character class) of what the request would send, since a partner
- * model has no counting endpoint. Claude Code uses it to decide when to compact, so it errs on the high side.
- */
 export function estimateTokens(body: Readonly<Record<string, unknown>>): number {
   const sized = { system: body.system, messages: body.messages, tools: body.tools };
   return Math.max(1, roughTextTokens(JSON.stringify(sized)));
 }
 
-// ── response ───────────────────────────────────────────────────────────────────
 
 function usageOf(usage: AiUsage | null | undefined): Record<string, number> {
   if (usage === null || usage === undefined) {
@@ -380,13 +338,7 @@ export function messageStart(messageId: string, model: string): Uint8Array {
   });
 }
 
-/**
- * Our deltas as Anthropic's content-block events. A block is started on its first delta (a `text`, `thinking`,
- * `redacted_thinking` or `tool_use` block, numbered in the order they start), stopped on a content stop, and any left
- * open is stopped at the end; the end is `message_delta` (stop reason and usage) and `message_stop`.
- */
 export class StreamEncoder {
-  // our block index -> Anthropic's
   private readonly blocks = new Map<number, number>();
   private readonly open = new Set<number>();
   private stop: string | null = null;
@@ -414,7 +366,6 @@ export class StreamEncoder {
         this.usage = event.usage;
         return [];
       case "unrecognised":
-        // a frame a binding did not know is recorded by the call; it has no wire form here
         return [];
       default:
         return assertNever(event, "stream event");
@@ -476,10 +427,6 @@ export class StreamEncoder {
   }
 }
 
-/**
- * The model's stream as Anthropic's events, from `message_start` to `message_stop`; a failure after it began is an
- * `error` event (Claude Code retries `overloaded_error` and `api_error`).
- */
 export async function* encodeStream(
   events: AsyncIterable<AiStreamEvent>,
   options: { readonly messageId: string; readonly model: string },
@@ -503,7 +450,6 @@ export async function* encodeStream(
   }
 }
 
-/** A whole answer, for a request that did not ask for a stream. */
 export function encodeMessage(
   generation: AiTurn,
   options: { readonly messageId: string; readonly model: string },
@@ -532,7 +478,6 @@ export function encodeMessage(
   };
 }
 
-/** The HTTP status and body Claude Code reads for a failed call. */
 export function errorBody(error: AiCallError): readonly [number, Record<string, unknown>] {
   let status: number;
   let kind: string;
@@ -555,7 +500,6 @@ export function requestErrorBody(message: string): Record<string, unknown> {
   return { type: "error", error: { type: "invalid_request_error", message } };
 }
 
-/** The Anthropic Messages codec: `POST /v1/messages` and `POST /v1/messages/count_tokens`. */
 export const anthropicCodec: IGatewayCodec = {
   name: "anthropic",
   paths: ["/v1/messages"],

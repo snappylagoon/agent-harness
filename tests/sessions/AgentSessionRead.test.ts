@@ -16,7 +16,6 @@ const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
 const member = AiCallerSchema.parse({ id: "mia" });
 
-/** A session of ann with `turns` turns of `per` messages each; message `t.s` says "m<t>.<s>". */
 async function world(turns: number, per: number, state: SessionTurnState = SessionTurnState.FinalAnswer, pad = "") {
   const made = fresh();
   const who = await seedSession(made.uow, { ownerId: ann.id, tenant: "default" });
@@ -125,7 +124,6 @@ describe("view data", () => {
 });
 
 describe("a job's child the caller may not view", () => {
-  /** ann's job over ann's child session: returns the ids. */
   async function jobWorld() {
     const w = await world(1, 1);
     const parent = await seedSession(w.made.uow, { ownerId: ann.id, tenant: "default" });
@@ -196,7 +194,6 @@ describe("last counts the messages that show a line", () => {
   const call = (id: string, text: string) => AiMessageSchema.parse({ role: AiRole.ASSISTANT, content: [{ kind: "text", text }, { kind: "tool_use", toolUseId: id, name: "write_file", input: { path: id } }].filter((part) => part.kind !== "text" || text !== "") });
   const result = (id: string) => AiMessageSchema.parse({ role: AiRole.TOOL, content: [{ kind: "tool_result", toolUseId: id, output: `out-${id}` }] });
 
-  /** Like the live builder: one user message, then per step a step row, a call, its result row; 17 stored rows in one turn. */
   async function builder(calls: number) {
     const made = fresh();
     const who = await seedSession(made.uow, { ownerId: ann.id, tenant: "default" });
@@ -216,9 +213,9 @@ describe("last counts the messages that show a line", () => {
   }
 
   test("the default last shows 10 lines of a 28-row transcript, not a few", async () => {
-    const w = await builder(5); // 1 + 5 * 3 = 16 rows, 6 visible
+    const w = await builder(5);
     expect(w.shows(await w.read({ last: 3 }))).toHaveLength(3);
-    const many = await builder(9); // 28 rows, 10 visible
+    const many = await builder(9);
     const view = await many.read();
     expect(many.shows(view)).toHaveLength(10);
     expect(view).toMatchObject({ hasOlder: false, olderCursor: null });
@@ -227,7 +224,7 @@ describe("last counts the messages that show a line", () => {
   });
 
   test("paging back walks the visible messages without a skip or a repeat", async () => {
-    const w = await builder(12); // 13 visible
+    const w = await builder(12);
     const seen: string[] = [];
     let before: string | null = null;
     for (let page = 0; page < 10; page += 1) {

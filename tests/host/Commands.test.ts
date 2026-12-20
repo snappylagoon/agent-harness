@@ -15,8 +15,6 @@ import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "./QuietChat";
 import { FILES } from "../support/FileTools";
 
-// The commands engine in a host (docs/COMMANDS.md): the lists, `runCommand` for each kind, the message gate, the settings that turn commands
-// on and off, the working folder's commands, and what the lists never show.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -24,7 +22,6 @@ const root = AiCallerSchema.parse({ id: "root" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** `root` and the quiet-chat helper configure session types; everyone else is owner-only. */
 const policy: IAccessPolicy = (() => {
   const owner = new OwnerOnly();
   return {
@@ -39,7 +36,6 @@ const policy: IAccessPolicy = (() => {
   };
 })();
 
-/** A model that holds every call until `release()`: a turn that stays running while a test sends more. */
 class GatedModel extends ScriptedGenerator {
   private open: () => void = () => undefined;
   private markReached: () => void = () => undefined;
@@ -68,7 +64,6 @@ const SECRET = "SECRET-TOKEN-4711";
 
 type Opened = { readonly host: IHost; readonly dir: string; readonly commands: string; readonly workspaces: string; readonly model: ScriptedGenerator };
 
-/** A host with the built-in command domains, a commands folder (with `/review`), the file tools, and one row whose options hold a secret. */
 async function open(model: ScriptedGenerator = new ScriptedGenerator(answer("done")), options: HostOptions = {}): Promise<Opened> {
   const dir = mkdtempSync(join(tmpdir(), "host-commands-"));
   dirs.push(dir);
@@ -106,7 +101,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
@@ -118,7 +112,6 @@ const failure = async (work: Promise<unknown>): Promise<{ code?: string; detail?
     (error: { code?: string; detail?: Record<string, unknown> | null; message?: string }) => ({ code: error.code, detail: error.detail, message: error.message }),
   );
 const typeSettings = (host: IHost, config: object) => host.updateSessionTypeSettings({ caller: root, code: "chat", config: config as never });
-/** The text of the user message of a turn, once the turn has run (its messages are written as it runs). */
 const userTextOf = async (host: IHost, sessionId: string, turnId: string): Promise<string> => {
   const stop = Date.now() + 20_000;
   for (;;) {
@@ -381,7 +374,7 @@ describe("skills.list, tools.list and plugins.list", () => {
     expect(new Set(browser.map((tool) => tool.name)).size).toBe(browser.length);
     expect(browser.every((tool) => tool.description !== "" && tool.enabled)).toBe(true);
     expect(browser.every((tool) => tool.plugin === "browser-tools")).toBe(true);
-    expect(browser.every((tool) => tool.groups.includes("topic:browser"))).toBe(true); // the Settings group lists them: without a group row it matched nothing
+    expect(browser.every((tool) => tool.groups.includes("topic:browser"))).toBe(true);
   });
 
   test("tools the session's own list leaves out are not enabled", async () => {
@@ -408,7 +401,6 @@ describe("skills.list, tools.list and plugins.list", () => {
   });
 });
 
-// A prompt command is stored as two text parts: the line typed (`command_line`, shown, never sent) and the expansion (`command`, sent, never shown).
 describe("a prompt command is stored as the typed line and its expansion", () => {
   type StoredPart = { kind: string; text?: string; source?: { kind: string; name: string } };
   const LINE = "/review src/a.ts";
@@ -475,7 +467,6 @@ describe("a prompt command is stored as the typed line and its expansion", () =>
     const plain = (await host.startTurn({ caller: ann, sessionId, message: "hello" })).turn!.id;
     await userTextOf(host, sessionId, plain);
     await waitFor(async () => (await host.getTurn({ caller: ann, sessionId, turnId: plain })).turn.state === "final_answer", "the second turn ends");
-    // the plain one first: the edit of the earlier turn makes a branch that does not hold it
     const again = await host.startEdit({ caller: ann, sessionId, turnId: plain, message: "/review src/c.ts" });
     expect(await partsOf(host, sessionId, again.turn.id)).toEqual([{ kind: "text", text: "/review src/c.ts" }]);
     const edited = await host.startEdit({ caller: ann, sessionId, turnId: first, message: "/review src/b.ts" });

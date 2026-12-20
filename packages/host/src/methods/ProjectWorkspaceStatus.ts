@@ -13,14 +13,11 @@ import type { IWatchedRepo, TaskFolderStatus } from "../taskfolders";
 import type { IHost } from "../Host";
 import { publishHostEvent } from "./Changes";
 
-/** The host methods the status service calls. */
 export type StatusServiceHost = Pick<IHost, "tenant" | "bus" | "listProjectWorkspaces">;
 
-/** What the status service needs of the host. */
 export interface IStatusHost {
   readonly tenant: string;
   bus(): Promise<Bus>;
-  /** The task folders of a project, as `projects.workspaces.list` reads them. */
   listWorkspaces(input: { readonly caller: AiCaller; readonly projectId: string }): Promise<readonly WorkspaceState[]>;
 }
 
@@ -36,7 +33,6 @@ export interface IStatusQuery {
   readonly refresh?: boolean | undefined;
 }
 
-/** What `projects.workspaces.status` answers for one task folder; a repo is named as in the project. */
 export interface WorkspaceStatusView {
   readonly name: string;
   readonly phase: TaskFolderStatus["phase"];
@@ -55,26 +51,17 @@ export interface WorkspaceStatusView {
 interface Tracked {
   readonly signature: string;
   readonly sessions: readonly string[];
-  /** Repo path to the repo's name in the project. */
   readonly names: ReadonlyMap<string, string>;
 }
 
 const keyOf = (projectId: string, name: string): string => `${projectId}\0${name}`;
 
-/**
- * Keeps the git status of the task folders that were asked for, and announces a change with `task_folder.changed` (docs/PROJECTS.md).
- * One watcher serves the host. The triggers: the watcher, `refresh`, the end of a turn of a session bound to a folder, and the host's own
- * writes (`created` and `removed`). The first read of a folder only sets the baseline: it announces nothing.
- */
 export class TaskFolderStatusService {
   private readonly watcher: TaskFolderStatusWatcher;
   private readonly git: GitRunnerLike;
   private readonly tracked = new Map<string, Tracked>();
-  /** The git dirs of a repo path, asked once (an in-flight ask is shared; a failed ask is forgotten). */
   private readonly gitDirs = new Map<string, Promise<{ gitDir: string; commonDir: string }>>();
-  /** A track in progress, so a second caller for the same folder waits for it. */
   private readonly tracking = new Map<string, Promise<void>>();
-  /** The first read of a folder in progress, shared by every caller that asks meanwhile. */
   private readonly priming_ = new Map<string, Promise<TaskFolderStatus | null>>();
   private readonly priming = new Set<string>();
   private readonly stop = new AbortController();
@@ -86,7 +73,6 @@ export class TaskFolderStatusService {
     this.watcher.onChange((change) => void this.announce(change.status));
   }
 
-  /** The status of one task folder or of all of them. Without `refresh` a known snapshot is answered as it is (freshness cached). */
   async status(query: IStatusQuery): Promise<WorkspaceStatusView[]> {
     this.listen();
     if (query.name !== undefined) workspaceFolderName(query.name);
@@ -95,7 +81,6 @@ export class TaskFolderStatusService {
     if (query.name !== undefined && chosen.length === 0) {
       throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${query.name}' in this project`);
     }
-    // the folders are read together (the git limiter bounds the processes); the answer keeps the list order
     const views = await Promise.all(chosen.map(async (state) => {
       await this.track(query.projectId, state);
       const key = keyOf(query.projectId, state.name);
@@ -112,7 +97,6 @@ export class TaskFolderStatusService {
     return views.filter((view): view is WorkspaceStatusView => view !== null);
   }
 
-  /** The first read of a folder: one read is shared by all callers that ask while it runs. It announces nothing (baseline). */
   private prime(projectId: string, name: string, key: string): Promise<TaskFolderStatus | null> {
     const running = this.priming_.get(key);
     if (running !== undefined) return running;
@@ -125,14 +109,12 @@ export class TaskFolderStatusService {
     return read;
   }
 
-  /** A task folder was made by the host: watch it, and read it once the write has settled. */
   created(projectId: string, made: WorkspaceCreated): void {
     this.listen();
     const repos = made.repos.filter((repo) => repo.mode === "worktree").map((repo) => ({ name: repo.name, path: repo.path }));
     void this.trackRepos(projectId, made.name, TaskFolderPhase.Ready, repos, []).then(() => this.watcher.suppress(projectId, made.name));
   }
 
-  /** A task folder was removed by the host: stop watching it. */
   removed(projectId: string, name: string): void {
     this.watcher.untrack(projectId, name);
     this.tracked.delete(keyOf(projectId, name));
@@ -174,7 +156,7 @@ export class TaskFolderStatusService {
         try {
           return { name: repo.name, path: repo.path, ...(await this.dirsOf(repo.path)) };
         } catch {
-          return null; // a repo git cannot read is left out
+          return null;
         }
       }));
       this.watcher.track(projectId, name, found.filter((repo): repo is IWatchedRepo => repo !== null), phase);
@@ -208,7 +190,6 @@ export class TaskFolderStatusService {
     });
   }
 
-  /** Follows the end of turns: a session bound to a tracked folder refreshes it. Started at first use. */
   private listen(): void {
     this.listening ??= (async () => {
       const bus = await this.host.bus();
@@ -232,7 +213,6 @@ export class TaskFolderStatusService {
 
 const services = new WeakMap<object, TaskFolderStatusService>();
 
-/** The one status service of a host, made at first use. */
 export function statusServiceOf(host: StatusServiceHost, options?: IStatusServiceOptions): TaskFolderStatusService {
   let service = services.get(host);
   if (service === undefined) {
@@ -242,7 +222,6 @@ export function statusServiceOf(host: StatusServiceHost, options?: IStatusServic
   return service;
 }
 
-/** Stops the host's status service, when it made one. */
 export function disposeStatusService(host: object): void {
   services.get(host)?.dispose();
   services.delete(host);

@@ -18,7 +18,6 @@ import { runGit } from "@agent-harness/plugin-projects";
 
 import { FILES } from "../support/FileTools";
 
-// A session bound to a project: the file tools work in the project's folder and reach its repos; the model is told the project in a turn note.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -61,7 +60,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

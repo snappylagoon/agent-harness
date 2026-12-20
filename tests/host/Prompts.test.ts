@@ -9,8 +9,6 @@ import type { HostOptions, IHost } from "@agent-harness/host";
 
 const TITLE = OPERATIONS["title.generate"].promptId;
 
-// The operation prompts a person edits through the host (`prompts.*`): files in the host's prompts folder, checked with the prompts plugin's own
-// rules before anything is written, and read again at once so the next operation call uses them.
 
 const dirs: string[] = [];
 const hosts: IHost[] = [];
@@ -20,7 +18,6 @@ type Opened = { readonly host: IHost; readonly folder: string };
 async function open(options: Partial<HostOptions> = {}): Promise<Opened> {
   const dir = mkdtempSync(join(tmpdir(), "host-prompts-"));
   dirs.push(dir);
-  // the folder is not there yet: the host makes it, so the plugin finds it
   const folder = join(dir, "prompts");
   const host = await createHost({
     plugins: [
@@ -42,7 +39,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -69,10 +65,8 @@ describe("the prompts", () => {
     expect(readFileSync(join(folder, `${TITLE}.md`), "utf8")).toBe(GOOD);
     expect(set).toMatchObject({ overridden: true, refused: null, fileText: GOOD, current: { template: "Title it in three words.", description: "three words" } });
     expect(set.builtin).toEqual(before.builtin);
-    // the registry the operations read at each call holds it already, with no watcher having run
     expect(running(host, TITLE)).toBe("Title it in three words.");
     expect(host.listPrompts().items.find((item) => item.id === TITLE)?.overridden).toBe(true);
-    // the write left no temporary file
     expect(readdirSync(folder)).toEqual([`${TITLE}.md`]);
 
     const reset = await host.resetPrompt(TITLE);
@@ -131,7 +125,6 @@ describe("the prompts", () => {
   });
 });
 
-// The version history of the prompts (kind `prompt`, key the prompt id; a reset is the tombstone).
 
 const GOOD2 = "---\ndescription: four words\nplain: true\n---\nTitle it in four words.";
 const refresh = (host: IHost): void => (host.kernel.root.get("promptsFiles" as never) as unknown as { refresh(): void }).refresh();

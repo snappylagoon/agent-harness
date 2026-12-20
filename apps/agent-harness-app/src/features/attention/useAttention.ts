@@ -10,8 +10,6 @@ import { getLayout, updateLayout } from "../layout/LayoutStore";
 import { attentionOf, nextBlocked } from "./Attention";
 import type { Ask } from "./Attention";
 
-// The waiting asks of every session and project (`approvals.waiting` is not scoped), as the count, the ordered sessions and the jump to the next one.
-// `PaneHost` registers the scope of the dock on screen (`setJumpScope`), so a jump focuses the pane that shows the session; else the address opens it.
 
 let scope: LayoutScope | null = null;
 let latest: readonly Ask[] = [];
@@ -20,7 +18,6 @@ export function setJumpScope(next: LayoutScope | null): void {
   scope = next;
 }
 
-/** The session of the focused chat pane of the dock on screen, null without a dock. */
 export function focusedSessionOfDock(): string | null {
   if (scope === null) {
     return null;
@@ -29,7 +26,6 @@ export function focusedSessionOfDock(): string | null {
   return id === null ? null : (getLayout(scope).panes[id]?.sessionId ?? null);
 }
 
-/** Focus a session: its pane when the dock shows it, else the address (which opens it). */
 export function openBlocked(sessionId: string): void {
   if (scope !== null) {
     const doc = getLayout(scope);
@@ -42,7 +38,6 @@ export function openBlocked(sessionId: string): void {
   navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
 }
 
-/** Go to the next session that waits on a person (usable from the keyboard layer); false when none does. */
 export function jumpToNextBlocked(): boolean {
   const next = nextBlocked(attentionOf(latest).order, focusedSessionOfDock());
   if (next === null) {

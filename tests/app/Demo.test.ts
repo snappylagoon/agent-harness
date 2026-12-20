@@ -6,14 +6,11 @@ import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 import type { FeedLine, LiveTurn } from "@agent-harness/app/feed/Reducer";
 import { viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 
-// The demo world through the real client, with every answer checked against the protocol's result schema (validate: true): the demo
-// cannot drift from the contract, and the UI flows are proved without a DOM first.
 
 const setup = () => {
   const demo = createDemoBackend({ validate: true });
   const { client } = demo;
   const newSession = async () => (await client.sessions.create({ title: "t" })).session.id;
-  /** Follow a turn to its end, folding the feed; `onLine` can react (to answer an approval). */
   const follow = async (sessionId: string, turnId: string, onLine: (live: LiveTurn) => Promise<void> | void = () => undefined): Promise<LiveTurn> => {
     let live = emptyLiveTurn("", turnId);
     for await (const line of client.turns.follow({ sessionId, turnId })) {

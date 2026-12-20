@@ -28,7 +28,6 @@ import type { ReportMeta, RunOutcome, SchedulerDeps, SchedulerHooks, SchedulerOp
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 2));
 
-// --- fakes ------------------------------------------------------------------------------------
 
 type Fake = { deps: SchedulerDeps; lines: string[]; errors: string[]; fireHeartbeat: () => void; fireTimeouts: () => void; advance: (ms: number) => void; logs: string[] };
 
@@ -90,7 +89,6 @@ function step(id: string, lane: Step["lane"], p: Probe, over: Partial<Step> & { 
 const statusOf = (o: RunOutcome, id: string) => o.records.find((r) => r.id === id)?.status;
 const go = (steps: Step[], f: Fake, options: Partial<SchedulerOptions> = {}, hooks: SchedulerHooks = {}) => runSchedule(steps, { ...OPTIONS, ...options }, f.deps, hooks);
 
-// --- pure parts -------------------------------------------------------------------------------
 
 describe("parseArgs", () => {
   const rows: [string, string[], boolean][] = [
@@ -252,7 +250,6 @@ describe("selectSteps and ProcessRegistry", () => {
   });
 });
 
-// --- scheduler --------------------------------------------------------------------------------
 
 describe("lane scheduler", () => {
   test("--jobs limits the static lane", async () => {
@@ -434,7 +431,6 @@ describe("lane scheduler", () => {
   });
 });
 
-// --- report -----------------------------------------------------------------------------------
 
 describe("report", () => {
   const META: ReportMeta = { commit: "abc", dirty: false, awsProfile: "root-dev", awsAccount: undefined, models: [], usdPerModel: {}, warnings: [], tiers: ["fast", "live"], gate: false };

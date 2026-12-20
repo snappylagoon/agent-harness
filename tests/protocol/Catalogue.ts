@@ -3,14 +3,11 @@ import { join } from "node:path";
 
 import { ROOT } from "../guards/SourceScan";
 
-// A reader of docs/specs/PROTOCOL_CATALOGUE.md: the tables of section 4 (routing and contract), the error tables of 1.7 and the
-// feed tables of 4.14. The document is the reference; the registry is checked against what this returns.
 
 export const CATALOGUE_PATH = "docs/specs/PROTOCOL_CATALOGUE.md";
 
 const lines = (): string[] => readFileSync(join(ROOT, CATALOGUE_PATH), "utf8").replaceAll("\r\n", "\n").split("\n");
 
-/** The cells of a markdown table row, split on `|` outside backticks. */
 export function cellsOf(row: string): string[] {
   const cells: string[] = [];
   let current = "";
@@ -30,7 +27,6 @@ export function cellsOf(row: string): string[] {
   return cells;
 }
 
-/** Every table of the document: its header cells and its rows. */
 export type Table = { readonly header: string[]; readonly rows: string[][]; readonly line: number };
 
 export function tables(): Table[] {
@@ -57,9 +53,7 @@ export const backticked = (text: string): string[] => [...text.matchAll(/`([^`]+
 export type Routing = {
   readonly method: string;
   readonly transport: string;
-  /** Every `VERB /route` the REST cell names (the query string removed). */
   readonly routes: readonly { verb: string; route: string }[];
-  /** The first token of the REST cell when it is only a verb (`PUT` the same routes). */
   readonly verbOnly: string | null;
   readonly host: string;
   readonly status: string;
@@ -67,7 +61,6 @@ export type Routing = {
 
 const METHOD_NAME = /^[a-z_]+(\.[a-z_]+)+$/;
 
-/** The routing tables: `| Method | Transport | REST | Host | Status | Access |`. */
 export function routingRows(): Routing[] {
   const subscriptions: Routing[] = tables()
     .filter((table) => table.header[0] === "Method" && table.header[2]?.startsWith("Event payload"))
@@ -104,9 +97,7 @@ function routingRowsOfSection4(): Routing[] {
 
 export type Contract = { readonly method: string; readonly params: string; readonly errors: string[] };
 
-/** The contract tables: `| Method | Params | Result | Errors | Notes |`. */
 export function contractRows(): Contract[] {
-  // `turns.follow` is in two tables (4.3 with its errors, 4.14 with its event): the first one counts.
   const seen = new Set<string>();
   return contractRowsOfAllTables().filter((row) => !seen.has(row.method) && seen.add(row.method));
 }
@@ -120,7 +111,6 @@ function contractRowsOfAllTables(): Contract[] {
     .filter((row) => METHOD_NAME.test(row.method));
 }
 
-/** The pieces of a cell at the top level (outside parentheses, brackets, braces and backticks), split on `;` and `,`. */
 function topLevelPieces(cell: string, separators = ";,"): string[] {
   const pieces: string[] = [];
   let depth = 0;
@@ -145,23 +135,19 @@ function topLevelPieces(cell: string, separators = ";,"): string[] {
   return pieces;
 }
 
-/** The param names a Params cell declares: a piece that starts with a snake_case token in backticks. */
 export function declaredParams(cell: string): string[] {
-  // A cell separates its params with `;` (a description may hold commas), or with commas when it has no top-level `;`.
   const separator = topLevelPieces(cell, ";").length > 1 ? ";" : ",";
   return topLevelPieces(cell, separator)
     .map((piece) => /^`([a-z][a-z0-9_]*)`/.exec(piece)?.[1])
     .filter((name): name is string => name !== undefined);
 }
 
-/** Every backticked token of a Params cell that is a snake_case word: the loose reading, for "is this field in the document?". */
 export function mentionedParams(cell: string): Set<string> {
   return new Set(backticked(cell).filter((token) => /^[a-z][a-z0-9_]*$/.test(token)));
 }
 
 export type ErrorRow = { readonly status: number | null; readonly codes: string[]; readonly line: number };
 
-/** The error tables of 1.7: A (`| Status | Class | Codes |`) and B (`| Status | Code | When |`), as status and codes. */
 export function errorRows(): ErrorRow[] {
   return tables()
     .filter((table) => table.header[0] === "Status" && (table.header[1] === "Class" || table.header[1] === "Code"))
@@ -174,7 +160,6 @@ export function errorRows(): ErrorRow[] {
     );
 }
 
-/** The `AiErrorCode` list of section 1.7 C. */
 export function documentedAiErrorCodes(): string[] {
   const text = lines().find((line) => line.startsWith("- `error_code` / `AiErrorCode`"))!;
   return backticked(text.slice(text.indexOf("`approval_denied`"))).filter((token) => /^[a-z_]+$/.test(token));
@@ -182,7 +167,6 @@ export function documentedAiErrorCodes(): string[] {
 
 export type FeedRow = { readonly kind: string; readonly cls: string; readonly fields: string[] };
 
-/** Event kinds with their class and payload fields from the feed tables (loop groups, session events, markers). */
 export function feedRows(): { loop: FeedRow[]; session: FeedRow[]; markers: FeedRow[] } {
   const all = tables();
   const loop = all
@@ -204,7 +188,6 @@ export function feedRows(): { loop: FeedRow[]; session: FeedRow[]; markers: Feed
   return { loop, session, markers };
 }
 
-/** One row per kind of a feed cell; kinds that share one payload ("a (observe) and b (observe): ...") get the same fields. */
 function loopCell(cell: string): FeedRow[] {
   const marker = /`([a-z_.]+)` \((commit|observe)[,)]/g;
   const found = [...cell.matchAll(marker)];

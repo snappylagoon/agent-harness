@@ -1,8 +1,3 @@
-// A stand-in for the `claude` CLI that speaks MCP to the tool endpoint it is given (`--mcp-config <file>`, which the harness writes):
-// it lists the tools and calls the ones named in its first argument, the path of a JSON file listing `{ tool, input }` (a command
-// line cannot carry JSON on every platform), then answers with one JSON document: the tools listed (name and, when it has them, the
-// modes of its `mode` argument) and each call's text and error flag. MCP is JSON-RPC over POST, so this needs no SDK.
-// Offline; the harness runs it as `command` instead of the real executable. It prints what a recorded `claude` turn printed.
 import { readFileSync } from "node:fs";
 
 await Bun.stdin.text();

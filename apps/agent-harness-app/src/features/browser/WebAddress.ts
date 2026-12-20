@@ -1,4 +1,3 @@
-/** Full desktop browser addresses; deliberately independent of protocol LocalUrl/candidate previews. */
 export const BrowserSearch = {Brave:"brave",Google:"google"} as const;
 export type BrowserSearch=typeof BrowserSearch[keyof typeof BrowserSearch];
 export const BROWSER_SEARCH = {brave:{label:"Brave Search",home:"https://search.brave.com/",search:"https://search.brave.com/search"},google:{label:"Google",home:"https://www.google.com/",search:"https://www.google.com/search"}} as const;

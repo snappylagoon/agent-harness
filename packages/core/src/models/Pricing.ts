@@ -1,18 +1,7 @@
 import { z } from "zod";
 
-/**
- * What a call cost: a model's price list, a call's usage and the time give a decimal string of USD. See docs/PRICING.md.
- *
- * Pure and exact. No floating point touches money: a price is a decimal string, parsed into a BigInt scaled by 10^24;
- * a token count is an integer; their product is exact. The only rounding is the last step (`OUTPUT_SCALE`).
- */
 
-/** Decimal places the prices are held at (a price with more places is rejected). */
 export const PRICE_SCALE = 24;
-/**
- * Decimal places a cost is rendered at, half up. It is the scale of `AiDecimal` (`agent/records/Money`, 18), so the
- * record layer adds our strings without losing a digit.
- */
 export const OUTPUT_SCALE = 18;
 
 const PRICE_FACTOR = 10n ** BigInt(PRICE_SCALE);
@@ -22,10 +11,8 @@ const SMALLEST_UNIT = `0.${"0".repeat(OUTPUT_SCALE - 1)}1`;
 const PRICE_PATTERN = /^\d{1,15}(?:\.\d{1,24})?$/;
 const SUM_PATTERN = /^\d{1,30}(?:\.\d{1,24})?$/;
 
-/** A price: a plain non-negative decimal string (no sign, no exponent, no spaces), up to 24 decimal places. */
 export const AiPriceSchema = z.string().regex(PRICE_PATTERN, "a plain non-negative decimal string such as 0.0000025");
 
-/** Whether `value` is a plain non-negative decimal string of USD (`"0"`, `"12.5"`, `"0.0000025"`). */
 export function isDecimalUsd(value: unknown): value is string {
   return typeof value === "string" && SUM_PATTERN.test(value);
 }
@@ -43,7 +30,6 @@ function isClock(value: number, allowMidnightEnd: boolean): boolean {
   return value % 100 <= 59 && Math.floor(value / 100) <= 23;
 }
 
-/** The prices an override can replace. */
 const OVERRIDE_PRICES = {
   prompt: AiPriceSchema.optional(),
   completion: AiPriceSchema.optional(),
@@ -54,10 +40,6 @@ const OVERRIDE_PRICES = {
   inputCacheWrite1h: AiPriceSchema.optional(),
 };
 
-/**
- * A conditional price: it applies when every condition it states matches the request. `utcStart`/`utcEnd` are HHMM
- * clock numbers (`1830` is 18:30 UTC), a half-open window [start, end) that wraps midnight when start is greater.
- */
 export const AiPricingOverrideSchema = z
   .strictObject({
     minPromptTokens: z.number().int().min(0).optional(),
@@ -82,11 +64,6 @@ export const AiPricingOverrideSchema = z
   .readonly();
 export type AiPricingOverride = z.infer<typeof AiPricingOverrideSchema>;
 
-/**
- * A model's (or an offering's) price list, in USD. Per token, except `webSearch` (per search), `image` and
- * `imageOutput` (per image), `request` (per request). A key that is absent is not priced separately: see `priceUsage`
- * for what then bills at which price. `discount` is the fraction taken off the whole (0 none, 1 free).
- */
 export const AiPricingSchema = z
   .strictObject({
     prompt: AiPriceSchema.optional(),
@@ -150,19 +127,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** What `parsePricing` returns: the typed list, and how many override entries the standard says to skip. */
 export type ParsedPricing = {
   readonly pricing: AiPricing;
-  /** Override entries with a condition field this module does not know. A catalogue loader should warn about them. */
   readonly skippedOverrides: number;
 };
 
-/**
- * The standard's snake_case pricing record (`prompt`, `input_cache_read`, `overrides`, `discount` ...) as an
- * `AiPricing`. Throws on a malformed record: a price that is not a plain decimal string, a negative, an exponent form,
- * an unknown top-level key, a malformed override. An override entry with an unknown condition field is skipped and
- * counted, never typed (the standard: skip what you do not recognise, do not apply its prices).
- */
 export function parsePricing(raw: unknown): ParsedPricing {
   if (!isRecord(raw)) {
     throw new Error("pricing must be an object");
@@ -212,15 +181,12 @@ export function parsePricing(raw: unknown): ParsedPricing {
   return { pricing: AiPricingSchema.parse(camel), skippedOverrides: skipped };
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Decimal arithmetic
 
 function priceToScaled(price: string): bigint {
   const [whole = "0", fraction = ""] = price.split(".");
   return BigInt(whole) * PRICE_FACTOR + BigInt(fraction.padEnd(PRICE_SCALE, "0"));
 }
 
-/** `scaled` (at PRICE_SCALE) divided by `divisor`, rounded half up, as a decimal string at OUTPUT_SCALE, trimmed. */
 function render(numerator: bigint, divisor: bigint): { text: string; raisedToSmallest: boolean } {
   const units = (numerator * 2n + divisor) / (divisor * 2n);
   if (units === 0n && numerator > 0n) {
@@ -232,11 +198,6 @@ function render(numerator: bigint, divisor: bigint): { text: string; raisedToSma
   return { text: fraction === "" ? whole : `${whole}.${fraction}`, raisedToSmallest: false };
 }
 
-/**
- * The exact sum of decimal strings of USD, rendered like a cost (at most 18 decimal places, half up, trailing zeros
- * trimmed). Addition is exact, so the order and the grouping never change the result. Throws on a value that is not a
- * plain non-negative decimal string. The sum of nothing is `"0"`.
- */
 export function sumUsd(values: readonly string[]): string {
   let total = 0n;
   for (const value of values) {
@@ -248,7 +209,6 @@ export function sumUsd(values: readonly string[]): string {
   return render(total, ROUND_FACTOR).text;
 }
 
-/** -1, 0 or 1: how `a` compares with `b`, exactly. */
 export function compareUsd(a: string, b: string): -1 | 0 | 1 {
   if (!isDecimalUsd(a) || !isDecimalUsd(b)) {
     throw new RangeError("compareUsd takes decimal USD strings");
@@ -261,11 +221,6 @@ export function compareUsd(a: string, b: string): -1 | 0 | 1 {
   return left < right ? -1 : 1;
 }
 
-/**
- * A discount as the exact ratio numerator / 10^places. A float is read as its shortest round-trip decimal text
- * (`String(0.05)` is "0.05", never 0.05000000000000000277...), which is the decimal the author wrote; that text is
- * then expanded exactly, exponent forms included (`1e-7`). No float arithmetic is done on it.
- */
 function discountRatio(discount: number): { keep: bigint; denominator: bigint } {
   if (typeof discount !== "number" || !Number.isFinite(discount) || discount < 0 || discount > 1) {
     throw new RangeError(`discount must be a number from 0 to 1, got ${String(discount)}`);
@@ -282,70 +237,34 @@ function discountRatio(discount: number): { keep: bigint; denominator: bigint } 
   return { keep: denominator - numerator, denominator };
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Pricing a usage
 
-/**
- * What a call used. The first four are `AiUsage` (an `AiUsage` is assignable here as it is); the rest are optional
- * and zero when left out. The counts are disjoint, as `AiUsage` defines them (a turn's total tokens is their sum):
- * `inputTokens` are the prompt tokens that were neither cache reads nor cache writes.
- */
 export type AiPricingUsage = {
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly cacheReadTokens?: number;
   readonly cacheWriteTokens?: number;
-  /** Of `cacheWriteTokens`, those written with the 1-hour TTL. */
   readonly cacheWrite1hTokens?: number;
-  /**
-   * Reasoning tokens a provider reports separately. A SUBSET of `outputTokens` (the reasoning guide: they are output
-   * tokens), so they are never added to it: `outputTokens - reasoningTokens` bill at `completion`, the reasoning
-   * tokens at `internalReasoning` (else `completion`, so the total is the same as not splitting them).
-   */
   readonly reasoningTokens?: number;
-  /** Audio input tokens (not in `inputTokens`), at `audio`. */
   readonly audioInputTokens?: number;
-  /** Cached audio input tokens (not in `audioInputTokens`), at `inputAudioCache`, else `audio`. */
   readonly audioCacheTokens?: number;
-  /** Audio output tokens (not in `outputTokens`), at `audioOutput`. */
   readonly audioOutputTokens?: number;
-  /** Image tokens (not in `inputTokens`), at `imageToken`; unpriced when that price is absent. */
   readonly imageTokens?: number;
-  /** Images sent, at `image`; unpriced when that price is absent. */
   readonly images?: number;
-  /** Images generated, at `imageOutput`; unpriced when that price is absent. */
   readonly imagesOutput?: number;
-  /** Web searches made, at `webSearch` each. */
   readonly webSearches?: number;
-  /** Requests billed, at `request` each; 1 when left out. Costs nothing when the list has no `request`. */
   readonly requests?: number;
 };
 
 export type AiPricingOptions = {
-  /** When the request was made: decides the UTC windows and days of the overrides. */
   readonly at: Date;
-  /** Replaces `pricing.discount` when given (a fraction 0..1; an offering's discount supplied by the caller). */
   readonly discount?: number;
 };
 
 export type AiPricedUsage = {
-  /**
-   * The cost, a decimal string of USD at most 18 places (see `OUTPUT_SCALE`), or null when nothing could be priced.
-   * When `unpriced` is true and this is not null it is the cost of the priced parts ONLY: a lower bound, not a cost.
-   */
   readonly usd: string | null;
-  /** Some part of the usage had no price (or there is no price list at all). Record the cost as null, never as `usd`. */
   readonly unpriced: boolean;
-  /**
-   * Each priced part, after the discount, keyed by the standard's price key (`prompt`, `completion`,
-   * `input_cache_read`, `input_cache_write`, `input_cache_write_1h`, `internal_reasoning`, `web_search`, `request` ...).
-   * Each is rounded on its own, so the parts may differ from `usd` in the last place: `usd` is rounded once from the
-   * exact total.
-   */
   readonly parts: Readonly<Record<string, string>>;
-  /** How many override entries matched the request. */
   readonly appliedOverrides: number;
-  /** Why something is unpriced, what fell back to what, and any rounding that changed a value. */
   readonly notes: readonly string[];
 };
 
@@ -372,7 +291,6 @@ function matches(override: AiPricingOverride, promptTokens: bigint, at: Date): b
     }
   }
   if (override.utcDays !== undefined) {
-    // `getUTCDay` is 0 for Sunday
     const day = AI_WEEKDAYS[(at.getUTCDay() + 6) % 7];
     if (day === undefined || !override.utcDays.includes(day)) {
       return false;
@@ -383,27 +301,6 @@ function matches(override: AiPricingOverride, promptTokens: bigint, at: Date): b
 
 type Line = { readonly key: string; readonly tokens: bigint; readonly price: string | undefined; readonly what: string };
 
-/**
- * The cost of `usage` under `pricing`, exactly (decision 9 of the catalogue plan).
- *
- *   - Prompt tokens that are neither cache reads nor writes bill at `prompt`. Cache reads bill at `inputCacheRead`,
- *     else `prompt`. Cache writes at `inputCacheWrite`, else `prompt`; the 1-hour ones at `inputCacheWrite1h`, else
- *     the 5-minute price.
- *   - Completion tokens bill at `completion`; reasoning tokens (a subset of them) at `internalReasoning`, else
- *     `completion`.
- *   - Audio tokens at `audio` / `audioOutput` (cached audio at `inputAudioCache`, else `audio`): no further fallback.
- *   - Images only at an explicit `image` / `imageOutput` / `imageToken`. Web searches at `webSearch` each. A request
- *     at `request` each when that is set.
- *   - Overrides: every entry whose conditions all match the request applies, later entries winning per key; keys an
- *     entry leaves out keep the base price. `minPromptTokens` is strictly less than the request's TOTAL prompt tokens
- *     (input + cache reads + cache writes + audio + cached audio + image tokens). The window and days are those of
- *     `options.at` in UTC (a window that wraps midnight is judged by `at`'s own UTC day).
- *   - The discount (`options.discount`, else `pricing.discount`) multiplies the whole by (1 - discount), exactly.
- *
- * A usage that needs a price that is not there is `unpriced`; `usd` is then the priced part, or null when no part
- * could be priced. No `pricing` at all is `unpriced` with `usd` null, even for a usage of zero.
- * Throws RangeError on a count that is not a non-negative safe integer or a discount outside 0..1.
- */
 export function priceUsage(pricing: AiPricing | undefined, usage: AiPricingUsage, options: AiPricingOptions): AiPricedUsage {
   const input = count("inputTokens", usage.inputTokens);
   const output = count("outputTokens", usage.outputTokens);
@@ -490,8 +387,6 @@ export function priceUsage(pricing: AiPricing | undefined, usage: AiPricingUsage
     line("request", requests, ["request"], "requests");
   }
 
-  // Lines that fell back to another key's price are merged into the part of the key they were billed at, so that
-  // reasoning without `internalReasoning` is part of `completion`, not a part of its own.
   const parts: Record<string, bigint> = {};
   let unpriced = false;
   let total = 0n;
@@ -526,7 +421,6 @@ export function priceUsage(pricing: AiPricing | undefined, usage: AiPricingUsage
   return { usd, unpriced, parts: rendered, appliedOverrides: applied, notes };
 }
 
-/** The part a line lands in: its own key, or the key whose price it fell back to when its own is absent. */
 function partKey(key: string, effective: Record<string, string | undefined>): string {
   let result = key;
   if (key === "internal_reasoning" && effective["internalReasoning"] === undefined) {

@@ -1,4 +1,3 @@
-/** What `AiAgent` and its by-hand operations share: small guards over contexts, and the settling and abort announcements of a turn. */
 
 import { type AiCallError, isAiCallError, AiRole, type AiMessage } from "@agent-harness/core";
 import type { ModelInput } from "./records/ModelInput";
@@ -42,7 +41,6 @@ export function isAgentContext(value: unknown): value is AiAgentContext {
 }
 
 export function sentMessagesOf(context: AiAgentContext): readonly AiMessage[] {
-  // `AiAgentContext.sent_messages()`: what the model would be shown, the records and the hidden attempts left out
   return aiAgentContextSentMessages(context);
 }
 
@@ -63,9 +61,7 @@ export async function emitRefused(
   });
 }
 
-/** The response again, once the side calls the turn left running are done: their messages on its context, their cost in its spend. */
 export function settler(step: AiGraphStep): AiSettle {
-  // asked twice, it is the same response: its records are appended once
   const settled: AiAgentResponse[] = [];
 
   return async (response: AiAgentResponse): Promise<AiAgentResponse> => {
@@ -78,7 +74,6 @@ export function settler(step: AiGraphStep): AiSettle {
     for (const output of outputs) {
       if (output.status === "rejected") {
         if (output.reason instanceof AiCommitError) {
-          // the record cannot be trusted past it, as for a node in the turn
           throw output.reason;
         }
         console.error(`a side call of turn ${step.emit.turnId} failed`, output.reason);
@@ -101,11 +96,6 @@ export function settler(step: AiGraphStep): AiSettle {
   };
 }
 
-/**
- * `turn.ended` `failed` for a turn that is about to throw, to the observers only: it is an observe event, so a commit sink
- * that is the reason for the abort is not asked again. `spend` is what the observers saw the turn use, and `error` stays
- * empty: the reason is the exception, which the run throws.
- */
 export async function announceAbort(step: AiGraphStep, spend: AiTurnSpend, error: unknown): Promise<void> {
   try {
     const cause = safeCause(
@@ -122,7 +112,6 @@ export async function announceAbort(step: AiGraphStep, spend: AiTurnSpend, error
       cause,
     });
   } catch (inner) {
-    // the exception that matters is the one being thrown
     console.error(`the abort of turn ${step.emit.turnId} could not be announced`, inner);
   }
 }

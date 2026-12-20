@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { createLocalClient } from "@agent-harness/client-sdk/index";
 
-// The collection helper only calls the generated pluginData functions: the test reads back the method and the wire params of each call.
 
 type Note = { title: string; done_at: string | null };
 const rec = { id: "r1", version: 1, data: { title: "a", done_at: null }, created_at: null, updated_at: null, scope_kind: "user", scope_id: "u1" };
@@ -34,7 +33,6 @@ describe("sdk.pluginData.collection", () => {
     expect(seen.map((s) => s.params.after)).toEqual([undefined, "c1"]);
   });
 
-  // The file and search routes: the raw body and the Content-Type go beside the params, a Range makes a 206.
   test.each([
     { name: "putFile", act: (c: any) => c.putFile("r1", "photo", new Uint8Array([1, 2]), { name: "a.png", mediaType: "image/png" }), method: "plugin_data.files.put", params: { plugin: "notes", collection: "note", id: "r1", field: "photo", name: "a.png" }, answer: { name: "a.png" } },
     { name: "getFile with a range", act: async (c: any) => { const d = await c.getFile("r1", "photo", { range: "bytes=0-0" }); return [d.status, [...(await d.bytes())]]; }, method: "plugin_data.files.get", params: { plugin: "notes", collection: "note", id: "r1", field: "photo" }, answer: { body: new Uint8Array([1]), status: 206 }, result: [206, [1]] },

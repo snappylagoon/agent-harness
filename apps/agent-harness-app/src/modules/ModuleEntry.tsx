@@ -22,11 +22,7 @@ import { useSessionLines } from "./ChatLines";
 import type { ComposerHost } from "./ComposerApi";
 import { scopedClient } from "./ScopedClient";
 
-// Renders one `module` entry: loads the plugin's code (lazily, at the first render of one of its entries), gives its factory the entry's `api`, and draws
-// what it returns inside a wrapper that names the plugin. A load or render error is thrown on, so the entry's boundary (slots/Slot.tsx) shows the
-// placeholder and counts the crash; the composer's own boundary falls back to the built-in.
 
-/** What a module's factory gets. `client` is the app's client narrowed to the manifest's `requires.scope` (modules/ScopedClient.ts). */
 export type ModuleComposerApi = {
   readonly sessionId: string | null;
   readonly projectId: string | null;
@@ -47,30 +43,19 @@ export type ModuleChatApi = {
   back(): void;
 };
 
-/**
- * `api.pane`, for an entry of `app.pane` only: its pane in the dock, its size-capped state, its title and its close. A pane that replaces a built-in kind
- * (`replaces`, contract 8) gets what that built-in has: the `kind`, its session, and the terminal id or the address the layout keeps.
- */
 export type ModulePaneApi = {
   readonly id: string;
   readonly kind?: string;
-  /** The session of a chat or Tasks pane. */
   readonly sessionId?: string;
-  /** The project id of the pane's workspace scope when inside a project layout. */
   readonly projectId?: string | null;
-  /** The currently focused chat session id in the same workspace, if any. */
   readonly activeSessionId?: string | null;
   readonly terminalId?: string;
-  /** The address of a browser pane. */
   readonly url?: string;
-  /** Sets the address of a browser pane (a no-op for another kind); the built-in shows it when the plugin goes away. */
   setUrl(url: string): void;
-  /** Navigate to a specific turn in a chat session. */
   openAtTurn(sessionId: string, turnId: string): void;
   readonly state: { get(): unknown; set(value: unknown): void };
   setTitle(text: string): void;
   close(): void;
-  /** Opens a pane of one of this plugin's own `app.pane` entries (`entry`: its id in the manifest) as `placement` says, against this pane; an unknown entry or placement is ignored. */
   open(options: { readonly entry: string; readonly placement?: string }): void;
 };
 
@@ -86,7 +71,6 @@ export type ModuleApi = {
   readonly store: { get(key: string): string | null; set(key: string, value: string): void; remove(key: string): void };
 };
 
-/** Run `fn` for `plugin`: an exception is counted against the plugin and logged, never thrown into the caller's page as an uncaught error. */
 function guarded<A extends unknown[], R>(plugin: string, fn: (...args: A) => R): (...args: A) => R | undefined {
   return (...args) => {
     try {
@@ -101,10 +85,6 @@ function guarded<A extends unknown[], R>(plugin: string, fn: (...args: A) => R):
 
 type LiveApis = { readonly composer?: ModuleComposerApi; readonly chat?: ModuleChatApi; readonly pane?: ModulePaneApi };
 
-/**
- * `api.pane` of the entry `entryId` (`<owner>/<id>`) in the pane `pane`. The state is kept per entry in the plugin's state (`pane.<id>`); a value whose JSON is
- * longer than `PANE_STATE_MAX_CHARS` is refused with a warning and the old value stays. Every function goes through `guarded`.
- */
 export function paneApiFor(plugin: string, entryId: string, pane: PaneContextValue): ModulePaneApi {
   const key = `pane.${entryId.slice(entryId.indexOf("/") + 1)}`;
   return {
@@ -139,10 +119,6 @@ export function paneApiFor(plugin: string, entryId: string, pane: PaneContextVal
   };
 }
 
-/**
- * `api.composer`: the host's box of the session, and the slot context's own send and stop (so queueing behind a running turn and the approval gate stay the
- * built-in's). Every function goes through `guarded`, so a throw counts as a plugin crash. There is no member that answers an approval or a question.
- */
 export function composerApiFor(plugin: string, host: ComposerHost, box: { readonly draft: string; readonly files: readonly File[] }): ModuleComposerApi {
   const { ctx } = host;
   const key = boxKey(ctx.sessionId);
@@ -165,10 +141,6 @@ export function composerApiFor(plugin: string, host: ComposerHost, box: { readon
   };
 }
 
-/**
- * The api of one plugin. `store` keeps strings in the app's plugin state (`agh.plugin.<plugin>.store.<key>`, never throws; the same
- * local store the right sidebar and the floating layer keep their place in). `theme.mode` is read when asked, so it is current at each read.
- */
 export function apiFor(plugin: string, mode: () => "light" | "dark", client: unknown, scopes: readonly string[], live: () => LiveApis = () => ({})): ModuleApi {
   return {
     get composer() {
@@ -215,7 +187,6 @@ function Ready({ plugin, factory, scopes, entryId, slot }: { plugin: string; fac
   const host = useComposerHost();
   const box = useBox(boxKey(host?.ctx.sessionId));
   const pane = usePane();
-  // the lines are the session of THIS pane (a pane with no session has none); outside a pane: the composer's session, else the one the address names
   const route = /^\/sessions\/([^/?#]+)/.exec(useHashPath())?.[1] ?? null;
   const lines = useSessionLines(pane.paneId !== null ? pane.sessionId : (host?.ctx.sessionId ?? route));
   const liveRef = useRef<LiveApis>({});
@@ -229,7 +200,6 @@ function Ready({ plugin, factory, scopes, entryId, slot }: { plugin: string; fac
     },
   };
   const api = useMemo(() => apiFor(plugin, () => latest.current, client, scopes, () => liveRef.current), [plugin, client, scopes.join(",")]);
-  // The factory runs here, at the first render: a throw goes to the entry's boundary.
   const made = useMemo(() => (factory as (given: ModuleApi) => unknown)(api), [factory, api]);
   const body = typeof made === "function" ? createElement(made as () => ReactNode) : (made as ReactNode);
   return (
@@ -265,7 +235,6 @@ function Loading({ title, plugin, view, exportName, entryId, slot }: { title: st
   return <Ready plugin={plugin} factory={loaded.factory} scopes={view.scope} entryId={entryId} slot={slot} />;
 }
 
-/** One module entry. The inner part is keyed by the file's hash: a new hash is a new module, so its state starts again. */
 export function ModuleEntry({ title, view, exportName, entryId, slot }: { title: string; view: ModuleView; exportName: string; entryId: string; slot: string }) {
   if (!isDesktop() && !hasBundledUiModule(view)) {
     return <ModuleUnavailable plugin={view.plugin} />;

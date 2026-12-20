@@ -3,13 +3,11 @@ import { flag } from "../Command";
 import type { Command, Context } from "../Command";
 import { orNone, renderPairs, renderTable, shorten } from "../Format";
 
-/** The words `mcp.servers.set_loading` takes (the wire spelling); `on-demand` is accepted as the same thing. */
 const LOADING = ["always", "on_demand"] as const;
 type Loading = (typeof LOADING)[number];
 
 const YES = flag("yes", "boolean", "Do not ask", { short: "y" });
 
-/** Asks `question` unless `--yes`; anything but y is a `UsageError` (exit 2) and nothing is sent. */
 export async function confirm(ctx: Context, question: string, refusal: string): Promise<void> {
   if (ctx.flags.bool("yes")) {
     return;
@@ -22,7 +20,6 @@ export async function confirm(ctx: Context, question: string, refusal: string): 
 
 const SECRET_NAME = /authorization|token|key|secret|cookie|password|credential/i;
 
-/** `NAME=VALUE` pairs to the headers object; a header that looks like it carries a secret must be a reference (`secret:env:NAME`), never the value. */
 export function parseHeaders(pairs: readonly string[]): Record<string, string> {
   const headers: Record<string, string> = {};
   for (const pair of pairs) {

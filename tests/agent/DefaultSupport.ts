@@ -17,7 +17,6 @@ export function spec(name: string, access: AiToolAccess): AiToolSpec {
   });
 }
 
-/** A runtime that serves `lookup` (a read) and `save` (a write), answering from `answers`. */
 export class FakeRuntime implements IAiToolRuntime {
   readonly invoked: string[] = [];
 
@@ -37,19 +36,13 @@ export type Ran = { result: AiGraphResult; events: AiAgentEvent[]; context: AiAg
 
 export type RunOptions = {
   canApprove?: boolean;
-  /** Tools a person answers (`ask_user_question`): offered when listed. */
   clientTools?: readonly AiToolSpec[];
-  /** The tool names the agent grants: `lookup`, `save` and the client tools by default. */
   grant?: readonly string[];
-  /** A suspended turn's context, to resume it. */
   context?: AiAgentContext;
-  /** The graph to run: the default one when none is given. */
   graph?: AiGraph;
-  /** The node a suspended turn is entered at again. */
   start?: string;
 };
 
-/** One turn of the default graph over a runtime and a scripted model, or a resume of a suspended one. */
 export async function runDefault(
   runtime: IAiToolRuntime,
   generator: ScriptedGenerator,

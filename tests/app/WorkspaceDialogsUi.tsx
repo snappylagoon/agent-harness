@@ -11,7 +11,6 @@ import { WorkspacesTab } from "@agent-harness/app/features/workspaces/Workspaces
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// The New and Remove dialogs of the Workspaces tab on the demo host. Run by `WorkspaceDialogs.test.tsx`. happy-dom has no layout: no geometry here.
 
 const WAIT = { timeout: 5000 };
 const REPO = String.raw`C:\Work\shop-repo`;
@@ -64,7 +63,6 @@ const fillCreate = async (name: string, setup?: string) => {
   if (setup !== undefined) fireEvent.change(within(dialog()).getByLabelText("Setup command"), { target: { value: setup } });
 };
 
-// The base-ui checkbox is a span; the click that toggles it goes to its hidden input (the sibling inside the same label).
 const tick = (label: string): void => {
   const root = within(dialog()).getByRole("checkbox", { name: label });
   fireEvent.click(root.parentElement!.querySelector("input")!);

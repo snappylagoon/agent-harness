@@ -38,7 +38,6 @@ const usage = { inputTokens: 1, outputTokens: 2 };
 const chunk = (delta: Record<string, unknown>, finish: string | null = null, usageOf?: Record<string, number>): ChatStreamChunk =>
   ({ id: "r", object: "chat.completion.chunk", created: 0, model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...(usageOf === undefined ? {} : { usage: usageOf }) }) as ChatStreamChunk;
 
-/** A chat binding that records what it is sent and answers with a fixed result. */
 class FakeBinding implements IAiBinding {
   readonly shape = BINDING_SHAPE_CHAT;
   readonly requests: ChatRequest[] = [];
@@ -193,7 +192,6 @@ describe("AiClient.bind", () => {
     }
     const request = toChatRequest({ messages: [aiMessageFromText(AiRole.USER, "hi")], settings: bound });
     if (!request.ok) throw new Error(request.error.message);
-    // dropped and reported, or refused when the call says every parameter is required
     const kept = checkChat(resolved, request.value);
     expect(isAiCallError(kept) ? [] : kept.report.dropped.map((entry) => entry.field)).toEqual(["temperature"]);
     expect(checkChat(resolved, request.value, { requireParameters: true })).toMatchObject({ code: "unsupported_setting" });
@@ -229,7 +227,6 @@ describe("AiClient calls", () => {
     expect(sent).toMatchObject({ model: "chat:1", max_completion_tokens: 1000, temperature: 0.3, reasoning: { effort: "low" } });
     expect(sent.messages.map((message) => message.role)).toEqual(["system", "user"]);
     expect(started[0]?.request).toMatchObject({ model: "chat:1" });
-    // the answer's id was drawn after the request was prepared, before started
     expect(started[0]).toMatchObject({ address: "fake:chat:1", providerId: "fake", wireId: "chat:1", messageId: "m-3", stream: false });
     expect((result as AiTurn).message.id).toBe("m-3");
   });
@@ -253,7 +250,6 @@ describe("AiClient calls", () => {
     const earlier = aiMessageFromText(AiRole.USER, "first");
     const history = [earlier, aiMessageFromText(AiRole.ASSISTANT, "ok"), aiMessageFromText(AiRole.USER, "second")];
     const result = (await client.text("fake:chat:1", history, { caller })) as AiTurn;
-    // the caller is never sent to the provider
     expect(JSON.stringify(binding.requests[0])).not.toContain("person");
     expect(result.caller?.id).toBe("person");
     expect(result.message.caller?.id).toBe("person");
@@ -353,7 +349,6 @@ describe("AiClient calls", () => {
     });
     if (!built.ok) throw new Error(built.error.message);
     await client.generate(built.value, { caller: AiCallerSchema.parse({ id: "person" }) });
-    // the caller's own ceiling stays, the unset knobs are filled
     expect(binding.requests[0]).toMatchObject({ model: "chat:1", max_completion_tokens: 10, temperature: 0.3, messages: [{ role: "user", content: "hi" }] });
     expect(binding.requests[0]).not.toHaveProperty("stream");
   });
@@ -366,7 +361,6 @@ describe("AiClient calls", () => {
     });
     if (!built.ok) throw new Error(built.error.message);
     await client.generate(built.value);
-    // the routing is the client's: the binding is told the wire model only
     expect(binding.requests[0]).not.toHaveProperty("provider");
     expect(binding.requests[0]).not.toHaveProperty("models");
   });

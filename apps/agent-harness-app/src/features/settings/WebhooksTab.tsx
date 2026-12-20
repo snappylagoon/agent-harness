@@ -24,8 +24,6 @@ import { DetailDialog } from "../inspect/DetailDialog";
 import { useDetail } from "../inspect/useDetail";
 import { DELIVERY_LABEL, parsePatterns, stateLine, type WebhookView } from "./Webhooks";
 
-// The Webhooks tab of the settings screen (docs/EVENT_BUS.md): the URLs that get the events of this engine, signed with a secret that is shown once, and the
-// history of what was delivered to each.
 
 type Show = (hook: WebhookView) => void;
 
@@ -69,7 +67,6 @@ function Deliveries({ id }: { id: string }) {
   );
 }
 
-/** Switch, Test and Delete of one subscription: inline controls, none of them opens the detail. */
 function HookControls({ hook }: { hook: WebhookView }) {
   const client = useClient();
   const queries = useQueryClient();
@@ -100,7 +97,6 @@ function HookControls({ hook }: { hook: WebhookView }) {
   );
 }
 
-/** The URL as the one tab stop of its row or card: Enter opens the detail, as a click on the rest of the row does. */
 function UrlButton({ hook, onShow }: { hook: WebhookView; onShow: Show }) {
   return (
     <button type="button" className="text-left font-mono text-xs font-medium break-all hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => onShow(hook)}>

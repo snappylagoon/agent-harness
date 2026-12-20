@@ -1,8 +1,3 @@
-/**
- * The proof bundle of a candidate (S3.2, docs/SELF_EDIT.md, "Proof bundle and log review"): what the user (or the policy of S3.4) reads
- * before a promotion. Pure: `buildProof` and `renderProofMarkdown` take their inputs; `writeProof` writes through an injected writer.
- * Protected files do not fail the proof: they are shown as "needs the user".
- */
 import type { GoldenReport } from "../Golden";
 import { reviewCandidate } from "./LogReview";
 import type { ReviewInput } from "./LogReview";
@@ -15,7 +10,6 @@ const PASS = "PASS";
 export type ProofGate = { id: string; status: string; seconds: number; reason?: string };
 export type DiffStat = { files: number; insertions: number; deletions: number; paths: string[] };
 export type Webview2Result = { ok: boolean; consoleErrors: number; results: string[] };
-/** The decisions and the deciders of an approval (written to proof.json; wire strings, one home). */
 export const ApprovalDecision = { AutoApproved: "auto_approved", Approved: "approved", Rejected: "rejected" } as const;
 export type ApprovalDecisionKind = (typeof ApprovalDecision)[keyof typeof ApprovalDecision];
 export const ApprovalBy = { Policy: "policy", User: "user", Timeout: "timeout" } as const;
@@ -35,7 +29,6 @@ export type ProofBundle = {
   costAsOf?: { parentTurnId: string; parentSeq: number; turnCount: number };
   diffStat: DiffStat;
   protectedTouched: string[];
-  /** Filled by the approval step (scripts/selfedit/Approval.ts, S3.5). */
   approval: Approval | null;
 };
 
@@ -50,7 +43,6 @@ export type ProofInputs = ReviewInput & {
   diffStatText: string;
 };
 
-/** `git diff --stat` output: the paths and the summary line. */
 export function parseDiffStat(text: string): DiffStat {
   const paths: string[] = [];
   let files = 0;
@@ -99,7 +91,6 @@ export function buildProof(inputs: ProofInputs): ProofBundle {
   };
 }
 
-/** All gates PASS, no error line, no journal problem. A protected file does not fail it (the user decides). */
 export function proofOk(bundle: ProofBundle): boolean {
   return bundle.gates.length > 0 && bundle.gates.every((g) => g.status === PASS) && bundle.candidateLog.errorCount === 0 && bundle.candidateLog.problems.length === 0;
 }
@@ -136,7 +127,6 @@ export function renderProofMarkdown(bundle: ProofBundle): string {
   return lines.join("\n");
 }
 
-/** The bundle with its approval set (a new object; the type of `approval` is unchanged). */
 export const withApproval = (bundle: ProofBundle, approval: Approval): ProofBundle => ({ ...bundle, approval });
 
 export type ProofWriter = { mkdir: (dir: string) => void; write: (path: string, text: string) => void };
@@ -152,7 +142,6 @@ export function writeProof(dir: string, bundle: ProofBundle, writer: ProofWriter
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The bundle of a `proof.json` text, or undefined when the shape is wrong. */
 export function parseProof(text: string): ProofBundle | undefined {
   let value: unknown;
   try {

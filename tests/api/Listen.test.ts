@@ -8,12 +8,10 @@ import { join } from "node:path";
 import { startApiServer } from "@agent-harness/api";
 import { createHost } from "@agent-harness/host";
 
-// A server that cannot listen (the port is taken) does not leave the host it started running.
 
 const dirs: string[] = [];
 const blockers: Server[] = [];
 
-/** A listener that holds a port exclusively (a second `Bun.serve` on a Bun-held port can succeed on Windows). */
 async function holdPort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
@@ -29,7 +27,6 @@ afterEach(() => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -51,7 +48,6 @@ test("a port conflict rejects startApiServer and disposes the host it owns", asy
   const host = await newHost();
   const error = await startApiServer({ host, hostname: "127.0.0.1", port }).catch((caught: unknown) => caught);
   expect(error).toBeInstanceOf(Error);
-  // the host is disposed: its doors refuse with a code
   expect(await host.withEnv(async () => 1).catch((caught: { code?: string }) => caught.code)).toBe("host_disposed");
 });
 

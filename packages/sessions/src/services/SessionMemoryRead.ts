@@ -1,14 +1,3 @@
-/**
- * `readSessionMemory`: one fact by id, with the cluster it belongs to and its edit history; what the `memory` tool (op `read`) answers.
- *
- * The rules are the search's (`searchSessionMemory`): the tenant is the host's, the caller is asked `SessionAction.SearchMemory`,
- * and a fact is read only where a search would find it: its session type shares facts (`memory.visibility` `tenant`, or `owner`
- * and the audience is the fact's owner), and it is inside the host's `scope`. A fact that is missing, hidden, or another
- * tenant's is `memory_not_found`; every other fact named (a cluster's member, an earlier version) is shown only if it too passes.
- * So a guessed id reads nothing a search could not have shown. A superseded fact is read (that is its history).
- *
- * The id may be given as the path a glob matches, `memory/facts/<id>`.
- */
 
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { allowed, SessionAction } from "../Access";
@@ -21,28 +10,21 @@ import { historyOf, visibleTypes } from "./SessionMemoryForget";
 import type { SessionEnv } from "./Support";
 
 export type ReadSessionMemoryInput = {
-  /** The host's: its connection's; never a query's. */
   readonly tenant: string;
   readonly caller: AiCaller;
-  /** The person the read is for (the audience of an `owner`-visibility type); the caller's id on a tenant's tool. */
   readonly ownerId: string;
-  /** The most of the tenant's facts the host lets this read reach; default: all. */
   readonly scope?: MemoryScope;
-  /** A fact id, or `memory/facts/<id>`. */
   readonly memoryId: string;
 };
 
 export type ReadSessionMemoryOutput = {
   readonly fact: SessionMemory;
-  /** The facts that stand for the same thing (one sharing boundary's cluster) that this read may see, the fact among them; null: it has no cluster. */
   readonly cluster: { readonly id: string; readonly members: readonly SessionMemory[]; readonly sessions: number } | null;
-  /** The line of versions the fact is in, oldest first (its edits and what superseded it), those this read may see. */
   readonly history: readonly SessionMemory[];
 };
 
 const FACT_PATH = "memory/facts/";
 
-/** Whether the scope reaches the fact: every field that names values must name the fact's. */
 function scopeReaches(scope: MemoryScope, fact: SessionMemory): boolean {
   const checks: readonly [readonly string[] | null, string | null][] = [
     [scope.agentRefs, fact.agentRef],
@@ -111,7 +93,6 @@ export async function readSessionMemory(env: SessionEnv, input: ReadSessionMemor
   return { fact: sessionMemoryBare(fact), cluster, history: history.map(sessionMemoryBare) };
 }
 
-/** A fact as a model reads it in a read: what a search shows, and how it came to be. */
 function factWire(fact: SessionMemory, current: boolean): Record<string, unknown> {
   return {
     id: fact.id,
@@ -126,7 +107,6 @@ function factWire(fact: SessionMemory, current: boolean): Record<string, unknown
   };
 }
 
-/** A read as a model reads it: wire names, snake_case. */
 export function memoryReadWire(read: ReadSessionMemoryOutput): Record<string, unknown> {
   const current = (fact: SessionMemory): boolean => fact.supersededBy === null;
   return {

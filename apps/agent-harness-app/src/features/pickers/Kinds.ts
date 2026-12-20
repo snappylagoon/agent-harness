@@ -9,20 +9,6 @@ import { sortProfiles, modeLabel } from "../settings/BrowserProfiles";
 import type { ProfileRow } from "../settings/BrowserProfiles";
 import { useAgentList, useBrowserProfileList, useMcpServerList, usePromptList, useSessionList, useSessionTypeList } from "./Hooks";
 
-// What each kind of entity the picker can choose lists. A descriptor is a hook that answers `{items, status, hidden}` with rows already in the shape the
-// picker draws; the kind of a picker is fixed for its life, so calling the hook of its kind is a stable hook call.
-//
-// The real size of each source (verified in packages/protocol/src/methods and packages/host/src/methods):
-//  - sessions: `sessions.list` pages (limit 1 to 200, default 50); the picker asks for the first 200 and has no server text search.
-//  - agents: `agents.list` has no params and no page: the whole catalogue (tens of rows).
-//  - prompts: `prompts.list` has no page: the prompts of the operations (a few dozen). ConfigAdmin: a refusal (403, `*_forbidden`) or `prompts_not_configured` hides the picker.
-//  - skills: `skills.list` has no limit param: every skill mounted; the render cap of 100 rows is what bounds the drawing.
-//  - mcp: `mcp.servers.list` has no page: the servers declared (a handful).
-//  - tools: `tools.list` with no session returns every tool of the registry (`listTools` in host/src/methods/Commands.ts: `host.kernel.root.tools.list()`):
-//    the built-ins plus `<server>___<tool>` of the MCP servers, under the same ids an agent definition's `tools.enabled` names. No merge with
-//    `mcp.servers.list` is needed. There is no limit param: the render cap bounds the drawing.
-//  - session_types: `session_types.list` has no page: the types of the deployment (a few).
-//  - browser_profiles: `browser_profiles.list` has no page: the access profiles of the machine (a few). The id is the profile NAME: an agent and a settings layer name a profile, not an id.
 
 export const PICKER_KINDS = ["sessions", "agents", "prompts", "skills", "mcp", "tools", "session_types", "browser_profiles"] as const;
 export type PickerKind = (typeof PICKER_KINDS)[number];
@@ -32,7 +18,6 @@ export type PickerItem = {
   readonly label: string;
   readonly description?: string;
   readonly group?: string;
-  /** Why the row cannot be chosen; the row shows it and is off. */
   readonly disabledReason?: string;
   readonly searchText: string;
   readonly badge?: string;
@@ -42,7 +27,6 @@ export type PickerItems = { readonly items: readonly PickerItem[]; readonly stat
 
 export type KindDescriptor = {
   readonly noun: string;
-  /** The mark of a row and of a chosen chip, for a kind that has one (`features/kinds/KindIcons.ts`). */
   readonly icon?: LucideIcon;
   readonly useItems: () => PickerItems;
 };
@@ -56,7 +40,6 @@ function itemsOf<T>(query: Query<T>, row: (one: T) => PickerItem, hide: (error: 
 const joined = (...parts: readonly (string | null | undefined)[]): string => parts.filter((one) => one !== null && one !== undefined && one !== "").join(" ");
 const promptsOff = (error: unknown): boolean => isRefusal(error) || (typeof error === "object" && error !== null && (error as { code?: unknown }).code === "prompts_not_configured");
 
-/** The row of a browser profile: the name is the id (the association is by name), the mode is the badge, the patterns are searchable. */
 export const browserProfileItem = (row: ProfileRow): PickerItem => ({ id: row.name, label: row.name, description: row.description, badge: modeLabel(row.mode), searchText: joined(row.name, row.description, ...row.patterns) });
 
 export const KINDS: Readonly<Record<PickerKind, KindDescriptor>> = {

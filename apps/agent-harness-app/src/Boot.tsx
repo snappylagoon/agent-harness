@@ -16,13 +16,10 @@ import type { ConnectionPlan } from "./connection/Plan";
 import type { SidecarStatus } from "./sidecar/Manager";
 import { BUILD_BUNDLE_VERSION, checkBundle, markLoading, markReady } from "./sidecar/WebBundle";
 
-// Start-up: pick the mode, connect (in Tauri this starts the sidecar and can take 30 s the first time), then show the app. A failed
-// start is a screen with the reason and the child's last output, not a blank window.
 
 export const planOfWindow = (): ConnectionPlan =>
   planConnection({ search: window.location.search, env: import.meta.env as Record<string, string | boolean | undefined>, tauri: "__TAURI_INTERNALS__" in window });
 
-/** `connector` is `connect` unless a test passes another. */
 export function Boot({ plan: given, onConnected, connector = connect }: { plan?: ConnectionPlan; onConnected?: (connection: Connection) => void; connector?: typeof connect }) {
   const plan = useMemo(() => given ?? planOfWindow(), [given]);
   const [boot, send] = useReducer(bootStep, undefined, initialBoot);
@@ -44,7 +41,6 @@ export function Boot({ plan: given, onConnected, connector = connect }: { plan?:
           void connection.dispose();
           return;
         }
-        // keep the token out of the address bar and the history
         if (plan.mode === "browser" && window.location.search.includes("token=")) {
           window.history.replaceState(null, "", `${window.location.pathname}${withoutCredentials(window.location.search)}${window.location.hash}`);
         }
@@ -63,7 +59,6 @@ export function Boot({ plan: given, onConnected, connector = connect }: { plan?:
     };
   }, [plan, attempt, onConnected, connector]);
 
-  // a swap in progress: the engine hands over to an updated one; the same connection (and client) follows the new endpoint
   const swap = boot.phase === BootPhase.Ready || boot.phase === BootPhase.Restarting ? boot.connection.swap : undefined;
   useEffect(() => {
     if (swap === undefined) {
@@ -75,8 +70,6 @@ export function Boot({ plan: given, onConnected, connector = connect }: { plan?:
     }
     return stop;
   }, [swap]);
-  // the web bundle the sidecar serves (docs/SELF_EDIT.md, "App web bundle (T2)"): a newer versioned one replaces this page by a reload; a page that
-  // reaches ready clears its loading marker, one that never does is skipped at the next start. Only a real sidecar (Tauri) has a swap channel.
   const connection = boot.phase === BootPhase.Ready ? boot.connection : undefined;
   useEffect(() => {
     if (connection === undefined) {

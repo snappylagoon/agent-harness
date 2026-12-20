@@ -7,13 +7,9 @@ import { AgentError } from "@agent-harness/client-sdk";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The Prompts tab of the settings screen in the DOM, on the demo world: the library of the person's own reusable prompts (the prompt commands), its editor
-// (a form and the whole file of the same document, read-only for a shipped one), New prompt, Import, Export and Delete. The pure parts are
-// PromptCommands.test.ts. Registered by `Ui.test.tsx`.
 
 const connect = (unavailable = false): Connection => {
   const demo = createDemoBackend({ validate: true });
-  // a host with no folder for the person's commands answers 501 (`commands_not_configured`)
   const client = unavailable
     ? new Proxy(demo.client, {
         get: (target, key) =>
@@ -42,7 +38,6 @@ async function openPrompts(connection: Connection) {
 
 type Ui = Awaited<ReturnType<typeof openPrompts>>;
 
-/** The tab with its list read: the demo's shipped example `review` is there. */
 async function listed(connection: Connection = connect()): Promise<Ui> {
   const ui = await openPrompts(connection);
   await waitFor(() => expect(ui.row("review")).toBeTruthy());
@@ -94,7 +89,6 @@ export function promptLibraryTests(): void {
       expect((within(ui.dialog()).getByRole("button", { name: "Save prompt" }) as HTMLButtonElement).disabled).toBe(true);
       ui.fill("Text", "Say hello to $who.");
       await waitFor(() => expect((within(ui.dialog()).getByRole("button", { name: "Save prompt" }) as HTMLButtonElement).disabled).toBe(false));
-      // a $name that is not declared is a note, not a refusal
       expect(within(ui.dialog()).getByRole("status", { name: "Notes on the prompt" }).textContent).toContain("$who");
       ui.press("Save prompt");
       await ui.closed();

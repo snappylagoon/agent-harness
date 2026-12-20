@@ -1,19 +1,3 @@
-/**
- * The bus measurement (docs/specs/2026-12-14-events-pubsub-gaps-plan.md, I13 and section 10; report
- * docs/specs/reports/2026-12-15-events-bus-measurement.md).
- *
- * `bun scripts/BusMeasure.ts [--quick] [--backend=libsql|postgres] [--step-timeout-ms=<n>] [--pg-start-ms=<n>]`
- * (`bun run bus:measure`). It runs the real StoredBus, `emitEvent` (through the session repository's `save`) and the storage factory on a temporary
- * data directory: a libSQL file, and the embedded PostgreSQL of the tests when it starts within `--pg-start-ms` (else `SKIPPED: postgres`).
- * No network, no credential, never the application data folder.
- *
- * Sections per backend: latency (commit-to-delivery), amplification (a re-read per event per subscriber, the `changeOf` read of
- * packages/host/src/methods/Changes.ts, with and without the app's debounce), throughput (steps toward 500 events/s), scaling (per-subscriber
- * `canSee` reads at 50 and 200 subscribers), notifications (events per `notification.created`).
- *
- * One line per step with the elapsed seconds, also appended to work/busmeasure/run.log. A section over its budget, or a log that did not grow for
- * 2 minutes, prints `STALE: <step>` and exits 3. The result is written to work/busmeasure/result.json. A lock file allows one run at a time.
- */
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -80,9 +64,6 @@ async function within<T>(step: string, ms: number, body: () => Promise<T>): Prom
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Stores
-// ---------------------------------------------------------------------------------------------
 
 type Store = { storage: IStorage; bus: StoredBus; close: () => Promise<void> };
 type Opener = (poolSize: number) => Promise<{ url: string; stop: () => Promise<void> }>;
@@ -112,7 +93,6 @@ function libsqlOpener(): Opener {
         try {
           rmSync(dir, { recursive: true, force: true });
         } catch {
-          // a file still held on Windows: the temporary folder is left
         }
       },
     };
@@ -127,9 +107,6 @@ function postgresOpener(): Opener {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------------------------
 
 const SESSION_TOPIC = [EventType.SessionUpdated];
 
@@ -153,7 +130,6 @@ async function seedSessions(storage: IStorage, count: number): Promise<string[]>
   return ids;
 }
 
-/** `emitEvent` through the repository: saving a session appends `session.updated` in the same transaction. */
 async function touch(storage: IStorage, id: string): Promise<void> {
   await inUnit(storage, async (uow) => {
     const session = await uow.sessions.get(id);
@@ -161,7 +137,6 @@ async function touch(storage: IStorage, id: string): Promise<void> {
   });
 }
 
-/** The send times of the events of each session, in order: subscriber `n` pairs its n-th event of a session with the n-th send. */
 class SendLog {
   private readonly times = new Map<string, number[]>();
   record(id: string): void {
@@ -176,7 +151,6 @@ class SendLog {
 
 type Subscribers = { stop: () => Promise<void> };
 
-/** `count` live subscriptions; `onEvent(subscriber, event)` runs for each event. Resolves once they are all listening. */
 async function startSubscribers(bus: StoredBus, count: number, topic: string[], onEvent: (subscriber: number, event: BusEvent) => void): Promise<Subscribers> {
   const abort = new AbortController();
   const loops: Promise<void>[] = [];
@@ -208,9 +182,6 @@ async function until(check: () => boolean, ms: number): Promise<boolean> {
   return true;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Sections
-// ---------------------------------------------------------------------------------------------
 
 export type LatencyResult = { subscribers: number; events: number; delivered: number; ms: Stats };
 
@@ -250,17 +221,11 @@ export type FanoutResult = {
   bytes: number;
   bytesPerEventPerSubscriber: number;
   readMs: Stats;
-  /** From the commit of an event to the end of the re-read of its subscriber. */
   lagMs: Stats;
-  /** From one event to the end of the re-reads of all its subscribers (the fan-out). */
   fanoutMs: Stats;
   complete: boolean;
 };
 
-/**
- * Writers save sessions at `eventsPerSec` for `seconds`; every subscriber re-reads the session its event names (the `changeOf` read, which
- * is also the `canSee` read of Watches), at once or, with `debounceMs`, once per session per window (the app's invalidation).
- */
 async function fanout(store: Store, subscribers: number, eventsPerSec: number, seconds: number, debounceMs: number, sessions: number, step: string): Promise<FanoutResult> {
   const ids = await seedSessions(store.storage, sessions);
   const sent = new SendLog();
@@ -338,7 +303,6 @@ async function fanout(store: Store, subscribers: number, eventsPerSec: number, s
   for (const timer of timers) if (timer !== null) clearTimeout(timer);
   const fan: number[] = [];
   const lagSorted = lagMs;
-  // Fan-out per event is the lag of the slowest of `subscribers` reads: take the maximum of each group of `subscribers` lags in arrival order.
   for (let i = 0; i + subscribers <= lagSorted.length; i += subscribers) fan.push(Math.max(...lagSorted.slice(i, i + subscribers)));
   const perEventSub = Math.max(1, total * subscribers);
   return {
@@ -408,10 +372,6 @@ async function throughput(store: Store, plan: Plan, step: string): Promise<Throu
 
 export type NotificationRow = { recipients: number; events: number; bytes: number; evaluations: number; deliveries: number };
 
-/**
- * The emission shape of packages/notifications/src/Service.ts: one `notification.created` per recipient (ids only), read by every subscriber,
- * of which only the recipient's passes `mayReceive` (packages/host/src/methods/Events.ts). The service itself is not run.
- */
 async function notifications(store: Store, plan: Plan): Promise<NotificationRow[]> {
   const rows: NotificationRow[] = [];
   const topic = [EventType.NotificationCreated];
@@ -441,9 +401,6 @@ async function notifications(store: Store, plan: Plan): Promise<NotificationRow[
   return rows;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Run
-// ---------------------------------------------------------------------------------------------
 
 export type BackendResult = {
   backend: Backend;
@@ -459,7 +416,6 @@ export type BackendResult = {
 
 async function runBackend(backend: Backend, plan: Plan, stepTimeoutMs: number, pgStartMs: number): Promise<BackendResult> {
   const opener = backend === "libsql" ? libsqlOpener() : postgresOpener();
-  // libSQL has no wake-up: the readers poll the head; PostgreSQL wakes on NOTIFY (the poll is a safety net)
   const pollMs = backend === "libsql" ? 50 : 1000;
   const poolSize = backend === "libsql" ? 4 : 12;
   const open = async (step: string): Promise<Store> => {

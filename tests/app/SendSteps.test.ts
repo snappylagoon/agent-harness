@@ -5,13 +5,11 @@ import type { SendCalls, SendEvent, SendState } from "@agent-harness/app/screens
 import { AgentError, CLIENT_ERROR_CODES } from "@agent-harness/client-sdk";
 import { fileKey, startRequest } from "@agent-harness/app/features/chat/SendSteps";
 
-// The three calls of a first message (create, attach, start): the machine, and a retry that resumes at the failed step.
 
 type FakeFile = { name: string; size: number };
 const a: FakeFile = { name: "a.txt", size: 1 };
 const b: FakeFile = { name: "b.txt", size: 2 };
 
-/** Fake calls that count what they were asked and fail where told (once per entry, in order). */
 function fake(failures: readonly ("create" | "attach:a.txt" | "attach:b.txt" | "start")[] = []) {
   const log: string[] = [];
   const left = [...failures];

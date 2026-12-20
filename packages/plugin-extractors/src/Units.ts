@@ -1,10 +1,5 @@
 import type { FileUnitKind, IExtraction, IFileLimits, IFileUnit } from "@agent-harness/sessions/files/Extractor";
 
-/**
- * Builds the units of one file under the caps: a block is opened with a label, lines are added, and a block that outgrows
- * `maxUnitChars` continues as a numbered unit (`section Intro (2)`). Reaching `maxUnits` or `maxChars` stops the output
- * (`truncated`, a warning naming the limit).
- */
 export class UnitBuilder {
   private readonly units: IFileUnit[] = [];
   readonly warnings: string[] = [];
@@ -21,12 +16,10 @@ export class UnitBuilder {
     private readonly extractor: { readonly name: string; readonly version: string },
   ) {}
 
-  /** True once a cap has stopped the output: callers may stop reading. */
   get full(): boolean {
     return this.truncated;
   }
 
-  /** Close the open block and start another one. */
   begin(kind: FileUnitKind, label: string): void {
     this.flush();
     this.kind = kind;
@@ -34,7 +27,6 @@ export class UnitBuilder {
     this.part = 1;
   }
 
-  /** Add a line (it may hold newlines) to the open block. */
   line(text: string): void {
     for (let rest = text; rest.length > 0 && !this.truncated; ) {
       const room = this.limits.maxUnitChars - this.length - (this.lines.length > 0 ? 1 : 0);
@@ -61,7 +53,6 @@ export class UnitBuilder {
     }
   }
 
-  /** Close the open block and give the extraction. */
   finish(): IExtraction {
     this.flush();
     return { units: this.units, truncated: this.truncated, warnings: this.warnings, extractor: { name: this.extractor.name, version: this.extractor.version } };
@@ -72,7 +63,6 @@ export class UnitBuilder {
     this.lines.push(text);
   }
 
-  /** Where to cut a long text to fit `room`: at a line end or a space when there is one in the second half. */
   private cutPoint(text: string, room: number): number {
     const window = text.slice(0, room);
     const at = Math.max(window.lastIndexOf("\n"), window.lastIndexOf(" "));

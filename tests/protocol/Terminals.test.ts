@@ -25,7 +25,6 @@ import * as wire from "@agent-harness/protocol/wire/Terminals";
 
 const find = (name: string) => METHOD_LIST.find((one) => one.method === name)!;
 
-// The contract imports no other package, so it spells the terminal vocabularies once; the core's tables are their home.
 test.each([
   ["statuses", wire.TERMINAL_STATUSES, TerminalStatus, TERMINAL_STATUSES],
   ["event kinds", wire.TERMINAL_EVENT_KINDS, TerminalEventKind, TERMINAL_EVENT_KINDS],

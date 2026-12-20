@@ -28,7 +28,6 @@ async function repo(): Promise<{ readonly dir: string; readonly commonDir: strin
   return { dir, commonDir: (await scanWorktrees(dir)).commonDir, outside: join(base, "outside") };
 }
 
-/** Runs `git worktree add` in a child process that is not part of the service, and waits for it. */
 async function addFromOutside(dir: string, dest: string): Promise<void> {
   const child = Bun.spawn(["git", "worktree", "add", "-q", "-b", "ext", dest], { cwd: dir, stdout: "ignore", stderr: "ignore", windowsHide: true });
   expect(await child.exited).toBe(0);

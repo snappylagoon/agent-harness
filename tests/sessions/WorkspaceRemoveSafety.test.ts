@@ -26,7 +26,6 @@ afterAll(() => {
   for (const dir of temp) rmSync(dir, { recursive: true, force: true });
 });
 
-// A project of one repo "a" with a task folder "t"; `extra` sets the service options a test fakes.
 async function world(extra: Partial<ProjectWorkspaceServiceOptions> = {}) {
   const repo = join(scratch(), "a");
   mkdirSync(repo);
@@ -55,7 +54,6 @@ describe("remove refuses a protected path", () => {
   ])("%s", async (_label, reason, force) => {
     const { service, project, repo, root } = await world();
     if (reason === "home") {
-      // the home folder is the task folder itself
       const again = new ProjectWorkspaceService({ ...(service as unknown as { options: ProjectWorkspaceServiceOptions }).options, home: root });
       expect((await failure(again.remove(ann, project.id, "t", { force })))?.code).toBe(AiErrorCode.ProtectedPath);
       return;

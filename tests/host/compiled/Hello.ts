@@ -1,5 +1,3 @@
-// The smallest compiled host, the entry of tests/host/CompiledBuild.test.ts: libSQL file store, fake provider, one scripted turn, and an
-// extraction in the Worker. Every module is handed over as a value (`modules`); no import by name is left for the bundler to miss.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

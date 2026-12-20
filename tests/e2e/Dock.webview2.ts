@@ -1,7 +1,3 @@
-// The dock of chat panes (plan docs/specs/DOCK_WORKSPACE_PLAN.md, D3), checked in the real desktop app. Deterministic: the flag is switched on in Settings, the sessions
-// are made through the app's own client, the split is the palette command and the drop is a real pointer drag of a sidebar row onto a pane's edge. Only the check of two
-// turns streaming at once needs a model (a scripted one would prove nothing about a provider's stream): it runs on `AGH_E2E_MODEL` (Haiku) and is skipped, with a
-// printed note, when the variable is not set. The "+" menu of the header, the Tasks tab that closes with its chat, and the restart (the app opens on the chat it was left on, in the layout of its own project) are checked at the end; the last check restarts the app on the same data and the same window profile and finds the same panes and sessions.
 import { join } from "node:path";
 import type { Page } from "playwright-core";
 
@@ -9,7 +5,7 @@ import { connectClient } from "./Client";
 import { assert, goTo, launch, liveModel, newRun, runSpec, sessionIdOf } from "./Steps";
 import { waitFor } from "./support/Index";
 
-const SETTLE_MS = 3_000; // the layout is written 500 ms after its last change; the window keeps its saved state in IndexedDB too (src/lib/PluginState.ts), which is on disk when written, so a kill after this keeps it (localStorage alone is committed by WebView2 on its own, minutes-long schedule)
+const SETTLE_MS = 3_000;
 
 const panes = (page: Page) => page.locator("[data-pane-id]");
 const paneOf = (page: Page, sessionId: string) => page.locator(`[data-pane-session="${sessionId}"]`);
@@ -23,7 +19,7 @@ async function palette(page: Page, command: string): Promise<void> {
 await runSpec("dock", async (checks) => {
   const run = newRun("dock");
   let desktop = await launch("dock", run);
-  const profile = join(desktop.runDir, "webview"); // the window keeps its storage (the flag, the layout, the chat it was left on) across every restart below: the later launches are given this folder
+  const profile = join(desktop.runDir, "webview");
   let page = desktop.page;
   let app = await connectClient(page);
   const model = liveModel();
@@ -44,8 +40,6 @@ await runSpec("dock", async (checks) => {
     assert.equal(await page.locator('[data-pane-id][data-focused="true"]').count(), 1);
   });
   await checks.check("a second session opens beside and the address follows the focused pane", async () => {
-    // The sessions were made through the client after the page loaded: the sidebar list follows the bus (session.created). When it has not by now, say so and
-    // reload once (the layout and the address are kept), so the check below still proves the click; the printed note is the finding.
     const listed = async (): Promise<boolean> => (await page.getByRole("link", { name: "Dock two" }).count()) > 0;
     try {
       await waitFor(listed, 10_000, "the sidebar lists a session made through the client");
@@ -64,7 +58,7 @@ await runSpec("dock", async (checks) => {
     await checks.check("two panes stream a turn each at the same time (live model)", async () => {
       await app.client.turns.start({ sessionId: one, message: "Count from 1 to 40, one number per line." });
       await app.client.turns.start({ sessionId: two, message: "Name 30 different fruits, one per line." });
-      await paneOf(page, one).first().click(); // focus is only the keyboard: the other pane keeps streaming
+      await paneOf(page, one).first().click();
       await waitFor(async () => /\b1\b[\s\S]*\b10\b/.test((await paneOf(page, one).first().innerText()) ?? ""), 120_000, "the first pane shows its numbers");
       await waitFor(async () => /apple|banana|orange|mango|pear/i.test((await paneOf(page, two).first().innerText()) ?? ""), 120_000, "the second pane shows its fruits");
     });
@@ -118,7 +112,6 @@ await runSpec("dock", async (checks) => {
     desktop = await launch("dock-again", run, { env: { WEBVIEW2_USER_DATA_FOLDER: profile } });
     page = desktop.page;
     app = await connectClient(page);
-    // the app opens on a chat of its layout (no address given; the chat closed in the check before is not one), with the panes of its layout
     await waitFor(async () => shown.includes((await sessionIdOf(page)) ?? ""), 60_000, `the address of a chat the app was left on, one of ${JSON.stringify(shown)}`);
     await panes(page).first().waitFor({ state: "visible", timeout: 60_000 });
     await waitFor(async () => JSON.stringify(await sessionsShown(page)) === JSON.stringify(shown), 30_000, `the same panes as before: ${JSON.stringify(shown)}`);
@@ -136,18 +129,16 @@ await runSpec("dock", async (checks) => {
     await waitFor(async () => (await page.locator("[data-dock-host]").getAttribute("data-dock-scope")) === "project", 30_000, "the project layout, not the global one");
   });
 
-  // --- graceful close (its own block): a quit the way the tray's Quit does it, then a relaunch with NO settle wait ---
   await checks.check("a graceful quit keeps the layout without the settle wait (flush on close)", async () => {
-    const before = await panes(page).count(); // the project chat the last check left the app on, in its own layout
+    const before = await panes(page).count();
     await palette(page, "Split right");
     await waitFor(async () => (await panes(page).count()) === before + 1, 30_000, "one more pane after the split");
     const expected = await sessionsShown(page);
-    // the tray's Quit path: the page's `quit-requested` listener flushes the layout, stops the sidecar and calls `quit`; a kill would skip all of it. Emitted from the page itself.
     await page.evaluate(`window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "quit-requested", payload: null })`).catch(() => undefined);
     const browser = desktop.browserContext.browser();
     await waitFor(() => browser === null || !browser.isConnected(), 30_000, "the app to exit after a graceful quit (the window's connection to close)");
-    await desktop.stop(); // only to reap what is left; the quit already ended the app
-    desktop = await launch("dock-graceful", run, { env: { WEBVIEW2_USER_DATA_FOLDER: profile } }); // no SETTLE_MS: the close itself wrote the layout
+    await desktop.stop();
+    desktop = await launch("dock-graceful", run, { env: { WEBVIEW2_USER_DATA_FOLDER: profile } });
     page = desktop.page;
     app = await connectClient(page);
     await panes(page).first().waitFor({ state: "visible", timeout: 60_000 });

@@ -1,4 +1,3 @@
-/** `MikroDocumentVersionRepository`: `IDocumentVersionRepository` over MikroORM. One row per (kind, key, version); no tenant. */
 
 import type { DocumentKind } from "@agent-harness/core";
 import { AUTOMATION_DOCUMENT_KIND } from "@agent-harness/core";
@@ -16,7 +15,6 @@ import { select } from "./Support";
 
 const DEFAULT_ATTEMPTS = 5;
 
-/** Every column but `content`: a list or a key query never reads the documents. */
 const SUMMARY_COLUMNS = `id, kind, "key", version, content_hash, parent_version, restored_from, renamed_from, redacted, purged, author, source, note, created_at`;
 
 type SummaryRow = {
@@ -58,7 +56,6 @@ function summaryOf(row: SummaryRow): DocumentVersionSummary {
   };
 }
 
-/** Every string (value or key) inside a JSON value. */
 function collectStrings(value: unknown, into: Set<string>): void {
   if (typeof value === "string") {
     into.add(value);
@@ -88,7 +85,6 @@ export class MikroDocumentVersionRepository implements IDocumentVersionRepositor
         return null;
       }
       const row: DocumentVersion = { ...v, version: (latest?.version ?? 0) + 1, parentVersion: latest?.version ?? null, createdAt: v.createdAt ?? this.unit.now() };
-      // a lost race for the number inserts nothing (no error, so a PostgreSQL transaction stays usable): the winner's row is there when it is read back
       await this.unit.use(async (em) => {
         await em.createQueryBuilder(DocumentVersionEntity).insert(row as never).onConflict(["kind", "key", "version"]).ignore().execute();
       });
@@ -147,7 +143,6 @@ export class MikroDocumentVersionRepository implements IDocumentVersionRepositor
         : (await select<{ kind: string; key: string }>(this.unit, `select distinct kind, "key" from document_versions`)).map((row) => ({ kind: row.kind as DocumentKind, key: row.key }));
     let versions = 0;
     for (const { kind, key } of scope) {
-      // Session source history is retained by its feature, including deleted scripts and future pinned runs.
       if (kind === AUTOMATION_DOCUMENT_KIND) continue;
       const rows = await select<{ version: number | string; restored_from: number | string | null; created_at: number | string; tomb: unknown }>(
         this.unit,
@@ -164,7 +159,6 @@ export class MikroDocumentVersionRepository implements IDocumentVersionRepositor
       }
       const kept = new Set<number>(rows.filter((row, index) => index < policy.keep || now - Number(row.created_at) <= policy.maxAgeMs).map((row) => Number(row.version)));
       kept.add(Number(newest.version));
-      // a restore's source stays as long as the restore does, and that source's own source after it
       for (let grew = true; grew; ) {
         grew = false;
         for (const row of rows) {

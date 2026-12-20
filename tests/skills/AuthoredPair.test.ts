@@ -12,7 +12,6 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 const STATE_FOLDER = `.${HARNESS_NAME}`;
 
-// `skills-authored` and `script-tools` in sync: the skill half (docs/TOOL_GROUPS.md, "Skills and tools in sync").
 
 let kernel: IKernel;
 let work = "";

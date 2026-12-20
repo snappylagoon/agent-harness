@@ -1,4 +1,3 @@
-/** One DB-free deployment queue. Canonical jobs, native custody and durable effect facts retain their existing owners. */
 import { isDeepStrictEqual } from "node:util";
 import { SelfEditPhase as P, selfEditCallerOf, selfEditDiscoveryHintSchema } from "@agent-harness/core";
 import type { SelfEditJob, SelfEditDiscoveryHint } from "@agent-harness/core";
@@ -19,7 +18,6 @@ import type { ManagedPriorAssertionRequest, ManagedPriorAssertionResult, Managed
 type Reference = { path: string; digest: string };
 export type DriverJobFence = Pick<SelfEditJob, "tenant" | "jobId" | "sessionId" | "attempt" | "revision" | "leaseGeneration"> & { deploymentId: string };
 export type DriverReadRequest = Pick<SelfEditJob, "sessionId" | "attempt">;
-/** Domain-owned canonical read, never a cast of the DriverRuntime transport projection. */
 export interface DriverCanonicalRead {
   readonly job: SelfEditJob;
   readonly terminalUsage: SelfEditTerminalUsageResult;
@@ -31,7 +29,6 @@ export interface DriverStoppedReceipt { readonly fence: DriverJobFence; readonly
 export type DriverAdmissionReceipt = { readonly kind: "released"; readonly fence: DriverJobFence; readonly commit: Reference; readonly evidence: Reference }
   | { readonly kind: "unchanged"; readonly fence: DriverJobFence; readonly evidence: Reference };
 export const SelfEditDriverAction = { None: "none", Unknown: "unknown", Source: "source", Cancel: "cancel", Swap: "swap", CatchUp: "catch_up", Release: "release", Publish: "publish" } as const;
-/** Read-only reconciliation of existing durable facts. Unknown never authorizes another launch or release. */
 export type DriverRecovery = { readonly kind: typeof SelfEditDriverAction.None } | { readonly kind: typeof SelfEditDriverAction.Unknown }
   | { readonly kind: typeof SelfEditDriverAction.Source } | { readonly kind: typeof SelfEditDriverAction.Cancel } | { readonly kind: typeof SelfEditDriverAction.Swap }
   | { readonly kind: typeof SelfEditDriverAction.CatchUp; readonly offer: ManagedDesktopOffer; readonly journal: Reference }
@@ -48,34 +45,24 @@ export interface DriverTerminalPublication {
   readonly admission: DriverAdmissionReceipt;
 }
 
-/** Trusted private adapters only. C's installed authority/discovery insertion remains unavailable until supplied. */
 export interface SelfEditDriverPorts {
   readonly execution: Extract<SelfEditDriverExecution, { kind: "self_edit" }>;
   readonly scope: { readonly tenant: string; readonly deploymentId: string };
   readonly discovery: Pick<SelfEditDriverDiscoveryPorts, "scan" | "subscribe">;
-  /** Actual retained controller role, directory/execution registration and generation checks over verified native IPC. */
   assertScope(signal: AbortSignal): Promise<void>;
-  /** Short owned Runtime; validate the domain job/result against its pinned native completion before returning. */
   readCanonical(jobId: string, signal: AbortSignal, request: DriverReadRequest): Promise<DriverCanonicalRead>;
-  /** Existing Source/native intents, supervisor journal and private completion facts. No effects or guessed absence. */
   recover(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverRecovery>;
-  /** These effect owners commit/reconcile their intent before effects and repeat exact canonical/native fences internally. */
   source(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverEffectReceipt>;
   cancel(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverEffectReceipt>;
   swap(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverEffectReceipt>;
-  /** Native read-only prior-engine proof. Replies are parsed with the managedPrior* schemas; JSON never grants authority. */
   readonly prior: {
     capturePrior(scope: ManagedPriorScope, signal: AbortSignal): Promise<ManagedPriorCaptureResult>;
     assertPriorUnchanged(request: ManagedPriorAssertionRequest, signal: AbortSignal): Promise<ManagedPriorAssertionResult>;
   };
   catchUp(read: DriverCanonicalRead, input: Extract<DriverRecovery, { kind: "catch_up" }>, signal: AbortSignal): Promise<DriverCanonicalRead>;
-  /** All recorded workflow consumers, including this canonical reader, must have actual native zero-tree proofs. */
   assertStopped(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverStoppedReceipt>;
-  /** Actual saved desktop ACK + probation/native generation + committed revision, no new DB reader behind the stop barrier. */
   release(read: DriverCanonicalRead, input: Extract<DriverRecovery, { kind: "release" }>, stopped: DriverStoppedReceipt, signal: AbortSignal): Promise<DriverAdmissionReceipt>;
-  /** Existing private atomic fact owner, idempotent on this exact revision/result/stop/admission chain. No lifecycle mutation. */
   publish(publication: DriverTerminalPublication, signal: AbortSignal): Promise<Reference>;
-  /** Close owned resources/consumers through actual native cleanup even when discovery or a worker failed. */
   close(): Promise<void>;
 }
 export const SelfEditDriverState = { Starting: "starting", Running: "running", Closing: "closing", Closed: "closed", Failed: "failed" } as const;
@@ -88,12 +75,6 @@ export function driverJobFence(job: SelfEditJob): DriverJobFence {
   return { tenant: job.tenant, jobId: job.jobId, sessionId: job.sessionId, attempt: job.attempt, revision: job.revision,
     leaseGeneration: job.leaseGeneration, deploymentId: job.target.deploymentId };
 }
-/**
- * Prior-engine guard around one swap effect. Transitions:
- * Idle --capture: captured--> Captured --swap settled--> Done
- * Captured --swap cancelled--> Swapped --assert: unchanged (same scope + snapshot)--> Done
- * Anything else (unavailable, changed, other scope/snapshot/attempt, malformed or thrown) refuses: admission stays closed, the fence is retained.
- */
 export const DriverPriorStep = { Idle: "idle", Captured: "captured", Swapped: "swapped", Done: "done" } as const;
 export async function runSwapWithPrior(ports: Pick<SelfEditDriverPorts, "prior" | "swap">, read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverEffectReceipt> {
   const scope: ManagedPriorScope = { jobId: read.job.jobId, attempt: read.job.attempt, deploymentId: read.job.target.deploymentId };
@@ -113,12 +94,6 @@ export async function runSwapWithPrior(ports: Pick<SelfEditDriverPorts, "prior" 
 function refuse(): never { throw new Error("self_edit_driver_evidence_unconfirmed"); }
 const sameReference = (a: Reference, b: Reference) => isDeepStrictEqual(sourceWorkerFileReferenceSchema.parse(a), sourceWorkerFileReferenceSchema.parse(b));
 
-/**
- * Starting -> Running after scope + scan/replay; one job effect at a time for the deployment.
- * Hints only invalidate. recover -> fresh canonical reread -> one fenced effect -> repeat.
- * Cancellation aborts the current port but never frees its queue slot before actual settlement.
- * Unknown effects fail closed; close waits for workers and independently attempts both cleanup owners.
- */
 export async function startSelfEditDriver(ports: SelfEditDriverPorts, signal?: AbortSignal): Promise<SelfEditDriver> {
   const stop = new AbortController(), pending = new Map<string, SelfEditDiscoveryHint>(), scope = structuredClone(ports.scope);
   const execution = selfEditDriverExecutionSchema.parse(ports.execution);
@@ -217,7 +192,6 @@ export async function startSelfEditDriver(ports: SelfEditDriverPorts, signal?: A
       if (observed.job.sessionId !== hint.sessionId || observed.job.attempt < hint.attempt || observed.job.revision < hint.revision) refuse();
       const plan = structuredClone(await ports.recover(observed, stop.signal));
       if (!running() || stop.signal.aborted) return;
-      // Reconciliation can await native queries. Never execute its stale plan against the earlier canonical snapshot.
       const current = await readJob(hint.jobId, { sessionId: observed.job.sessionId, attempt: observed.job.attempt });
       if (!current || !running() || stop.signal.aborted) return;
       if (!isDeepStrictEqual(current.job, observed.job)) continue;

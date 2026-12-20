@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { SessionEventKind, SessionPhase, idleSession, isBusy, reduceSession } from "@agent-harness/host/speech/SessionState";
 import type { SessionEvent, SessionState } from "@agent-harness/host/speech/SessionState";
 
-// The session machine: every phase against every event. `busy` (a Start while a session is open) leaves the state as it is.
 
 const S = SessionPhase;
 const K = SessionEventKind;
@@ -20,7 +19,6 @@ const EVENTS: Record<string, SessionEvent> = {
   clear: { kind: K.Clear, sessionId: "a" },
 };
 
-// phase -> expected phase after each event, in the order of EVENTS
 const TABLE: ReadonlyArray<{ from: SessionState; after: readonly SessionState["phase"][] }> = [
   { from: idleSession, after: [S.Listening, S.Idle, S.Idle, S.Idle, S.Idle, S.Idle] },
   { from: listening, after: [S.Listening, S.Stopping, S.Idle, S.Error, S.Listening, S.Listening] },

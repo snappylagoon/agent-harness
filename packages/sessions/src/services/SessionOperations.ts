@@ -1,9 +1,3 @@
-/**
- * What the session actions that run an operation by hand share (`runSessionOperation`: the automatic title and the summary): the session's agent, built for
- * the session's own settings, and a context over some of its stored messages that carries those settings (the model and the
- * `operations.*` of the type's layer under the session's), so the operation runs with the prompt, model and knobs the automatic
- * path would give it.
- */
 
 import { aiAgentConfigOverriddenBy, aiContextSettingsLifted, operationSettings } from "@agent-harness/agent";
 import { OPERATIONS } from "@agent-harness/core";
@@ -19,18 +13,11 @@ import { loadRunSettings, withSessionOperations } from "./TurnStart";
 export type OperationContext = {
   readonly agent: AiAgent;
   readonly context: AiAgentContext;
-  /** The `guidance` option of `operations.title` in the session's settings, when it has one. */
   readonly titleGuidance: string | null;
-  /** The `operations` settings in force for the session (the type's layer under the session's) and the agent's main model: what a run of an operation starts from. */
   readonly operations: OperationsSettings | undefined;
   readonly main: string;
 };
 
-/**
- * The agent of `session` (its commit goes nowhere: nothing here is a turn). Its source reads the session's project binding through the `reading` guard,
- * here the caller's own unit: without one it opens a second unit, which on a single-connection store waits for the lease the caller holds (a hang).
- * Returns that agent and a context over `history` that carries the session's settings.
- */
 export async function operationContext(env: SessionEnv, session: Session, history: readonly AiMessage[], caller: AiCaller): Promise<OperationContext> {
   if (env.agents === null) {
     throw new SessionRefused("no_agent_source", "this environment has no agent source: nothing can run an operation");

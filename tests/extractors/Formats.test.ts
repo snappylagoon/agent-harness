@@ -6,7 +6,6 @@ import type { IExtraction } from "@agent-harness/sessions/files/Extractor";
 
 import { bytesOf, docx, DOCX, para, pdf, pdfText, pptx, PPTX, table, xlsx, XLSX, zip } from "./Fixtures";
 
-// Every extraction goes through the registry, so the worker path is the one under test.
 const registry = defaultExtractors().reduce((all, one) => all.register(one), new FileExtractors());
 const run = (bytes: Uint8Array, mediaType: string, limits = {}): Promise<IExtraction> => registry.extract({ bytes, mediaType }, limits);
 const shape = (result: IExtraction): [string, string][] => result.units.map((unit) => [unit.label, unit.text]);

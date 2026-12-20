@@ -1,4 +1,3 @@
-/** Exact private build closure shared by proof, activation and the explicit trusted-script builder. */
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { assertSwapFile, swapDigest } from "./SwapFiles";
@@ -7,7 +6,6 @@ import { SelfEditArtifactKind, scriptBundleManifestSchema, selfEditArtifactSchem
 import type { ScriptBundleManifest, SelfEditArtifact } from "./ArtifactContract";
 export { SwapArtifactKind, SelfEditArtifactKind, scriptBundleFileSchema, scriptBundleManifestSchema, selfEditArtifactSchema } from "./ArtifactContract";
 export type { ScriptBundleManifest, SelfEditArtifact } from "./ArtifactContract";
-/** Relative names remain intact when the whole immutable directory is placed under a manifest digest. */
 export function scriptBundleFiles(manifestPath: string): { manifest: ScriptBundleManifest; entryPath: string; files: readonly { path: string; digest: string }[] } {
   assertSwapFile(manifestPath);
   if (statSync(manifestPath).size > 128 * 1024) throw new Error("script_manifest_too_large");

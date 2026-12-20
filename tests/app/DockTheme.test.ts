@@ -5,10 +5,7 @@ import { join } from "node:path";
 import { DOCK_THEME, DOCKVIEW_OPTIONS, rendererOf } from "@agent-harness/app/features/layout/DockviewAdapter";
 import { PaneKind } from "@agent-harness/app/features/layout/Constants";
 
-// The dock follows the app's shadcn theme: our own theme class replaces the library's default dark one, and the CSS maps the library variables to the app's
-// tokens (`--background`, `--border`, ...), which the `.dark` class of the root switches. So light and dark both follow with no colour of the dock's own.
 
-// the app is the one folder of apps/ with a dock theme
 const APPS = join(import.meta.dir, "..", "..", "apps");
 const SRC = join(APPS, readdirSync(APPS).find((name) => readdirSync(join(APPS, name)).includes("src") && readdirSync(join(APPS, name, "src")).includes("features"))!, "src");
 const read = (file: string): string => readFileSync(join(SRC, file), "utf8");
@@ -54,7 +51,7 @@ describe("dock theme", () => {
   test("the tokens exist for both themes", () => {
     expect(appCss).toContain('@import "./theme/tokens.css"');
     for (const token of ["--background", "--foreground", "--card", "--muted", "--muted-foreground", "--accent", "--border", "--ring", "--primary"]) {
-      expect(tokenCss.match(new RegExp(`^\\s*${token}:`, "gm"))?.length).toBeGreaterThanOrEqual(2); // :root and .dark
+      expect(tokenCss.match(new RegExp(`^\\s*${token}:`, "gm"))?.length).toBeGreaterThanOrEqual(2);
     }
   });
 

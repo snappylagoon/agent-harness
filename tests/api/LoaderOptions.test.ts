@@ -1,4 +1,3 @@
-// What the plugin loader (the path of every module in the compiled app's map) does with the option values a plugin is given: a table, so a value that does not survive is known before a seam depends on it.
 import { afterAll, expect, test } from "bun:test";
 import { bootHarness, definePlugin } from "@agent-harness/kernel";
 

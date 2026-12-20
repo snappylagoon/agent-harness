@@ -1,7 +1,6 @@
 import { ProjectRole } from "@agent-harness/core";
 import type { Init } from "./Init";
 
-/** A person with a role on a project (`project_people`); access itself goes through the `IAccessPolicy` port. */
 export type ProjectPerson = {
   projectId: string;
   person: string;

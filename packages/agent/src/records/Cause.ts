@@ -13,23 +13,6 @@ import type { AiAgentContext } from "./Context";
 import { AiGeneratedExtension, latest } from "./Messages";
 import { AiTurnOutcome } from "./Outcome";
 
-/**
- * Why a turn did not complete: `AiTurnCause`, one code from a closed vocabulary.
- *
- * Every turn that ends `exhausted`, `failed`, `canceled` (or `timed_out`, in the session layer) carries one: a code a
- * machine branches on, its category, a message a person reads (what happened and what to do), whether running the same
- * turn again can succeed, where it was decided, and the detail that explains it (the budget and the spend, the HTTP status,
- * the provider's own code ...). `completed` and `suspended` carry none.
- *
- * The vocabulary is `AiCauseCode`. It is closed in CI (a test scans every turn-ending code literal against it), never at
- * run time: `AiTurnCause.code` is a string, so a reader on an older vocabulary keeps a newer code and shows it instead of
- * refusing the event. A code that ended a turn before the vocabulary existed (an `AiCallError.code`: a node's, a harness's,
- * a provider's) is mapped onto it by `causeOfError`, which keeps the raw code in the detail. **A class name is never a
- * code**: an unexpected exception is `internal_error`, with the class in `detail.exception`.
- *
- * Building a cause never throws into a turn (`safeCause`): labelling a failure must never become a new way for a turn to
- * fail, so any error while labelling is `internal_error` with `detail.missing_cause` saying where.
- */
 
 export const AiCauseCategory = {
   Budget: "budget",
@@ -44,7 +27,6 @@ export const AiCauseCategory = {
 } as const;
 export type AiCauseCategory = (typeof AiCauseCategory)[keyof typeof AiCauseCategory];
 
-/** The closed vocabulary. A new code is added here, to `CATEGORY` and `RETRYABLE`, and to the docs page. */
 export const AiCauseCode = {
   BudgetSteps: "budget_steps",
   BudgetTokens: "budget_tokens",
@@ -121,10 +103,6 @@ export const CATEGORY: Readonly<Record<AiCauseCode, AiCauseCategory>> = {
   [C.RoutingFailed]: K.Internal,
 };
 
-/**
- * Whether running the same turn again, unchanged, can succeed: a passing condition (a throttle, a lost process, a person
- * who did not answer in time) can; a spent budget, a refused request or a person's decision cannot.
- */
 export const RETRYABLE: ReadonlySet<string> = new Set<AiCauseCode>([
   C.ModelThrottled,
   C.ModelUnavailable,
@@ -145,7 +123,6 @@ export const RETRYABLE: ReadonlySet<string> = new Set<AiCauseCode>([
   C.CanceledBySystem,
 ]);
 
-/** What a person reads when nothing more specific was said: what happened, and what to do. */
 export const MESSAGE: Readonly<Record<AiCauseCode, string>> = {
   [C.BudgetSteps]: "The turn used all its steps before it finished: raise max_steps, or ask for less at once.",
   [C.BudgetTokens]: "The turn used all its tokens before it finished: raise max_total_tokens, or ask for less.",
@@ -184,19 +161,12 @@ export const MESSAGE: Readonly<Record<AiCauseCode, string>> = {
 
 export const VOCABULARY: ReadonlySet<string> = new Set(Object.values(AiCauseCode));
 
-/**
- * Why a turn did not complete. `code` is from `AiCauseCode` (a string, so a newer code is kept, never refused) and
- * `category` follows from it. `detail` holds structured facts; the session layer bounds and screens it as it writes it.
- */
 export const AiTurnCauseSchema = z
   .strictObject({
     category: z.string().min(1),
     code: z.string().min(1),
-    /** For a person: what happened and what to do. */
     message: z.string(),
-    /** Whether running the same turn again can succeed. */
     retryable: z.boolean(),
-    /** Where it was decided: `graph.budget`, `node:approval`, `worker.watchdog` ... */
     source: z.string().min(1),
     detail: z.record(z.string(), JsonValueSchema).default(() => ({})),
   })
@@ -207,15 +177,10 @@ function isKnown(code: string): code is AiCauseCode {
   return VOCABULARY.has(code);
 }
 
-/** A code's category; `internal` for a code this vocabulary does not know. */
 export function categoryOf(code: string): AiCauseCategory {
   return isKnown(code) ? CATEGORY[code] : AiCauseCategory.Internal;
 }
 
-/**
- * A cause for `code`, its category and `retryable` from the vocabulary unless given, and its default message unless one is
- * given. `detail` values that are not JSON are made JSON here, and a `null` or `undefined` one is left out.
- */
 export function turnCause(
   code: AiCauseCode | string,
   message: string | null | undefined,
@@ -242,21 +207,15 @@ export function turnCause(
   });
 }
 
-/** `build()`, or `internal_error` with `detail.missing_cause` when building threw: labelling never fails a turn. */
 export function safeCause(build: () => AiTurnCause | null, options: { readonly where: string }): AiTurnCause | null {
   try {
     return build();
   } catch (error) {
-    // the label is lost; the turn is not
     console.warn(`turn cause: building it at ${options.where} threw; the turn is labelled internal_error`, error);
     return missingCause(options.where, { exception: error instanceof Error ? error.constructor.name : typeof error });
   }
 }
 
-/**
- * The fill-in for a turn that reached a terminal non-completed state with no cause: a bug to fix, never a turn that cannot
- * end. Built without anything that can fail.
- */
 export function missingCause(where: string, options: { readonly exception?: string | null } = {}): AiTurnCause {
   const detail: Record<string, JsonValue> = { missing_cause: where };
   if (options.exception !== undefined && options.exception !== null) {
@@ -272,10 +231,6 @@ export function missingCause(where: string, options: { readonly exception?: stri
   });
 }
 
-/**
- * An unexpected exception: `internal_error`, with its class and where it was caught in the detail. The class name is
- * detail, never the code.
- */
 export function exceptionCause(error: unknown, options: { readonly where: string; readonly message?: string | null }): AiTurnCause {
   const text = error instanceof Error ? error.message : String(error);
   return turnCause(AiCauseCode.InternalError, options.message, {
@@ -288,21 +243,14 @@ export function exceptionCause(error: unknown, options: { readonly where: string
   });
 }
 
-// ── what an `AiCallError` means ─────────────────────────────────────────────────
 
-/**
- * The codes that ended a turn before the vocabulary, and what they are in it. A code already in the vocabulary is itself.
- * A provider's own code (`ThrottlingException`) is kept in `detail.provider_code`; any other in `error_code`.
- */
 const FROM_CODE: Readonly<Record<string, AiCauseCode>> = {
-  // the loop's own
-  failed: C.InternalError, // an edge into END.failed with no error of its own; a harness that said failed
+  failed: C.InternalError,
   harness_ended_silently: C.InternalError,
   harness_cannot_suspend: C.HarnessUnsupported,
   approval_denied: C.ApprovalDeclined,
-  budget_spent: C.BudgetTokens, // the side calls' `maxOperationTokens`, for a required operation node
+  budget_spent: C.BudgetTokens,
   nothing_to_read: C.InvalidContext,
-  // a request refused before the turn began (`Turn.ts`)
   tool_not_enabled: C.InvalidRequest,
   permissions_not_allowed: C.InvalidRequest,
   transcript_not_this_turn: C.InvalidContext,
@@ -324,12 +272,10 @@ const FROM_CODE: Readonly<Record<string, AiCauseCode>> = {
   previous_without_context: C.InvalidContext,
   previous_has_open_calls: C.InvalidContext,
   context_has_open_calls: C.InvalidContext,
-  // the model a request names (`core/Client.ts`, `core/models/Catalogue.ts`), refused before a call
   unknown_model: C.InvalidRequest,
   no_model: C.InvalidRequest,
   catalogue_unavailable: C.ModelUnavailable,
   binding_unavailable: C.ModelUnavailable,
-  // a CLI harness (`harness/cli`)
   cli_not_found: C.HarnessUnsupported,
   cli_approval_unavailable: C.HarnessUnsupported,
   cli_version_unsupported: C.HarnessUnsupported,
@@ -337,13 +283,12 @@ const FROM_CODE: Readonly<Record<string, AiCauseCode>> = {
   cli_route_unresolvable: C.HarnessUnsupported,
   cli_route_unsupported: C.HarnessUnsupported,
   cli_model_unsupported: C.HarnessUnsupported,
-  cli_model_endpoint_unavailable: C.InternalError, // the local model endpoint a route needs did not start
-  cli_budget: C.BudgetCost, // Claude Code's `error_max_budget_usd`
+  cli_model_endpoint_unavailable: C.InternalError,
+  cli_budget: C.BudgetCost,
   cli_max_turns: C.BudgetSteps,
   cli_api_error: C.ModelUnavailable,
   cli_no_result: C.InternalError,
   cli_exit_code: C.InternalError,
-  // a binding's own (`core/bindings`, `core/generation`)
   stream_incomplete: C.ModelStreamIncomplete,
   incomplete_stream: C.ModelStreamIncomplete,
   context_overflow: C.ContextWindowExceeded,
@@ -358,7 +303,6 @@ const FROM_CODE: Readonly<Record<string, AiCauseCode>> = {
   unsupported_content: C.InvalidRequest,
   unsupported_source: C.InvalidRequest,
   unsent_message: C.InvalidRequest,
-  // the providers' (Bedrock's), kept in `detail.provider_code`
   ThrottlingException: C.ModelThrottled,
   TooManyRequestsException: C.ModelThrottled,
   ServiceQuotaExceededException: C.ModelThrottled,
@@ -380,7 +324,6 @@ const BY_KIND: Readonly<Partial<Record<AiCallErrorKind, AiCauseCode>>> = {
   [AiCallErrorKind.Canceled]: C.CanceledBySystem,
 };
 
-/** Codes of the loop's own that map onto a `model` code: kept as `error_code`, not `provider_code`. */
 const FROM_CODE_LOOP: ReadonlySet<string> = new Set([
   "stream_incomplete",
   "incomplete_stream",
@@ -395,10 +338,6 @@ const FROM_CODE_LOOP: ReadonlySet<string> = new Set([
   "binding_unavailable",
 ]);
 
-/**
- * The vocabulary's code for an `AiCallError`: itself when it is one, its known mapping, else by its kind. An unknown
- * `request` error is a provider's refusal when it is named like one (`...Exception`), else the loop's own bug.
- */
 export function codeOfError(error: AiCallError): AiCauseCode {
   const raw = error.code;
   if (isKnown(raw)) {
@@ -409,7 +348,7 @@ export function codeOfError(error: AiCallError): AiCauseCode {
     return mapped;
   }
   if (raw.startsWith("cli_")) {
-    return C.InternalError; // a CLI result kind this mapping does not know yet (`cli_error_during_execution`)
+    return C.InternalError;
   }
   if (error.kind === AiCallErrorKind.Request) {
     return raw.endsWith("Exception") ? C.ModelRefusedRequest : C.InternalError;
@@ -417,10 +356,6 @@ export function codeOfError(error: AiCallError): AiCauseCode {
   return BY_KIND[error.kind] ?? C.InternalError;
 }
 
-/**
- * The cause a turn that failed with `error` ends with. The raw code, when it is not the vocabulary's, is kept: a provider's
- * as `detail.provider_code`, anything else's as `detail.error_code`.
- */
 export function causeOfError(error: AiCallError, options: { readonly source: string }): AiTurnCause {
   const code = codeOfError(error);
   const detail: Record<string, unknown> = { error_kind: error.kind };
@@ -432,7 +367,6 @@ export function causeOfError(error: AiCallError, options: { readonly source: str
   return turnCause(code, error.message || null, { source: options.source, detail, retryable });
 }
 
-// ── what a turn's end means ─────────────────────────────────────────────────────
 
 const BUDGET_CODE: Readonly<Record<AiBudgetDimension, AiCauseCode>> = {
   [AiBudgetDimension.Steps]: C.BudgetSteps,
@@ -441,11 +375,6 @@ const BUDGET_CODE: Readonly<Record<AiBudgetDimension, AiCauseCode>> = {
   [AiBudgetDimension.Seconds]: C.BudgetSeconds,
 };
 
-/**
- * A spent allowance, with the limit and the spend when the context is known: "Out of steps: 40 of 40 used". A turn whose
- * last answer was a text cut off by its output limit, ended by its steps, tokens or cost, is `output_truncated`: the
- * passes it spent were the model being cut off, not the work.
- */
 export function budgetCause(
   dimension: AiBudgetDimension,
   options: {
@@ -477,7 +406,6 @@ export function budgetCause(
     } else {
       let elapsed = spend.elapsedMs / 1000;
       if (now !== null) {
-        // the spend's elapsed time is written as the turn ends: until then, its age
         elapsed = Math.max(elapsed, (now.getTime() - context.turn.startedAt.getTime()) / 1000 - spend.heldMs / 1000);
       }
       const limit = budget.maxSeconds ?? 0;
@@ -509,10 +437,6 @@ export function budgetCause(
   return turnCause(BUDGET_CODE[dimension], message, { source, detail });
 }
 
-/**
- * The cause of a turn's end from what the loop already says of it: `null` for `completed` and `suspended`. A `canceled`
- * turn with no cause of its own was canceled by its caller (`canceled_by_user`).
- */
 export function causeOfEnd(
   status: AiTurnOutcome,
   options: {
@@ -542,7 +466,6 @@ export function causeOfEnd(
   }
 }
 
-/** `causeOfEnd`, never throwing: what every end of the loop calls. */
 export function safeCauseOfEnd(
   status: AiTurnOutcome,
   options: Parameters<typeof causeOfEnd>[1],
@@ -550,7 +473,6 @@ export function safeCauseOfEnd(
   return safeCause(() => causeOfEnd(status, options), { where: options.source });
 }
 
-/** `12345` as `12,345`, as Python's `:,` prints it. */
 function grouped(value: number): string {
   return value.toLocaleString("en-US");
 }

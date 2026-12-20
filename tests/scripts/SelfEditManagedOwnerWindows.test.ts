@@ -39,7 +39,7 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
       const lease = { owner: { pid: Number(receipt[1]), createdAt: receipt[2]! }, sourceGeneration: Number(receipt[3]), generation: Number(receipt[4]) };
       const pipeName = `managed-owner-${lease.owner.pid}-${lease.owner.createdAt}`;
       child.stdin.write(`MANAGED ${pipeName}\n`); await child.stdin.flush(); expect(await line()).toBe("MANAGED");
-      child.stdin.end(); // External engine/session stdio disappearance must leave native custody intact.
+      child.stdin.end();
       const options = { binary, pipeName, privateWorkingDirectory: root, lease, credential: async () => "synthetic-owner-secret" };
       owner = new NativeManagedOwner(options);
       await run({ owner, root, child, stale: new NativeManagedOwner(options) });
@@ -97,7 +97,6 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
     if (!probe.ok || probe.kind !== "probe") throw new Error("native_probe_failed");
     expect(await owner.control(spec.launchId, { ...base, request_id: "ack", kind: "ack", session_id: sessionId, cursor: probe.data.cursor }, signal)).toMatchObject({ ok: true });
     expect(await owner.control(spec.launchId, { ...base, request_id: "closed", kind: "observe" }, signal)).toMatchObject({ ok: true, data: { phase: "probation", accepted_user_writes: false, verification: "acknowledged" } });
-    // The full driver must commit journal/canonical completion here before making this explicit call.
     expect(await owner.control(spec.launchId, { ...base, request_id: "release", kind: "release" }, signal)).toMatchObject({ ok: true, data: { phase: "open" } });
     await expect(owner.stop(spec.launchId, { ...birth.process, createdAt: "1" }, signal)).rejects.toThrow("managed_owner_request_refused");
     await owner.stop(spec.launchId, birth.process, signal);
@@ -152,7 +151,6 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
     const invalid = new NativeManagedOwner({ binary, pipeName: `managed-owner-${receipt.owner.pid}-${receipt.owner.createdAt}`, privateWorkingDirectory: root, lease: { ...receipt, owner: { ...receipt.owner, createdAt: "1" } }, credential: async () => "synthetic-unused-secret" });
     await expect(invalid.assert(signal)).rejects.toThrow("managed_owner_request_refused");
     console.info("managed rotation: forged server refused");
-    // queryJob advanced this client's receipt only after observing the exact sealed job scope.
     await owner.assert(signal);
     console.info("managed rotation: pipe reused");
     const competing = spawnSync(binary, [join(root, "..", "source"), root], { timeout: 2000, windowsHide: true, encoding: "utf8" });
@@ -176,7 +174,7 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
     if (!probe.ok || probe.kind !== "probe" || probe.data.cursor !== retained.cursor) throw new Error("desktop_engine_probe_failed");
     await owner.control(launchId, { ...base, request_id: "desktop-engine-ack", kind: "ack", session_id: retained.sessionId, cursor: retained.cursor }, signal);
     await owner.offerDesktop(launchId, offer, signal);
-    await expect(owner.assertDesktopAck(offer, signal)).rejects.toThrow(); // Engine ACK alone is insufficient.
+    await expect(owner.assertDesktopAck(offer, signal)).rejects.toThrow();
     const native: ManagedDesktopPort = {
       bootstrap: (signal) => owner.desktopOffer(signal), resolve: (offer, signal) => owner.resolveDesktop(offer, signal),
       observe:(offer,signal)=>owner.observeDesktop(offer,signal),

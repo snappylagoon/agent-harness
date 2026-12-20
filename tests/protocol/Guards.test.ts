@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { readPackageJson } from "../guards/Imports";
 import { ROOT } from "../guards/SourceScan";
 
-// `@agent-harness/protocol` is the contract the server, the SDK, the CLI and a webview share: it depends on `zod` and nothing else,
-// and imports no Node module and no other package of the repository (no host, sessions, storage or kernel code).
 
 const FOLDER = join(ROOT, "packages", "protocol", "src");
 const sources = [...new Bun.Glob("**/*.ts").scanSync({ cwd: FOLDER })].sort();

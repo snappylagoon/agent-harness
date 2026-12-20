@@ -1,4 +1,4 @@
-//! A Wry child HWND is outside CSS composition. Its region owns native painting and hit testing.
+
 use super::Geometry;
 use windows::Win32::{Foundation::POINT, Graphics::Gdi::*};
 use wry::WebViewExtWindows;
@@ -64,7 +64,6 @@ pub(super) fn apply(view: &wry::WebView, g: &Geometry) -> Result<(), String> {
         if SetWindowRgn(view.hwnd(), Some(region.0), true) == 0 {
             return Err("Could not apply browser HWND region".into());
         }
-        // SetWindowRgn transfers ownership only on success.
         std::mem::forget(region);
         Ok(())
     }

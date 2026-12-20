@@ -11,12 +11,9 @@ import { DELEGATE_TASKS, issueNumberOf, subtreeOf, tasksScopeOf } from "./Board"
 import type { BoardIssue, DelegateTasksChoice } from "./Board";
 import { ProjectTasksView } from "./ProjectTasksView";
 
-// The Tasks view of a chat that is a sub-agent: its own task (and the tasks below it) by default, the whole chat's board read-only on request
-// (docs/specs/SUBAGENT_UX_PLAN.md, 4C). The root comes from the one helper (`useRootScope`); the issues are the root chat's.
 
 const CHOICES = [{ value: DELEGATE_TASKS.Own, label: "This agent" }, { value: DELEGATE_TASKS.Whole, label: "Whole chat" }] as const;
 
-/** The board of a delegate: `ownNumber` is the issue its session label names (null when it has none). */
 export function DelegateTasksView({ rootId, ownNumber }: { rootId: string; ownNumber: number | null }) {
   const { engine } = useLocalization();
   const [choice, setChoice] = useState<DelegateTasksChoice>(DELEGATE_TASKS.Own);
@@ -30,7 +27,6 @@ export function DelegateTasksView({ rootId, ownNumber }: { rootId: string; ownNu
   );
 }
 
-/** The Tasks pane of a project: the whole project, or the delegate view when the chat in front is a sub-agent. A root chat (or none) shows the project as before. */
 export function TasksForChat({ projectId, chatSessionId }: { projectId: string; chatSessionId: string | null }) {
   const client = useClient();
   const root = useRootScope(chatSessionId);

@@ -6,7 +6,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { LOADING, STATUS, actionOf, canRemove, connectProblems, headersOf, originLabel, otherLoading, readOnlyTools } from "@agent-harness/app/features/settings/Mcp";
 import type { McpServer, McpTone } from "@agent-harness/app/features/settings/Mcp";
 
-// The MCP servers tab (docs/MCP.md): its logic, and the demo world it runs on through the real client with every answer checked against the protocol schema.
 
 const server = (change: Partial<McpServer> = {}): McpServer => ({ id: "docs", transport: "http", target: "https://x.example.com/mcp", origin: "config", status: "connected", enabled: true, loading: "on_demand", error: null, tools: [], connectedAt: null, ...change });
 

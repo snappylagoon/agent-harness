@@ -16,8 +16,6 @@ import type { MikroSessionUnitOfWork } from "../../packages/storage/src/orm/mikr
 import { openTestStore } from "../event-bus/StoreSupport";
 import type { TestStore } from "../event-bus/StoreSupport";
 
-// The host events service (docs/PLUGIN_CAPABILITIES.md, Events): who a plugin subscriber may be told, who a caller is told of a plugin's event,
-// what a plugin may publish, the transactional publish, the end of a subscription, and the grant gate end to end.
 
 const TENANT = "default";
 const event = (type: string, data: Record<string, unknown> = {}, source = "host"): BusEvent => ({ seq: 1, id: "e", type, source, subject: null, time: new Date(0).toISOString(), data: { tenant: TENANT, ...data } });
@@ -155,7 +153,6 @@ describe("subscribe", () => {
     await core.publish("a", "plugin.a.three", {});
     await until(() => seen.length > 0);
     stop();
-    // the lost events are not replayed: the loop goes on after the gap, from the head
     expect(seen).toEqual(["plugin.a.three"]);
     expect(core.stats().gaps).toBe(1);
   });

@@ -1,6 +1,3 @@
-// The composer's dictation, one hook: what the host and the machine can do (a capability check that hides the button), one DictationController per composer,
-// the shortcut machine on the composer's keys, and the commit target that puts the text where the caret was. The reducer (DictationState.ts) owns the lifecycle;
-// this file only connects it to React, the DOM and the toasts. Nothing is recorded or downloaded until the person presses record.
 import { useQuery } from "@tanstack/react-query";
 import { SpeechDestination, SpeechModelState } from "@agent-harness/core/Speech";
 import { useLocalization } from "@agent-harness/i18n/react";
@@ -23,7 +20,6 @@ import { createNativeAudioSource, nativeCaptureAvailable, type Invoke, type Make
 import { currentVoicePrefs, languageForWire, useVoicePrefs } from "./VoicePrefs";
 import { ShortcutEffect, ShortcutEventKind, ShortcutMode, initialShortcut, reduceShortcut, type ShortcutEvent } from "./Shortcut";
 
-/** What a test replaces: the environment facts, the capture sources, the toasts, the timers, the clock and the clipboard. All default to the real ones. */
 export interface DictationDeps {
   env?: Omit<DictationEnv, "speechStatus">;
   factories?: SourceFactories;
@@ -40,13 +36,10 @@ export interface DictationNotifier {
 const defaultNotifier: DictationNotifier = { problem: notifyProblem, success: notifySuccess };
 
 export interface UseDictationOptions {
-  /** The draft (the composer's box) and the way to write it back; the hook reads the caret from the textarea. */
   draft: string;
   getDraft(): string;
   setDraft(text: string): void;
-  /** Another pane has the session: dictation is off. */
   readOnly?: boolean;
-  /** The Settings action of the model-missing toast. */
   onOpenSettings?: () => void;
   deps?: DictationDeps;
 }
@@ -54,14 +47,11 @@ export interface UseDictationOptions {
 export const IDLE_VIEW: DictationView = { phase: DictationPhase.Idle, level: 0, canStart: true, canStop: false, canCancel: false, canRetry: false, error: null, interim: "" };
 
 export interface DictationApi {
-  /** What the button is (ButtonState.ts): hidden, a quiet setup button that opens Settings > Voice, or ready to dictate. */
   button: DictationButtonState;
-  /** True only in the Ready state: the session machine can run. */
   available: boolean;
   capability: DictationCapability | null;
   view: DictationView;
   disabled: boolean;
-  /** Idle or an error: start. Preparing or listening: stop. Anything else: refused (false). */
   toggle(): Promise<boolean>;
   cancel(): Promise<void>;
 }
@@ -72,7 +62,6 @@ export async function tauriBridge(): Promise<{ invoke: Invoke; makeChannel: Make
   return { invoke: core.invoke as Invoke, makeChannel: () => new core.Channel() as unknown as ReturnType<MakeChannel> };
 }
 
-/** While the model downloads, the status is asked again so the button's tip shows the progress. */
 const DOWNLOAD_POLL_MS = 2000;
 
 const noSubscription = (): (() => void) => () => undefined;
@@ -92,7 +81,6 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
   const startedIn = useRef<string | null>(null);
   const osRef = useRef<ReturnType<typeof osFromEnv>>("other");
 
-  // The capability, then the controller: once per composer, when the host's status is in.
   const raw = status.data;
   useEffect(() => {
     if (raw === undefined) return;
@@ -102,7 +90,6 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
       const deps = latest.current.options.deps;
       const bridge = deps?.env === undefined ? await tauriBridge() : null;
       const base = deps?.env ?? browserDictationEnv(async () => raw, bridge === null ? undefined : () => nativeCaptureAvailable(bridge.invoke));
-      // A remote destination needs no local engine: the capability check reads it as present.
       const remote = raw.destination.state === SpeechDestination.Remote;
       const env: DictationEnv = { ...base, speechStatus: async () => (remote ? { ...raw, availability: { ...raw.availability, available: true } } : raw) };
       const factories: SourceFactories = deps?.factories ?? {
@@ -134,7 +121,6 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
       cancelled = true;
       void made?.dispose();
     };
-    // One controller per composer and model address: it is made when the host's answer arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [raw === undefined, model]);
 
@@ -145,7 +131,6 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
 
   const notify = (): DictationNotifier => latest.current.options.deps?.notify ?? defaultNotifier;
 
-  // The commit target: the textarea's caret at the start, every edit logged, the text placed at the mapped caret (or on the clipboard).
   useEffect(() => {
     targetRef.current = createCommitTarget({
       getDraft: () => latest.current.options.getDraft(),
@@ -156,10 +141,8 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
       },
       ...(options.deps?.clipboard === undefined ? {} : { clipboard: options.deps.clipboard }),
     });
-    // The target is made once; its callbacks read the latest props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Each edit of the person goes to the machine too (Live keeps its inserted range in step); a cleared box or another session ends the live insertion.
   useEffect(() => {
     if (view.phase !== DictationPhase.Listening && view.phase !== DictationPhase.Preparing && view.phase !== DictationPhase.Stopping) return;
     const edit = targetRef.current?.track(options.draft) ?? null;
@@ -179,7 +162,6 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
     else if (outcome === CommitOutcome.CopyFailed) notify().problem(t("app.composer.dictationCopyFailed"));
   }
 
-  // One toast per failed run; the machine decides what a failure allows (Retry, or a start again).
   const notified = useRef(0);
   useEffect(() => {
     if (controller === null) return;
@@ -199,11 +181,9 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
         close();
       } else {
         notify().problem(text);
-        // No Retry here: a no-speech error clears itself, the others wait for the next start.
         if (state.reason !== DictationErrorReason.NoSpeech) close();
       }
     };
-    // A passive effect can run after a fast start already failed (a click right after the button appears): look once now, `notified` keeps it to one toast.
     onChange();
     return controller.subscribe(onChange);
   }, [controller]);
@@ -230,7 +210,6 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
     await controller?.cancel();
   }, [controller]);
 
-  // The shortcut machine: a tap toggles, a hold is push to talk, Escape cancels. Events come from the composer's form (the focus is in it).
   const shortcut = useRef(initialShortcut);
   useEffect(() => {
     const box = textareaRef.current;
@@ -241,7 +220,6 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
       const result = reduceShortcut(shortcut.current, event, currentVoicePrefs().shortcutMode);
       shortcut.current = result.state;
       if (result.effect === ShortcutEffect.Start) {
-        // A recording the button opened: the chord stops it instead.
         if (controller.getView().canStop) {
           shortcut.current = { mode: ShortcutMode.Releasing };
           void controller.stop();
@@ -263,7 +241,6 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
       feed({ kind: ShortcutEventKind.Down, at: now(), repeat: event.repeat });
     };
     const up = (event: KeyboardEvent): void => {
-      // The modifiers may be released first, so only the letter is matched.
       if (event.key.toUpperCase() === "V" && shortcut.current.mode !== ShortcutMode.Idle) feed({ kind: ShortcutEventKind.Up, at: now() });
     };
     host.addEventListener("keydown", down);
@@ -273,19 +250,16 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
       host.removeEventListener("keyup", up);
     };
   }, [controller, begin, textareaRef]);
-  // A recording that ended by itself (an error, a commit) leaves the machine idle.
   useEffect(() => {
     if (view.phase === DictationPhase.Idle || view.phase === DictationPhase.Error) shortcut.current = reduceShortcut(shortcut.current, { kind: ShortcutEventKind.SessionEnded }).state;
   }, [view.phase]);
 
-  // Another pane took the session while recording: nothing is kept.
   useEffect(() => {
     if (readOnly) void controller?.cancel();
   }, [readOnly, controller]);
 
   return useMemo(() => {
     const decided = decideDictationButton(raw, resolved?.capability ?? null);
-    // Ready needs the session machine; without a controller the button stays hidden.
     const button: DictationButtonState = decided.kind === DictationButtonKind.Ready && controller === null ? { kind: DictationButtonKind.Hidden } : decided;
     return { button, available: button.kind === DictationButtonKind.Ready, capability: resolved?.capability ?? null, view, disabled: readOnly, toggle, cancel };
   }, [controller, resolved, raw, view, readOnly, toggle, cancel]);

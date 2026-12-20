@@ -7,7 +7,6 @@ import { UI_SDK_COMPONENTS } from "@agent-harness/ui-sdk/Components";
 
 const UI_DIR = join(import.meta.dir, "..", "..", "apps", `${HARNESS_NAME}-app`, "src", "components", "ui");
 
-/** Every name the component files export, read from their `export { ... }` and `export const|function` lines. */
 function exported(): Set<string> {
   const names = new Set<string>();
   for (const file of readdirSync(UI_DIR).filter((name) => name.endsWith(".tsx"))) {

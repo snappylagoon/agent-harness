@@ -1,11 +1,3 @@
-/**
- * The mikro adapter's schema, part: what search is built on. Turn edges (pointers to a turn's end messages), vectors (any
- * owner, any model and size) and the embedding queue. Same rules as `EntitiesCore.ts`.
- *
- * A vector and a job name their owner by `(owner_kind, owner_id)`: an edge, a turn summary or a memory fact live in different
- * tables, so there is no foreign key to the owner, and whatever removes an owner removes its vectors and job (`Embeddings.ts`
- * of the repositories). A vector's `session_id` is a foreign key: its session can never go with a vector left.
- */
 
 import { hotIndexesFor } from "./Indexes";
 import type { EntitySchema } from "@mikro-orm/core";
@@ -26,7 +18,6 @@ export const SessionTurnEdgeEntity: EntitySchema<any> = table(
     tenant: text("tenant"),
     role: text("role"),
     messageId: text("message_id"),
-    // the foreign key onto the message the edge points at (shares turn_id and message_id: no column of its own)
     fk_message: constraint(() => SessionMessageEntity, ["turn_id", "message_id"], ["turn_id", "id"]),
   },
   { indexes: [...hotIndexesFor("session_turn_edges"), { name: "ix_session_turn_edges_session_id", properties: ["sessionId"] }] },
@@ -50,7 +41,6 @@ export const SessionVectorEntity: EntitySchema<any> = table(
   },
   {
     indexes: [
-      // the search scan reads the newest rows of one tenant, kind, model and size: this order serves its `limit` from the index
       orderedIndex(
         "ix_session_vectors_recency",
         "session_vectors",
@@ -77,7 +67,6 @@ export const EmbeddingJobEntity: EntitySchema<any> = table(
   { indexes: [{ name: "ix_embedding_jobs_queue", properties: ["ownerKind", "state", "enqueuedAt"] }, { name: "ix_embedding_jobs_tenant", properties: ["tenant", "state"] }] },
 );
 
-/** An embedder's lease on an owner it is embedding (`embedding_claims`): no lock is held across a model call, the claim is what keeps a second embedder off. */
 export const EmbeddingClaimEntity: EntitySchema<any> = table(
   "EmbeddingClaim",
   "embedding_claims",
@@ -90,10 +79,8 @@ export const EmbeddingClaimEntity: EntitySchema<any> = table(
   { indexes: [{ name: "ix_embedding_claims_by", properties: ["claimedBy"] }] },
 );
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const SEARCH_ENTITIES: readonly EntitySchema<any>[] = [SessionTurnEdgeEntity, SessionVectorEntity, EmbeddingJobEntity, EmbeddingClaimEntity];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const SEARCH_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   SessionTurnEdge: {
     entity: SessionTurnEdgeEntity,

@@ -1,17 +1,3 @@
-/**
- * The state of one write dialog (Create or Remove). One reducer owns it; the view derives everything from the state.
- *
- * | State      | Event            | Next                     |
- * |------------|------------------|--------------------------|
- * | Idle       | Submit           | Submitting               |
- * | Failed     | Submit           | Submitting (retry)       |
- * | Done       | Submit           | unchanged                |
- * | Submitting | Submit           | unchanged (one write)    |
- * | Submitting | Succeeded(r)     | Done(r)                  |
- * | Submitting | Failed(error)    | Failed(reason, message)  |
- * | other      | Succeeded/Failed | unchanged (stale answer) |
- * | any        | Reset            | Idle                     |
- */
 export const WorkspaceDialogStatus = {
   Idle: "idle",
   Submitting: "submitting",
@@ -28,7 +14,6 @@ export const WorkspaceDialogEventKind = {
 } as const;
 export type WorkspaceDialogEventKind = (typeof WorkspaceDialogEventKind)[keyof typeof WorkspaceDialogEventKind];
 
-/** What a failed write carries: the stable code, the plain message to show, and the host details (for example the at-risk files). */
 export interface WorkspaceDialogError {
   readonly code: string | null;
   readonly message: string;
@@ -64,7 +49,6 @@ export function reduceWorkspaceDialog<R>(state: WorkspaceDialogState<R>, event: 
   }
 }
 
-/** The buttons follow the state: the form is locked while a write runs and after it is done. */
 export const workspaceDialogBusy = (state: WorkspaceDialogState<unknown>): boolean => state.status === WorkspaceDialogStatus.Submitting;
 export const workspaceDialogEditable = (state: WorkspaceDialogState<unknown>): boolean =>
   state.status === WorkspaceDialogStatus.Idle || state.status === WorkspaceDialogStatus.Failed;

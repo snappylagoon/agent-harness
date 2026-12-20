@@ -11,15 +11,12 @@ import { provision, warmUp } from "./storage/postgres";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// The PostgreSQL-only scenarios (features/fake/storage_postgres.feature): what a real server gives that the shared conformance
-// scenarios (StorageSteps.ts) cannot ask of SQLite. The server is provisioned by tests/bdd/storage/postgres.ts.
 
 warmUp();
 
 type Pg = {
   url: string;
   storage: IStorage;
-  /** The units the scenario's steps open, in order: the first and the second of the scenario are `units[0]` and `units[1]`. */
   units: ISessionUnitOfWork[];
   others: ISessionUnitOfWork[];
   session: Session | null;
@@ -29,7 +26,6 @@ type Pg = {
   waiting: { done: boolean; startedAt: number; promise: Promise<number> } | null;
   firstCommittedAt: number;
   finishedAt: number;
-  /** The stores of the scenario that has several, by schema name. */
   schemas: Map<string, IStorage>;
 };
 
@@ -47,7 +43,6 @@ const sleep = async (ms: number): Promise<void> => {
   await new Promise<void>((resolve) => setTimeout(resolve, ms));
 };
 
-/** A bounded wait: a unit blocked by another must fail the scenario, not hang it. */
 async function within<T>(ms: number, what: string, work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
@@ -115,7 +110,6 @@ async function seed(uow: ISessionUnitOfWork, turnState: SessionTurn["state"]): P
   return { session, turn };
 }
 
-// ── a store ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("a PostgreSQL store with a committed session", async (world: World) => {
   const pg = await open(world);
@@ -130,7 +124,6 @@ steps.step("a PostgreSQL store with {int} pending turns", async (world: World, c
   const uow = await pg.storage.unitOfWork();
   for (let index = 0; index < count; index += 1) {
     const { turn } = await seed(uow, SessionTurnState.Pending);
-    // claimNext takes the longest waiting first: a distinct, increasing time per turn
     turn.lastEventAt = new Date(Date.UTC(2026, 0, 1, 12, 0, index));
     await uow.turns.save(turn);
     pg.turns.push(turn);
@@ -148,7 +141,6 @@ steps.step("a PostgreSQL store with {int} running turns", async (world: World, c
   await uow.commit();
 });
 
-// ── (a) a locking read holds the row ─────────────────────────────────────────────────────────────────────────────────
 
 steps.step("the first unit reads the session with a lock", async (world: World) => {
   const pg = pgOf(world);
@@ -186,7 +178,6 @@ steps.step("a third unit reads the session without a lock and is not held up", a
   const found = await within(5000, "a plain read", third.sessions.get(pg.session!.id));
   expect(found).not.toBeNull();
   await third.commit();
-  // it came back while the locking read was still waiting
   expect(pg.waiting!.done).toBe(false);
 });
 
@@ -208,12 +199,10 @@ steps.step("the second unit waited at least {int} ms", (world: World, ms: number
   expect(pg.finishedAt - pg.waiting!.startedAt).toBeGreaterThanOrEqual(ms);
 });
 
-// ── (b) claimNext under SKIP LOCKED ──────────────────────────────────────────────────────────────────────────────────
 
 steps.step("{int} units each claim the next turn and hold it", async (world: World, count: number) => {
   const pg = pgOf(world);
   const units = await Promise.all(Array.from({ length: count }, async () => await unit(pg)));
-  // none commits before all have an answer: a unit that waited for another's lock would never get one
   pg.claims = await within(
     15_000,
     "claimNext",
@@ -227,7 +216,6 @@ steps.step("every one of the {int} units got a different turn without waiting fo
   expect(pg.claims.every((turn) => turn !== null)).toBe(true);
   const ids = pg.claims.map((turn) => turn!.id);
   expect(new Set(ids).size).toBe(count);
-  // the longest waiting first, skipping what a unit holds: the `count` oldest are shared out between the units
   const oldest = pg.turns.slice(0, count).map((turn) => turn.id).sort();
   expect([...ids].sort()).toEqual(oldest);
   pg.claimed.push(...ids);
@@ -260,7 +248,6 @@ steps.step("every one of the {int} turns was claimed exactly once", async (world
   expect(pg.claimed).toHaveLength(count);
   expect(new Set(pg.claimed).size).toBe(count);
   expect([...pg.claimed].sort()).toEqual(pg.turns.map((turn) => turn.id).sort());
-  // and the database agrees: all running, each held by a worker
   const reader = await pg.storage.unitOfWork();
   for (const turn of pg.turns) {
     expect(await reader.turns.stateOf(turn.id)).toBe(SessionTurnState.Running);
@@ -269,7 +256,6 @@ steps.step("every one of the {int} turns was claimed exactly once", async (world
   await reader.commit();
 });
 
-// ── (c) many units writing at once ───────────────────────────────────────────────────────────────────────────────────
 
 steps.step(
   "{int} units each write {int} messages and their journal marks, {int} units to a turn, committing every {int}",
@@ -280,7 +266,6 @@ steps.step(
       const lane = index % perTurn;
       const uow = await unit(pg, pg.others);
       for (let step = 0; step < each; step += 1) {
-        // the units of a turn take its sequence numbers in turn: lane 0 the even ones, lane 1 the odd ones
         const sequence = step * perTurn + lane;
         const message = aiMessageFromText(AiRole.USER, `message ${sequence} of ${turn.id}`, { id: `${turn.id}-${sequence}` });
         await uow.messages.append(sessionMessageOf(turn.id, sequence, message));
@@ -320,7 +305,6 @@ steps.step("each turn's journal marks reach {int}", async (world: World, last: n
   await reader.commit();
 });
 
-// ── (d) a lost connection ────────────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("the server terminates the backend of every open transaction", async (world: World) => {
   const pg = pgOf(world);
@@ -378,13 +362,12 @@ steps.step("the first unit reads the session again, on a new connection", async 
   await first.commit();
 });
 
-// ── (e) two schemas in one database ──────────────────────────────────────────────────────────────────────────────────
 
 steps.step("a PostgreSQL database with the schemas {string} and {string}", async (world: World, alpha: string, beta: string) => {
   const pg = await open(world, alpha);
   const second = await openStorage(pg.url, { schema: beta });
   await second.createSchema();
-  await second.createSchema(); // safe to repeat
+  await second.createSchema();
   pg.schemas.set(alpha, pg.storage);
   pg.schemas.set(beta, second);
 });

@@ -8,11 +8,7 @@ import { NO_EDIT, reduceEdit } from "../features/chat/ComposerState";
 import type { ComposerEdit, EditEvent } from "../features/chat/ComposerState";
 import { stageFile } from "../features/chat/ComposerPaste";
 
-// The host side of `api.composer` and `api.chat` (contract 6, docs/specs/UI_PLUGINS_PLAN.md P8.1). The draft and the attachments live HERE, keyed by
-// session, outside the plugin: they survive the plugin being disabled or crashing. `ReplaceableComposer` provides the slot's context; `ModuleEntry`
-// reads it. Nothing here can answer an approval or a question: those stay with the built-in surface (app/approval).
 
-/** What the replaceable composer knows besides the slot context: the model and the project, read only. */
 export type ComposerHost = {
   readonly ctx: ComposerSlotContext;
   readonly projectId: string | null;
@@ -25,10 +21,8 @@ export function ComposerHostProvider({ value, children }: { value: ComposerHost;
   return <ComposerHostContext.Provider value={value}>{children}</ComposerHostContext.Provider>;
 }
 
-/** The composer's host, or null outside the replaceable composer. */
 export const useComposerHost = (): ComposerHost | null => useContext(ComposerHostContext);
 
-// ── the host-owned box state ────────────────────────────────────────────────────
 
 export type BoxState = { readonly draft: string; readonly files: readonly File[] };
 const EMPTY: BoxState = { draft: "", files: [] };
@@ -48,7 +42,6 @@ function entryFor(key: string): BoxEntry {
   return entry;
 }
 
-/** The existing send machine belongs to the box, surviving route/remount/plugin changes. */
 export const boxSendStore = (key: string): SendStore => entryFor(key).send;
 export const boxLifetime = (key: string): object => entryFor(key);
 export const sameBox = (key: string, lifetime: object): boolean => boxes.get(key) === lifetime;
@@ -72,7 +65,6 @@ export function updateBox(key: string, change: (box: BoxState) => BoxState): voi
   writeBox(key, change(readBox(key)));
 }
 
-/** Clear only the captured payload; a rejected send merges back into its original box, never over a newer draft. */
 export async function sendBox(key: string, text: string, files: readonly File[], send: ComposerSlotContext["send"], references?: readonly ContextReference[]): Promise<void> {
   const entry = entryFor(key);
   if ([SendKind.Creating, SendKind.Attaching, SendKind.Starting].some((kind) => kind === entry.send.current.kind)) throw new Error("This draft already has a send in flight.");
@@ -96,7 +88,6 @@ export async function sendBox(key: string, text: string, files: readonly File[],
   }
 }
 
-/** Forget every box (the tests start from none). */
 export function resetBoxes(): void {
   boxes.clear();
   listeners.forEach((listener) => listener());
@@ -107,10 +98,8 @@ const subscribe = (listener: () => void): (() => void) => {
   return () => void listeners.delete(listener);
 };
 
-/** The box of a session, re-read when it changes. */
 export const useBox = (key: string): BoxState => useSyncExternalStore(subscribe, () => readBox(key));
 
-/** The host's file picker: resolves with what was picked (nothing when the person cancels). */
 export function pickFiles(): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement("input");

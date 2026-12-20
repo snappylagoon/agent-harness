@@ -12,18 +12,10 @@ import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 import { worktreeTools } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
 
-/**
- * Plugin `tools-worktrees`: registers `worktree_read` and `worktree_write` so agents can inspect,
- * create, sync, recreate, and clean up git worktrees (task folders) of their chat's project.
- */
 export const WorktreeToolOptionsSchema = z.strictObject({
-  /** The tenant whose projects the tools work on; left out: the `tenant` seam's. */
   tenant: z.string().min(1).optional(),
-  /** Root directory under which project folders live; left out: `$AGENT_HARNESS_PROJECTS_DIR` or `~/.agent-harness/projects`. */
   projectsBase: z.string().min(1).optional(),
-  /** How long a tool waits for its answer, in seconds (60 by default). */
   timeoutSeconds: z.number().gt(0).optional(),
-  /** Put before each tool's registry id (`worktree_read`, `worktree_write`). */
   prefix: z.string().optional(),
 });
 export type WorktreeToolOptions = z.input<typeof WorktreeToolOptionsSchema>;

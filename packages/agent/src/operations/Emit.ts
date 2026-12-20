@@ -5,7 +5,6 @@ import type { AiGraphStep } from "../engine/Step";
 import type { AiEmitter } from "../events/Emitter";
 import { AiOperationCompletedEvent, AiOperationFailedEvent, AiOperationSkippedEvent } from "../events/Kinds";
 
-/** What a finished run reports: one event, carrying the run and its attempts. */
 export type OperationRunEvent = {
   readonly kind: OperationEventKind;
   readonly node: string;
@@ -15,7 +14,6 @@ export type OperationRunEvent = {
   readonly required: boolean;
 };
 
-/** Emits `event` through an emitter as the one `operation.*` event of its kind. */
 export async function emitOperationRunEventTo(emitter: AiEmitter, event: OperationRunEvent): Promise<void> {
   const { kind, ...payload } = event;
   switch (kind) {
@@ -31,7 +29,6 @@ export async function emitOperationRunEventTo(emitter: AiEmitter, event: Operati
   }
 }
 
-/** Emits `event` through a graph step as the one `operation.*` event of its kind. */
 export async function emitOperationRunEvent(step: AiGraphStep, event: OperationRunEvent): Promise<void> {
   await emitOperationRunEventTo(step.emit, event);
 }

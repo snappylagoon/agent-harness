@@ -2,7 +2,6 @@ import { DEFAULT_FILE_MAX_BYTES } from "./FileStore";
 import type { IFilePutInput, IFileRange, IFileStore, IStoredBlob } from "./FileStore";
 import { blobKey, clampRange, collect, hashOfKey, limitOf, streamOf } from "./Layout";
 
-/** Blobs in memory, for tests and throwaway hosts: one map of hash to bytes per tenant. */
 export class MemoryFileStore implements IFileStore {
   readonly kind = "memory";
   private readonly tenants = new Map<string, Map<string, Uint8Array>>();

@@ -1,5 +1,5 @@
-//! Native consumer of protocol/BrowserAutomation. Inputs arrive only from the
-//! future private retained-controller claim; parsing never issues authority.
+
+
 use serde::{Deserialize, Serialize};
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -32,7 +32,7 @@ pub(crate) enum Navigation {
     ApprovedOrigins {
         origins: Vec<String>,
     },
-    /// Any public http(s) origin (the authority of an approved or bypassed tool call); loopback, private, IP and other schemes stay refused.
+
     AnyPublic,
     OwnedLocalFixture {
         fixture_grant_id: String,

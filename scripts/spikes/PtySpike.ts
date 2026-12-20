@@ -1,19 +1,3 @@
-/**
- * D4a ConPTY spike (docs/specs/DOCK_WORKSPACE_PLAN.md, phase D4a). A scoped script, not part of any
- * package and not shipped. It answers, on this machine, whether `Bun.spawn(cmd, {terminal})` is a usable
- * pty driver on Windows, interpreted and inside a `bun build --compile` binary.
- *
- * Run:
- *   bun scripts/spikes/PtySpike.ts [--shell powershell|cmd|gitbash|pwsh|all] [--cycles 50] [--json out.json]
- *   bun scripts/spikes/PtySpike.ts --mode ws [--shell gitbash]     flood over a local JSON WebSocket with a live feed (D4a.2)
- *   bun scripts/spikes/PtySpike.ts --mode lifetime                 what survives when the parent dies (D4a.4)
- * Compiled: bun build --compile scripts/spikes/PtySpike.ts --outfile <out>.exe, then run the exe with the same flags.
- *
- * Matrix per shell: echo, resize, ctrl-c, flood, unicode, kill tree (taskkill /T, terminal.close alone,
- * proc.kill alone), exit code, N open/close cycles with a leak check. Every step prints a line with the
- * elapsed seconds and has its own timeout that prints `STALE: <step>` and moves on (exit code 1 at the end).
- * Only processes the script started are ever killed; a finally block kills them all.
- */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { release, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -91,7 +75,6 @@ class Session {
   get pos(): number { return this.trimmed + this.clean.length; }
   send(line: string): void { this.proc.terminal!.write(`${line}\r`); }
 
-  /** Poll for text produced after `since`; returns the new text or null on timeout. */
   async waitFor(needle: string | RegExp, since: number, ms: number): Promise<string | null> {
     const end = performance.now() + ms;
     while (performance.now() < end) {
@@ -103,7 +86,6 @@ class Session {
     return null;
   }
 
-  /** A command that prints `text` without the typed echo containing it verbatim. */
   say(text: string): string {
     const a = text.slice(0, 2);
     const b = text.slice(2);
@@ -122,7 +104,7 @@ class Session {
   async disposeTree(): Promise<void> {
     live.delete(this);
     if (this.proc.exitCode === null) killTree(this.pid);
-    try { this.proc.terminal?.close(); } catch { /* already closed */ }
+    try { this.proc.terminal?.close(); } catch {  }
     await Promise.race([this.proc.exited, sleep(3000)]);
   }
 }
@@ -160,7 +142,6 @@ const isOurPing = (p: Proc): boolean => /^ping\.exe$/i.test(p.Name) && !!p.Comma
 
 function currentRows(snap: Proc[]): Map<number, Proc> { return new Map(snap.map((p) => [p.ProcessId, p])); }
 
-// ---- step runner --------------------------------------------------------------------------------------------
 
 async function step(shell: string, test: string, ms: number, fn: () => Promise<{ status?: Status; notes: string }>, onBad?: () => Promise<void>): Promise<void> {
   const start = performance.now();
@@ -180,7 +161,6 @@ async function step(shell: string, test: string, ms: number, fn: () => Promise<{
   if ((outcome.status === "stale" || outcome.status === "fail") && onBad) await onBad();
 }
 
-// ---- matrix -------------------------------------------------------------------------------------------------
 
 async function runShell(def: ShellDef, cycles: number): Promise<void> {
   const name = def.name;
@@ -232,10 +212,8 @@ async function runShell(def: ShellDef, cycles: number): Promise<void> {
     return { notes: `shell survived, prompt back in ${((performance.now() - t) / 1000).toFixed(1)}s (sleep was 30s)` };
   }, drop);
   await interrupt("ctrl-c", "\x03");
-  // Ctrl+Break as a win32-input-mode key record (VK_CANCEL with left ctrl): the fallback when 0x03 is ignored.
   await interrupt("ctrl-break", "\x1b[3;70;0;1;8;1_\x1b[3;70;0;0;8;1_");
 
-  // Fallback when no interrupt byte works: kill the shell's children (not the shell) and see the shell survive.
   await step(name, "interrupt-by-kill-children", 40_000, async () => {
     const x = await get();
     x.send(pingCommand(def));
@@ -358,7 +336,7 @@ async function runShell(def: ShellDef, cycles: number): Promise<void> {
         await sleep(400);
       } catch (e) { failures++; log(`${name} cycle ${i} failed: ${(e as Error).message}`); }
       killTree(x.pid);
-      try { x.proc.terminal!.close(); } catch { /* closed */ }
+      try { x.proc.terminal!.close(); } catch {  }
       await Promise.race([x.proc.exited, sleep(5000)]);
       live.delete(x);
       if (i % 10 === 0) log(`${name} cycles: ${i}/${cycles} done, ${failures} failed`);
@@ -377,7 +355,6 @@ async function runShell(def: ShellDef, cycles: number): Promise<void> {
   });
 }
 
-// ---- D4a.2: flood over a local JSON WebSocket with base64, ack window and a live feed -------------------------
 
 const percentile = (values: number[], q: number): number => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -459,7 +436,6 @@ async function wsMode(def: ShellDef): Promise<void> {
       const t = performance.now();
       let synthBytes = 0;
       if (synthetic) {
-        // a source faster than any shell: 16 KB chunks for 8 s, paused while 8 MB wait to be sent (what a pty pause would do)
         const chunk = new Uint8Array(16 * 1024).fill(97);
         while (performance.now() - t < 8000) {
           if (pendingBytes > 8 * 1024 * 1024) { await sleep(1); continue; }
@@ -494,7 +470,6 @@ async function wsMode(def: ShellDef): Promise<void> {
   });
 }
 
-// ---- D4a.4: what survives when the parent dies --------------------------------------------------------------------
 
 function selfCommand(): string[] {
   const compiled = import.meta.path.includes("~BUN") || import.meta.path.includes("$bunfs");
@@ -507,7 +482,7 @@ async function lifetimeParent(def: ShellDef): Promise<void> {
   s.send(pingCommand(def));
   await sleep(1200);
   console.log(`READY ${JSON.stringify({ shell: s.pid })}`);
-  for await (const _chunk of Bun.stdin.stream()) { /* drain until the pipe closes */ }
+  for await (const _chunk of Bun.stdin.stream()) {  }
   if (opt("on-close", "exit") === "killtree") killTree(s.pid);
   process.exit(0);
 }
@@ -552,7 +527,6 @@ async function lifetimeMode(def: ShellDef): Promise<void> {
   }
 }
 
-// ---- main ---------------------------------------------------------------------------------------------------
 
 async function main(): Promise<void> {
   const mode = opt("mode", "matrix");

@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { RegenEventKind, RegenKind, branchPrefix, pendingTurnId, reduceRegen, regenIdle, seededThread, slotKeyOf } from "@agent-harness/app/features/chat/RegenBranch";
 import type { RegenEvent, RegenRequest, RegenState } from "@agent-harness/app/features/chat/RegenBranch";
 
-// The optimistic branch lifecycle as a transition table: every (state, event) cell that does something, and the ones that must not.
 
 const request = (nonce: number, text: string | null = null): RegenRequest => ({ nonce, targetTurnId: "t3", text, baseTimelineId: "tl-base", timelineId: `tl-${nonce}`, externalRef: `ref-${nonce}` });
 const requested = (nonce: number, text: string | null = null): RegenEvent => ({ type: RegenEventKind.Requested, request: request(nonce, text) });

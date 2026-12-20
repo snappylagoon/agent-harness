@@ -1,24 +1,3 @@
-/**
- * `searchSessionHistory`: a search of what was said in sessions, across them: the first and last message of each turn (its
- * edges), the turn's summary, and the text units (pages, slides, sheets) of the files attached to sessions.
- *
- * - **Sources**: `turn_edges`, `turn_summaries` and `file_units`, all three by default. An edge is a pointer to a message: its text is
- *   read in process from that message document (text parts only), so no copy of it exists to go stale or to redact twice. A
- *   summary's text is its `content`. A file unit is a row of `session_file_units` (docs/FILES.md, "Ingestion"): a hit names the file and
- *   the unit (`file_id`, `unit_index`, the file's name, the unit's label) and its snippet starts with them ("report.pdf, page 12: ...").
- *   A file unit goes through the same session visibility join, tenant bound, filters (session type, labels, time = when the file was
- *   attached, exclusions) and bound as the others; `edge` and `timeline` do not apply to it.
- * - **Filters**: `edge` (first or last), session type, labels, a time range (when the turn started), and `timeline`:
- *   `active` (the default: the turns, and the summaries, of each session's active timeline) or `all`.
- * - **Modes** (`search/Modes.ts`): `hybrid`, `semantic`, `keyword`, `grep`, `glob`. A mode the host does not offer is refused
- *   (`mode_unavailable`), naming the ones it does; a model that cannot embed the query (down, no client) costs the semantic
- *   channel and never the search: the words answer and `semantic` is false.
- * - **Reading is bounded**: the newest `SCAN_BOUND` candidates are read, newest first, and ranked, grepped or globbed in code.
- *   `truncated` and `bound` say when something was left unread.
- * - **Tenant and access**: the tenant is the host's, never the input's. The caller is asked `SessionAction.SearchHistory`; each
- *   scan (`uow.search`, and the vector scan) joins the sessions and applies the caller's `Visibility` in the SQL, so what the
- *   caller may not view is never read, and hidden means not found: a guessed id finds nothing.
- */
 
 import { z } from "zod";
 
@@ -50,76 +29,50 @@ export const DEFAULT_HISTORY_LIMIT = 20;
 export const MAX_HISTORY_LIMIT = 100;
 
 export type SearchSessionHistoryInput = {
-  /** The host's: its connection's; never a query's. */
   readonly tenant: string;
   readonly caller: AiCaller;
-  /** Default: `hybrid` with an embedding model, `keyword` without. */
   readonly mode?: string | null;
-  /** `hybrid`, `semantic` and `keyword`: what to look for. */
   readonly query?: string | null;
-  /** `grep`: a regular expression, at most 200 characters. */
   readonly pattern?: string | null;
-  /** `glob`: a glob over `sessions/<session_id>/turns/<position>/first|last|summary`. */
   readonly glob?: string | null;
-  /** Default: all three. */
   readonly sources?: readonly HistorySource[] | null;
-  /** Edges only. */
   readonly edge?: TurnEdgeKind | null;
   readonly sessionTypes?: readonly string[] | null;
-  /** Each key must hold one of its values. */
   readonly labels?: Readonly<Record<string, readonly string[]>> | null;
-  /** When the turn started: at or after, and before. */
   readonly since?: Date | null;
   readonly until?: Date | null;
-  /** Default `active`. */
   readonly timeline?: "active" | "all";
-  /**
-   * Sessions left out of the result (a model searching earlier sessions does not want the one it is serving). A filter on what
-   * the caller may already view: it only narrows, and the tenant and visibility of the scan are untouched.
-   */
   readonly excludeSessionIds?: readonly string[] | null;
   readonly limit?: number;
-  /** The host's model; none: only `keyword`, `grep` and `glob`. */
   readonly embedding?: MemoryEmbedding | null;
-  /** `grep`'s rows and time. */
   readonly scanBudget?: Partial<ScanBudget>;
 };
 
 export type SessionHistoryHit = {
   readonly kind: "edge" | "turn_summary" | "file_unit";
   readonly sessionId: string;
-  /** The turn the hit is in; null for a file unit. */
   readonly turnId: string | null;
-  /** The turn's place in its session, from 1; null for a file unit. */
   readonly position: number | null;
-  /** Which end of the turn; null for a summary and a file unit. */
   readonly edge: TurnEdgeKind | null;
-  /** A file unit: the file, its position in the file (from 0), the file's name and the unit's label (`page 12`); null for the others. */
   readonly fileId: string | null;
   readonly unitIndex: number | null;
   readonly fileName: string | null;
   readonly unitLabel: string | null;
-  /** The virtual path (`search/Glob.ts`). */
   readonly path: string;
   readonly snippet: string;
-  /** Absolute, 0..1 (`relevanceOf`); 1 for a `grep` or `glob` match. */
   readonly relevance: number;
-  /** Whether a vector of the query's model took part in this hit's rank. */
   readonly semantic: boolean;
 };
 
 export type SessionHistoryResult = {
   readonly hits: readonly SessionHistoryHit[];
   readonly mode: SearchMode;
-  /** False: the query was not embedded (or the mode does not embed), so no cosine ranked it. */
   readonly semantic: boolean;
   readonly truncated: boolean;
   readonly bound: SearchBound | null;
-  /** Something the model should know about what it asked (the query said nothing a word search can use); left out when there is nothing. */
   readonly notice?: string;
 };
 
-/** Said when a word search is asked for words it ignores (short ones, common English ones) and no vector stands in. */
 export const NO_DISTINCTIVE_WORDS =
   "the query has no distinctive words (words of fewer than three letters, and very common English words, are ignored), so " +
   "nothing was matched: use more specific words, or a grep pattern or a glob";
@@ -139,7 +92,6 @@ type Candidate = {
 
 const refuse = (message: string): SessionRefused => new SessionRefused("invalid_input", message);
 
-/** The text of what a search matches, `grep` and `keyword` and `semantic` alike: a message's text parts, or a summary. */
 const textOfCandidate = (candidate: Candidate): string => candidate.text;
 
 export async function searchSessionHistory(env: SessionEnv, input: SearchSessionHistoryInput): Promise<SessionHistoryResult> {
@@ -176,7 +128,6 @@ export async function searchSessionHistory(env: SessionEnv, input: SearchSession
   const ofSummaries = sources.includes(HistorySource.TurnSummaries);
   const ofFileUnits = sources.includes(HistorySource.FileUnits);
   const empty: SessionHistoryResult = { hits: [], mode, semantic: false, truncated: false, bound: null };
-  // the tenant bounds the visibility: a policy with no tenant of its own reaches this host's tenant and no other
   const visible = { ...policy, tenant: input.tenant };
   if (visibilityNothing(visible) || (input.sessionTypes != null && input.sessionTypes.length === 0)) {
     return empty;
@@ -189,17 +140,14 @@ export async function searchSessionHistory(env: SessionEnv, input: SearchSession
     until: input.until ?? null,
     timeline: input.timeline ?? "active",
     edge: input.edge ?? null,
-    // in the SQL, with the other filters: an excluded session never uses up the bound
     excludeSessionIds: input.excludeSessionIds ?? null,
     limit: SCAN_BOUND,
   };
-  // the query is embedded before the first statement: no transaction is open across the model call
   const vector =
     mode === SearchMode.Keyword || mode === SearchMode.Grep || mode === SearchMode.Glob
       ? null
       : await queryVector(env, embedding, query as string, "session search");
 
-  // the candidates, newest first: edges read from the messages they point at, summaries from their content
   const edges = ofEdges ? await env.uow.search.edges(input.tenant, scan) : [];
   const summaries = ofSummaries ? await env.uow.search.summaries(input.tenant, scan) : [];
   const fileUnits = ofFileUnits ? await env.uow.search.fileUnits(input.tenant, scan) : [];
@@ -264,7 +212,6 @@ export async function searchSessionHistory(env: SessionEnv, input: SearchSession
     fileName: candidate.file?.fileName ?? null,
     unitLabel: candidate.file?.label ?? null,
     path: candidate.path,
-    // a file unit's snippet says where it is: "report.pdf, page 12: ..."
     snippet: candidate.file === null ? snippet : `${candidate.file.fileName}, ${candidate.file.label}: ${snippet}`,
     relevance: Math.round(relevance * 1000) / 1000,
     semantic,
@@ -273,7 +220,6 @@ export async function searchSessionHistory(env: SessionEnv, input: SearchSession
 
   if (mode === SearchMode.Glob) {
     const regex = pattern as RegExp;
-    // a glob is a regular expression too, and one with many stars backtracks: it runs under the same bound as a grep
     const budget: ScanBudget = { ...DEFAULT_SCAN_BUDGET, ...input.scanBudget };
     const scanned = await grepScan(candidates, (candidate) => candidate.path, regex, budget, limit);
     bound = scanned.stopped ?? bound;
@@ -287,7 +233,6 @@ export async function searchSessionHistory(env: SessionEnv, input: SearchSession
     if (scanned.stopped !== null) {
       bound = scanned.stopped;
     } else if (scanned.matches.length >= limit) {
-      // enough were found before the end: what is unread is not owed
       bound = null;
     }
     const hits = scanned.matches.map(({ item, index, length }) =>
@@ -296,7 +241,6 @@ export async function searchSessionHistory(env: SessionEnv, input: SearchSession
     return { ...empty, hits, truncated: bound !== null, bound };
   }
 
-  // keyword, hybrid, semantic: the query's words and, when it can be embedded, the nearest vectors of the same model and size
   const text = query as string;
   const nearest = new Map<string, number>();
   if (vector !== null && embedding !== null) {
@@ -316,16 +260,12 @@ export async function searchSessionHistory(env: SessionEnv, input: SearchSession
           tenant: input.tenant,
           ownerKind,
           visible,
-          // the same candidates as the scan above (type, labels, time, timeline, edge, exclusions), in the SQL: a filtered search never
-          // spends the bound on a turn it filtered out, nor loses a candidate's vector to one
           candidates: scan,
         },
       });
       if (near.truncated) {
-        // the vectors of the candidates are cut at the bound as the candidates are: the nearest of the oldest may be missing
         bound ??= { reason: "scan_bound", limit: SCAN_BOUND };
       }
-      // an owner is as near as its best vector
       for (const one of near.hits) {
         nearest.set(`${ownerKind}\u0000${one.ownerId}`, one.score);
       }
@@ -339,7 +279,6 @@ export async function searchSessionHistory(env: SessionEnv, input: SearchSession
       nearest.get(`${candidate.kind}\u0000${candidate.ownerId}`) ?? null,
     terms,
     limit,
-    // `semantic` asks for the vectors alone, once there are some: with no vector to ask, the words are what there is
     words: !(mode === SearchMode.Semantic && vector !== null),
     semantic: vector !== null,
   });
@@ -356,9 +295,7 @@ export async function searchSessionHistory(env: SessionEnv, input: SearchSession
   };
 }
 
-// ── the wire ───────────────────────────────────────────────────────────────────
 
-/** What a tool call (or a client) says, in wire names: snake_case. */
 export const SessionHistoryRequestSchema = z.strictObject({
   mode: z.string().nullable().optional(),
   query: z.string().nullable().optional(),
@@ -376,7 +313,6 @@ export const SessionHistoryRequestSchema = z.strictObject({
 });
 export type SessionHistoryRequest = z.infer<typeof SessionHistoryRequestSchema>;
 
-/** The request in TypeScript's names. The tenant, the caller and the embedding are the host's, never in it. */
 export function historyRequestOf(
   request: SessionHistoryRequest,
 ): Omit<SearchSessionHistoryInput, "tenant" | "caller" | "embedding" | "scanBudget"> {
@@ -401,7 +337,6 @@ export function historyRequestOf(
   };
 }
 
-/** A hit as a model reads it: wire names, snake_case. */
 export function historyHitWire(found: SessionHistoryHit): Record<string, unknown> {
   return {
     kind: found.kind,
@@ -417,7 +352,6 @@ export function historyHitWire(found: SessionHistoryHit): Record<string, unknown
   };
 }
 
-/** A result as a model reads it. */
 export function historyResultWire(result: SessionHistoryResult): Record<string, unknown> {
   return {
     mode: result.mode,

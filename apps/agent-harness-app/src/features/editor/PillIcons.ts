@@ -1,5 +1,3 @@
-// The 24x24 outline shapes of the pill icons, shared by the editor pills (built with createElementNS) and the transcript chips (drawn as JSX).
-// The kind icons (skill, file, folder) are the lucide shapes of `features/kinds/KindShapes.ts`; the attachment pill keeps its image.
 import { KIND_SHAPES } from "../kinds/KindShapes";
 import type { Shape } from "../kinds/KindShapes";
 

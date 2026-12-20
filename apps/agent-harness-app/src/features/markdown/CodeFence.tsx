@@ -8,7 +8,6 @@ export type CodeFenceProps = { text: string; language: string };
 const LoadState = { Loading: "loading", Ready: "ready", Failed: "failed" } as const;
 type LoadState = { kind: typeof LoadState.Loading } | { kind: typeof LoadState.Ready; component: ComponentType<CodeFenceProps> } | { kind: typeof LoadState.Failed };
 
-/** Loading -> ready/failed; retry returns to loading; unmount cancels delivery. Source is always readable. */
 export function CodeFence(props: CodeFenceProps) {
   const [load, setLoad] = useState<LoadState>({ kind: LoadState.Loading });
   useEffect(() => {

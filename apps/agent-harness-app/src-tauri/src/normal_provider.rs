@@ -1,4 +1,4 @@
-//! Closed normal-provider custody. This role never reads environment values and shares no acceptance slot.
+
 use super::reviewed_artifact::{PinnedArtifact,ReviewedArtifact};
 use super::windows_owner::held_file_identity;
 use std::{fs::File,io,path::{Path,PathBuf},time::Instant};
@@ -7,7 +7,7 @@ fn refused()->io::Error{io::Error::other("normal_provider_refused")}
 fn hex(value:&str,size:usize)->bool{value.len()==size&&value.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
 fn wipe(value:&mut[u8]){for byte in value{unsafe{std::ptr::write_volatile(byte,0)}}std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);}
 
-/// A fixed compiled subset, never a secret name or environment map supplied by a caller.
+
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub enum FixedReferences{None,Deepseek,Openrouter,Both}
 impl FixedReferences{
@@ -20,7 +20,7 @@ impl FixedReferences{
 struct Secret(Vec<u8>);
 impl Drop for Secret{fn drop(&mut self){wipe(&mut self.0)}}
 impl Secret{fn valid(&self)->bool{self.0.len()<=4096&&self.0.iter().all(|b|(33..=126).contains(b))}}
-/// No Debug/Clone/Display. Only the exact engine environment builder receives these fixed fields.
+
 pub struct NormalCredentials{deepseek:Option<Secret>,openrouter:Option<Secret>}
 impl NormalCredentials{
     pub fn from_bytes(references:FixedReferences,deepseek:Vec<u8>,openrouter:Vec<u8>)->io::Result<Self>{
@@ -180,8 +180,6 @@ impl NormalPublisher{
     }
     pub fn serve(&mut self,pipe:&mut super::windows_owner::RestrictedPipe)->io::Result<()>{
         while Instant::now()<self.deadline&&self.owner.is_running()&&self.outer.is_running(){
-            // A client that rejects our identity closes without a frame: the read times out, the instance is
-            // disconnected, and the slot keeps serving the rightful owner. Other failures end the publisher.
             match pipe.exchange_from(self.deadline,|frame,caller|self.request(frame,&caller)){Err(error) if error.kind()==io::ErrorKind::TimedOut&&error.to_string()=="STALE: pipe_read"=>continue,other=>other?}
         }
         self.revoke();Ok(())
@@ -240,12 +238,10 @@ pub(crate) fn reject_inherited_provider_environment()->io::Result<()>{
 #[cfg(test)]mod tests{
     use super::*;
     fn scope()->NormalScope{NormalScope{nonce:"1".repeat(64),manifest_digest:"2".repeat(64),source_directory_file_id:"3".repeat(48),deployment_directory_file_id:"4".repeat(48),data_directory_file_id:"5".repeat(48),source_generation:1,deployment_generation:2,launch_key:"6".repeat(64),references:FixedReferences::Both}}
-    // State-only unit fixture with real retained handles; distinct process-role/pipe proof is separate.
     fn publisher_state_fixture(credentials:NormalCredentials)->NormalPublisher{let identity=super::super::windows_owner::self_identity().unwrap();NormalPublisher{owner:DesktopClient::open(&identity).unwrap(),outer:DesktopClient::open(&identity).unwrap(),scope:scope(),state:Arc::new(Mutex::new(PublisherState::Armed(credentials))),deadline:Instant::now()+Duration::from_secs(1)}}
     struct IntentFixture{root:PathBuf,data:PathBuf,runtime:PathBuf,script:PathBuf}
     impl IntentFixture{
         fn new()->Self{let root=std::env::temp_dir().join(format!("normal-intent-{}",super::super::reviewed_artifact::random_reference().unwrap()));super::super::windows_owner::create_restricted_root(&root).unwrap();let data=root.join("data");super::super::windows_owner::create_restricted_root(&data).unwrap();let runtime=root.join("bun.exe");let script=root.join("engine.js");std::fs::write(&runtime,b"fixture").unwrap();std::fs::write(&script,b"fixture").unwrap();Self{root,data,runtime,script}}
-        // Unit injection of already-proved closure metadata. This is not a publisher/process/manifest proof.
         fn ready(&self)->(NormalGate,NormalScope,ProcessIdentity){
             let identity=super::super::windows_owner::self_identity().unwrap();let pins=super::super::reviewed_artifact::pin_path(&self.data).unwrap();let (data,id)=held_file_identity(pins.first().unwrap()).unwrap();let mut scope=scope();scope.data_directory_file_id=id;
             let binding=Arc::new(BoundNormal{scope:scope.clone(),closure:PinnedNormalClosure{program:self.runtime.clone(),script:self.script.clone(),outer_program:std::env::current_exe().unwrap(),manifest_digest:scope.manifest_digest.clone(),data_directory:data,data_directory_file_id:scope.data_directory_file_id.clone(),references:scope.references,_data_pins:pins,_pins:vec![]},desktop:DesktopClient::open(&identity).unwrap(),outer:DesktopClient::open(&identity).unwrap(),deadline:Instant::now()+Duration::from_secs(5)});

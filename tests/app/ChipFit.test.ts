@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { hiddenChips, sidewaysDelta } from "@agent-harness/app/features/models/ChipFit";
 import type { ChipBox } from "@agent-harness/app/features/models/ChipFit";
 
-// The pure rules of the single-row chip strip: which chips are cut off (the count of the overflow button), and when the wheel moves the row.
 
 const row = { left: 100, right: 400 };
 const box = (id: string, left: number, right: number): ChipBox => ({ id, left, right });

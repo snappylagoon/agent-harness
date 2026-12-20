@@ -1,4 +1,3 @@
-/** Pure, browser-safe execution port. No launcher, storage, paths, credentials or application authority. */
 export const ExecutorRefusalReason = { InvalidRequest: "invalid_request", IsolationUnavailable: "isolation_unavailable", RuntimeUnavailable: "runtime_unavailable" } as const;
 export type ExecutorRefusalReason = (typeof ExecutorRefusalReason)[keyof typeof ExecutorRefusalReason];
 export const AutomationTarget = { WindowsLocal: "windows_local", LinuxServer: "linux_server" } as const;
@@ -14,9 +13,7 @@ export type AutomationCapturePolicy =
   | (Capture & { readonly kind: "standard" })
   | (Capture & { readonly kind: "sensitive_trace"; readonly authorizationId: string });
 export interface AutomationExecutionPolicy {
-  /** Exact normalized HTTP(S) origins. Never overrides mandatory protected-app, metadata, DNS and private-address denies. */
   readonly network: { readonly kind: "public_origins"; readonly origins: readonly string[] };
-  /** Authorization only; host-owned resources supply bytes, never caller paths. */
   readonly uploadFileIds: readonly string[];
   readonly capture: AutomationCapturePolicy;
   readonly limits: AutomationLimits;
@@ -41,22 +38,17 @@ export interface ExecutorResult {
 }
 export interface ExecutorReadOptions { readonly maxBytes: number; readonly signal?: AbortSignal }
 export interface ExecutorResources {
-  /** Bound to the immutable grant and current session authority; undeclared/revoked IDs return null. */
   readUpload(fileId: string, options: ExecutorReadOptions): Promise<ReadableStream<Uint8Array> | null>;
 }
 export interface ExecutorHandle {
   identity: ExecutorIdentity; result: Promise<ExecutorResult>;
-  /** Independent of script timers; exited must confirm the exact owned execution tree is gone. */
   cancel(reason: StopReason): Promise<StopReceipt>;
-  /** Only after cleanup=exited, bounded by candidate size/host ceiling and host cancellation, until release. */
   readArtifact(artifactId: string, options: ExecutorReadOptions): Promise<ReadableStream<Uint8Array> | null>;
-  /** Identity-fenced, idempotent; host calls after bounded finalization even when persistence failed. */
   releaseArtifacts(): Promise<ArtifactReleaseReceipt>;
 }
 export type StartReceipt = { kind: "refused"; reason: ExecutorRefusalReason; detail: string } | { kind: "started"; handle: ExecutorHandle };
 export interface ManagedExecutor { start(request: ExecutorRequest, resources?: ExecutorResources): Promise<StartReceipt> }
 
-/** Local development/private/IP-literal grants are deliberately unsupported by this public-origin policy. */
 export function automationOrigin(origin: string): string | null {
   try {
     const url = new URL(origin);

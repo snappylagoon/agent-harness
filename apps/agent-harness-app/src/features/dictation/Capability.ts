@@ -1,4 +1,3 @@
-// Pure: which capture path dictation can use here, or why none (the UI shows "Dictation is not available here" with the reason).
 
 export type DictationOs = "windows" | "macos" | "linux" | "other";
 export type DictationArch = "x64" | "arm64" | "other";
@@ -9,10 +8,8 @@ export interface DictationFacts {
   hasGetUserMedia: boolean;
   hasAudioWorklet: boolean;
   secureContext: boolean;
-  /** Linux WebKitGTK is not reliable unless media streams are enabled: see `defaultWebMediaReliable`. */
   webMediaReliable: boolean;
   hasNativeCapture: boolean;
-  /** A pinned engine artifact exists for this os and arch. */
   hasEngineArtifact: boolean;
 }
 
@@ -38,7 +35,6 @@ export const PermissionGuidance = {
 } as const;
 export type PermissionGuidance = (typeof PermissionGuidance)[keyof typeof PermissionGuidance];
 
-/** Web media is assumed reliable everywhere except Linux, where it needs media streams enabled in the webview. */
 export function defaultWebMediaReliable(os: DictationOs, mediaStreamsEnabled: boolean): boolean {
   return os !== "linux" || mediaStreamsEnabled;
 }
@@ -55,7 +51,6 @@ export function decideDictationCapability(facts: DictationFacts): DictationCapab
   return unavailable(UnavailableReason.NoCapturePath);
 }
 
-/** What to tell the person when the OS denied the microphone. */
 export function permissionGuidanceFor(os: DictationOs): PermissionGuidance {
   if (os === "windows") return PermissionGuidance.OpenWindowsPrivacy;
   if (os === "macos") return PermissionGuidance.OpenMacosPrivacy;

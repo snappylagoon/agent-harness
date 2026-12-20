@@ -5,7 +5,6 @@ import { ClaimKind, claimState, useApprovalInbox } from "./Approvals";
 
 const NAME_MAX = 12;
 
-/** A small advisory label on a pending ask someone holds ("Claimed by <name>"); nothing for an unclaimed ask. The answer buttons stay enabled. */
 export function ClaimLabel({ askId }: { readonly askId: string }) {
   const { engine } = useLocalization();
   const me = useWhoami();

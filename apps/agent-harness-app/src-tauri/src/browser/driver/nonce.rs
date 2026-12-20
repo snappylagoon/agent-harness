@@ -1,26 +1,26 @@
-//! Per-view nonce authority for the in-page engine. Pure and platform independent.
-//!
-//! The page world is hostile: it can call `window.ipc.postMessage` with anything. A reply is
-//! accepted only when it carries this view's secret nonce, which exists in the page only inside
-//! the initialization script (the bundle reads it once and deletes it, see `Bridge.ts`) and is
-//! never sent to the page by the host. Every rejected message is counted and never reaches the
-//! engine.
-//!
-//! | check (in this order)      | reject            |
-//! |----------------------------|-------------------|
-//! | message bytes > cap        | Oversize          |
-//! | sender view id != ours     | WrongView         |
-//! | sender origin not allowed  | WrongOrigin       |
-//! | not a JSON object envelope | Malformed         |
-//! | nonce missing / not text   | MissingNonce      |
-//! | nonce differs (const time) | WrongNonce        |
-//! | request id already answered| Replay            |
-//! | request id never issued    | UnknownRequest    |
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 use serde_json::Value;
 use std::collections::HashSet;
 use std::fmt;
 
-/// Largest accepted reply (bytes). A snapshot is capped far below this by the script.
+
 pub(crate) const MAX_IPC_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +35,7 @@ pub(crate) enum IpcReject {
     UnknownRequest,
 }
 
-/// A reply that passed every check. `outcome` is the bridge result or its fault.
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct InnerMessage {
     pub request_id: String,
@@ -60,7 +60,7 @@ pub(crate) struct NonceGuard {
 }
 
 impl fmt::Debug for NonceGuard {
-    /// The nonce is a secret: it never appears in a log or a panic message.
+
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NonceGuard").field("view_id", &self.view_id).field("rejected", &self.rejected).finish()
     }
@@ -70,8 +70,8 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// 32 bytes from the OS-seeded `RandomState` keys (no new crate): each hasher draws fresh random
-/// keys, so no two calls share output and the values are not derivable from the clock.
+
+
 pub(crate) fn random_bytes() -> [u8; 32] {
     use std::hash::{BuildHasher, Hasher};
     let mut out = [0u8; 32];
@@ -109,27 +109,27 @@ impl NonceGuard {
         self.max_bytes = max_bytes;
         self
     }
-    /// Replace the origins replies may come from (the origin of the current document).
+
     pub fn allow_origins(&mut self, origins: Vec<String>) {
         self.allowed_origins = origins;
     }
-    /// The nonce for the initialization script string. Never put it in a reply to the page.
+
     pub fn nonce(&self) -> &str {
         &self.nonce
     }
-    /// `bundle` preceded by the one-shot nonce bootstrap (`window.__driverInit = { nonce }`).
-    /// Inject it in every frame; the bundle deletes the property after reading it.
+
+
     pub fn init_script(&self, bundle: &str) -> String {
         format!("window.__driverInit={{nonce:{}}};\n{bundle}", Value::String(self.nonce.clone()))
     }
     pub fn rejected(&self) -> u64 {
         self.rejected
     }
-    /// A command with this id is about to be sent; only a reply to an issued id is accepted, once.
+
     pub fn issue(&mut self, request_id: &str) {
         self.pending.insert(request_id.to_string());
     }
-    /// Forget everything in flight: late replies to these ids are `UnknownRequest`.
+
     pub fn cancel_all(&mut self) {
         self.pending.clear();
     }

@@ -12,7 +12,6 @@ import { ann, sourceOf } from "./ServicesCSupport";
 
 const ON = (model: string): AiAgentConfig => ({ generation: { text: { model } } }) as AiAgentConfig;
 
-/** A session of tenant `acme` (the agent's model is `test:m`) whose env runs the model switch hooks, or no hooks at all. */
 async function world(hooked = true) {
   const made = fresh();
   const seeded = await seedSession(made.uow, { ownerId: "ann", tenant: "acme" });

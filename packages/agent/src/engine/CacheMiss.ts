@@ -1,8 +1,3 @@
-/**
- * A cache miss worth a line in the trace: a cache point was on the request, the conversation had an earlier model call
- * (an assistant message is in it), and the provider read nothing back. The first call of a conversation can only write,
- * so it is never reported. A diagnostic only: it is cheap, never throws into the turn and changes nothing.
- */
 
 import { AiRole } from "@agent-harness/core";
 import type { ModelInput } from "../records/ModelInput";
@@ -10,7 +5,6 @@ import { emitEvent } from "./Step";
 import type { AiGraphStep } from "./Step";
 import { AiModelCacheMissSuspectedEvent } from "../events/Kinds";
 
-/** Whether `request` carries a cache point and follows an earlier call, so a read of 0 is a miss. */
 export function cacheMissSuspected(request: { readonly messages: ModelInput["messages"] }, usage: { readonly cacheReadTokens: number }): boolean {
   return (
     usage.cacheReadTokens === 0 &&
@@ -37,6 +31,5 @@ export async function announceCacheMiss(
       cacheWriteTokens: usage.cacheWriteTokens,
     });
   } catch {
-    // a diagnostic never fails a turn
   }
 }

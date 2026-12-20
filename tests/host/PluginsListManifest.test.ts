@@ -7,13 +7,10 @@ import { PluginKind } from "@agent-harness/kernel";
 
 import { cleanup, startServer } from "../api/Support";
 
-// `plugins.list` rows carry the manifest facts and the kind (docs/PLUGIN_CAPABILITIES.md, "Plugin kind"): the host reads plugin.json, then
-// package.json, then falls back to defaults; the kind comes from the trust tier only.
 
 const KERNEL = resolve(import.meta.dir, "../../packages/kernel/src/index.ts").replaceAll("\\", "/");
 const root = mkdtempSync(join(tmpdir(), "plm-"));
 
-/** A tiny plugin folder: the given files and a module that does nothing. Returns the module path. */
 function pluginFolder(name: string, files: Record<string, unknown>): string {
   const folder = join(root, name);
   mkdirSync(folder, { recursive: true });

@@ -26,35 +26,22 @@ import { BrowserControllerPrivatePath } from "@agent-harness/protocol/BrowserAut
 export { SHUTDOWN_PATH };
 
 export type ApiServerOptions = {
-  /** The host the server answers for. It starts it (`host.start()`) and, on stop, disposes it, unless told not to. */
   readonly host: IHost;
-  /** Default `127.0.0.1`: a server that is not for the network never listens on it. */
   readonly hostname?: string;
-  /** Default 0: a free port, read from `url` or `port`. */
   readonly port?: number;
-  /** Default true. Pass false when the program that made the host runs its loops and disposes it. */
   readonly ownHost?: boolean;
   readonly limits?: { readonly jsonBytes?: number; readonly uploadBytes?: number };
-  /** Origins a browser page may call from; none by default (no CORS header is sent). */
   readonly corsOrigins?: readonly string[];
-  /** The model API routes (under `/api/v1/ai`): the keep-alive interval of a stream and the check of every body against the spec. */
   readonly v1?: V1Options;
-  /** The folder of the versioned web bundles of the app (`web-active.json` and `<version>/`), served under `/app-bundle/`; unset: only the answer `bundled`. */
   readonly webBundleDir?: string;
   readonly ws?: Partial<WsOptions>;
   readonly dispatcher?: Omit<DispatcherOptions, "closing">;
-  /** Seconds a stop waits for the requests in flight before it ends them (default 10). */
   readonly drainSeconds?: number;
   readonly log?: (entry: RequestLog) => void;
-  /** The requests in flight (operation name and start time): the vitals monitor reads it; default, a tracker of the server's own. */
   readonly requests?: RequestTracker;
-  /** Called once when a stop has finished (the program exits from here). */
   readonly onStopped?: () => void;
-  /** Private launch seam: probation refuses user calls and defers host background loops. */
   readonly deploymentAdmission?: DeploymentAdmission;
-  /** Private native capability bridge, checked inside the same admission/drain barrier. */
   readonly browserController?: { handle(request: Request): Promise<Response | null>;closeInputs(operationId?:string):Promise<void>;prepareStop():Promise<void> };
-  /** Installed self_edit controller metadata only. Bootstrap-only launchers do not provide this port. */
   readonly selfEditDiscovery?: { handle(request: Request): Promise<Response | null>; revoke(): void };
 };
 
@@ -63,9 +50,7 @@ export interface ApiServer {
   readonly hostname: string;
   readonly port: number;
   readonly dispatch: Dispatcher;
-  /** Graceful and idempotent: new requests are refused (`shutting_down`), sockets are told goodbye, requests in flight finish, then the host is disposed. */
   stop(): Promise<void>;
-  /** Resolves when a stop has finished, whoever asked for it (`stop()`, `POST /api/v1/harness/shutdown`). */
   readonly closed: Promise<void>;
   releaseDeployment(receiptId: string): Promise<void>;
   freezeDeployment(timeoutMs: number,cleanupOperationId?:string): Promise<void>;
@@ -77,7 +62,6 @@ export interface ApiServer {
 const DEFAULT_JSON_BYTES = 1024 * 1024;
 const DEFAULT_UPLOAD_BYTES = 64 * 1024 * 1024;
 
-/** Start the API server: REST and the WebSocket on one `Bun.serve`, in front of a host. */
 export async function startApiServer(options: ApiServerOptions): Promise<ApiServer> {
   const { host } = options;
   const ownHost = options.ownHost ?? true;
@@ -90,7 +74,6 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     jsonBytes: options.limits?.jsonBytes ?? DEFAULT_JSON_BYTES,
     uploadBytes: options.limits?.uploadBytes ?? DEFAULT_UPLOAD_BYTES,
     corsOrigins: options.corsOrigins ?? [],
-    // a REST request ends here with its logical method: a slow one is logged by that name, never with a body
     log: (entry) => {
       if (entry.ms >= HostLogThresholdMs.SlowRequest) {
         hostLog(HostLogLevel.Warn, HostLogKind.SlowRequest, { op: entry.method ?? "unmatched", status: entry.status, ms: entry.ms, requestId: entry.requestId });
@@ -119,7 +102,6 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       if (!scopeAllows(caller.scopes, Scope.AdminOperator)) {
         throw new ApiError(WireErrorCode.ForbiddenScope, `this token lacks the scope ${Scope.AdminOperator}`, { required: Scope.AdminOperator });
       }
-      // the answer leaves first; the stop follows it
       setTimeout(() => void stop(), 10);
       return jsonResponse({ stopping: true }, 202, requestId);
     } catch (error) {
@@ -130,8 +112,6 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   async function handle(request: Request): Promise<Response | undefined> {
     const path = new URL(request.url).pathname;
     const cleanup=path===BrowserControllerPrivatePath.Release||path===BrowserControllerPrivatePath.PageRelease;
-    // A browser preflights authenticated continuity reads before sending GET.
-    // CORS answers no data and grants no dispatch or admission authority.
     const readPreflight=request.method==="OPTIONS"&&request.headers.get("access-control-request-method")==="GET"&&isCataloguePath(path);
     if (admission && !admission.permits("") && !cleanup && !readPreflight && path !== WS_PATH && !(request.method === "GET" && isCataloguePath(path)) && path !== META_PATH && path !== SHUTDOWN_PATH) {
       return errorResponse(new ApiError(WireErrorCode.ShuttingDown, "deployment admission is closed"), newId());
@@ -166,13 +146,11 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       return await handleV1(request, { host, options: rest, closing, peer, ...(options.v1 === undefined ? {} : { v1: options.v1 }) });
     }
     if (isWebBundlePath(path)) {
-      // static public code of the app, on loopback: no token
       return closing() ? errorResponse(new ApiError(WireErrorCode.ShuttingDown, "the server is shutting down"), newId()) : serveWebBundle(request, options.webBundleDir);
     }
     return errorResponse(new ApiError(WireErrorCode.MethodNotFound, `no route ${request.method} ${path}`), newId());
   }
 
-  // the host was started above: when the server cannot listen (the port is taken) a host this server owns is disposed, not left running
   let server: ReturnType<typeof Bun.serve<WsData>>;
   try {
     server = Bun.serve<WsData>({
@@ -182,7 +160,6 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       idleTimeout: 60,
       async fetch(request) {
         const path = new URL(request.url).pathname;
-        // REST requests log their own slow calls under the logical method; a stream or socket is long by design
         const logSlow = path !== WS_PATH && !isCataloguePath(path) && !isSsePath(path);
         const end = requests.begin(`${request.method} ${path}`, logSlow);
         try {
@@ -212,7 +189,6 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       while (requests.count > 0 && Date.now() < drain) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      // Retiring cleanup stays reachable until Host confirms its owned resources settled.
       if (ownHost) await host.dispose();
       const stopped = server.stop();
       await server.stop(true);

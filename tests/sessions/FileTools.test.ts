@@ -9,7 +9,6 @@ import { attachFile } from "@agent-harness/sessions/services";
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { fresh, seedSession } from "../db/support";
 
-// attachment_list and attachment_read as a model calls them: scoped to the session of the call, through the same services as the host.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -35,7 +34,6 @@ async function world() {
         ...(session === null ? {} : { conversationId: session.id.replaceAll("-", "") }),
       }),
     );
-  /** The JSON a completed call gives, after its lead. */
   const json = (outcome: AiToolOutcome): Record<string, unknown> => {
     expect(outcome.kind).toBe("completed");
     const text = (outcome as { output: string }).output;

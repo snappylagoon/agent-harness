@@ -1,9 +1,3 @@
-// The one owner that wires the session machine (DictationState.ts) to the world: a capture source, the host's `speech.*` methods and timers.
-// Framework-free: `subscribe` and `getView` fit `useSyncExternalStore`. The reducer owns every transition; this file only turns what happens
-// (a source error, a host event, a failed call) into reducer events and runs the effects it returns.
-//
-// One host session per run. The host echoes the run given to `speech.start` on every event and requires it on `speech.audio` and `speech.stop`,
-// so the session keeps that run (`hostRun`); a Retry opens a new reducer run but talks to the same host session.
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { SpeechEventKind, type SpeechEarly, type SpeechVad } from "@agent-harness/core/Speech";
 import { ignoreUnknown } from "@agent-harness/protocol/Never";
@@ -19,7 +13,6 @@ import { createFrameSender, FrameSenderFailureKind, type FrameSender, type Frame
 import { toSourceError } from "./SourceFailure";
 
 
-/** The part of the client's `speech.*` the session uses. */
 export interface SpeechApi {
   start(input: { model?: string; language?: string; vad?: SpeechVad; early?: SpeechEarly; run: number }): Promise<{ sessionId: string; run: number }>;
   audio(input: { sessionId: string; run: number; seq: number; pcmB64: string }): Promise<unknown>;
@@ -35,32 +28,23 @@ export interface DictationTimers {
 export interface DictationControllerDeps {
   speech: SpeechApi;
   source: AudioSource;
-  /** The model address for `speech.start`; unset lets the host use its default. */
   model?: string;
   language?: string;
   deviceId?: string;
-  /** Read at the start of each session (Settings > Voice): wins over `language` and `deviceId`, so a change applies to the next dictation. */
-  voice?: () => { language: string | undefined; deviceId: string | null; /** Insert each phrase while speaking (dictation.live_text). Read per session; absent means off. */ liveText?: boolean; /** Setting `dictation.vad`. */ vad?: SpeechVad; /** Setting `dictation.early`. */ early?: SpeechEarly };
-  /** The text of a finished recording that is not in the draft yet: the whole text (Buffer) or the rest after the phrases inserted live. Also a live phrase `onInsert` could not place. */
+  voice?: () => { language: string | undefined; deviceId: string | null;  liveText?: boolean;  vad?: SpeechVad;  early?: SpeechEarly };
   onCommit(text: string): void;
-  /**
-   * Live: insert one phrase at the end of `at` (at the start caret of the recording when `at` is null). Returns the range it took, or null when there is no place for it
-   * (the session changed, the draft was cleared); the controller then falls back to Buffer and hands the phrase to `onCommit`, which puts it on the clipboard.
-   */
   onInsert?(text: string, at: Span | null): Span | null;
   timers?: DictationTimers;
 }
 
 export interface DictationView {
   phase: DictationState["phase"];
-  /** Meter level 0..1, 0 unless listening. */
   level: number;
   canStart: boolean;
   canStop: boolean;
   canCancel: boolean;
   canRetry: boolean;
   error: DictationErrorReason | null;
-  /** The open phrase of a Live recording, not in the draft yet (a pending pill, fed by host `partial` events). "" otherwise. */
   interim: string;
 }
 
@@ -68,24 +52,19 @@ export interface DictationController {
   getState(): DictationState;
   getView(): DictationView;
   subscribe(listener: () => void): Unsubscribe;
-  /** False when refused (a recording is already open). */
   start(): Promise<boolean>;
   stop(): Promise<void>;
   cancel(): Promise<void>;
   retry(): Promise<void>;
   dismiss(): void;
-  /** The person edited the draft while recording (Live keeps its inserted range in step). */
   draftEdited(edit: DraftEdit): void;
-  /** The draft was cleared while recording: the rest of the text goes to the clipboard. */
   draftCleared(): void;
-  /** The person moved to another session while recording: the rest of the text goes to the clipboard. */
   sessionChanged(): void;
   dispose(): Promise<void>;
 }
 
 const defaultTimers: DictationTimers = { set: (callback, ms) => setTimeout(callback, ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) };
 
-/** PCM16 samples as little-endian Int16 bytes (2 per sample), base64: the wire form of `speech.audio`. */
 export function pcm16ToBase64(pcm: Int16Array): string {
   const bytes = new Uint8Array(pcm.length * 2);
   const view = new DataView(bytes.buffer);
@@ -98,14 +77,12 @@ export function pcm16ToBase64(pcm: Int16Array): string {
 interface HostSession {
   id: string;
   hostRun: number;
-  /** The frames not yet accepted by the host: their order, the call window and the resend after a `speech_backpressure` (FrameSender.ts). */
   sender: FrameSender;
   closed: boolean;
   following: boolean;
   stream: { close?(): unknown } | null;
 }
 
-/** The failure a wire `code` stands for. A remote address that fails with the engine code is the provider's error, not this device's engine. */
 function failureOf(code: string | null, remote: boolean): HostFailure {
   switch (code) {
     case AiErrorCode.SpeechEngineFailed: return remote ? HostFailure.Remote : HostFailure.EngineStopped;
@@ -116,7 +93,6 @@ function failureOf(code: string | null, remote: boolean): HostFailure {
   }
 }
 
-/** A local address starts with `local:`; a controller with no address uses the host's default, which is local. */
 const isRemoteAddress = (model: string | undefined): boolean => model !== undefined && !model.startsWith("local:");
 
 const codeOf = (caught: unknown): string | null => {
@@ -128,7 +104,6 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
   const timers = deps.timers ?? defaultTimers;
   const listeners = new Set<() => void>();
   let state: DictationState = initialDictation;
-  // Fresh read after an await: dispatch() reassigns `state` while a start is suspended, which control-flow narrowing cannot see.
   const phaseNow = (): DictationState["phase"] => state.phase;
   let level = 0;
   let view: DictationView | null = null;
@@ -178,7 +153,6 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     return !result.refused;
   }
 
-  /** Live: the owner inserts the phrase and answers with the range; no place for it means Buffer from here on and the phrase goes the commit way. */
   function insertPhrase(text: string, at: Span | null): void {
     const run = runOf(state);
     const took = deps.onInsert?.(text, at) ?? null;
@@ -204,7 +178,6 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
   }
 
   async function stopSource(): Promise<void> {
-    // The source flushes its last partial frame while stopping, so the subscriptions stay until it is done.
     await deps.source.stop().catch(() => undefined);
     dropSourceSubscriptions();
     level = 0;
@@ -214,7 +187,6 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     if (s !== null && s.id !== "") void deps.speech.stop({ sessionId: s.id, run: s.hostRun, cancel: true }).catch(() => undefined);
   };
 
-  /** A call or a host error mid-session: the failure the code stands for; a listening recording ends and tells the host to drop the session. */
   function hostFailure(s: HostSession, code: string | null, detail?: string): void {
     if (s !== session) return;
     const run = runOf(state);
@@ -227,7 +199,6 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     } else if (state.phase === DictationPhase.Stopping) dispatch({ kind: K.HostFailed, run, failure, ...(detail === undefined ? {} : { detail }) });
   }
 
-  /** The sender gave up: the host refused a frame for good, or the frames it would not take outgrew the buffer. */
   const senderFailed = (s: HostSession, failure: FrameSenderFailure): void => {
     if (s.closed) return;
     hostFailure(s, failure.kind === FrameSenderFailureKind.BufferFull ? AiErrorCode.SpeechBackpressure : failure.code);
@@ -253,7 +224,6 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     if (event.run !== s.hostRun) return;
     const run = runOf(state);
     const text = typeof event.text === "string" ? event.text : "";
-    // the wire may carry a kind a newer host sends: typed as the known ones, the rest is skipped on purpose
     const kind = event.kind as SpeechEventKind | undefined;
     switch (kind) {
       case SpeechEventKind.Phrase: dispatch({ kind: K.Phrase, run, text }); return;
@@ -272,7 +242,6 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     }
   }
 
-  /** The audio is sent in order; once the queue is empty the host is told to stop and `final` follows. */
   async function finishStop(s: HostSession): Promise<void> {
     await s.sender.drained();
     if (s.closed || s !== session) return;
@@ -284,7 +253,6 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     }
   }
 
-  /** Preparing failed (or was stopped by the person meanwhile): the matching reducer event, then everything released. */
   async function prepareFailed(run: number, event: "permission_denied" | "model_missing" | "engine_failed"): Promise<void> {
     const s = session;
     await stopSource();

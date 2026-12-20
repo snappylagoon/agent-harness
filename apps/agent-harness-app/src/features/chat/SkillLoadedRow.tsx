@@ -4,8 +4,6 @@ import { SkillIcon } from "../kinds/KindIcons";
 import type { SkillLoad, SkillToolsCheck } from "../../feed/Reducer";
 import { loadedText, toolsLoadedText, toolUnavailableText, unresolvedText } from "./SkillLoadedText";
 
-// The rows a `skill.loaded` event adds above a turn: one muted line for what loaded, one warning line per name that did not resolve.
-// Names are drawn as text. Nothing here is sent to a model.
 
 export function SkillLoadedRows({ loads }: { readonly loads: readonly SkillLoad[] }) {
   return (
@@ -33,7 +31,6 @@ export function SkillLoadedRows({ loads }: { readonly loads: readonly SkillLoad[
   );
 }
 
-// The rows a `skill.tools_checked` event adds: one muted line for the tools loaded, one warning line per tool that was not.
 export function SkillToolsRows({ checks }: { readonly checks: readonly SkillToolsCheck[] }) {
   return (
     <>

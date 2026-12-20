@@ -5,11 +5,7 @@ import { describe, expect, test } from "bun:test";
 
 import { ROOT } from "./SourceScan";
 
-// A query key holds one shape. A `useQuery` whose key is a `keys.` entry must cache what the host returned: a `queryFn` that maps, filters or reduces the result
-// caches a view under a key another component reads as raw (the Folders chip crashed on repos it found with no `access`). Take the view with `select`, or
-// with a pure function over `data`, and let a shared hook own a key two components read (`features/settings/FolderLists.ts`).
 
-/** The text of `queryFn: ...` up to the comma that ends it, at depth 0. */
 function queryFnText(call: string): string | null {
   const start = call.indexOf("queryFn:");
   if (start < 0) {
@@ -30,7 +26,6 @@ function queryFnText(call: string): string | null {
   return call.slice(start);
 }
 
-/** The `useQuery(` and `useQueries(` calls of a source, each as its text up to the matching parenthesis. */
 function queryCalls(code: string): string[] {
   const calls: string[] = [];
   for (const found of code.matchAll(/\buse(?:Query|Queries)\(/g)) {
@@ -44,7 +39,6 @@ function queryCalls(code: string): string[] {
   return calls;
 }
 
-/** Why a `queryFn` of a keyed query is wrong, or null. */
 export function shapeProblem(call: string): string | null {
   const fn = queryFnText(call);
   return fn !== null && /queryKey:\s*keys\./.test(call) && /\.(?:map|filter|reduce)\(/.test(fn) ? fn.replace(/\s+/g, " ").slice(0, 90) : null;

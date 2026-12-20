@@ -8,14 +8,12 @@ import { computerTurnTools } from "@agent-harness/plugin-computer-tools/Tools";
 import { FAKE_PNG, FakeComputerEngine, fakeComputerPort } from "../fixtures/computer-fake/Engine";
 import type { FakeWindow } from "../fixtures/computer-fake/Engine";
 
-// The drive tools (click, type, key) of `computer-tools`: the strict input schemas, the canonical action handed to the port and the receipt view.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const SESSION = { id: "00000000-0000-0000-0000-000000000001" };
 const WINDOWS: readonly FakeWindow[] = [{ windowId: "w1", processId: 1, title: "Notes", processName: "notes.exe", tree: { role: "window", name: "Notes", children: [{ role: "edit", name: "Body" }, { role: "edit", name: "Pass", password: true }] } }];
 const callOf = (tool: string, input: Record<string, unknown>) => AiToolInvocationSchema.parse({ callId: `c_${tool}`, tool, input, enabled: aiToolListEverything(), caller: ann, conversationId: SESSION.id.replaceAll("-", "") });
 
-/** A turn with the window attached and snapshotted (target t1, epoch 1, snapshot s2, refs e1 and e2). */
 async function ready(options: { uncertain?: boolean } = {}, pixels?: { readonly pixels?: boolean }) {
   const engine = new FakeComputerEngine(WINDOWS, options);
   const port = fakeComputerPort(engine, undefined, pixels);

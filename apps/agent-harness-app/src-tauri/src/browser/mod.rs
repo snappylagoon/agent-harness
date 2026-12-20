@@ -1,4 +1,4 @@
-//! Privileged shell command adapter. Content is a raw Wry child and has no Tauri bridge.
+
 use serde::Deserialize;
 use tauri::{ipc::Channel, WebviewWindow};
 #[allow(dead_code)]
@@ -113,7 +113,7 @@ pub enum Action {
     FocusShell,
     Close,
 }
-/// The one session channel is bound once. Re-deserializing it for every command resets Tauri ordering counters.
+
 fn trusted(window: &WebviewWindow) -> Result<(), String> {
     let origin = window.url().map_err(|e| e.to_string())?;
     if window.label() != "main"
@@ -192,7 +192,7 @@ pub async fn browser_command(
 }
 use tauri::Manager;
 
-/// Closed trusted-shell entry; claims and receipts remain native-owned.
+
 #[tauri::command]
 pub async fn browser_control(window: WebviewWindow, operation: serde_json::Value) -> Result<serde_json::Value, String> {
     trusted(&window)?;

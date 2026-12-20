@@ -4,7 +4,6 @@ import { HarnessAvailability } from "@agent-harness/core/Harnesses";
 import { HarnessActionKind, HarnessTone, SIGNS_IN_ON_FIRST_RUN, SIGN_IN_IDLE, SignInEventKind, SignInPhase, UNKNOWN_HARNESS_STATE, actionText, harnessRow, installButton, signInButton, signInReducer, versionText } from "@agent-harness/app/features/settings/HarnessesModel";
 import type { HarnessWire, SignInEvent, SignInState } from "@agent-harness/app/features/settings/HarnessesModel";
 
-// The wire row of `harnesses.status` as a view row: the badge and the one action follow the state and the host's can_* answers.
 
 const wire = (over: Partial<HarnessWire>): HarnessWire => ({
   harnessId: "codex", name: "Codex", state: "ready", version: "0.100.0", minimumVersion: "0.100.0", recordedVersion: "0.100.0", installHint: "npm i -g @openai/codex", loginCommand: "codex login", docsUrl: "https://example.test",
@@ -89,7 +88,6 @@ describe("signInReducer", () => {
     { from: waiting, event: changed, to: SIGN_IN_IDLE },
     { from: waiting, event: dismissed, to: SIGN_IN_IDLE },
     { from: failed, event: dismissed, to: SIGN_IN_IDLE },
-    // ignored: a second click while busy, stale answers, an event with nothing to end
     { from: opening, event: click, to: opening },
     { from: waiting, event: click, to: waiting },
     { from: SIGN_IN_IDLE, event: opened, to: SIGN_IN_IDLE },

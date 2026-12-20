@@ -1,9 +1,4 @@
-// A frame-time probe for drag-resizing (docs/APP.md, "Resize probe"). Hot paths call `probeCount(ProbeCounter.X)`: a no-op until the probe is armed.
-// While armed, a requestAnimationFrame loop records the frame deltas and a PerformanceObserver records long tasks. `disarm()` returns the report.
-// `window.__resizeProbe.run(...)` drags a real resize handle with pointer events along a back-and-forth path and returns the report.
-// Diagnostic only: it changes no resize behaviour and holds no content.
 
-/** The hot paths that are counted. One home for the names (a report key is one of these). */
 export const ProbeCounter = {
   DockLayout: "dock_layout",
   LayoutChanged: "layout_changed",
@@ -19,9 +14,7 @@ export type ProbeCounter = (typeof ProbeCounter)[keyof typeof ProbeCounter];
 export const ResizeTarget = { Left: "left", Right: "right", Dock: "dock" } as const;
 export type ResizeTarget = (typeof ResizeTarget)[keyof typeof ResizeTarget];
 
-/** The attribute that names a resize handle (`left` and `right` are the sidebar edges). */
 export const RESIZE_HANDLE_ATTRIBUTE = "data-resize-handle";
-/** The selector of each handle. The dock handle is the first vertical divider the dock library draws between two groups. */
 export const HANDLE_SELECTOR: Readonly<Record<ResizeTarget, readonly string[]>> = {
   left: [`[${RESIZE_HANDLE_ATTRIBUTE}="left"]`],
   right: [`[${RESIZE_HANDLE_ATTRIBUTE}="right"]`],
@@ -30,10 +23,8 @@ export const HANDLE_SELECTOR: Readonly<Record<ResizeTarget, readonly string[]>> 
 
 export const LONG_FRAME_MS = 20;
 
-/** The frame budget of a sidebar or dock drag. Asserted only in a real window on a real report (`budgetVerdict`), never in the test DOM, which cannot measure speed. */
 export const FRAME_BUDGET = { p95Ms: LONG_FRAME_MS, droppedFrameRatio: 0.05, maxWidthWritesPerFrame: 2, maxLayoutCallsPerFrame: 1 } as const;
 
-/** The rules of the budget a report can break. */
 export const BudgetRule = { P95: "p95", Dropped: "dropped", WidthWrites: "width_writes", LayoutCalls: "layout_calls" } as const;
 export type BudgetRule = (typeof BudgetRule)[keyof typeof BudgetRule];
 
@@ -52,7 +43,6 @@ export type ProbeReport = {
   readonly counters: Readonly<Record<string, number>>;
 };
 
-/** Nearest-rank percentile of `values` (any order); 0 for no values. */
 export function percentile(values: readonly number[], p: number): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
@@ -83,7 +73,6 @@ export function buildReport(input: { readonly durationMs: number; readonly delta
   };
 }
 
-/** The budget rules a real-window report breaks (empty: within budget). Pure; the person calls it on a report from `window.__resizeProbe.run`. */
 export function budgetVerdict(report: ProbeReport): BudgetRule[] {
   const broken: BudgetRule[] = [];
   if (report.p95 > FRAME_BUDGET.p95Ms) broken.push(BudgetRule.P95);
@@ -97,7 +86,6 @@ export type ProbeEnv = {
   readonly now: () => number;
   readonly requestFrame: (run: (time: number) => void) => number;
   readonly cancelFrame: (id: number) => void;
-  /** Starts counting long tasks; returns the stop function and a reader. */
   readonly observeLongTasks: () => { readonly stop: () => void; readonly count: () => number };
 };
 
@@ -115,7 +103,6 @@ function browserEnv(): ProbeEnv {
         });
         observer.observe({ entryTypes: ["longtask"] });
       } catch {
-        // a webview without the longtask entry type: the frames are still measured
       }
       return { stop: () => observer?.disconnect(), count: () => count };
     },
@@ -173,10 +160,8 @@ export function createResizeProbe(env: ProbeEnv = browserEnv()): ResizeProbe {
   };
 }
 
-/** The one probe of the window. */
 export const resizeProbe = createResizeProbe();
 
-/** Bump a counter of a hot path. A no-op (one flag read) unless the probe is armed. */
 export const probeCount = (name: ProbeCounter): void => resizeProbe.count(name);
 
 export type RunOptions = {
@@ -188,7 +173,6 @@ export type RunOptions = {
 
 export const RUN_DEFAULTS = { distancePx: 200, steps: 60, stepDelayMs: 16 } as const;
 
-/** The x offsets of a back-and-forth drag: out to `distance` and back to 0 in `steps` moves (a triangle). The last offset is 0. */
 export function dragPath(distance: number, steps: number): number[] {
   const count = Math.max(2, Math.floor(steps));
   const half = Math.floor(count / 2);
@@ -214,7 +198,6 @@ function pointer(type: string, x: number, y: number, buttons: number): Event {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Drag the handle of `target` out and back with real pointer events (down, moves, up), armed, and return the report. The right handle grows to the left, so its path is mirrored. */
 export async function runDrag(probe: ResizeProbe, options: RunOptions, root: Document = document): Promise<ProbeReport> {
   const handle = findHandle(root, options.target);
   if (handle === null) throw new Error(`resize probe: no handle for "${options.target}"`);
@@ -239,7 +222,6 @@ export async function runDrag(probe: ResizeProbe, options: RunOptions, root: Doc
   return probe.disarm();
 }
 
-/** One short line of a report (at most 200 characters, the client log limit): the numbers, no content. */
 export function reportMessage(report: ProbeReport): string {
   const counters = Object.entries(report.counters).map(([name, value]) => `${name}=${value}`).join(" ");
   return `frames=${report.frames} p50=${report.p50} p95=${report.p95} p99=${report.p99} max=${report.maxFrameMs} dropped=${report.droppedFramesOver20ms} w/f=${report.widthWritesPerFrame} l/f=${report.layoutCallsPerFrame} longtasks=${report.longTasks} ${counters}`.slice(0, 200);
@@ -253,7 +235,6 @@ export type ResizeProbeApi = {
   readonly run: (options: RunOptions) => Promise<ProbeReport>;
 };
 
-/** Put the probe on `target.__resizeProbe`. `onReport` gets each report of `run` (the host log); the report is also logged as one JSON line. */
 export function installResizeProbe(target: Window & typeof globalThis, onReport?: (options: RunOptions, report: ProbeReport) => void, probe: ResizeProbe = resizeProbe): void {
   const api: ResizeProbeApi = {
     arm: () => probe.arm(),
@@ -264,7 +245,6 @@ export function installResizeProbe(target: Window & typeof globalThis, onReport?
       try {
         onReport?.(options, report);
       } catch {
-        // reporting must never break the probe
       }
       return report;
     },

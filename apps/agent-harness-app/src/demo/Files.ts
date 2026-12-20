@@ -7,9 +7,6 @@ import { compile, snippet } from "./Match";
 import type { Query } from "./Match";
 import { HISTORY_SOURCE_LIST, HistoryHitKind, HistorySource, SearchMode, isSemanticMode } from "../lib/Wire";
 
-// Attachments and history search in the demo world. A file is "extracted" by reading its bytes as text: a form feed ends a page, a slide
-// deck or a spreadsheet gives one unit per blank-line block, anything else is cut into sections. Ingest takes a moment (`pending`,
-// `extracting`, then `ready`) so the list shows each state; a name with "broken" fails, an image or an archive is unsupported.
 
 export const DEMO_MAX_FILE_BYTES = 1_048_576;
 
@@ -40,7 +37,6 @@ export async function readBytes(body: UploadBody | undefined): Promise<Uint8Arra
   return new Uint8Array(await new Response(body as Blob).arrayBuffer());
 }
 
-/** The units a document reads as: exported for the tests. */
 export function extractUnits(name: string, mediaType: string, text: string): Unit[] {
   const deck = /presentation|\.pptx?$/i.test(`${mediaType} ${name}`);
   const sheet = /spreadsheet|csv|\.xlsx?$/i.test(`${mediaType} ${name}`);
@@ -62,9 +58,7 @@ export function extractUnits(name: string, mediaType: string, text: string): Uni
 
 export type DemoFiles = {
   readonly script: Script;
-  /** The documents a history search covers: every unit of a ready, live file of the session. */
   unitsOf(sessionId: string): { fileId: string; fileName: string; unit: Unit }[];
-  /** How many live files are in each ingest state, for the host report. */
   states(): Record<string, number>;
 };
 
@@ -209,7 +203,6 @@ type Doc = {
   text: string;
 };
 
-/** `history.search` over turn edges, summaries and file units. */
 export function createHistorySearch(context: DemoContext, files: DemoFiles): Script {
   return {
     "history.search": (params) => {

@@ -9,7 +9,6 @@ import type { GoldenManifest } from "../support/Manifest";
 import { G23_BLOCK_ALLOW, G23_BLOCK_MANIFEST, G23_CONTEXT_MANIFEST, G23_MANIFEST, G23_STOP_MANIFEST } from "./Hooks.golden.test";
 import { G22_CANCEL_ALLOW, G22_CANCEL_MANIFEST, G22_MANIFEST, G22_QUEUE_MANIFEST, G22_STEER_MANIFEST } from "./Steering.golden.test";
 
-/** `defineManifest` validates the manifests of G22 and G23 when their files load; this pins what they declare and their allow-lists. */
 
 const MANIFESTS: readonly (readonly [string, GoldenManifest, string])[] = [
   ["G22 base", G22_MANIFEST, "G22"],

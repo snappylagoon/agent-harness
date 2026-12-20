@@ -1,4 +1,3 @@
-/** `MikroApiTokens`: `IApiTokens` over MikroORM. A leaf table: nothing points at it. */
 
 import type { ApiToken, ApiTokenInfo } from "@agent-harness/sessions";
 import { ApiTokenEntity } from "../Entities";

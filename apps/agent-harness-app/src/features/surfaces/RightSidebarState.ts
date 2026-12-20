@@ -3,15 +3,6 @@ import { useSyncExternalStore } from "react";
 import { readPluginState, writePluginState } from "../../lib/PluginState";
 import { SIDEBAR_DEFAULT, clampWidth } from "./Geometry";
 
-// The right column's one state: closed or open. A drag of its edge is not a state here: it writes the DOM while it runs and sends one `SetWidth` at release (`lib/useResizeDrag.ts`). The reducer is pure (a table test needs no DOM); the store below keeps the state, the active tab
-// and whether a column exists at all, shares them with every toggle (the column's own header and the main area's) and saves them through the plugin state
-// (`app` / `sidebar-right`, the same seam as every other window preference).
-//
-//   state     event                      next
-//   closed    Toggle, Show               open
-//   open      Toggle, Hide               closed
-//   open      SetWidth, ResetWidth       open (new width)
-//   any other pair is a stale event and changes nothing.
 
 export const RightSidebarPhase = { Closed: "closed", Open: "open" } as const;
 export type RightSidebarPhase = (typeof RightSidebarPhase)[keyof typeof RightSidebarPhase];
@@ -36,7 +27,6 @@ export type RightSidebarEvent =
 const closed = (width: number): RightSidebarState => ({ phase: RightSidebarPhase.Closed, width });
 const open = (width: number): RightSidebarState => ({ phase: RightSidebarPhase.Open, width });
 
-/** The next state for an event. `viewport` is the window's width: the column never takes more than 60% of it. */
 export function reduceRightSidebar(state: RightSidebarState, event: RightSidebarEvent, viewport: number): RightSidebarState {
   switch (state.phase) {
     case RightSidebarPhase.Closed:
@@ -61,7 +51,6 @@ export type RightSidebarSnapshot = { readonly state: RightSidebarState; readonly
 const OWNER = "app";
 const KEY = "sidebar-right";
 
-/** What was saved, read defensively: anything that is not the expected shape falls back to the default for that field. */
 function load(): RightSidebarSnapshot {
   const raw = readPluginState<unknown>(OWNER, KEY);
   const value = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
@@ -88,7 +77,6 @@ function publish(next: RightSidebarSnapshot): void {
   listeners.forEach((listener) => listener());
 }
 
-/** Send an event to the column's state (a command from a toggle, the shortcut, the handle). A toggle while there is no column does nothing. */
 export function dispatchRightSidebar(event: RightSidebarEvent): void {
   const current = getRightSidebar();
   const next = reduceRightSidebar(current.state, event, window.innerWidth);
@@ -102,13 +90,11 @@ export function setRightSidebarTab(tab: string): void {
   if (current.tab !== tab) publish({ ...current, tab });
 }
 
-/** Whether a column exists on this screen (set by the column itself): the toggles show only then. */
 export function setRightSidebarAvailable(available: boolean): void {
   const current = getRightSidebar();
   if (current.available !== available) publish({ ...current, available });
 }
 
-/** Forget the held state so the next read loads what is saved (a test calls it with `resetPluginState`). */
 export function resetRightSidebar(): void {
   snapshot = null;
   listeners.forEach((listener) => listener());
@@ -116,6 +102,5 @@ export function resetRightSidebar(): void {
 
 export const useRightSidebar = (): RightSidebarSnapshot => useSyncExternalStore(subscribe, getRightSidebar, getRightSidebar);
 
-/** The shortcut: Ctrl+Shift+B (Cmd+Shift+B on macOS), the left sidebar's Ctrl+B with Shift. Like the left one it works from any focus; Alt makes it another chord. */
 export const isRightSidebarKey = (event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "repeat">): boolean =>
   (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && !event.repeat && typeof event.key === "string" && event.key.toLowerCase() === "b";

@@ -1,23 +1,3 @@
-/**
- * A fake ACP peer driven by a script, for tests. It plays the AGENT role (a fake vendor agent for
- * the ACP client of steps h4 and h5) or the CLIENT role (a fake editor for `agha acp`, step a3).
- * The mechanics are the same in both roles: the role is a label for messages and for `replayJsonl`.
- *
- * Steps run in order:
- *  - expect   wait for an incoming request or notification; params are matched partially (every key
- *             of the expected object must be present and equal; arrays match by length and element)
- *             or by a predicate. A request can carry an inline `reply` (result, or a function of the
- *             params) or `error`; without one, a later `reply` step answers it.
- *  - reply    answer an earlier expected request (latest unanswered one, or the one with `to` = label).
- *  - notify   send a notification.
- *  - request  send a request (for example session/request_permission) and wait for its answer.
- *  - delay    wait some milliseconds.
- *  - close    close the duplex.
- * A message that arrives while the script is busy with a non-expect step is queued and consumed by
- * the next expect step. A message that does not match the current expect step, or arrives after the
- * script ended, is an error: it is recorded, and a request gets an internal-error reply so the other
- * side does not hang. `done()` rejects with all errors and the unmet step.
- */
 import { AcpAgentMethod, AcpAgentNotification, AcpClientMethod, AcpClientNotification } from "../Methods.ts";
 import { NdjsonFramer } from "../jsonrpc/Framer.ts";
 import {
@@ -51,7 +31,6 @@ export type PeerStep =
   | { kind: "delay"; ms: number }
   | { kind: "close" };
 
-/** Builders for the steps. */
 export const step = {
   expect: (method: string, params?: Matcher, rest: { label?: string; reply?: ResultOf; error?: JsonRpcErrorObject } = {}): PeerStep => ({ kind: "expect", method, params, ...rest }),
   reply: (result?: ResultOf, to?: string): PeerStep => ({ kind: "reply", result, to }),
@@ -62,7 +41,6 @@ export const step = {
   close: (): PeerStep => ({ kind: "close" }),
 };
 
-/** Partial deep match: objects by the expected keys, arrays by length and element, others by ===. */
 export function matchesPartial(actual: unknown, expected: unknown): boolean {
   if (typeof expected === "function") return Boolean((expected as (v: unknown) => boolean)(actual));
   if (expected === null || typeof expected !== "object") return actual === expected;
@@ -78,7 +56,6 @@ export interface ScriptedAcpPeerOptions {
   script: PeerStep[];
 }
 
-/** The peer: between steps (idle), inside `advance` (running), or closed for good (disposed). */
 const PeerPhase = { Idle: "idle", Running: "running", Disposed: "disposed" } as const;
 type PeerPhase = (typeof PeerPhase)[keyof typeof PeerPhase];
 
@@ -91,9 +68,7 @@ interface PendingExpectReply {
 export class ScriptedAcpPeer {
   readonly role: AcpPeerRole;
   readonly errors: string[] = [];
-  /** Every message the peer received, in order. */
   readonly received: JsonRpcMessage[] = [];
-  /** Every message the peer sent, in order. */
   readonly sent: JsonRpcMessage[] = [];
 
   private duplex: AcpDuplex | undefined;
@@ -124,12 +99,10 @@ export class ScriptedAcpPeer {
     return this;
   }
 
-  /** True when every step ran and no error was recorded. */
   get finished(): boolean {
     return this.cursor >= this.script.length && this.awaiting === undefined && this.errors.length === 0;
   }
 
-  /** Resolve when the script is complete; reject with the errors or the unmet step after `timeoutMs`. */
   done(timeoutMs = 2000): Promise<void> {
     return new Promise((resolve, reject) => {
       const check = (): boolean => {
@@ -158,7 +131,6 @@ export class ScriptedAcpPeer {
     });
   }
 
-  /** Throw now when the script is not complete or an error was recorded. */
   assertDone(): void {
     if (this.errors.length > 0) throw new Error(`scripted ${this.role} peer: ${this.errors.join("; ")}`);
     if (this.cursor < this.script.length || this.awaiting) {
@@ -172,11 +144,9 @@ export class ScriptedAcpPeer {
     try {
       this.duplex?.close();
     } catch {
-      // already closed
     }
   }
 
-  // ---- engine ----
 
   private describeStep(): string {
     const s = this.script[this.cursor];
@@ -341,16 +311,13 @@ function isResponse(m: JsonRpcMessage): boolean {
   return !isJsonRpcRequest(m) && !isJsonRpcNotification(m);
 }
 
-// ---- convenience ----------------------------------------------------------------------------
 
-/** Create a peer on one end of an in-memory pipe and return the other end. */
 export function createScriptedAcpPeer(options: ScriptedAcpPeerOptions & { chunkSize?: number }): { peer: ScriptedAcpPeer; duplex: AcpDuplex } {
   const [mine, theirs] = createAcpPipePair(options.chunkSize === undefined ? {} : { chunkSize: options.chunkSize });
   const peer = new ScriptedAcpPeer(options.script, options.role).attach(theirs);
   return { peer, duplex: mine };
 }
 
-/** Create a peer and an `AcpConnection` already joined to it. The connection plays the opposite role. */
 export function connectScriptedAcpPeer(
   options: ScriptedAcpPeerOptions & { chunkSize?: number; connection?: AcpConnectionOptions },
 ): { peer: ScriptedAcpPeer; connection: AcpConnection } {
@@ -358,21 +325,7 @@ export function connectScriptedAcpPeer(
   return { peer, connection: new AcpConnection(duplex, options.connection) };
 }
 
-// ---- JSONL replay ---------------------------------------------------------------------------
 
-/**
- * `replayJsonl(lines, role)` compiles a recorded transcript into script steps. Accepted lines:
- *  1. Tagged:  {"direction":"in","message":{...JSON-RPC...}}  or  {"direction":"out","line":"<raw frame text>"}
- *     `direction` is from the point of view of the SCRIPTED peer: "in" = the peer receives it
- *     (an expect step), "out" = the peer sends it.
- *  2. Raw JSON-RPC frames, no tag. The direction is inferred from the peer role: a request or
- *     notification whose method belongs to the other side's set (agent methods are received by the
- *     agent, client methods by the client) is "in", otherwise "out"; a response goes the opposite
- *     way of its request.
- * Blank lines and lines starting with `#` are skipped. Params of expected messages are NOT matched
- * (method only) unless `matchParams` is true. Request ids in the recording are labels only: the
- * live ids may differ.
- */
 export function replayJsonl(lines: readonly string[], role: AcpPeerRole, options: { matchParams?: boolean } = {}): PeerStep[] {
   const agentIn: ReadonlySet<string> = new Set<string>([...Object.values(AcpAgentMethod), ...Object.values(AcpAgentNotification)]);
   const clientIn: ReadonlySet<string> = new Set<string>([...Object.values(AcpClientMethod), ...Object.values(AcpClientNotification)]);
@@ -412,7 +365,6 @@ export function replayJsonl(lines: readonly string[], role: AcpPeerRole, options
     records.push({ dir, msg: m });
   }
 
-  // Responses by request id, for the requests the peer sends itself.
   const answers = new Map<string, JsonRpcResponse>();
   for (const r of records) if (!("method" in r.msg) && r.dir === "in") answers.set(String((r.msg as JsonRpcResponse).id), r.msg as JsonRpcResponse);
 

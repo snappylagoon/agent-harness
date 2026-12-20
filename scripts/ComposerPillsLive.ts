@@ -1,20 +1,3 @@
-// `bun run test:pills-live`: the composer pills and skill loading on the real built desktop app (Tauri + WebView2), driven as a person through Windows UI Automation.
-//
-//   bun scripts/ComposerPillsLive.ts [--model=<provider:offering>]
-//   AGH_PILLS_APP=<path to agent-harness-app.exe>   default: the release exe of the pl-p1 worktree (its `managed/` folder sits next to it)
-//   AGH_PILLS_SKILL_HOME=<folder>                    where `.agents/skills/e2e-pill` is put for the run (default: the OS home, see below)
-//   AGH_PILLS_SETTLE_S=<seconds>                     wait after the database exists, before the first action (default 30)
-//
-// What it proves (docs/specs/2026-12-16-composer-pills-and-skill-loading-plan.md, sections 12.1 and 12.2), with a real Haiku call on the AWS profile root-dev:
-//   1 (UIA + database)  typing `$e2e` opens the picker, Enter on the row `e2e-pill` shows a skill pill in the composer, and nothing is sent (no request, no message).
-//   2 (UIA + database)  sending records the typed reference {kind: skill, id: e2e-pill} in the request options and a text part with source {kind: skill, name: e2e-pill}
-//                       in the user message; the transcript shows a skill chip (UIA element "Skill: e2e-pill").
-//   3 (database)        the final answer holds PINEAPPLEQUARTZ41, a word only the skill body gives; the turn cost is printed, and a cost above 0.25 USD stops the run.
-// The skill is a fixture the run writes (`.agents/skills/e2e-pill/SKILL.md`). The managed engine starts with a cleared environment (managed_engine.rs: only SystemRoot and
-// the launch values), so HOME and USERPROFILE of the launcher never reach it and the engine reads the OS home of the user. The fixture therefore goes to the real
-// `<home>/.agents/skills/e2e-pill` (refused when it exists already, removed at the end in every case). The same fixture is also written to a fake home and to a git-initialised
-// project folder of the run; the desktop profile reads no project roots (config/plugins.desktop.yaml), so the project copy only proves the folder, not a load.
-// The app it starts is stopped by pid at the end in every case. Every step prints elapsed seconds; a wait that does not end prints `STALE: <step>`.
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -58,7 +41,6 @@ type Loose = Record<string, unknown>;
 const open = (data: string): Database => new Database(join(data, "agent.db"), { readonly: true });
 const parts = (message: Loose): Loose[] => (message["content"] ?? []) as Loose[];
 
-/** What the database holds of the newest session (or nothing): its requests, user and assistant messages and turns. */
 function snapshot(data: string) {
   const db = open(data);
   try {
@@ -188,7 +170,7 @@ async function live(model: string): Promise<boolean> {
   } catch (error) {
     crashed = error instanceof Error ? error.message : String(error);
     console.error(crashed);
-    try { await person(app.pid)("Shot", { Text: join(evidence, "z-failure.png") }); log(`failure screenshot: ${join(evidence, "z-failure.png")}`); } catch { /* the window may be gone */ }
+    try { await person(app.pid)("Shot", { Text: join(evidence, "z-failure.png") }); log(`failure screenshot: ${join(evidence, "z-failure.png")}`); } catch {  }
   } finally {
     killTree(app.pid);
     log(`desktop app pid ${app.pid} stopped`);

@@ -13,7 +13,6 @@ import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "../host/QuietChat";
 import { httpFixture } from "./Support";
 
-// The servers a client attaches to one session (docs/MCP.md, "Session servers"), through a running host with real transports: http on this machine, and a process.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const STDIO_SCRIPT = resolve("tests/mcp/fixtures/StdioServer.ts");
@@ -30,7 +29,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds
     }
   }
 });
@@ -98,7 +96,6 @@ describe("attach and detach", () => {
     const web1 = sessionServerId(sessionId, "web");
     expect(toolNames(host)).toContain(`${web1}___echo`);
     expect(JSON.stringify(items)).not.toContain("the-editors");
-    // never kept
     expect(existsSync(join(stateDir, "mcp-servers.json")) ? readFileSync(join(stateDir, "mcp-servers.json"), "utf8") : "").not.toContain(web1);
 
     expect((await host.detachSessionMcpServers({ caller: ann, sessionId })).removed.toSorted()).toEqual([web1, sessionServerId(sessionId, "local")].sort());

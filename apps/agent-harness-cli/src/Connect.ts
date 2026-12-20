@@ -7,7 +7,6 @@ import type { Settings } from "./Settings";
 
 const RANGE = /^bytes=(\d*)-(\d*)$/;
 
-/** `bytes=0-99`, `bytes=5-`, `bytes=-10` as the dispatcher states a range. */
 function byteRange(header: string | undefined): { start?: number; end?: number; suffix?: number } | undefined {
   const match = header === undefined ? null : RANGE.exec(header);
   if (match === null) {
@@ -17,10 +16,6 @@ function byteRange(header: string | undefined): { start?: number; end?: number; 
   return from === "" ? { suffix: Number(to) } : { start: Number(from), ...(to === "" ? {} : { end: Number(to) }) };
 }
 
-/**
- * The host in this process: the config files build a host, the API app's dispatcher answers for it, and the SDK's local client calls it.
- * The SDK has no server code; this is the one place the CLI joins them.
- */
 async function connectLocal(settings: Settings): Promise<Connection> {
   const { plugins, agentModel, files, tenant } = settings.local;
   if (plugins === undefined) {
@@ -30,7 +25,7 @@ async function connectLocal(settings: Settings): Promise<Connection> {
     import("@agent-harness/host"),
     import("@agent-harness/api"),
     import("@agent-harness/core"),
-    import("@agent-harness/api/Modules"), // the module map a compiled binary needs (docs/COMPILED_BUILD.md)
+    import("@agent-harness/api/Modules"),
   ]);
   const host = await createHost({
     ...bundledOptions(),
@@ -78,7 +73,6 @@ async function connectLocal(settings: Settings): Promise<Connection> {
   return { client: createLocalClient(dispatch, { subscribe }), close: () => host.dispose() };
 }
 
-/** Every request on standard error, without a header or a body: a token cannot appear in it. */
 function loggingFetch(io: Io): FetchLike {
   return async (input, init) => {
     const started = performance.now();
@@ -93,7 +87,6 @@ function loggingFetch(io: Io): FetchLike {
   };
 }
 
-/** A client for the settings: over HTTP and the WebSocket, or in process. */
 export async function connect(settings: Settings, io: Io): Promise<Connection> {
   if (io.connect !== undefined) {
     return io.connect(settings);

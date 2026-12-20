@@ -12,14 +12,12 @@ const path = z.string().meta({ description: "An absolute path to a folder, as li
 const FOLDERS = `${HARNESS_PREFIX}/sessions/{session_id}/folders`;
 const errors = ["session_not_found", "workspace_folder_invalid", "workspace_folder_forbidden", "workspace_folder_not_found"];
 
-/** One row of a chat's folder list. `origin` is `global` when the path is also in the library, else `chat`. */
 export const SessionFolderView = z.object({
   path: z.string().meta({ description: "The absolute path on the machine the engine runs on" }),
   access: access.meta({ description: "`ask`: a write asks first. `full`: a write runs without asking" }),
   origin: z.enum(["global", "chat"]).meta({ description: "`global` when the path is also in the library, else `chat`" }),
 });
 
-/** A chat's folder list with its project-folders flag. */
 export const SessionFolderList = z.object({
   items: z.array(SessionFolderView),
   project_folders_enabled: z.boolean().meta({ description: "Whether the folders of the chat's project reach the file tools of this chat" }),

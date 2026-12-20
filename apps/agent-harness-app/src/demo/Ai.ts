@@ -4,9 +4,6 @@ import type { AiClient, FetchLike } from "@agent-harness/client-sdk";
 import { capabilities, kindByPath } from "../../../../packages/core/src/ai/Kinds";
 import { AiErrorCode } from "../../../../packages/core/src/ErrorCodes";
 
-// The model API in the demo world: a fake `fetch` under AI_PREFIX that answers the capabilities (the kinds table, as the server lists it)
-// and the models (the demo catalogue, in the OpenRouter models-list shape, honouring `output_modalities`). Any other path of a kind is a
-// 501 `kind_not_implemented`: the demo calls no model.
 
 export type DemoAiModel = { readonly id: string; readonly name: string; readonly outputModalities: readonly string[] };
 

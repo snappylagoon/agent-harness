@@ -1,4 +1,3 @@
-/** The end of a turn that finished: close its row once, or suspend it for a person (`TurnRunner.ts` re-exports `lostConnection`). */
 
 import type { AiAgentResponse } from "@agent-harness/agent/Response";
 import { type AiSuspension } from "@agent-harness/agent/records/Suspension";
@@ -20,7 +19,6 @@ import { offeringPricesOf, settleTurn } from "../Usage";
 import { afterTurnEnded } from "./QueueDrain";
 import type { SessionEnv } from "./Support";
 
-/** Whether another worker took the turn over while this run held it: then its end is the other's to write. */
 async function takenOver(env: SessionEnv, turnId: string, holder: string | null): Promise<boolean> {
   if (holder === null) {
     return false;
@@ -33,15 +31,10 @@ async function takenOver(env: SessionEnv, turnId: string, holder: string | null)
   return false;
 }
 
-/** Whether `error` is the unit's database connection going away (a unit of work that cannot tell: never). */
 export function lostConnection(env: SessionEnv, error: unknown): boolean {
   return env.uow.lostConnection(error);
 }
 
-/**
- * `close`, and once more on a new connection when the unit's went away while the turn ran or as it closed: the answer is in
- * hand, so the turn ends with it now, not when the sweep takes the silent turn over minutes later.
- */
 export async function closeOnceMore(
   env: SessionEnv,
   sessionId: string,
@@ -62,10 +55,6 @@ export async function closeOnceMore(
   }
 }
 
-/**
- * Write the turn's end from the run's return value: its state, what it spent, and when it ended. In the same transaction the
- * queue makes the next turn, if anything waits for it: the second of the pair, `pending`.
- */
 export async function close(
   env: SessionEnv,
   sessionId: string,
@@ -81,7 +70,6 @@ export async function close(
   }
   const held = await uow.turns.stateOf(turnId);
   if (held !== null && !sessionTurnStateHeld(held)) {
-    // a sweeper closed this turn while it ran: its word stands, and is not overwritten
     await uow.turns.reload(turn);
     return [turn, null];
   }
@@ -90,27 +78,21 @@ export async function close(
     return [turn, null];
   }
   const spend = response.spend;
-  // the wall clock running out is told apart from a spent budget of steps or tokens
   const to = response.exhaustedBy === AiBudgetDimension.Seconds ? SessionTurnState.TimedOut : sessionTurnStateOf(response.status);
   if (needsCauseAt(to)) {
-    // every end that did not complete says why, on the row the close writes anyway
     writeCause(turn, response.cause, { where: "turn_runner.close", screen: env.screen });
   } else {
-    // a resumed turn that completed: whatever an earlier run said is over
     clearCause(turn);
   }
   writeSpend(turn, spend);
   turn.endedAt = response.endedAt;
-  // cost from its messages
   await settleTurn(uow, turn, { spent: spend.usage, at: response.endedAt ?? env.clock.now(), offering: offeringPricesOf(env.client) });
-  // what a wait left on it is over
   turn.suspension = {};
   turn.resolutions = [];
   turn.deadlineAt = null;
   turn.resumeState = null;
   turn.suspendedAt = null;
   if (!(await uow.turns.move(turn, { kind: TurnEventKind.End, to }))) {
-    // a writer closed or cancelled it between the check and this write: its word stands, and what was written here is dropped
     await uow.rollback();
     await uow.turns.reload(turn);
     return [turn, null];
@@ -121,17 +103,14 @@ export async function close(
   }
   session.updatedAt = env.clock.now();
   await uow.sessions.save(session);
-  // what was said meanwhile, in order
   const nextTurn = await afterTurnEnded(env, sessionId);
   await events.persisted(turn);
-  // the whole trace is stored before the turn is said to have ended
   await events.flush();
   await uow.commit();
   logTurnEnd(turn);
   return [turn, nextTurn];
 }
 
-/** What the turn has used, from the run's spend: cumulative over every run of a turn that waited. */
 function writeSpend(turn: SessionTurn, spend: AiAgentResponse["spend"]): void {
   turn.inputTokens = spend.usage.inputTokens;
   turn.outputTokens = spend.usage.outputTokens;
@@ -144,11 +123,6 @@ function writeSpend(turn: SessionTurn, spend: AiAgentResponse["spend"]): void {
   turn.costUsd = spend.costUsd;
 }
 
-/**
- * Write that the turn waits for a person: `awaiting_input`, what it waits on (the suspension, whole), the first deadline,
- * and what it has spent so far; the session is `suspended`. The turn is not closed: its open calls stay open in the
- * transcript.
- */
 export async function suspend(
   env: SessionEnv,
   sessionId: string,
@@ -164,7 +138,6 @@ export async function suspend(
   }
   const held = await uow.turns.stateOf(turnId);
   if (held !== null && !sessionTurnStateHeld(held)) {
-    // closed while it ran (a sweeper, a cancel): that stands
     await uow.turns.reload(turn);
     return turn;
   }
@@ -183,7 +156,6 @@ export async function suspend(
   turn.suspension = { ...suspension, seq: events.seq };
   writeSpend(turn, response.spend);
   if (!(await uow.turns.move(turn, { kind: TurnEventKind.Suspend, to: sessionTurnStateOf(response.status) }))) {
-    // closed or cancelled meanwhile: that stands
     await uow.rollback();
     await uow.turns.reload(turn);
     return turn;
@@ -196,7 +168,6 @@ export async function suspend(
   if (await uow.sessions.move(session, SessionMoveKind.Suspend)) {
     await events.stateChanged(from, SessionState.Suspended);
   }
-  // the turn's last number, by either layer: the run that takes it up numbers on from here
   turn.suspension = { ...suspension, seq: events.seq };
   await uow.turns.save(turn);
   await events.flush();
@@ -215,24 +186,18 @@ export function endFeed(env: SessionEnv, turnId: string, state: string): void {
   }
 }
 
-/**
- * Flush what is left of the trace and close its span in the manifest. Best effort: a trace is never why a turn fails.
- */
 export async function finishTrace(env: SessionEnv, spanId: string | null, tracer: TraceWriter | null): Promise<void> {
   if (spanId === null) {
     return;
   }
   try {
-    // none: the runtime wrote it, and said how much
     const stats = tracer !== null ? await tracer.close() : null;
-    // re-read: a rollback expired what was loaded
     const span = await env.uow.traces.get(spanId);
     if (span !== null) {
       if (stats !== null) {
         span.eventCount = stats.events;
         span.sizeBytes = stats.bytes;
       } else if (env.trace !== null && span.eventCount === 0) {
-        // no release said what the runtime wrote: look
         await reconcileSpan(env, span);
       }
       span.endedAt = env.clock.now();
@@ -244,12 +209,6 @@ export async function finishTrace(env: SessionEnv, spanId: string | null, tracer
   }
 }
 
-/**
- * The runtime's object, read back, against what the database applied: a turn whose connection died has a trace in the trace store and
- * rows here that were written at different moments. The span takes what the store holds; a database ahead of the store is said (the
- * runtime lost its tail), and the store ahead of the database is the runtime's events the worker never got. No object at all is
- * said apart: that runtime keeps no trace (no store configured), which no crash explains.
- */
 async function reconcileSpan(env: SessionEnv, span: SessionTurnTrace): Promise<void> {
   if (env.trace === null) {
     return;
@@ -274,7 +233,6 @@ async function reconcileSpan(env: SessionEnv, span: SessionTurnTrace): Promise<v
   span.eventCount = events;
   span.sizeBytes = size;
   if (events === 0 && applied > 0) {
-    // not a lost tail: nothing at all, a runtime with no trace store (or one that refused all)
     console.warn(`turn ${span.turnId}: the runtime wrote no trace for it (the database applied ${applied})`);
   } else if (last < applied) {
     console.warn(`turn ${span.turnId}: the trace ends at seq ${last} but the database applied ${applied}`);

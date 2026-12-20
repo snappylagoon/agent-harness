@@ -66,7 +66,6 @@ describe("atRiskFiles", () => {
     try {
       symlinkSync(join(tree, "only.env"), join(tree, "link.env"));
     } catch {
-      // symlinks may need a privilege on Windows; the other cases still run
     }
     expect(atRiskFiles(tree, main)).toEqual({ files: ["diff.env", "only.env"], complete: true });
   });

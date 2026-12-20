@@ -52,26 +52,15 @@ import { demoChoiceOf, demoSeparators } from "./Separators";
 import type { DemoBranch, DemoSeparator } from "./Separators";
 import { createTraces } from "./Traces";
 
-// Demo mode: the UI on `createLocalClient` over `createFakeLocal`, with a small stateful world behind it, so the whole app runs with no
-// server, no network and no model. A message that mentions "approve" makes the agent ask before it writes; one that mentions "tool"
-// runs a read-only tool; anything else is answered in text. Deterministic: no clock-driven branching, ids count up.
 
 export type DemoOptions = {
-  /** Pause between streamed pieces; 0 (the tests) streams as fast as the event loop lets it. */
   readonly delayMs?: number;
-  /** Check each answer against the protocol's result schema (the tests turn this on, so the demo cannot drift from the contract). */
   readonly validate?: boolean;
-  /** Whether the demo caller is an operator (default true). With false, the operator-only methods refuse, as a server does for a plain token. */
   readonly operator?: boolean;
-  /** The instant of now (default: the system clock): a test moves it across midnight to see a day-gap separator. */
   readonly clock?: () => Date;
-  /** The IANA zone whose calendar a day is read in (default: the machine's). */
   readonly timeZone?: string;
-  /** Whether the demo host runs terminals (default true): with false the terminal methods are not scripted and `meta.info` says so. */
   readonly terminals?: boolean;
-  /** The event types `meta.info` lists in `features.event_types` (default: all of `EventType`); null omits the field, like an old host. */
   readonly eventTypes?: readonly string[] | null;
-  /** How much of the event log the demo's bus keeps (default: all of it): a test sets a small one to force a gap. */
   readonly retention?: Retention;
 };
 
@@ -80,26 +69,19 @@ export type DemoBackend = FakeLocal & {
   readonly ai: AiClient;
   readonly setUi: DemoUi["setUi"];
   readonly setPlugins: DemoUi["setPlugins"];
-  /** The demo's event bus: the log behind `events.subscribe`, `events.read` and every watch. */
   readonly bus: DemoBus["bus"];
-  /** Fault injection on delivery (drop, delay, duplicate, reorder), dropped connections and a failing `turns.follow`. The log stays true. */
   readonly faults: DemoBus["faults"];
-  /** Record a link on an issue (origin, worker or reviewer), for tests: the host does it when a turn creates or delegates one. */
   readonly linkIssue: DemoIssues["link"];
-  /** The demo inbox: a test plays another client with `publish`. */
   readonly notifications: Pick<DemoNotifications, "publish" | "raise">;
 };
 
 type Line = { readonly v: 1; readonly c: string; readonly e: Record<string, unknown> };
 
-/** One tool call of a turn as the demo keeps it. */
 export type DemoTool = { callId: string; toolUseId: string; name: string; input: Record<string, unknown>; state: string; output: string | null; deniedBy: string | null };
 
-/** What a sub-agent of a crew does, in place of the demo's one-line answer: a shell call that may stay in flight, the words it ends with, and how it ends. */
 export type DemoScript = { command: string; hold: boolean; fail: boolean; answer: string; tokens: number };
 
 export type DemoTurn = {
-  /** The client's id for the turn (a regenerate or an edit names it); null when it named none. */
   externalRef?: string | null;
   id: string;
   sessionId: string;
@@ -107,15 +89,12 @@ export type DemoTurn = {
   depth: number;
   state: string;
   userText: string;
-  /** Set when a prompt command sent the message: `userText` is its expansion (hidden), this its typed line (shown). */
   command?: DemoCommandLine;
   userMessageId: string;
   answerText: string;
   answerMessageId: string | null;
   tool: DemoTool | null;
-  /** The delegating calls of a lead turn: each one's input is the task, its output the job handle (what the engine's `jobHandleText` writes). */
   delegations: DemoTool[];
-  /** Set on the turn of a crew's sub-agent. */
   scripted?: DemoScript;
   assistantPreamble: string;
   askId: string | null;
@@ -126,22 +105,17 @@ export type DemoTurn = {
   decision: ((approved: boolean) => void) | null;
   createdAt: string;
   endedAt: string | null;
-  /** The model and reasoning the call asked for (the demo's default model when it names none). */
   model: string;
   reasoning: string | null;
-  /** What changed since the timeline's previous turn, decided when the turn started. */
   separators: DemoSeparator[];
-  /** The git folders of the session and their branches when the turn started: what the next turn's separators compare with. */
   folders?: Record<string, string | null>;
-  /** A copy made by a branch from a message, and on the last one the source it came from. */
   copied?: boolean;
   branchedFrom?: DemoBranch;
-  /** Set on a turn a delegate's result started: the wire `trigger` and `job_id`. */
   trigger?: string;
   jobId?: string;
 };
 
-export type DemoSession = { id: string; title: string | null; agentRef: string; labels: Record<string, string>; state: "active" | "closed"; timelines: string[]; activeTimelineId: string; parentSessionId: string | null; forkedFromSessionId: string | null; forkedFromTurnId: string | null; createdAt: string; updatedAt: string; activity: number; /** Branches made by regenerate or edit: the turns each holds (the turns before the target, then its own) and how it was made. A timeline without an entry holds the turns written on it. */ members?: Record<string, string[]>; branches?: Record<string, { parent: string; from: string | null; reason: "regenerate" | "edit" }> };
+export type DemoSession = { id: string; title: string | null; agentRef: string; labels: Record<string, string>; state: "active" | "closed"; timelines: string[]; activeTimelineId: string; parentSessionId: string | null; forkedFromSessionId: string | null; forkedFromTurnId: string | null; createdAt: string; updatedAt: string; activity: number;  members?: Record<string, string[]>; branches?: Record<string, { parent: string; from: string | null; reason: "regenerate" | "edit" }> };
 
 type DemoReasoning = { readonly efforts: readonly string[]; readonly mandatory: boolean; readonly defaultEffort?: string };
 type DemoModel = { readonly address: string; readonly providerId: string; readonly modelId: string; readonly name: string; readonly enabled: boolean; readonly lab?: { readonly id: string; readonly name: string }; readonly reasoning?: DemoReasoning };
@@ -154,8 +128,6 @@ const atlas = (id: string, name: string, reasoning?: DemoReasoning): DemoModel =
 const lab = (id: string, name: string, models: readonly (readonly [string, string])[]): DemoModel[] =>
   models.map(([modelId, title]) => ({ address: `${id}:${modelId}`, providerId: id, modelId, name: title, enabled: true, lab: { id, name } }));
 
-// Several labs with different reasoning: the model selector's rail, search and levels have something to show. "Demo Fast" and "Demo Careful"
-// have no lab (grouped by their provider), the first without any reasoning control.
 const MODELS: readonly DemoModel[] = [
   { address: "demo:fast", providerId: "demo", modelId: "fast", name: "Demo Fast", enabled: true },
   { address: "demo:careful", providerId: "demo", modelId: "careful", name: "Demo Careful", enabled: true, reasoning: { efforts: ["off", "low", "medium", "high"], mandatory: false } },
@@ -332,12 +304,10 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     return { turn: turnView(turn), messages, toolCalls: toolCallView(turn), separators: turn.separators };
   };
 
-  /** What a lead says as it hands work out (its text part, before the delegating calls). */
   const DELEGATING = "I will hand this out to sub-agents.";
 
   const sessionData = (session: DemoSession): Record<string, unknown> => ({ session_id: session.id, title: session.title });
 
-  /** A session was made: the bus tells the watchers (`sessions.watch` is a view over it). */
   const created = (session: DemoSession): void => publish(EventType.SessionCreated, session.id, sessionData(session));
 
   const touch = (session: DemoSession): void => {
@@ -346,7 +316,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     publish(EventType.SessionUpdated, session.id, sessionData(session));
   };
 
-  /** The sub-agents a lead started, by their child session: the demo's jobs (`jobs.watch`, the delegate events). */
   type DemoJob = { id: string; sessionId: string; turnId: string; callId: string; childSessionId: string; state: string; startedAt: string; finishedAt: string | null };
   const jobs = new Map<string, DemoJob>();
   const jobOfChild = (childSessionId: string): DemoJob | undefined => [...jobs.values()].find((job) => job.childSessionId === childSessionId);
@@ -370,7 +339,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const jobData = (job: DemoJob): Record<string, unknown> => ({ job_id: job.id, session_id: job.sessionId, status: job.state });
   const delegateData = (job: DemoJob): Record<string, unknown> => ({ session_id: job.childSessionId, parent_session_id: job.sessionId, job_id: job.id, status: job.state });
 
-  /** The child's first turn ended: its job settles, and the lead's watchers hear it. */
   const settleJob = (turn: DemoTurn, state: string): void => {
     const job = jobOfChild(turn.sessionId);
     if (job === undefined || job.state !== "running") {
@@ -382,7 +350,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     publish(EventType.DelegateFinished, job.sessionId, delegateData(job));
   };
 
-  // ── the turn runner: writes the feed line by line ────────────────────────────────────────────────────────────────
 
   const emit = (turn: DemoTurn, cls: string, kind: string, fields: Record<string, unknown> = {}): void => {
     const seq = turn.feed.length + 1;
@@ -405,10 +372,8 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     deliverResults(turn.sessionId);
   };
 
-  /** Results of delegates that ended, waiting for their parent to be idle: the demo's version of the engine's result delivery. */
   const pendingResults = new Map<string, { jobId: string; block: string }[]>();
 
-  /** A child session whose task says "report" sends its end to the parent as a `<delegate_result>` block (the shape `jobResultText` writes). */
   const reportBack = (turn: DemoTurn): void => {
     const parentId = sessions.get(turn.sessionId)?.parentSessionId ?? null;
     if (parentId === null || !/\breport\b/i.test(turn.userText) || turn.canceled) {
@@ -421,7 +386,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     pendingResults.set(parentId, [...(pendingResults.get(parentId) ?? []), { jobId, block }]);
   };
 
-  /** Start one result turn in the session when it is idle: the pending blocks are its user message, in order. */
   const deliverResults = (sessionId: string): void => {
     const waiting = pendingResults.get(sessionId) ?? [];
     const session = sessions.get(sessionId);
@@ -434,7 +398,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     result.jobId = waiting[0]?.jobId;
   };
 
-  /** Messages sent while a turn runs, and what can be done to them while they wait (`Queue.ts`): the engine's queue, in small. */
   let queue: DemoQueue;
 
   const streamText = async (turn: DemoTurn, text: string): Promise<void> => {
@@ -447,10 +410,8 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     }
   };
 
-  /** A session a lead started: only these read "hold" and "fail" in their task as instructions (a person's own chat never does). */
   const isChild = (turn: DemoTurn): boolean => (sessions.get(turn.sessionId)?.parentSessionId ?? null) !== null;
 
-  /** A lead that delegated says so in the feed: its text, then one call per delegate, each answered with its job handle. */
   const announceDelegations = async (turn: DemoTurn): Promise<void> => {
     if (turn.delegations.length === 0) {
       return;
@@ -467,7 +428,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     await sleep();
   };
 
-  /** A crew's sub-agent: a shell call (still in flight while it holds), then it fails or answers in the words its script gives. */
   const runScripted = async (turn: DemoTurn, script: DemoScript): Promise<void> => {
     const callId = nextId("call");
     const toolUseId = nextId("toolu");
@@ -515,7 +475,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       return;
     }
     if (isChild(turn) && /\bhold\b/i.test(turn.userText)) {
-      // runs until the person cancels it (`turns.cancel` resolves the wait)
       await new Promise<boolean>((resolve) => {
         turn.decision = resolve;
       });
@@ -707,7 +666,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     expiresAt: null,
   });
 
-  /** The demo's advisory claims: ask id to its holder (the demo has one person). */
   const claims = new Map<string, string>();
   const claimOf = (askId: string) => claims.get(askId) ?? null;
   const pendingItem = (approvalId: string) => {
@@ -759,12 +717,10 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     return content.map((part) => (part.kind === "text" ? (part.text ?? "") : "")).join("");
   };
 
-  /** The demo-only param `commands.run` adds to `turns.start`: the command a message was sent for (not on the wire). */
   const commandOf = (params: unknown): DemoCommandLine | undefined => (params as { commandLine?: DemoCommandLine }).commandLine;
 
   const regenerate = (sessionId: string, turnId: string, text: string | null, onTimeline: string | undefined, settings?: unknown, named?: { readonly timelineId?: string | undefined; readonly externalRef?: string | undefined }) => {
     const session = sessionOf(sessionId);
-    // the same `externalRef` again is the same branch: nothing is made twice
     const seen = named?.externalRef === undefined ? undefined : [...turns.values()].find((turn) => turn.sessionId === sessionId && turn.externalRef === named.externalRef);
     if (seen !== undefined) {
       return { session: sessionView(session), timeline: timelineView(session, seen.timelineId), turn: turnView(seen), branchedFromTurnId: session.branches?.[seen.timelineId]?.from ?? null, userMessage: userMessageOf(seen.userText), sharedTurns: seen.depth - 1 };
@@ -779,7 +735,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     if (at < 0) {
       throw fail("turn_not_on_timeline", "That turn is not on the timeline being branched");
     }
-    // A branch holds what is before the turn, then its own turn in the turn's place.
     const prefix = held.slice(0, at);
     if (named?.timelineId !== undefined && session.timelines.includes(named.timelineId)) {
       throw fail("timeline_exists", "A timeline with that id exists already");
@@ -799,7 +754,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const userMessageOf = (text: string) => ({ id: null, role: "user" as const, content: [{ kind: "text" as const, text }] });
 
-  /** One rating per message (or turn): the demo person's own. */
   type Rating = { turnId: string; messageId: string | null; rating: 1 | 2 | 3; comment: string | null };
   const ratings = new Map<string, Rating>();
   const ratingKey = (turnId: string, messageId: string | undefined): string => `${turnId}|${messageId ?? ""}`;
@@ -840,7 +794,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     running: (sessionId) => [...turns.values()].find((candidate) => candidate.sessionId === sessionId && !candidate.ended),
     begin: (session, timelineId, text, settings, command) => {
       const turn = newTurn(session, timelineId, text, settings, command);
-      // a queued message that says "delegate" starts its sub-agent when it runs, as it would have had the lead been idle
       if (/delegate/i.test(text)) {
         delegate(session, turn, text);
       }
@@ -854,7 +807,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     { task: "Check the release notes for the sub-agent rows", command: "grep -n \"sub-agent\" CHANGELOG.md", agoMs: 120_000, tokens: 53_000, answer: "The release notes name the sub-agent rows once, under Unreleased." },
   ];
 
-  /** A message that says "delegate" makes the lead start a sub-agent: a child session with its own turn, listed by `sessions.children`. */
   const delegate = (lead: DemoSession, leadTurn: DemoTurn, text: string): void => {
     const start = (parent: DemoSession, agentRef: string, title: string, task: string, script?: { script: DemoScript; agoMs: number }): DemoSession => {
       const id = nextId("session");
@@ -879,7 +831,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       }
       return child;
     };
-    // "a crew" hands three tasks to general-purpose sub-agents, each with a shell call and a long answer: "hold" leaves them running, "fail" makes the last one fail.
     if (/\bcrew\b/i.test(text)) {
       const hold = /\bhold\b/i.test(text);
       const fail = /\bfail\b/i.test(text);
@@ -890,8 +841,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       start(lead, "researcher", `Sub-agent: ${text.slice(0, 30)}`, `Research for turn ${leadTurn.depth}: ${text}`);
       return;
     }
-    // "swarm" fans the work out: one sub-agent each that finishes, waits for an approval ("approve"), holds ("hold": runs until it is
-    // canceled), fails ("fail"), and a grandchild under the one that holds.
     start(lead, "researcher", "researcher: Survey the sources", "Survey the sources");
     start(lead, "writer", "writer: Draft the summary and approve the write", "Draft the summary and approve the write");
     const holder = start(lead, "analyst", "analyst: Check the figures, hold for the others", "Check the figures, hold for the others");
@@ -918,7 +867,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...files.script,
     ...commands.script,
     ...market,
-    // a `<id>@community` ref is a community plugin of the commands part; any other ref is the marketplace part's
     "marketplace.set_enabled": (params) => (params.ref.endsWith("@community") ? (commands.setCommunityEnabled(params) as never) : (market["marketplace.set_enabled"] as (params: unknown) => never)(params)),
     ...ui.script,
     ...notifications.script,
@@ -983,7 +931,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...createHarnesses({ openTerminal: () => (terminals.script["terminals.create"] as (p: unknown) => { id: string })({ cols: 80, rows: 24, title: "sign in" }), publish }),
     ...createPrompts(versions),
     ...createTraces(context),
-    // a change of the queue (promote, withdraw, an edit lease) touches the session, as the engine's does: `session.updated` is what tells the other views
     ...Object.fromEntries(
       Object.entries(queue.script).map(([name, handler]) => [
         name,
@@ -1031,9 +978,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       nextCursor: null,
     }),
     "sessions.create": (params) => {
-      // an agent that cannot be bound refuses before any session is made
       const agent = params.agent === undefined ? null : sessionAgents.resolve(params.agent);
-      // a client-made id (`session_id`) that is known returns its session, as the host does
       const known = params.sessionId === undefined ? undefined : sessions.get(params.sessionId);
       if (known !== undefined) {
         return { session: sessionView(known), timeline: timelineView(known, known.activeTimelineId), created: false };
@@ -1110,7 +1055,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     "sessions.transcript": (params) => {
       const session = sessionOf(params.sessionId);
       const timelineId = params.timelineId ?? session.activeTimelineId;
-      // paged by whole turns like the host: `limit` turns deeper than the depth the cursor names
       const ahead = timelineTurns(session.id, timelineId).filter((turn) => turn.depth > Number(params.cursor ?? 0));
       const page = ahead.slice(0, params.limit ?? 20);
       return { timeline: timelineView(session, timelineId), items: page.map(transcriptTurn), nextCursor: ahead.length > page.length ? String(page[page.length - 1]!.depth) : null };
@@ -1143,9 +1087,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       }
       context.assertTaskFolder?.(session.id);
       const typed = messageText(params.message);
-      // a message the app sends with `expandCommands` has its `$skill` mentions appended, as the engine's gate does
       const expanded = params.expandCommands === true ? withSkillMentions(typed) : typed;
-      // a typed `skill` reference whose `$name` is not in the text is mentioned the same way; an unknown kind is ignored
       const mentioned = new Set([...typed.matchAll(/(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g)].map((found) => found[2]));
       const extra = (params.references ?? []).filter((reference) => reference.kind === ContextReferenceKind.Skill && !mentioned.has(reference.id)).map((reference) => `$${reference.id}`).join(" ");
       const text = extra === "" ? expanded : expanded + withSkillMentions(extra).slice(extra.length);
@@ -1153,10 +1095,9 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const running = [...turns.values()].find((candidate) => candidate.sessionId === session.id && !candidate.ended);
       if (running !== undefined) {
         const added = queue.add(session, text, params.timelineId ?? session.activeTimelineId, params.settings, commandOf(params));
-        touch(session); // last activity changed; createQueue publishes the queue-specific event
+        touch(session);
         return { ...startResult(running, text, commandOf(params)), ignoredReferences, request: added.request, turn: null, queued: true, waitingOn: { turnId: running.id, state: running.state, since: running.createdAt, queueDepth: added.depth } };
       }
-      // the client's id of the turn (`external_ref`) names it: sent again, it is the same turn, as in the host
       const seen = params.externalRef === undefined ? undefined : [...turns.values()].find((candidate) => candidate.sessionId === session.id && candidate.externalRef === params.externalRef);
       if (seen !== undefined) return { ...startResult(seen, text, commandOf(params)), ignoredReferences, created: false };
       const turn = start(session, params.timelineId ?? session.activeTimelineId, text, params.settings, commandOf(params));
@@ -1267,7 +1208,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     },
   };
 
-  // A thrown `fail(...)` is the answer: the fake wants it returned.
   const script = Object.fromEntries(
     Object.entries(raw).map(([method, entry]) => [
       method,
@@ -1290,7 +1230,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ]),
   ) as Script;
 
-  /** The `after` of a watch: a seq as a string, or none (live only). */
   const afterOf = (params: { after?: unknown }): string | undefined => (typeof params.after === "string" ? params.after : undefined);
 
   const streams: StreamScript = {
@@ -1329,7 +1268,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     "turns.follow": (params) => {
       const turn = turnOf(params.sessionId, params.turnId);
       const after = Number(params.after ?? "0");
-      // a test can make the feed fail mid-way (faults.failFollowAfter): the lines are counted from where this stream starts
       const failAfter = demoBus.takeFollowFailure();
       return (async function* follow() {
         let index = Number.isFinite(after) ? after : 0;

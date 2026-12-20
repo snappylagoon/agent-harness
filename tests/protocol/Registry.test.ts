@@ -13,18 +13,14 @@ import { FEED_KINDS, HOOK_EVENT_KINDS, LOOP_EVENTS, SESSION_EVENTS } from "@agen
 
 import { contractRows, declaredParams, documentedAiErrorCodes, errorRows, feedRows, mentionedParams, routingRows } from "./Catalogue";
 
-// The registry against docs/specs/PROTOCOL_CATALOGUE.md. The document is the reference: when they disagree the code is wrong
-// unless the document is shown wrong against the code (the AiErrorCode and hook cases below).
 
 const routing = routingRows();
 const contract = contractRows();
 const byName = <T extends { method: string }>(rows: T[]): Map<string, T> => new Map(rows.map((row) => [row.method, row]));
 const documented = byName(routing);
 const contracts = byName(contract);
-/** An Errors cell that says "as `sessions.regenerate`" has that method's errors. */
 const errorsOf = (method: string): string[] => {
   if (method === "turns.feedback.edit") {
-    // The cell says "as rate, minus the new-rating rules": a rating that is new is only for an ended turn, a collecting type and an assistant message.
     return errorsOf("turns.feedback.rate").filter((code) => !["turn_not_terminal", "feedback_not_collected", "message_not_rateable"].includes(code));
   }
   return contracts.get(method)!.errors.flatMap((token) => (contracts.has(token) ? errorsOf(token) : [token]));
@@ -128,10 +124,7 @@ describe("the methods", () => {
       const declared = new Set(declaredParams(row.params));
       const own = paramsOf(method.method);
       const path = new Set([...(method.rest ? [method.rest, ...(method.rest.alt ?? [])] : [])].flatMap((route) => routeParams(route.route)));
-      // Nothing invented: every param that is not a path segment is named in the document.
-      // `session_id` is the rule of section 4 ("every method that acts on a session takes `session_id`"), stated in the cell of a ws method's table.
       expect(own.filter((name) => !path.has(name) && !mentioned.has(name) && name !== "session_id")).toEqual([]);
-      // Nothing left out: every field the cell declares is a param (the `Range` header and the like are not snake_case words).
       expect([...declared].filter((name) => !own.includes(name))).toEqual([]);
     }
   });

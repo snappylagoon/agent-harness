@@ -10,7 +10,6 @@ import { CANDIDATE_TOOLS, PROCESS_TOOLS } from "@agent-harness/agent/tools/Built
 import { SKILL_READ_TOOL, SKILL_WRITE_TOOL } from "@agent-harness/plugin-skills/Authored";
 import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
 
-// The agents the app ships (`config/agents/`, docs/AGENTS.md): each file reads, and the four workspace agents keep their guarantees.
 
 const FOLDER = join(import.meta.dir, "..", "..", "config", "agents");
 const SUFFIX = ".agent.yaml";

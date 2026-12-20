@@ -1,4 +1,3 @@
-/** The default graph's nodes, one module each, every one an `AiNode`. */
 
 export { APPROVAL } from "./Approval";
 export { ASK } from "./Ask";

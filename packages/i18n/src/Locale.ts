@@ -1,7 +1,6 @@
 export const Locale = { English: "en", Pseudo: "en-XA" } as const;
 export type Locale = typeof Locale[keyof typeof Locale];
 
-/** Pseudo is selectable explicitly in development, never from platform preferences. */
 export function negotiateLocale(preferences: readonly string[], options: { development?: boolean; explicit?: boolean } = {}): Locale {
   for (const input of preferences) {
     let tag: string;
@@ -15,7 +14,6 @@ export function negotiateLocale(preferences: readonly string[], options: { devel
   return Locale.English;
 }
 
-/** Metadata supports future RTL adapters; it does not advertise translated catalogs. */
 export function localeMetadata(locale: string): { locale: string; direction: "ltr" | "rtl" } {
   const parsed = new Intl.Locale(locale);
   const script = parsed.maximize().script;

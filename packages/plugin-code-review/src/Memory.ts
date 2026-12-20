@@ -7,20 +7,11 @@ import { FindingState } from "./Names";
 import type { FindingCategory, FindingSeverity } from "./Names";
 import { FindingEventKind, findingStep } from "./Review";
 
-/**
- * Memory across pushes (keep list K22 to K25). Pure: no store, clock, network or model. The caller reads the prior findings and the
- * earlier PR comments and passes them in. State mapping: active is pending or confirmed; resolved is `FindingState.Removed`,
- * reached only through `findingStep(Remove)`, so the table in Review.ts stays the one source of legal moves.
- */
 
-/** Smallest token-set similarity of two normalised texts that counts as the same finding. */
 export const SIMILARITY_THRESHOLD = 0.6;
-/** Most findings shown in one section of the prior-findings block; the rest are counted. */
 export const PRIOR_SECTION_MAX = 30;
-/** Characters of one finding's text in the block. */
 export const PRIOR_TEXT_CAP = 300;
 
-/** A finding stored from an earlier review of the same PR. */
 export interface PriorFinding {
   readonly id: string;
   readonly path: string;
@@ -34,7 +25,6 @@ export interface PriorFinding {
   readonly severity?: FindingSeverity;
 }
 
-/** A finding of the current review, as filed. */
 export interface NewFinding {
   readonly path: string;
   readonly content: string;
@@ -44,8 +34,6 @@ export interface NewFinding {
   readonly end_line?: number;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Text similarity
 
 const normalisedTokens = (text: string): ReadonlySet<string> =>
   new Set(
@@ -56,7 +44,6 @@ const normalisedTokens = (text: string): ReadonlySet<string> =>
       .filter((t) => t !== ""),
   );
 
-/** Token-set Jaccard similarity of two texts after lowercasing, stripping punctuation and collapsing spaces; 0 to 1. */
 export function similarity(a: string, b: string): number {
   const x = normalisedTokens(a);
   const y = normalisedTokens(b);
@@ -66,7 +53,6 @@ export function similarity(a: string, b: string): number {
   return both / (x.size + y.size - both);
 }
 
-/** Content similarity; when both sides quote code, the mean of the content and the code similarity. */
 function textScore(a: { readonly content: string; readonly existing_code?: string }, b: { readonly content: string; readonly existing_code?: string }): number {
   const content = similarity(a.content, b.content);
   const hasCode = (a.existing_code ?? "").trim() !== "" && (b.existing_code ?? "").trim() !== "";
@@ -81,8 +67,6 @@ const comparable = (f: NewFinding): Comparable => ({
   end_line: f.end_line ?? 0,
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
-// (a) matchPrior
 
 const MatchTier = { Fingerprint: 3, Overlap: 2, Text: 1 } as const;
 
@@ -94,11 +78,6 @@ interface Candidate {
   readonly priorId: string;
 }
 
-/**
- * For each new finding, the id of the prior finding it revises, or null. Order of evidence: same fingerprint, then same category
- * with overlapping lines, then similar text; all within the same path. A prior finding is claimed once: the best score wins, then
- * the smaller line distance, then the smaller prior id, then the earlier new finding.
- */
 export function matchPrior(newFindings: readonly NewFinding[], priorFindings: readonly PriorFinding[]): readonly (string | null)[] {
   const candidates: Candidate[] = [];
   newFindings.forEach((f, next) => {
@@ -128,14 +107,11 @@ export function matchPrior(newFindings: readonly NewFinding[], priorFindings: re
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// (b) carryOver
 
 export const CarryAction = { Keep: "keep", Resolve: "resolve", Suppress: "suppress" } as const;
 export type CarryAction = (typeof CarryAction)[keyof typeof CarryAction];
 
 export interface CarryOutcome {
-  /** Ids of the prior findings that `matchPrior` found again in this review. */
   readonly refound: ReadonlySet<string>;
 }
 
@@ -148,7 +124,6 @@ export interface Carried {
 
 const carried = (p: PriorFinding, action: CarryAction, next: FindingState, reason: string): Carried => ({ id: p.id, action, next, reason });
 
-/** Resolve only when the review was complete, the head changed, nothing was cut by a cap, and the finding was not found again. */
 function resolveOrKeep(p: PriorFinding): Carried {
   const step = findingStep(p.state, FindingEventKind.Remove);
   return step.applied
@@ -183,8 +158,6 @@ export function carryOver(
   });
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// (c) priorFindingsBlock
 
 export interface PriorBlockOptions {
   readonly sectionMax?: number;
@@ -207,7 +180,6 @@ function section(title: string, items: readonly PriorFinding[], max: number, cap
   return lines;
 }
 
-/** Bounded text of the earlier findings for the next prompt; "" when there is none. */
 export function priorFindingsBlock(prior: readonly PriorFinding[], options: PriorBlockOptions = {}): string {
   if (prior.length === 0) return "";
   const max = options.sectionMax ?? PRIOR_SECTION_MAX;
@@ -222,10 +194,7 @@ export function priorFindingsBlock(prior: readonly PriorFinding[], options: Prio
   return [...parts, NOT_APPLIED_NOTE].join("\n");
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// (d) repeatSuppressed
 
-/** A comment already on the PR. */
 export interface EarlierComment {
   readonly path: string;
   readonly body: string;
@@ -236,7 +205,6 @@ export interface EarlierComment {
 }
 
 export interface RepeatCandidate extends NewFinding {
-  /** The marker id the posted comment carries, when it has one. */
   readonly id?: string;
 }
 
@@ -244,7 +212,6 @@ export type RepeatCheck =
   | { readonly suppressed: false; readonly by: null }
   | { readonly suppressed: true; readonly by: EarlierComment };
 
-/** The pre-posting check: is this candidate a repeat of a comment already on the PR (same path, and same fingerprint, overlap, marker or similar text)? */
 export function repeatSuppressed(candidate: RepeatCandidate, earlierComments: readonly EarlierComment[]): RepeatCheck {
   const c = comparable(candidate);
   const samePath = earlierComments.filter((e) => normalisePath(e.path) === c.path);

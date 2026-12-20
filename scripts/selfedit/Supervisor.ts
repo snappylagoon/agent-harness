@@ -10,10 +10,8 @@ import type { SupervisorJournal } from "./SupervisorJournal";
 
 export type SupervisorPorts = {
   now: () => number;
-  /** Must prove the native exclusive deployment handle is still owned. */
   assertLease: () => void;
   execute: (request: SupervisorRequest, effect: SupervisorEffect, signal: AbortSignal) => Promise<SupervisorEffectResult>;
-  /** Inspect durable artifact/process identities. Never repeat an unobserved spawn. */
   reconcile: (request: SupervisorRequest, effect: SupervisorEffect, signal: AbortSignal) => Promise<SupervisorEffectResult>;
 };
 
@@ -29,13 +27,6 @@ function terminal(receipt: SupervisorReceipt): boolean {
     (receipt.effect.kind === SupervisorEffectKind.Check || receipt.effect.kind === SupervisorEffectKind.Rollback));
 }
 
-/**
- * External effect owner, not a second job reducer. Transitions:
- * empty -> accepted -> pending(intent flushed) -> settled(result flushed);
- * pending after restart -> reconcile -> settled | recovery_required;
- * accepted -> cancelled; cancellation after effects -> rollback -> cancelled | recovery_required.
- * Unknown results retain the fence. No deadline or health timeout proves process exit.
- */
 export class SelfEditSupervisor {
   private busy = false;
   private readonly owner: Readonly<SupervisorProcessIdentity>;

@@ -1,8 +1,6 @@
-/** PCM16 mono 16 kHz WAV codec. Pure and browser-safe (DataView and typed arrays; no Buffer, no node:). */
 import { AiErrorCode } from "./ErrorCodes";
 import { SPEECH_BYTES_PER_SAMPLE, SPEECH_SAMPLE_RATE } from "./Speech";
 
-/** The audio is not PCM16 mono 16 kHz WAV; the message says what was wrong. */
 export class UnsupportedAudioFormatError extends Error {
   readonly code = AiErrorCode.UnsupportedAudioFormat;
   constructor(message: string) {
@@ -17,7 +15,6 @@ export function pcm16ToFloat32(samples: Int16Array): Float32Array {
   return out;
 }
 
-/** Clamps to [-1, 1] and scales to Int16. */
 export function float32ToPcm16(samples: Float32Array): Int16Array {
   const out = new Int16Array(samples.length);
   for (let i = 0; i < samples.length; i++) {
@@ -57,7 +54,6 @@ export function encodePcm16Wav(samples: Int16Array | Float32Array): Uint8Array<A
   return out;
 }
 
-/** Validates the header (PCM, 1 channel, 16000 Hz, 16 bits) and returns the samples as Float32. Throws `UnsupportedAudioFormatError`. */
 export function decodeWav(bytes: Uint8Array): Float32Array {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length < 12 || tag(view, 0) !== "RIFF" || tag(view, 8) !== "WAVE") throw new UnsupportedAudioFormatError("the audio is not a RIFF/WAVE file");
@@ -91,7 +87,6 @@ export function decodeWav(bytes: Uint8Array): Float32Array {
   throw new UnsupportedAudioFormatError(fmtSeen ? "the WAV has no data chunk" : "the WAV has no fmt chunk");
 }
 
-/** Base64 of bytes without Buffer (chunked `btoa`). */
 export function bytesToBase64(bytes: Uint8Array): string {
   let text = "";
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

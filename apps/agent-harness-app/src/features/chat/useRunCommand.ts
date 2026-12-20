@@ -10,9 +10,6 @@ import { SESSIONS_ROUTE } from "../../screens/sessions/paths";
 import { FailureKind, OutcomeKind, Stale, deletedSession, failureOf, outcomeOf, staleOf, usageText } from "./RunCommand";
 import type { CommandLine, RunResult, Started } from "./RunCommand";
 
-// Running a command line from the composer (`commands.run`), the answer carried out by an exhaustive switch (RunCommand.ts holds the pure parts).
-// What the person sees besides the toasts is `feedback` under the box: the usage when the arguments are wrong, the words of an action that failed.
-// The confirmation of a command that asks first is a state of its own: closed, or asking (with the line and the way back to the run).
 
 export const FeedbackKind = { None: "none", Usage: "usage", Problem: "problem" } as const;
 export type Feedback =
@@ -24,18 +21,12 @@ export const NO_FEEDBACK: Feedback = { kind: FeedbackKind.None };
 export const ConfirmKind = { Closed: "closed", Asking: "asking" } as const;
 export type Confirm = { readonly kind: typeof ConfirmKind.Closed } | { readonly kind: typeof ConfirmKind.Asking; readonly line: CommandLine; readonly answer: (confirmed: boolean) => void };
 
-/**
- * How a run ended, for the composer: the message is done with (`Done`), stays in the box (`Keep`), or
- * the run itself broke after the engine answered (`CommandFailed`: the error is already a notice; the draft stays like `Keep`).
- */
 export const RunEnd = { Done: "done", Keep: "keep", CommandFailed: "commandFailed" } as const;
 export type RunEnd = (typeof RunEnd)[keyof typeof RunEnd];
 
 export type RunCommandOptions = {
   readonly sessionId: string | null;
-  /** A prompt command started a turn or queued behind the running one: the chat's own send path follows it. */
   readonly onStarted: (started: Started) => void;
-  /** A `client` command: do what the app is asked. */
   readonly perform: (action: string, args: Readonly<Record<string, unknown>>) => Promise<void>;
 };
 
@@ -68,7 +59,6 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
     [queries],
   );
 
-  // The question open now, if any: a new question, and leaving the page, answer it as cancelled so no run waits for ever.
   const open = useRef<((confirmed: boolean) => void) | null>(null);
   useEffect(
     () => () => {
@@ -103,7 +93,6 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
         const failure = failureOf(error, line);
         switch (failure.kind) {
           case FailureKind.Confirm:
-            // Refused again after the person said yes: the engine's word stands.
             if (confirmed) {
               notifyError(error);
               return RunEnd.Keep;
@@ -153,7 +142,6 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
       try {
         return await runLine(line, confirmed);
       } catch (error) {
-        // the engine answered but carrying out the answer broke (a refresh, a client action that calls the network): the run ends, with a notice
         notifyError(error);
         return RunEnd.CommandFailed;
       }

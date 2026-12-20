@@ -1,8 +1,5 @@
-// The capture worklet's processor, as source text: the web source loads it through a Blob URL, so no bundler setting is involved.
-// It posts blocks of interleaved Float32 samples ({ channels, samples }); the main side downmixes, resamples and chunks them.
 
 export const CAPTURE_PROCESSOR_NAME = "dictation-capture";
-/** Render quanta (128 frames each) gathered into one message. */
 export const QUANTA_PER_MESSAGE = 8;
 
 export const CAPTURE_PROCESSOR_SOURCE = `

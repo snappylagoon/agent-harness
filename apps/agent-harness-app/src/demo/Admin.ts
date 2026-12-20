@@ -12,12 +12,9 @@ import { DEMO_MAX_FILE_BYTES } from "./Files";
 import type { DemoOperations } from "./Operations";
 import { DEMO_PROMPT_ID } from "../lib/Wire";
 
-// The parts of the demo world that read the world and change little: the session tree and summaries, cost and usage, the models' prices,
-// and the host's configuration (describe, explain, doctor, session types and their settings).
 
 type Dict = Record<string, unknown>;
 
-/** Per token, in USD: what a model's pricing says. The turns of the demo are priced at the rate of the cheaper model. */
 export const DEMO_PRICES: Readonly<Record<string, { prompt: string; completion: string; inputCacheRead?: string }>> = {
   "demo:fast": { prompt: "0.000001", completion: "0.000005", inputCacheRead: "0.0000001" },
   "demo:careful": { prompt: "0.000005", completion: "0.000025" },
@@ -46,11 +43,9 @@ const merge = (base: Dict, patch: Dict): Dict => {
 const AUTO_APPROVE = "agent.approvals.autoApprove";
 const AUTO_ORDER = ["", "read", "write", "delete"];
 
-/** The dotted paths of the leaves of a document (a list is a leaf). */
 const leaves = (source: Dict, prefix = ""): string[] =>
   Object.entries(source).flatMap(([key, value]) => (typeof value === "object" && value !== null && !Array.isArray(value) ? leaves(value as Dict, `${prefix}${key}.`) : [`${prefix}${key}`]));
 
-/** The common diff shape over two sparse layers: their leaves under dotted keys (the host's `diffConfigs`). */
 const diffLayers = (before: Dict, after: Dict, from: number, to: number): Dict => {
   const flat = (source: Dict): Dict => Object.fromEntries(leaves(source).map((path) => [path, getPath(source, path)]));
   const diff = diffDocuments(flat(before), flat(after));
@@ -72,7 +67,6 @@ const setPath = (target: Dict, path: string, value: unknown): void => {
   at[parts[parts.length - 1]!] = value;
 };
 
-/** The document without the key at the path (a group left empty goes too). */
 const without = (source: Dict, path: string): Dict => {
   const [head, ...rest] = path.split(".");
   const out: Dict = { ...source };
@@ -202,7 +196,6 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
         };
   };
 
-  // when the demo person last opened each session (`sessions.mark_seen`)
   const seenAt = new Map<string, string>();
 
   return {
@@ -233,7 +226,6 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       return { items, nextCursor: null };
     },
     "sessions.delegates": (params) => {
-      // a chat's delegates are the whole tree under it (a delegate of a delegate too), like the engine's
       const withDescendants = (rootId: string): Set<string> => {
         const ids = new Set([rootId]);
         for (let grew = true; grew; ) {
@@ -299,7 +291,6 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
         ],
       };
     },
-    // CONTEXT SIZE NOW: the composition of the last call (every demo turn is one call that reported 120 input tokens); a session with no turns answers from the empty transcript
     "sessions.context.measure": (params) => {
       const session = context.sessionOf(params.sessionId);
       const timelineId = params.timelineId ?? session.activeTimelineId;
@@ -321,11 +312,8 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       const byServer = [...servers].map(([server, row]) => ({ server, ...row, costUsd: null })).sort((x, y) => y.tokens - x.tokens);
       return { timelineId, source: "last_request", turnId: last.id, messageId: last.answerMessageId, model: "demo:fast", totalTokens: DEMO_INPUT_TOKENS, reported: true, estimatedTokens: estimated, outputTokens: DEMO_OUTPUT_TOKENS, inputCostUsd: demoInputCost, outputCostUsd: demoOutputCost, components: [...components].sort((x, y) => y.tokens - x.tokens), notRecorded: [], byKind, byServer };
     },
-    // the working folder of a demo session: a made-up Windows path, so the screens that show it can be tried (nothing is on disk)
     "sessions.workspace.get": (params) => ({ path: String.raw`C:\Demo\Agent Harness` + "\\" + context.sessionOf(params.sessionId).id, exists: turnsOf(params.sessionId).length > 0 }),
-    // the demo sessions work in no project
     "sessions.project.get": () => ({ project: null, workspace: null, writer: null }),
-    // on demand (docs/COMMANDS.md): an export makes up a path (nothing is on disk); a title and a compaction are operations (`demo/Operations.ts`)
     "sessions.export": (params) => {
       const session = context.sessionOf(params.sessionId);
       const extension = params.format === "json" ? ".json" : ".md";
@@ -342,7 +330,6 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       const n = turns.length;
       return { turns: n, tokens: n * (DEMO_INPUT_TOKENS + DEMO_OUTPUT_TOKENS), inputTokens: n * DEMO_INPUT_TOKENS, outputTokens: n * DEMO_OUTPUT_TOKENS, cacheReadTokens: Math.max(n - 1, 0) * DEMO_CACHED_TOKENS, cacheWriteTokens: n > 0 ? DEMO_CACHED_TOKENS : 0, costUsd: cost(turns), unpricedTurns: 0 };
     },
-    // the one model call of a demo turn, with the composition of its request
     "turns.calls": (params) => {
       const turn = context.turns.get(params.turnId);
       if (turn === undefined || turn.sessionId !== params.sessionId) {
@@ -374,7 +361,6 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       };
     },
     "usage.report": (params) => {
-      // the spend of the operations is the runs' attempts: a row counts the attempts, one call each (`turns` of a row)
       if (params.groupBy === "aspect" || params.groupBy === "operation") {
         const rows = new Map<string, { sessions: Set<string>; turns: number; inputTokens: number; outputTokens: number; costUsd: number }>();
         for (const run of operations.all()) {
@@ -505,8 +491,6 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       const kind = { pending: 0, givenUp: 0, embedded: 0, byModel: {} };
       return { pending: 0, givenUp: 0, byModel: {}, kinds: { memoryFact: kind, edge: kind, turnSummary: kind, fileUnit: kind } };
     },
-    // A session's own settings over its type's (docs/CONFIGURATION.md): the same sparse document as a type's, kept per session, with the
-    // effective value of each key and the layer it came from.
     "sessions.settings.get": (params) => ({ settings: sessionView(params.sessionId, params.version) }),
     "sessions.settings.versions": (params) => {
       context.sessionOf(params.sessionId);
@@ -518,7 +502,6 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       const from = params.from ?? Math.max(to - 1, 0);
       return diffLayers(ownVersion(params.sessionId, from)?.config ?? {}, ownVersion(params.sessionId, to)?.config ?? {}, from, to);
     },
-    // A restore is an update that sets the old config, so the guards of an update run again.
     "sessions.settings.restore": (params) => {
       const old = ownVersion(params.sessionId, params.version);
       if (old === undefined) {

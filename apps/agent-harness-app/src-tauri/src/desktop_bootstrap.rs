@@ -1,4 +1,4 @@
-//! Reviewed installer entry, never a renderer-supplied launch specification. Packed programs remain unsupported here.
+
 use super::{
     managed_desktop::{Process, Registration},
     reviewed_artifact::{digest, random_reference, PinnedArtifact, ReviewedArtifact},
@@ -149,8 +149,6 @@ impl ModelAcceptanceInstall{
         Ok(EngineClosure{manifest:self.manifest.clone(),runtime:ReviewedArtifact{path:manifest.runtime.program,digest:manifest.runtime.digest},build_id:manifest.build_id,entry:entry(manifest.entry),assets:manifest.assets.into_iter().map(entry).collect(),configuration:self.configuration.clone(),acceptance_directory:self.directory.clone(),data_directory:self.data_directory.clone()})
     }
     fn bind(&self,install:&DesktopInstall,resource:&ResourceRecord,launch_key:&str,deadline:Instant)->io::Result<()>{
-        // READY was observed on the independent controller wait pipe. Re-read native
-        // identity/scope before binding and again after waiting; neither wait owns main.
         let current=format!("LEASE {} {} {} {}",resource.owner.pid,resource.owner.created_at,resource.source_generation,resource.generation);
         let exact=||->io::Result<()>{if command(resource,&["CURRENT".into()],deadline)?!=current||directories(resource,deadline)?!=[resource.source_directory_file_id.clone(),resource.deployment_directory_file_id.clone(),resource.deployment_id.clone()]{return Err(failure())}Ok(())};
         exact()?;
@@ -187,7 +185,6 @@ impl DesktopInstall {
         artifacts.extend(driver.artifacts()?);
         artifacts.extend(self.engine.artifacts()?);
         if let DesktopStartup::Acceptance(model)=&self.startup{
-            // Validate the same complete closure in the desktop before controller READY.
             let _proof=model.closure(&self.engine,&self.build_id,deadline)?.pin(deadline)?;
             artifacts.extend([model.manifest.clone(),model.configuration.clone()]);
         }
@@ -274,8 +271,8 @@ struct Record {
 fn failure() -> io::Error {
     io::Error::other("managed_desktop_bootstrap_unconfirmed")
 }
-/// Only the normal parent's actual CLOSED reply plus retained owner exit calls this.
-/// Delete the verified file object, never an unchecked path or a saved closed boolean.
+
+
 pub(crate) fn retire_registration(root:&Path,expected:&Registration)->io::Result<()>{
     use std::{io::Read,os::windows::io::AsRawHandle};
     #[link(name="kernel32")]unsafe extern "system"{fn SetFileInformationByHandle(file:*mut std::ffi::c_void,class:u32,data:*const std::ffi::c_void,size:u32)->i32;}
@@ -584,8 +581,8 @@ mod tests {
         result.unwrap();
     }
 }
-/// No reviewed external driver means no helper/previous spawn. Caller retains pins until registration;
-/// the same native owner also PINs them, so window/process exit cannot unpin a running driver script.
+
+
 pub(crate) fn bootstrap(
     install: &DesktopInstall,
     deadline: Instant,
@@ -644,7 +641,6 @@ pub(crate) fn bootstrap(
             return Err(failure());
         }
         if directories(&record.resource,deadline)?!=[record.resource.source_directory_file_id.clone(),record.resource.deployment_directory_file_id.clone(),record.resource.deployment_id.clone()]{return Err(failure())}
-        // Reconnect only to the same OS-birth/DACL-verified custody process. Never adopt an OS engine.
         return Ok((registration(&record.resource), pins));
     }
     if !install.working_directory.exists() {
@@ -883,7 +879,6 @@ pub(crate) fn bootstrap(
     if offered != "OFFERED" {
         return Err(failure());
     }
-    // Dropping app-held stdio/process handles deliberately does not stop either native-owned process.
     drop(input);
     drop(child);
     Ok((registration(&record.resource), pins))

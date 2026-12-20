@@ -1,20 +1,3 @@
-/**
- * What a run of an operation projects: the current-state rows written from it, in the transaction of its event.
- *
- * The domain tables (the session's title, its memories, its summaries) stay the current state; the run (`OperationRuns.ts`) is
- * the history, and the table says which run wrote it. A projection subscribes to the run by its operation, never to an event of
- * its own:
- *
- * | Operation | Projection (when the run is `ok`) |
- * |---|---|
- * | `title.generate` | `sessions.title` and `title_run_id`, when the policy keeps a title: a run replaces a missing title or one the first sentence made, never another run's or a person's; a manual run (a person asked for it) always |
- * | `memory.extract` | `SessionMemory` rows for a fact of an allowed kind not already kept, nor given to the turn from memory, nor removed everywhere in its boundary, and one `extracted` change; past `maxItems` the oldest are superseded |
- * | `summaries.session` | a `SessionSummary` revision on the turn's timeline, naming the last turn it covers |
- * | `summaries.turn` | a `SessionTurnSummary` on the turn's timeline, screened, one per turn and timeline |
- * | `memory.recall`, `memory.resolve`, `decisions.*`, `permission.check`, `catalogue.select` | none: the run is the record (its `result` and `refs`), read through `operationRuns` |
- *
- * The ids a projection makes come back to the persister, which keeps them as the run's `refs`.
- */
 
 import { z } from "zod";
 
@@ -39,34 +22,27 @@ import type { ISessionUnitOfWork } from "./repositories";
 import { type Screen, redactedText } from "./TurnCause";
 import type { OfferingPrices } from "./Usage";
 
-/** What the projections of one turn's journal read: the rows it is about, copied as plain values, and its policy. */
 export type ProjectionScope = {
   readonly uow: ISessionUnitOfWork;
   readonly policy: JournalPolicy;
   readonly sessionId: string;
   readonly turnId: string;
   readonly tenant: string;
-  // What an extracted fact copies of its session (a session never changes them): a search's boundary and filters.
   readonly agentRef: string;
   readonly sessionType: string;
   readonly ownerId: string;
   readonly teamRef: string | null;
   readonly embeddingModel: string | null;
   readonly screen: Screen | null;
-  // The catalogue's prices: what each attempt of a run is priced by when it is written to the usage ledger.
   readonly offering: OfferingPrices | null;
-  // What a summary written from this scope is said to have been triggered by: the graph's node (tokens), or a person (manual).
   readonly summaryTrigger: SummaryTrigger;
-  // Days an attempt keeps its `features` (`operationRetention`, default `DEFAULT_OPERATION_RETENTION_DAYS`); 0 keeps none.
   readonly operationRetention?: number;
 };
 
-/** The ids a projection made, for the run's `refs`. */
 export type ProjectedRefs = Readonly<Record<string, unknown>>;
 
 type Spent = { readonly inputTokens: number; readonly outputTokens: number };
 
-/** What the summary projection reads of a `summaries.session` run: the node's `AiSummary`, or a person's compaction (the same four fields). */
 const SummaryResultSchema = z.looseObject({
   text: z.string(),
   covers: z.array(z.string()),
@@ -74,7 +50,6 @@ const SummaryResultSchema = z.looseObject({
   usage: z.looseObject({ inputTokens: z.number(), outputTokens: z.number() }),
 });
 
-/** Write what `run` projects (nothing for a run that made no result, or whose operation has no table). */
 export async function projectRun(scope: ProjectionScope, run: OperationRun): Promise<ProjectedRefs> {
   if (run.status !== OperationRunStatus.Ok || run.result === null) {
     return {};
@@ -98,19 +73,11 @@ export async function projectRun(scope: ProjectionScope, run: OperationRun): Pro
       return made.success && policy.memory && policy.timelineId !== null ? await facts(scope, made.data.items, policy.timelineId, run.finishedAt ?? run.startedAt) : {};
     }
     default:
-      // the run is the record
       return {};
   }
 }
 
-/**
- * Name the session: a run's title replaces a missing one, the Orchestrator's placeholder (`PROJECT_ORCHESTRATOR_TITLE`), or one the first sentence made (that run's result address is
- * `FIRST_SENTENCE`), and nothing else: another run's title and a person's rename stand. A manual run is a person's decision
- * (`/rename` with no title) and always replaces. It is stored through the host's screen (`redactedText`): redacted when there is
- * one, whole when not, not stored when the screen threw. The session row names the run (`title_run_id`).
- */
 async function title(scope: ProjectionScope, run: OperationRun, text: string): Promise<ProjectedRefs> {
-  // a title is stored text: the host's screen, when it has one, redacts it; a screen that threw leaves the session as it was
   const screened = redactedText(text, scope.screen);
   if (screened === null) {
     console.warn(`the title of session ${scope.sessionId} is not kept: the host's screen failed on it`);
@@ -127,12 +94,10 @@ async function title(scope: ProjectionScope, run: OperationRun, text: string): P
   return { titleSet: true };
 }
 
-/** The title a project's Orchestrator is created with and no run has set: a name to start from, not a title anyone chose, so a run's title replaces it. */
 function placeholderTitle(session: { readonly title: string | null; readonly titleRunId: string | null }): boolean {
   return session.titleRunId === null && session.title === PROJECT_ORCHESTRATOR_TITLE;
 }
 
-/** Whether the run that set the title was the first sentence (a model's, a person's or an unknown run is final). */
 async function madeByFirstSentence(scope: ProjectionScope, runId: string | null): Promise<boolean> {
   const prior = runId === null ? null : await scope.uow.operationRuns.get(runId);
   if (prior === null || prior.decidedBy !== OperationDecidedBy.Executor) {
@@ -148,7 +113,6 @@ async function summary(
   made: { readonly text: string; readonly covers: readonly string[]; readonly address: string; readonly usage: Spent },
   timelineId: string,
 ): Promise<ProjectedRefs> {
-  // The summary message the node appended just before its run, when the run names it: its text says what it is; else the run's.
   const messageId = typeof run.refs["summaryMessageId"] === "string" ? run.refs["summaryMessageId"] : null;
   const stored = messageId === null ? null : await scope.uow.messages.get(scope.turnId, messageId);
   const covered: SessionTurn[] = [];
@@ -176,11 +140,6 @@ async function summary(
   return { summaryId: added.id, summaryRevision: added.revision };
 }
 
-/**
- * The turn's summary on this branch, stored whole (`redactedText`): the host's screen, when there is one, only redacts it;
- * its absence never drops the summary. Not written when the screen threw (fail closed). One per turn and timeline: a turn
- * that has one keeps it.
- */
 async function turnSummary(
   scope: ProjectionScope,
   made: { readonly text: string; readonly address: string; readonly usage: Spent },
@@ -213,11 +172,6 @@ async function turnSummary(
   return { turnSummaryId: kept.id };
 }
 
-/**
- * What the extraction may keep of a fact's labels (docs/MEMORY.md, "Labels"), decided once for the turn from the registry and the
- * mode. `kind` returns the kind to keep, or null to drop the fact (a kind the list or the registry does not allow); `tags` returns
- * the tags to keep. In mode `create` a name that is not in the registry is added to it (origin `model`), here, in the turn's unit.
- */
 async function labelRules(scope: ProjectionScope): Promise<{
   readonly kind: (kind: string) => Promise<string | null>;
   readonly tags: (tags: readonly string[]) => Promise<string[]>;
@@ -270,14 +224,11 @@ async function labelRules(scope: ProjectionScope): Promise<{
 async function facts(scope: ProjectionScope, items: readonly AiFact[], timelineId: string, at: Date): Promise<ProjectedRefs> {
   const rules = await labelRules(scope);
   const kept = new Set((await scope.uow.memories.active(scope.sessionId)).map((memory) => normalStatement(memory.statement)));
-  // What the turn was given from memory (its recall, its `memory` (op `search`) results) is known, not learned.
   const turn = (await scope.uow.messages.ofTurns([scope.turnId])).map((stored) => stored.message);
   for (const statement of givenStatements(turn)) {
     kept.add(normalStatement(statement));
   }
   const fresh = items.filter((item) => !kept.has(normalStatement(item.text)));
-  // Removed everywhere in this boundary (a tombstone): not kept again. No lock here; resolution checks again under the
-  // boundary's lock, for a removal that commits while this turn writes.
   for (const statement of await tombstonedAmong(scope, fresh.map((item) => item.text))) {
     kept.add(statement);
   }
@@ -286,7 +237,6 @@ async function facts(scope: ProjectionScope, items: readonly AiFact[], timelineI
     if (kept.has(normalStatement(item.text))) {
       continue;
     }
-    // a kind the list or the registry does not allow: the fact is not kept (and nothing of it is registered)
     const kind = await rules.kind(item.kind);
     if (kind === null) {
       continue;
@@ -310,7 +260,6 @@ async function facts(scope: ProjectionScope, items: readonly AiFact[], timelineI
     added.push(memory);
   }
   if (added.length > 0) {
-    // By no one: the turn's graph found them.
     await scope.uow.memories.addChange(
       newSessionMemoryChange({
         sessionId: scope.sessionId,
@@ -331,13 +280,11 @@ async function facts(scope: ProjectionScope, items: readonly AiFact[], timelineI
   const older = (await scope.uow.memories.active(scope.sessionId)).filter((memory) => !addedIds.has(memory.id));
   const newest = added[added.length - 1] as SessionMemory;
   for (const memory of older.slice(0, Math.max(0, older.length + added.length - limit))) {
-    // The newest fact stands where the oldest were.
     await scope.uow.memories.setSupersededBy(memory.id, newest.id, null);
   }
   return refs;
 }
 
-/** The `normalStatement`s among `statements` that a tombstone of this session's sharing boundary holds. */
 async function tombstonedAmong(scope: ProjectionScope, statements: string[]): Promise<ReadonlySet<string>> {
   if (statements.length === 0) {
     return new Set();

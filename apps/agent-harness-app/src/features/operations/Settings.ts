@@ -3,17 +3,11 @@ import { perTokenToPerMillion } from "../models/Price";
 import { findAspect, findOperation, sharedEndpoints } from "./Catalogue";
 import type { CatalogueAspect, OperationCatalogue } from "./Catalogue";
 
-// Pure edits of the `operations` value of a session type (or a session, or an agent): `{ model?, <aspect>: { enabled, executors, prompt, budget, options,
-// operations: { <operation>: { same fields } } } }`, in the spelling of the settings (snake_case, as the host stores them). Every function returns a new value
-// and leaves out what an edit empties, so a layer holds only what a person set. `validateOperations` is the check before a save; the host's schema
-// (`OperationsSettingsSchema`, `agent/src/records/Settings.ts`) is the authority and `tests/app/OperationsSettings.test.ts` holds the two together.
 
 export type Dict = Record<string, unknown>;
-/** The place a field is edited: an aspect, or one operation of it. */
 export type OperationScope = { readonly aspect: string; readonly operation?: string };
 export const OperationField = { Enabled: "enabled", Executors: "executors", Prompt: "prompt", Budget: "budget", Options: "options" } as const;
 export type OperationField = (typeof OperationField)[keyof typeof OperationField];
-/** One executor of a chain, as stored. */
 export type Executor = {
   endpoint: string;
   model?: string;
@@ -29,7 +23,6 @@ const isBlank = (value: unknown): boolean => value === undefined || value === ""
 const COMMON_FIELDS: readonly string[] = Object.values(OperationField);
 const OVERRIDES = "operations";
 
-/** The group a scope names, as stored (an empty one when nothing is set). */
 export function readScope(value: Dict | undefined, scope: OperationScope): Dict {
   const aspect = value?.[scope.aspect];
   if (!isDict(aspect)) {
@@ -42,10 +35,8 @@ export function readScope(value: Dict | undefined, scope: OperationScope): Dict 
   return isDict(own) ? own : {};
 }
 
-/** One field of a scope as stored, or undefined when the layer does not set it. */
 export const readField = (value: Dict | undefined, scope: OperationScope, field: OperationField): unknown => readScope(value, scope)[field];
 
-/** The chain of a scope as stored (an empty list when it sets none). */
 export const readExecutors = (value: Dict | undefined, scope: OperationScope): Executor[] => {
   const list = readField(value, scope, OperationField.Executors);
   return Array.isArray(list) ? (list as Executor[]) : [];
@@ -79,7 +70,6 @@ function withScope(value: Dict | undefined, scope: OperationScope, change: (grou
   return root;
 }
 
-/** Sets one field of a scope; an empty value removes it, so the layer below shows through again. */
 export function setField(value: Dict | undefined, scope: OperationScope, field: OperationField, fieldValue: unknown): Dict {
   return withScope(value, scope, (group) => {
     if (isBlank(fieldValue)) {
@@ -93,7 +83,6 @@ export function setField(value: Dict | undefined, scope: OperationScope, field: 
 
 export const setEnabled = (value: Dict | undefined, scope: OperationScope, enabled: boolean | undefined): Dict => setField(value, scope, OperationField.Enabled, enabled);
 
-/** A prompt: the whole text, or only the guidance given to the model; an empty text removes it. */
 export function setPrompt(value: Dict | undefined, scope: OperationScope, prompt: { readonly text?: string; readonly guidance?: string } | undefined): Dict {
   const stored = !isBlank(prompt?.text) ? prompt!.text : !isBlank(prompt?.guidance) ? { guidance: prompt!.guidance } : undefined;
   return setField(value, scope, OperationField.Prompt, stored);
@@ -102,7 +91,6 @@ export function setPrompt(value: Dict | undefined, scope: OperationScope, prompt
 export const setBudget = (value: Dict | undefined, scope: OperationScope, maxTokens: number | undefined): Dict =>
   setField(value, scope, OperationField.Budget, maxTokens === undefined ? undefined : { max_tokens: maxTokens });
 
-/** Sets one option of the scope's options (undefined removes it). */
 export function setOption(value: Dict | undefined, scope: OperationScope, name: string, optionValue: unknown): Dict {
   const stored = readField(value, scope, OperationField.Options);
   const options: Dict = isDict(stored) ? { ...stored } : {};
@@ -114,7 +102,6 @@ export function setOption(value: Dict | undefined, scope: OperationScope, name: 
   return setField(value, scope, OperationField.Options, options);
 }
 
-/** The model every operation that names none runs on. */
 export function setDefaultModel(value: Dict | undefined, model: string | undefined): Dict {
   const next: Dict = { ...(value ?? {}) };
   if (isBlank(model)) {
@@ -142,7 +129,6 @@ export function moveExecutor(value: Dict | undefined, scope: OperationScope, fro
   return writeChain(value, scope, chain);
 }
 
-/** Changes fields of one executor (endpoint, model, provider, request, min_confidence, shadow); an undefined field is removed. */
 export function patchExecutor(value: Dict | undefined, scope: OperationScope, index: number, patch: Partial<Record<keyof Executor, unknown>>): Dict {
   const chain = readExecutors(value, scope);
   if (chain[index] === undefined) {
@@ -159,7 +145,6 @@ export function patchExecutor(value: Dict | undefined, scope: OperationScope, in
   return writeChain(value, scope, chain.map((one, at) => (at === index ? (next as Executor) : one)));
 }
 
-/** Sets or removes one key of an executor's `request`; `request` is dropped when it becomes empty. */
 export function patchExecutorRequest(value: Dict | undefined, scope: OperationScope, index: number, name: string, requestValue: unknown): Dict {
   const stored = readExecutors(value, scope)[index]?.request;
   const request: Dict = isDict(stored) ? { ...stored } : {};
@@ -171,7 +156,6 @@ export function patchExecutorRequest(value: Dict | undefined, scope: OperationSc
   return patchExecutor(value, scope, index, { request: isBlank(request) ? undefined : request });
 }
 
-/** The json_mode values of a decision executor's request (same as `DECISION_JSON_MODES` in the agent's settings). */
 export const DECISION_JSON_MODES: readonly string[] = ["auto", "structured", "plain"];
 
 export type DecisionKind = "native" | "structured" | "plain" | "none";
@@ -185,7 +169,6 @@ const listed = (offering: DecisionOffering): boolean => offering.decision !== un
 const perMillion = (perToken: string | undefined): string | null => (perToken === undefined ? null : perTokenToPerMillion(perToken));
 const asNumber = (text: string | null): number => (text === null ? Number.POSITIVE_INFINITY : Number(text));
 
-/** The models that can answer a decision (native, structured or plain), cheapest first by input then output price per million tokens; unpriced last, ties by address. */
 export function decisionChoices(offerings: readonly DecisionOffering[]): DecisionChoice[] {
   return offerings
     .filter(listed)
@@ -202,27 +185,22 @@ export function decisionChoices(offerings: readonly DecisionOffering[]): Decisio
     });
 }
 
-/** How many offerings are hidden because they cannot answer a decision (`none` or unknown). */
 export const hiddenDecisionCount = (offerings: readonly DecisionOffering[]): number => offerings.filter((one) => !listed(one)).length;
 
-/** "$0.25 in / $1.25 out per 1M tokens", or "price unknown" when either price is missing. */
 export const decisionPriceLabel = (choice: DecisionChoice): string =>
   choice.pricePerMillion.input === null || choice.pricePerMillion.output === null
     ? "price unknown"
     : `$${choice.pricePerMillion.input} in / $${choice.pricePerMillion.output} out per 1M tokens`;
 
 export const DECISION_PRESET_LABEL = "Cheap decision model first, chat as fallback";
-/** Kept equal to `DECISION_PRESET_CONFIDENCE` and `decisionPresetChain` of `agent/src/operations/DecisionPreset.ts` (a test holds the two together). */
 export const DECISION_PRESET_CONFIDENCE = 0.85;
 export const decisionPresetChain = (model: string): Executor[] => [
   { endpoint: ENDPOINT_KINDS.Decision, model, min_confidence: DECISION_PRESET_CONFIDENCE, shadow: true },
   { endpoint: ENDPOINT_KINDS.Chat, model: "inherit" },
 ];
 
-/** Replaces the scope's chain with the preset on `model`. */
 export const applyDecisionPreset = (value: Dict | undefined, scope: OperationScope, model: string): Dict => writeChain(value, scope, decisionPresetChain(model));
 
-/** True when the aspect's operations all take a decision executor. */
 export const aspectTakesDecision = (aspect: CatalogueAspect): boolean => sharedEndpoints(aspect).includes(ENDPOINT_KINDS.Decision);
 
 const EXECUTOR_FIELDS: readonly string[] = ["endpoint", "model", "provider", "request", "min_confidence", "shadow"];
@@ -316,7 +294,6 @@ function checkGroup(group: unknown, where: string, allowed: readonly string[], p
   executors.forEach((executor: unknown, index) => checkExecutor(executor, `${where}.executors[${index}]`, where, allowed, problems));
 }
 
-/** What is wrong with an operations value, in words (empty when it is fine): unknown aspects, operations and settings, endpoints an operation does not allow, bad numbers. */
 export function validateOperations(value: unknown, catalogue: OperationCatalogue): string[] {
   if (!isDict(value)) {
     return ["operations: must be an object"];

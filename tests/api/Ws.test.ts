@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { ANN, Frames, cleanup, finishedTurn, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// The WebSocket over a real server: the first message authenticates, requests are answered, `turns.follow` replays from a cursor.
 
 let running: Running;
 beforeAll(async () => {

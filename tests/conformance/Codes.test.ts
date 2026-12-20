@@ -6,11 +6,8 @@ import { ERROR_TABLE } from "@agent-harness/protocol";
 
 import { ROOT } from "../guards/SourceScan";
 
-// Every code the services and the host refuse with is in the protocol's error table (with a status), so a client never meets a code
-// the table does not know. The scan reads `new SessionNotFound("code", ...)` and the other three classes, and the host's own mapping.
 
 const FOLDERS = ["packages/sessions/src", "packages/host/src", "packages/core/src/models"];
-/** The refusals of a model tool (`attachment_list`, `attachment_read`, `issue_*`) are read by a model, never answered to a request. */
 const TOOLS = new Set(["FileTools.ts", "IssueTools.ts"]);
 const THROWN = /\bnew\s+(?:Session(?:NotFound|Forbidden|Conflict|Refused)|AiError)\(\s*"([a-z][a-z_]+)"/g;
 

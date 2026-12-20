@@ -1,4 +1,3 @@
-/** The in-memory catalogue: the `IAiCatalogue` built from values, with optional discovery and description. */
 
 import { AsyncLock } from "../Async";
 import type { IClock } from "../Clock";
@@ -8,7 +7,6 @@ import { AiModelSource, providerModelAddress } from "./Cards";
 import type { AiLab, AiLabModel, AiProvider, AiProviderModel } from "./Cards";
 
 export type Discover = (provider: AiProvider) => Promise<AiProviderModel[]>;
-/** A model from its id alone, or null; no I/O. */
 export type Describe = (provider: AiProvider, modelId: string) => AiProviderModel | null;
 
 export type InMemoryCatalogueOptions = {
@@ -22,15 +20,6 @@ export type InMemoryCatalogueOptions = {
   readonly ttlSeconds?: number;
 };
 
-/**
- * The catalogue built from values: for tests, for the platform until a registry exists, and for a pod that receives its
- * catalogue in the invoke payload.
- *
- * A provider with `modelSource: discovered` lists its models through `discoverers[provider.id]`; the answer is cached
- * for `ttlSeconds`, and a catalogued provider model for the same address still wins over a discovered one, so one
- * override row never needs a table. A provider that can describe a model from its id (`describers`, Bedrock's) is asked
- * last: a catalogued model, then a discovered one, then a described one.
- */
 export class InMemoryCatalogue implements IAiCatalogue {
   private readonly providersById = new Map<string, AiProvider>();
   private readonly catalogued = new Map<string, AiProviderModel>();

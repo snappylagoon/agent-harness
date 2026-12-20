@@ -6,8 +6,6 @@ import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { cleanup, render, releaseDom, setOnScreen, waitFor } from "./Dom";
 
-// The chat when a session opens, in the DOM on the demo world with a long transcript: the requests it makes (in order) and the commits and render time React reports.
-// `SESSION_TURNS` (default 40) is the length of the transcript. Numbers from happy-dom are counts and relative timings, not a real window's paint.
 
 releaseDom();
 afterEach(() => {
@@ -64,7 +62,6 @@ test(`opening a session of ${TURNS} turns`, async () => {
   let origin = performance.now();
   const calls: Call[] = [];
   const client = logged(demo.client, calls, () => origin, {
-    // a host that pages like the real one: `limit` turns after the depth of `cursor`
     "sessions.transcript": (params) => {
       const { limit = 20, cursor } = params as { limit?: number; cursor?: string };
       const rest = items.filter((item) => item.turn.depth > Number(cursor ?? 0));
@@ -75,7 +72,6 @@ test(`opening a session of ${TURNS} turns`, async () => {
   const connection = { mode: "demo", client, label: "bench", dispose: () => demo.client.close() } as unknown as Connection;
 
   const durations: number[] = [];
-  // a window shows the last few cards: the DOM has no layout, so say which are on screen
   setOnScreen((element) => {
     const turns = [...document.querySelectorAll("article[data-turn]")];
     const at = turns.findIndex((turn) => turn.contains(element));

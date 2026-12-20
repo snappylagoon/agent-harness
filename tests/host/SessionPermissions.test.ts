@@ -11,12 +11,9 @@ import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 import { quietChat } from "./QuietChat";
 import { FILES } from "../support/FileTools";
 
-// What a session's own permissions (the composer's choices) do to a turn that writes a file: manual holds it, a manual session with edit-tool allow rules (the retired Accept edits, still honoured) and Full access let it run.
-// The session's settings used to reach the loop only as a request, so a choice wider than the agent's own mode failed the turn (`permissions_not_allowed`).
 
 const operator = AiCallerSchema.parse({ id: "ann" });
 
-/** Ann owns her sessions and may widen them (the operator right: `canConfigureTypes`). */
 const policy: IAccessPolicy = (() => {
   const owner = new OwnerOnly();
   return {
@@ -39,7 +36,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
@@ -72,7 +68,6 @@ async function turnOf(host: IHost, config: object | null): Promise<{ state: stri
     await host.updateSessionSettings({ caller: operator, sessionId: session.id, config: config as never });
   }
   const out = await host.startTurn({ caller: operator, sessionId: session.id, message: "write it" });
-  // a session that asks leaves its turn held for an answer: after a moment it is held, and the test cancels it
   const stop = Date.now() + (config === null ? 2_500 : 20_000);
   while (Date.now() < stop) {
     const got = await host.getTurn({ caller: operator, sessionId: session.id, turnId: out.turn!.id });

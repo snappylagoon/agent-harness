@@ -1,4 +1,3 @@
-/** `removeSessionMemory` (one fact, or everywhere) and `sessionMemoryMembers`. */
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { allowed, SessionAction } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
@@ -12,27 +11,18 @@ import { loadSession, sessionAccess } from "./Support";
 import type { SessionEnv } from "./Support";
 import { changed, memoryAndSession, memoryBoundaryKey } from "./SessionMemoryShared";
 
-// ── remove ─────────────────────────────────────────────────────────────────────
 
 export type RemoveSessionMemoryInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;
   readonly memoryId: string;
-  /** Also the chain of facts this one replaced by an edit, back to the first: text removed for privacy is not kept. */
   readonly withHistory?: boolean;
-  /**
-   * Every member of its cluster in its sharing boundary, each with its history, and a tombstone so extraction does not
-   * keep it again there. Refused `not_resolved` before the embedder resolved the fact, and `memory_not_shared` for a fact
-   * of a `session` type.
-   */
   readonly everywhere?: boolean;
 };
 
 export type RemoveSessionMemoryOutput = {
   readonly removed: boolean;
-  /** Every fact removed: this one, then its history when asked; everywhere, then every other fact taken, oldest first. */
   readonly removedIds: readonly string[];
-  /** Facts that named a removed one in `supersededBy`, active again. */
   readonly reinstatedIds: readonly string[];
 };
 
@@ -44,7 +34,6 @@ export async function removeSessionMemory(
   if (input.everywhere ?? false) {
     return removeEverywhere(env, input, session);
   }
-  // the session, then the fact
   const found = await env.uow.memories.get(input.memoryId, { lock: true });
   if (found === null || found.sessionId !== session.id) {
     throw new SessionNotFound("memory_not_found", `no memory ${input.memoryId} in this session`);
@@ -55,7 +44,6 @@ export async function removeSessionMemory(
     await env.uow.memories.remove(memory.id);
   }
   const removed = gone.map((memory) => memory.id);
-  // before its own change, which keeps none
   await env.uow.memories.forgetStatements(session.id, removed);
   await changed(env, session, MemoryChangeAction.Removed, removed, {
     by: input.caller,
@@ -65,7 +53,6 @@ export async function removeSessionMemory(
   return { removed: true, removedIds: removed, reinstatedIds: reinstated };
 }
 
-/** The boundary a removal everywhere acts in: the fact's, as its tenant's types' visibilities are now. */
 async function everywhereBoundary(env: SessionEnv, found: SessionMemory): Promise<MemoryBoundary> {
   if (found.clusterId === null) {
     throw new SessionRefused(
@@ -83,7 +70,6 @@ async function everywhereBoundary(env: SessionEnv, found: SessionMemory): Promis
   return boundary;
 }
 
-/** How many of `facts`' sessions the caller may not administer (`Admin`); a session gone counts as one. */
 async function notAdministered(env: SessionEnv, caller: AiCaller, facts: readonly SessionMemory[]): Promise<number> {
   let refused = 0;
   for (const sessionId of new Set(facts.map((fact) => fact.sessionId))) {
@@ -95,12 +81,6 @@ async function notAdministered(env: SessionEnv, caller: AiCaller, facts: readonl
   return refused;
 }
 
-/**
- * The boundary's lock first (as resolution takes it), then the facts' rows: a resolver never links a copy into the cluster
- * while it is being removed, and one waiting reads the tombstone after this commits. A row an embedder holds (in its short write or
- * resolution unit, `skip locked`) is either a copy it is about to resolve, which reads the tombstone then and is removed, or a member it is
- * embedding: refused `memory_busy`, to try again.
- */
 async function removeEverywhere(
   env: SessionEnv,
   input: RemoveSessionMemoryInput,
@@ -141,24 +121,14 @@ async function removeEverywhere(
   return { removed: true, removedIds: removed, reinstatedIds: reinstated };
 }
 
-// ── members ────────────────────────────────────────────────────────────────────
 
 export type SessionMemoryMembersInput = { readonly caller: AiCaller; readonly memoryId: string };
 
 export type SessionMemoryMembersOutput = {
-  /**
-   * What removing the fact everywhere would take now, the fact first: each with its scope, so a host can check that the
-   * person may remove every one before it asks to.
-   */
   readonly items: readonly SessionMemory[];
-  /** Of those, how many are in sessions the caller may not view: not listed, and not theirs to remove. */
   readonly hidden: number;
 };
 
-/**
- * What `removeSessionMemory({ everywhere: true })` would take (`everywhereOf`), read without locks. Refused as it would
- * be: `not_resolved`, `memory_not_shared`.
- */
 export async function sessionMemoryMembers(
   env: SessionEnv,
   input: SessionMemoryMembersInput,

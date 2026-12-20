@@ -4,7 +4,6 @@ import { BUILT_IN_GROUP, groupOf, groupSkills, looksLikeSource, notLoaded, trust
 import { SkillReferenceSource, SkillReferenceStatus } from "../../packages/core/src/SkillReferences";
 import { SOURCE_VIEW, STATUS_VIEW, brokenBadge, chipView, mcpLink, toolLink } from "@agent-harness/app/features/settings/SkillReferences";
 
-// The pure part of the Skills tab of the settings (docs/MARKETPLACE.md, "The app").
 
 describe("the skills in use", () => {
   test.each([

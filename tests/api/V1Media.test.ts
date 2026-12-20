@@ -10,14 +10,11 @@ import { Scope } from "@agent-harness/protocol";
 
 import { ANN } from "./Support";
 
-// The image, video, speech and transcription routes against a scripted model API: what a route does is auth, scope, validation,
-// the status, the headers and the body; the calls and the job ownership are tested in tests/host/ModelApiMedia.test.ts.
 
 const GEN = "gen-media-1";
 const JOB = { id: "job-1", polling_url: "https://example.invalid/job-1", status: "pending" };
 const AUDIO = new Uint8Array([1, 2, 3, 4]);
 
-/** What the scripted model API was asked, by method. */
 type Seen = Record<string, unknown[]>;
 
 function scripted(scopes: readonly string[], seen: Seen = {}, fail?: Error): IHost {
@@ -192,7 +189,6 @@ describe("scopes", () => {
   const rows = [Scope.ModelsCall, AI_SCOPE_ALL, generation, perception, Scope.SessionsRead].flatMap((scope) => probes.map(([name, method, path]) => [scope, name, method, path] as const));
   test.each(rows)("%s on %s", async (scope, _name, method, path) => {
     const response = await send(scripted([scope]), method, path, method === "POST" ? {} : undefined);
-    // a 400 means the scope let the request in and the empty body was refused; 403 is the scope
     expect(response.status === 403).toBe(scope === Scope.SessionsRead ? true : !allowed(scope, path));
   });
 });

@@ -1,4 +1,3 @@
-/** Bounded disposable DB-free custody fixture. It never grants permissions or constructs agents. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
@@ -43,7 +42,6 @@ try {
       envelope: { path: envelopePath, digest: swapDigest(envelopePath) }, deadline: step.deadline,
       signal: AbortSignal.timeout(sourceTimeoutMs + 5000) };
     const pendingSource = runDriverSourceWorker(launch);
-    // Mutating the caller's object after dispatch must not replace its captured runtime, deadline or cancellation signal.
     launch.deadline = 0; launch.signal = AbortSignal.abort(); launch.execution.sourceWorker.path = "caller-mutated-manifest";
     const completed = await pendingSource;
     const result = completed.completion.outcome === DriverSourceOutcome.Returned ? completed.completion.result : null;

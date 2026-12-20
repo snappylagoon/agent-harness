@@ -5,13 +5,9 @@ import { Fragment, useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { RowAction } from "./RowMenu";
 
-// The popup of the right mouse button (and of the ContextMenu key and Shift+F10, which the browser sends as the same `contextmenu` event) over a
-// sidebar row. It is the app's own dropdown menu, opened at the pointer: the same keyboard behaviour (arrows, Escape, focus back) and the same
-// look as the "More options" menu. Which actions a row offers is `RowMenu.ts`; what each does is the caller's `run`.
 
 type View = { readonly label: string; readonly Icon: typeof SquareIcon; readonly destructive?: true; readonly separated?: true };
 
-/** What each action looks like. A separator sits before the actions that end a chat's life. */
 export const ROW_ACTION_VIEW: Record<RowAction, View> = {
   [RowAction.Open]: { label: "Open", Icon: ExternalLinkIcon },
   [RowAction.OpenSplit]: { label: "Open in split", Icon: SquareSplitHorizontalIcon },
@@ -30,14 +26,12 @@ export const ROW_ACTION_VIEW: Record<RowAction, View> = {
 
 type Point = { readonly x: number; readonly y: number };
 
-/** Where the menu opens: at the pointer, or (a keyboard `contextmenu` carries 0,0) just under the start of the row. */
 export function menuPoint(event: Pick<MouseEvent, "clientX" | "clientY">, row: Pick<DOMRect, "left" | "bottom">): Point {
   return event.clientX === 0 && event.clientY === 0 ? { x: row.left + 16, y: row.bottom } : { x: event.clientX, y: event.clientY };
 }
 
 export const virtualAnchor = ({ x, y }: Point) => ({ getBoundingClientRect: () => ({ x, y, left: x, top: y, right: x, bottom: y, width: 0, height: 0, toJSON: () => ({}) }) as DOMRect });
 
-/** The row with its context menu; `rowProps` go on the row element (the hover reveal's handlers). `actions` empty: the browser's own menu is left alone. */
 export function RowContextMenu({ actions, label, run, className, rowProps, children }: { actions: readonly RowAction[]; label: string; run: (action: RowAction) => void; className?: string; rowProps?: HTMLAttributes<HTMLDivElement> & { "data-reveal"?: boolean }; children: ReactNode }) {
   const [point, setPoint] = useState<Point | null>(null);
   return (

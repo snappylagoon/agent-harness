@@ -11,8 +11,6 @@ import { GatewayModel } from "../bdd/plugins/ModelGateway/GatewaySteps";
 import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
 import { AiErrorCode } from "@agent-harness/core";
 
-// The harness against a scripted app-server (CodexAppServerStub.ts), offline: the handshake, streamed text, one approval
-// answered each way, and a server that dies mid-turn.
 
 const dir = mkdtempSync(join(tmpdir(), "h6-codex-"));
 const stub = join(import.meta.dir, "CodexAppServerStub.ts");

@@ -11,15 +11,10 @@ import { rewrite } from "../../scripts/PublicImports";
 
 const packages = packageFolders();
 
-/** A test that starts a fresh `bun` (a consumer outside the repository) is slow on a cold disk or under a full run: 5 s is too tight. */
 const SPAWN_TIMEOUT_MS = 60_000;
-/** The scan tests read every tracked source file: on a cold disk (first run in a fresh checkout) that takes 15 s, warm it takes under 1 s. */
 const SCAN_TIMEOUT_MS = 60_000;
 const scoped = (rest: string): string => `@${HARNESS_NAME}/${rest}`;
 
-// The public surface (docs/PUBLIC_API.md): a package exposes its entry modules and nothing else. A consumer, an example and the
-// docs import only those. The packages import each other's internals through the `repo` condition, which is allowed but counted:
-// the count per pair of packages is recorded in `ratchet-exceptions.json` and may only shrink.
 
 describe("public entries", () => {
   test("examples, docs, README and the plugins files import public entries only", () => {
@@ -77,9 +72,7 @@ describe("the exports maps", () => {
     expect(missing).toEqual([]);
   });
 
-  // the desktop app's build scripts (icons, target triple) are tested from tests/app through this one extra alias
   const APP_SCRIPTS_ALIAS = "@agent-harness/app-scripts/*";
-  // the app's own `@/` alias, so tests/app (which compile the host and the API through the live test) resolve the app source and every package from this one table
   const APP_SRC_ALIAS = "@/*";
   test("tsconfig.base.json maps every package and app for the repo (Bun resolves the deep imports of the library through it)", () => {
     const base = JSON.parse(readFileSync(join(ROOT, "tsconfig.base.json"), "utf8")).compilerOptions;
@@ -90,8 +83,6 @@ describe("the exports maps", () => {
 });
 
 describe("a consumer outside the repository (no repo condition)", () => {
-  // A temp project whose node_modules links the workspace packages, as `consumer-init` lays it out: what it imports resolves
-  // through the packages' `exports` maps alone.
   const project = mkdtempSync(join(tmpdir(), "consumer-resolution-"));
     for (const pkg of packages) {
     const name = readPackageJson(pkg).name;
@@ -157,7 +148,6 @@ await kernel.dispose();
   }, SPAWN_TIMEOUT_MS);
 });
 
-/** The file an entry of the exports map names. */
 function exportsTarget(exportsMap: Readonly<Record<string, unknown>>, entry: string): string {
   return String(exportsMap[entry === "" ? "." : `./${entry}`]);
 }

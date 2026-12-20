@@ -1,8 +1,3 @@
-/**
- * An OpenAI chat completion to a `ChatResult`: the same shape with the gaps filled (compatible servers leave `id`,
- * `created`, `system_fingerprint` or `usage` out), `function_call` read as `tool_calls`, a server's own reasoning field
- * (`reasoning_content` or `reasoning`) kept as `reasoning`, and the usage recomputed in one place.
- */
 
 import { ChatErrorType, ChatFinishReason, ReasoningDetailType, chatError, fail, ok } from "../Converter";
 import type { ChatError, ChatResult, ResponseContext, Result } from "../Converter";
@@ -13,7 +8,6 @@ import type { OpenAiWire } from "./OpenAiWire";
 
 const CHAT_OBJECT = "chat.completion";
 const FINISH_FUNCTION_CALL = "function_call";
-/** The `format` a reasoning detail carries when an OpenAI-shaped server wrote the text. */
 export const OPENAI_REASONING_FORMAT = "openai-chat-v1";
 
 const FINISH_REASONS: ReadonlySet<string> = new Set(Object.values(ChatFinishReason));
@@ -25,7 +19,6 @@ export function openAiFinishReason(finish: unknown): ChatFinishReason {
   return typeof finish === "string" && FINISH_REASONS.has(finish) ? (finish as ChatFinishReason) : ChatFinishReason.Stop;
 }
 
-/** OpenAI's usage as the chat shape's: its `prompt_tokens` already holds the cache reads, and `completion_tokens` the reasoning. */
 export function openAiUsage(usage: unknown): ChatUsage | undefined {
   const raw = openAiRecord(usage);
   if (typeof raw["prompt_tokens"] !== "number" || typeof raw["completion_tokens"] !== "number") {
@@ -45,7 +38,6 @@ export function openAiUsage(usage: unknown): ChatUsage | undefined {
   });
 }
 
-/** The reasoning text a server put on a message or delta, under whichever name it uses. */
 export function openAiReasoningText(holder: OpenAiWire): string | undefined {
   for (const key of ["reasoning", "reasoning_content"]) {
     if (typeof holder[key] === "string" && holder[key] !== "") {

@@ -1,10 +1,3 @@
-/**
- * The one rule for "a url on this machine": `http:` only, a loopback host (`127.0.0.1`, `localhost`) or a host the person added by hand,
- * no username or password, any port. `candidate_view` (the agent's browser) and the dock's Browser pane (the app) both use it, so the two
- * cannot drift. No imports: the app loads it in the browser without the core barrel.
- *
- * Protected-path material (docs/SELF_EDIT.md): the CSP `frame-src` of `tauri.conf.json` says the same thing and is pinned by `tests/app/Csp.test.ts`.
- */
 
 export const LOCAL_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost"]);
 
@@ -18,7 +11,6 @@ export type LocalUrlReason = (typeof LocalUrlReason)[keyof typeof LocalUrlReason
 
 export type LocalUrlResult = { readonly ok: true; readonly url: URL } | { readonly ok: false; readonly reason: LocalUrlReason };
 
-/** Parses `input` and checks the rule; `extraHosts` are the hosts the person added (compared in lower case, as `URL.hostname` is). */
 export function localUrl(input: string, extraHosts: readonly string[] = []): LocalUrlResult {
   let url: URL;
   try {

@@ -1,12 +1,3 @@
-/**
- * `MikroSessionRepository`: `ISessionRepository` over MikroORM (every method),.
- *
- * Writes use MikroORM. The list query uses SQL for visibility and cursor filters, then hydrates the selected rows.
- *
- * `delete` owns the cascade: sessions, timelines and turns point at one another, so it lets go of the cycle first and then
- * deletes in order; a fork keeps its copy and loses only the pointer back. The tables of the other repositories are deleted by
- * name (they are not this repository's entities).
- */
 
 import { type Session, type SessionMoveKind, sessionSources, sessionTarget } from "@agent-harness/sessions";
 import type { ISessionRepository, SessionListQuery } from "@agent-harness/sessions/repositories/Sessions";
@@ -21,7 +12,6 @@ export { OPEN_TURN_STATES };
 
 const KIND = "session";
 
-/** The data of a session event: ids and the title only. */
 function sessionData(sessionId: string, title: string | null | undefined): Record<string, unknown> {
   return { session_id: sessionId, ...(title == null ? {} : { title }) };
 }
@@ -33,13 +23,11 @@ export class MikroSessionRepository implements ISessionRepository {
     return this.unit.remember(KIND, session.id, session);
   }
 
-  /** `lock` is `FOR UPDATE` over PostgreSQL; SQLite has one writer, so every unit is already single flight per session. */
   async get(sessionId: string, options: { readonly lock?: boolean } = {}): Promise<Session | null> {
     const found = await this.unit.one<Session>(SessionEntity, { id: sessionId }, options.lock === true ? "update" : undefined);
     return found === null ? null : this.seen(found);
   }
 
-  /** `FOR KEY SHARE SKIP LOCKED` over PostgreSQL, in id order: the given sessions that exist and that no other unit holds for update. SQLite: the ones that exist (one writer). */
   async holdKeys(sessionIds: readonly string[]): Promise<ReadonlySet<string>> {
     if (sessionIds.length === 0) {
       return new Set();
@@ -56,7 +44,7 @@ export class MikroSessionRepository implements ISessionRepository {
   async list(query: SessionListQuery): Promise<readonly Session[]> {
     const where = allOf([
       query.ownerId == null ? undefined : { text: "owner_id = ?", params: [query.ownerId] },
-      visibilityClause(this.unit.dialect, query.visible), // the policy's decision, made by the query and not after it
+      visibilityClause(this.unit.dialect, query.visible),
       query.createdFrom == null ? undefined : { text: "created_at >= ?", params: [query.createdFrom.getTime()] },
       query.createdTo == null ? undefined : { text: "created_at < ?", params: [query.createdTo.getTime()] },
       query.agentRef == null ? undefined : { text: `${effectiveAgent("sessions")} = ?`, params: [query.agentRef] },
@@ -86,12 +74,10 @@ export class MikroSessionRepository implements ISessionRepository {
     options: { readonly tenant?: string } = {},
   ): Promise<Session | null> {
     const found = await this.unit.rows<Session>(SessionEntity, { tenant: options.tenant ?? "default", trigger, idempotencyKey: key });
-    // a null source counts as one value (the unique index says `coalesce(source, '')`)
     const match = found.find((session) => (session.source ?? "") === (source ?? ""));
     return match === undefined ? null : this.seen(match);
   }
 
-  /** In a savepoint: losing the race (or the key being taken) undoes this insert and nothing else. */
   async addOnce(session: Session): Promise<boolean> {
     try {
       await savepoint(this.unit, async () => await this.add(session));
@@ -100,7 +86,7 @@ export class MikroSessionRepository implements ISessionRepository {
         session.idempotencyKey === null ||
         (await this.byKey(session.trigger, session.source, session.idempotencyKey, { tenant: session.tenant })) === null
       ) {
-        throw error; // not the key: something else is wrong
+        throw error;
       }
       return false;
     }
@@ -153,7 +139,6 @@ export class MikroSessionRepository implements ISessionRepository {
     this.seen(session);
   }
 
-  /** Write the session as it is, and stamp `updatedAt`. A session that was never added is not an error: nothing is written. */
   async save(session: Session): Promise<void> {
     session.updatedAt = this.unit.now();
     const changed = await this.unit.update(SessionEntity, { id: session.id }, without(session, "id", "state"));
@@ -176,7 +161,6 @@ export class MikroSessionRepository implements ISessionRepository {
     return true;
   }
 
-  /** Set the title and the run that set it, in one `UPDATE`; the session this repository returned shows it. */
   async setTitle(sessionId: string, title: string | null, runId: string | null): Promise<void> {
     await this.unit.update(SessionEntity, { id: sessionId }, { title, titleRunId: runId });
     this.unit.refresh(KIND, sessionId, { title, titleRunId: runId });
@@ -203,23 +187,18 @@ export class MikroSessionRepository implements ISessionRepository {
 
   async delete(sessionId: string): Promise<number> {
     const deleted = await this.get(sessionId, { lock: true });
-    // the tombstone names the project the session was bound to, so its members are told (read before the binding goes)
     const projectId = deleted === null ? null : ((await select<{ project_id: string }>(this.unit, "select project_id from session_projects where session_id = ?", [sessionId]))[0]?.project_id ?? null);
     const turnIds = (await this.unit.rows<{ id: string }>(SessionTurnEntity, { sessionId })).map((turn) => turn.id);
     const timelineIds = (await this.unit.rows<{ id: string }>(SessionTimelineEntity, { sessionId })).map((timeline) => timeline.id);
     const forks = await this.unit.count(SessionEntity, { forkedFromSessionId: sessionId });
 
-    // a fork keeps its copy: only the pointers back into this session are let go
     await this.unit.update(SessionEntity, { forkedFromSessionId: sessionId }, { forkedFromSessionId: null, forkedFromTurnId: null });
     if (turnIds.length > 0) {
       await this.unit.update(SessionTurnEntity, { originTurnId: { $in: turnIds } }, { originTurnId: null });
     }
-    // sessions, timelines and turns point at one another: let go of the cycle, then everything can go in order
     await this.unit.update(SessionEntity, { id: sessionId }, { activeTimelineId: null, forkedFromTurnId: null });
     await this.unit.update(SessionTimelineEntity, { sessionId }, { branchedFromTurnId: null });
 
-    // what hangs off a turn, then off the session, by table name: those tables belong to other repositories. Vectors, jobs and
-    // edges first: the jobs are found through the facts, edges and turn summaries they are about, and an edge points at a message
     await dropSessionOwners(this.unit, sessionId);
     const marks = turnIds.map(() => "?").join(", ");
     if (turnIds.length > 0) {
@@ -267,7 +246,6 @@ export class MikroSessionRepository implements ISessionRepository {
     await this.unit.delete(SessionTurnEntity, { sessionId });
     await this.unit.delete(SessionTimelineEntity, { sessionId });
     await this.unit.delete(SessionEntity, { id: sessionId });
-    // Unknown ids have no authority to announce. Keep the tombstone's tenant and owner after the row is gone.
     if (deleted !== null) {
       await emitEvent(this.unit, EventType.SessionDeleted, sessionId, { session_id: sessionId, tenant: deleted.tenant, owner_id: deleted.ownerId, ...(projectId === null ? {} : { project_id: projectId }) });
     }

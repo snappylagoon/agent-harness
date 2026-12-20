@@ -30,51 +30,38 @@ import { FullLoopWorld, fullLoopSteps } from "../FullLoop/FullLoopSteps";
 
 const REPO_PLUGINS = resolve(import.meta.dir, "../../../../packages").replaceAll("\\", "/");
 
-/** Where the scenario's storage is: the database the run was pointed at (`STORAGE_URL`), a file of its own otherwise. */
 function storageUrl(dir: string): string {
   const url = process.env["STORAGE_URL"] ?? "";
   if (/^postgres/i.test(url)) {
-    // one database for the run: scenarios are told apart by their tenant, which every scenario makes up for itself
     return url;
   }
   return `${/^sqlite/i.test(url) ? "sqlite" : "libsql"}:${dir}/data/memory.db`;
 }
 
-/** One session of a scenario: its id and whose it is. */
 interface IScenarioSession {
   readonly id: string;
   readonly owner: string;
   readonly tenant: string;
 }
 
-/** A scenario of memory: sessions of several people and tenants on one store, with scripted models and a hashing embedder. */
 export class MemoryWorld extends FullLoopWorld {
-  /** Every scenario has a tenant of its own: a shared database (PostgreSQL) never mixes two scenarios' facts. */
   readonly tenant = `acme-${crypto.randomUUID().slice(0, 8)}`;
-  /** The tenant the host acts in (its access policy is bound to it); the scenario's own unless a step says another. */
   hostTenant = this.tenant;
 
-  /** The session type of the scenario (its settings are the scenario's). */
   readonly type = `chat-${this.tenant.slice(-8)}`;
 
   readonly named = new Map<string, IScenarioSession>();
 
-  /** The `operations.memory` the type `chat` is given. */
   memory: Record<string, unknown> | null = null;
 
-  /** What the agent definition says of the facts it may reach (`memory_access`). */
   access: Record<string, unknown> | null = null;
 
-  /** The embedder (`<provider>:<model>`), or none: nothing is embedded and a search is full text only. */
   embedder: string | null = null;
 
-  /** The model that judges how a new fact relates to the nearest kept ones (the type's `memory.resolve` executor), when the embedder resolves facts. */
   resolver: string | null = null;
 
-  /** The side calls' models, by operation id (`memory.extract`): the agent's `operations` settings, built from them. */
   readonly sideModels: Record<string, string> = {};
 
-  /** The agent's `operations` settings: each side call's first `chat` executor on its model. */
   get operations(): Record<string, unknown> {
     const out: Record<string, { operations: Record<string, unknown> }> = {};
     for (const [id, model] of Object.entries(this.sideModels)) {
@@ -86,10 +73,8 @@ export class MemoryWorld extends FullLoopWorld {
 
   drained: DrainOutcome | undefined;
 
-  /** What `memory` said, when a scenario called it. */
   searched = "";
 
-  /** `$TENANT` in anything a feature writes is the scenario's tenant: the plugins file is written before a session opens. */
   override fill(text: string): string {
     return super.fill(text).replaceAll("$TENANT", this.tenant);
   }
@@ -107,7 +92,6 @@ export class MemoryWorld extends FullLoopWorld {
     }).concat([this.embeddingRow()]);
   }
 
-  /** The host's embedding model, now: set before the kernel boots it is the row's, after, the row is replaced and its dependents follow. */
   async useEmbedder(model: string | null): Promise<void> {
     this.embedder = model;
     if (this.kernel !== undefined) {
@@ -115,7 +99,6 @@ export class MemoryWorld extends FullLoopWorld {
     }
   }
 
-  /** The one home of the embedding model: the `embedding` seam, read by the tools, the recall, the journal and the drain alike. */
   embeddingRow(): Record<string, unknown> {
     const model = this.embedder ?? "none";
     return {
@@ -129,7 +112,6 @@ export class MemoryWorld extends FullLoopWorld {
     return this.embedder === null ? null : MemoryEmbeddingSchema.parse({ model: this.embedder });
   }
 
-  /** The fake provider `id`'s binding, built: what its script and its embedder recorded. */
   binding(id: string): FakeBinding {
     const entry = this.live.root.providers.get(id) as IBindingProviderEntry | undefined;
     if (entry === undefined) {
@@ -138,7 +120,6 @@ export class MemoryWorld extends FullLoopWorld {
     return entry.factory() as FakeBinding;
   }
 
-  /** The session's graph and what the agent may reach of facts, as the type says. */
   override agentSource(): IAgentSource {
     return new StaticAgentSource(async (_session, config, commit) => {
       const graph = graphKind("chat")?.graphFor?.(config) ?? null;
@@ -149,14 +130,11 @@ export class MemoryWorld extends FullLoopWorld {
   }
 
   override hostOptions(): Partial<HostOptions> {
-    // the host acts in the scenario's tenant: its access policy is bound to the host tenant, so a session of another tenant is not viewable by it
     return { searchTimeoutSeconds: 5, tenant: this.hostTenant };
   }
 
-  /** Open a session of `owner` in `tenant`; the type `chat` is made, with the scenario's memory settings, on the first. */
   async openNamed(name: string, owner: string, tenant: string): Promise<void> {
     const env = this.env ?? (await this.openEnv());
-    // a type of the scenario's own: on a shared database no scenario inherits another's settings
     if ((await env.uow.sessionTypes.get(this.type)) === null) {
       await env.uow.sessionTypes.add(newSessionType({ code: this.type, name: "Chat" }));
     }
@@ -175,10 +153,6 @@ export class MemoryWorld extends FullLoopWorld {
     this.named.set(name, { id: seeded.session.id, owner, tenant });
   }
 
-  /**
-   * The type's `operations`: the scenario's memory settings with the resolution judge it names (the type's `memory.resolve`
-   * executor), and the turn summary when `summaries` asks for it.
-   */
   typeOperations(summaries = false): Record<string, unknown> {
     const memory = this.memory ?? {};
     const operations = (memory["operations"] ?? {}) as Record<string, Record<string, unknown>>;
@@ -197,7 +171,6 @@ export class MemoryWorld extends FullLoopWorld {
 
   async say(name: string, text: string): Promise<void> {
     const one = this.sessionOf(name);
-    // the host's policy is bound to the scenario's tenant: a session of another tenant is driven with a policy of its own tenant
     const env = one.tenant === this.hostTenant ? this.sessionEnv : { ...this.sessionEnv, access: new OwnerOnly(one.tenant) };
     const out = await generate(env, { caller: AiCallerSchema.parse({ id: one.owner }), sessionId: one.id, message: text });
     await this.sessionEnv.uow.commit();
@@ -226,7 +199,6 @@ const steps = memorySteps;
 memorySteps.use(fullLoopSteps as unknown as StepRegistry<MemoryWorld>);
 void REPO_PLUGINS;
 
-// ── the deployment ──
 
 steps.step("the chat sessions keep memory as:", (world: MemoryWorld, yaml: string) => {
   world.memory = Bun.YAML.parse(yaml) as Record<string, unknown>;
@@ -248,7 +220,6 @@ steps.step("the side call {string} runs on {string}", (world: MemoryWorld, opera
   world.sideModels[operation] = model;
 });
 
-// ── sessions ──
 
 steps.step("{string} opens the session {string}", async (world: MemoryWorld, owner: string, name: string) => {
   await world.openNamed(name, owner, world.tenant);
@@ -266,7 +237,6 @@ steps.step("the turn ended as {string}", (world: MemoryWorld, state: string) => 
   expect<string>(world.outputs[world.outputs.length - 1]!.turn.state).toBe(state);
 });
 
-// ── facts ──
 
 steps.step("the session {string} holds {int} facts", async (world: MemoryWorld, name: string, count: number) => {
   const facts = await world.factsOf(name);
@@ -305,7 +275,6 @@ steps.step("the embedder runs", async (world: MemoryWorld) => {
 });
 
 steps.step("the embedder embedded {int} facts", (world: MemoryWorld, count: number) => {
-  // a shared database may hold the facts of another scenario that were never embedded: the embedder takes those too
   expect(world.drained?.embedded).toBeGreaterThanOrEqual(count);
 });
 
@@ -321,9 +290,7 @@ steps.step("the embedding model of {string} is up again", (world: MemoryWorld, p
   world.binding(provider).embedding.failing = false;
 });
 
-// ── what the models were asked ──
 
-/** The requests a scripted provider's model got, as text. */
 function requests(world: MemoryWorld, provider: string): string[] {
   return world.binding(provider).scripted.requests.map((request) => textOfRequest(request));
 }
@@ -356,7 +323,6 @@ steps.step("the memory resolution judge is {string}", (world: MemoryWorld, model
   world.resolver = model;
 });
 
-// ── more of what a person does ──
 
 steps.step("the kernel is rebooted over the same store", async (world: MemoryWorld) => {
   await world.reboot("plugins.yaml");
@@ -418,9 +384,7 @@ steps.step("the fact {string} of the session {string} is not superseded", async 
   expect(fact!.supersededBy).toBeNull();
 });
 
-/** What the tenant's search finds for `owner` asking `text`, as statements (the service every host search goes through). */
 async function searched(world: MemoryWorld, owner: string, text: string, tenant: string): Promise<string[]> {
-  // the host's policy is bound to the scenario's tenant: a search of another tenant runs under that tenant's own policy
   const env = tenant === world.hostTenant ? world.sessionEnv : { ...world.sessionEnv, access: new OwnerOnly(tenant) };
   const found = await searchSessionMemory(env, {
     tenant,
@@ -473,7 +437,6 @@ steps.step("a search by {string} for {string} is not semantic and finds {string}
   expect(found.hits.map((hit) => hit.memory.statement)).toContain(statement);
 });
 
-// ── the trace ──
 
 steps.step("{string} explains the session {string} from its stored data", async (world: MemoryWorld, owner: string, name: string) => {
   const caller = AiCallerSchema.parse({ id: owner });

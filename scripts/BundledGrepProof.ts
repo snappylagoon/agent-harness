@@ -1,13 +1,3 @@
-// Proof that history search in grep mode (it scans with `grepScan`, which runs a Worker) works in a BUNDLE, as the packaged app runs it
-// (docs/BUNDLE_CONTRACT.md, section "Prove it"). Same approach as CompiledDictationProof.ts.
-//
-//   bun scripts/BundledGrepProof.ts --kind script|compiled --work <new or empty folder> [--no-workers] [--keep]
-//
-//   script    the managed desktop's engine: `BuildSidecar --script --minify` of ManagedDesktopEntry.ts, run by a copy of bun.exe
-//   compiled  the sidecar: `BuildSidecar --minify` (bun build --compile) of Sidecar.ts
-//   --no-workers  builds WITHOUT `--registered-workers` (the state before the registry): the search must then fail loudly, not hang
-//
-// Everything stays in <work>: a temp data folder, a free port (port 0), a minimal environment. Only the process this script starts is stopped, by pid.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -94,7 +84,6 @@ try {
   const session = await call("/sessions", { title: "grep proof" });
   const sessionId = session.json?.data?.session?.id as string | undefined;
   if (sessionId === undefined) throw new Error(`no session: ${session.status} ${JSON.stringify(session.json)}`);
-  // a fact is kept with a turn it came from: run one scripted turn (the consumer set's model is fake:scripted)
   const turn = await call(`/sessions/${sessionId}/turns`, { message: "What time is it?" });
   const turnId = turn.json?.data?.turn?.id as string | undefined;
   if (turnId === undefined) throw new Error(`no turn: ${turn.status} ${JSON.stringify(turn.json)}`);
@@ -104,7 +93,6 @@ try {
     if (tries > 60) throw new Error(`the turn did not end: state ${got?.data?.turn?.state} ${JSON.stringify(got).slice(600, 1500)}`);
     await Bun.sleep(500);
   }
-  // history search in grep mode scans the turns of the session with grepScan (the worker)
   const found = await call("/history/search", { mode: "grep", pattern: "wh+at ti+me" });
   const hits = (found.json?.data?.hits ?? []) as unknown[];
   log(`history.search grep "wh+at ti+me": status ${found.status}, ${hits.length} hits, body ${JSON.stringify(found.json).slice(0, 500)}`);
@@ -122,7 +110,6 @@ try {
     try {
       (child.stdin as { end(): void }).end();
     } catch {
-      // already closed
     }
     const ended = await Promise.race([child.exited, new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
     if (ended === null) child.kill();

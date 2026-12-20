@@ -1,4 +1,3 @@
-/** `MikroBrowserProfileRepository`: `IBrowserProfileRepository` over MikroORM. A write that changes the content, or a removal, appends `browser_profiles.changed` in the same unit. */
 
 import { EventType } from "@agent-harness/event-bus";
 import type { BrowserProfileRecord, IBrowserProfileRepository } from "@agent-harness/sessions";
@@ -7,7 +6,6 @@ import type { MikroUnit } from "../Unit";
 import { emitEvent } from "./Emit";
 import { without } from "./Support";
 
-/** Whether the stored row already holds this content (name, description, mode, patterns: in order). */
 function sameContent(a: BrowserProfileRecord, b: BrowserProfileRecord): boolean {
   return a.name === b.name && a.description === b.description && a.mode === b.mode && a.patterns.length === b.patterns.length && a.patterns.every((pattern, index) => pattern === b.patterns[index]);
 }

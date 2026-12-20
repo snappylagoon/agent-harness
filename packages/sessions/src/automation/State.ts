@@ -12,7 +12,6 @@ export type AutomationRunState =
   | { phase: "finalizing"; attempt: AutomationAttempt; outcome: AutomationOutcome; reason: string; exitedAt: number; report: { assertions: readonly AssertionRecord[] } | null }
   | { phase: "terminal"; outcome: AutomationOutcome; reason: string; finishedAt: number; report: { assertions: readonly AssertionRecord[] } | null };
 
-/** Pinned once; source updates, grant changes and retries never rewrite an existing request. */
 export interface AutomationRunSnapshot {
   scriptId: string; revision: number; source: string; sourceSha256: string;
   inputs: Readonly<Record<string, unknown>>; grantId: string; grantHash: string;
@@ -43,12 +42,6 @@ export function automationIdentityMatches(a: ExecutorIdentity, b: ExecutorIdenti
 }
 const stoppedOutcome = (reason: AutomationStopReason): AutomationOutcome => reason === "timed_out" ? "timed_out" : reason === "executor_lost" ? "lost" : "cancelled";
 
-/**
- * approved grant -> queued -> starting -> running -> finalizing -> terminal
- * active -> stopping -> finalizing only with exact owned exit; no lease expiry can imply exit.
- * Terminal is immutable. Retry creates a new request and requires explicit user intent.
- * First committed stop/result wins; duplicate, wrong-worker and stale-epoch evidence is inert.
- */
 export function nextAutomationRun(run: AutomationRun, event: AutomationRunEvent, now: number): AutomationRun {
   const state = run.state;
   if (state.phase === "terminal") return run;
@@ -67,7 +60,6 @@ export function nextAutomationRun(run: AutomationRun, event: AutomationRunEvent,
     case "started": if (state.phase === "starting") next = { phase: "running", attempt: state.attempt }; break;
     case "refused":
       if (state.phase === "starting") next = terminal("rejected", event.reason);
-      // Refusal confirms that this exact start did not launch, even if cancellation won meanwhile.
       else if (state.phase === "stopping") next = terminal(stoppedOutcome(state.reason), state.reason);
       break;
     case "stop":

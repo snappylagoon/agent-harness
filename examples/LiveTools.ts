@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { AiAgent, aiAgentResponseOutputText, AiToolAccess, BuiltinTool, builtinTools, tool } from "@agent-harness/agent";
 
-// bun examples/LiveTools.ts [model]
 const model = process.argv[2] ?? "ollama:qwen3.5:9b";
 const writes: string[] = [];
 const approvals: string[] = [];

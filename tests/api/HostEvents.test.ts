@@ -5,8 +5,6 @@ import type { CallContext } from "@agent-harness/api/Context";
 import { HostLoop } from "@agent-harness/core";
 import { METHODS } from "@agent-harness/protocol";
 
-// `host.events` carries the loop names the host reports: every `HostLoop` parses against the method's event schema, and an
-// event the schema refuses is dropped (logged), never sent.
 
 type Listener = (event: unknown) => void;
 

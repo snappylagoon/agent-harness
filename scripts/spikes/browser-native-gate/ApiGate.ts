@@ -32,7 +32,7 @@ async function socketCase(origin: string | null, kind: "invalid_token" | "method
         socket.send(JSON.stringify({ id: index, method, params: { id: fixture.terminalId, client_id: "g1b-hostile", visible: true } }));
     });
     socket.addEventListener("message", (event) => seen.push(JSON.parse(String(event.data))));
-    socket.addEventListener("error", () => { /* close records pre-upgrade refusal too */ });
+    socket.addEventListener("error", () => {  });
     socket.addEventListener("close", (event) => { clearTimeout(timer); resolve({ opened, code: event.code, messages: seen }); });
   });
 }

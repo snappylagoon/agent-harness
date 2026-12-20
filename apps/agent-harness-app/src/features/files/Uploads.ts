@@ -2,9 +2,6 @@ import { useEffect, useRef } from "react";
 
 import { assertNever } from "@agent-harness/client-sdk";
 
-// The upload queue of the attachments screen, as a reducer: files are sent one at a time, and each is queued, uploading, done or failed.
-// The SDK sends a file in one request and reports no byte count while it goes, so progress is by file and by bytes of the files finished;
-// the file in flight is shown as uploading, never as a made-up percentage.
 
 export type UploadStatus = "queued" | "uploading" | "done" | "failed";
 
@@ -36,7 +33,6 @@ export function uploadsReducer(state: readonly UploadItem[], action: UploadActio
   }
 }
 
-/** How far the queue is: files finished (done or failed) over all, and the same in bytes. */
 export function progressOf(items: readonly UploadItem[]): { finished: number; total: number; percent: number } {
   const finished = items.filter((item) => item.status === "done" || item.status === "failed");
   const bytes = items.reduce((sum, item) => sum + item.size, 0);
@@ -46,10 +42,8 @@ export function progressOf(items: readonly UploadItem[]): { finished: number; to
 
 type BadgeTone = "default" | "secondary" | "outline" | "destructive";
 
-/** The Badge tone of each upload status. */
 export const UPLOAD_VARIANT: Readonly<Record<UploadStatus, BadgeTone>> = { queued: "outline", uploading: "secondary", done: "default", failed: "destructive" };
 
-/** The files of a drop or a picker, as `File`s; a path (the desktop dialog gives paths) cannot be read by the page and is reported. */
 export function splitPicked(picked: readonly (File | string)[]): { files: File[]; unreadable: string[] } {
   const files: File[] = [];
   const unreadable: string[] = [];
@@ -63,7 +57,6 @@ export function splitPicked(picked: readonly (File | string)[]): { files: File[]
   return { files, unreadable };
 }
 
-/** Call `tick` every half second while `active`: the list of files looks again while a file is still being read. */
 export function usePollWhile(active: boolean, tick: () => void, everyMs = 500): void {
   const latest = useRef(tick);
   latest.current = tick;

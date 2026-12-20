@@ -1,4 +1,3 @@
-/** `plugins.set_enabled` and `plugins.reset` (docs/specs/PLUGINS_MANAGER_PLAN.md): change a shipped row and the person's override of it together. */
 
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";
@@ -20,7 +19,6 @@ const rowOf = (host: Overridable, id: string): PluginListed => {
   return row;
 };
 
-/** `plugins.set_enabled`: switch the row, keep the choice. Equal to the shipped value, the override is dropped (the plugin is `builtin` again). */
 export async function setPluginEnabled(host: Overridable, input: { readonly id: string; readonly enabled: boolean }): Promise<PluginListed> {
   const row = rowOf(host, input.id);
   if (!input.enabled && !row.canDisable) {
@@ -35,7 +33,6 @@ export async function setPluginEnabled(host: Overridable, input: { readonly id: 
   return changed;
 }
 
-/** `plugins.reset`: drop the override and put the row as shipped. */
 export async function resetPlugin(host: Overridable, input: { readonly id: string }): Promise<PluginListed> {
   rowOf(host, input.id);
   const { [input.id]: _dropped, ...others } = host.pluginOverrides.current();

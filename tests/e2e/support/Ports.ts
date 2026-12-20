@@ -1,6 +1,5 @@
 import { createServer } from "node:net";
 
-/** A free TCP port on the loopback address: listen on 0, read the port, close. */
 export async function freePort(): Promise<number> {
   return await new Promise<number>((resolve, reject) => {
     const server = createServer();

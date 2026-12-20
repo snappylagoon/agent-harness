@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { GitError, normalizePath, runGit } from "@agent-harness/plugin-projects/Git";
 import { probeGit } from "@agent-harness/plugin-projects/Probe";
 
-// The git probe on temporary repositories (created in a temp folder, removed afterwards) and on a fake runner (docs/PROJECTS.md).
 
 let base = "";
 const at = (name: string): string => join(base, name);
@@ -32,7 +31,6 @@ afterAll(() => {
   try {
     git(at("repo"), "worktree", "prune");
   } catch {
-    // the folder is removed next
   }
   rmSync(base, { recursive: true, force: true });
 });

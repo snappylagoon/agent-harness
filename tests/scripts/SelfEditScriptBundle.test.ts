@@ -28,7 +28,7 @@ test("relocated trusted script closure opens real SQLite and SDK without workspa
           const chunk = await reader.read(); if (chunk.done) throw new Error(`script engine ended: ${await new Response(child!.stderr).text()}`);
           pending += new TextDecoder().decode(chunk.value); if (pending.length > 65536) throw new Error("script metadata exceeded bound");
           for (;;) { const at = pending.indexOf("\n"); if (at < 0) break; const line = pending.slice(0, at); pending = pending.slice(at + 1);
-            try { const metadata = JSON.parse(line); if (metadata.event === "listening") port = metadata.port; } catch { /* Startup logs are private. */ }
+            try { const metadata = JSON.parse(line); if (metadata.event === "listening") port = metadata.port; } catch {  }
           }
         }
       }, () => new Error("STALE: relocated script startup"));

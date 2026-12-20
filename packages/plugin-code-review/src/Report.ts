@@ -24,7 +24,6 @@ export interface ReportInput {
   readonly findings: readonly ReportFinding[];
 }
 
-/** A finding is shown unless a person or the filter set it aside. */
 const SHOWN: ReadonlySet<FindingState> = new Set([FindingState.Pending, FindingState.Confirmed, FindingState.Applied]);
 
 const rank = (severity: string): number => {
@@ -34,11 +33,6 @@ const rank = (severity: string): number => {
 
 const where = (f: ReportFinding): string => (f.start_line > 0 ? `${f.path}:${f.start_line}${f.end_line > f.start_line ? `-${f.end_line}` : ""}` : f.path);
 
-/**
- * The review as Markdown: a coverage line, then the findings most serious first. A finding with lines 0 and 0 goes under
- * "File level" because its place could not be found (the host must not pretend it knows the line). Dismissed, false-positive and
- * removed findings are counted, not listed.
- */
 export function renderReport(input: ReportInput): string {
   const count = (state: ItemState): number => input.items.filter((i) => i.state === state).length;
   const selected = input.items.length - count(ItemState.Excluded);

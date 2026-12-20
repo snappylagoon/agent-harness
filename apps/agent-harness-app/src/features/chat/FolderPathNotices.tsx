@@ -8,8 +8,6 @@ import { LinkScopeKind, PathPhase, visibleNotices } from "./FolderPaths";
 import type { PathNotice } from "./FolderPaths";
 import type { FolderPaths } from "./useFolderPaths";
 
-// What the composer says of the folder paths it found (FolderPaths.ts): a folder added says where (this chat's file tools, or the project) with Undo and a close button, a
-// folder the host refused says why. Nothing for a path that is a file, is missing or was reachable already. A notice is a status, never a dialog: it does not hold the message.
 
 const WHERE = { [LinkScopeKind.Workspace]: "the folders the model can reach", [LinkScopeKind.Project]: "this project's repos" } as const;
 

@@ -1,10 +1,3 @@
-/**
- * `MikroApprovalClaimRepository`: `IApprovalClaimRepository` over MikroORM.
- *
- * Two claimers of one ask give one winner: the first insert wins (the loser's primary-key error is caught in a savepoint), and a
- * takeover of an expired row is one conditional `UPDATE` on the holder and expiry it read, whose row count says who won.
- * A claim that starts (insert or takeover) emits `approval.claimed`; a refresh emits nothing; a release emits `approval.released`.
- */
 
 import { EventActorKind, EventType } from "@agent-harness/event-bus";
 import {
@@ -21,7 +14,6 @@ import { type MikroUnit, isBusy } from "../Unit";
 import { emitEvent } from "./Emit";
 import { savepoint } from "./Support";
 
-/** The attempts a claim makes when a row appears or goes between its read and its write, and the wait between them (a busy SQLite writer). */
 const ATTEMPTS = 50;
 const WAIT_MS = 10;
 
@@ -70,7 +62,6 @@ export class MikroApprovalClaimRepository implements IApprovalClaimRepository {
       }
       current = await this.get(approvalId);
     }
-    // the row kept changing under us: whoever holds it now wins
     const holder = await this.get(approvalId);
     if (holder === null) {
       throw new Error(`approval ${approvalId}: the claim could not be written`);
@@ -98,16 +89,15 @@ export class MikroApprovalClaimRepository implements IApprovalClaimRepository {
     await this.unit.delete(SessionApprovalClaimEntity, { approvalId });
   }
 
-  /** Insert the row: false when another claimer's row is there first. */
   private async insertOnce(claim: SessionApprovalClaim): Promise<boolean> {
     try {
       await savepoint(this.unit, async () => await this.unit.insert(SessionApprovalClaimEntity, claim));
     } catch (error) {
       if (isBusy(error)) {
-        return false; // another writer holds the database: the same loss
+        return false;
       }
       if ((await this.get(claim.approvalId)) === null) {
-        throw error; // not the key: something else is wrong
+        throw error;
       }
       return false;
     }

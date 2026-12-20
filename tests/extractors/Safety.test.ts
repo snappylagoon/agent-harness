@@ -7,8 +7,6 @@ import { docxExtractor, xlsxExtractor } from "@agent-harness/plugin-extractors";
 
 import { declareSize, docx, para, xlsx, zip } from "./Fixtures";
 
-// The safety rules of docs/EXTRACTION.md, one behaviour each. These run the extractors in this thread: the worker adds a
-// time limit, not a different parser.
 const limits = { ...DEFAULT_FILE_LIMITS };
 const read = (bytes: Uint8Array, limit = limits) => docxExtractor.extract({ bytes, mediaType: "docx" }, limit);
 
@@ -24,7 +22,6 @@ async function refusal(promise: Promise<unknown>): Promise<FileExtractionError> 
 
 describe("zip limits", () => {
   test("a declared size over maxUnzippedBytes is refused before anything is inflated", async () => {
-    // Only the header is read for this: the entry is never inflated.
     const archive = declareSize(docx(para("x")), 10 * 1024 * 1024);
     const error = await refusal(read(archive, { ...limits, maxUnzippedBytes: 1024 * 1024 }));
     expect([error.code, error.limit]).toEqual(["limit_exceeded", "maxUnzippedBytes"]);

@@ -1,27 +1,13 @@
 import { speechQualityOf } from "./Speech";
 import type { SpeechQuality } from "./Speech";
 
-/**
- * What dictation can download (docs/DICTATION.md; it lives in core because the model catalogue builds its `local` provider from it, `models/LocalSpeech.ts`): the local models, each a GGUF file at a pinned immutable Hugging Face revision, with its size and
- * sha256 (checked on download; read from the Hugging Face tree API, which gives the LFS sha256, and equal to Orca's pins). A model is fetched only with
- * the person's consent. The engine is NOT downloaded: it is bundled (pinned dependencies, packaged by `scripts/PackageEngine.ts`), so this file also
- * holds the engine package name per platform and architecture.
- *
- * The quality rating comes from `meanErrorPercent`, the mean of Orca's bench of the same GGUF files (references/orca `speech-model-error-rates.ts`:
- * LibriSpeech for English, FLEURS for the rest; WER, CER for ja, ko, zh) over the languages measured, through `speechQualityOf` of core.
- * Whether transcribe-cpp 0.6.0 loads each file is a device gate (docs/DICTATION.md): the sizes, hashes and licences are verified, a load is not.
- */
 export type ModelEntry = {
   readonly id: string;
   readonly name: string;
-  /** One line for the model table. */
   readonly description: string;
   readonly quality: SpeechQuality;
-  /** Mean measured error rate in percent, the input of `quality`. */
   readonly meanErrorPercent: number;
-  /** The model the app suggests (one in the catalogue). */
   readonly recommended: boolean;
-  /** BCP-47 base codes the model transcribes, or `["*"]` (`SPEECH_ANY_LANGUAGE`) for any. */
   readonly languages: readonly string[];
   readonly url: string;
   readonly fileName: string;
@@ -52,7 +38,6 @@ function entry(
   };
 }
 
-// Language lists are the model cards' (base codes).
 const WHISPER_LANGUAGES = "en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su".split(" ");
 const PARAKEET_V3_LANGUAGES = "bg hr cs da nl en et fi fr de el hu it lv lt mt pl pt ro ru sk sl es sv uk".split(" ");
 const NEMOTRON_LANGUAGES = "en es fr it pt nl de tr ru ar hi ja ko vi uk pl sv cs nb da bg fi hr sk zh hu ro et".split(" ");
@@ -130,7 +115,6 @@ export const NEMOTRON_ASR: ModelEntry = entry(
   { repo: "nemotron-3.5-asr-streaming-0.6b-gguf", revision: "6d44e540bc31b0de1dbe174a3cea87f53a7f22fb", file: "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf", sizeBytes: 751_094_240, sha256: "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c" },
 );
 
-/** The models the host offers, in the order the table shows them. */
 export const MODEL_CATALOGUE: readonly ModelEntry[] = [PARAKEET_TDT_V3, WHISPER_LARGE_V3_TURBO, PARAKEET_TDT_V2, PARAKEET_UNIFIED_EN, NEMOTRON_ASR, WHISPER_TINY];
 
 export const modelEntry = (id: string): ModelEntry | undefined => MODEL_CATALOGUE.find((candidate) => candidate.id === id);

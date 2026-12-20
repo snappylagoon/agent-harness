@@ -8,15 +8,12 @@ import { ComputerProfilesSection } from "./ComputerProfilesSection";
 import { ComputerAvailabilityKind, computerPageView } from "./ComputerModel";
 
 export interface ComputerTabProps {
-  /** The sessions whose status is read; the chat panes on screen when left out. */
   readonly sessionIds?: readonly string[];
 }
 
-/** Settings > Computer. Opening the page changes nothing: it reads the status and shows one person preference. */
 export function ComputerTab({ sessionIds }: ComputerTabProps) {
   const ids = sessionIds ?? dockChatSessionIds();
   const statuses = useComputerStatuses(ids);
-  // Settings opens in its own window with no chat: the host-wide status answers then
   const host = useHostComputerStatus(ids.length === 0);
   const view = computerPageView(ids.length === 0 ? [{ data: host.data, isError: host.isError }] : statuses.map((q) => ({ data: q.data, isError: q.isError })));
   const prefs = useComputerPrefs();

@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { AI_SCOPES, KINDS } from "@agent-harness/core";
 
-// docs/AI_API.md lists every row of the kinds table: its id, its paths and whether it is implemented or reserved.
 
 const page = readFileSync(join(import.meta.dir, "..", "..", "docs", "AI_API.md"), "utf8");
 const lines = page.split("\n");

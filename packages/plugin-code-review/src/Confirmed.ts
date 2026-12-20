@@ -2,7 +2,6 @@ import { shown } from "@agent-harness/core";
 
 import { CONFIRMED_CAP } from "./Names";
 
-/** What the next round is told of a finding already filed. */
 export interface ConfirmedEntry {
   readonly path: string;
   readonly start_line: number;
@@ -18,10 +17,6 @@ const CONTENT_CUT = 300;
 
 const flat = (text: string): string => text.replaceAll(/\s+/g, " ").trim();
 
-/**
- * The `<confirmed_findings>` block of ocr (`agent/util.go`): the findings of earlier rounds, code cut to 200 characters and text
- * to 300, with "Do not repeat them." Empty when there are none. At most `CONFIRMED_CAP` entries, the first ones.
- */
 export function confirmedBlock(entries: readonly ConfirmedEntry[]): string {
   if (entries.length === 0) return "";
   const lines = entries.slice(0, CONFIRMED_CAP).map((e) => {
@@ -32,5 +27,4 @@ export function confirmedBlock(entries: readonly ConfirmedEntry[]): string {
   return ["<confirmed_findings>", "These findings are already filed. Do not repeat them.", ...lines, "</confirmed_findings>"].join("\n");
 }
 
-/** Whether the findings reached the cap, so a further round stops (ocr stops at 30). */
 export const reachedCap = (count: number): boolean => count >= CONFIRMED_CAP;

@@ -5,7 +5,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli } from "./Support";
 
-// `agha notifications`: the wire params each command sends and what it prints.
 
 const row = { id: "ntf_1", kind: "approval_needed", title: "Approval needed", session_id: "ses_1", created_at: "2026-12-10T10:00:00.000Z", seen_at: null, dismissed_at: null };
 

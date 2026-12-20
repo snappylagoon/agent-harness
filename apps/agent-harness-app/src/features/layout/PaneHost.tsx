@@ -52,7 +52,6 @@ import type { ExternalDrop } from "./DockviewView";
 import { setFocusedPane } from "./FocusedPane";
 import type { DockTree, LayoutDoc, LayoutScope, PaneId } from "./Layout";
 import { chatPanesToSuspend, closePane, closeTab, focusPane, groupOfPane, groupsOf, isDraftPane, mergeLibraryLayout, setPaneUrl, updatePaneRef,newBrowserPaneId,openPane } from "./Layout";
-// The new-session landing, in the draft chat pane (the "New session" tab): loaded when the first draft opens.
 const NewSessionScreen = lazy(() => import("../../screens/sessions/NewSessionScreen").then((module) => ({ default: module.NewSessionScreen })));
 import { updateLayout, useLayout } from "./LayoutStore";
 import type { PaneContextValue } from "./PaneContext";
@@ -63,11 +62,8 @@ import { projectVisibleTasks } from "./ProjectTasks";
 import { useTaskBoardAvailable } from "../board/Available";
 import { setDockController, useDockKeys } from "./useDockKeys";
 
-// Projection of an explicitly validated workspace scope. Navigation owns address and selection; this adapter draws the document and reports user changes.
-// Each chat retains its session feed, draft and read-only ownership while other tabs have focus.
 
 
-/** The pane kinds this build can draw: chats, Tasks, Browser and Changes always, terminals only when the host advertises them (`meta.info`, `features.terminals`), plugin panes only when a plugin offers an `app.pane` entry. */
 export const paneKindsAvailable = (host: { readonly terminals: boolean; readonly pluginPanes?: boolean; readonly tasks?: boolean } = { terminals: false }): readonly PaneKind[] => [
   PaneKind.Chat,
   ...(host.tasks === false ? [] : [PaneKind.Tasks]),
@@ -79,9 +75,7 @@ export const paneKindsAvailable = (host: { readonly terminals: boolean; readonly
 ];
 
 
-// ---- doc -> library
 
-/** Where a new panel goes in the library: into the group of a pane that is already there, else next to the nearest group that is. */
 function placementOf(api: DockviewApi, doc: LayoutDoc, id: PaneId): { referencePanel: string; direction: "within" | "left" | "right" | "above" | "below"; index?: number } | undefined {
   const inLibrary = (ids: readonly PaneId[]): PaneId | undefined => ids.find((one) => one !== id && api.getPanel(one) !== undefined);
   const visit = (tree: DockTree): ReturnType<typeof placementOf> | null => {
@@ -115,10 +109,6 @@ function placementOf(api: DockviewApi, doc: LayoutDoc, id: PaneId): { referenceP
   return own !== undefined ? { referencePanel: own, direction: "within", index: Math.max(0, groupOfPane(doc, id)?.tabs.indexOf(id) ?? 0) } : (visit(doc.dock) ?? undefined);
 }
 
-/**
- * Make the library show `doc`: panels added and removed in place (so a chat keeps its draft), the whole layout reloaded only when its arrangement still differs (the splits, directions
- * and tabs; the sizes too when `sizesChanged`: a preset, equalise or a keyboard resize changed them, while a focus change must not reload on a size the library clamped).
- */
 export function syncDock(api: DockviewApi, doc: LayoutDoc, sizesChanged = false): void {
   for (const panel of [...api.panels]) {
     if (doc.panes[panel.id] === undefined) {
@@ -128,7 +118,6 @@ export function syncDock(api: DockviewApi, doc: LayoutDoc, sizesChanged = false)
   for (const [id, ref] of Object.entries(doc.panes)) {
     if (api.getPanel(id) === undefined) {
       const position = placementOf(api, doc, id);
-      // a panel the doc does not make its group's active one (a Tasks tab added before the chat, a restored layout) must not take the tab over: the library activates a new panel unless told not to
       const inactive = groupOfPane(doc, id)?.active !== id && doc.active !== id;
       api.addPanel({ id, component: ref.kind, title: ref.title ?? "", renderer: rendererOf(ref.kind), params: { paneId: id, kind: ref.kind }, ...(inactive ? { inactive: true } : {}), ...(position === undefined ? {} : { position }) });
     }
@@ -139,14 +128,11 @@ export function syncDock(api: DockviewApi, doc: LayoutDoc, sizesChanged = false)
   if (doc.active !== null) {
     const panel = api.getPanel(doc.active);
     if (api.hasMaximizedGroup() && api.activePanel?.group.id !== panel?.group.id) api.exitMaximizedGroup();
-    // the library may disagree with the doc in the shown tab of the group as well as in the focused panel: either one is repaired (the library then also scrolls a tab of the overflow list into view)
     if (api.activePanel?.id !== doc.active || panel?.group?.activePanel?.id !== doc.active) panel?.api.setActive();
   }
 }
 
-// ---- panes
 
-/** A chat pane that is not drawn (a hidden one past the cap): a placeholder that keeps the session feed open, so it resumes without a gap. */
 function SuspendedChat({ sessionId }: { sessionId: string }) {
   const client = useClient();
   useSessionWatch(client, sessionId, noop);
@@ -155,11 +141,6 @@ function SuspendedChat({ sessionId }: { sessionId: string }) {
 
 const noop = (): void => undefined;
 
-/**
- * A plugin pane that replaces the built-in of this pane's kind (`replaces`). The layout keeps the kind and the pane's state (session, terminal id, address): only the
- * component is the plugin's. It is drawn inside the pane's own context, so it gets the session and the scope the built-in has, and a chat pane's feed stays open
- * (the plugin's draw does not pause its stream). When it throws, the built-in is drawn instead (the crash is counted: three turn the plugin off).
- */
 function ReplacedPane({ entry, ctx, builtin, sessionId }: { entry: Contribution<typeof UiSlot.AppPane>; ctx: PaneSlotContext; builtin: ReactNode; sessionId: string | null }) {
   return (
     <ErrorBoundary
@@ -180,21 +161,18 @@ function ReplacedPane({ entry, ctx, builtin, sessionId }: { entry: Contribution<
   );
 }
 
-/** Keeps the feed of a session open while a plugin draws its pane (so the built-in resumes without a gap). Draws nothing. */
 function KeepFeed({ sessionId }: { sessionId: string }) {
   const client = useClient();
   useSessionWatch(client, sessionId, noop);
   return null;
 }
 
-/** The chat in front of the Tasks pane: the active chat pane, else the first one; null when the layout has none. */
 function chatSessionOf(doc: LayoutDoc): string | null {
   const chats = Object.entries(doc.panes).filter(([, pane]) => pane.kind === PaneKind.Chat && pane.sessionId !== undefined);
   const chosen = chats.find(([id]) => id === doc.active) ?? chats[0];
   return chosen?.[1].sessionId ?? null;
 }
 
-/** Project Tasks is independent of every session and cannot appear outside a validated project. */
 function TasksBody({ paneId, projectId, chatSessionId, titleOf }: { paneId: PaneId; projectId: string; chatSessionId: string | null; titleOf: (paneId: PaneId, title: string) => void }) {
   const issues = useIssues({ kind: "project", projectId });
   const open = (issues.data ?? []).filter((issue) => issue.state !== ISSUE_STATE.Closed).length;
@@ -202,7 +180,6 @@ function TasksBody({ paneId, projectId, chatSessionId, titleOf }: { paneId: Pane
   return <TasksForChat projectId={projectId} chatSessionId={chatSessionId} />;
 }
 
-/** The pane of a plugin entry that is not there (uninstalled, disabled, turned off, or a contract too new): the layout keeps it, this stands in. */
 export function MissingPluginPane({ entryId, onClose }: { entryId: string; onClose: () => void }) {
   return (
     <div role="status" data-plugin-pane-missing={entryId} className="flex flex-col items-start gap-2 p-4 text-sm text-muted-foreground">
@@ -226,7 +203,6 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
   const hidden = groupsOf(doc.dock).flatMap((group) => group.tabs.filter((id) => id !== group.active));
   const suspended = chatPanesToSuspend(doc, hidden).includes(paneId);
   const readOnly = useMemo(() => paneIsReadOnlyOf(doc, paneId), [doc, paneId]);
-  // Browser-only native addresses never widen protocol LocalUrl/candidate previews.
   const pluginEntries = usePaneEntries();
   const [refusal, setRefusal] = useState<string | null>(null);
   const actions = useMemo<PaneContextValue["actions"]>(
@@ -267,7 +243,6 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
       titleOf(paneId, pluginTitle);
     }
   }, [paneId, pluginTitle, titleOf]);
-  // an approval or a question of the session waits for a person who is looking elsewhere (Needs you counts every session: `approvals.waiting` is not scoped to a pane)
   const attention = !focused && sessionId !== null && (waiting.data ?? []).some((item) => item.sessionId === sessionId);
   const waitingHere = sessionId !== null && (waiting.data ?? []).some((item) => item.sessionId === sessionId);
   const client = useClient();
@@ -340,7 +315,6 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
   );
 }
 
-// ---- the host
 
 export function PaneHost({ scope }: { scope: LayoutScope }) {
   const scopeKey=layoutKey(scope.kind,scope.id);return <BrowserRuntimeProvider key={scopeKey} scopeKey={scopeKey}><WorkspacePaneHost scope={scope}/></BrowserRuntimeProvider>;
@@ -369,8 +343,6 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
     [],
   );
 
-  // a new dock component (another scope, or panes again after none) announces its own api
-  // (reset in the cleanup: a dock that is already loaded announces its api in its own effect, which runs before this component's effects of the same commit)
   useEffect(
     () => () => {
       apiRef.current = null;
@@ -388,7 +360,6 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
     };
   }, [scope]);
 
-  // The library follows the doc (a command, an address, a drop).
   useEffect(() => {
     const api = apiRef.current;
     if (api === null || !ready) {
@@ -412,7 +383,6 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
   const onLayoutChange = useCallback(
     (next: LayoutDoc) => {
       if (!syncing.current) {
-        // merge, not replace: a library snapshot taken before the doc changed (a focus the store made after the last render) must not write the old focus back
         updateLayout(scope, (current) => mergeLibraryLayout(current, renderedDoc.current, next));
       }
     },
@@ -448,7 +418,6 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
   </div>;
 }
 
-/** Same scoped document and policy as the dock; only the presentation differs. */
 function FallbackWorkspace({ doc, renderPane, onFocusPane, onClosePane }: { doc: LayoutDoc; renderPane: (id: string) => ReactNode; onFocusPane: (id: string) => void; onClosePane: (id: string) => void }) {
   const tabs = groupsOf(doc.dock).flatMap((group) => group.tabs);
   return <section aria-label="Chat workspace" className="flex min-h-0 min-w-0 flex-1 flex-col">

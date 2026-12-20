@@ -1,4 +1,3 @@
-/** Closed task-only profile selected from the existing reference-only deployment configuration. */
 export const ACCEPTANCE_PROFILE = {
   model: "deepseek:deepseek-flash", providerId: "deepseek", protocol: "openai", wireId: "deepseek-flash", labModelId: "deepseek/deepseek-flash", key: "deepseekFlash",
   reference: "secret:env:DEEPSEEK_API_KEY", secretEnvironment: "DEEPSEEK_API_KEY",

@@ -19,14 +19,6 @@ import { defineManifest } from "../support/Manifest";
 import { BEDROCK_MODELS } from "../support/Settings";
 import { BATCH_TEXTS, SAME_VECTOR_TOLERANCE, TITAN_V2_DEFAULT_DIMENSIONS, withinTolerance } from "./Vectors";
 
-/**
- * G09b (tier live, cost cents): the embedder of G09a reached through the harness surfaces, against an isolated real host (the sidecar
- * program from `spawnSidecar`: its own data dir, `--port 0`, a launch token): the CLI (`agha ai embed --json`, a child process with
- * a token file) and the API (`POST /api/v1/ai/embeddings`). The count and the size of the vectors are G09a's (`BATCH_TEXTS`,
- * `TITAN_V2_DEFAULT_DIMENSIONS`); `--json` is the SDK result unchanged. The scope part runs offline: a token without `ai:retrieval`
- * is refused before any model is reached, and one with it is served by the scripted `fake:embed` model.
- * Structure only: counts, sizes, status codes, error codes; never a vector value (beyond "the same call twice").
- */
 export const manifest = defineManifest({ id: "G09b", tier: "live", cost: "cents", lane: "parallel" });
 
 const ROOT = join(import.meta.dir, "..", "..", "..");
@@ -58,7 +50,6 @@ type EmbeddingsBody = {
   readonly usage?: { readonly prompt_tokens?: number };
 };
 
-/** The CLI as a child process with a token file and a clean environment (no token or url of the person, config folders in a temp dir). */
 async function agha(args: readonly string[], sidecar: SpawnedSidecar): Promise<Ran> {
   const home = tempDir();
   const tokenPath = join(tempDir(), "token.txt");
@@ -144,7 +135,6 @@ describe(`${goldenLabel("G09b")}: the scope ai:retrieval (offline: the refusal c
   const wrongScope = newApiToken();
   const retrieval = newApiToken();
 
-  /** The consumer rows plus an `auth` row of two static tokens by their hashes (no launch token: the host takes its auth from this one place). */
   function pluginsFile(): string {
     const data = tempDir();
     const row = (made: ReturnType<typeof newApiToken>, name: string, scopes: readonly string[]) => ({
@@ -167,7 +157,6 @@ describe(`${goldenLabel("G09b")}: the scope ai:retrieval (offline: the refusal c
   }
 
   beforeAll(async () => {
-    // an empty launch token: the sidecar then sets no auth of its own and the plugins file is the one place
     sidecar = await spawnSidecar({ id: "G09b", plugins: pluginsFile(), token: "", env: { AGENT_HARNESS_TOKEN_PEPPER: PEPPER } });
   }, 90_000);
 

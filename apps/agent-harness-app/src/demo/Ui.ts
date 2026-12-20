@@ -4,11 +4,8 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 import { UI_PLUGINS_OWNER } from "../slots/Crashes";
 import type { DemoBus } from "./Bus";
 
-// What the demo world's plugin `demo-ui` puts in the app's slots (docs/specs/UI_SLOTS.md): one entry for each committed slot, in the manifest's
-// own spelling (`ui.contributions.list` keeps the entry's keys verbatim). A test changes the set with `setUi`, which bumps the revision, the way a
-// plugin that reloads does on a host; `ui.watch` pushes that change, so the app refetches at once. `ui.plugins.*` is a small list of installed UI plugins.
 
-export type DemoUiView = { readonly id: string; readonly owner: string; readonly entry: Readonly<Record<string, unknown>>; /** A `module` entry also carries where its code is (contract 5). */ readonly module?: { readonly plugin: string; readonly file: string; readonly css?: string; readonly hash: string } };
+export type DemoUiView = { readonly id: string; readonly owner: string; readonly entry: Readonly<Record<string, unknown>>;  readonly module?: { readonly plugin: string; readonly file: string; readonly css?: string; readonly hash: string } };
 
 const OWNER = "demo-ui";
 const view = (id: string, entry: Readonly<Record<string, unknown>>): DemoUiView => ({ id: `${OWNER}/${id}`, owner: OWNER, entry });
@@ -48,7 +45,6 @@ export const DEMO_UI: readonly DemoUiView[] = [
       { kind: "form", title: "Find", fields: [{ name: "query", label: "Search for", type: "string" }], submit: { label: "Go", action: { type: "app", id: "open_search" } } },
     ],
   }),
-  // the chat's own places (contract 2): small and labelled, each beside what the app draws there
   view("thread-before", { slot: "chat.thread.before", order: 100, kind: "markdown", text: "Demo note before the thread" }),
   view("thread-after", { slot: "chat.thread.after", order: 100, kind: "markdown", text: "Demo note after the thread" }),
   view("thread-empty", { slot: "chat.thread.empty", order: 100, kind: "markdown", text: "Demo hint for an empty chat" }),
@@ -84,9 +80,7 @@ export const DEMO_UI_PLUGINS: readonly DemoUiPlugin[] = [
 
 export type DemoUi = {
   readonly script: Script;
-  /** Replace what the plugins serve; the revision grows, so a client that refetches sees the change, and a client that watches is told. */
   readonly setUi: (items: readonly DemoUiView[]) => void;
-  /** Replace the installed UI plugins. */
   readonly setPlugins: (items: readonly DemoUiPlugin[]) => void;
 };
 
@@ -103,7 +97,6 @@ export function createUi(publish: DemoBus["publish"]): DemoUi {
   let items: readonly DemoUiView[] = DEMO_UI;
   let plugins: readonly DemoUiPlugin[] = DEMO_UI_PLUGINS;
   let revision = 1;
-  // plugins taken out with ui.plugins.remove, kept so that ui.plugins.restore can bring one back
   const removed = new Map<string, DemoUiPlugin>();
   const owners = () => [...new Set(items.map((item) => item.owner))].map((owner) => ({ owner, rev: hashOf(items.filter((item) => item.owner === owner)) }));
   return {

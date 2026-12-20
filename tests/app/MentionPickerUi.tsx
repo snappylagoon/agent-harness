@@ -10,8 +10,6 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 import { cleanup, fireEvent, waitFor, within } from "./Dom";
 import { body, chat, type } from "./ComposerUi";
 
-// The composer's `@` picker and the scope prefixes of `/`, on the demo backend with `files.find` replaced by a fixture (a demo session has no folders
-// of its own). The machines are proved in MentionSearchState.test.ts and PickerState.test.ts; these prove the box wires them. Registered by `Ui.test.tsx`.
 
 type Find = AgentClient["files"]["find"];
 type FindParams = Parameters<Find>[0];
@@ -24,7 +22,6 @@ const fixture = async (params: FindParams) => ({
   truncated: false,
 });
 
-/** A chat whose `files.find` is `find`; `calls` has the params of every request. */
 async function mentionChat(find: (params: FindParams) => ReturnType<Find> = fixture) {
   const demo = createDemoBackend({ validate: true });
   const calls: FindParams[] = [];

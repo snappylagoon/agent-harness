@@ -7,7 +7,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { AnthropicConnectionSchema, GoogleConnectionSchema, OpenAiConnectionSchema, OpenRouterConnectionSchema } from "@agent-harness/plugin-providers/Connection";
 
-// The `connection` of an HTTP provider row is snake_case on the wire, strict (a misspelt key is refused), and never holds the key.
 
 describe("the connection of a provider row", () => {
   test.each([
@@ -30,7 +29,6 @@ describe("the connection of a provider row", () => {
   });
 });
 
-// A provider plugin registers a `providers` entry for each enabled row of its protocol, from the model files.
 
 const ROOT = resolve(import.meta.dir, "..", "..");
 const kernels: IKernel[] = [];

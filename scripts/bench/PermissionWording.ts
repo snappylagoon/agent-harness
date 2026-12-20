@@ -1,4 +1,3 @@
-/** Deterministic generated-text and actual bare-delegate write benchmark; no providers or credentials. */
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

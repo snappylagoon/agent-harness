@@ -1,6 +1,3 @@
-// `bun run gen:ui-mirror`: write the app's mirror of the slot tables (apps/agent-harness-app/src/slots/Mirror.generated.ts) from the protocol.
-// The app imports neither the protocol nor core, so this one generated file is how it knows the slots; tests/protocol/UiMirror.test.ts fails when
-// the committed file is not what this renders. `--check` writes nothing and exits non-zero when the file is out of date.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,7 +9,6 @@ export const MIRROR_PATH = join(import.meta.dir, "..", "apps", "agent-harness-ap
 
 const quote = (text: string): string => JSON.stringify(text);
 
-/** The text of the mirror file: pure, so a test can compare it with the committed one. */
 export function renderUiMirror(): string {
   const keyOf = (id: string): string => Object.entries(UiSlotId).find(([, value]) => value === id)?.[0] ?? id;
   const kindKey = (kind: string): string => Object.entries(UiKind).find(([, value]) => value === kind)?.[0] ?? kind;
@@ -65,7 +61,6 @@ if (import.meta.main) {
     try {
       current = readFileSync(MIRROR_PATH, "utf8");
     } catch {
-      // missing counts as stale
     }
     if (current !== text) {
       console.error("stale: apps/agent-harness-app/src/slots/Mirror.generated.ts (run `bun run gen:ui-mirror`)");

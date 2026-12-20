@@ -1,22 +1,16 @@
 import { ExcludeReason, FileStatus } from "./Names";
 
-/** One file of the diff, as the caller sends it to `start`. */
 export interface DiffFile {
   readonly path: string;
   readonly status: FileStatus;
-  /** The bytes of the file's unified diff. */
   readonly size: number;
   readonly binary?: boolean;
 }
 
 export interface SelectOptions {
-  /** Globs of files never reviewed. */
   readonly exclude?: readonly string[];
-  /** Globs of files that skip the extension and default-path gates. */
   readonly include?: readonly string[];
-  /** The extensions reviewed, with the dot (`.ts`). Left out: the built-in list. */
   readonly extensions?: readonly string[];
-  /** A diff over this many bytes is not reviewed. */
   readonly maxDiffBytes?: number;
 }
 
@@ -29,7 +23,6 @@ export const DEFAULT_EXTENSIONS: readonly string[] = [
   ".rb", ".php", ".scala", ".sh", ".bash", ".ps1", ".sql", ".vue", ".svelte", ".lua", ".dart", ".m", ".mm", ".yaml", ".yml", ".toml", ".json",
 ];
 
-/** Paths that can hold secrets. An include rule never overrides these. */
 const SECRET_PATTERNS: readonly string[] = [
   "**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/*.p12", "**/*.pfx", "**/id_rsa*", "**/id_ed25519*", "**/.ssh/**", "**/.aws/**", "**/.npmrc", "**/credentials*",
   "**/secrets/**", "**/*.secret", "**/*.keystore",
@@ -42,7 +35,6 @@ const DEFAULT_PATHS: readonly string[] = [
 
 const cache = new Map<string, RegExp>();
 
-/** A glob as a regular expression: `**` crosses folders, `*` and `?` do not; case-blind; a `**` + `/` also matches no folder. */
 export function globToRegExp(glob: string): RegExp {
   const hit = cache.get(glob);
   if (hit !== undefined) return hit;
@@ -75,14 +67,8 @@ const extensionOf = (path: string): string => {
   const dot = name.lastIndexOf(".");
   return dot <= 0 ? "" : name.slice(dot).toLowerCase();
 };
-/** Files with no extension that are still code. */
 const NAMED_FILES: ReadonlySet<string> = new Set(["makefile", "dockerfile", "jenkinsfile", "rakefile"]);
 
-/**
- * The gate ladder of ocr (`internal/agent/selection.go`), in its order: binary, secret path, user exclude, then (unless the
- * user includes the file) extension and default path, then deleted and too large. An include rule skips only the two gates
- * it names: a deleted file has nothing to review and a huge diff does not fit, whoever asks.
- */
 export function selectFile(file: DiffFile, options: SelectOptions = {}): Selection {
   const path = norm(file.path);
   const no = (reason: ExcludeReason): Selection => ({ selected: false, reason });

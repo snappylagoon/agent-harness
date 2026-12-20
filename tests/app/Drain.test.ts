@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { DrainPhase, createDrain } from "@agent-harness/app/features/attachments/Drain";
 
-// One drain loop: pushes while it runs join it (one item at a time), and it goes Idle when empty.
 
 describe("createDrain", () => {
   test("items pushed while draining are worked in order, one at a time, by the same loop", async () => {

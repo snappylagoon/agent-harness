@@ -9,8 +9,6 @@ import { storeOf } from "./StorageSteps";
 import { steps } from "./Steps";
 import type { World } from "./World";
 
-// The conformance steps of `readSessionHistory` (docs/AGENT_SESSIONS.md): the read goes through the ports only, so it must read
-// the same edges, summaries and messages, and refuse the same sessions, on every database the outlines name.
 
 type Read = { readonly result: ReadSessionHistoryResult | null; readonly code: string | null };
 

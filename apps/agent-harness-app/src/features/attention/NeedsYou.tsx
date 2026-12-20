@@ -3,7 +3,6 @@ import { ShieldQuestionIcon } from "lucide-react";
 import { ATTENTION_TEXT } from "./Attention";
 import { openBlocked, useAttention } from "./useAttention";
 
-/** The sessions that wait on a person, every project: a click focuses or opens the pane. Nothing is drawn when none waits. */
 export function NeedsYou() {
   const { count, items } = useAttention();
   if (count === 0) {

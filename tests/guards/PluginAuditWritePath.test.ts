@@ -2,8 +2,6 @@ import { expect, test } from "bun:test";
 
 import { sourceFiles } from "./SourceScan";
 
-// The plugin audit trail has ONE writer: the host (`packages/host/src/PluginAudit.ts` and its callers in the host).
-// A plugin must never write or read its own trail, and the kernel gate only calls the `onCapabilityDenied` hook it is given.
 
 const PUBLISH = /\bEventType\.PluginAudit\b/g;
 const IMPORT = /\bPluginAudit\b/g;

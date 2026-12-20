@@ -9,7 +9,6 @@ import { dataOf } from "@agent-harness/plugin-data";
 import { NOTES_COLLECTION, NOTES_PLUGIN, notesManifest } from "@agent-harness/plugin-notes-data";
 import type { Context } from "@agent-harness/kernel";
 
-// The example plugin `notes-data`: it declares its collection, and a note round-trips in scope user.
 
 const dir = mkdtempSync(join(tmpdir(), "notes-data-"));
 let disposeHost: (() => Promise<void>) | undefined;
@@ -18,7 +17,6 @@ afterAll(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds
   }
 });
 

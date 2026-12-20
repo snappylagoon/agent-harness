@@ -175,7 +175,7 @@ describe("streaming", () => {
   test("a frame that is not JSON raises bad_response", async () => {
     const { sdk } = client(() => sse("data: {oops\n\n"));
     const stream = await sdk.messages.stream({ model: "m" } as never);
-    await expect((async () => { for await (const _ of stream) { /* drain */ } })()).rejects.toMatchObject({ code: "bad_response" });
+    await expect((async () => { for await (const _ of stream) {  } })()).rejects.toMatchObject({ code: "bad_response" });
   });
 
   test("an error before the stream starts throws from stream()", async () => {

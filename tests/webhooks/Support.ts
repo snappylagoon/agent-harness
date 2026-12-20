@@ -8,7 +8,6 @@ import type {
 } from "../../packages/storage/src";
 import type { SecretPort } from "../../packages/webhooks/src";
 
-/** An in-memory `IWebhookStore` for the package tests. */
 export class MemoryStore implements IWebhookStore {
   subs = new Map<string, WebhookSubscriptionRecord>();
   rows: WebhookDeliveryRecord[] = [];

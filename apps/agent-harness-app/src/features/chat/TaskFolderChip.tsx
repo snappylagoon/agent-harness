@@ -27,14 +27,10 @@ import { Tip } from "../sidebar/Tip";
 import { FadeText } from "@/components/ui/fade-text";
 import type { WorkspaceListItem } from "../workspaces/WorkspaceRows";
 
-// The task folder chip of the composer footer (docs/APP.md, "The composer"). Only in a project. A new session picks "Project root" or a ready task folder;
-// the pick is held here (one place) and read by the new-session landing. A started session can only Unbind, or Recreate a missing folder: the host has no
-// method to rebind it. The state and the texts are in `TaskFolderChipState.ts`.
 
 let pickState: TaskFolderPickState = INITIAL_TASK_FOLDER_PICK;
 const listeners = new Set<() => void>();
 
-/** Send one event to the pick of the new session. */
 export function dispatchTaskFolderPick(event: TaskFolderPickEvent): void {
   const next = reduceTaskFolderPick(pickState, event);
   if (next === pickState) return;
@@ -42,7 +38,6 @@ export function dispatchTaskFolderPick(event: TaskFolderPickEvent): void {
   for (const listener of listeners) listener();
 }
 
-/** The task folder picked for the next new session, or null for the project root. */
 export function useTaskFolderPick(): string | null {
   return useSyncExternalStore(
     (listener) => {
@@ -62,7 +57,6 @@ export function TaskFolderChip({ sessionId }: { sessionId: string | null }) {
   const project = useQuery({ queryKey: keys.projects.get(projectId ?? ""), queryFn: () => client.projects.get({ projectId: projectId! }), enabled, retry: false });
   const list = useQuery({ queryKey: keys.projects.workspaces(projectId ?? ""), queryFn: () => client.projects.workspaces.list({ projectId: projectId! }), enabled, retry: false });
   const bound = useQuery({ queryKey: keys.sessions.project(sessionId ?? ""), queryFn: () => client.sessions.project.get({ sessionId: sessionId! }), enabled: sessionId !== null, retry: false });
-  // the folders belong to one project, and a pick that left the list falls back to the project root
   useEffect(() => dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.ProjectChanged }), [projectId]);
   const readyNames = list.data?.items.filter((folder) => folder.phase === TaskFolderPhase.Ready).map((folder) => folder.name).join("\n");
   useEffect(() => {
@@ -77,7 +71,6 @@ export function TaskFolderChip({ sessionId }: { sessionId: string | null }) {
     writer: bound.data?.writer ?? null,
     folders,
   });
-  // A started session in the project root has nothing to pick and nothing to warn about, and the git branch chip says where it works: no chip.
   if (view === null || view.kind === TaskFolderChipKind.ProjectRoot) return null;
 
   const refresh = async (): Promise<void> => {

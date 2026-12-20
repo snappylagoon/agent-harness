@@ -7,13 +7,10 @@ import type { PepperSource } from "./Pepper";
 import { refusal } from "./Refusal";
 import { LAUNCH_TOKEN_ID, parseApiToken, verifyTokenSecret } from "./Token";
 
-/** A short unit: opens, runs `work`, commits, releases. The host supplies it; the authenticator never holds a unit. */
 export type WithUnit = <T>(work: (uow: ISessionUnitOfWork) => Promise<T>) => Promise<T>;
 
-/** `last_used_at` is written at most this often per token. */
 export const TOUCH_EVERY_SECONDS = 60;
 
-/** A hash to compare against when the id is unknown, so that an unknown id and a wrong secret cost the same. */
 const NO_HASH = "0".repeat(64);
 
 export type DatabaseAuthenticatorInit = {
@@ -22,7 +19,6 @@ export type DatabaseAuthenticatorInit = {
   readonly clock: Pick<IClock, "now">;
 };
 
-/** The `database` authenticator: the `api_tokens` table, by public id, then a constant-time compare of the keyed hash under every pepper version. */
 export class DatabaseAuthenticator implements IAuthenticator {
   readonly name = "database";
 
@@ -45,7 +41,6 @@ export class DatabaseAuthenticator implements IAuthenticator {
     const peppers = await requirePeppers(this.init.peppers);
     const row = await withUnit(async (uow) => await uow.apiTokens.getForAuth(parsed.id));
     const expected = row?.secretHash ?? NO_HASH;
-    // every version is tried, none is skipped once one matched: the time does not say which
     let matched = false;
     for (const pepper of peppers) {
       matched = verifyTokenSecret(parsed.secret, pepper.value, expected) || matched;

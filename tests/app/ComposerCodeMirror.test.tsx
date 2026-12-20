@@ -8,7 +8,6 @@ import { act } from "react";
 import { cleanup, fireEvent, releaseDom, waitFor, within } from "./Dom";
 import { chat, paste } from "./ComposerUi";
 
-// The composer with the CodeMirror message box (the `composerCodemirror` flag): the keys and the attachment pills with their thumbnails.
 
 releaseDom();
 let created = 0;
@@ -84,14 +83,12 @@ test("deleting a pill by hand removes its attachment", async () => {
   const ui = await open();
   ui.drop(image("one.png"), image("two.png"));
   await waitFor(() => expect(draftOf(ui.sessionId)).toBe("[Image #1] [Image #2] "));
-  // the caret is at the end: the first Backspace removes the space, the second removes the pill of #2 in one step
   fireEvent.keyDown(ui.content, { key: "Backspace" });
   fireEvent.keyDown(ui.content, { key: "Backspace" });
   await waitFor(() => expect(filesOf(ui.sessionId)).toEqual(["one.png"]));
   expect(draftOf(ui.sessionId)).toBe("[Image #1] ");
 });
 
-// Every way an attachment is added puts the token of an image into the CodeMirror text at the caret; a file that is not an image stays a chip.
 
 const textFile = (name: string) => new File([name], name, { type: "text/plain" });
 const picking = (files: readonly File[]) => setNative({ notify: async () => undefined, openExternal: async () => undefined, openPath: async () => false, pickFiles: async () => files });

@@ -1,9 +1,3 @@
-/**
- * `MikroSessionUsageRepository` over MikroORM (all methods).
- *
- * Costs are decimal strings, so a total is summed here, exactly (`decimalAdd`), and not by a SQL `SUM` that would turn them into
- * floats.
- */
 
 import { decimalAdd } from "@agent-harness/agent";
 import { OPERATION_IDS, OPERATIONS } from "@agent-harness/core";
@@ -26,10 +20,10 @@ export class MikroSessionUsageRepository implements ISessionUsageRepository {
   async record(usage: SessionMessageUsage, items: readonly SessionUsageItem[]): Promise<boolean> {
     const held = await this.unit.one<SessionMessageUsage>(SessionMessageUsageEntity, { turnId: usage.turnId, messageId: usage.messageId });
     if (held !== null) {
-      return false; // delivered before: the message has its usage
+      return false;
     }
     usage.createdAt ??= this.unit.now();
-    await this.unit.insert(SessionMessageUsageEntity, usage); // the header before its items
+    await this.unit.insert(SessionMessageUsageEntity, usage);
     for (const item of items) {
       await this.unit.insert(SessionUsageItemEntity, item);
     }
@@ -90,7 +84,6 @@ export class MikroSessionUsageRepository implements ISessionUsageRepository {
       costUsd: decimalSum(members.map((row) => (row["costUsd"] as string | null) ?? null)),
       unpricedTurns: members.filter((row) => !row["priced"]).length,
     }));
-    // largest cost first (a display order: the sums above are exact)
     return rows.sort((a, b) => Number(b.costUsd) - Number(a.costUsd) || String(a.key).localeCompare(String(b.key)));
   }
 
@@ -102,7 +95,6 @@ export class MikroSessionUsageRepository implements ISessionUsageRepository {
   }
 }
 
-/** The sum of decimal strings, exactly; none: "0". */
 function decimalSum(values: Iterable<string | null | undefined>): string {
   let total = "0";
   for (const value of values) {

@@ -6,16 +6,6 @@ import { sessionTurnStateTerminal } from "@agent-harness/sessions";
 import type { MeterReading } from "../MeterNote";
 import type { MethodsContext } from "./Context";
 
-/**
- * The meter reader of a session: what `meterNote` tells, read from what the app already records. Lazy: nothing is read until the
- * note asks, so a session whose `notes.enabled` leaves the meter out pays nothing.
- *
- * - turn: the completed turns of the active timeline plus one; none completed yet -> null (the first turn has no previous call).
- * - context: `inputTokens` of the last call of purpose `turn` (the number `measureSessionContext` reports as `last_request`).
- * - window: the resolved offering's `input.maxTokens`; null when the model does not resolve or the card has none.
- * - cost: the sum of the completed turns' `costUsd`; null as soon as one is unpriced (never a silent 0).
- * - elapsed: from the first turn's start to now.
- */
 export function meterReaderOf(ctx: Pick<MethodsContext, "withEnv">, session: Session, now: () => Date = () => new Date()): () => Promise<MeterReading | null> {
   return async () =>
     ctx.withEnv(async (env) => {

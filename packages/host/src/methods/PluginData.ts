@@ -10,17 +10,10 @@ import type { IHost } from "../Host";
 import { eventMatchesFilter } from "./PluginDataMatch";
 import { canSessionDo } from "./SessionAccess";
 
-/**
- * The host's methods of plugin data for the public API (docs/PLUGIN_DATA.md, "Public API"). They call the SAME `PluginCollection`
- * service plugin code calls, with the scope the caller may name: no behaviour of its own except the two doors in front of it. A collection is
- * on the API only when its manifest says `api` and the user allowed it (`apiAllow`); a closed one is `plugin_data_not_found`, as if it
- * did not exist. The scopes: `user` is the caller, `global` is the host, `project` and `session` go through the access policy.
- */
 
 type PluginDataHost = Pick<IHost, "kernel" | "tenant" | "withEnv">;
 type Caller = { readonly caller: AiCaller };
 type Named = Caller & { readonly plugin: string; readonly collection: string };
-/** Where a record lives, as the caller names it (both left out: see `scopesOf`). */
 type Scoped = Named & { readonly scopeKind?: string | undefined; readonly scopeId?: string | undefined };
 
 export type PluginDataSchemaView = PluginCollectionSummary & {
@@ -43,12 +36,10 @@ const refuse = (code: string, message: string, detail: Readonly<Record<string, u
 const notFound = (plugin: string, collection: string): SessionConflict =>
   refuse(AiErrorCode.PluginDataNotFound, `no collection '${plugin}/${collection}' on the API`, { plugin, collection });
 
-/** `ctx.data`, or none when no `data` plugin is mounted. */
 function serviceOf(host: PluginDataHost): DataService | undefined {
   return (host.kernel.root as unknown as { get(key: string): unknown }).get("data") as DataService | undefined;
 }
 
-/** The handle of a collection the API serves, at the level the call needs (`write` needs `read_write`). */
 function opened(host: PluginDataHost, input: Named, write: boolean): PluginCollection {
   const data = serviceOf(host);
   const handle = data?.find(input.plugin, input.collection);
@@ -62,7 +53,6 @@ function opened(host: PluginDataHost, input: Named, write: boolean): PluginColle
   return handle;
 }
 
-/** The id a scope kind stands for when the caller names none, or `undefined` when the kind needs one. */
 function defaultId(kind: string, caller: AiCaller): string | undefined {
   if (kind === PluginDataScope.User) {
     return caller.id;
@@ -70,7 +60,6 @@ function defaultId(kind: string, caller: AiCaller): string | undefined {
   return kind === PluginDataScope.Global ? PluginDataScope.Global : undefined;
 }
 
-/** Whether the caller may use the scope `kind`/`id` (a read or a write): `user` is the caller, `project` and `session` ask the access policy. */
 async function mayUse(host: PluginDataHost, caller: AiCaller, scope: PluginScope, write: boolean): Promise<boolean> {
   if (scope.kind === PluginDataScope.User) {
     return scope.id === caller.id;
@@ -97,10 +86,6 @@ async function mayUse(host: PluginDataHost, caller: AiCaller, scope: PluginScope
   });
 }
 
-/**
- * The scopes of a call, in order of rising priority. A kind named is used (its id is the caller's, `global`, or the one named); with none
- * named a read takes every scope of the collection that needs no id, and a write takes the first scope of the manifest.
- */
 async function scopesOf(host: PluginDataHost, handle: PluginCollection, input: Scoped, write: boolean): Promise<PluginScope[]> {
   const named = input.scopeKind !== undefined;
   const kinds = named ? [input.scopeKind as string] : write ? [handle.manifest.scopes[0] as string] : [...handle.manifest.scopes];
@@ -190,7 +175,6 @@ export async function hostPluginDataDelete(host: PluginDataHost, input: Scoped &
   return await handle.delete(input.id, { scope: scope as PluginScope });
 }
 
-/** One transaction: each operation may name its own scope; `delete` answers a boolean, the others the record. */
 export async function hostPluginDataBatch(host: PluginDataHost, input: Named & { readonly ops: readonly PluginDataBatchOpInput[] }): Promise<readonly (PluginRecord | boolean)[]> {
   const handle = opened(host, input, true);
   const ops: PluginBatchOp[] = [];
@@ -227,11 +211,9 @@ export async function hostPluginDataBatch(host: PluginDataHost, input: Named & {
   return await handle.batch(ops);
 }
 
-// ── files and vector search ──────────────────────────────────────────────────────────────────────────────────────────
 
 export type PluginDataFileOpen = { readonly meta: PluginFileMeta; readonly stream: ReadableStream<Uint8Array> };
 
-/** Stores the bytes of a file field of a record (the record's scope is the file's scope); the field's size and media-type rules are the service's. */
 export async function hostPluginDataFilePut(
   host: PluginDataHost,
   input: Scoped & { readonly id: string; readonly field: string; readonly name?: string | undefined; readonly mediaType: string; readonly data: Uint8Array | ReadableStream<Uint8Array> },
@@ -241,7 +223,6 @@ export async function hostPluginDataFilePut(
   return await handle.files.put(input.id, input.field, scope as PluginScope, { data: input.data, name: input.name ?? input.field, mediaType: input.mediaType });
 }
 
-/** The newest file of a field: a read with no scope named tries the later scope first (the rule of `get`). Always streamed by the API, also a private field. */
 export async function hostPluginDataFileGet(host: PluginDataHost, input: Scoped & { readonly id: string; readonly field: string }): Promise<PluginDataFileOpen> {
   const handle = opened(host, input, false);
   for (const scope of [...(await scopesOf(host, handle, input, false))].reverse()) {
@@ -261,7 +242,6 @@ export async function hostPluginDataFileDelete(host: PluginDataHost, input: Scop
 
 export type PluginDataSearchHit = { readonly id: string; readonly score: number; readonly record: PluginRecord };
 
-/** The closest records first; a hit whose record is gone is left out. */
 export async function hostPluginDataVectorSearch(
   host: PluginDataHost,
   input: Scoped & { readonly mode: VectorQueryMode; readonly text?: string | undefined; readonly vector?: readonly number[] | undefined; readonly limit?: number | undefined },
@@ -285,9 +265,7 @@ export async function hostPluginDataVectorSearch(
   return out;
 }
 
-// ── the change stream (`plugin_data.subscribe`) ─────────────────────────────────────────────────────────────────────
 
-/** One notification of the stream: the change event (the record data stripped for `ids`), or a gap marker; `cursor` is the event's seq. */
 export type PluginDataStreamItem = {
   readonly cursor: string;
   readonly event: PluginChangeEvent | { readonly kind: "gap"; readonly floor: number; readonly head: number };
@@ -303,12 +281,6 @@ export type PluginDataSubscribeInput = Scoped & {
 
 const REPLAY_PAGE = 200;
 
-/**
- * The change events of a collection: from `after` (a gap marker first when that is older than the log keeps), then live through the bus
- * wake. Refusals (a closed collection, a scope the caller may not read, a bad filter) are thrown before the first item. Each live event
- * is read by the seq its wake names and shown to the subscriber only when the wake passes `mayReceive` for that caller. One event that
- * cannot be read or does not fit is skipped, never ends the stream. Without `after` it is live from the current head of the collection.
- */
 export async function* hostPluginDataSubscribe(
   host: PluginDataHost & Pick<IHost, "events" | "bus">,
   input: PluginDataSubscribeInput,
@@ -336,11 +308,9 @@ export async function* hostPluginDataSubscribe(
     return { cursor: String(event.seq), event: stripped ? { ...event, before: null, after: null } : event };
   };
 
-  // the collection head first, then the bus head: an event written between the two is pulled by the replay below, and the live part skips what the replay sent
   let cursor = input.after ?? (await handle.events({ afterSeq: 0, limit: 1 })).head;
   const busHead = await (await host.bus()).head();
 
-  /** Pulls the stored events after `cursor` until caught up (a gap marker when `cursor` is older than the log keeps). */
   async function* pull(): AsyncGenerator<PluginDataStreamItem, void, undefined> {
     for (;;) {
       if (input.signal?.aborted === true) {
@@ -379,7 +349,6 @@ export async function* hostPluginDataSubscribe(
       return;
     }
     if ("kind" in wake) {
-      // the bus lost wakes: the stored events are the truth, pull them again
       yield* pull();
       continue;
     }

@@ -20,21 +20,12 @@ import { lifecycleOf, setDisabled } from "./State";
 import { ToolTrust, TrustVerdict } from "./Trust";
 import type { IToolCall } from "@agent-harness/kernel";
 
-/**
- * Plugin `script-tools`: the tools the model writes as a script plus a manifest (docs/SCRIPT_TOOLS.md).
- *
- * Three fixed tools, usable in the turn that writes them: `tool_read` (ops `list`, `get`; read), `tool_write` (ops `create`, `update`, `disable`, `enable`, `delete`;
- * write, a person approves every call) and `tool_run` (`name`, `args`; access read with approval `call`: asked before every call, for that call only, so no
- * session-long yes can ever cover another script). Every active tool is offered as `script___<name>` from the next turn through the turn tools entry. The service `script-tools` only carries the writer operations of the skills plugin (`createTools`, `deleteTools`, `unlinkSkill`).
- */
 
 declare module "@deepseek-ai/cordis" {
   interface Context {
-    /** The script tools service (this plugin mounts it): what the host and the skills plugin read. Absent when the plugin is not mounted. */
     "script-tools": IScriptToolsService;
   }
   interface Events {
-    /** A script tool was created, updated, disabled, enabled or deleted (the plugin's own fact, not a bus event). */
     "script-tools/changed"(change: IScriptToolsChange): void;
   }
 }
@@ -46,15 +37,10 @@ export interface IScriptToolsChange {
 }
 
 export interface IScriptToolsOptions {
-  /** The user scope folder (a `tools` folder of the app data). */
   readonly userDir: string;
-  /** The per-machine trust file. */
   readonly trustFile: string;
-  /** The runner's own folder (default: `tool-runs` beside the trust file). */
   readonly dataDir?: string;
-  /** A fixed project root for every session (default: the working folder of the session of the call). */
   readonly projectRoot?: string | null;
-  /** Runs a script (default: `@agent-harness/script-runner`). Tests give a fake. */
   readonly runner?: RunScript;
 }
 
@@ -66,7 +52,6 @@ const json = (value: unknown): string => JSON.stringify(value, null, 2);
 const SCOPES: readonly string[] = [ToolScope.user, ToolScope.project];
 const READ_OPS = ["list", "get"] as const;
 const WRITE_OPS = ["create", "update", "disable", "enable", "delete"] as const;
-/** The suffix after the entry of a manifest the model need not name: the file a language has by default. */
 const DEFAULT_ENTRY = { [TOOL_INTERPRETERS.bash]: "run.sh", [TOOL_INTERPRETERS.python]: "run.py", [TOOL_INTERPRETERS.typescript]: "run.ts" } as const;
 
 const MANIFEST_INPUT = ToolManifestSchema.omit({ sha256: true, version: true, created_at: true });
@@ -93,7 +78,6 @@ class ScriptToolsService extends Service implements IScriptToolsService {
   }
 }
 
-/** The local id of the gate hook; the registry id is `plugin:<row>:script_tool_gate`. */
 export const SCRIPT_TOOL_GATE_HOOK_ID = "script_tool_gate";
 
 export default definePlugin<IScriptToolsOptions>({
@@ -106,7 +90,6 @@ export default definePlugin<IScriptToolsOptions>({
     const dataDir = resolve(options.dataDir ?? join(dirname(resolve(options.trustFile)), "tool-runs"));
     const deps: IExecuteDeps = { dataDir, trust, ...(options.runner === undefined ? {} : { runner: options.runner }) };
 
-    /** The working folder of a conversation: what the file tools report as theirs. Null when no tool says. */
     const sessionFolder = (conversationId: string | null): string | null => {
       if (conversationId === null) {
         return null;
@@ -117,7 +100,6 @@ export default definePlugin<IScriptToolsOptions>({
           try {
             return workspace({ conversationId });
           } catch {
-            // a tool that cannot say its folder: ask the next
           }
         }
       }
@@ -134,7 +116,6 @@ export default definePlugin<IScriptToolsOptions>({
     };
     const conversationOf = (call: IToolCall | undefined): string | null => (typeof call?.extras?.["conversationId"] === "string" ? call.extras["conversationId"] : null);
 
-    /** Names a script tool cannot take: every registered tool (a hyphen for an underscore) and the three fixed ones. A name has no underscore, so it never reads as `<server>___<tool>`. */
     const reserved = (): string[] => [...ctx.tools.ids(), ...Object.values(SCRIPT_TOOL_NAMES)].map((id) => id.replaceAll("_", "-"));
     const nameRefusal = (name: string): string | null => {
       if (name.length > MAX_EXPOSED_NAME) {
@@ -212,9 +193,7 @@ export default definePlugin<IScriptToolsOptions>({
     };
     const inputOf = (input: Input, call: IToolCall | undefined): IToolInput => buildInput(input, conversationOf(call) ?? "model");
 
-    /** The skills plugin's service (optional: each plugin works alone). Typed by the contract in `@agent-harness/agent`, never imported from the plugin. */
     const skillWriter = (): ISkillWriterService | undefined => ctx.get("skill-writer" as never) as ISkillWriterService | undefined;
-    /** The `skill` object of `tool_write create`, checked before anything is written; null when the model gave none. */
     const skillOf = (input: Input): { name: string; description: string; body: string; whenToUse?: string } | null => {
       const given = input["skill"];
       if (given === undefined || given === null) {
@@ -244,7 +223,6 @@ export default definePlugin<IScriptToolsOptions>({
         if (refusal !== null) {
           throw new Error(refusal);
         }
-        // the pair: validate and look up everything before the first write
         const writer = skillWriter();
         if ((given !== null || base.fields.skill !== undefined) && writer === undefined) {
           throw new Error("the skills plugin is not mounted: a tool cannot be linked to a skill");
@@ -281,7 +259,6 @@ export default definePlugin<IScriptToolsOptions>({
         if (refusal !== null) {
           throw new Error(refusal);
         }
-        // the link survives an update that leaves `skill` out
         const previous = listTools(roots).tools.find((each) => each.name === base.fields.name && each.scope === scope)?.tool?.manifest.skill;
         const tool: IToolInput = base.fields.skill === undefined && previous !== undefined ? { ...base, fields: { ...base.fields, skill: previous } } : base;
         const read = updateTool(scope, roots, tool);
@@ -490,7 +467,6 @@ export default definePlugin<IScriptToolsOptions>({
     });
     void service;
 
-    // The gate: a person decides every create or update of a script tool and every run of one that is new or changed. A failed read of the trust asks (never throws).
     let gateRegistered = false;
     registerHook(ctx, {
       id: SCRIPT_TOOL_GATE_HOOK_ID,
@@ -513,7 +489,6 @@ export default definePlugin<IScriptToolsOptions>({
     });
     gateRegistered = true;
 
-    // The next-turn tools: `script___<name>` through `turn_tools`, only while the gate above is registered (no gate, no script tools).
     registerTurnTools(ctx, { id: "script_tools", list: scriptTurnToolsList({ rootsOf }), factory: scriptTurnToolsFactory({ deps, rootsOf, sessionFolder, gateRegistered: () => gateRegistered }) });
   },
 });

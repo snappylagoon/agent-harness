@@ -1,17 +1,3 @@
-/**
- * The turn's frame: a request becomes its first context (`start`), and its last context its response (`end`). Neither is a
- * node: they open and close the turn the graph runs, rather than run inside it.
- *
- * `start` takes the agent's defaults and the request, resolves what the request overrides, and builds the context through
- * its constructor, so every rule of the values judges it. Any step that fails returns an `AiRefused` (an
- * `AiCallError(kind=request)` and the stage that raised it) and emits nothing, as a refused `AiCall` fires `error` without
- * `started`: no turn began, and the agent announces it as `request.refused`. Only once everything held does it emit
- * `request.received`, `turn.started` and the user message's `message.appended`.
- *
- * The tools are the agent's enabled list, by name (every tool the runtime serves when the agent names none), listed from
- * its runtime once: what the runtime serves is declared, and an enabled tool it does not serve is left out and named on
- * `context.built`.
- */
 
 import { AiAnswerInvalid, checkAnswer } from "@agent-harness/core/ask/index";
 import {
@@ -81,10 +67,6 @@ import { AiAgentResponseSchema } from "./Response";
 import type { AiAgentResponse } from "./Response";
 import type { IAiHarness } from "./harness/Port";
 
-/**
- * The conversation a request names, and the one its history already belongs to (the context's, or the response it
- * continues): either may be `null`.
- */
 export function conversationIds(request: AiAgentRequest): [string | null, string | null] {
   const context = request.context as { conversationId?: string | null } | null;
   let inherited = context?.conversationId ?? null;
@@ -94,25 +76,21 @@ export function conversationIds(request: AiAgentRequest): [string | null, string
   return [request.conversationId, inherited];
 }
 
-/** The conversation a turn is in: the one named, else the history's, else its own id: the first turn is the root. */
 export function conversationOf(request: AiAgentRequest, turnId: string): string {
   const [given, inherited] = conversationIds(request);
   return given || inherited || turnId;
 }
 
-/** Why `start` refused a request, and at which of its checks. */
 export type AiRefused = {
   readonly refused: true;
   readonly error: AiCallError;
   readonly stage: AiRefusalStage;
 };
 
-/** Whether `start` refused (`isinstance(started, AiRefused)`). */
 export function isAiRefused(value: AiAgentContext | AiRefused): value is AiRefused {
   return "refused" in value && value.refused === true;
 }
 
-/** A suspended turn taken up again: the transcript it stopped with (its open calls open), where it stopped, and what arrived. */
 export type AiResumption = {
   readonly suspension: AiSuspension;
   readonly messages: readonly AiMessage[];
@@ -128,14 +106,6 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * The turn's first context, or why the request is refused. A refusal emits nothing here: the agent announces it as
- * `request.refused`, since no turn exists to carry the usual events.
- *
- * With `resumed`, the context is the suspended turn's: the same arguments are resolved the same way, the history, the user
- * message and the turn's own messages come from the transcript it stopped with, the time it waited is added to what it held,
- * and the only event is `turn.resumed`.
- */
 export async function start(options: {
   readonly defaults: AiAgentDefaults;
   readonly request: AiAgentRequest;
@@ -148,12 +118,10 @@ export async function start(options: {
   const resumed = options.resumed ?? null;
   const agent = step.agent;
 
-  // 1 · the defaults the request overrides outright
   const model = request.model || defaults.model;
   const budget = request.budget ?? defaults.budget;
   const instructions = request.instructions !== null ? request.instructions : defaults.instructions;
 
-  // 2 · the enabled list, narrowed and never widened; none named is every tool the runtime serves
   let enabled = defaults.enabled === null ? aiToolListEverything() : aiToolListOf(defaults.enabled);
   if (request.tools !== null) {
     try {
@@ -166,7 +134,6 @@ export async function start(options: {
     }
   }
 
-  // 2b · routing: a request lowers the agent's, never raises it, and a routing model must be one that exists
   const routing = request.routing ?? defaults.routing;
   if (aiGraphRoutingLevel(routing) > aiGraphRoutingLevel(defaults.routing)) {
     return requestError(
@@ -183,7 +150,6 @@ export async function start(options: {
     }
   }
 
-  // 2c · what runs without asking: a request lowers the agent's level, never raises it
   let autoApprove = defaults.autoApprove;
   if (request.autoApprove !== null) {
     if (defaults.autoApprove === null || aiToolAccessRank(request.autoApprove) > aiToolAccessRank(defaults.autoApprove)) {
@@ -199,7 +165,6 @@ export async function start(options: {
   step.caller = request.caller;
   step.autoApprove = autoApprove;
 
-  // 2c' · the permissions: a request narrows the agent's mode and rules, never widens them
   const permissions = aiPermissionSettingsNarrowed(defaults.permissions, request.permissions);
   if (typeof permissions === "string") {
     return requestError(AiRefusalStage.Tools, "permissions_not_allowed", permissions);
@@ -214,7 +179,6 @@ export async function start(options: {
           ? request.toolAccess
           : defaults.toolAccess;
 
-  // 2d · whether a person who cannot be held for is waited for: a request may turn suspending off, never on
   const wait = resolveWaitSettings(defaults.wait);
   if (request.suspend === true && !wait.suspend) {
     return requestError(
@@ -234,7 +198,6 @@ export async function start(options: {
     );
   }
 
-  // 3 · native harness settings when supplied, otherwise the catalogue defaults used by `text()`
   const values = { ...defaults.settings, ...request.settings };
   const resolvedSettings = await options.textSettings?.(model, values) ?? await step.generator.textSettings(model, values);
   if (isAiCallError(resolvedSettings)) {
@@ -242,12 +205,9 @@ export async function start(options: {
   }
   const settings = aiContextSettingsLifted(resolvedSettings, request.operations ?? defaults.operations);
 
-  // 4 · the history: the whole transcript of the response, or the context, this one continues. It is trusted as given: its
-  // `step` records (an `AiApproval` that approves a tool for the session, a repair, a summary) count, so `context` must come
-  // from the caller's own store, never from anything a user can write.
   let history: readonly AiMessage[] = [];
   const previous = request.previous;
-  let tail: readonly AiMessage[] = []; // a resumed turn's own messages after its user message
+  let tail: readonly AiMessage[] = [];
   if (resumed !== null) {
     const problem = resumable(resumed, request);
     if (problem !== null) {
@@ -285,7 +245,6 @@ export async function start(options: {
     }
     const openInPrevious = aiMessagesOpenToolUseIds(previous.context.messages);
     if (openInPrevious.length > 0) {
-      // a harness that ended without closing its calls: not a history to continue
       return requestError(
         AiRefusalStage.History,
         "previous_has_open_calls",
@@ -295,7 +254,6 @@ export async function start(options: {
     history = previous.context.messages;
   }
 
-  // 4b · a history is named whatever built it, and it keeps the conversation it belongs to
   const [given, inherited] = conversationIds(request);
   if (given !== null && inherited !== null && given !== inherited) {
     return requestError(
@@ -306,7 +264,6 @@ export async function start(options: {
   }
   history = named(history, step.ids);
 
-  // 5 · the user message, named
   let user: AiMessage;
   try {
     user =
@@ -335,20 +292,14 @@ export async function start(options: {
     user = aiMessageWithId(user, step.ids());
   }
   if (resumed !== null) {
-    // the turn's own user message, exactly as it was stored
     user = resumed.messages[resumed.suspension.turnStart] as AiMessage;
   } else {
-    // a fact the system text does not carry (the given folders), told here when it changed since the history last said it
     user = aiMessageWithTurnNotes(user, history, defaults.note);
   }
 
-  // 6 · the tools: listed from the runtime once; an enabled tool it does not serve is left out
   const requested = request.tools !== null ? request.tools : (defaults.enabled ?? []);
-  // a person who cannot be held for is still asked, by suspending
   const asked = step.approver !== null || suspend;
-  // an autonomous run asks nobody
   const questions = asked && !aiPermissionSettingsAutonomous(permissions);
-  // the lazy catalog: the tools of an `on_demand` server or an on-demand skill (`SKILL_TURN_TOOLS`) wait until loaded; what the session loaded before is offered again
   const servers = step.catalog?.servers() ?? [];
   const takenBefore = skillsLoadedIn([...history, user, ...tail]);
   const skillToolOwner = new Map<string, string>();
@@ -380,14 +331,11 @@ export async function start(options: {
   });
 
   step.catalog?.bind(step.emit.conversationId, toolset, servers);
-  // `skills` op `list` reads the skills this transcript shows as taken, so it is right after a resume
   step.skillsTaken?.bind(step.emit.conversationId, takenBefore);
   step.skillsTaken?.bindToolset(step.emit.conversationId, toolset);
 
-  // 7 · the turn, the system message, and the context, all through their constructors
   let spend = AiTurnSpendSchema.parse({});
   if (resumed !== null) {
-    // the time it waited is held, as a person's time always is: it is not spent
     const waited = Math.max(0, Math.round(at.getTime() - resumed.suspension.since.getTime()));
     spend = aiTurnSpendWithHeld(resumed.suspension.spend, waited);
   }
@@ -400,7 +348,6 @@ export async function start(options: {
       caller: request.caller,
       spend,
       startedAt: resumed !== null ? resumed.suspension.startedAt : at,
-      // a resumed turn has its record: never recalled again
       recall: resumed === null ? request.recall : null,
     });
     const system = instructions ? aiMessageFromText(AiRole.SYSTEM, instructions, { id: step.ids() }) : null;
@@ -418,7 +365,6 @@ export async function start(options: {
     return requestError(AiRefusalStage.Context, "invalid_context", describe(error));
   }
 
-  // 8 · the tools for the run, and the events, only once all of it held
   step.toolset = toolset;
   step.routing = routing;
   step.routingModel = routingModel;
@@ -430,7 +376,6 @@ export async function start(options: {
       if (aiResolutionKind(resolution) !== "redirect") {
         continue;
       }
-      // a new goal: a steer, applied first
       const redirect = resolution as Extract<AiResolution, { kind: "redirect" }>;
       step.steering.submit(
         aiSteer(AiAgentCommandName.Redirect, redirect.message, {
@@ -478,14 +423,11 @@ function sameCaller(a: AiCaller, b: AiCaller): boolean {
   return a.id === b.id && a.name === b.name && a.kind === b.kind;
 }
 
-// ── resume: what a suspended turn is given back ────────────────────────────────
 
-/** Whether the suspended turn is given up (`AiCancelResume`): it is closed `canceled`, and nothing else is looked at. */
 export function abandons(resumed: AiResumption): boolean {
   return resumed.resolutions.some((r) => aiResolutionKind(r) === "cancel");
 }
 
-/** The answers and expiries of a resume, by ask id. An answer that says no one gave it is the caller's, as a hold's is. */
 function answersOf(resumed: AiResumption, caller: AiCaller | null): Map<string, AiAnswer | AiExpired> {
   const found = new Map<string, AiAnswer | AiExpired>();
   for (const resolution of resumed.resolutions) {
@@ -508,10 +450,6 @@ function answersOf(resumed: AiResumption, caller: AiCaller | null): Map<string, 
   return found;
 }
 
-/**
- * Why the suspended turn cannot be taken up with what it was given: a transcript that is not this turn's, a call it waits on
- * that is not open in it, or a resolution that answers nothing the turn waits on or does not fit the ask.
- */
 function resumable(resumed: AiResumption, request: AiAgentRequest): AiRefused | null {
   const suspension = resumed.suspension;
   const messages = resumed.messages;
@@ -598,12 +536,7 @@ function resumable(resumed: AiResumption, request: AiAgentRequest): AiRefused | 
   return null;
 }
 
-// ── end: the last context becomes the response ─────────────────────────────────
 
-/**
- * The response, from the last context; or, with no context, the response to a refused request. A suspended run is not ended:
- * its response carries the suspension, and `turn.ended` is not announced.
- */
 export async function end(options: {
   readonly agent: AiAgentIdentity;
   readonly turnId: string;
@@ -651,11 +584,9 @@ export async function end(options: {
   const elapsed = Math.round(elapsedSeconds(given, now) * 1000);
   const context = aiAgentContextWithTurn(given, { spend: aiTurnSpendWithElapsed(given.turn.spend, elapsed) });
   if (cause === null && suspension === null) {
-    // every end is labelled; building the label never throws
     cause = safeCauseOfEnd(status, { source: "agent", error, exhaustedBy, reason, context });
   }
   const turn = context.turn;
-  // failed attempts a repair replaced: the caller sees the turn as the model did
   const hidden = hiddenIds(context.messages);
   const sent = turn.messages.slice(1).filter((message) => message.role.sent && !(message.id !== null && hidden.has(message.id)));
   const last = sent.length > 0 ? (sent[sent.length - 1] as AiMessage) : null;

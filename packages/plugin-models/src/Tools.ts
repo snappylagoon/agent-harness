@@ -5,14 +5,6 @@ import type { CatalogueKind, CatalogueOp } from "./CatalogueEdit";
 import { testConnection } from "./ConnectionTest";
 import type { ConnectionDeps } from "./ConnectionTest";
 
-/**
- * Plugin `models-tools`: the agent's two tools for the model catalogue, the same logic as the app's `model_catalogue.*` methods (`CatalogueEdit.ts`,
- * `ConnectionTest.ts`).
- *
- * `model_catalogue` reads (no approval): the labs, models, providers and links with the merged fields, origin, hidden, enabled, refused and, for a link, where each
- * field comes from; disabled and broken rows included. `model_edit` writes (asks a person every call, who sees the exact ops): the same ops as
- * `model_catalogue.apply`, all or none, a key-looking value refused. `model_edit` with `op` `test` asks every call too (it touches the network) and spends no tokens: it never calls a model.
- */
 
 export const MODEL_CATALOGUE_TOOL = "model_catalogue";
 export const MODEL_EDIT_TOOL = "model_edit";
@@ -21,7 +13,6 @@ const KINDS: readonly CatalogueKind[] = ["lab", "model", "provider", "link"];
 const OPS = ["upsert", "unset", "hide", "reset"] as const;
 
 export type ModelToolsOptions = {
-  /** The network and the credential chain of `model_edit` op `test`; tests give fakes. */
   readonly connection?: ConnectionDeps;
 };
 

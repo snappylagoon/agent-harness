@@ -1,4 +1,3 @@
-/** The trusted desktop transport. Credentials resolve privately into the existing SDK ref, never into descriptor events. */
 import { Channel,invoke } from "@tauri-apps/api/core";
 import type { ManagedDesktopConnectionPort,ManagedDesktopEvent } from "../sidecar/Managed";
 export const ManagedDesktopCommand={Bootstrap:"managed_desktop_bootstrap",Resolve:"managed_desktop_resolve",Observe:"managed_desktop_observe",Ack:"managed_desktop_ack",Connect:"managed_desktop_connect",Disconnect:"managed_desktop_disconnect",Shutdown:"managed_desktop_shutdown"}as const;

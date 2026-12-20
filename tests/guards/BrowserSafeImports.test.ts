@@ -7,24 +7,16 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { appFolders } from "./Imports";
 import { ROOT } from "./SourceScan";
 
-// The app is bundled for a browser: Vite stubs `node:` modules there and throws the first time one is read ("Module node:crypto has been
-// externalized for browser compatibility"). A file the app imports (directly or through other files) must therefore not import a `node:` or
-// `bun:` module at run time. This guard walks the real import graph of the desktop app's source (relative imports and package imports;
-// `import type` is erased and skipped) and names the first chain to an offender. Server-only code goes in a file the app never imports.
 
-// the desktop app: the one app folder whose name ends in `-app` (the others are the api and the cli)
 const APP = join(ROOT, "apps", appFolders().find((folder) => folder.endsWith("-app"))!, "src");
 const EXTENSIONS = [".ts", ".tsx", "/index.ts", "/index.tsx"];
 const PACKAGE_IMPORT = new RegExp(`^@${HARNESS_NAME}/([a-z][a-z-]*)(?:/(.*))?$`);
-// A statement-anchored scan (TypeScript 7 ships no JavaScript compiler API): `import x from "m"`, `export * from "m"`, `import("m")`, not `import type`.
 const IMPORT = /^\s*(?:import(?!\s+type\b)[^"'`;]*?from\s*|export\s+(?!type\b)[^"'`;]*?from\s*|import\s*)["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/gm;
 
-/** The files under the app's source folder: the roots of the walk. */
 function appFiles(): string[] {
   return [...new Bun.Glob("**/*.{ts,tsx}").scanSync({ cwd: APP })].map((path) => join(APP, path));
 }
 
-/** The file a specifier names, or null for one that is not repo source (zod, react, a CSS file). */
 function resolveSpecifier(from: string, specifier: string): string | null {
   let base: string | null = null;
   if (specifier.startsWith(".")) {

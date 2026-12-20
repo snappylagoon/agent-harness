@@ -16,13 +16,11 @@ export const GIT_NOTE_HEADER = "This is a snapshot taken when the session starte
 
 const SECRET_NAME = [/^\.env(\..*)?$/i, /\.pem$/i, /\.key$/i, /^id_rsa/i, /^id_ed25519/i, /\.p12$/i, /^credentials.*\.json$/i];
 
-/** Whether a path names a file that probably holds a secret: it is left out of the note. */
 export function isSecretPath(path: string): boolean {
   const name = path.replace(/\\/g, "/").split("/").pop() ?? path;
   return SECRET_NAME.some((pattern) => pattern.test(name));
 }
 
-/** The path of a porcelain line (`XY path`, or `XY old -> new`). */
 function pathOfStatus(line: string): string {
   const rest = line.slice(3);
   const arrow = rest.lastIndexOf(" -> ");
@@ -51,19 +49,16 @@ function renderRepo(repo: GitRepoState): string[] {
   return lines;
 }
 
-/** The text of the git note: the header, then one block per repo. */
 export function renderGitNote(repos: readonly GitRepoState[], header: string = GIT_NOTE_HEADER): string {
   return [header, ...repos.flatMap(renderRepo)].join("\n");
 }
 
 const snapshots = new Map<string, { readonly key: string; readonly text: string }>();
 
-/** Forget what the session was told (a test; nothing else calls it). */
 export function forgetGitSnapshot(sessionId: string): void {
   snapshots.delete(sessionId);
 }
 
-/** The folders whose repos the note tells of: the task folder worktrees (or repo paths) of a project, else the working folders. */
 export function pathsOf(context: SessionNoteContext): string[] {
   const project = context.project;
   if (project !== null) {
@@ -78,10 +73,6 @@ export function pathsOf(context: SessionNoteContext): string[] {
 
 const keyOf = (repos: readonly GitRepoState[]): string => repos.map((repo) => `${repo.root}|${repo.branch ?? "none"}|${repo.head ?? "none"}`).join("\n");
 
-/**
- * The git note. The turn-note layer re-tells a note whenever its text differs, and status changes with every edit, so the text is kept per
- * session and given back unchanged while every repo has the same branch and HEAD: an edit tells nothing, a commit or a branch switch does.
- */
 export async function gitNote(context: SessionNoteContext): Promise<AiTurnNote | null> {
   const found = await Promise.all(pathsOf(context).map((path) => context.git.read(path)));
   const repos: GitRepoState[] = [];

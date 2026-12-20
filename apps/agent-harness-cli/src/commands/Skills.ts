@@ -82,7 +82,6 @@ const exportCommand: Command = {
     }
     const result = await ctx.client.skills.export({ name: ctx.args[0]!, ...(format === undefined ? {} : { format }) });
     const out = ctx.flags.string("out");
-    // --json without --out prints the result (the zip stays base64 in `data`); anything else writes the payload.
     if (out !== undefined || !ctx.json) {
       const payload = result.text ?? new Uint8Array(Buffer.from(result.data ?? "", "base64"));
       if (writeOutput(ctx.io, out, payload) === null) {

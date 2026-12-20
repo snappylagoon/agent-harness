@@ -24,7 +24,6 @@ afterEach(async () => {
   for (const store of stores.splice(0)) await store.close();
 });
 
-/** A project (owner pat, an editor, a viewer) with a session owned by sam bound to it, one pending ask on it, and an injected clock. */
 async function world() {
   const store = await openTestStore();
   stores.push(store);
@@ -44,7 +43,6 @@ async function world() {
 }
 
 describe("approval claims", () => {
-  // each step: who does what, then what the inbox shows (claimedBy) or the error code
   const steps: readonly (readonly [string, "claim" | "release", typeof OWNER, number, string | null])[] = [
     ["a claim on a free ask", "claim", OWNER, 0, null],
     ["the same person refreshes", "claim", OWNER, 100, null],
@@ -96,7 +94,6 @@ describe("approval claims", () => {
   test("a settle deletes the claim and carries the answerer", async () => {
     const w = await world();
     await claimApproval(w.env, { caller: OWNER, approvalId: w.ask.id });
-    // advisory: someone else's answer still settles it
     await answerApproval(w.env, { caller: EDITOR, sessionId: w.root.id, askId: "k", approved: true });
     expect(await w.env.uow.approvalClaims.get(w.ask.id)).toBeNull();
     const log = (w.env.uow as unknown as { eventLog: { read(a: number, l: number): Promise<{ type: string; data: Record<string, unknown> }[]> } }).eventLog;

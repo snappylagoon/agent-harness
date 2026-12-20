@@ -4,7 +4,6 @@ import { LayoutScopeKind } from "../layout/Constants";
 import { workspacePath } from "../navigation/Routes";
 import { NewProjectForm } from "../settings/ProjectsTab";
 
-// The modal behind the sidebar's "New project" button: the same form as the Projects tab of the settings. The project it makes becomes the current one.
 
 export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (

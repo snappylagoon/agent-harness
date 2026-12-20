@@ -19,22 +19,16 @@ import { RowKind, rowActions } from "./RowMenu";
 import { Tip } from "./Tip";
 import type { AgentRowView } from "./Agents";
 
-// Shared by the Chats and Projects lists. Each session row reads its delegate tree once (`useNestedDisclosure`: the row's toggle and the strip
-// below it share the read, the expanded state and the list id). When a session has sub-agents, `SubAgentToggle` stays visible in the row beside
-// More options; the strip and list below it live inside the same session section container, and a press on the strip's blank space toggles too.
 
 export type NestedDisclosure = {
   readonly query: ReturnType<typeof useDelegates>;
   readonly children: readonly AgentRowView[];
   readonly expanded: boolean;
   readonly toggle: () => void;
-  /** The id of the `<ul aria-label="Sub-agents">`; the toggle's `aria-controls`. */
   readonly listId: string;
-  /** Whether there is a disclosure at all: the read is settled (not pending, not failed with nothing known) and there is at least one child. */
   readonly hasChildren: boolean;
 };
 
-/** The session's delegate read and disclosure state, owned by the row so its toggle and the strip/list of `NestedChildren` stay in sync. */
 export function useNestedDisclosure(rootId: string, defaultExpanded = true): NestedDisclosure {
   const query = useDelegates({ sessionId: rootId });
   const children = (query.data ?? []).filter((item) => !isArchived(item)).map(rowView);
@@ -46,7 +40,6 @@ export function useNestedDisclosure(rootId: string, defaultExpanded = true): Nes
   return { query, children, expanded, toggle, listId, hasChildren: settled };
 }
 
-/** The sub-agent disclosure button of the root row's hover actions (before More options): names the parent and the child count. Nothing when there is nothing to disclose. */
 export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclosure; title: string }) {
   if (!disclosure.hasChildren) {
     return null;
@@ -71,7 +64,6 @@ export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclo
   );
 }
 
-/** The strip and the list under the session row. It does not read or hold the disclosure itself: the row owns it (`useNestedDisclosure`) and passes it in, so its toggle and this strip share one read and one state. */
 export function NestedChildren({ rootId, currentId, disclosure, showStatus = true }: { rootId: string; currentId: string | null; disclosure: NestedDisclosure; showStatus?: boolean }) {
   const { query, children, expanded, toggle, listId } = disclosure;
   const dock = useFlag("dockEnabled");
@@ -91,7 +83,7 @@ export function NestedChildren({ rootId, currentId, disclosure, showStatus = tru
   const strip = stripOf(children);
   return (
     <div className="pb-1">
-      {/* The icons remain visible whether the detailed sub-agent list is expanded or collapsed; the chevron in the parent row controls that list. */}
+      { }
       <div
         data-slot="sub-agent-strip"
         data-expanded={expanded}

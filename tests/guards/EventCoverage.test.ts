@@ -3,8 +3,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sourceFiles } from "./SourceScan";
 
-// Event coverage: a repository that writes must emit an event (emitEvent) or be listed in event-coverage.json with a
-// reason. The list may only shrink: a row whose file now emits, writes nothing or is gone is stale and must be removed.
 
 type Silent = { readonly file: string; readonly reason: string };
 const silent: readonly Silent[] = JSON.parse(readFileSync(join(import.meta.dir, "event-coverage.json"), "utf8")).silent;

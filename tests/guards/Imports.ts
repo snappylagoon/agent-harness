@@ -5,16 +5,11 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import { ROOT } from "./SourceScan";
 
-// What the import guards and the codemod share: the package specifiers a file names, which of them are public (an entry the
-// package's `exports` map gives to everyone) and which names an entry exports. The scan is a statement-anchored regex, not a
-// parser: TypeScript 7 ships no JavaScript compiler API.
 
-/** A specifier split into the package folder (`core`, `storage-mikro-libsql`) and the path inside it (`""` for the root). */
 export type Specifier = { readonly pkg: string; readonly subpath: string };
 
 const SPECIFIER = new RegExp(`^(?:@${HARNESS_NAME}/([a-z][a-z-]*)|(storage-mikro-[a-z]+))(?:/(.*))?$`);
 
-/** The package a specifier names, or null for a specifier of another package (zod, node:fs, a relative path). */
 export function parseSpecifier(specifier: string): Specifier | null {
   const match = SPECIFIER.exec(specifier);
   return match === null ? null : { pkg: (match[1] ?? match[2])!, subpath: match[3] ?? "" };
@@ -22,17 +17,14 @@ export function parseSpecifier(specifier: string): Specifier | null {
 
 export type PackageJson = { readonly name: string; readonly exports?: Readonly<Record<string, unknown>> };
 
-/** The app folders under `apps/` (`<name>-api`), whose package names are `@agent-harness/<short name>` (`api`). */
 export function appFolders(): string[] {
   return [...new Bun.Glob("*/package.json").scanSync({ cwd: join(ROOT, "apps") })].map((path) => dirname(path)).sort();
 }
 
-/** The package names of the apps (`@agent-harness/api`). */
 export function appNames(): string[] {
   return appFolders().map((folder) => (JSON.parse(readFileSync(join(ROOT, "apps", folder, "package.json"), "utf8")) as PackageJson).name);
 }
 
-/** The manifest of a library package, or of the app a short name (`api`) names. */
 export function readPackageJson(pkg: string): PackageJson {
   const own = join(ROOT, "packages", pkg, "package.json");
   if (existsSync(own) || !existsSync(join(ROOT, "apps"))) {
@@ -47,18 +39,12 @@ export function readPackageJson(pkg: string): PackageJson {
   return app;
 }
 
-/** The package folders under `packages/`. */
 export function packageFolders(): string[] {
   return [...new Bun.Glob("*/package.json").scanSync({ cwd: join(ROOT, "packages") })].map((path) => dirname(path)).sort();
 }
 
-/** Manifests do not change during a test run; `isPublic` asks once per import reference. */
 const publicEntriesCache = new Map<string, ReadonlySet<string>>();
 
-/**
- * The paths inside a package that anyone may import: `""` for the root and every exact key of the `exports` map whose target is a
- * plain file. A pattern (`./*`) and a conditional target (`{ "repo": ... }`) are not public: they reach the repo's own code only.
- */
 export function publicEntries(pkg: string): ReadonlySet<string> {
   const cached = publicEntriesCache.get(pkg);
   if (cached !== undefined) {
@@ -78,18 +64,12 @@ export type ImportedName = { readonly name: string; readonly isType: boolean };
 
 export type ImportRef = {
   readonly file: string;
-  /** Offset of the specifier in the scanned text. */
   readonly index: number;
-  /** The specifier as written. */
   readonly specifier: string;
   readonly target: Specifier;
-  /** Offsets of the whole statement in the file text, or null when the specifier is not in an import or export statement. */
   readonly statement: { readonly start: number; readonly end: number } | null;
-  /** `export` or `import` for a statement; null otherwise. */
   readonly keyword: "import" | "export" | null;
-  /** Names a statement imports, or null when it imports a default, a namespace or nothing by name. */
   readonly names: readonly ImportedName[] | null;
-  /** The statement is `import type { ... }`. */
   readonly typeOnly: boolean;
 };
 
@@ -118,7 +98,6 @@ function parseNames(clause: string): { names: ImportedName[] | null; typeOnly: b
   return { names, typeOnly };
 }
 
-/** Every package specifier a text names: in an import or export statement (with its names), or in a quoted string anywhere else. */
 export function scanText(file: string, text: string): ImportRef[] {
   const refs: ImportRef[] = [];
   const covered = new Set<number>();
@@ -155,12 +134,10 @@ export function scanText(file: string, text: string): ImportRef[] {
   return refs;
 }
 
-/** The character ranges of the fenced code blocks of a Markdown text. */
 export function fenceRanges(markdown: string): [number, number][] {
   return [...markdown.matchAll(/^```[^\n]*\n[\s\S]*?^```/gm)].map((match) => [match.index, match.index + match[0].length]);
 }
 
-/** The tracked files of the repository under `prefix` with one of the extensions. */
 export function trackedFiles(prefixes: readonly string[], extensions: readonly string[]): string[] {
   const out = Bun.spawnSync(["git", "ls-files", ...prefixes], { cwd: ROOT, stdout: "pipe" }).stdout.toString();
   return out
@@ -169,7 +146,6 @@ export function trackedFiles(prefixes: readonly string[], extensions: readonly s
     .filter((line) => line !== "" && extensions.some((ext) => line.endsWith(ext)));
 }
 
-/** The imports of one file; in Markdown only those inside a code fence count. */
 export function scanFile(file: string, text: string): ImportRef[] {
   const refs = scanText(file, text);
   if (!file.endsWith(".md")) {
@@ -179,7 +155,6 @@ export function scanFile(file: string, text: string): ImportRef[] {
   return refs.filter((ref) => fences.some(([start, end]) => ref.index >= start! && ref.index < end!));
 }
 
-/** The imports of the tracked files under `prefixes`; Markdown counts only inside code fences. */
 export function scanTracked(prefixes: readonly string[]): ImportRef[] {
   const refs: ImportRef[] = [];
   for (const file of trackedFiles(prefixes, [".ts", ".md", ".yaml"])) {
@@ -191,7 +166,6 @@ export function scanTracked(prefixes: readonly string[]): ImportRef[] {
   return refs;
 }
 
-/** True when the specifier names an entry any consumer may import. */
 export function isPublic(target: Specifier): boolean {
   try {
     return publicEntries(target.pkg).has(target.subpath);
@@ -200,7 +174,6 @@ export function isPublic(target: Specifier): boolean {
   }
 }
 
-// ---- the names an entry module exports ------------------------------------------------------------------------------
 
 function resolveModule(from: string, relative: string): string | null {
   const base = join(dirname(from), relative);
@@ -212,7 +185,6 @@ function resolveModule(from: string, relative: string): string | null {
   return null;
 }
 
-/** The names a module exports, following `export *` into relative modules. Static: it reads the text. */
 export function exportedNames(file: string, seen: Set<string> = new Set()): Set<string> {
   const names = new Set<string>();
   if (seen.has(file)) {
@@ -249,7 +221,6 @@ export function exportedNames(file: string, seen: Set<string> = new Set()): Set<
   return names;
 }
 
-/** The names a public entry (`""` is the root) of a package exports; empty when the entry does not exist. */
 export function entryNames(pkg: string, subpath: string): Set<string> {
   const target = readPackageJson(pkg).exports?.[subpath === "" ? "." : `./${subpath}`];
   if (typeof target !== "string") {
@@ -258,5 +229,4 @@ export function entryNames(pkg: string, subpath: string): Set<string> {
   return exportedNames(join(ROOT, "packages", pkg, target));
 }
 
-/** Dated reports (`docs/specs/investigations`) describe the code of their day: they are neither guarded nor rewritten. */
 export const isHistorical = (file: string): boolean => file.startsWith("docs/specs/investigations/");

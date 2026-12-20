@@ -1,13 +1,3 @@
-/**
- * The mikro repositories of what search is built on: `MikroSessionTurnEdgeRepository`, `MikroSessionVectorRepository` and
- * `MikroEmbeddingJobRepository` (`ISessionTurnEdgeRepository`, `ISessionVectorRepository`, `IEmbeddingJobRepository`).
- *
- * A vector and a job belong to an owner in another table (an edge, a turn summary, a memory fact) and have no foreign key to
- * it, so whatever removes an owner calls `dropOwners` here (or a session's delete removes them by session). The queries that need
- * the owner or the session join them: nothing of either is copied onto a vector.
- *
- * Over PostgreSQL `claim` is `FOR UPDATE SKIP LOCKED`; over the SQLite family there is one writer and the clause is nothing.
- */
 
 import {
   EMBEDDING_MAX_ATTEMPTS,
@@ -36,7 +26,6 @@ import { edgeFilters, fileUnitFilters, summaryFilters } from "./Search";
 import { allOf, run, select, visibilityClause } from "./Support";
 import type { Sql } from "./Support";
 
-/** The most ids in one `IN` list: well under every database's limit on parameters. */
 const CHUNK = 400;
 
 function chunks<T>(items: readonly T[]): T[][] {
@@ -47,7 +36,6 @@ function chunks<T>(items: readonly T[]): T[][] {
   return out;
 }
 
-/** Remove the vectors and the jobs of these owners of one kind: what removing the owners themselves owes. */
 export async function dropOwners(unit: MikroUnit, ownerKind: VectorOwnerKind, ownerIds: readonly string[]): Promise<void> {
   for (const ids of chunks(ownerIds)) {
     await unit.delete(SessionVectorEntity, { ownerKind, ownerId: { $in: ids } });
@@ -56,7 +44,6 @@ export async function dropOwners(unit: MikroUnit, ownerKind: VectorOwnerKind, ow
   }
 }
 
-/** The owner has no live claim (`idColumn` is its id in the query): the condition a claim's select adds. */
 export function unclaimed(ownerKind: VectorOwnerKind, idColumn: string, lease: ClaimLease): Sql {
   return {
     text: `not exists (select 1 from embedding_claims c where c.owner_kind = ? and c.owner_id = ${idColumn} and c.claimed_until > ?)`,
@@ -64,10 +51,6 @@ export function unclaimed(ownerKind: VectorOwnerKind, idColumn: string, lease: C
   };
 }
 
-/**
- * Claim these owners for `lease`, in the unit that selected them (under their row locks, over PostgreSQL, so no other unit
- * selected them too). Claims past their end are cleared first, so a dead embedder's owners are taken again.
- */
 export async function takeClaims(unit: MikroUnit, ownerKind: VectorOwnerKind, ownerIds: readonly string[], lease: ClaimLease): Promise<void> {
   await run(unit, "delete from embedding_claims where claimed_until <= ?", [lease.at.getTime()]);
   for (const ids of chunks(ownerIds)) {
@@ -80,10 +63,6 @@ export async function takeClaims(unit: MikroUnit, ownerKind: VectorOwnerKind, ow
   }
 }
 
-/**
- * The statements that remove the vectors and the jobs of every owner of a session, by table name (the owners' tables are
- * other repositories'). Run before the owners' rows go: the jobs are found through them. Facts, edges, turn summaries.
- */
 export async function dropSessionOwners(unit: MikroUnit, sessionId: string): Promise<void> {
   await run(
     unit,
@@ -201,7 +180,6 @@ function vectorOf(row: VectorRow): SessionVector {
 }
 
 export class MikroSessionVectorRepository implements ISessionVectorRepository {
-  /** `afterWrite`: what an index that keeps its own copy of a vector does once the row is written, in the same unit (`PgvectorIndex`). */
   constructor(
     private readonly unit: MikroUnit,
     private readonly afterWrite: ((vector: SessionVector) => Promise<void>) | null = null,
@@ -303,11 +281,6 @@ export class MikroSessionVectorRepository implements ISessionVectorRepository {
   }
 }
 
-/**
- * The candidate set of a history query, in SQL, shared by every index: the vectors joined to their sessions under the caller's
- * visibility and (edges, summaries) to the owner's turn for the candidate filters. `joins` follows `from session_vectors v`; `where` is
- * the condition to add to the tenant, kind, model and size. An index ranks only what this lets through.
- */
 export function historyCandidates(
   unit: MikroUnit,
   query: Pick<VectorScan, "visible" | "candidates" | "ownerKind">,
@@ -316,10 +289,6 @@ export function historyCandidates(
   return { joins: ` join sessions s on s.id = v.session_id${joins}`, where: allOf([visibilityClause(unit.dialect, query.visible ?? null, "s"), ...filters]) };
 }
 
-/**
- * What joins the vector to its owner (a turn, or a file unit and its file), for the candidate filters: an edge's owner id is `turnId:edge` (split at the colon, so
- * both halves are primary-key lookups), a summary's is the summary's id. Facts have no turn: no candidate filter applies.
- */
 function candidateJoins(unit: MikroUnit, query: Pick<VectorScan, "candidates" | "ownerKind">): { readonly joins: string; readonly filters: Sql[] } {
   const candidates = query.candidates;
   if (candidates == null) {
@@ -339,7 +308,6 @@ function candidateJoins(unit: MikroUnit, query: Pick<VectorScan, "candidates" | 
     };
   }
   if (query.ownerKind === "file_unit") {
-    // a unit's vector reaches the unit and its live file: a vector whose unit or file is gone is no candidate
     return {
       joins: " join session_file_units u on u.id = v.owner_id join session_files f on f.id = u.file_id and f.deleted_at is null",
       filters: fileUnitFilters(unit, candidates),
@@ -399,7 +367,6 @@ export class MikroEmbeddingJobRepository implements IEmbeddingJobRepository {
 
   async claim(ownerKind: VectorOwnerKind, limit: number, maxAttempts: number, lease: ClaimLease): Promise<readonly EmbeddingJob[]> {
     const tries = embeddingAttemptLimit(maxAttempts);
-    // a pending job past the limit (lowered since it was tried) is given up on, not left pending for ever
     await run(this.unit, "update embedding_jobs set state = ? where owner_kind = ? and state = ? and attempts >= ?", [
       EmbeddingJobState.GivenUp,
       ownerKind,
@@ -501,7 +468,6 @@ export class MikroEmbeddingJobRepository implements IEmbeddingJobRepository {
     ownerKind: VectorOwnerKind | null = null,
     maxAttempts: number = EMBEDDING_MAX_ATTEMPTS,
   ): Promise<Readonly<Record<EmbeddingJobState, number>>> {
-    // a pending job past the limit counts as given up, as the claim will make it
     const rows = await select<{ state: string; n: number | string }>(
       this.unit,
       `select s.state as state, count(*) as n from (

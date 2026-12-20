@@ -3,7 +3,6 @@ import { ManagedSidecarManager } from "../sidecar/Managed";
 import type { ManagedDesktopConnectionPort } from "../sidecar/Managed";
 import { deferred,withTimeout } from "@agent-harness/core/Async";
 
-/** Native event projection drives endpoint rebinding; canonical lifecycle remains in the existing job/bus owner. */
 export async function connectManagedDesktop(native:ManagedDesktopConnectionPort,progress:ConnectProgress):Promise<Connection>{
   const manager=new ManagedSidecarManager(native,{timeoutMs:30000});
   const start=deferred<boolean>();const ready=deferred<Error|null>();

@@ -73,7 +73,7 @@ test.each([
   ["oversize frame", () => ndjson({ cursor: 1, job: { ...wireHint("j"), session_id: "x".repeat(5000) } })], ["403", () => new Response(null, { status: 403 })],
 ])("events failure: %s", async (_name, respond) => {
   const url = serve(respond);
-  const error = await (async () => { for await (const _ of bind(url).subscribe({ after: 0, signal: new AbortController().signal })) { /* drain */ } })().then(() => null, (e: Error) => e);
+  const error = await (async () => { for await (const _ of bind(url).subscribe({ after: 0, signal: new AbortController().signal })) {  } })().then(() => null, (e: Error) => e);
   expect(error?.message.startsWith("driver_transport_")).toBe(true);
   expect(error?.message).not.toContain(capability);
 });
@@ -90,7 +90,7 @@ test("abort closes the stream cleanly: the server sees the disconnect and the it
 });
 
 test("the revocation signal bound as the transport signal aborts pending delivery", async () => {
-  const url = serve(() => new Response(new ReadableStream<Uint8Array>({ start() { /* never delivers */ } })));
+  const url = serve(() => new Response(new ReadableStream<Uint8Array>({ start() {  } })));
   const revocation = createCapabilityRevocation(), own = new AbortController();
   const ports = discoveryPortsFromTransport({ endpoint: url, capability, signal: revocation.signal });
   const pending = ports.subscribe({ after: 0, signal: own.signal })[Symbol.asyncIterator]().next();

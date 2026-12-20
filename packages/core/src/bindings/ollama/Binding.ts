@@ -1,16 +1,3 @@
-/**
- * `OllamaBinding`: text and embeddings from a local Ollama server, and discovery of its models.
- *
- * No capability table: `discover()` reads `/api/tags` and `/api/show`, so a model pulled tomorrow is addressable
- * tomorrow with no code change. Built from a provider's `connection`:
- * `{"base_url": ..., "connect_timeout": 5, "read_timeout": 300, "context_tokens": 16384}`. `context_tokens` is the window
- * Ollama is told to allocate on every call, and what discovery declares: Ollama runs a model at 4096 tokens when told
- * nothing, whatever the model supports. The long read timeout is for the cold load: the first call after idle took 25
- * seconds before its first token on the machine measured.
- *
- * `fetch` has no separate connect timeout, so `connectTimeout` is accepted for the provider's sake and the read timeout
- * is the one limit: the longest the server may be silent (before its headers, or between two chunks of a stream).
- */
 
 import { systemClock } from "../../Clock";
 import type { Clock } from "../../Clock";
@@ -37,24 +24,19 @@ import { AiErrorCode } from "../../ErrorCodes";
 
 export const DEFAULT_BASE_URL = "http://localhost:11434";
 
-/** The global `fetch`, or a stand-in for tests. */
 export type FetchFunction = (input: string, init?: RequestInit) => Promise<Response>;
 
 export type OllamaOptions = {
   readonly baseUrl?: string;
-  /** Seconds; see the module comment. */
   readonly connectTimeout?: number;
-  /** Seconds. */
   readonly readTimeout?: number;
   readonly contextTokens?: number;
   readonly attempts?: number;
   readonly clock?: Clock;
   readonly fetch?: FetchFunction;
-  /** The bearer credential of Ollama cloud, sent on decision calls; a local server needs none. */
   readonly apiKey?: ApiKeySource;
 };
 
-/** The ids a result minted here carry are never read back, so a counter is enough. */
 function idSource(): IdSource {
   let next = 0;
   return {
@@ -66,7 +48,6 @@ function idSource(): IdSource {
   };
 }
 
-/** What a request was stopped by, so a timeout reads as one and a caller's cancel reads as none. */
 class Timeout extends Error {}
 
 const UNREACHABLE = new Set(["ConnectionRefused", "ECONNREFUSED", "ENOTFOUND", "ECONNRESET", "EAI_AGAIN", "FailedToOpenSocket"]);
@@ -80,7 +61,6 @@ export class OllamaBinding implements IAiBinding, IAiModelDiscovery {
   private readonly clock: Clock;
   private readonly fetcher: FetchFunction;
   private readonly apiKey: ApiKeySource | undefined;
-  /** What `/api/show` declared of each model discovery has seen: the converter reads tool, vision and thinking support from it. */
   private readonly facts = new Map<string, OllamaModelFacts>();
   private readonly converter: OllamaConverter;
 
@@ -112,14 +92,10 @@ export class OllamaBinding implements IAiBinding, IAiModelDiscovery {
     });
   }
 
-  /** Nothing is held open between calls: each request owns its connection. */
   async close(): Promise<void> {
-    // Kept so a host can close every binding it built the same way.
   }
 
-  // ── generation ─────────────────────────────────────────────────────────────
 
-  /** One non-streamed `/api/chat` call, answered as the chat shape. */
   async generate(request: ChatRequest, route: ChatRoute, signal?: AbortSignal): Promise<ChatResult | AiCallError> {
     const body = this.chatBody(request, route, false);
     if (isAiCallError(body)) {
@@ -149,7 +125,6 @@ export class OllamaBinding implements IAiBinding, IAiModelDiscovery {
     yield* streamWithRetry(() => this.streamOnce(body, route, signal), { clock: this.clock, attempts: this.attempts });
   }
 
-  /** Embeddings are `/api/embed`, not a chat call. */
   async embed(request: EmbedRequest, signal?: AbortSignal): Promise<AiTurn | AiCallError> {
     const body = wire.embedRequest(request, { contextTokens: this.contextTokens });
     if (isAiCallError(body)) {
@@ -162,11 +137,6 @@ export class OllamaBinding implements IAiBinding, IAiModelDiscovery {
     );
   }
 
-  /**
-   * A decision call: `POST {base_url}/v1/systemone`, on the local server and on Ollama cloud alike (the cloud adds a bearer
-   * credential, the row's `credentialRef`). An endpoint the server does not have is `unsupported_kind`, so the cascade
-   * escalates; a body that is not the schema is `malformed_response`, never a default answer.
-   */
   async decide(request: DecisionsRequest, route: ChatRoute, signal?: AbortSignal): Promise<DecisionsResult | AiCallError> {
     const key = await readKey(this.apiKey, false, route.provider.id);
     if (isAiCallError(key)) {
@@ -198,7 +168,6 @@ export class OllamaBinding implements IAiBinding, IAiModelDiscovery {
     );
   }
 
-  /** The converter's `/api/chat` body for a chat request: a refusal is a request error. */
   private chatBody(request: ChatRequest, route: ChatRoute, stream: boolean): Wire | AiCallError {
     const context: RequestContext = { model: route.model, policy: { requireParameters: route.requireParameters }, media: new Map(), ids: idSource() };
     const converted = this.converter.toProviderRequest({ ...request, stream }, context);
@@ -270,7 +239,6 @@ export class OllamaBinding implements IAiBinding, IAiModelDiscovery {
           }
         }
       } finally {
-        // Closing the body is what tells Ollama to stop generating.
         await reader.cancel().catch(() => undefined);
       }
     } catch (error) {
@@ -282,7 +250,6 @@ export class OllamaBinding implements IAiBinding, IAiModelDiscovery {
     } finally {
       guard.release();
     }
-    // the connection ended before the final frame: the translator says so, an incomplete answer is never a quiet success
     for (const item of chatPieces(translator.end())) {
       if (isAiCallError(item)) {
         yield item;
@@ -324,7 +291,6 @@ export class OllamaBinding implements IAiBinding, IAiModelDiscovery {
     }
   }
 
-  /** An abort signal that fires when the caller's does or when the server has been silent for the read timeout. */
   private guard(outer?: AbortSignal): { signal: AbortSignal; arm: () => void; release: () => void } {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -365,13 +331,7 @@ export class OllamaBinding implements IAiBinding, IAiModelDiscovery {
     return transportError(AiErrorCode.HttpError, `${failure.name}: ${failure.message}`);
   }
 
-  // ── discovery ──────────────────────────────────────────────────────────────
 
-  /**
-   * Every model the server has pulled that completes or embeds. Throws when the server is down: a catalogue that cannot
-   * list is not an empty catalogue, and the client says so. A model whose `/api/show` fails is skipped and logged, so
-   * one broken pull does not hide the rest.
-   */
   async discover(provider: AiProvider): Promise<AiProviderModel[]> {
     const guard = this.guard();
     let tags: Wire;
@@ -407,7 +367,6 @@ export class OllamaBinding implements IAiBinding, IAiModelDiscovery {
         }
         show = (await response.json()) as Wire;
       } catch (error) {
-        // Failed, timed out, unreadable.
         console.warn(`ollama: skipping ${name}, /api/show failed: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       } finally {

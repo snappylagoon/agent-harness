@@ -8,8 +8,6 @@ import type { HostOptions, IHost } from "@agent-harness/host";
 import { testConnection } from "@agent-harness/plugin-models";
 import type { ModelsFiles } from "@agent-harness/plugin-models/ModelsFiles";
 
-// The model catalogue's user layer through the host (`model_catalogue.read`, `.apply`, `.test`): rows with disabled and refused ones, an edit checked by the real
-// parser before anything is written and shown by `models` at once, a reset to the shipped value, and a connection test that never calls a model.
 
 const ROOT = resolve(import.meta.dir, "..", "..");
 const CARD = "anthropic/claude-haiku-5-5";
@@ -55,7 +53,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

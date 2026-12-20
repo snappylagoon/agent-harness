@@ -14,13 +14,11 @@ const projectId = Id.meta({ description: "The project's id or its slug" });
 const workspaceName = str.min(1).meta({ description: "The task folder's name: no path separator, no `..`" });
 const repoId = Id.meta({ description: "The repo's id or its name in the project" });
 
-/** What happened to the branch of one repo: deleted (proven merged) or kept, with the reason. */
 const WorkspaceBranchOutcome = z.union([
   z.strictObject({ name: z.string().nullable(), deleted: z.literal(true) }),
   z.strictObject({ name: z.string().nullable(), kept: z.literal(true), reason: z.enum(TASK_FOLDER_ERROR_REASONS) }),
 ]);
 
-/** The result of `projects.workspaces.remove`: one entry per git repo whose worktree was removed. */
 const WorkspaceRemoved = z.strictObject({
   repos: z.array(z.strictObject({ repo: z.string(), branch: WorkspaceBranchOutcome })),
 });

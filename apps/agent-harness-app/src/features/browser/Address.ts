@@ -1,20 +1,16 @@
 import { LocalUrlReason, localUrl } from "@agent-harness/protocol/LocalUrl";
 
-// The address of the Browser pane (pure). What a person types becomes a url only through the shared rule `localUrl` (the same one `candidate_view`
-// uses): this file adds the typing shortcuts (a bare port, a host:port) and the pane's own back/forward stack, never a second host rule.
 
 export const AddressReason = { ...LocalUrlReason, Empty: "empty" } as const;
 export type AddressReason = (typeof AddressReason)[keyof typeof AddressReason];
 
 export type AddressResult =
   | { readonly ok: true; readonly url: string }
-  /** `external` is the http or https url the text names when it is only the allowlist that refuses it (it can be opened outside the app), else null. */
   | { readonly ok: false; readonly reason: AddressReason; readonly external: string | null };
 
 const BARE_PORT = /^:?(\d{1,5})(\/.*)?$/;
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
-/** The candidate url of typed text: `3000` and `:3000` are `http://localhost:3000`, a text without a scheme gets `http://`. */
 function candidateOf(text: string): string {
   const port = BARE_PORT.exec(text);
   if (port !== null) {
@@ -54,7 +50,6 @@ const REASON_TEXT: Readonly<Record<AddressReason, string>> = {
 };
 export const reasonText = (reason: AddressReason): string => REASON_TEXT[reason];
 
-// ---- the pane's own history (limited: the page's own links are not seen, only the addresses typed or picked here)
 
 export const HISTORY_MAX = 50;
 export type AddressHistory = { readonly entries: readonly string[]; readonly index: number };
@@ -63,7 +58,6 @@ export const emptyHistory = (): AddressHistory => ({ entries: [], index: -1 });
 export const historyOf = (url: string | undefined): AddressHistory => (url === undefined || url === "" ? emptyHistory() : { entries: [url], index: 0 });
 export const currentOf = (history: AddressHistory): string | null => history.entries[history.index] ?? null;
 
-/** A new address after the current one (the forward part is dropped); the same address twice in a row is one entry; the oldest go past `HISTORY_MAX`. */
 export function pushAddress(history: AddressHistory, url: string): AddressHistory {
   if (currentOf(history) === url) {
     return history;

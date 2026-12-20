@@ -4,7 +4,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 import { AiErrorCode } from "../../../../packages/core/src/ErrorCodes";
 import { DEFAULT_TOKEN_COUNT_METHOD, countTexts } from "../../../../packages/core/src/TextTokens";
 
-// `tokens.count` in the demo world: the same counter as the host (`countTexts`), so a count in `?demo` is the number the host would give. An estimate.
 
 const MAX_TEXTS = 100;
 const MAX_CHARS = 500_000;

@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { MAX_REACTION_DEPTH, PluginReactionDeliveryEventKind as K, PluginReactionDeliveryState as S, canReact, evaluateReactionFilter, nextDepth, parseReactionBinding, reduceDelivery } from "@agent-harness/core";
 import type { PluginReactionDelivery, PluginReactionDeliveryEvent } from "@agent-harness/core";
 
-// Reactions (docs/PLUGIN_DATA.md): the delivery state machine, the loop guard, the filter and the binding validator.
 
 const POLICY = { max_attempts: 3, backoff_seconds: [10, 60] };
 const d = (state: PluginReactionDelivery["state"], attempts: number, next: number | null = null): PluginReactionDelivery => ({ state, attempts, next_attempt_at: next, last_error: null });

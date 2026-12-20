@@ -1,6 +1,3 @@
-// Prunes the full OpenRouter OpenAPI spec to the operations this product uses.
-//   bun packages/openrouter/scripts/Prune.ts <full-openapi.json> [outDir] [fetchedAt]
-// Deterministic: the same input gives the same bytes. `pruneSpec` and `sha256Hex` are pure so a guard test can recompute.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -13,7 +10,6 @@ export const META_FILE = "openapi.pruned.meta.json";
 
 type Json = Record<string, any>;
 
-/** The kept operations: the ONE list. Their schema closure and the error schemas they reference are kept. */
 export const KEPT_OPERATIONS: ReadonlyArray<readonly [path: string, method: string]> = [
   ["/chat/completions", "post"],
   ["/responses", "post"],
@@ -51,7 +47,6 @@ export function sha256Hex(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex");
 }
 
-/** Collects every component referenced from `roots`, following references transitively. */
 export function collectRefs(
   spec: Json,
   roots: unknown[],
@@ -121,7 +116,6 @@ export function buildMeta(rawFull: Uint8Array, full: Json, prunedBody: string, p
   };
 }
 
-/** Prunes the raw full spec and writes the pruned file and its meta into `outDir`. */
 export function writePruned(rawFull: Uint8Array, outDir: string, fetchedAt: string): Json {
   const full = JSON.parse(Buffer.from(rawFull).toString("utf8")) as Json;
   const pruned = pruneSpec(full);

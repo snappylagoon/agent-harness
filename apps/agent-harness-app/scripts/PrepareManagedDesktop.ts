@@ -1,4 +1,3 @@
-/** Fixed Windows local installation; complete script closures, never Bun --compile or arbitrary entries. */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -24,21 +23,15 @@ async function run(step: string, program: string, args: string[], compilerSource
 }
 const hash = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
 const asset = (path: string) => ({ path: path.replaceAll("\\", "/"), digest: hash(join(stage, path)), bytes: Bun.file(join(stage, path)).size });
-// ONE build id for the driver and the engine, read once before either is built: each BuildSidecar run reading git itself could see another sha or another dirty flag
-// in the seconds between them and fail the closure check below (managed_build_identity_changed).
 const buildId = gitBuildId(root);
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
   mkdirSync(join(stage, role));
   await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, role === "engine" ? { ...devAwsEnv(process.env), ...devPortEnv(process.env), ...codexBuildEnvironment(process.env), ...antigravityBuildEnvironment(process.env) } : {});
 }
-// The engine runs with a cleared environment, so the model files are chosen here, at build time (ModelSource.ts, docs/MODELS.md, "Profiles"):
-// AGENT_HARNESS_MODEL_LABS / AGENT_HARNESS_MODEL_PROVIDERS, or AGENT_HARNESS_MODEL_PROFILE=<name> for config/profiles/<name>/, replace the shipped copies in config/.
 for (const name of ["model_labs.yaml", "model_providers.yaml"] as const) copyFileSync(modelSource(root, name, process.env), join(stage, "engine", name));
 copyFileSync(join(root, "config", "system_prompt.md"), join(stage, "engine", "system_prompt.md"));
 progress("copy measured Bun runtime");
 mkdirSync(join(stage, "runtime")); copyFileSync(process.execPath, join(stage, "runtime/bun.exe"));
-// The speech engine (docs/COMPILED_BUILD.md): a node_modules-shaped tree beside the runtime, in the version directory the Tauri mapping already bundles. Every file is
-// hashed below; the content digest covers them, so a changed engine makes a new version directory. The descriptor shape is unchanged.
 progress("package speech engine");
 const engineFolder = await packageEngine(root, stage);
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]);
@@ -52,7 +45,6 @@ const closure = (role: "driver" | "engine") => {
 };
 const driver = closure("driver"), engine = closure("engine");
 if (driver.buildId !== engine.buildId || !/^[a-f0-9]{40}(?:-dirty)?$/.test(engine.buildId)) throw new Error("managed_build_identity_changed");
-// Select only the shipped fixed provider references, never environment values or user catalogue overrides.
 const providers = (Bun.YAML.parse(readFileSync(join(stage,"engine/model_providers.yaml"),"utf8")) as {providers?:unknown}).providers;
 if (!Array.isArray(providers)) throw new Error("managed_provider_references_refused");
 const known = [["deepseek","secret:env:DEEPSEEK_API_KEY","deepseek_env"],["openrouter","secret:env:OPENROUTER_API_KEY","openrouter_env"]] as const;
@@ -80,7 +72,6 @@ const content = { version: 1, tier: "trusted_bun_script", buildId: engine.buildI
 const version = createHash("sha256").update(JSON.stringify(content)).update(JSON.stringify(speechFiles)).digest("hex");
 const versionRoot = join(resources, version);
 if (![stage, versionRoot].every(path => resolve(path).startsWith(`${resolve(resources)}${sep}`))) throw new Error("managed_stage_publication_refused");
-// Reusing a prior version never overwrites it; a different content identity gets a new directory.
 if (existsSync(versionRoot)) {
   const files = [content.helper, content.runtime, normal.outer,normal.manifest,...[driver,engine].flatMap(value => [value.entry,...value.assets.map(item=>({...item,path:join(value===driver?"driver":"engine",item.path)}))])];
   for (const file of [...files, ...speechFiles]) if(hash(join(versionRoot,file.path))!==file.digest)throw new Error("managed_existing_version_refused");
@@ -90,7 +81,6 @@ if (existsSync(versionRoot)) {
   try { renameSync(stage, versionRoot); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
-    // Use the Windows filesystem provider for the directory publication Bun refused. Never merge into an existing version.
     await run("publish managed resources", join(process.env.SystemRoot ?? "C:/Windows", "System32/WindowsPowerShell/v1.0/powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", "& { param($source, $destination) $ErrorActionPreference = 'Stop'; if (Test-Path -LiteralPath $destination) { throw 'managed_version_exists' }; Move-Item -LiteralPath $source -Destination $destination -ErrorAction Stop }", stage, versionRoot]);
     if (existsSync(stage) || !existsSync(join(versionRoot, engine.entry.path))) throw new Error("managed_stage_publication_refused");
   }

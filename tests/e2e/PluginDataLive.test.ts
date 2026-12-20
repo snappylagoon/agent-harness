@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 
 import { parseSse, restOf, runFake } from "../../scripts/PluginDataLive";
 
-// The opt-in live proof script in its --fake mode (no AWS, no browser): a real server, the fake provider and fake embeddings, steps 1 to 5.
 
 test("the fake run of the plugin data proof holds every fact", async () => {
   const { ok, facts } = await runFake();

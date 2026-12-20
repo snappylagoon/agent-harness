@@ -6,7 +6,6 @@ import { openStorage } from "@agent-harness/storage/Storage";
 import { withLocalFile } from "./LocalFile";
 import { START, seedSession, seedTurn, userMessage } from "./support";
 
-// bun tests/db/LocalStorageBench.ts [libsql|sqlite] [iterations]
 const [database = "libsql", count = "1000", workerFile] = process.argv.slice(2);
 const iterations = Number(count);
 if (!["libsql", "sqlite"].includes(database) || !Number.isInteger(iterations) || iterations < 1 || iterations > 10_000) {
@@ -70,7 +69,6 @@ async function benchmark(file: string): Promise<void> {
       limit: 50, visible: createVisibility({ everything: true, tenant: session.tenant }),
     });
     const messages = (unit: ISessionUnitOfWork) => unit.messages.ofTurns([turn.id]);
-    // Warm up both connections and the query shapes before collecting samples.
     for (let index = 0; index < 25; index += 1) {
       await transaction(await writer(), get);
       await transaction(await reader(), list);
@@ -84,7 +82,6 @@ async function benchmark(file: string): Promise<void> {
     await measure("set title and append event", iterations, async index =>
       transaction(await writer(), unit => unit.sessions.setTitle(session.id, "iteration " + index, null)));
 
-    // Start the readers while the write is staged, then commit on an independent timer.
     await measure("4 readers + 1 writer with a 2 ms hold", Math.min(iterations, 500), async index => {
       await using write = await writer();
       await write.sessions.setTitle(session.id, "mixed " + index, null);
@@ -99,7 +96,6 @@ async function benchmark(file: string): Promise<void> {
 }
 
 if (workerFile === undefined) {
-  // The parent owns cleanup even if a blocked native call prevents the worker's watchdog from firing.
   await withLocalFile("agh-local-storage-bench-", async file => {
     const child = Bun.spawn([process.execPath, import.meta.path, database, count, file], { stdout: "inherit", stderr: "inherit" });
     const timer = setTimeout(() => {

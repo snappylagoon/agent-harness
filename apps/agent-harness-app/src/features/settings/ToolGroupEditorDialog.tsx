@@ -15,14 +15,9 @@ import { matchesSearch } from "./Collection";
 import { EditorEventKind, EditorPhase, IDLE_EDITOR, canSave, draftMatches, isOutdated, matchMembers, nameError, reduceEditor } from "./ToolGroupEditor";
 import type { GroupDraft } from "./ToolGroupEditor";
 
-// The dialog that makes or changes one custom tool group (docs/TOOL_GROUPS.md, "Tools tab"): a name, a description and the members, each a tool name or a shell pattern
-// over tool names. Every transition is the reducer's (ToolGroupEditor.ts); what is drawn, and whether Save is offered, is read from its state. The preview of a pattern is
-// worked out here from the tool list, the same way the host resolves it; the host stays the judge of what it accepts.
 
-/** How many matched names a preview lists before it says how many more there are. */
 const PREVIEW_NAMES = 5;
 
-/** The words of what the draft was written against: when the refetched group or the tool list no longer says the same, the draft is outdated. */
 const baseOf = (group: GroupDraft | null, toolNames: readonly string[]): string => JSON.stringify([group?.name, group?.description, group?.members, toolNames]);
 
 function MatchNote({ matched }: { readonly matched: readonly string[] }) {
@@ -50,7 +45,6 @@ function Members({ members, toolNames, onRemove }: { readonly members: readonly 
   );
 }
 
-/** The registry's tools that are not members yet, searchable: one button adds one. */
 function ToolPicker({ toolNames, members, onAdd }: { readonly toolNames: readonly string[]; readonly members: readonly string[]; readonly onAdd: (name: string) => void }) {
   const [search, setSearch] = useState("");
   const offered = toolNames.filter((name) => !members.includes(name) && matchesSearch(search, name, ""));
@@ -70,7 +64,6 @@ function ToolPicker({ toolNames, members, onAdd }: { readonly toolNames: readonl
   );
 }
 
-/** A shell pattern over tool names (`browser_*`), with what it matches now shown as it is typed. */
 function PatternBox({ toolNames, onAdd }: { readonly toolNames: readonly string[]; readonly onAdd: (pattern: string) => void }) {
   const [pattern, setPattern] = useState("");
   const text = pattern.trim();
@@ -92,16 +85,11 @@ function PatternBox({ toolNames, onAdd }: { readonly toolNames: readonly string[
   );
 }
 
-/**
- * The editor for one group: `initial` is the group to change (null for a new one), `current` is that group as the list says now, `tools` the registry's tools.
- * The dialog is mounted while it is open and calls `onClose` when the reducer is back at Idle (saved or cancelled).
- */
 export function ToolGroupEditorDialog({ initial, current, tools, onClose }: { readonly initial: GroupDraft | null; readonly current: GroupDraft | null; readonly tools: readonly string[]; readonly onClose: () => void }) {
   const client = useClient();
   const queries = useQueryClient();
   const [state, dispatch] = useReducer(reduceEditor, IDLE_EDITOR, (idle) => reduceEditor(idle, { kind: EditorEventKind.Open, group: initial }));
   const base = useRef(baseOf(initial, tools));
-  // a change of the refetched group or of the tool list (the invalidation of `tool_groups.changed` brings both) outdates a draft still being written
   const seen = baseOf(initial === null ? null : current, tools);
   useEffect(() => {
     if (seen !== base.current) {

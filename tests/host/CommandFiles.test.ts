@@ -11,8 +11,6 @@ import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "./QuietChat";
 
-// The user's prompt commands a person writes through the host (`commands.get`, `save`, `delete`, `import`, `export`; docs/COMMANDS.md): files in the host's
-// commands folder, checked with the commands plugin's own parser and the rules of a saved file before anything is written, and listed at once.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -33,7 +31,6 @@ async function open(options: Partial<HostOptions> & { readonly folder?: boolean 
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
       { id: "commands-sessions", module: "@agent-harness/plugin-commands/Sessions" },
       { id: "commands-examples", module: "@agent-harness/plugin-commands/Examples" },
-      // no `directory`: the host fills it from its `commands` option; `create` makes the folder as the desktop's row does
       { id: "commands-directory", module: "@agent-harness/plugin-commands/Directory", options: { create: true } },
     ] as never,
     agents: new StaticAgentSource((_session, _config, commit) => new AiAgent("agent", { model: "test:m", client: new ScriptedGenerator(answer("done")), commit })),
@@ -53,7 +50,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

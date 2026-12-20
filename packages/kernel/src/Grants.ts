@@ -6,7 +6,6 @@ import { isRefusedNow, PluginTrust, tierRule } from "./Trust";
 export const GrantStatus = { Requested: "requested", Granted: "granted", Denied: "denied", Revoked: "revoked", Expired: "expired" } as const;
 export type GrantStatus = (typeof GrantStatus)[keyof typeof GrantStatus];
 
-/** One grant record per plugin and capability. State-specific data sits in its member. */
 export type GrantState =
   | { readonly status: typeof GrantStatus.Requested; readonly requestId: string; readonly bundleHash: string }
   | {
@@ -48,10 +47,6 @@ export type GrantEvent =
 
 export const BUNDLED_GRANTOR = "bundled";
 
-/**
- * The one transition function (docs/PLUGIN_CAPABILITIES.md, "Grant lifecycle"). Pure. A stale, duplicate or illegal event
- * returns the same record object, so a caller can compare by identity. A cancelled ask needs no event: it stays `requested`.
- */
 export function grantStep(record: GrantState | null, event: GrantEvent): GrantState | null {
   switch (event.kind) {
     case GrantEventKind.Declared:
@@ -90,7 +85,6 @@ export function grantStep(record: GrantState | null, event: GrantEvent): GrantSt
     case GrantEventKind.Expired:
       return record?.status === GrantStatus.Granted ? { status: GrantStatus.Expired, at: event.now, bundleHash: record.bundleHash } : record;
     case GrantEventKind.CodeChanged:
-      // A bundled grant is not reset (the host passes trust bundled); a repeated event for the same hash is a no-op.
       if (record?.status !== GrantStatus.Granted || event.trust === PluginTrust.Bundled || record.bundleHash === event.bundleHash) {
         return record;
       }
@@ -109,11 +103,6 @@ export function isGranted(record: GrantState | null | undefined): boolean {
   return record?.status === GrantStatus.Granted;
 }
 
-/**
- * The effective set: declared, allowed for the tier (not refused now), and granted or in the operator allow list.
- * Default closed: a declared capability with no grant is not in the result. A bundled plugin is granted automatically.
- * A refused (or worker-only) capability stays denied even if the operator allows it.
- */
 export function effectiveCapabilities(
   declared: readonly PluginCapabilityName[],
   trust: PluginTrust,

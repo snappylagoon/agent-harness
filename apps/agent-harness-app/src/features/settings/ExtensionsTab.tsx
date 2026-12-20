@@ -21,19 +21,14 @@ import { capabilityStateWords, capabilityWords, mergePlugins } from "./PluginMan
 import type { ManagedPlugin } from "./PluginManager";
 import { useSettingsTabs } from "./SettingsTabs";
 
-// Shared data and diagnostics for the two plugin settings pages: Core plugins (shipped) and Community plugins.
-// Below each list: the preview switch of this window, the manifest files the host refused, the pane replacements that lost, and
-// what this app could not show. The two lists the host serves (`plugins.list` and `ui.plugins.list`) are merged once here.
 
 export const PluginPageKind = { Core: "core", Community: "community" } as const;
 type PluginPageKind = (typeof PluginPageKind)[keyof typeof PluginPageKind];
 
-/** The plugin whose detail is open. */
 type Shown = { readonly kind: PluginPageKind; readonly id: string };
 
 const yesNo = (value: boolean): string => (value ? "Yes" : "No");
 
-/** The composer keeps both plugin pages reachable without leaving the chat. Settings selection belongs to its URL. */
 export function PluginManagerModal() {
   const [kind, setKind] = useState<PluginPageKind>(PluginPageKind.Core);
   return <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -86,7 +81,6 @@ export function ExtensionsTab({ kind }: { kind: PluginPageKind }) {
   const plugins = useQuery({ queryKey: keys.ui.plugins, queryFn: () => client.ui.plugins.list({}), retry: false });
   const system = usePluginList(true);
   const { plugged } = useSettingsTabs();
-  // the Settings tab each plugin adds, by plugin id (the first one when it adds several): the gear of its row goes there
   const settingsTabs = useMemo(() => {
     const tabs = new Map<string, string>();
     for (const entry of plugged) {

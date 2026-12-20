@@ -8,15 +8,13 @@ import { discardPending, retryPending } from "../sessions/OptimisticSend";
 import { navigate } from "../../router/Router";
 import { SESSIONS_ROUTE } from "../sessions/paths";
 
-// The chat of a session the client made and the host has not confirmed yet: the person's message at once, and while the session is made and its
-// first turn started, a status line. A failure offers Retry (resumes at the step that failed) and Discard. `ChatView` takes over when it started.
 
 export function PendingChat({ state }: { readonly state: PendingState }) {
   if (state.kind !== PendingSessionKind.Creating && state.kind !== PendingSessionKind.Failed) return null;
   const message = state.kind !== PendingSessionKind.Failed ? "" : state.error instanceof Error ? state.error.message : String(state.error);
   return (
     <section aria-label="Chat" data-state={state.kind} className={`${CHAT_CONTAINER} main-surface relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
-      {/* the stored chat's header row, so the takeover does not move the thread */}
+      { }
       <header className="chat-header relative z-20 flex h-(--chrome-height) shrink-0 items-center gap-2 border-b">
         <span className="truncate text-sm font-medium">Untitled session</span>
       </header>

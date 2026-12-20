@@ -33,7 +33,6 @@ import type { SessionEnv } from "@agent-harness/sessions/services/Support";
 import { fresh, seedSession, seedTurn } from "../../../db/support";
 import { StepRegistry } from "../../Gherkin";
 
-/** The embedder the host's client offers: a hashing fake of 1024 dimensions that can be told to be down. */
 const EMBED_MODEL = "fake:embed";
 
 type Seeded = {
@@ -43,7 +42,6 @@ type Seeded = {
   other: SessionTimeline | null;
 };
 
-/** The team policy of a scenario: a session is its owner's, and its team's (label `team`). */
 class TeamPolicy extends OwnerOnly {
   constructor(readonly teams: Map<string, string>) {
     super();
@@ -81,7 +79,6 @@ export class SearchQueryWorld {
 
   embedderDown = false;
 
-  /** How many facts were written: each is sourced by a turn of its own, at a depth of its own. */
   facts = 0;
 
   history: SessionHistoryResult | null = null;
@@ -92,7 +89,6 @@ export class SearchQueryWorld {
 
   private envMade: SessionEnv | null = null;
 
-  /** The host's session environment: this unit, the scenario's policy, and a client whose embedder is the hashing fake. */
   get env(): SessionEnv {
     const world = this;
     const client = {
@@ -125,12 +121,10 @@ export class SearchQueryWorld {
     return turn;
   }
 
-  /** `$s1` in a docstring is the id of the session `s1`: how a scenario guesses an id. */
   fill(text: string): string {
     return text.replace(/\$(\w+)/g, (whole, name: string) => this.names.get(name) ?? whole);
   }
 
-  /** A hit as a scenario writes it: `session/position/edge` (`summary` for a summary). */
   render(hit: { sessionId: string; position: number | null; edge: string | null }): string {
     const name = [...this.names].find(([, id]) => id === hit.sessionId)?.[0] ?? hit.sessionId;
     return `${name}/${hit.position}/${hit.edge ?? "summary"}`;
@@ -148,7 +142,6 @@ export class SearchQueryWorld {
 export const searchQuerySteps = new StepRegistry<SearchQueryWorld>();
 const steps = searchQuerySteps;
 
-// ── what the store holds ───────────────────────────────────────────────────────
 
 steps.step("a session {string} of {string} in tenant {string}", async (world: SearchQueryWorld, name: string, owner: string, tenant: string) => {
   const { session, timeline } = await seedSession(world.uow, { ownerId: owner, tenant });
@@ -346,7 +339,6 @@ steps.step("the type {string} shares its facts with the tenant", async (world: S
   await world.uow.commit();
 });
 
-// ── the host ───────────────────────────────────────────────────────────────────
 
 steps.step("the host embeds with {string}", (world: SearchQueryWorld, model: string) => {
   world.embedding = MemoryEmbeddingSchema.parse({ model });
@@ -368,11 +360,9 @@ steps.step("{string} is in the team {string}", (world: SearchQueryWorld, person:
   world.teams.set(person, team);
 });
 
-// ── searches ───────────────────────────────────────────────────────────────────
 
 type Doc = Record<string, unknown> & { scan_rows?: number; clock_ms_per_row?: number; timeout_ms?: number };
 
-/** The test-only knobs of a docstring: how many rows a grep may look at, and a clock that runs per row. */
 function budgetOf(doc: Doc): { rows?: number; timeoutMs?: number; now?: () => number } {
   let ticks = 0;
   return {
@@ -430,7 +420,6 @@ steps.step("{string} of tenant {string} searches memory with", async (world: Sea
   });
 });
 
-// ── what came back ─────────────────────────────────────────────────────────────
 
 function found(world: SearchQueryWorld): SessionHistoryResult {
   if (world.history === null) {
@@ -507,7 +496,6 @@ steps.step("the available modes are {string} with the host's embedding and {stri
   void world;
 });
 
-// ── the policy and the query agree ─────────────────────────────────────────────
 
 steps.step("the policy's visibility agrees with what it lets {string} view", async (world: SearchQueryWorld, person: string) => {
   const caller = world.caller(person);

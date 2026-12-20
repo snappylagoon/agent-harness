@@ -1,4 +1,4 @@
-//! Browser-only private custody. No descriptors, journals or renderer results contain its credential.
+
 use super::native::{
     managed_engine::{ManagedEngine, ProcessGuard},
     reviewed_artifact::{digest, random_reference},
@@ -371,7 +371,6 @@ impl BrowserCustody {
             );
         });
         let drain = drain_service(pipe, client.clone(), assertion.clone())?;
-        // Cleanup never recurses into the main pipe while that owner awaits Host drain.
         let mut cleanup_endpoint=RestrictedPipe::create(&format!("{pipe}-browser-cleanup"))?;
         let cleanup_guard=assertion.clone();let cleanup_desktop=client.clone();let cleanup_drain=drain.clone();
         thread::spawn(move||loop{

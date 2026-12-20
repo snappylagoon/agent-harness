@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import type { ICommandArgument, ICommandEntry } from "@agent-harness/kernel";
 import { ArgumentProblemKind, ParsedKind, expandTemplate, parseArgumentObject, parseArguments } from "@agent-harness/plugin-commands";
 
-// The text after /name against the declaration of the command, and the template a prompt command expands (docs/COMMANDS.md, "Arguments", "Templates").
 
 const arg = (name: string, type: ICommandArgument["type"] = "string", required = false, choices?: readonly string[]): ICommandArgument => ({ name, description: "", required, type, ...(choices === undefined ? {} : { choices }) });
 const entry = (args: readonly ICommandArgument[], kind: ICommandEntry["kind"] = "action"): Pick<ICommandEntry, "arguments" | "kind" | "argumentHint"> => ({ kind, arguments: args });

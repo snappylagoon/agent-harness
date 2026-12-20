@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
 import { cleanup, fireEvent, render, releaseDom, waitFor, waitUntilGone, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
@@ -64,12 +63,9 @@ import { historySettingsTests } from "./HistorySettingsUi";
 import { typeSettingsTests } from "./TypeSettingsUi";
 import { uploadQueueTests } from "./UploadQueueUi";
 
-// The screens, in the browser's DOM (happy-dom), on the demo backend: what a person does, step by step. The logic underneath is proved in
-// Feed, Demo, Sidecar and Markdown; these prove the screens wire it together.
 
 releaseDom();
 
-// A cold lazy chunk plus a session round trip can take over bun's 5 s per-test default on a busy machine; the waits inside the tests carry the real ceilings (Dom.ts).
 setDefaultTimeout(30_000);
 
 const demoConnection = (): Connection => {
@@ -83,7 +79,6 @@ const open = (hash: string, connection = demoConnection()) => {
   return { fireEvent, waitFor, within, view, connection };
 };
 
-/** Create a session from the sessions screen the way a person does; resolves once its chat is open. */
 async function createSession(ui: ReturnType<typeof open>, model = "Demo Careful"): Promise<void> {
   const { fireEvent, waitFor, view } = ui;
   await waitFor(() => view.getByText("No sessions yet"));
@@ -100,7 +95,6 @@ async function say(ui: ReturnType<typeof open>, text: string): Promise<void> {
   fireEvent.click(view.getByLabelText("Send"));
 }
 
-// The screens are lazy chunks (routes load them on first use); loading them once up front keeps the first test of each from paying the import.
 beforeAll(async () => {
   await Promise.all([
     ...["attachments/AttachmentsScreen", "attachments/FileScreen", "chat/ChatScreen", "memory/MemoryScreen", "models/ModelsScreen", "panels/PanelScreen", "search/SearchScreen", "sessions/NewSessionScreen", "sessions/SessionsScreen", "settings/SettingsScreen", "traces/TraceScreen"].map(
@@ -115,13 +109,13 @@ beforeAll(async () => {
     import("@agent-harness/app/features/chat/RunDialogs"),
     import("@agent-harness/app/features/layout/DockviewView"),
   ]);
-}, 60_000); // a cold start transpiles every screen and the dock library: well over the 5 s a hook gets by default
+}, 60_000);
 
 beforeEach(() => {
   window.location.hash = "";
-  resetPluginState(); // the options and the saved dock layouts, in the storage and in memory
-  resetLayouts(); // and the dock layouts in memory: a pane one test opened must not be open in the next
-  resetDrawers(); // and the "Worked for" drawers: the demo repeats turn ids from one test to the next
+  resetPluginState();
+  resetLayouts();
+  resetDrawers();
 });
 afterEach(() => cleanup());
 
@@ -130,7 +124,7 @@ describe("sessions", () => {
     const ui = open("#/sessions/all");
     await createSession(ui);
     expect(window.location.hash).toMatch(/^#\/chats\/sessions\/session-\d+$/);
-    expect(within(document.querySelector("main")!).getAllByText("Untitled session")).toHaveLength(2); // the header and the dock tab
+    expect(within(document.querySelector("main")!).getAllByText("Untitled session")).toHaveLength(2);
     expect((await ui.connection.client.sessions.list({})).items[0]!.labels).toEqual({ model: "demo:careful" });
   });
 
@@ -158,7 +152,7 @@ describe("chat", () => {
     await say(ui, "hello there");
     await ui.waitFor(() => ui.view.getByText("You said: hello there"), { timeout: 3000 });
     await ui.waitFor(() => expect(ui.view.getAllByRole("button", { name: "Message options" })).toHaveLength(2));
-    expect(within(document.querySelector("main")!).getAllByText("hello there")).toHaveLength(3); // the session title (from the first message) in the header and in the dock tab, and the message
+    expect(within(document.querySelector("main")!).getAllByText("hello there")).toHaveLength(3);
   });
 
   test("a tool call needs approval inline: collapsed with its input, approved, then done with its output", async () => {
@@ -170,11 +164,10 @@ describe("chat", () => {
 
     ui.fireEvent.click(ui.within(card).getByText("Approve"));
     await ui.waitFor(() => ui.view.getByText("Done: the note is saved."), { timeout: 3000 });
-    // the ended turn folds its steps into the "Worked for" row: the person opens it to see the call
     ui.fireEvent.click(await ui.waitFor(() => ui.view.getByText(/^Worked/), { timeout: 3000 }));
     const tool = ui.view.container.querySelector("[data-tool=write_note]")!;
     expect(tool.getAttribute("data-status")).toBe("succeeded");
-    expect(ui.view.queryByText(/saved note 1/)).toBeNull(); // collapsed: the output is not in the page until the line is opened
+    expect(ui.view.queryByText(/saved note 1/)).toBeNull();
     ui.fireEvent.click(ui.within(tool as HTMLElement).getByText("Ran write_note"));
     await ui.waitFor(() => ui.view.getByText(/saved note 1/));
     expect(ui.view.queryByRole("region", { name: "Approval for write_note" })).toBeNull();
@@ -194,7 +187,7 @@ describe("chat", () => {
   test("an unknown session shows the error", async () => {
     const ui = open("#/sessions/nope");
     const message = await ui.waitFor(() => ui.view.getByText("This session or project no longer exists."), { timeout: 3000 });
-    expect(message.closest("[role=alert]")).not.toBeNull(); // the unresolved workspace says so
+    expect(message.closest("[role=alert]")).not.toBeNull();
   });
 });
 

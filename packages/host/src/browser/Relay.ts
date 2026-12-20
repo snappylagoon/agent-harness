@@ -3,10 +3,8 @@ import { deferred, browserControllerIdentityMatches, BROWSER_CONTROLLER_LIMITS, 
 import { reconcileBrowserActions, browserCaptureId, BrowserCaptureService, claimBrowserAction, acceptBrowserReceipt, acceptBrowserPageRelease, authorizeBrowser, browserFixtureSession, defaultContentHash, type AutomationTransactions, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
 import type { SecretPlaceholders } from "./Secrets";
 import { OwnedBrowserFixtures, BROWSER_FIXTURE_LIMITS } from "./Fixtures";
-/** Host-only relay. Native credentials stay in the API bridge; this owner receives detached controller references only. */
 export class HostBrowserAutomationRelay implements BrowserControllerRelay {
   private binding: { phase: "active" | "closing"; reference: BrowserControllerReference } | null = null;
-  /** Optional per-session placeholder store; when absent claim returns the stored request unchanged. */
   secrets?: SecretPlaceholders;
   private readonly fixtures: OwnedBrowserFixtures;
   private readonly captures: BrowserCaptureService;
@@ -31,7 +29,7 @@ export class HostBrowserAutomationRelay implements BrowserControllerRelay {
     if (reference === null) {
       this.binding = null;
       this.closingFixtures = this.fixtures.closeInputs();
-      void this.closingFixtures.catch(() => undefined); // settlement is retained and awaited by closeInputs/waitForCleanup
+      void this.closingFixtures.catch(() => undefined);
       return;
     }
     if ((this.pages.size > 0 || this.nativeCaptures.size > 0) && (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch)) throw new Error("native browser cleanup is unconfirmed; controller replacement refused");

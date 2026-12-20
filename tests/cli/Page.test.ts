@@ -4,7 +4,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli } from "./Support";
 
-// The paging flags of every paged list: --limit and --cursor reach the wire, a next cursor is announced, --all follows it.
 
 const session = (id: string) => ({ id, agentRef: "default", sessionType: "chat", title: id, state: "active", createdAt: "x", updatedAt: "x", ownerId: "u1", tenant: "default" });
 const waiting = (askId: string) => ({ sessionId: "ses_1", turnId: "trn_1", turnState: "awaiting_approval", kind: "approval", askId, tool: "shell", input: {}, title: "Run", description: "" });
@@ -20,7 +19,6 @@ const CASES: readonly Case[] = [
   { name: "memory tombstones ls", argv: ["memory", "tombstones", "ls"], method: "memory.admin.tombstones.list", item: tombstone, base: {} },
 ];
 
-/** Two pages: the first (no cursor) holds `a` and points to `c2`; the one after `c2` holds `b` and is the last. */
 const twoPages = (c: Case): Script => ({
   [c.method]: (params: { cursor?: string }) => (params.cursor === undefined ? { items: [c.item("a")], nextCursor: "c2" } : { items: [c.item("b")], nextCursor: null }),
 });

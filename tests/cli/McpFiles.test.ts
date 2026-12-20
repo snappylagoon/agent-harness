@@ -4,7 +4,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli } from "./Support";
 
-// What a row cannot say: a declined confirm, a refused secret header, a body read from standard input.
 
 describe("mcp, marketplace and session-types", () => {
   test.each([

@@ -9,7 +9,6 @@ const MARK_LABEL: Readonly<Record<Mark, string>> = {
   [Mark.Check]: "Done", [Mark.Dot]: "Idle", [Mark.Cross]: "Failed", [Mark.Ban]: "Canceled",
 };
 
-/** One role icon, with a small state mark at its bottom right. */
 export function AgentAvatar({ agentRef, mark }: { readonly agentRef: string; readonly mark?: Mark | undefined }): ReactNode {
   const TypeIcon = agentIconOf(agentRef);
   return (

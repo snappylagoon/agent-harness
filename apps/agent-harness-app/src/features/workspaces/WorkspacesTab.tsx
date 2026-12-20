@@ -12,10 +12,6 @@ import { EXTERNAL_SECTION_HINT, EXTERNAL_SECTION_LABEL, externalRows, middleTrun
 import type { ExternalRow, ExternalWorktreeItem, WorkspaceListItem, WorkspaceRepoRow, WorkspaceRow, WorkspaceStatusItem } from "./WorkspaceRows";
 import { WorkspacesEventKind, WorkspacesStatus, initialWorkspaces, reduceWorkspaces } from "./WorkspacesState";
 
-// The Workspaces tab of the right sidebar (docs/APP.md, "Right sidebar"): the task folders of the open project, with the New and Remove dialogs. The lists come from
-// `projects.workspaces.list` and `projects.workspaces.status` through two queries under the `projects` root, so the bus invalidation
-// (`TaskFolderCreated`, `Changed`, `Removed`) refreshes them: this tab has no subscription and no timer. `WorkspacesState` (one reducer) holds the
-// load state; this component feeds it the result of the list query and draws it.
 
 const BADGE = "shrink-0 rounded-sm border px-1 text-xs leading-4 text-muted-foreground";
 
@@ -90,8 +86,6 @@ export function WorkspacesTab({ projectId }: { readonly projectId: string }) {
   const list = useQuery({ queryKey: keys.projects.workspaces(projectId), queryFn: () => client.projects.workspaces.list({ projectId }), retry: false });
   const status = useQuery({ queryKey: keys.projects.workspaceStatus(projectId), queryFn: () => client.projects.workspaces.status({ projectId }), retry: false });
 
-  // Each answer of the list query (the first, a refresh, a retry) becomes two events: a new request id, then the answer for it. React may batch a fast
-  // fetch into one render, so the view does not wait to see the fetch itself.
   useEffect(() => {
     const requestId = state.requestId + 1;
     if (list.status === "success") {
@@ -101,7 +95,6 @@ export function WorkspacesTab({ projectId }: { readonly projectId: string }) {
       dispatch({ kind: WorkspacesEventKind.Refresh });
       dispatch({ kind: WorkspacesEventKind.Failed, requestId, error: { code: "list_failed", message: messageOf(list.error) } });
     }
-    // The state is read for its request id only; the answer, not the state, triggers the events.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.dataUpdatedAt, list.errorUpdatedAt]);
 

@@ -11,7 +11,6 @@ import { OWNER_ONLY, createVisibility } from "@agent-harness/sessions/Access";
 import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 import { parseSecretRef } from "@agent-harness/sessions/secrets/SecretStore";
 
-// The encrypted secret store end to end, through the host only: set, list names, resolve through the provider, rotate, delete.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const boss = AiCallerSchema.parse({ id: "boss" });
@@ -46,7 +45,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

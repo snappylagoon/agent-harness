@@ -1,15 +1,3 @@
-// The state machine of one open file viewer: one pure reducer, no I/O. The caller supplies the request ids and runs the read the state asks for
-// (a state in `Loading` is one read); the answer comes back as an event carrying the id it was asked under, so an answer for an old request is dropped.
-//
-// | State   | Event             | Next    | Notes                                                    |
-// | Idle    | Open(path)        | Loading | the request id is recorded                               |
-// | Loading | Loaded(id, file)  | Ready   | a stale id changes nothing                               |
-// | Loading | Failed(id, reason)| Error   | a stale id changes nothing; the reason is kept           |
-// | Loading | Open(other)       | Loading | the old request is stale                                 |
-// | Ready   | Open(other)       | Loading |                                                          |
-// | Error   | Open(other)       | Loading |                                                          |
-// | Error   | Retry(id)         | Loading | same path, a new request id                              |
-// | any     | Close             | Idle    | Idle stays the same object; Retry outside Error changes nothing |
 
 export const ViewerStatus = { Idle: "idle", Loading: "loading", Ready: "ready", Error: "error" } as const;
 

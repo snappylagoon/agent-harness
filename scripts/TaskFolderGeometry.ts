@@ -1,16 +1,4 @@
 /// <reference lib="dom" />
-// `bun scripts/TaskFolderGeometry.ts [--url http://localhost:14893] [--shots <dir>]`: the task folder UI (the Workspaces tab, the create and remove dialogs, the composer chip, the
-// explorer roots of a bound session) keeps the shared chrome sizes (`--chrome-height`, `--chrome-control-height` in `apps/agent-harness-app/src/theme/tokens.css`), measured in
-// headless Edge against the seeded demo backend (`/?demo&seed=task-folders`, `src/demo/TaskFolderSeed.ts`).
-//
-// Start the app first, on a port of your own (the script starts and stops nothing but its own browser), as in scripts/ToolsGeometry.ts:
-//   AGENT_HARNESS_DEV_PORT=14893 bun run --cwd apps/agent-harness-app dev      (in the background, with a log)
-//   bun scripts/TaskFolderGeometry.ts --url http://localhost:14893 --shots <folder>
-//
-// Every measurement prints one line. Rules (`problemsOf`): a list row or toolbar row is `--chrome-height` tall, an icon button or control is `--chrome-control-height` tall, a row
-// does not overflow (scrollWidth - clientWidth <= 1); the composer status row (under the card) is one row at every chat column width (no child on another line, no overflow), the chip is inside the
-// row and its text is one line. The width is set on the chat column (the container the labels answer to), not on the window.
-// Exit 0 when every check holds, 1 otherwise; the run has a 3 minute limit (`STALE: ...`) and always closes its browser.
 import { existsSync, mkdirSync } from "node:fs";
 
 import { chromium } from "playwright-core";
@@ -22,38 +10,29 @@ const LIMIT_MS = 3 * 60_000;
 export const WIDTHS = [280, 360, 480, 720, 1000] as const;
 export const CHIP_STATES = ["draft", "project_root", "folder", "read_only", "missing"] as const;
 
-/** One measured box: held to `want` (a token) in height, and to no overflow when `overflow` is given. */
 export type BoxMeasure = { kind: "box"; name: string; height: number; want: number; overflow: number | null };
-/** The composer footer at one chat column width. */
 export type ChipMeasure = {
   kind: "chip";
   name: string;
-  /** The state the chip showed; null when it was not there. */
   state: string | null;
   rowOverflow: number;
-  /** The tallest difference between the tops of the row's children: more than a line means one wrapped to a second row. */
   rowSpread: number;
-  /** How far the chip sticks out of the row on its left and right, and its height. */
   chipOutside: number;
   chipHeight: number;
   labelHeight: number;
   labelLine: number;
 };
-/** One external worktree row of the Workspaces tab at one sidebar width: read-only, one chrome row, the badge inside it. */
 export type ExternalMeasure = {
   kind: "external";
   name: string;
   height: number;
   want: number;
   overflow: number;
-  /** The buttons inside the row: an external row has none. */
   buttons: number;
-  /** The "external" badge is a child of the row. */
   badgeInside: boolean;
 };
 export type Measure = BoxMeasure | ChipMeasure | ExternalMeasure;
 
-/** The failures of the measures, as words; none when every box keeps its size and the footer stays one row. */
 export function problemsOf(measures: readonly Measure[]): string[] {
   const problems: string[] = [];
   for (const measure of measures) {
@@ -81,13 +60,11 @@ export function problemsOf(measures: readonly Measure[]): string[] {
   return problems;
 }
 
-/** Runs in the page: the two tokens, by a probe div. */
 const TOKENS = `(() => {
   const token = (name) => { const probe = document.createElement("div"); probe.style.height = "var(" + name + ")"; document.body.appendChild(probe); const h = probe.getBoundingClientRect().height; probe.remove(); return h; };
   return { chrome: token("--chrome-height"), control: token("--chrome-control-height") };
 })()`;
 
-/** Runs in the page: the Workspaces tab rows and its toolbar. */
 const TAB_PROBE = `(() => {
   const size = (element) => ({ height: element.getBoundingClientRect().height, overflow: element.scrollWidth - element.clientWidth });
   const list = document.querySelector("ul[aria-label='Workspaces']");
@@ -101,7 +78,6 @@ const TAB_PROBE = `(() => {
   };
 })()`;
 
-/** Runs in the page: the rows of the "Other worktrees" list, with the Workspaces tab panel set to `width` px (the right sidebar width). */
 const EXTERNAL_PROBE = `((width) => {
   const panel = document.querySelector("[role=tabpanel][aria-label='Workspaces']");
   const list = document.querySelector("ul[aria-label='Other worktrees']");
@@ -121,7 +97,6 @@ const EXTERNAL_PROBE = `((width) => {
   })));
 })`;
 
-/** Runs in the page: the composer footer, with the chat column set to `width` px. */
 const CHIP_PROBE = `((width, wanted) => {
   const chip = [...document.querySelectorAll("[data-slot=task-folder-chip]")].reverse().find((one) => one.getClientRects().length > 0 && one.dataset.state === wanted);
   if (!chip) return null;
@@ -191,7 +166,6 @@ async function main(): Promise<number> {
     const seed = (await page.evaluate(() => (globalThis as { __taskFolderSeed?: unknown }).__taskFolderSeed)) as Seed;
     const tokens = (await page.evaluate(TOKENS)) as Tokens;
     say(`tokens: --chrome-height=${tokens.chrome} --chrome-control-height=${tokens.control}`);
-    // a fresh browser context for each page: the app keeps the opened sessions as tabs in its storage, and each has its own composer
     const open = async (hash: string): Promise<void> => {
       await page.context().close();
       page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -201,7 +175,6 @@ async function main(): Promise<number> {
       await page.waitForTimeout(700);
     };
 
-    // (a) the Workspaces tab: a dirty, a busy and a missing folder
     await open(`#/projects/${seed.projectId}/sessions/${seed.rootSession}`);
     await page.getByRole("tab", { name: "Workspaces" }).click();
     await page.waitForSelector("ul[aria-label='Workspaces'] > li", { timeout: 20_000 });
@@ -217,7 +190,6 @@ async function main(): Promise<number> {
     }
     await shot(page, "a-workspaces-tab");
 
-    // (a2) the external worktrees (read-only rows) at the sidebar widths
     for (const width of [280, 360, 720]) {
       await page.waitForSelector("ul[aria-label='Other worktrees'] > li", { timeout: 20_000 }).catch(() => undefined);
       const external = (await page.evaluate(`(${EXTERNAL_PROBE})(${width})`)) as { panelWidth: number; rows: { name: string; height: number; overflow: number; buttons: number; badgeInside: boolean }[] } | null;
@@ -239,7 +211,6 @@ async function main(): Promise<number> {
     await page.getByRole("tab", { name: "Workspaces" }).click();
     await page.waitForSelector("ul[aria-label='Workspaces'] > li", { timeout: 20_000 });
 
-    // (b) the create dialog: happy path, then a refused device name
     await page.getByRole("button", { name: "New workspace" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor({ timeout: 10_000 });
@@ -262,7 +233,6 @@ async function main(): Promise<number> {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(400);
 
-    // (c) the remove dialog on a dirty folder
     await page.getByRole("button", { name: "Remove workspace dirty-wip" }).click();
     const removal = page.getByRole("dialog");
     await removal.waitFor({ timeout: 10_000 });
@@ -278,7 +248,6 @@ async function main(): Promise<number> {
     await page.waitForTimeout(400);
     if (stale("tab and dialogs")) return 1;
 
-    // (d) the composer chip, every state and width
     const sessions: Record<string, string> = {
       draft: `#/projects/${seed.projectId}/new`,
       project_root: `#/projects/${seed.projectId}/sessions/${seed.rootSession}`,
@@ -304,7 +273,6 @@ async function main(): Promise<number> {
       }
     }
 
-    // (e) the explorer roots of a session bound to a task folder: the root menu lists the worktrees, each with its branch
     await open(sessions.folder!);
     await page.getByRole("tab", { name: "Files" }).click();
     const explorer = page.locator("[data-slot=file-explorer]:visible").last();

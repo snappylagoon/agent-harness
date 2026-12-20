@@ -13,14 +13,12 @@ import { act } from "react";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The composer's controls: Send, Stop and Queue, Enter and Shift+Enter, the Queue button and the "+" menu. Registered by `Ui.test.tsx`.
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });
   return { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
 };
 
-/** A chat with a turn waiting for approval (so the session is running), or an idle one. `connection` and `message` (what the running turn was asked) are for the queue's tests. */
 export async function chat(running: boolean, fileNames: readonly string[] = [], options: { readonly connection?: Connection; readonly message?: string } = {}) {
   const connection = options.connection ?? demoConnection();
   const { client } = connection;
@@ -114,7 +112,7 @@ export function composerTests(): void {
       const file = new File(["synthetic image"], "fixture.png", { type: "image/png" });
       expect(paste(ui.box, "caption", [file]).defaultPrevented).toBe(false);
       expect(readBox(ui.sessionId).files).toHaveLength(1);
-      expect(ui.box.value).toBe("before after"); // Synthetic events do not perform native insertion.
+      expect(ui.box.value).toBe("before after");
       expect(ui.box.selectionStart).toBe(3);
       fireEvent.click(ui.form.getByRole("button", { name: "Remove attachment fixture.png" }));
       expect(readBox(ui.sessionId).files).toHaveLength(0);
@@ -267,7 +265,7 @@ export function composerTests(): void {
     test("Shift+Enter is left to the textarea (a new line)", async () => {
       const ui = await chat(false);
       type(ui.box, "draft");
-      expect(press(ui.box, { shiftKey: true })).toBe(true); // not prevented
+      expect(press(ui.box, { shiftKey: true })).toBe(true);
     });
 
     test("Enter on an empty draft does nothing, running or not", async () => {
@@ -340,7 +338,6 @@ export function composerTests(): void {
       expect(items.map((item) => item.textContent)).toEqual(["Attachments", "Skills$CtrlShiftK", "Commands/", "Add folder…"]);
       expect(items.every((item) => item.querySelector("svg") !== null)).toBe(true);
       expect(within(items[1]!).getAllByText(/^(\$|Ctrl|Shift|K)$/).every((key) => key.tagName === "KBD")).toBe(true);
-      // the key hint sits at the right, with the chevron: only the label is stretched
       expect(items[1]!.querySelector("[data-slot=dropdown-menu-shortcut]")!.className).not.toContain("ml-auto");
     });
 
@@ -375,9 +372,7 @@ export function composerTests(): void {
       const order = (a: Element, b: Element): boolean => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
       expect(order(chip, selector)).toBe(true);
       expect(order(selector, send)).toBe(true);
-      // the selector sits in the right-hand group with the send button, the chip with the "+" menu on the left
       expect(selector.parentElement === send.parentElement).toBe(true);
-      // the token usage meter is in that group too, right before the selector
       const meter = ui.box.closest("form")!.querySelector<HTMLElement>("button[aria-label^=\"Context window\"]");
       if (meter !== null) {
         expect(meter.parentElement === selector.parentElement).toBe(true);

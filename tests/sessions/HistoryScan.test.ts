@@ -6,12 +6,10 @@ import { SessionTurnState, edgeOwnerId, newSessionTurnEdge, newSessionVector } f
 import type { HistoryScan } from "@agent-harness/sessions/repositories/Search";
 import { fresh, seedSession, seedTurn } from "../db/support";
 
-// A scan's filters are in its SQL, so none of them lets a hit fall outside the bound: what is excluded or filtered out is never read.
 
 const TENANT = "acme";
 const day = (n: number): Date => new Date(Date.UTC(2026, 0, n, 12));
 
-/** Two sessions: the caller's own with the three newest turns, and another's with two older ones; each turn has its first edge and a vector. */
 async function twoSessions() {
   const { uow } = fresh();
   const own = await seedSession(uow, { ownerId: "ann", tenant: TENANT });

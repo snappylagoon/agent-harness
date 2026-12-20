@@ -1,4 +1,3 @@
-/** Test-owned normal Host adapter. No fixture grants, receipt injection, production entry condition or real model request. */
 import { join,resolve } from "node:path";
 import { mkdir,readFile,writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -51,7 +50,7 @@ try{
     const calls=await host.withEnv(env=>env.uow.toolCalls.ofTurn(output.turn.id));const call=calls.find(value=>value.call.name===name);if(!call||calls.length!==1)throw Error("normal_browser_tool_journal_refused");
     const requestKey=defaultContentHash({turnId:output.turn.id,callId:call.callId});
     const actions=await host.withEnv(env=>env.uow.browserAutomation.list("action",session.id,100));const action=actions.find(value=>value.kind==="action"&&value.requestId===requestKey);
-    let result:Record<string,unknown>|null=null;try{const parsed:unknown=JSON.parse(call.call.result?.output??"null");if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))result=parsed as Record<string,unknown>;}catch{ /* error projections remain opaque */ }
+    let result:Record<string,unknown>|null=null;try{const parsed:unknown=JSON.parse(call.call.result?.output??"null");if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))result=parsed as Record<string,unknown>;}catch{  }
     const projectionExact=action?.kind==="action"&&action.state.phase==="terminal"&&call.call.result?.output===JSON.stringify(browserActionToolView(action));
     const outcome=typeof result?.outcome==="string"?result.outcome:call.call.result?.isError?"tool_error":"unknown";
     invocations.push({turnId:output.turn.id,tool:name,requestKey,actionId:action?.id??null,outcome,projectionExact:projectionExact===true});

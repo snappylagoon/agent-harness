@@ -1,11 +1,3 @@
-/**
- * The notification service: a durable consumer of the bus that turns events into notifications (EVENT_BUS_PLAN 3.6). It applies
- * the rules, resolves the recipients of the match, and for each person drops a repeat of their unseen `(kind, subject)` and a
- * burst of a coalesced kind, drops what their client is looking at, reads their preferences, delivers to each enabled channel
- * and publishes one `notification.created` per person (`recipient_id`; never a list). The notification fact row is written once
- * with a recipient row per person. Its id derives from the event id, so a replay after a lease takeover finds the row and does nothing.
- * Marking seen or dismissing is per person: it never changes another person's row.
- */
 
 import { NotificationKind } from "@agent-harness/agent";
 import { HookSound } from "@agent-harness/protocol/NotificationKinds";
@@ -28,7 +20,6 @@ import { COALESCED_KINDS, LOCAL_PERSON_ID, matchRules, NOTIFICATION_TOPICS, type
 export const NOTIFICATIONS_CONSUMER = "notifications";
 export const NOTIFICATIONS_SOURCE = "host";
 export const DEFAULT_COALESCE_MS = 5000;
-/** How many handled event ids are remembered for an event that leaves no row (the inbox is off): a redelivery inside one process run. */
 export const RECENT_EVENT_IDS = 1000;
 
 export type NotificationServiceOptions = {
@@ -36,24 +27,18 @@ export type NotificationServiceOptions = {
   repository: INotificationRepository;
   presence?: Presence;
   preferences?: PreferencesStore;
-  /** Extra channels (the webhook channel of E6); the inbox is built in. */
   channels?: readonly Channel[];
   rules?: readonly NotificationRule[];
-  /** How the rules find people (owner of a session, eligible approvers, issue participants). Absent: every notification is for the local person. */
   recipients?: RecipientContext;
-  /** The person who gets the sessionless host notices (`events_lost`). Default the local person. */
   operator?: string;
   coalesceMs?: number;
-  /** Injectable clock (ms). */
   now?: () => number;
   consumer?: ConsumerOptions;
-  /** Resolve trusted resource provenance for notifications the service publishes. Unknown authority stays private. */
   tenant?: (sessionId: string | null) => Promise<string | null>;
 };
 
 export const notificationIdOf = (eventId: string): string => `ntf_${eventId}`;
 
-/** The id of the `events_lost` notification of one gap: deterministic per consumer and first lost seq, so a restart does not repeat it. */
 export const gapNotificationIdOf = (consumer: string, range: GapRange): string => `ntf_gap_${consumer}_${range.from}`;
 
 export class NotificationService {
@@ -70,7 +55,6 @@ export class NotificationService {
   private readonly now: () => number;
   private readonly consumerOptions: ConsumerOptions | undefined;
   private readonly tenant: NotificationServiceOptions["tenant"];
-  /** The start of the coalescing window per `person|kind`. */
   private readonly windows = new Map<string, number>();
   private readonly handled = new Set<string>();
   private handle: ConsumerHandle | null = null;
@@ -92,7 +76,6 @@ export class NotificationService {
     this.channels = [...(options.channels ?? [])];
   }
 
-  /** Registers an extra channel (webhook). */
   addChannel(channel: Channel): void {
     this.channels.push(channel);
   }
@@ -102,18 +85,16 @@ export class NotificationService {
       ...this.consumerOptions,
       onGap: (range) => {
         this.consumerOptions?.onGap?.(range);
-        this.gapWork = this.reportGap(range).catch(() => {}); // the hook is synchronous: a failed report must not stop the consumer
+        this.gapWork = this.reportGap(range).catch(() => {});
       },
     });
     return this.handle;
   }
 
-  /** Resolves when the last gap report has finished (tests wait on it). */
   async gapReported(): Promise<void> {
     await this.gapWork;
   }
 
-  /** Events were lost to retention: one host-sourced `events_lost` row for the operator, the range in its subject. */
   private async reportGap(range: GapRange): Promise<void> {
     const lost = range.to - range.from + 1;
     const id = gapNotificationIdOf(NOTIFICATIONS_CONSUMER, range);
@@ -161,7 +142,6 @@ export class NotificationService {
     return next;
   }
 
-  /** Marks that person's rows seen (null: all of theirs) and puts `notification.seen` (with their `recipient_id`) on the bus for each. */
   async markSeen(personId: string, ids: readonly string[] | null): Promise<NotificationRecord[]> {
     const changed = await this.inbox.markSeen(personId, ids);
     await this.publishSeen(personId, changed);
@@ -176,7 +156,6 @@ export class NotificationService {
     return row;
   }
 
-  /** The handler of the consumer; public for a host that drives events itself. */
   async handleEvent(event: BusEvent): Promise<void> {
     const match = matchRules(event, this.rules);
     if (match === null) {
@@ -184,7 +163,7 @@ export class NotificationService {
     }
     const id = notificationIdOf(event.id);
     if (this.handled.has(event.id) || (await this.repository.get(id)) !== null) {
-      return; // a replay: the row is the durable proof, the set covers an event that left no row
+      return;
     }
     const delivered: { personId: string; osOn: boolean; sound: HookSound }[] = [];
     const inboxPeople: string[] = [];
@@ -217,7 +196,7 @@ export class NotificationService {
       if (inboxOn) {
         inboxPeople.push(personId);
       }
-      extra = [...new Set([...extra, ...channels])]; // an extra channel (the webhook) gets the notification once, not per person
+      extra = [...new Set([...extra, ...channels])];
       delivered.push({ personId, osOn, sound });
     }
     if (delivered.length === 0) {

@@ -27,8 +27,6 @@ import { UPLOAD_VARIANT } from "../files/Uploads";
 import { useSessionFiles } from "./useSessionFiles";
 import type { UploadQueue } from "./useUploadQueue";
 
-// The files of one session: the drop zone, the upload queue and the table of files. The Attachments screen shows it for the session it picked,
-// and the chat's attachments dialog for the chat's session (`embedded`: a file opens through `onOpenFile` inside the dialog, not as a page link).
 
 function DeleteFile({ name, onConfirm }: { name: string; onConfirm: () => void }) {
   return (
@@ -57,7 +55,6 @@ export type AttachmentsPanelProps = {
   readonly sessionId: string | null;
   readonly queue: UploadQueue;
   readonly embedded?: boolean;
-  /** Embedded only: open a file inside the dialog. */
   readonly onOpenFile?: (fileId: string) => void;
 };
 

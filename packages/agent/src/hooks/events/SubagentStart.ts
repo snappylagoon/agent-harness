@@ -5,12 +5,6 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/**
- * A delegate starts in a session of its own: the child session and its turn exist, the child has not run yet.
- *
- * Emitted by the sessions' delegate runner with the child's scope (its session, its turn). It carries the length of the
- * task, never the task text.
- */
 export const SubagentStartPayloadSchema = hookPayload(HookEvent.SubagentStart, {
   agent_name: z.string().min(1),
   child_session_id: z.string().min(1),
@@ -19,7 +13,6 @@ export const SubagentStartPayloadSchema = hookPayload(HookEvent.SubagentStart, {
   parent_turn_id: z.string().min(1),
   parent_call_id: z.string().min(1),
   task_chars: z.number().int().min(0),
-  // the limits the delegate names: absent when it names none (no limit)
   max_steps: z.number().int().min(1).optional(),
   max_seconds: z.number().min(0).optional(),
 });

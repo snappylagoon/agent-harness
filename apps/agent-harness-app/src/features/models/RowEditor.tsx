@@ -18,8 +18,6 @@ import { LAYER_NAME, LINK_FIELDS, inheritedView } from "./Inherit";
 import type { RowTarget } from "./RowDialog";
 import { toYaml } from "./Yaml";
 
-// The form of one row (the Models tab shows it in a dialog and owns the dialog's lifecycle: `RowDialog.ts`): a card (model), a provider or a provider model (link). It edits the user layer through `model_catalogue.apply`: only what changed is sent,
-// a shipped row is patched, not copied. Save stays off while the local check fails; the host's refusal (`model_invalid`) shows under the form.
 
 export type Editing = RowTarget;
 
@@ -31,7 +29,6 @@ const ID_SHAPE: Readonly<Record<"model" | "provider", { readonly pattern: RegExp
 const fieldsOfKind = (kind: Editing["kind"]): readonly FieldSpec[] => (kind === KIND.Model ? MODEL_FIELDS : kind === KIND.Provider ? PROVIDER_FIELDS : [...LINK_OWN_FIELDS, ...LINK_FIELDS]);
 const rowsOfKind = (catalogue: ModelCatalogue, kind: Editing["kind"]): readonly CatalogueRow[] => (kind === KIND.Model ? catalogue.models : kind === KIND.Provider ? catalogue.providers : catalogue.links);
 
-/** What a new row cannot do without, from the patch it would write. */
 function missing(kind: Editing["kind"], patch: Dict): string[] {
   if (kind === KIND.Model) {
     return [
@@ -45,7 +42,6 @@ function missing(kind: Editing["kind"], patch: Dict): string[] {
   return getAt(patch, ["model"]) === undefined && getAt(patch, ["context_length"]) === undefined ? ["A provider model needs a model, or its own window when it stands alone."] : [];
 }
 
-/** The ops of a patch: what is set, then what is cleared. */
 export function opsOf(kind: RowKind, id: string, patch: Dict): CatalogueOp[] {
   const { set, unset } = splitNulls(patch);
   return [
@@ -54,7 +50,6 @@ export function opsOf(kind: RowKind, id: string, patch: Dict): CatalogueOp[] {
   ];
 }
 
-/** The name of the choice that leaves a yes/no field unset: what it inherits ("On" or "Off"), marked as the default; "Not set" when nothing gives a value. */
 export function unsetBoolLabel(inherited: string): string {
   return inherited === "true" || inherited === "false" ? withDefaultText(inherited === "true" ? "On" : "Off") : "Not set";
 }
@@ -83,7 +78,6 @@ function FieldInput({ field, id, value, onChange, locked, invalid, inherited = "
   );
 }
 
-/** What the form asks of its owner: save these ops (with the words of the toast), say whether it holds unsaved input, cancel. `failure` is the host's refusal, shown under the form. */
 export type RowEditorProps = {
   readonly catalogue: ModelCatalogue;
   readonly editing: Editing;
@@ -145,7 +139,6 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
     }
   };
 
-  // what the person typed, against how the form opened: the owner asks about discarding only when there is something to lose
   const dirty = JSON.stringify(draft) !== opened.current || idText !== "" || patchText.trim() !== "";
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
 

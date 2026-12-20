@@ -1,25 +1,19 @@
 import { runGitAsync, type GitRunnerLike } from "./GitAsync";
 import { BaseMissingError, resolveRefAsync } from "./WorktreeBase";
 
-/** At most this many files are listed; the rest is counted in `omitted`. */
 export const BRANCH_DIFF_MAX_FILES = 500;
-/** The patch of one file is cut at a line boundary beyond this many bytes. */
 export const BRANCH_DIFF_MAX_BYTES = 1024 * 1024;
-/** A safe size for the paths of one git command line (the Windows limit is about 32k characters). */
 export const PATHSPEC_BATCH_CHARS = 24_000;
 
 export type BranchFileStatus = "added" | "modified" | "deleted" | "other";
 
-/** Added and removed lines; both null for a binary file. */
 export type BranchLineCounts = { readonly added: number; readonly removed: number } | { readonly added: null; readonly removed: null };
 
 export type IBranchDiffFile = { readonly path: string; readonly status: BranchFileStatus } & BranchLineCounts;
 
 export interface IBranchDiff {
-  /** The recorded base ref (or the fallback) the diff starts from. */
   readonly base: string;
   readonly files: readonly IBranchDiffFile[];
-  /** True when the list was cut at the cap: `omitted` files are not listed. */
   readonly truncated: boolean;
   readonly omitted: number;
 }
@@ -30,11 +24,8 @@ export interface IBranchFilePatch {
 }
 
 interface IBranchOptions {
-  /** The checkout root of the repo (or its worktree). */
   readonly repo: string;
-  /** The branch to compare; HEAD when missing. */
   readonly branch?: string;
-  /** The default branch: the base when no base is recorded for the branch or it does not resolve. */
   readonly defaultBranch?: string | null;
   readonly run?: GitRunnerLike;
 }
@@ -43,7 +34,6 @@ const STATUS: Record<string, BranchFileStatus> = { A: "added", M: "modified", D:
 const GIT = ["--literal-pathspecs", "-c", "core.quotePath=false"];
 const DIFF = ["diff", "--no-renames", "--no-color", "--no-ext-diff"];
 
-/** Parses `git diff --numstat -z --no-renames`: entries `added<TAB>removed<TAB>path`, NUL separated. `-` counts mean binary (null). */
 export function parseNumstat(text: string): ({ path: string } & BranchLineCounts)[] {
   const out: ({ path: string } & BranchLineCounts)[] = [];
   for (const entry of text.split("\0")) {
@@ -60,7 +50,6 @@ export function parseNumstat(text: string): ({ path: string } & BranchLineCounts
   return out;
 }
 
-/** Parses `git diff --name-status -z --no-renames`: pairs of status and path. */
 export function parseNameStatus(text: string): Map<string, BranchFileStatus> {
   const parts = text.split("\0").filter((part) => part !== "");
   const out = new Map<string, BranchFileStatus>();
@@ -68,10 +57,6 @@ export function parseNameStatus(text: string): Map<string, BranchFileStatus> {
   return out;
 }
 
-/**
- * Splits paths into batches so each command line stays short. A path counts with its quotes and one space.
- * Order is kept, a path is never split, and one oversized path gets its own batch.
- */
 export function batchPathspecs(paths: readonly string[], maxChars: number = PATHSPEC_BATCH_CHARS): string[][] {
   const batches: string[][] = [];
   let current: string[] = [];
@@ -98,7 +83,6 @@ async function tryGit(run: GitRunnerLike, args: readonly string[], repo: string)
   }
 }
 
-/** The ref the branch started from: `branch.<name>.base`, then the default branch. Throws `BaseMissingError` when none resolves. */
 export async function resolveBranchBase(options: IBranchOptions & { readonly base?: string }): Promise<{ readonly ref: string; readonly commit: string }> {
   const run = options.run ?? runGitAsync;
   const { repo } = options;
@@ -121,7 +105,6 @@ async function mergeBaseOf(options: IBranchOptions & { readonly base?: string })
   return { ref, mergeBase, tip };
 }
 
-/** The files the branch changed since its base: from the merge-base of the base and the branch tip. The list is capped. */
 export async function branchDiff(
   options: IBranchOptions & { readonly paths?: readonly string[]; readonly maxFiles?: number },
 ): Promise<IBranchDiff> {
@@ -146,7 +129,6 @@ export async function branchDiff(
   return { base: ref, files: files.slice(0, max), truncated: true, omitted: files.length - max };
 }
 
-/** The unified patch of one file against the merge-base. A patch beyond `maxBytes` is cut at a line boundary. */
 export async function branchFileDiff(options: IBranchOptions & { readonly path: string; readonly base?: string; readonly maxBytes?: number }): Promise<IBranchFilePatch> {
   const run = options.run ?? runGitAsync;
   const { mergeBase, tip } = await mergeBaseOf(options);

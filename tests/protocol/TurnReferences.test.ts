@@ -4,7 +4,6 @@ import { CONTEXT_REFERENCE_KINDS } from "@agent-harness/core/ContextReferenceKin
 import { turns } from "@agent-harness/protocol/methods/Turns";
 import { ContextReferenceKind } from "@agent-harness/protocol/wire/Views";
 
-// `references` on turns.start and turns.steer: the typed pills next to the text.
 
 const base = { session_id: "s1", message: "hi $pdf" };
 const methods = [turns["turns.start"], turns["turns.steer"]] as const;

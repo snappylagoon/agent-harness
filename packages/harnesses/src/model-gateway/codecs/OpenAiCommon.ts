@@ -6,17 +6,11 @@ import type { AiTool } from "@agent-harness/core/ToolDefinition";
 import { GatewayRequestError, dataUri, failureClass, isRecord, schemaOf, str } from "../Codec";
 import type { GatewayFailure } from "../Codec";
 
-/**
- * What the two OpenAI codecs (Chat Completions, Responses) have in common: the error object, an image part, a function
- * tool, the `tool_choice` and the sampling knobs. Pure.
- */
 
-/** OpenAI's error body: `{ error: { message, type, param, code } }`. */
 export function openAiError(message: string, type: string, code: string | null): Record<string, unknown> {
   return { error: { message, type, param: null, code } };
 }
 
-/** The HTTP status and body an OpenAI client reads for a failed call (its SDKs retry 408, 409, 429 and 5xx). */
 export function openAiFailure(error: AiCallError): GatewayFailure {
   const failure = failureClass(error);
   switch (failure) {
@@ -45,7 +39,6 @@ export function openAiStatus(status: 401 | 404, message: string): Record<string,
     : openAiError(message, "invalid_request_error", "not_found");
 }
 
-/** An image given as a data URI as a file; a remote URL cannot be fetched here, so it is named. */
 export function imagePart(url: string): AiContent {
   const uri = dataUri(url);
   if (uri === null) {
@@ -59,7 +52,6 @@ export function imagePart(url: string): AiContent {
   }
 }
 
-/** One function tool, from its name, description and JSON schema; a bad one is a bad request. */
 export function toolOf(name: string, description: unknown, parameters: unknown): AiTool {
   const parsed = AiToolSchema.safeParse({ name, description: str(description) || name, inputSchema: schemaOf(parameters) });
   if (!parsed.success) {
@@ -68,10 +60,6 @@ export function toolOf(name: string, description: unknown, parameters: unknown):
   return parsed.data;
 }
 
-/**
- * `tool_choice` in either OpenAI spelling: `"none"` withdraws the tools, `"required"` or a named function forces a call,
- * `"auto"` leaves the choice to the model.
- */
 export function toolChoiceOf(choice: unknown): { readonly none: boolean; readonly choice: AiToolChoice | null } {
   if (choice === "none") {
     return { none: true, choice: null };
@@ -88,7 +76,6 @@ export function toolChoiceOf(choice: unknown): { readonly none: boolean; readonl
   return { none: false, choice: null };
 }
 
-/** `temperature`, `top_p` and stop sequences, as the text settings name them. */
 export function samplingKnobs(body: Record<string, unknown>): Record<string, unknown> {
   const knobs: Record<string, unknown> = {};
   if (typeof body.temperature === "number") {
@@ -105,7 +92,6 @@ export function samplingKnobs(body: Record<string, unknown>): Record<string, unk
   return knobs;
 }
 
-/** A positive integer limit, or `null` when the request does not set one; anything else is a bad request. */
 export function limitOf(value: unknown, name: string): number | null {
   if (value === undefined || value === null) {
     return null;
@@ -116,7 +102,6 @@ export function limitOf(value: unknown, name: string): number | null {
   return value;
 }
 
-/** What a `tool_result` or a message holds as text: a string, or the text parts of a list. */
 export function textOf(content: unknown): string {
   if (typeof content === "string") {
     return content;

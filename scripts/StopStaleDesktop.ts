@@ -1,12 +1,3 @@
-// `bun run app:prepare:desktop` (the pre-hook of `app:desktop`, `app:desktop:watch` and `app:desktop:build`): stop what an earlier run of the desktop app left of this checkout.
-//
-//   bun scripts/StopStaleDesktop.ts
-//
-// Why: the Tauri build copies the compiled sidecar to `src-tauri/target/debug/agent-harness-api.exe`, and Windows refuses to replace an exe that is running
-// (`failed to run custom build command ... Access is denied`, `os error 5`). A window closed with Ctrl+C, a crash or a killed terminal leaves its sidecar
-// (and often the app and its Vite server) running, and the next start then fails, or fails on port 1420. Only processes of THIS checkout are stopped: the app and
-// the sidecar by their exe in this folder's `src-tauri/target`, and the Vite server by the script of this folder's app in its command line. Another checkout's app,
-// the test builds elsewhere and anything else is left alone. Windows only (elsewhere a running binary can be replaced and nothing is done).
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -17,16 +8,11 @@ export type Running = { readonly id: number; readonly name: string; readonly pat
 
 const norm = (path: string): string => path.replaceAll("/", "\\").toLowerCase();
 
-/**
- * The managed owner (`owner.exe`, started with `--desktop-client <pid>`) belongs to one app process. When the app is quit or killed the owner can stay, with its engine, holding the
- * files of its managed build: the next build then fails with `os error 32` and the next start with `managed_desktop_unavailable`. An owner is orphaned when that app process is gone.
- */
 const ownerClientGone = (owner: Running, running: readonly Running[]): boolean => {
   const client = /--desktop-client\s+(\d+)/.exec(owner.command ?? "")?.[1];
   return client !== undefined && !running.some((one) => one.id === Number(client));
 };
 
-/** The processes of the checkout `root` that a new run would collide with: its app and sidecar exes (debug and release), and its app's Vite server. */
 export function staleOf(running: readonly Running[], root: string, self: number = process.pid): Running[] {
   const target = norm(join(root, "apps", "agent-harness-app", "src-tauri", "target")) + "\\";
   const exes = ["agent-harness-app.exe", "agent-harness-api.exe", "normal-outer.exe"];
@@ -39,7 +25,6 @@ export function staleOf(running: readonly Running[], root: string, self: number 
     if (path !== null && path.startsWith(target) && exes.some((exe) => path.endsWith(`\\${exe}`))) {
       return true;
     }
-    // Windows may hide ExecutablePath on a surviving sidecar. Verify its executable token, not an arbitrary mention in arguments.
     const executable = one.command?.match(/^\s*(?:"([^"]+)"|(\S+))/);
     const commandPath = executable?.[1] ?? executable?.[2];
     if (path === null && exes.includes(one.name.toLowerCase()) && commandPath !== undefined) {
@@ -66,11 +51,6 @@ export function listRunning(): Running[] {
   return Array.isArray(parsed) ? parsed : [parsed];
 }
 
-/**
- * Why the managed desktop registration of the app data cannot be used by the build in this checkout, or null when it can. The registration names the helper (`owner.exe`)
- * of one prepared build by its digest; a different build compiled into the app (`resources/managed/install.json`) refuses it, and the app starts with
- * `managed_desktop_unavailable` ("The engine did not start"). Missing or unreadable input is not a reason: the build then decides on its own.
- */
 export function staleRegistration(registration: unknown, installed: unknown): string | null {
   const digest = (value: unknown): string | null => {
     const helper = typeof value === "object" && value !== null ? (value as { helper?: unknown }).helper : undefined;
@@ -84,13 +64,8 @@ export function staleRegistration(registration: unknown, installed: unknown): st
 
 export type RegistrationPorts = { read(path: string): unknown; exists(path: string): boolean; backup(from: string, to: string): void; remove(path: string): void; running(): Running[] };
 
-/** The app data folder of the desktop app (Windows: `%APPDATA%/com.agentharness.desktop`). */
 const appData = (): string | null => (process.env.APPDATA === undefined ? null : join(process.env.APPDATA, "com.agentharness.desktop"));
 
-/**
- * A registration of another build is backed up (the whole deployment folder, next to it) and only its JSON file is removed: the app writes a new one at its next start.
- * Left alone when a process runs the registered helper (the registration is in use), or when there is nothing to compare.
- */
 export function clearStaleRegistration(root: string, dataDir: string, ports: RegistrationPorts, stamp: string = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)): { cleared: boolean; note: string } {
   const deployment = join(dataDir, "managed-desktop", "deployment");
   const file = join(deployment, "native-desktop-registration.json");
@@ -117,7 +92,6 @@ export function clearStaleRegistration(root: string, dataDir: string, ports: Reg
 
 export type DesktopStopPorts = { list(): Running[]; stop(process: Running, timeoutMs: number): string | null };
 
-/** Inspect -> stop -> inspect again: include late children, and refuse a build while a matching process remains. */
 export function stopStaleDesktop(root: string = ROOT, ports?: DesktopStopPorts): { stopped: Running[]; failed: { process: Running; why: string }[] } {
   if (process.platform !== "win32" && ports === undefined) return { stopped: [], failed: [] };
   const native: DesktopStopPorts = ports ?? { list: listRunning, stop(one, timeoutMs) {
@@ -149,8 +123,6 @@ export function stopStaleDesktop(root: string = ROOT, ports?: DesktopStopPorts):
 if (import.meta.main) {
   try {
     const data = appData();
-    // `--registration`: only the registration check. It runs AFTER the preparation of the managed build (which rewrites `install.json` to the build about to start), so it compares with that build and
-    // not with the one before it; the processes are stopped before the preparation, by the plain run (the pre-hook).
     const registrationOnly = process.argv.includes("--registration");
     if (data !== null && process.platform === "win32") {
       const result = clearStaleRegistration(ROOT, data, { read: (path) => JSON.parse(readFileSync(path, "utf8")), exists: existsSync, backup: (from, to) => cpSync(from, to, { recursive: true }), remove: (path) => rmSync(path), running: listRunning });

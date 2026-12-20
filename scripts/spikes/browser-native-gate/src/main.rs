@@ -133,7 +133,6 @@ fn fixture_key(
                 return Err("Owned key fixture does not yet own the foreground window".into());
             }
             OWNED_ACTIVATION.with(|state| state.set(OwnedActivation::Waiting));
-            // Activate only our visible caption by ordinary mouse input; never attach to another process's input queue or change foreground policy.
             use windows::Win32::Foundation::{POINT, RECT};
             SetWindowPos(
                 hwnd,
@@ -203,7 +202,6 @@ fn fixture_key(
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
             activate?;
-            // Input is queued: the next bounded probe may retry once our own window receives activation.
         }
         if GetForegroundWindow() != hwnd {
             return Err("Owned key fixture does not yet own the foreground window".into());

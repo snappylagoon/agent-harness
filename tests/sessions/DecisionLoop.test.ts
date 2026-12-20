@@ -1,6 +1,3 @@
-// The offline twin of the live decision-loop scenario: a decision model without structured output (plain JSON, tolerant
-// reader) behind a STREAM-ONLY binding (like Bedrock Converse) decides `permission.check` inside a real session turn
-// (a libSQL unit, the agent graph, the operation run written to the database).
 import { describe, expect, test } from "bun:test";
 
 import { AiClient } from "@agent-harness/core/Client";
@@ -27,7 +24,6 @@ const FENCE = "```";
 const said = (yes: boolean, probability?: number): string => JSON.stringify({ answer: probability === undefined ? { answer: yes } : { answer: yes, probability } });
 const OK = said(true, 0.99);
 
-/** A real client over a stream-only binding (no `generate`): a reasoning chunk, the reply in pieces, the usage last. */
 function streamClient(replies: string[]): { client: AiClient; seen: ChatRequest[] } {
   const seen: ChatRequest[] = [];
   const binding: IAiBinding = {
@@ -53,7 +49,6 @@ function streamClient(replies: string[]): { client: AiClient; seen: ChatRequest[
   return { client: new AiClient(catalogue, () => binding), seen };
 }
 
-/** The agent's one client: the main model is scripted, `decide` is the decision model. */
 class Composite extends ScriptedGenerator {
   constructor(
     private readonly decider: AiClient,
@@ -77,7 +72,6 @@ type Row = {
   attempts: [string, OperationAttemptStatus][];
   parse?: string;
   errorType?: string;
-  /** The attempt was rejected but still holds what the model said and spent: a confidence, the tokens and the features. */
   kept?: boolean;
 };
 

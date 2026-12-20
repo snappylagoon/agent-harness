@@ -1,21 +1,11 @@
-// Authorisation scopes (docs/AUTH.md, docs/specs/AUTH_AND_SECRETS_PLAN.md "Scopes"). Each method names the scope a token needs; the
-// effective permission is the intersection of the token's scopes and the caller's access policy: a token only narrows.
-//
-// The catalogue's "Access" column is a `SessionAction` of the access policy (`view`, `run`, `admin`, `search_memory`, `search_history`,
-// `read_full`) or a role (`tenant admin`, `operator`). The scope names below are this package's mapping of that column, in the
-// vocabulary the auth docs already use (`sessions:read`, `turns:run`, `files:write`, `memory:admin`, `*`).
 
 export const Scope = {
-  /** No token at all (`meta.health`). */
   Public: "public",
-  /** Any authenticated caller: the catalogue's "any caller". A token with `*` holds every scope. */
   Any: "*",
   SessionsRead: "sessions:read",
   SessionsWrite: "sessions:write",
   TurnsRun: "turns:run",
-  /** What a turn changed in the working folder: the list and the diff. */
   TurnChangesRead: "turn_changes:read",
-  /** Putting a turn's files back: a write to the folder, an audit event. */
   TurnChangesUndo: "turn_changes:undo",
   FeedbackWrite: "feedback:write",
   ApprovalsRead: "approvals:read",
@@ -27,11 +17,8 @@ export const Scope = {
   AutomationAuthorize: "automation:authorize",
   BrowserRead: "browser:read",
   BrowserAuthorize: "browser:authorize",
-  /** The app's native computer controller: bind, list, claim and answer computer actions of the person's own desktop. */
   ComputerControl: "computer:control",
-  /** The person's view of computer use for a session: availability, the live grant and the target. */
   ComputerRead: "computer:read",
-  /** The person revokes a computer grant or hands a waiting window back. */
   ComputerAuthorize: "computer:authorize",
   HistoryRead: "history:read",
   MemoryRead: "memory:read",
@@ -50,24 +37,19 @@ export const Scope = {
   WebhooksWrite: "webhooks:write",
   IssuesRead: "issues:read",
   IssuesWrite: "issues:write",
-  /** Plugin data (docs/PLUGIN_DATA.md): read the records of the collections the public API serves. */
   PluginDataRead: "plugin_data:read",
   PluginDataWrite: "plugin_data:write",
-  /** The reactions of a collection (`plugin_data.reactions.*`); the collection settings come later. */
   PluginDataAdmin: "plugin_data:admin",
-  /** A terminal is a shell: running one, typing into it and closing it. Never in an agent session token without a human approval. */
   TerminalsRun: "terminals:run",
   TerminalsRead: "terminals:read",
   SpeechRead: "speech:read",
   SpeechWrite: "speech:write",
   AdminOperator: "admin:operator",
-  /** Calls of the model API: `/api/v1/*` and `/api/alpha/*` (docs/AUTH.md, "Model API seam"). A token without it and without `*` is refused `forbidden_scope`. */
   ModelsCall: "models:call",
 } as const;
 
 export type ScopeName = (typeof Scope)[keyof typeof Scope];
 
-/** The mapping, one row per catalogue access rule: what the rule is, and the scope a method with it declares. */
 export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: ScopeName; readonly methods: string }[] = [
   { access: "view (session-owned visible browser consent, action reconciliation and PNG captures)", scope: Scope.BrowserRead, methods: "browser.grants.list; browser.actions.pending; browser.captures.get, list, read" },
   { access: "admin and a person (grant or revoke visible browser authority)", scope: Scope.BrowserAuthorize, methods: "browser.grants.create, revoke" },
@@ -118,11 +100,6 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "any caller (a call of a model, spent from the token's limits)", scope: Scope.ModelsCall, methods: "/api/v1/chat/completions, /api/v1/responses, /api/v1/messages, /api/v1/embeddings, /api/v1/rerank, /api/v1/models, /api/v1/models/{author}/{slug}/endpoints, /api/v1/generation, /api/v1/generation/content, /api/v1/systemone, /api/alpha/decisions (HTTP routes, not catalogue methods)" },
 ];
 
-/**
- * The scope an event type needs besides `events:read` (`events.subscribe`, `events.read`): the first row whose pattern matches. A pattern is an exact
- * type or `prefix.*` (every type that starts with `prefix.`). A type no row names (the plugin metadata) needs `events:read` alone. A token with `*`
- * holds every scope.
- */
 export const EVENT_TYPE_SCOPES: readonly { readonly pattern: string; readonly scope: ScopeName }[] = [
   { pattern: "session.project_changed", scope: Scope.ProjectsRead },
   { pattern: "host.restarting", scope: Scope.EventsRead },
@@ -144,11 +121,9 @@ export const EVENT_TYPE_SCOPES: readonly { readonly pattern: string; readonly sc
   { pattern: "self_edit.*", scope: Scope.AdminOperator },
   { pattern: "host.*", scope: Scope.AdminOperator },
   { pattern: "harness.*", scope: Scope.EventsRead },
-  // the plugin audit trail is tenant configuration, not a public plugin metadata event
   { pattern: "plugin.audit", scope: Scope.ConfigAdmin },
 ];
 
-/** The scope an event type (or a literal type name) needs besides `events:read`. */
 export function eventTypeScope(type: string): ScopeName {
   for (const row of EVENT_TYPE_SCOPES) {
     if (row.pattern.endsWith(".*") ? type.startsWith(row.pattern.slice(0, -1)) : type === row.pattern) {

@@ -1,4 +1,4 @@
-//! Disposable fixture-only mount-point controls. No production module includes this code.
+
 use std::{io,fs::OpenOptions,path::Path,os::windows::{fs::OpenOptionsExt,io::AsRawHandle}};
 #[link(name="kernel32")]unsafe extern "system"{fn DeviceIoControl(handle:*mut std::ffi::c_void,code:u32,input:*mut std::ffi::c_void,input_size:u32,output:*mut std::ffi::c_void,output_size:u32,returned:*mut u32,overlapped:*mut std::ffi::c_void)->i32;}
 pub fn set(path:&Path,target:&Path)->io::Result<bool>{

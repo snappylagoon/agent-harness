@@ -1,5 +1,3 @@
-// Live: a chat that delegates exactly one sub-agent shows that sub-agent as its own row, with no "Started 1 subagent" folder above it (MIN_GROUP_SIZE in features/subagents/Rows.ts).
-// The page is read by the slots the app owns (`subagent-row`, `subagent-group`), never the agent's words.
 import { connect, driveUntil, openProjectChat, runLiveSpec, trail } from "./Live";
 import { assert, launch, newRun, AUTHOR_TOOLS } from "./Steps";
 

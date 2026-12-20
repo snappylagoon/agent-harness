@@ -26,22 +26,16 @@ import type { Pick, PickStep } from "./ModelPick";
 import { choiceOf, withChoice } from "./Settings";
 import type { ModelChoice } from "./Settings";
 
-// The Model Selector: a popover from the composer footer around the `ModelPicker` list (search, filter chips, models grouped by maker, Ctrl+1 to Ctrl+4) with, pinned
-// under the list, the Harness section (HarnessSelector.tsx) and the reasoning level of the chosen model. The picker answers an address; this wrapper composes the choice `{model, reasoning}`, kept as the session labels
-// `model` and `reasoning` (so any client sees it), and the chat sends both as the setting of every turn it starts (`turnSettings`).
 
 export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftModel; draftHarness?: DraftHarness }) {
   const client = useClient();
   const queries = useQueryClient();
   const offerings = useOfferings();
   const search = useRef<HTMLInputElement>(null);
-  // The choice being saved (see ModelPick.ts): the button shows the newest pick, and a pick made while one is in flight waits and goes after it.
   const [pick, setPick] = useState<Pick>(SETTLED);
   const pickRef = useRef<Pick>(SETTLED);
   const current = draft === undefined ? shownChoice(pick, choiceOf(labels)) : draft.value;
-  // the session's own settings (the cache entry the permission selector and the settings dialog share) say which model a message without a choice runs on, and which harness runs
   const settings = useQuery({ queryKey: keys.sessions.settings(sessionId ?? ""), enabled: sessionId !== null, queryFn: () => client.sessions.settings.get({ sessionId: sessionId as string }), retry: false });
-  // a session on a subscription harness lists that harness's models as one group; the default loop lists the gateway offerings, as before
   const picker = useHarnessPicker({ sessionId, labels, draft: draftHarness, draftModel: draft });
   const harness = picker.running;
   const onHarness = harness !== INHERIT_HARNESS;
@@ -53,7 +47,6 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
   );
   const groups = useMemo(() => chipGroups(entries), [entries]);
   const send = (choice: ModelChoice): void => {
-    // the labels the save builds on are the session's (the newest the screen has); a pick waiting behind this one is sent when this one ends
     choose.mutate(choice, {
       onSettled: () => step(finished(pickRef.current)),
     });
@@ -83,7 +76,6 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
   const entry = entries.find((one) => one.address === modelAddress);
   const effort = carryEffort(entry, current.reasoning);
   const name = modelAddress === "" ? "Choose a model" : entry === undefined ? modelAddress : shortName(entry, groups.find((one) => one.id === entry.groupId));
-  // what the icon-only button says when the name is hidden: the model and its reasoning level
   const tip = effort === "" ? name : `${name} ${effortLabel(effort, onHarness)}`;
   return (
     <Popover>

@@ -1,18 +1,3 @@
-/**
- * `repositories`: what the session flow needs of storage, one port per section, and the unit of work around them.
- *
- * Interfaces only: they take and return `sessions/records`, so nothing is defined twice. The database layer implements
- * them over SQL; a second backend, or an in-memory one for tests, is another implementation of these.
- *
- * - `SessionTypes`, `Sessions`: the configuration
- * - `Timelines`, `Turns`, `Messages`: the record
- * - `ToolCalls`: what is in flight
- * - `Feedback`: ratings
- * - `Files`: the metadata of attachments
- * - `Summaries`, `Memories`: what is written about the record
- * - `Embeddings`: turn edges, vectors, the embedding queue
- * - `UnitOfWork`: `ISessionUnitOfWork`, one transaction exposing all of them
- */
 export type {
   IEmbeddingJobRepository,
   ISessionTurnEdgeRepository,

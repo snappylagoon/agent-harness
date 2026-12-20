@@ -1,5 +1,4 @@
 import type { BrowserAutomationRecord } from "../browser/State";
-/** Session-owned typed visible browser records, separate from arbitrary-source run lifecycle. */
 export interface IBrowserAutomationRepository {
   get(id: string): Promise<BrowserAutomationRecord | null>;
   byRequest(kind: BrowserAutomationRecord["kind"], tenant: string, sessionId: string, callerId: string, requestId: string): Promise<BrowserAutomationRecord | null>;

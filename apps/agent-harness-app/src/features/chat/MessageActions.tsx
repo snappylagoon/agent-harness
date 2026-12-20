@@ -32,14 +32,11 @@ const HARNESS_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   [HarnessId.Antigravity]: "Antigravity",
 };
 
-/** Human-readable harness name for a turn's stored harness id (`internal` or absent -> `agha`). */
 export function turnHarnessLabel(harness: string | null | undefined): string {
   if (harness === null || harness === undefined || harness === "") return DEFAULT_HARNESS_NAME;
   return HARNESS_DISPLAY_NAMES[harness] ?? harness;
 }
 
-// The always-visible actions under a message: one icon Button each (a Tooltip below it names it, an aria-label too), Copy, the rating, and the
-// cycle through versions. TurnCard wraps the row in a `TooltipGroup` (neighbours' tooltips open at once) and decides which message gets which.
 
 export function MessageAction({ label, icon, disabled = false, pressed, onClick }: { label: string; icon: ReactElement; disabled?: boolean; pressed?: boolean; onClick: () => void }) {
   return (
@@ -51,7 +48,6 @@ export function MessageAction({ label, icon, disabled = false, pressed, onClick 
   );
 }
 
-/** Copies `text` (the markdown source of what the message shows) to the clipboard; the icon is a tick for a moment (announced as "Copied"). */
 export function CopyAction({ text }: { text: string }) {
   const { copied, copy } = useCopied();
   return (
@@ -64,10 +60,8 @@ export function CopyAction({ text }: { text: string }) {
   );
 }
 
-/** What the options of a message say when the engine did not record the model of the turn. */
 export const MODEL_NOT_RECORDED = "Model not recorded";
 
-/** The trace of a turn as JSON lines (what `traces.turn.read` streams), one `{ v, c, e }` per line. */
 export async function traceFileText(lines: AsyncIterable<unknown>): Promise<string> {
   let text = "";
   for await (const line of lines) {
@@ -76,7 +70,6 @@ export async function traceFileText(lines: AsyncIterable<unknown>): Promise<stri
   return text;
 }
 
-/** Every full-width row of the options popover (the calls toggle and the trace actions): block-level, left-aligned, so the hover and focus background spans the row. */
 export const ROW_CLASS = "w-full justify-start";
 
 function saveFile(name: string, text: string): void {
@@ -88,15 +81,11 @@ function saveFile(name: string, text: string): void {
   URL.revokeObjectURL(url);
 }
 
-/**
- * The options of a message, the same for both messages of a turn (the turn is the unit): the model that answered, the state, the tokens
- * and cost, and the trace (open it, copy the turn id, download the lines). A Popover from an ellipsis button.
- */
 export function OptionsAction({ view, sessionId, traceTo, contextWindow, sessionType = null }: { view: TurnView; sessionId: string; traceTo: string | null; contextWindow: number | null; sessionType?: string | null }) {
   const client = useClient();
   const usage = view.usage;
   const [open, setOpen] = useState(false);
-  const [callsOpen, setCallsOpen] = useState(false); // an independent yes/no: whether the list of model calls is unfolded
+  const [callsOpen, setCallsOpen] = useState(false);
   const menuChanged = useMessageMenu();
   const calls = useQuery({ queryKey: keys.usage.calls(sessionId, view.turnId), queryFn: () => client.turns.calls({ sessionId, turnId: view.turnId }), enabled: open });
   const context = usage === null ? null : contextUsage(usage, contextWindow);
@@ -209,12 +198,10 @@ export function OptionsAction({ view, sessionId, traceTo, contextWindow, session
 const GOOD = 3;
 const BAD = 1;
 
-/** Thumbs up and down on an assistant message: shows the caller's rating, and pressing the current one clears it. */
 export function FeedbackActions({ sessionId, turnId, messageId, enabled = true }: { sessionId: string; turnId: string; messageId: string; enabled?: boolean }) {
   const client = useClient();
   const queries = useQueryClient();
   const key = ["feedback", sessionId, turnId, messageId] as const;
-  // `enabled` false: the card is far off screen, and the rating is read when it comes near (one call each, so a long thread does not ask for every turn at once)
   const mine = useQuery({ queryKey: key, queryFn: () => client.turns.feedback.get({ sessionId, turnId, messageId }), enabled });
   const rate = useMutation({
     mutationFn: async (rating: 1 | 3 | null): Promise<void> => {
@@ -237,7 +224,6 @@ export function FeedbackActions({ sessionId, turnId, messageId, enabled = true }
   );
 }
 
-/** "2 / 3" with the buttons that show the version before and after (the conversation from there on follows the version shown). */
 export function VersionCycle({ label, cycle, onShow }: { label: string; cycle: Cycle; onShow: (timelineId: string) => void }) {
   return (
     <div role="group" aria-label={`${label}, version ${cycle.index} of ${cycle.count}`} className="flex items-center gap-0.5" data-versions={cycle.count}>

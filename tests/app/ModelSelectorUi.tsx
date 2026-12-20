@@ -16,8 +16,6 @@ import type { ModelPickerProps } from "@agent-harness/app/features/models/ModelP
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The model selector in the DOM on the demo world: its popover, filter chips, grouped list, search, favourites, shortcuts and reasoning slider, and what a choice
-// writes to the session. The logic under it is in ModelSelectorLogic. One DOM per process: registered by `Ui.test.tsx`.
 
 const SONNET = "bedrock-eu:eu.anthropic.claude-sonnet-5-5";
 const HAIKU = "bedrock-eu:eu.anthropic.claude-haiku-5-5";
@@ -29,10 +27,6 @@ const demoConnection = (): Connection => {
   return { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
 };
 
-/**
- * An offering exactly as the SDK hands it to the app from the compiled sidecar's `GET /api/v1/harness/models` for Claude Sonnet 5.5 (captured from the real
- * engine: the catalogue's reasoning merged into `capabilities.input.reasoning`, sets as arrays), trimmed of what the selector does not read.
- */
 const WIRE_SONNET = {
   address: "bedrock-eu:eu.anthropic.claude-sonnet-5-5",
   key: "sonnet55",
@@ -63,14 +57,12 @@ const WIRE_SONNET = {
   deprecated: false,
 };
 
-/** The demo engine, answering `models.list` with these offerings instead of its own. */
 const withOfferings = (items: readonly unknown[]): Connection => {
   const connection = demoConnection();
   const client = new Proxy(connection.client, { get: (target, key) => (key === "models" ? { ...target.models, list: async () => ({ items }) } : Reflect.get(target, key)) });
   return { ...connection, client };
 };
 
-/** A chat with these labels, its selector open. */
 async function openSelector(labels: Record<string, string> = { model: SONNET, reasoning: "high" }, connection: Connection = demoConnection()) {
   const { session } = await connection.client.sessions.create({ labels });
   window.location.hash = `#/sessions/${session.id}`;
@@ -89,10 +81,8 @@ const chips = (body: Body): HTMLElement[] => within(body.getByRole("group", { na
 const chip = (body: Body, name: string): HTMLElement => within(body.getByRole("group", { name: "Filter models" })).getByRole("button", { name });
 const headings = (): string[] => [...document.body.querySelectorAll("[data-slot=popover-content] h3")].map((heading) => heading.textContent ?? "");
 const names = (body: Body): string[] => within(body.getByRole("group", { name: "Models" })).getAllByRole("listitem").map((row) => row.querySelector("[data-row] > span:not([aria-hidden])")!.textContent ?? "");
-// by its name: the test DOM has no layout, so Base UI keeps the thumb hidden (and out of the role queries) until it has measured the track
 const slider = (body: Body): HTMLInputElement =>
   body.getByLabelText("Reasoning level") as HTMLInputElement;
-/** The step names under the slider's track, and the one it is on. */
 const steps = (body: Body): string[] => [...body.getByRole("region", { name: "Reasoning" }).querySelectorAll("[aria-hidden] > span")].map((step) => step.textContent ?? "");
 const level = (body: Body): string | null => slider(body).getAttribute("aria-valuetext");
 
@@ -286,9 +276,9 @@ export function modelSelectorTests(): void {
       fireEvent.click(body.getByRole("button", { name: "Claude Haiku 5.5" }));
       expect(trigger.textContent).toContain("Haiku");
       await waitFor(() => expect(gates.length).toBeGreaterThan(0));
-      gates[0]!(); // the first pick settles while the second is still pending
+      gates[0]!();
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(trigger.textContent).toContain("Haiku"); // it showed the first pick again before: the flicker
+      expect(trigger.textContent).toContain("Haiku");
       await waitFor(() => expect(gates.length).toBe(2));
       gates[1]!();
       await waitFor(async () => expect((await labelsNow())["model"]).toBe(HAIKU));
@@ -378,7 +368,6 @@ export function modelSelectorTests(): void {
   });
 
   describe("model picker field", () => {
-    /** The picker alone in a Dialog (as the settings forms use it); `changes` collects what it answers. */
     function Host({ initial, changes, ...rest }: { initial: string; changes: string[] } & Partial<ModelPickerProps>) {
       const [value, setValue] = useState(initial);
       return (
@@ -472,7 +461,6 @@ export function modelSelectorTests(): void {
       expect(JSON.parse(globalThis.localStorage.getItem(FAVORITES_KEY) ?? "[]")).toHaveLength(1);
     });
 
-    /** The icon key a mark shows (the manifest key), "" for the letter fallback, or null when the element has no mark. */
     const markOf = (scope: Element | null): string | null => {
       const mark = scope?.querySelector("[data-ai-mark]") ?? null;
       return mark === null ? null : (mark.querySelector("img")?.getAttribute("data-ai-icon") ?? "");

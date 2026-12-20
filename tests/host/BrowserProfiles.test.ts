@@ -7,7 +7,6 @@ import { HostVersions } from "@agent-harness/host/methods/Versions";
 import { METHODS } from "@agent-harness/protocol/methods/index";
 import { fresh } from "../db/support";
 
-// Browser access profiles (docs/BROWSER_PROFILES.md): the four methods over a store, with a recording stand-in for the version history.
 
 type Recorded = { readonly key: string; readonly content: Record<string, unknown> | null; readonly source: string };
 

@@ -1,8 +1,3 @@
-/* The one look of every tab in the app: the right sidebar's tabs, the settings sidebar's tabs and the dock's tab header (dockview). A tab is the shadcn
-   Tabs trigger: the chrome control height, the medium radius, `text-sm` medium, muted text that turns to the foreground on hover, the page colour when it is the
-   selected one, a 3px ring on keyboard focus. Written once here, so the three cannot drift: the plain classes are for markup we render
-   (`role="tab"` buttons), the `.dock-theme .dv-*` selectors are the same declarations for the markup the dock library renders. Colours are tokens only
-   (`--background`, `--muted`, ...): the light and the dark theme both follow the app's. */
 
 :root {
   --tab-strip-background: var(--muted);
@@ -14,7 +9,6 @@
   --tab-outline-selected: var(--border);
 }
 
-/* ---- markup we render */
 
 .app-tabs {
   display: flex;
@@ -93,7 +87,6 @@
   box-shadow: none;
 }
 
-/* Preserve the dock's existing controls below the desktop breakpoint. */
 .dock-theme .dv-tab .dv-default-tab .dv-default-tab-action {
   display: inline-flex;
   align-items: center;
@@ -110,7 +103,6 @@
   background: var(--accent);
 }
 
-/* Desktop close controls share a chrome-sized target and an inset hover mark. */
 @media (min-width: 1024px) {
   .app-tab-close,
   .dock-theme .dv-tab .dv-default-tab > .dv-default-tab-action {
@@ -147,14 +139,12 @@
     background: var(--accent);
   }
 
-  /* A close target already supplies the trailing space; plain/pinned tabs keep theirs. */
   .app-pane-tab:has(> .app-tab-close),
   .dock-theme .dv-tab:has(.dv-default-tab > .dv-default-tab-action) {
     padding-inline-end: 0;
   }
 }
 
-/* ---- the dock's tab header (dockview): the strip, its tabs, the focus ring */
 
 .dock-theme .dv-tabs-and-actions-container {
   box-sizing: border-box;
@@ -177,19 +167,15 @@
   border-color: var(--ring);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
 }
-/* the library's own focus outline is replaced by the ring */
 .dock-theme .dv-tab:focus-visible::after,
 .dock-theme .dv-tab:has(:focus-visible)::after {
   display: none;
 }
 
-/* A soft hover on a tab that is not the selected one. */
 .dock-theme .dv-tabs-container .dv-tab:not(.dv-active-tab):hover {
   background: color-mix(in oklab, var(--foreground) 7%, transparent);
 }
 
-/* A divider between tabs: the left edge of every tab but the first. It is hidden at both sides of the selected tab and of the hovered tab (its own left edge,
-   and the left edge of the tab after it), so a lit tab has no line against it. */
 .dock-theme .dv-tabs-container .dv-tab:not(:first-child)::before {
   content: "";
   position: absolute;
@@ -207,7 +193,6 @@
   opacity: 0;
 }
 
-/* ---- the resize bars between groups: one pixel in the border colour, three in the ring colour while hovered or dragged (the shell's own handles) */
 
 .dock-theme .dv-split-view-container > .dv-sash-container > .dv-sash {
   background: transparent;
@@ -245,15 +230,12 @@
   height: 3px;
 }
 
-/* Dockview gives React action hosts the strip height; center their controls. */
 .dock-theme .dv-right-actions-container > .dv-react-part,
 .dock-theme .dv-left-actions-container > .dv-react-part {
   display: flex;
   align-items: center;
 }
 
-/* Equal tab slots keep long titles from moving controls. A length token also
-   gives the overflow owner a stable measure instead of an indefinite percentage. */
 .dock-theme .dv-tab,
 .app-pane-tab {
   width: var(--workspace-tab-width);
@@ -278,14 +260,13 @@
 .app-pane-tab:is([aria-selected="true"], :hover) + .app-pane-tab::before { opacity: 0; }
 .dock-theme .dv-tab .dv-default-tab { min-width: 0; width: 100%; }
 .dock-theme .dv-default-tab-content {
-  white-space: nowrap; /* its own, so no parent rule can wrap a tab title */
+  white-space: nowrap;
   min-width: 0;
   overflow: hidden;
   flex: 1;
   text-overflow: clip;
 }
 
-/* ---- the overflow list of a tab strip: the count button and the popover of hidden tabs (dockview `.dv-tabs-overflow-*`), drawn like the app's menus */
 
 .dock-theme .dv-tabs-overflow-dropdown-root {
   display: flex;
@@ -347,8 +328,6 @@
   border-bottom: 1px solid transparent;
 }
 
-/* The empty space of a tab header is the library's drop target for a dragged tab ("join this group"). The header centres its items, which collapsed this space to
-   zero height, so no drop highlight ever showed over it: it fills the header again. */
 .dock-theme .dv-tabs-and-actions-container > .dv-void-container {
   align-self: stretch;
 }

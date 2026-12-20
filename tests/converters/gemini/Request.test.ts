@@ -10,7 +10,6 @@ import { fixturePath, golden, sequentialIds } from "../WireSupport";
 
 const DIR = import.meta.dir;
 
-/** The shape of a `generateContent` body, strict: a key Google does not know is a failure here before it is a 400 there. */
 const zPart = z.strictObject({
   text: z.string().optional(),
   thought: z.boolean().optional(),

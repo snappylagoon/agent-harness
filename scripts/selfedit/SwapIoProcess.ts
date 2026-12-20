@@ -14,7 +14,6 @@ const scopeSchema = z.strictObject({ version: z.literal(1), leaseGeneration: z.n
 const sealedSchema = z.strictObject({ scope: scopeSchema, sha256: z.string().regex(/^[a-f0-9]{64}$/) });
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-/** S6 worker custody reuses the same native process owner as child commands and source FF. */
 export class SelfEditSwapIoProcess {
   private readonly root: string;
   private readonly owner = selfEditProcessIdentity();
@@ -31,7 +30,6 @@ export class SelfEditSwapIoProcess {
     this.environment = Object.freeze({ ...environment });
     this.root = join(deployment, "io-effects"); mkdirSync(this.root, { recursive: true, mode: 0o700 }); canonicalSelfEditPath(this.root);
   }
-  /** Checks every retained operation before allowing a new reader, writer or preflight. Unknown never means absent. */
   async assertStopped(): Promise<void> {
     await this.fence.assert(this.identity);
     if (this.fence.receipt.receiptId !== this.identity.receiptId) throw new Error("swap_io_fence_changed");
@@ -44,14 +42,12 @@ export class SelfEditSwapIoProcess {
         saved.scope.leaseGeneration > this.identity.generation || saved.scope.sourceGeneration > this.identity.sourceGeneration ||
         observeSelfEditOperation(saved.scope.operation, this.root).state !== "stopped") throw new Error("swap_io_prior_stop_unconfirmed");
     }
-    // A crash between publishing native intent and its scope must not hide an uncertain consumer.
     for (const name of files.filter(name => name.endsWith(".intent.json"))) {
       const path = join(this.root, name); canonicalSelfEditPath(path);
       const intent = operationSchema.parse(JSON.parse(readFileSync(path, "utf8")));
       if (name !== `${intent.operationId}.intent.json` || (!existsSync(join(this.root, `${intent.operationId}.scope.json`)) && observeSelfEditOperation(intent, this.root).state !== "stopped")) throw new Error("swap_io_prior_stop_unconfirmed");
     }
   }
-  /** A request file carries only private paths/witness metadata; child stdin remains NUL under native custody. */
   async requestFile(request: unknown): Promise<string> {
     await this.assertStopped();
     const path = join(this.root, `${randomUUID()}.request.json`);

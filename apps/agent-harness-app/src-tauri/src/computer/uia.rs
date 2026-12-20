@@ -1,18 +1,18 @@
-//! The accessibility tree as plain data, and the pure rules that turn it into a bounded snapshot.
-//! The OS calls that fill the tree live in `uia_win.rs`; they convert and decide nothing.
+
+
 #![allow(dead_code)]
 use super::engine::*;
 use std::collections::HashMap;
 
-/// UIA runtime id of one element: stable while the element lives.
+
 pub(crate) type RuntimeId = Vec<i32>;
 
-/// Hard cap on the elements the OS layer reads for one snapshot, before any rule runs.
+
 pub(crate) const MAX_WALK_NODES: usize = 4000;
-/// Hard cap on the depth the OS layer descends.
+
 pub(crate) const MAX_WALK_DEPTH: usize = 48;
 
-/// What layer an element opens. An open menu or dialog is listed before the rest of the window.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(serde::Deserialize))]
 #[cfg_attr(test, serde(rename_all = "lowercase"))]
@@ -48,7 +48,7 @@ fn other_kind() -> NodeKind {
     NodeKind::Other
 }
 
-/// Short role word of a UIA control type id (`UIA_*ControlTypeId`).
+
 pub(crate) fn role_from_control_type(id: i32) -> &'static str {
     match id {
         50000 => "button",
@@ -92,7 +92,7 @@ pub(crate) fn role_from_control_type(id: i32) -> &'static str {
     }
 }
 
-/// Layer of an element: a menu is a menu layer; a window below the root is a dialog.
+
 pub(crate) fn kind_from_control_type(id: i32, depth: usize) -> NodeKind {
     match (id, depth) {
         (50009, _) => NodeKind::Menu,
@@ -102,13 +102,12 @@ pub(crate) fn kind_from_control_type(id: i32, depth: usize) -> NodeKind {
     }
 }
 
-/// True for the element kinds whose text value is worth reading (never a password field).
+
 pub(crate) fn reads_value(role: &str) -> bool {
     matches!(role, "edit" | "combobox" | "document")
 }
 
 fn visit<'a>(node: &'a UiaNode, in_layer: bool, layers: &mut Vec<&'a UiaNode>, rest: &mut Vec<&'a UiaNode>) {
-    // A password field is never read and an offscreen element is not on screen: both drop with their subtree.
     if node.is_password || node.offscreen {
         return;
     }
@@ -120,7 +119,7 @@ fn visit<'a>(node: &'a UiaNode, in_layer: bool, layers: &mut Vec<&'a UiaNode>, r
     }
 }
 
-/// Flatten the tree in reading order: open menus and dialogs first, then the rest of the window, each depth-first.
+
 pub(crate) fn ordered(root: &UiaNode) -> Vec<&UiaNode> {
     let (mut layers, mut rest) = (Vec::new(), Vec::new());
     visit(root, false, &mut layers, &mut rest);
@@ -132,14 +131,14 @@ fn element_ref(epoch: u64, n: usize) -> String {
     format!("e{epoch}-{n}")
 }
 
-/// Epoch of a ref `e<epoch>-<n>`, or None when the text is not a ref.
+
 fn ref_epoch(element_ref: &str) -> Option<u64> {
     let (epoch, n) = element_ref.strip_prefix('e')?.split_once('-')?;
     n.parse::<u64>().ok()?;
     epoch.parse().ok()
 }
 
-/// Build the bounded snapshot of one tree and the refs it handed out (ref, runtime id), in snapshot order.
+
 pub(crate) fn snapshot_tree(root: &UiaNode, epoch: u64, max_nodes: usize, max_text_chars: usize) -> (Snapshot, Vec<(String, RuntimeId)>) {
     let raw: Vec<(RawNode, &UiaNode)> = ordered(root)
         .into_iter()
@@ -156,7 +155,7 @@ pub(crate) fn snapshot_tree(root: &UiaNode, epoch: u64, max_nodes: usize, max_te
     (snapshot, refs)
 }
 
-/// Maps the refs of the latest snapshot to runtime ids. A new snapshot starts a new epoch and forgets the old refs.
+
 #[derive(Debug, Default)]
 pub(crate) struct RefTable {
     epoch: u64,
@@ -164,7 +163,7 @@ pub(crate) struct RefTable {
 }
 
 impl RefTable {
-    /// Start the next epoch: every older ref is stale from now on.
+
     pub(crate) fn begin(&mut self) -> u64 {
         self.epoch += 1;
         self.entries.clear();
@@ -179,7 +178,7 @@ impl RefTable {
         self.entries.clear();
     }
 
-    /// The runtime id of a ref of the current epoch; an older, foreign or unknown ref is stale.
+
     pub(crate) fn resolve(&self, element_ref: &str) -> EngineResult<&RuntimeId> {
         if ref_epoch(element_ref) != Some(self.epoch) {
             return Err(EngineError::StaleElement);

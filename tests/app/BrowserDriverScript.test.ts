@@ -9,9 +9,6 @@ import {
   BrowserDriverActionKind, BrowserDriverCommand, BrowserDriverResultCode, BrowserDriverStatus, browserDriverResult,
 } from "@agent-harness/protocol/BrowserDriverScript";
 
-// happy-dom has no layout. The shared stubs of DriverLayout.ts are imported first because the Fence test below loads driver modules into the shared DOM, and they capture
-// prototype members once for the whole run. The script itself runs in a window of its own, with its own prototypes: stubbed here, over the same boxes.
-// happy-dom is a dependency of the registrator, not of this repo: it is resolved from there.
 const nodeRequire = createRequire(import.meta.url);
 const { Window } = (await import(nodeRequire.resolve("happy-dom", { paths: [nodeRequire.resolve("@happy-dom/global-registrator")] }))) as { Window: new (options: { url: string }) => object };
 const win = new Window({ url: "https://page.test/" }) as unknown as Window;
@@ -28,7 +25,6 @@ stub.innerHeight = 800;
 const document = stub.document;
 
 const NONCE = "test-nonce-0123456789";
-// the app's folder is found through the workspace alias, so the project's name is not spelled here
 const APP_SCRIPTS = dirname(Bun.resolveSync("@agent-harness/app-scripts/BuildBrowserDriver", import.meta.dir));
 const ARTIFACT = join(APP_SCRIPTS, "..", "src-tauri", "src", "browser", "driver", "driver_script.js");
 const source = readFileSync(ARTIFACT, "utf8");

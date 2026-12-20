@@ -1,20 +1,3 @@
-/**
- * Branches (docs/BRANCHES.md): the local git branches of the repo folders a session reaches, and the switch of one folder to another branch.
- *
- * Switch, one folder, in the order the guards run (the first that fails refuses; nothing is written by a refusal):
- *
- * | state     | event                        | next                                              |
- * |-----------|------------------------------|---------------------------------------------------|
- * | asked     | folder is not the session's  | refused `invalid_input`                           |
- * | asked     | a turn runs, or a switch runs| refused `switch_busy`                             |
- * | asked     | branch is not a local branch | refused `branch_not_found`                        |
- * | asked     | branch is the current one    | done (nothing to do)                              |
- * | asked     | another worktree has it      | refused `branch_checked_out_elsewhere`            |
- * | asked     | tracked files changed        | refused `working_tree_dirty`                      |
- * | asked     | all clear                    | switching: plain `git switch <branch>`, never forced |
- * | switching | git succeeds                 | done: the bus tells `session.branch_switched`     |
- * | switching | git refuses                  | refused (`working_tree_dirty` or `switch_busy`)   |
- */
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -32,7 +15,6 @@ import type { IHost } from "../Host";
 import { publishHostEvent } from "./Changes";
 
 export type BranchesHost = Pick<IHost, "tenant" | "withEnv" | "bus" | "listTurns"> & {
-  /** The git folders the session reaches (its task folder's repo worktrees, its project's repos, or the folders given for chats); each may or may not be a repo. */
   sessionGitFolders(sessionId: string): Promise<readonly string[]>;
 };
 
@@ -50,7 +32,6 @@ export type ProjectBranchesSwitchInput = ProjectBranchesInput & { readonly repo:
 const TIMEOUT_MS = 20_000;
 const HEADS = "refs/heads/";
 
-/** Repo folders being switched now, by folder key: a second switch of one folder is `switch_busy`. */
 const switching = new Set<string>();
 
 async function ask(run: GitRunnerLike, repo: string, args: readonly string[]): Promise<string | null> {
@@ -61,7 +42,6 @@ async function ask(run: GitRunnerLike, repo: string, args: readonly string[]): P
   }
 }
 
-/** The branches of one folder; null when it is not a git repo (or git cannot read it). */
 export async function readRepoBranches(path: string, run: GitRunnerLike = runGitAsync): Promise<RepoBranches | null> {
   const top = await ask(run, path, ["rev-parse", "--show-toplevel"]);
   if (top === null || top === "") {
@@ -70,7 +50,6 @@ export async function readRepoBranches(path: string, run: GitRunnerLike = runGit
   const [head, refs, status] = await Promise.all([
     ask(run, path, ["symbolic-ref", "--short", "-q", "HEAD"]),
     ask(run, path, ["for-each-ref", "--format=%(refname)", HEADS]),
-    // tracked files only: an untracked file does not stop `git switch`
     ask(run, path, ["status", "--porcelain=v1", "--untracked-files=no"]),
   ]);
   if (refs === null) {
@@ -85,7 +64,6 @@ export async function readRepoBranches(path: string, run: GitRunnerLike = runGit
       }
     }
   } catch {
-    // a repo whose worktrees cannot be listed shows no holders; git itself refuses a held branch
   }
   const names = refs.split(/\r?\n/).filter((line) => line.startsWith(HEADS)).map((line) => line.slice(HEADS.length));
   return {
@@ -129,7 +107,6 @@ async function performSwitch(folder: string, branch: string, run: GitRunnerLike)
       throw new SessionConflict(AiErrorCode.WorkingTreeDirty, "tracked files have uncommitted changes: commit or stash them first", {});
     }
     try {
-      // plain `switch`: never `--force`, `--discard-changes`, `-c` or `--detach`; the name was checked against the list
       await run(["switch", target.name], folder, { timeoutMs: TIMEOUT_MS });
     } catch (error) {
       throw refusal(error);

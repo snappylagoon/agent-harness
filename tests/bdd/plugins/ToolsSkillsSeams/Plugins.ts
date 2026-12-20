@@ -1,5 +1,3 @@
-// The kernel and the plugins are imported by path (the name guard scans tests/); the plugins import the kernel by package name,
-// which resolves to the same files, so the classes are one.
 import { definePlugin } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 import manualClock from "@agent-harness/plugin-clock/Manual";
@@ -35,7 +33,6 @@ const shout = tool({
   run: ({ text }) => text.toUpperCase(),
 });
 
-/** The plugins the scenarios mount, as in-memory modules addressed `cordis:<name>`: the real ones and tiny dependents. */
 export function plugins(log: Log): Record<string, unknown> {
   return {
     "tools-builtin": builtinTools,

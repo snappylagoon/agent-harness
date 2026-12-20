@@ -1,22 +1,14 @@
-/**
- * Posting planner (keep-list K33 to K37). Pure: no network, no clock, no I/O. The host adapter reads the comments, calls the
- * planner, and applies the plan through the ports below. Rules: each comment carries a hidden id marker; a comment is ours only
- * when the host says the plugin wrote it AND it carries our exact marker; nothing is ever deleted; the summary is edited in place.
- */
 import { assertNever, cutWithin } from "@agent-harness/core";
 import { HunkLineType, parseHunks } from "./Anchor";
 import { renderReport, type ReportFinding, type ReportItem } from "./Report";
 import { BlockingReason, CommitStatusState, FindingState, GateState, SEVERITY_ORDER } from "./Names";
 
-/** The most findings one review posts as inline comments (K37). */
 export const MAX_POSTED = 50;
-/** The most characters of a commit status description (the code host limit). */
 export const STATUS_DESCRIPTION_MAX = 140;
 
 export const MarkerKind = { Finding: "finding", Summary: "summary" } as const;
 export type MarkerKind = (typeof MarkerKind)[keyof typeof MarkerKind];
 
-/** Why a finding is not an inline comment. */
 export const SummaryReason = {
   PlacementFailed: "placement_failed",
   BelowFloor: "below_floor",
@@ -37,7 +29,6 @@ const marker = (kind: MarkerKind, id: string): string => `${MARKER_PREFIX}${kind
 export const idMarker = (findingId: string): string => marker(MarkerKind.Finding, findingId);
 export const summaryMarker = (reviewId: string): string => marker(MarkerKind.Summary, reviewId);
 
-/** The marker of a body. Strict: exactly one well-formed marker, else null. */
 export function parseMarker(body: string): { readonly kind: MarkerKind; readonly id: string } | null {
   const found = [...body.matchAll(MARKER_RE)];
   if (found.length !== 1) return null;
@@ -45,7 +36,6 @@ export function parseMarker(body: string): { readonly kind: MarkerKind; readonly
   return { kind: kind as MarkerKind, id: id! };
 }
 
-/** Text from a model or a person, made safe to post: no HTML comment (so no forged marker), no live `@mention`. */
 export function sanitise(text: string): string {
   return text
     .replace(/<!--[\s\S]*?-->/g, "")
@@ -65,7 +55,6 @@ export interface PostFinding {
   readonly suggestion_code?: string;
 }
 
-/** A comment as the host read it. */
 export interface ExistingComment {
   readonly id: string;
   readonly body: string;
@@ -78,7 +67,6 @@ export interface PlannedComment {
   readonly findingId: string;
   readonly path: string;
   readonly line: number;
-  /** Set for a comment over several lines. */
   readonly startLine?: number;
   readonly body: string;
 }
@@ -97,7 +85,6 @@ export interface PostingPlan {
 }
 export interface PostingOptions {
   readonly maxInline: number;
-  /** Findings less serious than this go to the summary. */
   readonly severityFloor: string;
 }
 
@@ -108,14 +95,12 @@ const rank = (severity: string): number => {
   return i < 0 ? SEVERITY_ORDER.length : i;
 };
 
-/** The id of the finding behind a comment this plugin wrote, else null. */
 function ownFindingId(c: ExistingComment): string | null {
   if (!c.authoredByPlugin) return null;
   const m = parseMarker(c.body);
   return m !== null && m.kind === MarkerKind.Finding ? m.id : null;
 }
 
-/** The body of one inline comment: the finding text, a suggestion if any, then the id marker. */
 export function renderComment(f: PostFinding): string {
   const parts = [`**${sanitise(f.severity)}** ${sanitise(f.category)}`, "", sanitise(f.content)];
   if (f.suggestion_code !== undefined && f.suggestion_code !== "") parts.push("", "````suggestion", f.suggestion_code.replace(/<!--[\s\S]*?-->/g, "").replaceAll("<!--", ""), "````");
@@ -123,7 +108,6 @@ export function renderComment(f: PostFinding): string {
   return parts.join("\n");
 }
 
-/** True when every line of the finding is a line of the new side (added or context) in the hunks of the diff. */
 function placeable(f: PostFinding, diffs: ReadonlyMap<string, string> | Readonly<Record<string, string>>): boolean {
   if (f.start_line <= 0) return false;
   const diff = diffs instanceof Map ? diffs.get(f.path) : (diffs as Readonly<Record<string, string>>)[f.path];
@@ -134,11 +118,6 @@ function placeable(f: PostFinding, diffs: ReadonlyMap<string, string> | Readonly
   return true;
 }
 
-/**
- * Decides what to post. Order: most serious first, then path, then line. Findings that are not shown, below the floor, not
- * placeable or over the cap go to the summary. A finding whose own comment exists is updated or skipped, never created twice.
- * The plan has no delete.
- */
 export function planPosting(findings: readonly PostFinding[], existing: readonly ExistingComment[], diffs: ReadonlyMap<string, string> | Readonly<Record<string, string>>, options: PostingOptions): PostingPlan {
   const own = new Map<string, ExistingComment>();
   for (const c of existing) {
@@ -172,7 +151,6 @@ export function planPosting(findings: readonly PostFinding[], existing: readonly
   return { create, update, skip, toSummary };
 }
 
-/** Every comment the plan leaves on the pull request, for `verifyPosted`. */
 export const plannedOf = (plan: PostingPlan): PlannedComment[] => [...plan.create, ...plan.update, ...plan.skip];
 
 export interface SummaryReview {
@@ -181,7 +159,6 @@ export interface SummaryReview {
   readonly state: string;
   readonly items: readonly ReportItem[];
 }
-/** The gate as the summary and the status need it. Structural: the gate module owns the full record. */
 export interface GateView {
   readonly state: GateState;
   readonly blocking: readonly { readonly reason: BlockingReason; readonly detail?: string }[];
@@ -197,7 +174,6 @@ const REASON_TEXT: Record<SummaryReason, string> = {
   [SummaryReason.NotShown]: "set aside",
 };
 
-/** The sticky summary: marker, gate line, the report, then the findings that are not inline comments. */
 export function stickySummary(review: SummaryReview, gate: GateView, findings: readonly ReportFinding[], overflow: readonly SummaryEntry[] = []): { readonly body: string; readonly marker: string } {
   const m = summaryMarker(review.id);
   const out = [m, "", `Gate: ${gate.state}. Blocking reasons: ${gate.blocking.length}.${gate.headSha !== undefined ? ` Head: ${sanitise(gate.headSha)}.` : ""}`];
@@ -220,7 +196,6 @@ export type SummaryPlan =
   | { readonly action: typeof SummaryAction.Update; readonly commentId: string }
   | { readonly action: typeof SummaryAction.Skip };
 
-/** Edits the summary in place: only a comment we wrote AND that carries the summary marker of this body counts. */
 export function planSummary(existing: readonly ExistingComment[], body: string): SummaryPlan {
   const want = parseMarker(body);
   const prior = existing.find((c) => {
@@ -238,7 +213,6 @@ export interface VerifyResult {
   readonly altered: string[];
 }
 
-/** Checks the read-back of the host against the plan: every planned comment is there, with the planned body, path and line. */
 export function verifyPosted(planned: readonly PlannedComment[], readBack: readonly ExistingComment[]): VerifyResult {
   const own = new Map<string, ExistingComment>();
   for (const c of readBack) {
@@ -264,7 +238,6 @@ export interface CommitStatusPayload {
 
 const clip = (text: string, max: number): string => cutWithin(text.replace(/\s+/g, " ").trim(), max, "\u2026");
 
-/** The commit status of a gate. Fails closed: an error gate is an error status, never success. */
 export function commitStatusPayload(gate: GateView, context: string, targetUrl?: string): CommitStatusPayload {
   const n = gate.blocking.length;
   let state: CommitStatusState;
@@ -297,13 +270,11 @@ export function commitStatusPayload(gate: GateView, context: string, targetUrl?:
   return { state, description: clip(description, STATUS_DESCRIPTION_MAX), context, ...(targetUrl !== undefined && targetUrl !== "" ? { target_url: targetUrl } : {}) };
 }
 
-/** Port: the review comments of one pull request, as the host adapter reads and writes them. No delete exists. */
 export interface ReviewCommentPort {
   list(): Promise<readonly ExistingComment[]>;
   create(comment: PlannedComment): Promise<void>;
   update(commentId: string, body: string): Promise<void>;
 }
-/** Port: the commit status of one head SHA. */
 export interface CommitStatusPort {
   set(sha: string, payload: CommitStatusPayload): Promise<void>;
 }

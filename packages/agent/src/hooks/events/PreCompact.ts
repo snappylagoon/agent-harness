@@ -5,12 +5,6 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/**
- * The summarize node decided to compact and is about to make its summary call (never on a skipped pass). `reason` is why:
- * `over_ratio` (the threshold came from `overRatio` of the model's window), `over_limit` (from the fixed `over`) or `always`
- * (no threshold). `scope` is `turns` (earlier turns) or `tool_loop` (the middle of the turn in flight); `address` is the model
- * that will write the summary. A later widening may make it a gate (add instructions, or block).
- */
 export const PreCompactPayloadSchema = hookPayload(HookEvent.PreCompact, {
   node: z.string(),
   reason: z.enum(["over_ratio", "over_limit", "always"]),

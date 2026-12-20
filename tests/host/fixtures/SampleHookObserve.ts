@@ -1,6 +1,5 @@
 import { definePlugin, registerHook } from "@agent-harness/kernel";
 
-// A probe-style observer (`hooks_observe` only) whose handler throws: after 5 failures its breaker skips it. Each run is counted in `globalThis.sampleObserved`.
 const g = globalThis as Record<string, unknown>;
 
 export default definePlugin({

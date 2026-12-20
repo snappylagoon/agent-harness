@@ -28,7 +28,6 @@ function consentTransition(state: Mutation, event: ConsentEvent): Mutation {
 export function consentOrigins(text: string): string[] | null {
   try { const value = browserNavigationAuthority({ kind: "approved_origins", origins: text.split(/\r?\n/u).map(line => line.trim()).filter(Boolean) }); return value.kind === "approved_origins" ? [...value.origins] : null; } catch { return null; }
 }
-/** Ordinary human-only consent UI; all authority and lifecycle transitions remain server-owned. */
 export function Consent({ sessionId }: { sessionId: string }) {
   const client = useClient(), queries = useQueryClient(), { engine } = useLocalization();
   const { formatTime } = useDisplayFormat();

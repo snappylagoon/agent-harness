@@ -12,11 +12,6 @@ import {
   textInTextOut,
 } from "@agent-harness/core";
 
-// The smallest CLI on top of the packages: a scripted model (no network, no key), one tool, the answer on stdout.
-//
-//   bun examples/minimal-cli.ts ["a city"]        prints:  The weather in <city> is <n> degrees.
-//
-// Replace `ScriptedModel` with a real model by dropping `client` and giving `model: "ollama:qwen3.5:9b"` (or a Bedrock address).
 const city = process.argv[2] ?? "Lisbon";
 
 const usage = AiUsageSchema.parse({ inputTokens: 1, outputTokens: 1 });
@@ -24,7 +19,6 @@ type ChatRequest = Parameters<IAiGenerator["generate"]>[0];
 const say = (content: unknown[], stopReason: AiStopReason): AiTurn =>
   AiTurnSchema.parse({ message: { id: null, role: AiRole.ASSISTANT, content }, stopReason, usage });
 
-/** A model that plays a fixed script: first it asks for the tool, then it answers from the tool's result. */
 class ScriptedModel implements IAiGenerator {
   private calls = 0;
 

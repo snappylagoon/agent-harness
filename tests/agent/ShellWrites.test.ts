@@ -6,7 +6,6 @@ import { join } from "node:path";
 import type { ShellKind } from "@agent-harness/agent/tools/Shell";
 import { BASH_INSIDE_FOLDER, writesInsideFolder } from "@agent-harness/agent/tools/ShellWrites";
 
-// The `bash:inside_folder` allow rule: a command is unasked only when it writes, and every write is plainly inside the session folder.
 
 const base = mkdtempSync(join(tmpdir(), "ah-writes-"));
 const root = join(base, "work");
@@ -15,7 +14,6 @@ afterAll(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retry
 
 const here = '@\'\nline one\nline two\n\'@';
 const rows: [string, ShellKind, boolean][] = [
-  // writes inside the folder: unasked
   ["Set-Content x.txt v", "pwsh", true],
   ["Set-Content -Path sub\\x.txt -Value 'a b'", "pwsh", true],
   [`Set-Content notes.txt ${here}`, "pwsh", true],
@@ -33,7 +31,6 @@ const rows: [string, ShellKind, boolean][] = [
   ["cat > f.txt <<'EOF'\nhello $HOME\nEOF", "bash", true],
   ["echo a > /dev/null 2>&1 && echo b > x", "bash", true],
   [`echo a > '${join(root, "abs.txt").replaceAll("\\", "/")}'`, "bash", true],
-  // not inside, or not plainly inside: asked
   ["echo a > ..\\x", "pwsh", false],
   ["Set-Content ..\\x.txt v", "pwsh", false],
   ["Set-Content $env:USERPROFILE\\x v", "pwsh", false],
@@ -58,7 +55,6 @@ const rows: [string, ShellKind, boolean][] = [
   ["cp -t /tmp a.txt", "bash", false],
   ["sed -i s/a/b/w\\ /tmp/x f.txt", "bash", false],
   ["echo 'unclosed > x.txt", "bash", false],
-  // reads and nothing to write: asked as before
   ["cat f.txt", "bash", false],
   ["Get-Content f.txt", "pwsh", false],
 ];

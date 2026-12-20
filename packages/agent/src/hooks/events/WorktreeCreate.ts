@@ -5,12 +5,6 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/**
- * A task folder worktree was created.
- *
- * Emitted from the projects workspace service, outside any session and turn (`session_id`, `turn_id` and `seq` are null), once
- * per worktree. The payload names the project, the repo, the branch and the path of the worktree.
- */
 export const WorktreeCreatePayloadSchema = hookPayload(HookEvent.WorktreeCreate, {
   path: z.string(),
   project_id: z.string().min(1),

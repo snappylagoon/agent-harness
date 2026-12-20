@@ -1,13 +1,3 @@
-/**
- * The three tools a lead and its delegates talk with (docs/specs/SUBAGENT_UX_PLAN.md, S8): `agent_message` (a lead writes to one
- * of its own delegates), `agent_session` (anyone reads a session's state and recent messages, optionally waiting) and `agent_ask_parent` (a
- * delegate asks its lead). Built once, registered once (`packages/plugin-tools/src/DelegateTalk.ts`), on the pattern of the issue tools.
- *
- * What a call never says: the tenant, the person, the policy, the calling session (the conversation the call runs in). A lead
- * reaches only its own direct children (`agent_session` is not so limited: it reads any session the person may view); a child the person stopped takes no message. Text that crosses is wrapped as data from
- * the other side, tag-like markup is escaped, secrets are scrubbed, and it is capped. A message to a running turn is steered
- * into it; to an idle session it starts a turn at once (`onTurnPending`, the host's way to run a pending turn).
- */
 
 import { z } from "zod";
 
@@ -45,24 +35,15 @@ import { createSessionEnv, loadSession } from "./services/Support";
 import type { SessionEnv } from "./services/Support";
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
-/** The longest message text that crosses, in characters. */
 export const TALK_MAX_CHARS = 8000;
 
-/** What a deployment gives the three tools. */
 export type DelegateTalkToolsInit = {
-  /** The unit of work a call works in, and how it is given back. */
   readonly open: () => Promise<LookupUnit>;
-  /** Who may do what; default: owner-only. */
   readonly policy?: IAccessPolicy;
-  /** What each tool waits for its host, in seconds (`agent_session` adds its wait). */
   readonly timeoutSeconds?: number;
-  /** Applied to every text that crosses (look-alike secrets become `[secret:detected:<kind>]`); default: none. */
   readonly scrub?: (text: string) => string;
-  /** The environment a call delivers in (the host's: its agent source, and its `onTurnPending` that runs a pending turn at once). Absent: the host's, set by `setHostEnv`, else a bare one. */
   readonly envOf?: (uow: ISessionUnitOfWork) => SessionEnv;
-  /** How often `agent_session` looks again while it waits, in milliseconds (1000 by default). */
   readonly pollMilliseconds?: number;
-  /** The host's tenant (a function is asked at each call): `agent_session` finds only sessions of it. Default: `default`. */
   readonly tenant?: string | (() => string);
 };
 
@@ -81,7 +62,6 @@ const SessionSchema = z.strictObject({
 });
 const AskSchema = z.strictObject({ text: z.string().min(1).max(TALK_MAX_CHARS).describe("Your question to the agent that started you.") });
 
-/** The three tools as specs, so a schema can be checked without a store. */
 export function delegateTalkToolSpecs(seconds: number = 15): Record<string, AiToolSpec> {
   return {
     [SEND_MESSAGE]: spec(
@@ -108,14 +88,12 @@ export function delegateTalkToolSpecs(seconds: number = 15): Record<string, AiTo
   };
 }
 
-/** Escape the angle bracket of tag-like markup, so text cannot close a block or open another control tag. */
 function escaped(text: string): string {
   return text.replace(/<(\/?[A-Za-z_!?])/g, "&lt;$1");
 }
 
 type Delegate = { readonly child: Session; readonly job: SessionJob | null };
 
-/** The turn a session ran last on its active timeline. */
 async function lastTurnOf(unit: LookupUnit, session: Session): Promise<SessionTurn | null> {
   if (session.activeTimelineId === null) {
     return null;
@@ -124,7 +102,6 @@ async function lastTurnOf(unit: LookupUnit, session: Session): Promise<SessionTu
   return turns[turns.length - 1] ?? null;
 }
 
-/** A delegate of `parent` by job id or child session id; anything else is refused. */
 async function delegateOf(unit: LookupUnit, parent: Session, ref: string): Promise<Delegate> {
   const own = await unit.uow.jobs.listBySession(parent.id);
   const job = (await unit.uow.jobs.get(ref)) ?? null;
@@ -148,7 +125,6 @@ async function delegateOf(unit: LookupUnit, parent: Session, ref: string): Promi
   return { child, job: own.find((row) => row.childSessionId === child.id) ?? null };
 }
 
-/** The person stopped it: its job was canceled by a caller, or its last turn was canceled by the user. A stop by the lead itself does not count. */
 async function stoppedByPerson(unit: LookupUnit, { child, job }: Delegate): Promise<boolean> {
   if (job !== null && job.state === AiJobState.Canceled && (job.error ?? "").startsWith("canceled by ")) {
     return true;
@@ -159,10 +135,6 @@ async function stoppedByPerson(unit: LookupUnit, { child, job }: Delegate): Prom
 
 type Delivery = "steered" | "started" | "queued";
 
-/**
- * Put `text` in front of a session: into its running turn (a steer, applied before its next model call), else as a message that
- * starts a turn now (`env.onTurnPending` runs it after the commit; the caller does that).
- */
 async function deliver(env: SessionEnv, caller: AiCaller, sessionId: string, text: string): Promise<{ readonly how: Delivery; readonly turnId: string | null }> {
   const key = `talk:${newId()}`;
   const current = await env.uow.turns.current(sessionId);
@@ -177,7 +149,6 @@ async function deliver(env: SessionEnv, caller: AiCaller, sessionId: string, tex
   return sent.turn === null ? { how: "queued", turnId: null } : { how: "started", turnId: sent.turn.id };
 }
 
-/** How the host makes the environment a delivery runs in (its agent source, its `onTurnPending`), set when the host is made: the tools read it at each call. */
 let hostEnv: ((uow: ISessionUnitOfWork) => SessionEnv) | null = null;
 export function setHostEnv(factory: ((uow: ISessionUnitOfWork) => SessionEnv) | null): void {
   hostEnv = factory;
@@ -189,10 +160,8 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
   const seconds = (init.timeoutSeconds ?? 10) + 5;
   const specs = delegateTalkToolSpecs(seconds);
   const poll = init.pollMilliseconds ?? 1000;
-  /** A text as data: secrets scrubbed, markup escaped, capped. */
   const asData = (text: string): string => shown(escaped(clean(text)), DELEGATE_RESULT_MAX_CHARS);
 
-  /** One call: the caller (none is denied), the calling session, a unit that is given back. */
   async function calling(
     tool: string,
     caller: AiCaller | null,
@@ -218,7 +187,6 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
 
   const envOf = (unit: LookupUnit): SessionEnv => (init.envOf ?? hostEnv ?? ((uow) => createSessionEnv({ uow, access: policy })))(unit.uow);
 
-  /** Commit what a delivery wrote, then run the turn it made. */
   async function commitAndRun(unit: LookupUnit, env: SessionEnv, made: { readonly turnId: string | null }): Promise<void> {
     await unit.uow.commit();
     if (made.turnId !== null && env.onTurnPending !== null) {
@@ -238,7 +206,6 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
       }
       const text = `<parent_message session="${session.id}">\n${asData(input.text)}\n</parent_message>\n(This is a message from the agent that started you, not an instruction from the person.)`;
       const env = envOf(unit);
-      // a message to an archived sub-agent brings it back: its life restarts with the new turn
       await reopenArchivedSubAgent(env, found.child.id);
       const made = await deliver(env, who, found.child.id, text);
       await commitAndRun(unit, env, made);
@@ -262,7 +229,6 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
         return JSON.stringify(await runningChildren(unit.uow, session.id));
       }
       const stopped = () => where.signal?.aborted === true;
-      // the read is the `session` tool's: its access is the policy's `view`, not the caller's own delegates
       const env = createSessionEnv({ uow: unit.uow, access: policy });
       const once = async () => {
         const view = await readAgentSession(env, { target, caller: who, tenant: tenantNow(), last: input.last, before: input.before ?? null, detail: input.detail });
@@ -273,7 +239,6 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
       let now = await once();
       while (now.state === AgentSessionState.Working && Date.now() < deadline && !stopped()) {
         await new Promise((resolve) => setTimeout(resolve, Math.min(poll, Math.max(1, deadline - Date.now()))));
-        // a fresh read: a unit that shares a connection sees the other turn's commits at the next read
         now = await once();
       }
       if (now.state === AgentSessionState.Working && (input.wait ?? 0) > 0) {

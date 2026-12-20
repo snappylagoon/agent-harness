@@ -11,25 +11,11 @@ import type { Workspace } from "./FilePaths";
 import { AiToolFailure } from "./Local";
 import type { AiToolContext, LocalRuntime } from "./Local";
 
-/**
- * `move_file`: move or rename a file or a folder inside the folders the file tools may reach, creating the destination's folders.
- *
- * What a model can rely on:
- *
- * - `from` must exist (`not_found`) and `to` must not (`exists`): nothing is ever replaced, so a move cannot lose a file;
- * - both paths go through the same guard as every file tool (`outside_root` when either leaves the working folder and the folders a person
- *   gave), and neither may be a place of keys and credentials (`secret_path`);
- * - a folder is not moved into itself (`into_itself`), and a root (the working folder, a given folder) is not moved (`is_root`);
- * - across two drives the item is copied and then removed, because a rename cannot cross them.
- *
- * It is a write tool: the same access, so the same approval, as `file_write` (a person approves each call, unless both paths are in a folder given with full access).
- */
 
 const LOCKED: ReadonlySet<string> = new Set(["EPERM", "EBUSY", "EACCES"]);
 const WAITS_MS = [15, 30, 60, 120, 240] as const;
 const sleep = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** Rename, trying again while Windows says another process holds the item for a moment; across drives, copy then remove. */
 function relocate(from: string, to: string): void {
   for (let attempt = 0; ; attempt += 1) {
     try {

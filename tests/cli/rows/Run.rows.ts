@@ -1,8 +1,6 @@
 import type { Row } from "./Row";
 import { session } from "./Row";
 
-// `run --detach` starts the turn and prints its id without following it, so these rows need no feed. The streamed flow, the approval
-// policy, the timeout and the chat loop are in tests/cli/Run.test.ts.
 const started = { request: {}, turn: { id: "trn_1", state: "pending" }, queued: false, waitingOn: null, created: true };
 const BASE = { session_id: "ses_1", message: "x", expand_commands: true };
 

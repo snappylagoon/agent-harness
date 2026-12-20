@@ -7,17 +7,13 @@ import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 import { OPTIONAL_TOOL_CALL_SHAPE, optionalToolCallFields } from "../Projections";
 
-/** What became of an ask: `ask.answered`, `ask.declined` or `ask.expired`. */
 export const ElicitationResultPayloadSchema = hookPayload(HookEvent.ElicitationResult, {
   result: z.enum(["answered", "declined", "expired"]),
   ask_id: z.string().min(1),
   ...OPTIONAL_TOOL_CALL_SHAPE,
-  /** Who answered or declined; `null` when nobody did (`expired`). */
   by: z.string().nullable(),
-  /** The reason of a decline. */
   reason: z.string().nullable(),
   replies: z.array(z.strictObject({ question_id: z.string(), chosen: z.array(z.string()), custom: z.string().nullable() })),
-  /** The wait that passed, for `expired`. */
   seconds: z.number().nullable(),
 });
 export type ElicitationResultPayload = z.infer<typeof ElicitationResultPayloadSchema>;

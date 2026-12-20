@@ -9,24 +9,17 @@ import { Id, OpenMap, Timestamp } from "../wire/Primitives";
 import { UiChangedEvent } from "../wire/UiPlugin";
 import { Job, PendingApproval, Session } from "../wire/Views";
 
-// The subscriptions besides `turns.follow` (which is in Turns.ts with the other turn methods): `ws` only, no REST route.
 
 const str = z.string();
 const int = z.number().int();
 
-/**
- * Sent once when the `after` of a subscription is older than what the event bus still keeps: events were lost. `floor` is the oldest
- * seq still kept, `head` the newest. Resync from a snapshot (a list call) and continue after `head`.
- */
 export const WatchGap = z.object({ kind: z.literal("gap"), floor: int, head: int });
 
-/** The events of a watch plus the gap marker (listed first: a loose event object must not swallow it). */
 const withGap = <T extends z.ZodType>(event: T) => z.union([WatchGap, event]);
 
 const sessionChange = z.union([
   z.object({ change: z.enum(["created", "updated"]), session: Session }),
   z.object({ change: z.literal("deleted"), session: z.object({ id: Id }) }),
-  /** The end-of-turn snapshot of the working folder is taken: refresh `sessions.turn_changes.list`. */
   z.object({ change: z.literal("turn_changes"), session_id: Id, turn_id: Id, files: int.min(0).meta({ description: "How many files the turn changed" }) }),
 ]);
 
@@ -48,12 +41,10 @@ const approvalChange = z.union([
   z.object({ change: z.literal("settled"), turn_id: Id, ask_id: str }),
 ]);
 
-/** One client that looks at a session: `focused` it has the session open, `typing` it is typing there. */
 const PresenceViewer = z.object({ person_id: str, client_id: Id, focused: z.boolean(), typing: z.boolean() });
 
 const jobChange = z.object({ change: z.enum(["started", "settled"]), job: Job });
 
-/** A `MemoryChangedEvent`. */
 const memoryChange = z.object({
   id: Id,
   session_id: Id,
@@ -66,7 +57,6 @@ const memoryChange = z.object({
   by: str.optional(),
 });
 
-/** A `HostEvent`: `error` is sent as `{ message }`, never a stack. */
 const hostEvent = z.object({
   kind: z.enum(["ran", "failed"]),
   loop: z.enum(HOST_LOOPS),

@@ -8,8 +8,6 @@ import { getTranscript } from "@agent-harness/sessions/services/SessionReads";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { ann, freshEnv } from "./ServicesCSupport";
 
-// The first message of a new session (the send behind the app's optimistic first turn): once `turns.start` returns, the turn and the user's message are
-// readable by the very next transcript read, under the ids the client chose (`external_ref`, the message `id`), and sending it again is the same turn.
 
 describe("the first send, read back at once", () => {
   test("the next transcript read holds the turn under the client's ref; its user message is on the request, not yet a message row", async () => {
@@ -23,7 +21,6 @@ describe("the first send, read back at once", () => {
     expect(read.items).toHaveLength(1);
     const [item] = read.items;
     expect(item!.turn).toMatchObject({ id: sent.turn!.id, externalRef: "first-ref-1", state: SessionTurnState.Pending });
-    // the message row is written when the run begins (SessionJournal): until then the thread read has the turn and no user message, and the text is on its request
     expect(item!.messages).toEqual([]);
     const asked = item!.turn.request["message"] as { id: string };
     expect(asked.id).toBe("client-message-1");

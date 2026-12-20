@@ -7,8 +7,6 @@ import { join } from "node:path";
 
 import { launchApi, sendAndRead, stopApi } from "./SourceWireSupport";
 
-// The skill part of a user message through the real API program, over HTTP, read back with the real client: `sessions.transcript` and
-// `turns.get` keep the `source` of the appended text part (it was dropped by the wire schema, so the app showed the skill body as typed).
 
 afterEach(stopApi, 30_000);
 

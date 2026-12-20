@@ -1,16 +1,3 @@
-// The native half of a plugin (docs/specs/2026-12-18-native-half-plan.md): code in the desktop shell the host cannot reach alone. Each half must tell the host
-// it is there while the dock is on screen, with no action pending: the host offers no tool of the plugin until it does (computer use: `no_controller`).
-// One bind machine per half. The window that owns the chats (the dock is on screen) binds, a window with none never does, so two windows do not compete.
-//
-//   Idle      + DockShown               -> Binding (attempt 1)
-//   Binding   + Bound                   -> Bound            (an answer of an older attempt changes nothing)
-//   Binding   + Failed                  -> Backoff (attempt n)
-//   Backoff   + Timer                   -> Binding (attempt n + 1)
-//   Binding / Backoff + DockHidden      -> Idle             (the attempt is stale)
-//   Binding / Bound + BusReopened / HostRestarted -> Binding (attempt 1)
-//   Bound     + DockHidden / Stop       -> Unbinding;  Unbinding + Unbound -> Idle
-//   Idle / Binding / Backoff + Stop     -> Idle
-//   every other pair                    -> the state stays
 
 export const NativeHalfPhase = { Idle: "idle", Binding: "binding", Bound: "bound", Backoff: "backoff", Unbinding: "unbinding" } as const;
 export type NativeHalfState =
@@ -31,7 +18,6 @@ export type NativeHalfEvent =
 const P = NativeHalfPhase;
 const IDLE: NativeHalfState = { phase: P.Idle };
 
-/** The legal transitions; any other pair leaves the state as it is. */
 export function nextNativeHalfState(state: NativeHalfState, event: NativeHalfEvent): NativeHalfState {
   switch (event.kind) {
     case NativeHalfEvent.DockShown: return state.phase === P.Idle ? { phase: P.Binding, attempt: 1, id: event.id } : state;
@@ -47,29 +33,21 @@ export function nextNativeHalfState(state: NativeHalfState, event: NativeHalfEve
   }
 }
 
-/** The wait before the retry that follows failed attempt `attempt` (1, 2, ...): 1, 2, 4, 8 s, then 30 s for every later attempt. */
 export const backoffMs = (attempt: number): number => (attempt >= 1 && attempt <= 4 ? 1000 * 2 ** (attempt - 1) : 30_000);
 
-/** One native half: the plugin it serves, the call that binds it to the host (rejects when the bind fails) and the optional call that unbinds it. */
 export interface NativeHalf { readonly id: string; readonly bind: () => Promise<void>; readonly unbind?: () => Promise<void> }
 
 export interface NativeHalvesOptions {
-  /** True while this window owns the chats (the dock is on screen). */
   readonly bindWhen: () => boolean;
   readonly setTimer?: (run: () => void, ms: number) => unknown;
   readonly clearTimer?: (handle: unknown) => void;
-  /** Where the first failure of an attempt series goes (default: `console.error`). */
   readonly log?: (message: string) => void;
 }
 
 export interface NativeHalves {
-  /** Re-evaluate every half: bind when the window owns the chats (a half in backoff binds at once), do nothing otherwise. Call at open and after each reconnect. */
   start(): void;
-  /** The dock came or went: bind, or abort and unbind. */
   dockChanged(): void;
-  /** The bus closed or the host restarted: the host lost the controllers, so each half binds again at the next `start`. */
   lost(): void;
-  /** Abort, clear the timers and wait for the unbind of each bound half. */
   stop(): Promise<void>;
   state(id: string): NativeHalfState;
 }
@@ -88,7 +66,7 @@ export function createNativeHalves(halves: readonly NativeHalf[], options: Nativ
   const apply = (slot: Slot, event: NativeHalfEvent): NativeHalfState => (slot.state = nextNativeHalfState(slot.state, event));
   const unbind = (half: NativeHalf, slot: Slot): Promise<void> => {
     const run = (async () => {
-      try { await half.unbind?.(); } catch { /* the host forgets a controller that is gone */ }
+      try { await half.unbind?.(); } catch {  }
       apply(slot, { kind: NativeHalfEvent.Unbound });
       stopping.delete(half.id);
       if (!stopped) drive(half, slot);

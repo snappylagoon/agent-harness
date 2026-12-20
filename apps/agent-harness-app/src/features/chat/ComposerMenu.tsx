@@ -15,24 +15,17 @@ import type { PickerRow } from "./PickerEntries";
 import { PlusEventType, PlusKind } from "./PlusMenuState";
 import type { PlusEvent, PlusState } from "./PlusMenuState";
 
-// The "+" menu at the left of the composer: Attachments (attach files, view them), Skills and Commands, then Add folder (give the agent's file tools another folder) (searchable lists, loaded when the submenu
-// opens). The tool and plugin catalogues are tabs of the settings, not part of this menu. Its open state is the composer's (`PlusState`), so `/skills`
-// can open it on the submenu it means. The lists are a lazy chunk. A submenu is a group holding a list (a search box cannot be a child of a menu), so Skills and Commands are cmdk lists.
 
 const SkillsList = lazy(() => import("./PlusLists").then((module) => ({ default: module.SkillsList })));
 const CommandsList = lazy(() => import("./PlusLists").then((module) => ({ default: module.CommandsList })));
 
 export type ComposerMenuProps = {
-  /** Null on the new-session landing: no session yet, so no attachments to view. */
   readonly sessionId: string | null;
   readonly onAttachFiles: () => void;
-  /** Open the chat header's attachments dialog. */
   readonly onViewAttachments?: () => void;
-  /** "Add folder…": the composer opens the Folders modal with its add form. */
   readonly onAddFolder: () => void;
   readonly plus: PlusState;
   readonly onPlus: Dispatch<PlusEvent>;
-  /** A row of the Skills or Commands list was chosen. */
   readonly onChoose: (row: PickerRow) => void;
 };
 
@@ -56,7 +49,7 @@ function Sub({ sub, label, icon, hint, plus, onPlus, children }: SubProps) {
     <DropdownMenuSub open={open} onOpenChange={(next) => onPlus(next ? { type: PlusEventType.SubOpened, sub } : { type: PlusEventType.SubClosed, sub })}>
       <DropdownMenuSubTrigger>
         {icon}
-        {/* the label takes the free space, so the key hint sits at the right, next to the chevron */}
+        { }
         <span className="flex-1">{label}</span>
         {hint === undefined ? null : <DropdownMenuShortcut className="ml-0 flex items-center gap-1">{hint}</DropdownMenuShortcut>}
       </DropdownMenuSubTrigger>
@@ -110,7 +103,6 @@ export function ComposerMenu({ sessionId, onAttachFiles, onViewAttachments, onAd
           <SkillsList
             onChoose={onChoose}
             onInspect={(name) => {
-              // the menu is done: the dialog opens over the chat
               onPlus({ type: PlusEventType.Closed });
               inspect({ kind: "skill", name });
             }}

@@ -11,7 +11,6 @@ import type { PickerKind } from "@agent-harness/app/features/pickers/Kinds";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The entity picker in the DOM, inside a Dialog (the way the agent form uses it), on a stub client with fixed lists. Registered by `Ui.test.tsx`.
 
 const skill = (name: string) => ({ name, description: `About ${name}`, loading: "always", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0 });
 const tool = (name: string) => ({ name, description: `Does ${name}`, access: "read", enabled: true, workspace: null, plugin: null, server: null, groups: [], tokens: 1 });

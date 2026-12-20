@@ -1,9 +1,9 @@
-//! macOS surface: wry over WKWebView. UNVERIFIED: not compiled or run (written on Windows), a pending
-//! manual proof (docs/BROWSER.md). Differences from Linux: the profile is a `WKWebsiteDataStore`
-//! chosen by identifier (macOS 14+, refused below it, never the shared default store), a fresh page
-//! uses the non-persistent store, a `null` script result arrives as an empty string (handled by
-//! `wry_owner::parse_eval_result`), the download completion path is empty, and the snapshot is
-//! `WKWebView.takeSnapshot`.
+
+
+
+
+
+
 use super::{data_store_identifier, parse_macos_major, png_size, Done, ProfileIsolation, SurfacePlan};
 use crate::browser::driver::{code, CaptureLimits, CapturedPng, EngineFault};
 use block2::RcBlock;
@@ -15,7 +15,7 @@ use std::cell::Cell;
 use std::path::Path;
 use wry::{WebViewBuilder, WebViewBuilderExtDarwin, WebViewExtMacOS};
 
-/// The macOS major version (`sw_vers -productVersion`), 0 when it cannot be read (which refuses the plan).
+
 pub(super) fn os_major() -> u32 {
     std::process::Command::new("/usr/bin/sw_vers")
         .arg("-productVersion")
@@ -52,7 +52,7 @@ fn png_of(image: &NSImage) -> Option<Vec<u8>> {
     Some(png.to_vec())
 }
 
-/// Ask WebKit for a snapshot of the visible viewport; `done` runs on the main thread when it is ready.
+
 pub(super) fn snapshot(view: &wry::WebView, limits: CaptureLimits, done: Done<CapturedPng>) {
     let Some(mtm) = MainThreadMarker::new() else {
         return done(Err(EngineFault::Unavailable));
@@ -61,14 +61,12 @@ pub(super) fn snapshot(view: &wry::WebView, limits: CaptureLimits, done: Done<Ca
     let slot = Cell::new(Some(done));
     let block = RcBlock::new(move |image: *mut NSImage, _error: *mut NSError| {
         let Some(done) = slot.take() else { return };
-        // SAFETY: WebKit passes either null or a valid NSImage that lives for the duration of the callback.
         let png = unsafe { image.as_ref() }.and_then(png_of);
         done(match png.and_then(|bytes| png_size(&bytes).map(|(width, height)| CapturedPng { bytes, width, height })) {
             Some(png) if png.bytes.len() <= limits.max_bytes => Ok(png),
             _ => Err(EngineFault::Unavailable),
         });
     });
-    // SAFETY: main thread (marker above); the configuration and block outlive the call, WebKit retains the block.
     unsafe {
         let config = WKSnapshotConfiguration::new(mtm);
         webview.takeSnapshotWithConfiguration_completionHandler(Some(&config), &block);

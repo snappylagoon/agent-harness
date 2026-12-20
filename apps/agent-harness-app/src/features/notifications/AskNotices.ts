@@ -13,25 +13,18 @@ import { useWaiting } from "../approvals/Approvals";
 import { flagValue } from "../settings/Flags";
 import { focusedSessionOf } from "./Notifications";
 
-// The OS notice of a new ask (an approval or a question that waits on a person): once per ask id, one notice per burst (`N agents need you` for
-// several), only when the window has no focus or the asking session is not the focused pane, silent (no sound is ever requested), and a click
-// focuses the pane of the session. The server's own `notification.created` notice (showOsNotice) also fires for an approval; the rule here: the
-// ask notice waits `ASK_NOTICE.burstMs`, and a session whose server notice this window showed in the last `ASK_NOTICE.serverWindowMs` is skipped,
-// so one ask never notifies twice.
 
 export const ASK_NOTICE = { burstMs: 1_500, serverWindowMs: 10_000 } as const;
 
 const noticed = new Set<string>();
 const serverNotices = new Map<string, number>();
 
-/** `showOsNotice` tells this module that the server's notice for a session was shown in this window. */
 export function markServerNotice(sessionId: string | null, at: number = Date.now()): void {
   if (sessionId !== null) {
     serverNotices.set(sessionId, at);
   }
 }
 
-/** A test starts from nothing noticed. */
 export function resetAskNotices(): void {
   noticed.clear();
   serverNotices.clear();
@@ -39,7 +32,6 @@ export function resetAskNotices(): void {
 
 const windowFocused = (): boolean => (typeof document.hasFocus === "function" ? document.hasFocus() : true);
 
-/** Mounted once by the shell: watches `approvals.waiting` and shows the coalesced, silent OS notice of the asks not noticed yet. */
 export function useAskNotices(): void {
   const client = useClient();
   const preferences = useQuery({ queryKey: keys.notifications.settings, queryFn: () => client.notifications.settings.get({}), retry: false });
@@ -61,7 +53,7 @@ export function useAskNotices(): void {
       return;
     }
     if (first.current) {
-      first.current = false; // what waited before this window opened is not new
+      first.current = false;
       for (const item of items) {
         noticed.add(item.askId);
       }

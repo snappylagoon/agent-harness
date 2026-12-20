@@ -16,15 +16,12 @@ import { SampleIds, SamplePlugin, SampleSecret } from "../../packages/plugin-cap
 import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
 import { mountPluginHooks } from "../../packages/host/src/PluginHooks";
 
-// Seam 1 of the capability sample: the plugin's `post_tool_use` gate scrubs the `acme_tok_` shape, next to the core scrub (docs/HOOKS.md).
-// Secrets are built at run time: no secret-shaped literal is in this file.
 
 const project = mkdtempSync(join(tmpdir(), "sample-hook-"));
 afterAll(() => {
   try {
     rmSync(project, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a libSQL file the OS still holds
   }
 });
 const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
@@ -35,7 +32,6 @@ beforeEach(() => {
 
 const TOKEN = SampleSecret.Prefix + "A".repeat(16);
 const AWS_KEY = "AKIA" + "C".repeat(16);
-// A path row (the package is not a root dependency yet): its trust is user, so the grant is explicit.
 const SAMPLE_MODULE = "../../packages/plugin-capability-sample/src/Sample.ts";
 const SAMPLE_ROW = { id: SamplePlugin.Name, module: SAMPLE_MODULE };
 const GATE_ALLOW = [PluginCapability.HooksGate, PluginCapability.TurnTools];
@@ -51,7 +47,6 @@ const sampleCall = (response: unknown) => callOf(SampleIds.Tool, response);
 
 let dbCount = 0;
 const dbUrl = (name: string) => `libsql:${project.replaceAll("\\", "/")}/${name}.db`;
-/** The sample's data needs the clock, the storage (a temp libSQL file) and the data service under it. */
 const stack = (db: string) => [
   { id: "clock", module: "@agent-harness/plugin-clock/System" },
   { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: dbUrl(db) } },
@@ -170,8 +165,7 @@ describe("capability sample: the scrub hook", () => {
   }, 60_000);
 });
 
-// Seam 4: the sample's collection and the scrub counter.
-const SCOPE_USER = { kind: "user", id: "t1" }; // the counter scope id is the payload tenant
+const SCOPE_USER = { kind: "user", id: "t1" };
 const handleOf = (kernel: { root: unknown }) => dataOf(kernel.root as Context).find(SamplePlugin.Name, SampleIds.Collection);
 const ledgerState = async (kernel: { root: unknown }) => {
   const uow = await storageOf(kernel.root as Context).unitOfWork();
@@ -182,7 +176,6 @@ const ledgerState = async (kernel: { root: unknown }) => {
   }
 };
 const hitsOf = async (kernel: { root: unknown }) => (await handleOf(kernel)?.get(SampleIds.Counter, [SCOPE_USER]))?.data["hits"];
-/** The counter write is not awaited by the hook: wait, with a bound, until the record shows the count. */
 async function untilHits(kernel: { root: unknown }, n: number): Promise<void> {
   for (let i = 0; i < 100 && (await hitsOf(kernel)) !== n; i += 1) {
     await Bun.sleep(50);

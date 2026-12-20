@@ -30,7 +30,6 @@ export function userMessage(...content: Part[]): Record<string, unknown> {
   return { role: AiRole.USER, content };
 }
 
-/** The input of one text call to `modelId` (the stored messages, the system message, the tools and the settings), with settings overridden by `settings`. */
 export function textContext(
   options: {
     readonly modelId?: string;
@@ -66,9 +65,7 @@ export const WEATHER_TOOL = {
   inputSchema: { type: "object", properties: { city: { type: "string" } } },
 };
 
-// -- calling a chat binding the way the client does ---------------------------------------------------------------
 
-/** The route of a call to `protocol`'s binding for the input's model (a binding reads only the model and the policy). */
 export function routeFor(input: { readonly settings: { readonly modelId: string } }, protocol: string): ChatRoute {
   return {
     model: { provider: protocol, id: input.settings.modelId },
@@ -78,7 +75,6 @@ export function routeFor(input: { readonly settings: { readonly modelId: string 
   };
 }
 
-/** One call over a chat binding, answered as a turn: the client's mapping (`ChatCall.ts`), nothing else. */
 export async function chatGenerate(binding: IAiBinding, input: ChatInput, protocol: string, signal?: AbortSignal): Promise<AiTurn | AiCallError> {
   const request = toChatRequest(input);
   if (!request.ok) {
@@ -87,7 +83,6 @@ export async function chatGenerate(binding: IAiBinding, input: ChatInput, protoc
   return chatTurn(binding, request.value, routeFor(input, protocol), signal === undefined ? {} : { signal });
 }
 
-/** The same call in pieces: the deltas, then the terminal value. */
 export async function* chatStream(binding: IAiBinding, input: ChatInput, protocol: string, signal?: AbortSignal): AsyncGenerator<AiStreamEvent> {
   const request = toChatRequest(input, { stream: true });
   if (!request.ok) {
@@ -97,7 +92,6 @@ export async function* chatStream(binding: IAiBinding, input: ChatInput, protoco
   yield* chatEvents(binding, request.value, routeFor(input, protocol), signal === undefined ? {} : { signal });
 }
 
-/** The Ollama `/api/chat` body of an input: `toChatRequest`, the client's replay rule, then the converter. */
 export function ollamaChatRequest(
   input: ChatInput,
   options: { readonly stream: boolean; readonly contextTokens: number; readonly factsOf?: OllamaFactsOf },
@@ -118,7 +112,6 @@ export function ollamaChatRequest(
   return converted.ok ? (converted.value.body as Record<string, unknown>) : refused(converted.error);
 }
 
-/** The chat request of an input, as the client builds it; a conversion refusal is a test failure. */
 export function chatRequestOf(input: ChatInput, options: { readonly stream?: boolean } = {}): ChatRequest {
   const built = toChatRequest(input, options);
   if (!built.ok) {

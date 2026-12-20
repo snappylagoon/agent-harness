@@ -5,7 +5,6 @@ import { EventType } from "@agent-harness/event-bus";
 import { keys } from "../../../client/Query";
 import { BOUNDARY, CHANGES_RECORDED, QUEUE_CHANGED, DELEGATE, SESSION_COUNTED, SESSION_UPDATED, TURN_ENDED } from "./Keys";
 
-/** Sessions, turns, jobs, delegates and the turn queue. The queue and the transcript are under `sessions`; a turn may start delegates, so the agents follow it. */
 export const SESSION_INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.SessionCreated]: SESSION_COUNTED,
   [EventType.SessionUpdated]: [...SESSION_UPDATED, keys.agents.all],

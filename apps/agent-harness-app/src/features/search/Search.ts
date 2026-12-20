@@ -2,8 +2,6 @@ import type { MethodParams, MethodResult } from "@agent-harness/client-sdk";
 import { HISTORY_SOURCE_LIST, HistoryHitKind, SEARCH_MODES, SearchMode } from "../../lib/Wire";
 import type { HistorySourceName, SearchModeName } from "../../lib/Wire";
 
-// The pure part of the search screen: the five modes, how a form becomes the params of `history.search` and `memory.search`, and what a
-// hit cites. Mode names are the protocol's (`SearchMode`).
 
 export const MODES = SEARCH_MODES;
 export type Mode = SearchModeName;
@@ -21,7 +19,6 @@ export type HistorySource = HistorySourceName;
 
 export const SOURCE_LABEL: Readonly<Record<HistorySource, string>> = { turn_edges: "Messages", turn_summaries: "Turn summaries", file_units: "Files" };
 
-/** What the one text box means in a mode. */
 export const fieldOf = (mode: Mode): "text" | "pattern" | "glob" => (mode === SearchMode.grep ? "pattern" : mode === SearchMode.glob ? "glob" : "text");
 
 export const FIELD_LABEL = { text: "Query", pattern: "Pattern", glob: "Glob" } as const;
@@ -31,7 +28,6 @@ export type SearchForm = { readonly mode: Mode; readonly text: string; readonly 
 export type HistoryParams = MethodParams<"history.search">;
 export type MemoryParams = MethodParams<"memory.search">;
 
-/** The text box goes in the one field the mode reads; all three sources are the host default, so they are sent only when narrowed. */
 export function historyParams(form: SearchForm): HistoryParams {
   const field = fieldOf(form.mode);
   const text = form.text.trim();
@@ -57,7 +53,6 @@ export type HitTarget =
   | { readonly kind: "turn"; readonly sessionId: string; readonly turnId: string; readonly label: string }
   | { readonly kind: "file"; readonly fileId: string; readonly unitIndex: number | null; readonly fileName: string | null; readonly unitLabel: string | null; readonly label: string };
 
-/** What a history hit cites: a turn (with its position and which edge) or a file at a page, slide or sheet. */
 export function hitTarget(hit: HistoryHit): HitTarget {
   if (hit.kind === HistoryHitKind.fileUnit && hit.fileId !== null) {
     const label = [hit.fileName ?? "file", hit.unitLabel].filter((part): part is string => part !== null).join(", ");

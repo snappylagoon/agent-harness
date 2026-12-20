@@ -8,8 +8,6 @@ import { SHUTDOWN_PATH } from "@agent-harness/api";
 
 import { bearer } from "./Support";
 
-// The API program as a parent process runs it (the desktop shell): a launch token in the environment, one JSON line on
-// standard output, and a stop that does not rely on a signal (there is none on Windows).
 
 const ROOT = join(import.meta.dir, "..", "..");
 const BIN = join(dirname(Bun.resolveSync("@agent-harness/api", ROOT)), "bin.ts");
@@ -35,7 +33,6 @@ function plugins(): string {
   return join(dir, "plugins.yaml");
 }
 
-/** Start the program and wait, for at most 30 s, for the line that says where it listens. */
 async function launch(...extra: string[]): Promise<{ proc: ReturnType<typeof Bun.spawn>; url: string }> {
   const proc = Bun.spawn(["bun", BIN, "--plugins", plugins(), "--agent-model", "fake:scripted", ...extra], {
     cwd: ROOT,
@@ -74,7 +71,6 @@ afterEach(() => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // held by the OS for a moment: a temp folder
     }
   }
 }, 30_000);

@@ -23,8 +23,6 @@ import {
 } from "@agent-harness/app/features/chat/PickerState";
 import type { Choice, Pickable, PickerEvent, PickerKey, PickerRows, PickerRowsSource, PickerState } from "@agent-harness/app/features/chat/PickerState";
 
-// The picker's state machine and what feeds it (docs/specs/CHAT_COMPOSER_PLAN.md, 4.3): trigger detection, the transition table, the key a picker
-// takes, what a choice does, the rows and their search.
 
 const SCOPE_OF = { commands: MentionScope.All, skills: MentionScope.Skills, mention: MentionScope.All } as const;
 const open = (trigger: PickerTrigger, query: string, extra: Partial<Extract<PickerState, { kind: "open" }>> = {}): PickerState => ({ kind: PickerKind.Open, trigger, source: PickerSource.Typed, anchor: 0, scope: SCOPE_OF[trigger], query, index: 0, ...extra });
@@ -311,7 +309,7 @@ describe("rows", () => {
   test.each([
     ["", ["archive", "git:status", "rename"]],
     ["ren", ["rename"]],
-    ["ARCH", ["archive", "rename"]], // the name first, then the description
+    ["ARCH", ["archive", "rename"]],
     ["git", ["git:status"]],
     ["changed", ["git:status"]],
     ["zzz", []],

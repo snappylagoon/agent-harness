@@ -7,10 +7,6 @@ import { AspectNode } from "./AspectNode";
 import type { AspectInit } from "./AspectNode";
 import { AiRead } from "./Read";
 
-/**
- * Answer a yes/no `question` about what is read (the latest user message, unless `of` says otherwise): the
- * `decisions.decide` operation. Its run is on the `operation.*` event; the answer is the node's `AiDecided` record.
- */
 export class Decide extends AspectNode<DecideInput, AiDecision, AiDecided> {
   protected readonly operationId = OPERATIONS["decisions.decide"].id;
   private readonly question: string;

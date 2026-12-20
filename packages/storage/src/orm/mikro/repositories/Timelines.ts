@@ -1,4 +1,3 @@
-/** `MikroSessionTimelineRepository`: `ISessionTimelineRepository` over MikroORM (all seven methods). */
 
 import type { SessionTimeline, SessionTimelineTurn, SessionTurn } from "@agent-harness/sessions";
 import type { ISessionTimelineRepository } from "@agent-harness/sessions/repositories/Timelines";
@@ -36,7 +35,6 @@ export class MikroSessionTimelineRepository implements ISessionTimelineRepositor
   }
 
   async copyMembership(sourceId: string, targetId: string, options: { readonly throughDepth: number }): Promise<number> {
-    // one statement however long the prefix is (a branch of a long session must not cost a statement per turn)
     return await this.unit.use(async (em) => {
       const result = (await em.execute(
         "insert into session_timeline_turns (timeline_id, turn_id, depth) select ?, turn_id, depth from session_timeline_turns where timeline_id = ? and depth <= ?",

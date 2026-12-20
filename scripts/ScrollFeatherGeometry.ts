@@ -1,11 +1,3 @@
-// `bun scripts/ScrollFeatherGeometry.ts [--url http://localhost:14871] [--only <tab>] [--shots <dir>]`: the scroll fade of a settings table stays inside the scrolling rows, in headless Edge against
-// the demo backend (`?demo`). Start the app first, on a port of your own (as in scripts/SettingsScrollGeometry.ts):
-//   AGENT_HARNESS_DEV_PORT=14871 bun run --cwd apps/agent-harness-app dev      (in the background, with a log)
-//
-// A page whose demo list fits the box has no scrollbar and nothing to fade: it reports `no list or nothing to scroll`.
-// For each page it scrolls the box to the middle (both edges fade) and, with real pixels, checks that: the scrollbar thumb is there and visible; the stuck header row and the scrollbar track look the
-// same with the mask on and with it switched off (so the fade covers neither); and the mask does change the rows (so the fade is on at all). Exit 0 when every check holds, 1 otherwise; a 4 minute limit
-// (`STALE: ...`); the browser is always closed.
 import { existsSync, mkdirSync } from "node:fs";
 
 import { chromium } from "playwright-core";
@@ -18,7 +10,6 @@ const LIMIT_MS = 4 * 60_000;
 type Rect = { x: number; y: number; width: number; height: number };
 type Probe = { box: boolean; header: Rect | null; thumb: Rect | null; rows: Rect | null; track: Rect | null };
 
-/** Runs in the page: scrolls the viewport to the middle and reports the rectangles to compare. */
 const PROBE = `(() => {
   const box = document.querySelector("[data-slot=scroll-pages]");
   if (!box) return { box: false };
@@ -40,8 +31,6 @@ const same = (a: Buffer, b: Buffer): boolean => a.equals(b);
 const clip = (r: Rect): Rect => ({ x: Math.floor(r.x), y: Math.floor(r.y), width: Math.max(1, Math.ceil(r.width)), height: Math.max(1, Math.ceil(r.height)) });
 
 async function maskOff(page: Page, off: boolean): Promise<void> {
-  // React owns the inline mask, so switching it off keeps it aside and puts the same value back
-  // a script string, like the measuring script above: this file has no DOM types
   await page.evaluate(`((hide) => {
     const box = document.querySelector("[data-slot=scroll-pages]");
     if (hide) {

@@ -270,7 +270,6 @@ fn resource_allowed(
     let Ok(url) = tauri::Url::parse(value) else {
         return false;
     };
-    // In-memory page resources have no shell authority. Network traffic may remain uncredentialed; see revised G1b.
     if matches!(url.scheme(), "data" | "blob") {
         return true;
     }
@@ -288,7 +287,6 @@ fn profile(window: &tauri::Window, scope: &str) -> Result<PathBuf, String> {
     if scope.is_empty() || scope.len() > 128 {
         return Err("Invalid browser scope".into());
     }
-    // Collision-free UTF-8 encoding, never an arbitrary path or user's browser profile.
     let name = scope
         .as_bytes()
         .iter()
@@ -347,8 +345,6 @@ fn geometry(view: &wry::WebView, g: &Geometry) -> Result<(), String> {
 fn input_bounds(g:&Geometry)->Option<[f64;4]>{
     if !g.visible||g.width<=0.||g.height<=0.{return None;}
     let bounds=if let Some(c)=&g.clip{
-        // A conservative interior excludes clipped/rounded corners. Native DOM
-        // input never targets a point outside the actually owned HWND region.
         let rx=c.radii.iter().map(|r|r[0]).fold(0.,f64::max);let ry=c.radii.iter().map(|r|r[1]).fold(0.,f64::max);
         [((c.x+rx-g.x)/g.width).clamp(0.,1.),((c.y+ry-g.y)/g.height).clamp(0.,1.),((c.x+c.width-rx-g.x)/g.width).clamp(0.,1.),((c.y+c.height-ry-g.y)/g.height).clamp(0.,1.)]
     }else{[0.,0.,1.,1.]};
@@ -609,9 +605,6 @@ fn create(
         core.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |core, args| {
                 if let (Some(core), Some(args)) = (core, args) {
-                    // Wry's earlier NavigationStarting handler already applied
-                    // the sealed origin policy. Never turn its denial into an
-                    // attested loading/new-document transition.
                     let mut cancelled=Default::default();args.Cancel(&mut cancelled)?;
                     if cancelled.as_bool(){super::automation::navigation_blocked(f.instance_id());return Ok(());}
                     let mut id = 0;
@@ -718,7 +711,7 @@ fn create(
         input_bounds:Cell::new(input_bounds(initial_geometry)),
     })
 }
-/// Wry construction and COM calls pump the Windows message loop. Never hold a registry borrow across one.
+
 pub fn command(
     window: &tauri::Window,
     command: Command,
@@ -882,7 +875,7 @@ fn live_surfaces() -> Vec<Rc<Surface>> {
             .collect()
     })
 }
-/// Native diagnostic facts for owned composition/security fixtures; never registered as an IPC command.
+
 #[allow(dead_code)]
 pub(crate) fn frame_controls() -> (usize, usize, usize) {
     live_surfaces().iter().fold((0, 0, 0), |a, s| {
@@ -893,7 +886,7 @@ pub(crate) fn frame_controls() -> (usize, usize, usize) {
         )
     })
 }
-/// Read-only native composition observation; only the owned fixture registers a caller.
+
 #[allow(dead_code)]
 pub(crate) fn inspect(window: &tauri::Window) -> Result<serde_json::Value, String> {
     live_surfaces().iter().map(|s|unsafe{
@@ -910,7 +903,7 @@ let mut visible=Default::default();controller.IsVisible(&mut visible).map_err(|e
  }).collect::<Result<Vec<_>,String>>().map(serde_json::Value::from)
 }
 
-/// Root moves affect native menus/popups even when the child content rectangle stays unchanged.
+
 pub(crate) fn parent_moved() {
     for surface in live_surfaces() {
         unsafe {
@@ -922,7 +915,7 @@ pub(crate) fn parent_moved() {
     }
 }
 
-/// Take ownership before releasing COM objects: controller destruction may pump messages too.
+
 pub(crate) fn close_all() {
     super::automation::reset();
     let slots = REGISTRY.with(|all| std::mem::take(&mut *all.borrow_mut()));
@@ -977,7 +970,7 @@ pub(super) fn expire_request(instance: &str, request_id: &str) {
     }
 }
 
-/// Debug-only owned fixture input, never registered by the product shell.
+
 #[cfg(debug_assertions)]
 #[allow(dead_code)]
 pub(crate) fn fixture_focus(instance: &str) -> Result<(), String> {
@@ -1007,7 +1000,7 @@ pub(crate) fn fixture_click(instance: &str, x: f64, y: f64) -> Result<(), String
         .ok_or("Missing owned surface")?;
     fixture_mouse_step(surface.view.webview(), x, y, 0).map_err(|error| error.to_string())
 }
-/// Crash only an owned raw renderer for the isolated debug fixture; never a product command.
+
 #[cfg(debug_assertions)]
 #[allow(dead_code)]
 pub(crate) fn fixture_crash(instance: &str) -> Result<(), String> {

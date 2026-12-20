@@ -11,8 +11,6 @@ import { IMPLEMENTED_ENDPOINTS } from "../../packages/core/src/operations/Names"
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// The Operations view of the Sessions page in the DOM, on the demo world: one card per aspect of the catalogue, the executor chain limited to the endpoints the
-// aspect allows, and the toggle between the two views, which lives in the address. Registered by `Ui.test.tsx`.
 
 const catalogue = demoCatalogue() as unknown as OperationCatalogue;
 const OPERATIONS_VIEW = "#/settings?tab=types&view=operations";
@@ -88,7 +86,7 @@ export function operationsTests(): void {
         }
         return found;
       });
-      fireEvent.click(within(card).getAllByRole("button", { name: "Add executor" })[0]!); // the first is the aspect's own chain, the others are overrides
+      fireEvent.click(within(card).getAllByRole("button", { name: "Add executor" })[0]!);
       fireEvent.click(await waitFor(() => within(card).getByRole("combobox", { name: "Executor 1 endpoint" })));
       const offered = (await waitFor(() => within(document.body).getAllByRole("option"))).map((option) => option.textContent);
       const aspect = catalogue.aspects.find((one) => one.id === id)!;

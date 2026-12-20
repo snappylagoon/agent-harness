@@ -26,7 +26,6 @@ afterEach(() => {
 describe("locateGit", () => {
   const PF = "C:\\Program Files\\Git\\cmd\\git.exe";
   const none = (): null => null;
-  // [name, options, expected]
   const cases: readonly [string, Parameters<typeof locateGit>[0], string | null][] = [
     ["a PATH hit wins", { env: { PATH: "x" }, platform: "win32", which: () => "C:\\bin\\git.exe", exists: () => true }, "C:\\bin\\git.exe"],
     ["PATH empty, Program Files hit", { env: { ProgramFiles: "C:\\Program Files" }, platform: "win32", which: none, exists: (p) => p === PF }, PF],
@@ -57,7 +56,6 @@ describe("a git that is not there", () => {
     }
   });
 
-  // [name, error, text]
   const wording: readonly [string, GitError, string][] = [
     ["not found", new GitError("git: not found", [], false, GitErrorCode.NotFound), GIT_NOT_FOUND_TEXT],
     ["timed out", new GitError("git: timed out", [], true), GIT_TIMED_OUT_TEXT],

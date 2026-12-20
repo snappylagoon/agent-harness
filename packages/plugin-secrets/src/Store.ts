@@ -6,26 +6,14 @@ import { EnvSecretProvider, FileSecretProvider } from "./Providers";
 import { SecretRedactor } from "./Redactor";
 
 export type SecretStoreOptions = {
-  /** The providers to start with (default none: `addProvider` adds them). */
   readonly providers?: readonly ISecretProvider[];
-  /** Where every resolved value is registered (default: a new `SecretRedactor`, exposed as `store.redactor`). */
   readonly redactor?: ISecretRedactor;
 };
 
-/** The name a value is registered under, and printed as in `[secret:<name>]`: the reference without its `secret:` prefix (`env:OPENAI_API_KEY`). */
 export function redactionName(ref: ISecretRef): string {
   return `${ref.scheme}:${ref.path}`;
 }
 
-/**
- * The secret store: a registry of providers by scheme (`ISecretStore`). `resolve` parses the reference, asks the provider of its
- * scheme, registers what it found with the redactor, and returns it. Nothing is cached: a value is read at each use.
- *
- * **Adding a provider.** `addProvider(provider)` registers one `ISecretProvider` (a `scheme` and `resolve(ref, scope)`), for
- * example the encrypted `db` scheme another plugin supplies. A scheme has one provider: adding a second for the same scheme is
- * refused unless `replace` is true. A provider returns the value, or null when the reference names nothing; it throws only for a
- * failure (a `SecretError` with a stable code). It must never put a value in an error message.
- */
 export class SecretStore implements ISecretStore {
   readonly redactor: ISecretRedactor;
 
@@ -53,7 +41,6 @@ export class SecretStore implements ISecretStore {
   async tryResolve(ref: string | ISecretRef, scope: ISecretScope): Promise<string | null> {
     const parsed = typeof ref === "string" ? parseSecretRef(ref) : ref;
     if (parsed === null) {
-      // the text is not echoed: it may be the secret itself, put where a reference belongs
       throw new SecretError(AiErrorCode.BadSecretReference, "not a secret reference: write secret:<scheme>:<path>, for example secret:env:NAME");
     }
     const provider = this.providers.get(parsed.scheme);
@@ -84,7 +71,6 @@ export class SecretStore implements ISecretStore {
   }
 }
 
-/** The built-in providers a `secrets` row may name. */
 export const BUILTIN_PROVIDERS = ["env", "file"] as const;
 export type BuiltinProvider = (typeof BUILTIN_PROVIDERS)[number];
 
@@ -94,7 +80,6 @@ export type CreateSecretStoreOptions = {
   readonly redactor?: ISecretRedactor;
 };
 
-/** A store with the named built-in providers (default both), reading `env` (default `process.env`). */
 export function createSecretStore(options: CreateSecretStoreOptions = {}): SecretStore {
   const names = options.providers ?? BUILTIN_PROVIDERS;
   const providers = names.map((name) => (name === "env" ? new EnvSecretProvider(options.env) : new FileSecretProvider()));

@@ -7,23 +7,18 @@ export interface IParsedRemote {
   readonly protocol: "ssh" | "https" | "http" | "git";
   readonly host: string;
   readonly port: number | null;
-  /** The ssh user (`git`); an https credential is never kept. */
   readonly user: string | null;
-  /** The owner or the nested groups (`group/sub`). */
   readonly owner: string;
-  /** The last path segment, without `.git`. */
   readonly repo: string;
   readonly forge: ForgeId | null;
 }
 
 export interface IRemote {
   readonly name: string;
-  /** The URL as configured, with any credential removed. */
   readonly url: string;
   readonly parsed: IParsedRemote | null;
 }
 
-/** Which forge a host is: by its name only (no network, no credential). */
 export function forgeOf(host: string): ForgeId | null {
   const name = host.toLowerCase();
   if (name === "github.com" || name.endsWith(".ghe.com")) return ForgeId.Github;
@@ -40,7 +35,6 @@ function split(path: string): { owner: string; repo: string } | null {
 
 const SCP = /^(?:([^@/\s]+)@)?([^:/\\\s]{2,}):(?!\/\/)(.+)$/;
 
-/** Parses a remote URL (scp, ssh, https, http, git); anything else, including a local path, is null. */
 export function parseRemoteUrl(url: string): IParsedRemote | null {
   const text = url.trim();
   if (!text.includes("://")) {
@@ -64,14 +58,12 @@ export function parseRemoteUrl(url: string): IParsedRemote | null {
   return { protocol, host, port: parsed.port === "" ? null : Number(parsed.port), user: protocol === "ssh" && parsed.username !== "" ? parsed.username : null, ...parts, forge: forgeOf(host) };
 }
 
-/** A remote as the probe reports it, from its name and url (the url as configured; the credential is dropped from the one kept). */
 export function remoteOf(name: string, url: string): IRemote {
   return { name, url: withoutCredential(url), parsed: parseRemoteUrl(url) };
 }
 
 const withoutCredential = (url: string): string => url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/i, "$1");
 
-/** The remotes of a repo, `origin` first. A repo without remotes gives an empty list. */
 export function readRemotes(root: string, run: GitRunner = defaultRunGit): IRemote[] {
   let text: string;
   try {

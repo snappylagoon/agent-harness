@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 
 import { BENCH_TASKS, seedFolder } from "./Tasks";
 
-// OFFLINE: each checker passes on the right disk state and fails on a wrong one. No model, no network.
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -18,7 +17,6 @@ const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 const BOM = [0xef, 0xbb, 0xbf];
 const withBom = (text: string): Uint8Array => new Uint8Array([...BOM, ...enc(text)]);
 
-/** Seeds the task, then overlays the given files (a value replaces the seeded file). */
 const run = async (id: string, files: State) => {
   const folder = mkdtempSync(join(tmpdir(), "bench-tasks-"));
   dirs.push(folder);

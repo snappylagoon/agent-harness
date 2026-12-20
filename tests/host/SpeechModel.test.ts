@@ -42,7 +42,6 @@ describe("download reducer", () => {
   });
 });
 
-// The manager downloads a tiny pinned file through a fake fetch: no network.
 const BODY = new TextEncoder().encode("a tiny pretend model");
 const entryOf = (body: Uint8Array<ArrayBuffer>, over: Partial<ModelEntry> = {}): ModelEntry => ({
   ...WHISPER_TINY,

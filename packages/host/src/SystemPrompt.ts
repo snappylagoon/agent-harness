@@ -1,20 +1,9 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-/**
- * The agent's system prompt, as files (docs/SYSTEM_PROMPT.md). Plain markdown, read again at the start of every turn, so an edit applies to the next turn with
- * no restart. It follows the shape of pi's (replace the default with `SYSTEM.md`, add to it with `APPEND_SYSTEM.md`):
- *
- * - the **prompt** is `<dir>/system_prompt.md` when that file exists, else `file` (the one the program ships, `config/system_prompt.md`);
- * - the **addition** is `<dir>/system_prompt.append.md`, put after the prompt, so a person adds a rule without copying the whole text.
- *
- * A file that is missing or has only white space counts as absent; one that cannot be read is skipped (the turn must not fail for a prompt).
- */
 
 export type SystemPromptSource = {
-  /** The prompt the program ships. */
   readonly file?: string;
-  /** The person's folder: its `system_prompt.md` replaces `file`, its `system_prompt.append.md` is added after. */
   readonly dir?: string;
 };
 
@@ -36,7 +25,6 @@ function read(path: string | undefined): string | null {
   }
 }
 
-/** The system prompt now: the person's file or the shipped one, then the addition; null when there is none. */
 export function readSystemPrompt(source: SystemPromptSource | undefined): string | null {
   if (source === undefined) {
     return null;

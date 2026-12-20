@@ -11,21 +11,13 @@ import {
 import { CatalogueError } from "./CatalogueEdit";
 import type { ModelsFiles } from "./ModelsFiles";
 
-/**
- * The connection test of a provider or a link (docs/specs/MODELS_EDITING_PLAN.md, "Test button"): is the endpoint reachable, do the credentials resolve, is the
- * model installed. It never calls a model: `generate`, `converse` and `embed` are never reached, so it spends no tokens. The network and the credential chain
- * are injected, so a test uses fakes (never a real AWS profile or the network).
- */
 
 export type ConnectionCheck = { readonly name: string; readonly ok: boolean; readonly detail: string };
 export type ConnectionTestResult = { readonly ok: boolean; readonly latency_ms: number; readonly checks: readonly ConnectionCheck[] };
 
 export type ConnectionDeps = {
-  /** The HTTP client. Default: the global `fetch`. */
   readonly fetch?: typeof fetch;
-  /** Resolves the AWS credential chain for a region and profile (throws when it does not). Default: the SDK client's own chain. Never returns the secret to the caller. */
   readonly credentials?: (input: { readonly region: string; readonly profile: string | null }) => Promise<void>;
-  /** Milliseconds each request may take. Default 10000. */
   readonly timeoutMs?: number;
 };
 
@@ -38,7 +30,6 @@ async function defaultCredentials({ region, profile }: { readonly region: string
 
 type Run = { readonly fetch: typeof fetch; readonly timeoutMs: number };
 
-/** One request whose answer is judged by `judge(status)`; a thrown error is a failed check. */
 async function request(run: Run, name: string, url: string, init: RequestInit, judge: (status: number) => { ok: boolean; detail: string }): Promise<ConnectionCheck> {
   try {
     const response = await run.fetch(url, { ...init, signal: AbortSignal.timeout(run.timeoutMs) });
@@ -81,7 +72,6 @@ async function bedrockChecks(run: Run, deps: ConnectionDeps, provider: AiProvide
     checks.push({ name: "credentials", ok: false, detail: message(error) });
   }
   const endpoint = `https://bedrock-runtime.${region}.amazonaws.com/`;
-  // any answer, even a refusal of an unsigned request, shows the region's runtime endpoint is there
   checks.push(await request(run, "endpoint", endpoint, { method: "GET" }, (status) => ({ ok: true, detail: `${endpoint} answered ${status}` })));
   if (link !== undefined) {
     checks.push({ name: "listing", ok: true, detail: `${link.id}: not checked (the build has no control-plane access, so no listing is asked); credentials ok, listing not permitted` });
@@ -97,10 +87,6 @@ async function otherChecks(run: Run, provider: AiProvider): Promise<ConnectionCh
   return [await request(run, "reachable", base, { method: "GET" }, (status) => ({ ok: true, detail: `${base} answered ${status}` }))];
 }
 
-/**
- * Test `target.provider` (a provider id) or `target.link` (an address `<provider>:<wire id>`) of the current catalogue. Ollama: `GET /api/tags`, and for a link
- * `POST /api/show`. Bedrock: the credential chain and the region's runtime endpoint. Throws `model_invalid` for neither or both, or an unknown id.
- */
 export async function testConnection(files: ModelsFiles, target: { readonly provider?: string | undefined; readonly link?: string | undefined }, deps: ConnectionDeps = {}): Promise<ConnectionTestResult> {
   if (files.userPath === null) {
     throw new CatalogueError(ModelCatalogueErrorCode.NotConfigured, "this host keeps no user layer of the model catalogue (no models.user.yaml is configured)");

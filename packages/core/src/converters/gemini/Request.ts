@@ -1,5 +1,3 @@
-// ChatRequest -> the body of `generateContent` / `streamGenerateContent`. Pure: the same request, model, media and ids give the same
-// body and the same report. The model is named in the URL, not in the body, so the body has no `model`.
 import type { ChatRequest } from "@agent-harness/openrouter";
 
 import { ChatPartType, ReasoningDetailType, fail, ok } from "../Converter";
@@ -29,7 +27,6 @@ type ChatMessage = ChatRequest["messages"][number];
 type Part = Extract<ChatMessage, { role: "user" }>["content"] extends string | (infer P)[] ? P : never;
 type Reasoning = NonNullable<ChatRequest["reasoning"]>;
 
-/** What Gemini wants in `functionCall.thoughtSignature` when the history came from elsewhere. [U: Google's documented escape hatch] */
 export const DUMMY_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
 
 const TOOL_NAME = /^[A-Za-z_][A-Za-z0-9_.:-]{0,63}$/;
@@ -41,13 +38,10 @@ const VIDEO_MIME: Readonly<Record<string, string>> = { mp4: "video/mp4", mpeg: "
 const AUDIO_MIME: Readonly<Record<string, string>> = { wav: "audio/wav", mp3: "audio/mp3", aiff: "audio/aiff", aac: "audio/aac", ogg: "audio/ogg", flac: "audio/flac" };
 const FILE_MIME: Readonly<Record<string, string>> = { pdf: "application/pdf", txt: "text/plain", md: "text/markdown", html: "text/html", csv: "text/csv", json: "application/json" };
 
-/** A URL Gemini can read itself: a Cloud Storage object, a YouTube video, or a file already uploaded to its Files API. */
 const NATIVE_URL = /^(gs:\/\/|https:\/\/(www\.)?(youtube\.com|youtu\.be)\/|https:\/\/generativelanguage\.googleapis\.com\/)/;
 
-/** Keywords Gemini's response schema does not enforce; they are removed and reported so the caller validates the answer. */
 const UNSUPPORTED_SCHEMA: ReadonlySet<string> = new Set(["minLength", "maxLength", "minProperties", "maxProperties", "uniqueItems", "contains"]);
 
-/** The `thinkingBudget` an effort gets on a 2.5 model, before it is clamped to the model's range. */
 const EFFORT_BUDGET: Readonly<Record<string, number>> = { minimal: 512, low: 1024, medium: 8192, high: 24576, xhigh: 32768, max: 32768 };
 
 type CacheSource = { cache_control?: unknown; prompt_cache_breakpoint?: unknown };
@@ -59,7 +53,6 @@ function extension(name: string): string {
 
 type MediaKind = { field: string; table: Readonly<Record<string, string>>; kind: string };
 
-/** An inline copy of media the transport resolved, a native URL, or a data URI; anything else is refused with what to do. */
 function mediaPart(field: string, url: string, media: MediaKind, ctx: RequestContext, mimeHint?: string): GeminiPart {
   const data = parseDataUri(url);
   if (data !== null) {
@@ -163,7 +156,6 @@ function parseArguments(field: string, text: string): unknown {
 
 type ReasoningDetail = NonNullable<Extract<ChatMessage, { role: "assistant" }>["reasoning_details"]>[number];
 
-/** The thought signatures of an assistant turn by the id of the part they sit on; what is not Gemini's own is dropped and reported. */
 function signaturesOf(field: string, details: readonly ReasoningDetail[] | undefined, report: ConversionReport): Map<string, string> {
   const found = new Map<string, string>();
   for (const detail of details ?? []) {
@@ -172,7 +164,6 @@ function signaturesOf(field: string, details: readonly ReasoningDetail[] | undef
     } else if (detail.type === ReasoningDetailType.Encrypted && typeof detail.id === "string") {
       found.set(detail.id, detail.data);
     }
-    // A thought summary is for the reader; Gemini needs only the signatures back.
   }
   return found;
 }
@@ -187,7 +178,6 @@ function modelTurn(message: Extract<ChatMessage, { role: "assistant" }>, field: 
   }
   (message.tool_calls ?? []).forEach((call, at) => {
     const signature = signatures.get(call.id);
-    // The id is echoed only when Gemini made it; one made up here would name a call the provider never saw.
     const echoed = call.id.startsWith(GENERATED_PREFIX) ? {} : { id: call.id };
     parts.push({
       functionCall: { name: call.function.name, args: parseArguments(`${field}.tool_calls[${at}].function.arguments`, call.function.arguments), ...echoed },
@@ -352,12 +342,11 @@ function levelOf(profile: GeminiProfile, effort: string, report: ConversionRepor
   }
 }
 
-/** `thinkingConfig`: a budget on 2.5, a level from 3, nothing before; thoughts are returned only when asked. */
 function planThinking(req: ChatRequest, profile: GeminiProfile | null, report: ConversionReport): Record<string, unknown> | undefined {
   const reasoning: Reasoning | undefined = req.reasoning ?? undefined;
   const effort = requestedEffort(req);
   if (profile === null || profile.thinking === GeminiThinking.None || (reasoning === undefined && effort === undefined)) {
-    return undefined; // the policy has already dropped or refused what the model does not list
+    return undefined;
   }
   const budget = reasoning?.max_tokens ?? undefined;
   const off = reasoning?.enabled === false || effort === "none";
@@ -440,7 +429,7 @@ function generationConfig(req: ChatRequest, profile: GeminiProfile | null, forma
   }
   const stop = typeof req.stop === "string" ? [req.stop] : (req.stop ?? undefined);
   if (stop !== undefined && stop.length > 0) {
-    config["stopSequences"] = stop; // the chat shape allows four, Gemini five
+    config["stopSequences"] = stop;
   }
   if (profile?.logprobs === true && req.logprobs === true) {
     config["responseLogprobs"] = true;
@@ -507,7 +496,6 @@ function build(req: ChatRequest, ctx: RequestContext, report: ConversionReport):
   return body;
 }
 
-/** The `generateContent` body for a chat request, and what was dropped, emulated or adjusted on the way. */
 export function toGeminiRequest(req: ChatRequest, ctx: RequestContext): Result<{ body: GeminiBody; report: ConversionReport }, ConversionRefusal> {
   const policy = applyPolicy(withoutNeutral(req), geminiCapabilities(ctx.model), ctx.policy);
   if (!policy.ok) {

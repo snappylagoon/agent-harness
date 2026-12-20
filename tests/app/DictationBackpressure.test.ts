@@ -10,9 +10,6 @@ import { SpeechService } from "@agent-harness/host/speech/SpeechService";
 
 import { until } from "./CountingClient";
 
-// The real SpeechService and the real controller together, with a transcription that waits on a gate: a slow first call (a model load of
-// several seconds) while the microphone goes on at its pace, 100 ms per frame. The gate is the clock: frames emitted while it is shut are
-// audio that arrives during the transcription.
 
 const loud = () => Int16Array.from({ length: 1600 }, () => 8000);
 const quiet = () => new Int16Array(1600);
@@ -36,7 +33,6 @@ function fakeTimers() {
 
 type Transcribe = (wav: Uint8Array) => Promise<string>;
 
-/** The controller wired to a real service over an in-process `SpeechApi` (what the wire carries: failures keep their `code`). */
 function world(transcribe: Transcribe, options: { backlog?: number } = {}) {
   const service = new SpeechService({ transcribe: (wav) => transcribe(wav), log: () => undefined, ...options });
   const api: SpeechApi = {
@@ -61,7 +57,6 @@ function world(transcribe: Transcribe, options: { backlog?: number } = {}) {
   return { service, api, clock, source, commits, controller, phrases };
 }
 
-/** A transcription that waits until `open()` and answers `text` for each call. */
 function gated(text = "hello") {
   let open: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => (open = resolve));
@@ -79,7 +74,6 @@ async function listen(w: ReturnType<typeof world>): Promise<void> {
   await until(() => w.controller.getState().phase === P.Listening, "listening");
 }
 
-/** Speech, then the pause that closes the phrase: the transcription starts at the last of these frames. */
 async function speakAndPause(w: ReturnType<typeof world>, speech = 3): Promise<void> {
   for (let i = 0; i < speech + HANGOVER; i++) {
     w.source.emitFrame(i < speech ? loud() : quiet());

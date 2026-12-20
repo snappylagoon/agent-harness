@@ -1,9 +1,3 @@
-/**
- * `MikroPluginVectorRepository` (`uow.pluginVectors`): `IPluginVectorRepository` over MikroORM, brute force. The vectors are
- * `plugin_vectors` rows (a Float32 blob each); `nearest` reads the newest `scanLimit + 1` rows of one generation (the extra row says
- * the bound cut), joined to the LIVE records, and ranks them in code by the collection's metric. Nothing is cached: a rolled-back
- * write never shows. The pgvector adapter (`PluginVectorsPgvector.ts`) extends this class and ranks in the database instead.
- */
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { PluginDataVectorMetric } from "@agent-harness/core";
@@ -29,10 +23,8 @@ import { recordOf } from "./PluginData";
 import { select, without } from "./Support";
 import type { Sql } from "./Support";
 
-/** Brute force: exact over the newest `scanLimit` rows. */
 export const BRUTE_FORCE_CAPABILITIES: PluginVectorCapabilities = { exact: true, approximate: false, scanBounded: true, maxDimension: 65535, nativeIndex: false };
 
-/** A higher score is nearer for every metric: the cosine, the dot product, and the negated euclidean distance. 0 for vectors of different sizes. */
 export function vectorScore(metric: PluginDataVectorMetric, left: readonly number[], right: readonly number[]): number {
   if (left.length !== right.length) {
     return 0;
@@ -47,7 +39,6 @@ export function vectorScore(metric: PluginDataVectorMetric, left: readonly numbe
   }
 }
 
-/** The SQL of one collection's generation joined to its live records, with the optional scope filter. `from` begins at `from plugin_vectors v`. */
 export function generationCandidates(query: Pick<PluginVectorQuery, "tenant" | "plugin" | "collection" | "generation" | "scopes">, size: number): Sql & { readonly from: string } {
   const scopes = query.scopes ?? [];
   const scoped = scopes.length === 0 ? "" : ` and (${scopes.map(() => "(v.scope_kind = ? and v.scope_id = ?)").join(" or ")})`;
@@ -94,7 +85,6 @@ export class MikroPluginVectorRepository implements IPluginVectorRepository {
     await this.afterPut(row);
   }
 
-  /** The adapter's hook: runs in the same unit after a row is written. */
   protected async afterPut(_vector: PluginVectorRecord): Promise<void> {}
 
   async deleteRecord(key: PluginDataKey, recordId: string): Promise<number> {
@@ -111,7 +101,6 @@ export class MikroPluginVectorRepository implements IPluginVectorRepository {
 
   async nearest(query: PluginVectorQuery): Promise<PluginVectorNearest> {
     const found = generationCandidates(query, query.vector.length);
-    // one row more than the bound says the bound cut
     const rows = await select<{ record_id: string; scope_kind: string; scope_id: string; vector: VectorBytes }>(
       this.unit,
       `select v.record_id, v.scope_kind, v.scope_id, v.vector ${found.from}

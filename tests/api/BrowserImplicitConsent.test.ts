@@ -5,7 +5,6 @@ import { browserRefusalText } from "@agent-harness/plugin-browser-tools";
 import { ANN, cleanup, startServer } from "./Support";
 afterEach(cleanup);
 
-// An approved or bypassed tool call is the consent: no Browser consent tab entry, any public http(s) origin, a screenshot. Nothing local, private or non-http(s).
 const scope: BrowserServiceAuthority = { tenant: "default", controller: { controllerInstanceId: "fixture_controller", controllerEpoch: 1 }, fixtureLive: () => false };
 async function open(url: string, implicitConsent: boolean) {
   const { host } = await startServer({}, { ownHost: false });

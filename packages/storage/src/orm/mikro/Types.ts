@@ -1,10 +1,3 @@
-/**
- * The column kinds of the mikro adapter, the same on every database. Time is epoch milliseconds in a 64-bit integer, JSON is text,
- * a flag is a boolean, an enum is its plain text.
- *
- * MikroORM spells a column kind as a `Type` subclass (`convertToDatabaseValue` / `convertToJSValue`). The JSON codec is
- * `Json.ts`'s own (`encodeJson` keeps a `Date` and a `Uint8Array` that plain JSON would lose).
- */
 
 import { Type } from "@mikro-orm/core";
 import type { z } from "zod";
@@ -12,11 +5,6 @@ import type { z } from "zod";
 import { decodeJson, encodeJson } from "../../Json";
 import { decodeVector, encodeVector, type VectorBytes } from "./VectorCodec";
 
-/**
- * `Date` <-> epoch milliseconds in a `bigint` column (an epoch in milliseconds does not fit PostgreSQL's 32-bit `integer`; SQLite
- * stores both as its one integer). `pg` returns a `bigint` as a string, so reading goes through `Number`. Every conversion here
- * tolerates null: MikroORM calls a custom type with the null of a nullable column, and a null must stay a SQL NULL.
- */
 export class EpochMs extends Type<Date, number> {
   override convertToDatabaseValue(value: Date | null): number {
     return (value === null ? null : value.getTime()) as number;
@@ -31,7 +19,6 @@ export class EpochMs extends Type<Date, number> {
   }
 }
 
-/** Free-form JSON: a text column holding `encodeJson`'s form. */
 export class JsonText extends Type<unknown, string> {
   override convertToDatabaseValue(value: unknown): string {
     return (value === null || value === undefined ? null : encodeJson(value)) as string;
@@ -45,17 +32,11 @@ export class JsonText extends Type<unknown, string> {
     return "text";
   }
 
-  /** The column is compared and updated as the text it is, never as a JSON value. */
   override compareAsType(): string {
     return "string";
   }
 }
 
-/**
- * A JSON column that holds a typed value: read back validated; `sparse` returns the document as stored, not the parsed copy.
- * `upgrade` reads a document written under an earlier shape as the current one before it is validated (a read only: the row
- * stays as it was until it is next written).
- */
 export function validatedJson(
   schema: z.ZodType,
   options: { readonly sparse?: boolean; readonly upgrade?: (raw: unknown) => unknown } = {},
@@ -73,10 +54,6 @@ export function validatedJson(
   };
 }
 
-/**
- * A vector of floats (an embedding) as Float32 bytes in a blob column (`blob`; `bytea` on PostgreSQL), through `VectorCodec.ts`:
- * about 5 times smaller than JSON text, and read back at Float32 precision.
- */
 export class VectorBlob extends Type<readonly number[], Uint8Array> {
   override convertToDatabaseValue(value: readonly number[] | null): Uint8Array {
     return (value === null || value === undefined ? null : Buffer.from(encodeVector(value))) as never;
@@ -95,7 +72,6 @@ export class VectorBlob extends Type<readonly number[], Uint8Array> {
   }
 }
 
-/** A fact's tags, a list of strings, as a JSON list in a text column; read back as an array, never null (`tagsJson`). */
 export class TagsJson extends Type<readonly string[], string> {
   override convertToDatabaseValue(value: readonly string[] | null): string {
     return JSON.stringify((value ?? []).map((item) => String(item)));

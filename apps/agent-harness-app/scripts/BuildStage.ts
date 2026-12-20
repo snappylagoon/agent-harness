@@ -5,7 +5,6 @@ const BuildStageEvent = { Exited: "exited", Deadline: "deadline", Failed: "faile
 type BuildStageEvent = { kind: typeof BuildStageEvent.Exited; code: number }
   | { kind: typeof BuildStageEvent.Deadline } | { kind: typeof BuildStageEvent.Failed };
 
-/** The first terminal event owns the result; a late zero exit cannot erase a deadline. */
 export async function runManagedBuildStage(child: ManagedBuildProcess, step: string, timeoutMs: number, cleanupMs = 15000): Promise<void> {
   const deadlineAt = performance.now() + timeoutMs;
   let timer: ReturnType<typeof setTimeout> | undefined;

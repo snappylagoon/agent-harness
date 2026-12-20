@@ -51,7 +51,6 @@ try:
         phase = fixture / 'scratch/phase.log'
         while child.poll() is None:
             if phase.exists() and 'nested child spawned' in phase.read_text():
-                # The worker must be looping before the external cancellation signal.
                 time.sleep(.2)
                 (fixture / 'cancel.request').write_text('synthetic-supervisor-stop')
                 print(f'[{time.monotonic()-start:.1f}s] external supervisor cancellation sent', flush=True)

@@ -2,7 +2,6 @@ import { HookSound } from "@agent-harness/protocol/NotificationKinds";
 
 let audio: AudioContext | undefined;
 
-/** Call from a user gesture so browsers also allow later notifications to play. */
 export async function unlockHookSounds(): Promise<void> {
   audio ??= new AudioContext();
   if (audio.state === "suspended") await audio.resume();

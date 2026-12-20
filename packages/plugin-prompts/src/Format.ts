@@ -4,27 +4,19 @@ import { AiPromptSchema } from "@agent-harness/core/Prompt";
 import type { AiPrompt } from "@agent-harness/core/Prompt";
 import { builtinPrompt, isPromptOperation, PROMPT_OPERATIONS } from "./Defaults";
 
-/** A prompt as written: in a file's front matter and body, or inline in the plugin row. */
 export interface IPromptSpec {
   readonly description?: string;
   readonly parameters?: readonly { readonly name: string; readonly required?: boolean; readonly description?: string }[];
   readonly template: string;
-  /**
-   * `true`: the text is meant to have no parameters, so a file that declares none and uses none is accepted where the
-   * operation fills required ones. Without it such a file is refused (the operation's values would silently be dropped).
-   */
   readonly plain?: boolean;
 }
 
-/** A prompt that was not taken, and why. The previous prompt for that operation stays. */
 export interface IPromptRefusal {
   readonly operation: string;
-  /** The file, or `inline` for the plugin row's option. */
   readonly source: string;
   readonly message: string;
 }
 
-/** Raised for something wrong with one prompt; its message says what and is meant to be shown. */
 export class PromptRefused extends Error {
   constructor(message: string) {
     super(message);
@@ -35,7 +27,6 @@ export class PromptRefused extends Error {
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 const KEYS = ["description", "parameters", "plain"];
 
-/** Read one prompt file: YAML front matter (`description`, `parameters`) and the template as the body. */
 export function parsePromptFile(text: string): IPromptSpec {
   const found = FRONTMATTER.exec(text);
   if (found === null) {
@@ -75,14 +66,6 @@ export function parsePromptFile(text: string): IPromptSpec {
   };
 }
 
-/**
- * Check `spec` as the prompt of `operation` and return what the registry holds. Refused (with a message that says why): an
- * operation that is not one of the nine or has no built-in prompt in this build, a prompt that does not parse (a placeholder
- * not declared, a parameter never used, a duplicate), and parameters that differ from the built-in's. A prompt that declares
- * none is plain text, which the operations accept in any slot, except that one for an operation with required parameters
- * must say `plain: true` when its body uses none of the operation's placeholders: forgetting `parameters:` would silently
- * lose the values the operation fills in.
- */
 export function checkPrompt(operation: string, spec: IPromptSpec): IPromptEntry {
   if (!isPromptOperation(operation)) {
     throw new PromptRefused(`"${operation}" is not an operation with a prompt (operations: ${PROMPT_OPERATIONS.join(", ")})`);
@@ -125,7 +108,6 @@ export function checkPrompt(operation: string, spec: IPromptSpec): IPromptEntry 
   return { description: prompt.description, template: prompt.template, parameters: prompt.parameters };
 }
 
-/** Whether `template` has the placeholder `$name` or `${name}` (a `$` is a literal dollar). */
 function mentions(template: string, name: string): boolean {
   const open = template.replace(/$/g, "");
   return new RegExp(`\$(\{${name}\}|${name}(?![A-Za-z0-9_]))`).test(open);
@@ -135,7 +117,6 @@ function scalar(text: string): string {
   return JSON.stringify(text);
 }
 
-/** A prompt as the text of a `config/prompts` file (what a user copies up from `examples/`). */
 export function promptFileText(prompt: AiPrompt): string {
   const lines = ["---", `description: ${scalar(prompt.description)}`];
   if (prompt.parameters.length === 0) {

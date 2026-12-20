@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { forbidsFraming } from "@agent-harness/app/features/browser/Framing";
 import type { FrameHeader } from "@agent-harness/app/features/browser/Framing";
 
-// The rule behind the Browser pane's blocked notice: a page that refuses framing still fires the iframe's `load`, so the response headers decide.
 
 const APP = "http://tauri.localhost";
 const h = (name: string, value: string): FrameHeader => [name, value];

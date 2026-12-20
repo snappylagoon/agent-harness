@@ -6,7 +6,6 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import { ROOT } from "../guards/SourceScan";
 
-// The CLI is a consumer of the SDK: it reaches the server code (host, API) only in the two places that need it, and nowhere else.
 
 const FOLDER = join(ROOT, "apps", `${HARNESS_NAME}-cli`, "src");
 const sources = [...new Bun.Glob("**/*.ts").scanSync({ cwd: FOLDER })].map((file) => file.replaceAll("\\", "/")).sort();
@@ -16,7 +15,6 @@ const imports = (file: string): string[] =>
 const scoped = (names: string, tail = ""): RegExp => new RegExp(`^@${HARNESS_NAME}/(${names})${tail}`);
 const SERVER_SIDE = scoped("api|host|core");
 const PUBLIC = scoped("client-sdk|protocol", "$");
-// `agha acp` adapts the streams to the ACP agent host: its two packages, imported by one file
 const ACP = scoped("acp|acp-agent", "$");
 
 describe("what the CLI imports", () => {

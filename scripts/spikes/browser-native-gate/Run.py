@@ -91,7 +91,6 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
             raise
     print(log.read_text(encoding='utf-8', errors='replace'), flush=True)
     print(f'[{time.monotonic()-start:.1f}s] {mode} exit={child.returncode}; native capture={captured}', flush=True)
-    # Keep the log, image and synthetic JSON report; remove only this run's browser data.
     for folder in [] if args.retain_profile else ['shell', 'content', 'raw-content', 'raw-https', 'browser-profiles', 'browser-automation']:
         profile = root / folder
         assert profile.resolve().is_relative_to(root.resolve()) and root.parent == scratch
@@ -100,7 +99,6 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
             try:
                 shutil.rmtree(profile)
             except OSError as error:
-                # WebView2 may still release/write its disposable UDF after host exit.
                 if getattr(error, 'winerror', None) not in [5, 32, 145]:
                     raise
                 if time.monotonic() >= cleanup_deadline:

@@ -14,7 +14,6 @@ import { seedTurn } from "../db/support";
 import { ANN, cleanup, startServer } from "../api/Support";
 import { quietChat } from "./QuietChat";
 
-// One table, run against the factory of the `browser-tools` plugin entry.
 
 const url = "https://example.com/";
 const PLUGIN_ENTRY = "plugin:browser-tools:browser";
@@ -27,7 +26,6 @@ afterEach(async () => {
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Owner = ReturnType<typeof turnServices>;
-/** What a row needs of a builder: one call, the visible tools and the release. */
 interface Built { view: typeof browserActionToolView; invoke(call: ReturnType<typeof AiToolInvocationSchema.parse>): Promise<AiToolOutcome>; tools(): Promise<{ name: string; description: string; access: string }[]>; aclose(): Promise<void> }
 interface Builder { readonly name: "plugin"; build(f: Fixture, owner: Owner, services?: Owner["services"]): Promise<Built> }
 
@@ -39,7 +37,6 @@ async function fixture(withController = true) {
   if (withController) await host.createBrowserGrant({ caller: ANN, sessionId: session.id, requestId: "grant", origins: ["https://example.com"], screenshots: false, expiresAt: Date.now() + 60_000 });
   return { host, session, relay, controller };
 }
-/** Injected candidate transport only, not a browser. */
 async function nativeFixture(f: Fixture, complete: boolean) {
   const bus = await f.host.bus(), after = await bus.head(), stop = new AbortController();
   const requests: NonNullable<Awaited<ReturnType<typeof f.relay.claim>>>[] = [];
@@ -66,7 +63,6 @@ const builders: Builder[] = [
 
 const callOf = (f: Fixture, callId: string, input: Record<string, unknown>, extra: { signal?: AbortSignal } = {}) =>
   AiToolInvocationSchema.parse({ callId, tool: "browser_open", input, enabled: aiToolListEverything(), caller: ANN, conversationId: f.session.id.replaceAll("-", ""), ...extra });
-/** A seeded turn of the session with its owner, wrapped in the host unit. */
 async function inTurn<T>(f: Fixture, work: (owner: Owner, turnId: string) => Promise<T>): Promise<T> {
   return f.host.withEnv(async env => {
     const timeline = (await env.uow.timelines.get(f.session.activeTimelineId!))!;
@@ -89,7 +85,7 @@ describe.each(builders)("browser tools shared table: $name", builder => {
         const stored = await f.host.withEnv(env => env.uow.browserAutomation.get(native.requests[0]!.actionId));
         if (stored?.kind !== "action") throw Error("injected transport action missing");
         expect(stored.requestId).toBe(defaultContentHash({ turnId, callId: "opened_call" }));
-        const nonceless = (text: string) => text.replace(/nonce=[0-9a-f]{32}/g, "nonce=N"); // the plugin may load its own copy of the fence, with its own process secret
+        const nonceless = (text: string) => text.replace(/nonce=[0-9a-f]{32}/g, "nonce=N");
         expect(nonceless(outcome.output)).toBe(nonceless(JSON.stringify(built.view(stored))));
       } finally { await built.aclose(); }
     }); } finally { await native.close(); }

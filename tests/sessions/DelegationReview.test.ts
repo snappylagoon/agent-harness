@@ -6,7 +6,6 @@ import type { SessionConfig } from "@agent-harness/sessions/records/Settings";
 import { widenings } from "@agent-harness/sessions/SettingsGuard";
 import { delegationReviewOf } from "@agent-harness/sessions/SettingsLadder";
 
-// `delegation.review` (docs/CONFIGURATION.md): the ladder reads it, a session may set it freely.
 
 const cfg = (config: object): SessionConfig => SessionConfigSchema.parse(config);
 const review = (mode: DelegationReviewMode): SessionConfig => cfg({ delegation: { review: mode } });

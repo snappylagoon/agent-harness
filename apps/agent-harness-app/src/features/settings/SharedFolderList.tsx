@@ -4,7 +4,6 @@ import { Input } from "@/components/ui/input";
 
 import { FolderPickerPhase, type FolderPickerState, filterSharedFolders, folderBaseName, pickerItems, showPickerList } from "./FolderPickerState";
 
-/** The folders that other projects share, to fill the path of the Add folder form with one click. */
 export function SharedFolderList({ state, onPick }: { state: FolderPickerState; onPick: (path: string) => void }) {
   const [search, setSearch] = useState("");
   if (!showPickerList(state)) {

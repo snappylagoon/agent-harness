@@ -13,12 +13,7 @@ import { IssueLinkRole } from "@agent-harness/core/Issues";
 
 import { cleanup, fireEvent, pressTab, render, waitFor, within } from "./Dom";
 
-// Accessibility of every screen on the demo world, checked by axe-core (WCAG 2 A and AA rules). happy-dom has no layout and no stylesheet, so
-// the colour contrast rule cannot run here: it is checked by eye on screenshots (docs/APP.md, "Visual and accessibility pass").
 
-// Base UI renders its focus guards (`span[data-base-ui-focus-guard]`, aria-hidden and tabindex 0 by design: they bounce focus back into an open
-// non-modal popup) beside the trigger as soon as a menu opens. Axe flags them as `aria-hidden-focus` whenever the check lands after that render
-// (it does under load), so their nodes are dropped from the results: they are the library's own trap, not content of this app.
 const FOCUS_GUARD = "data-base-ui-focus-guard";
 
 async function runAxe(root: Element): Promise<axe.AxeResults> {
@@ -38,7 +33,7 @@ async function seeded(): Promise<{ demo: ReturnType<typeof createDemoBackend>; c
   for await (const _event of demo.client.turns.follow({ sessionId: session.id, turnId })) {
     void _event;
   }
-  await demo.client.turns.start({ sessionId: session.id, message: "approve this note" }); // left waiting: the chat and the queue show an approval
+  await demo.client.turns.start({ sessionId: session.id, message: "approve this note" });
   await waitFor(async () => expect((await demo.client.approvals.waiting({})).items).toHaveLength(1), { timeout: 2000 });
   const file = await demo.client.files.attach({ sessionId: session.id, name: "zoo.txt" }, "lions\fgiraffes", { contentType: "text/plain" });
   await waitFor(async () => expect((await demo.client.files.get({ fileId: file.id })).ingestState).toBe("ready"), { timeout: 2000 });
@@ -82,7 +77,7 @@ export function axeTests(): void {
         await waitFor(() => view.getByRole("region", { name: "Limits" }));
       }
       if (name === "models") {
-        await waitFor(() => expect(view.container.querySelector("[data-slot=chart]")).not.toBeNull(), { timeout: 3000 }); // the charts are a lazy chunk
+        await waitFor(() => expect(view.container.querySelector("[data-slot=chart]")).not.toBeNull(), { timeout: 3000 });
       }
       const results = await runAxe(view.container);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
@@ -296,7 +291,7 @@ export function axeTests(): void {
         window.location.hash = `#/sessions/${world.sessionId}`;
         const view = render(<App connection={world.connection} />);
         await waitFor(() => expect(view.container.querySelectorAll("[data-pane-id]")).toHaveLength(1), { timeout: 3000 });
-        await new Promise((resolve) => setTimeout(resolve, 500)); // the first boot of a run settles (its own layout write) before a pane is added
+        await new Promise((resolve) => setTimeout(resolve, 500));
         updateLayout({ kind: LayoutScopeKind.Global, id: "" }, (doc) => openSessionPane(doc, other.id, { mode: "beside" }));
         await waitFor(() => expect(view.container.querySelectorAll("[data-pane-id]")).toHaveLength(2), { timeout: 3000 });
         if (surface === "menu") {

@@ -1,5 +1,3 @@
-// Spike 4 check: start the sidecar, run a turn, attach a generated docx and PDF (the extractors run in Workers), read the state back.
-//   bun sidecar-check.ts <exe, or "bun sidecar.ts">
 import { docx, para, pdf, pdfText } from "../../tests/extractors/Fixtures";
 
 const command = (process.argv[2] ?? "").split(" ");

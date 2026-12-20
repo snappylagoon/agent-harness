@@ -9,7 +9,6 @@ import type { Bus } from "@agent-harness/event-bus";
 import { ANN, cleanup, finishedTurn, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// The five watches are views over the host's bus: a seq cursor on every item, `after` everywhere, a gap marker, no silent drop.
 
 let running: Running;
 beforeAll(async () => {
@@ -25,7 +24,6 @@ const open = (host: unknown, method: string, params: Record<string, unknown>, ab
   return { items: HOST_STREAMS[method]!(context, params), abort };
 };
 
-/** Items until `done` accepts the list (or `ms` pass: a test never waits for ever). */
 async function take(stream: { items: AsyncGenerator<StreamItem, void, undefined>; abort: AbortController }, done: (items: StreamItem[]) => boolean, ms = 8000): Promise<StreamItem[]> {
   const got: StreamItem[] = [];
   const timer = setTimeout(() => stream.abort.abort(), ms);

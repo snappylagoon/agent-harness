@@ -10,11 +10,8 @@ import { createHost } from "@agent-harness/host";
 import type { IHost, ModelOffering } from "@agent-harness/host";
 
 
-// The reasoning levels of the imported Bedrock catalogue fixture (config/model_labs.yaml and config/model_providers.yaml), read by the same plugin the sidecar
-// mounts: what `models.list` answers for each Claude, on the wire (sets as arrays), and that the Claude binding accepts every level offered.
 
 const ROOT = join(import.meta.dir, "..", "..");
-// the REST encoder of the API app, the one `GET /api/v1/harness/models` answers through
 const { jsonable } = (await import(join(ROOT, "apps", `${HARNESS_NAME}-api`, "src", "Encode.ts"))) as { jsonable: (value: unknown) => unknown };
 let dir = "";
 let host: IHost;
@@ -42,7 +39,6 @@ afterAll(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds is a temp file: left for it
   }
 });
 

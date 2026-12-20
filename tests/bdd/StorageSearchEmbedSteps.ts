@@ -6,9 +6,6 @@ import { inUnit, type Store, storeOf } from "./StorageSteps";
 import { steps } from "./Steps";
 import type { World } from "./World";
 
-// The conformance steps of what the embedder adds to search storage: another model's vectors removed after a re-embed, owners
-// counted by model, a done job's note, the summary text an embedder reads, and the facts that wait for a cluster (claimed, skip
-// locked). They run on every database the outlines name.
 
 type State = { summaryId: string | null; held: string[] };
 
@@ -111,7 +108,6 @@ steps.step("both connections claim one fact with no cluster each and hold it unt
     for (const uow of units) {
       state.held.push(...(await uow.memories.claimUnresolved(1, store.session!.tenant)).map((fact) => fact.id));
       if (!store.first.capabilities.concurrentUnits) {
-        // one connection per process: they take their turn
         await uow.commit();
       }
     }

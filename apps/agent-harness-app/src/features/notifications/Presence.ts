@@ -5,15 +5,12 @@ import { clientIdOfWindow } from "./Notifications";
 import { IDLE, TypingEventType, setTypingSession, typingStep } from "./Typing";
 import type { TypingState } from "./Typing";
 
-// Who looks at a chat and who types in it: `presence.watch` (a snapshot, then the whole list after each change; in memory on the server, no replay), and
-// the report of this person's typing from the composer. Both ride the presence a window already sends (docs/NOTIFICATIONS.md, "Presence").
 
 export type Viewer = { readonly personId: string; readonly clientId: string; readonly focused: boolean; readonly typing: boolean };
 
 const FIRST_PAUSE_MS = 1_000;
 const LONGEST_PAUSE_MS = 30_000;
 
-/** The viewers of a session other than this window, kept as the stream says; the stream reopens (a new snapshot) after it ends or fails. */
 export function usePresenceViewers(sessionId: string | null): readonly Viewer[] {
   const client = useClient();
   const [viewers, setViewers] = useState<readonly Viewer[]>([]);
@@ -33,7 +30,6 @@ export function usePresenceViewers(sessionId: string | null): readonly Viewer[] 
           setViewers((event as { viewers: readonly Viewer[] }).viewers.filter((one) => one.clientId !== own));
         }
       } catch {
-        // an older host, or a transport with no stream: no viewers are shown until it opens again
       }
       if (!abort.signal.aborted) {
         attempt += 1;
@@ -50,7 +46,6 @@ export function usePresenceViewers(sessionId: string | null): readonly Viewer[] 
   return viewers;
 }
 
-/** Tell presence that the person types in a session: call with the draft on each change; the returned `stop` is for blur and send. The text is never sent. */
 export function useTypingReporter(sessionId: string | null, draft: string): () => void {
   const client = useClient();
   const state = useRef<TypingState>(IDLE);

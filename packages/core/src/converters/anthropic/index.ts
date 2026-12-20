@@ -1,4 +1,3 @@
-// The Anthropic Messages converter: `POST /v1/messages` and its stream, from and to the OpenRouter chat shape.
 import type { ProviderConverter } from "../Converter";
 import { anthropicCapabilities } from "./Capabilities";
 import { anthropicError } from "./Errors";

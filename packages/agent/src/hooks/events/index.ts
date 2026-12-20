@@ -1,8 +1,3 @@
-/**
- * The registry of hook events, built from the files of this folder: one file per event, each exporting its descriptor
- * (named like the file) and its payload schema. To add an event, add its file and its row here; the guard test fails when a
- * file is missing from this list, a name is spelled twice, or a wire name is not snake_case.
- */
 import type { HookEventDescriptor } from "../Descriptor";
 import type { HookEventName } from "../Names";
 
@@ -84,7 +79,6 @@ const DESCRIPTORS: readonly HookEventDescriptor[] = [
   WorktreeRemove,
 ];
 
-/** Every event, by wire name. */
 export const HOOK_EVENTS: Readonly<Record<HookEventName, HookEventDescriptor>> = Object.fromEntries(
   DESCRIPTORS.map((descriptor) => [descriptor.name, descriptor]),
 ) as Record<HookEventName, HookEventDescriptor>;

@@ -1,16 +1,12 @@
-// A Bedrock failure -> the OpenRouter error. A service error is named by its exception (`ThrottlingException`); inside a stream the
-// event-stream member name is the same with a lower-case first letter.
 import { isContextOverflow } from "../../bindings/Errors";
 import { ChatErrorType } from "../Converter";
 import type { ApiErrorType, ChatError } from "../Converter";
 import { statusError } from "../WireHelpers";
 
-/** What goes wrong at the wire: the exception's name and message (an SDK exception or an in-stream event), and an HTTP status when known. */
 export type BedrockFailure = { readonly name: string; readonly message: string; readonly status?: number };
 
 type Row = { readonly status: number; readonly errorType: ApiErrorType; readonly retryable: boolean };
 
-/** Exception name -> OpenRouter status and `error_type`. */
 const BY_NAME: Readonly<Record<string, Row>> = {
   ThrottlingException: { status: 429, errorType: ChatErrorType.RateLimitExceeded, retryable: true },
   TooManyRequestsException: { status: 429, errorType: ChatErrorType.RateLimitExceeded, retryable: true },

@@ -23,21 +23,6 @@ import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { fresh, seedSession } from "../db/support";
 import { ann, sourceOf } from "./ServicesCSupport";
 
-// Restore of a settings version (docs/CONFIGURATION.md, "Versions and restore") is a thin wrapper over the update path, so it cannot
-// bypass a guard. Every guard of that path, where it lives, and the test that reaches it through restore:
-//
-//   guard                                   where (file:line)                                             test
-//   right to configure types                services/SessionTypeSettings.ts:136 (canConfigureTypes)      "a type restore ... type_settings_forbidden"
-//   invalid keys (schema)                   SessionTypeSettings.ts:150, SessionSettings.ts:123           "an old row the schema now rejects"
-//   stale expectedVersion                   SessionTypeSettings.ts:157, SessionSettings.ts:129           "a stale expectedVersion"
-//   graph settings (requireGraphSettings)   SessionTypeSettings.ts:170, SessionSettings.ts:137           "the session graph of the type"
-//   harness (requireHarness)                SessionTypeSettings.ts:171                                    "a harness this deployment lacks"
-//   session_graph_fixed                     SessionTypeSettings.ts:176                                    "a type that has sessions keeps its graph"
-//   widening guard (SettingsGuard.ts:27)    SessionSettings.ts:138-141 (canConfigureTypes, widenings)    "a session restore ... widening"
-//   no-op (nothing new is written)          SessionTypeSettings.ts:181, SessionSettings.ts:149           "restoring the content of the latest"
-//   model-switch hooks                      SessionTypeSettings.ts:197, SessionSettings.ts:163           "a restore of another model"
-//   ConfigChange                            SessionTypeSettings.ts:206, SessionSettings.ts:172 -> Hooks.ts:244   "config_change carries restored_from"
-//   session access (Admin on the session)   SessionSettings.ts:124 (loadSession lock, SessionAction.Admin)      covered by the session restore rows
 
 const cfg = (config: object): SessionConfig => SessionConfigSchema.parse(config);
 const turns = (maxTurns: number): SessionConfig => cfg({ limits: { maxTurns } });
@@ -45,7 +30,6 @@ const model = (name: string): SessionConfig => cfg({ agent: { generation: { text
 const chat: SessionRuntime = { graph: "chat", harness: null };
 const evaluation: SessionRuntime = { graph: "evaluation", harness: null };
 
-/** Only `operator` configures types: `ann` owns the session and may change it, but is not an operator. */
 class Operators extends OwnerOnly {
   override canConfigureTypes(caller: { id: string }): boolean {
     return caller.id === "operator";
@@ -71,7 +55,6 @@ async function world(options: { readonly operators?: boolean } = {}) {
   const env = options.operators === true ? { ...base, access: new Operators() } : base;
   const typeVersions = async () => (await made.uow.sessionTypes.settingsVersions("chat")).map((row) => row.version);
   const sessionVersions = async () => (await made.uow.sessionSettings.versions(seeded.session.id)).map((row) => row.version);
-  /** The type's versions through the update path: each one replaces the layer. */
   const typeWrites = async (...layers: (readonly [SessionConfig] | readonly [SessionConfig, SessionRuntime | null])[]) => {
     for (const [config, runtime = null] of layers) {
       await updateSessionTypeSettings(base, { caller: ann, code: "chat", config, runtime: runtime ?? null, replace: true });
@@ -82,13 +65,10 @@ async function world(options: { readonly operators?: boolean } = {}) {
       await updateSessionSettings(base, { caller: ann, sessionId: seeded.session.id, config, replace: true });
     }
   };
-  /** A row written as the store holds it, bypassing the update path: an old row the guards would refuse today. */
   const typeRow = async (version: number, config: object, runtime: SessionRuntime | null = null) =>
     await made.uow.sessionTypes.addSettings(newSessionTypeSettings({ sessionType: "chat", version, config: config as never, runtime, createdAt: made.clock.now() }));
   const sessionRow = async (version: number, config: object) =>
     await made.uow.sessionSettings.add(newSessionSettings({ sessionId: seeded.session.id, version, config: config as never, createdAt: made.clock.now() }));
-  // The store validates a row on write, so a key the schema later dropped is shown by the repository's read instead: an env whose
-  // read of version `version` gives `config`.
   const staleEnv = (repository: "sessionTypes" | "sessionSettings", method: "settingsVersions" | "versions", version: number, config: object) => {
     const patched = (real: object) =>
       new Proxy(real, {

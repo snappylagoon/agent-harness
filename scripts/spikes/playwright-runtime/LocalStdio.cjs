@@ -1,5 +1,3 @@
-// Experimental fixture-only correction: all pipes stay in this AppContainer's LOCAL namespace.
-// No host broker, listen port, patched runtime binary or network capability is introduced.
 const net = require('node:net');
 const crypto = require('node:crypto');
 
@@ -56,9 +54,6 @@ async function installBrowserLocalStdio(executable, progress) {
     progress('fixture local-stdio launch returned: pid=' + child.pid);
     return child;
   };
-  // The trusted native probe already owns and reaps this exact job. Diagnostic
-  // runs refuse Playwright's PID-based shell cleanup, which would hit the same
-  // libuv pipe loop and conceal the original browser exception.
   childProcess.spawnSync = function() {
     progress('fixture refused synchronous shell cleanup; native JobObject owns stop');
     throw new Error('probe_native_supervisor_owns_cleanup');

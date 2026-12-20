@@ -40,7 +40,6 @@ function gitRepo(name: string): string {
 
 const code = async (work: Promise<unknown>): Promise<{ code?: string; detail?: unknown } | null> => await work.then(() => null, (error: { code?: string; detail?: unknown }) => error);
 
-/** A session bound to task folder `t` of a project with one git repo `a` and the folder `t` made. */
 async function world() {
   const fail = { add: false };
   const made = await freshEnv(new ScriptedGenerator(answer("ok"), answer("ok")));

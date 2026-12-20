@@ -58,7 +58,6 @@ describe("approvals", () => {
   });
 });
 
-/** A host whose turn waits on `asks`, then ends in `state` once every ask is answered (or never, with `never`). */
 function fakeHost(asks: readonly string[], state: string, never = false): { host: TurnHost; answers: string[] } {
   const answers: string[] = [];
   const host = {

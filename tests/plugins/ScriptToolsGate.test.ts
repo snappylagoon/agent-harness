@@ -22,7 +22,6 @@ interface GateCase {
   readonly contains?: readonly string[];
 }
 
-/** One case list, run by the plugin gate. */
 const CASES: readonly GateCase[] = [
   { label: "create asks", toolName: SCRIPT_TOOL_NAMES.write, toolInput: { op: "create", name: "greet", scope: "user" }, asks: true },
   { label: "update asks", toolName: SCRIPT_TOOL_NAMES.write, toolInput: { op: "update", name: "greet", scope: "project" }, trust: SCRIPT_TOOL_TRUST.trusted, asks: true },

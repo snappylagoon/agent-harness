@@ -6,16 +6,12 @@ export const DELIVERY_TIMEOUT_MS = 10_000;
 
 export type DeliverInput = {
   subscription: { id: string; url: string };
-  /** The `whsec_` signing secret. */
   secret: string;
   event: BusEvent;
   now: () => number;
-  /** Pass the `guardedFetch` of the service: it refuses private addresses and redirects. */
   fetch: FetchLike;
   timeoutMs?: number;
-  /** The body to send instead of the bus envelope (plugin reactions send the change event itself). */
   payload?: unknown;
-  /** Sent as the `idempotency-key` header: a receiver drops a repeat of one delivery. */
   idempotencyKey?: string;
 };
 
@@ -24,14 +20,9 @@ export type DeliverResult = {
   statusCode: number | null;
   durationMs: number;
   error: string | null;
-  /** The `retry-after` of a failure answer, in milliseconds (seconds form only); null when absent. */
   retryAfterMs?: number | null;
 };
 
-/**
- * One signed POST of the event envelope (wire shape, snake_case). A 2xx is success; any other status, a 3xx
- * (redirects are never followed), a timeout or a network error is a failure. The response body is discarded.
- */
 export async function deliverOnce(input: DeliverInput): Promise<DeliverResult> {
   const body = JSON.stringify(input.payload ?? toWire(input.event));
   const timestamp = Math.floor(input.now() / 1000);

@@ -1,4 +1,3 @@
-/** Disposable transport/root check only. No native bootstrap, browser action, secret resolution or model call. */
 import { join } from "node:path";
 import { serve } from "@agent-harness/api/Serve";
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";

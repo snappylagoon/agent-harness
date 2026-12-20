@@ -6,11 +6,6 @@ import { keys } from "../../client/Query";
 import { markSeenAllowed } from "../attention/Attention";
 import { usePane } from "../layout/PaneContext";
 
-// Opening a session marks it seen for the caller (`sessions.mark_seen`), so its done delegates read as idle and its sidebar unseen dot clears for
-// that person. One call per open (the session id changing is a new open), plus one when a live turn finishes while the person is already viewing
-// the session; fire and forget: a failure is logged and never reaches the screen. In a dock only the focused pane marks (a pane that streams in
-// the background is not being read), and only while the window has focus and is visible: a pane gaining focus, or the window regaining focus on
-// the focused pane, is an open.
 
 const windowIsFocused = (): boolean => (typeof document.hasFocus === "function" ? document.hasFocus() : true);
 const windowIsVisible = (): boolean => document.visibilityState !== "hidden";
@@ -36,7 +31,6 @@ export function useMarkSeen(sessionId: string, running = false): void {
   const queries = useQueryClient();
   const pane = usePane();
   const attended = useWindowAttended();
-  // the single chat page (no pane) marks as it always did; the window half applies to the dock's panes
   const allowed = pane.paneId === null ? pane.focused : markSeenAllowed({ paneFocused: pane.focused, windowFocused: attended, visible: attended });
   const mark = (): void => {
     client.sessions

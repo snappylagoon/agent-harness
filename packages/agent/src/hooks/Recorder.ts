@@ -3,10 +3,6 @@ import type { AiEmitter } from "../events/Emitter";
 import { AiAgentEventKind, AiHookCompletedEvent, AiHookFailedEvent, AiHookStartedEvent } from "../events/Kinds";
 import type { HookRecord, HookRecorder } from "./Dispatcher";
 
-/**
- * The recorder of a turn: each invocation becomes the turn's own `hook.started`, `hook.completed` or `hook.failed` event,
- * numbered and delivered like any other (they are `observe`: the trace and the feed carry them, nothing commits them).
- */
 export function hookRecorderFor(emitter: AiEmitter): HookRecorder {
   return async (record: HookRecord): Promise<void> => {
     switch (record.kind) {

@@ -1,26 +1,14 @@
-// `bun scripts/SettingsScrollGeometry.ts [--url http://localhost:14871] [--only <tab>]`: the scroll box of every settings page that lists things takes all the height left in the
-// settings panel (the card), measured in headless Edge against the demo backend (`?demo`), at three window heights and in list and grid view.
-//
-// Start the app first, on a port of your own (the script starts and stops nothing but its own browser):
-//   AGENT_HARNESS_DEV_PORT=14871 bun run --cwd apps/agent-harness-app dev      (in the background, with a log)
-//   bun scripts/SettingsScrollGeometry.ts --url http://localhost:14871
-//
-// For each page, view and height it checks, in the page itself: the `[data-slot=scroll-pages]` box ends at the inner bottom edge of the `#settings-panel` card (its border box minus its
-// border and bottom padding) within 1 px, and the panel itself does not scroll. A page with no list there reports `no list` and is not a failure.
-// Exit 0 when every check holds, 1 otherwise; the run has a 4 minute limit (`STALE: ...`) and always closes its browser.
 import { existsSync } from "node:fs";
 
 import { chromium } from "playwright-core";
 
 const EDGE = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].find((path) => existsSync(path));
-/** The settings tabs that hold a collection. */
 export const LIST_TABS = ["prompts", "skills", "agents", "mcp", "tools", "models", "plugins", "extensions", "folders", "projects"] as const;
 export const HEIGHTS = [600, 800, 1080] as const;
 export const VIEWS = ["list", "grid"] as const;
 const TOLERANCE = 1;
 const LIMIT_MS = 4 * 60_000;
 
-/** Runs in the page: where the scroll box ends against the card's inner bottom edge. */
 const PROBE = `(() => {
   const panel = document.getElementById("settings-panel");
   const box = document.querySelector("[data-slot=scroll-pages]");

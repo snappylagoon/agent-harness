@@ -14,9 +14,6 @@ import type { TurnView } from "../feed/TurnView";
 import { createDemoBackend } from "./Backend";
 import "../index.css";
 
-// `?rail=N` shows N turns (every 4th with a Worked for drawer, every 9th started by a sub-agent) in a full-width chat column with the message rail and a fake 96px dock.
-// DEMO ONLY (see work-fixture.html): real TurnCards in the real chat scroller, fed with fixed turns. `?theme=dark` switches the theme; `?only=<id>` shows one turn;
-// the "End the turn" button ends the live turn (the drawer closes while the chat is pinned to the end); `?pad=N` adds N old turns above, to scroll.
 const params = new URLSearchParams(window.location.search);
 if (params.get("theme") === "dark") {
   document.documentElement.classList.add("dark");
@@ -80,7 +77,6 @@ const finished = (turnId: string): TurnView =>
 const longText = (count: number, what: string): string => Array.from({ length: count }, (_, at) => `${what} line ${at + 1}: a sentence long enough to be a real line of text in a chat bubble, and a little more.`).join("\n");
 
 const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
-  // "Show full message": a 40-line message, a long tool request and result, a long shell output, a 500-line result, a result of 20 lines (past the cut, under the max height), a long sub-agent report, and a short message that must stay whole
   long: () => {
     const user = longText(40, "User");
     const rows: ToolView[] = [
@@ -169,7 +165,6 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
       trigger: "job_result",
       delegateResults: [{ job_id: "j1", call_id: "builder", status: "done", session_id: "s2", issue: null, summary: "Review finished.", text: "Review finished. The session link opens the child chat." }],
     }),
-  // one row of each kind of tool icon, then a failed and a cancelled row (the turn is live, so the rows are listed, not folded)
   icons: () => {
     const named = (callId: string, name: string, change: Partial<ToolView> = {}): ToolView => tool(callId, { name, input: {}, output: "ok", ...change });
     const rows: ToolView[] = [

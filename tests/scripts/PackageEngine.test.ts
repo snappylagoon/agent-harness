@@ -20,7 +20,6 @@ const put = (root: string, name: string, files: readonly string[]): void => {
   }
 };
 
-/** A fake repository whose packages/host sees a flat node_modules with the engine of the target. */
 const fake = (target: string, skip: readonly string[] = []): string => {
   const root = mkdtempSync(join(tmpdir(), "engine-"));
   roots.push(root);

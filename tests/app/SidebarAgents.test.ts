@@ -5,7 +5,6 @@ import { AttentionState } from "@agent-harness/app/features/attention/Attention"
 import { STRIP_CAP, TASK_CHARS, rowView, sortAgents, stripDot, stripOf, taskLine } from "@agent-harness/app/features/sidebar/Agents";
 import type { DelegateItem } from "@agent-harness/app/features/sidebar/Agents";
 
-// Shared delegate row data: the order and the words of one row.
 
 const item = (over: Partial<DelegateItem>): DelegateItem =>
   ({ id: "s1", agentRef: "writer", task: "Draft it", parentTitle: "Lead", agentState: DelegateState.Idle, agentStateCause: null, updatedAt: "2026-01-01T00:00:00.000Z", ...over }) as DelegateItem;

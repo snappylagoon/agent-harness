@@ -12,14 +12,6 @@ import type { IHost } from "../Host";
 import { isOperator } from "./Config";
 import { announceWorkspaceFolders, storeOf } from "./WorkspaceFolders";
 
-/**
- * The host's methods for the folders of one chat (docs/specs/2026-12-18-chat-folder-scopes-plan.md): a list per chat, a project-folders flag,
- * and the library (`workspace.folders.*`, the host's folder file) every chat starts from.
- *
- * Every entry first copies the library into the chat once (the lazy seed; `seedOnce` is idempotent, so two first calls make one copy).
- * `scope` `chat` touches the chat's list only. `scope` `global` on add also writes the library (and creates no project); on remove and
- * set_access it acts on the library only, so the chats keep their copies. `full` access is an operator's in both scopes.
- */
 
 export type SessionFolderRow = { readonly path: string; readonly access: WorkspaceAccess; readonly origin: FolderOrigin };
 export type SessionFolderList = { readonly items: readonly SessionFolderRow[]; readonly project_folders_enabled: boolean };
@@ -28,7 +20,6 @@ type Scoped = { readonly scope: FolderScope };
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** The library; empty when the host keeps no folder file (a chat's own list still works). */
 function libraryOf(host: IHost): readonly WorkspaceFolder[] {
   return host.workspaceFoldersFile === null ? [] : storeOf(host).list();
 }
@@ -44,14 +35,12 @@ function valid(path: string): string {
   }
 }
 
-/** Widening to `full` (a new row with it, or `ask` to `full`) is an operator's. */
 function guardFull(host: IHost, caller: AiCaller, access: WorkspaceAccess, current: WorkspaceAccess | undefined): void {
   if (access === WorkspaceAccess.Full && current !== WorkspaceAccess.Full && !isOperator(host, caller)) {
     throw new SessionForbidden(WorkspaceFolderErrorCode.Forbidden, "only an operator may let the file tools write in a folder without asking: use ask access");
   }
 }
 
-/** Load the session (`session_not_found`, `session_forbidden`) and copy the library into its list once. */
 async function seeded(host: IHost, env: SessionEnv, who: Who, action: SessionAction): Promise<void> {
   await loadSession(env, who.sessionId, who.caller, { action });
   await seedChatFolders(env.uow, who.sessionId, libraryOf(host));

@@ -15,13 +15,9 @@ import type { V1Failure } from "./Errors";
 import { HEADER_DROPPED_FIELDS, HEADER_GENERATION_ID, HEADER_REQUEST_ID, SSE_CONTENT_TYPE, V1Path, V1RouteId } from "./Paths";
 import { sseBody, withFirst } from "./Sse";
 
-// The model API routes under `AI_PREFIX`: each authenticates the bearer token, checks the scope (`models:call`, `ai:*` or the `ai:<category>` of the kind), validates the body with the
-// spec's schema, calls `host.modelApi`, and answers in the spec's shape. A route holds no storage and no provider knowledge.
 
 export type V1Options = {
-  /** `: keep-alive` comment lines on a stream while the model is silent (default 15 s; 0 or less: none). */
   readonly keepAliveMs?: number;
-  /** Parse every emitted body with the spec's response schema; a mismatch is a 502 (default true). */
   readonly validateResponses?: boolean;
 };
 
@@ -35,7 +31,7 @@ export type V1Deps = {
 
 export const DEFAULT_KEEP_ALIVE_MS = 15_000;
 
-type Route = { readonly id: V1RouteId; readonly verb: "GET" | "POST"; readonly pattern: RegExp; readonly names: readonly string[]; /** The kinds-table row a kind route serves; null for a discovery route. */ readonly kind: AiKindRow | null };
+type Route = { readonly id: V1RouteId; readonly verb: "GET" | "POST"; readonly pattern: RegExp; readonly names: readonly string[];  readonly kind: AiKindRow | null };
 
 const compile = (id: V1RouteId, verb: "GET" | "POST", path: string, kindId: string | null = null): Route => {
   const names: string[] = [];
@@ -64,7 +60,6 @@ export const V1_ROUTES: readonly Route[] = [
   compile(V1RouteId.Systemone, "POST", V1Path.Systemone, "decision"),
   compile(V1RouteId.Decisions, "POST", V1Path.Decisions, "decision"),
   compile(V1RouteId.Extractions, "POST", V1Path.Extractions, "extraction"),
-  // the literal `models` routes come before the `{jobId}` ones: a job id named `models` is never matched
   compile(V1RouteId.Images, "POST", V1Path.Images, "image"),
   compile(V1RouteId.ImagesJobs, "POST", V1Path.ImagesJobs, "image"),
   compile(V1RouteId.ImagesModels, "GET", V1Path.ImagesModels, "image"),
@@ -84,7 +79,6 @@ export const V1_ROUTES: readonly Route[] = [
   compile(V1RouteId.Capabilities, "GET", V1Path.Capabilities),
 ];
 
-/** The reserved kind a path belongs to (its path or anything below it), for the 501 answer; null for none. */
 export function reservedKindOf(path: string): AiKindRow | null {
   if (!path.startsWith(`${AI_PREFIX}/`)) {
     return null;
@@ -95,9 +89,7 @@ export function reservedKindOf(path: string): AiKindRow | null {
 
 export type V1Match = { readonly route: Route; readonly params: Readonly<Record<string, string>> } | { readonly allowed: readonly string[] } | { readonly reserved: AiKindRow } | null;
 
-/** The route of a method and a path; the verbs the path does have when the method is not one of them; null for no such path. */
 export function matchV1(method: string, path: string): V1Match {
-  // a reserved path wins over a `{jobId}` route: `videos/extensions` is the reserved kind, never a job named extensions
   const reserved = reservedKindOf(path);
   if (reserved !== null) {
     return { reserved };
@@ -124,10 +116,8 @@ export function matchV1(method: string, path: string): V1Match {
   return allowed.size > 0 ? { allowed: [...allowed] } : null;
 }
 
-/** Whether a path is under the model API prefix (any verb, known or not), so the server hands it to `handleV1`. */
 export const isV1Path = (path: string): boolean => path === AI_PREFIX || path.startsWith(`${AI_PREFIX}/`);
 
-// -- the response builders ---------------------------------------------------------------------------------------------------------
 
 type Ids = { readonly requestId: string; generationId: string };
 
@@ -151,7 +141,6 @@ function failureOf(failure: V1Failure, ids: Ids, extra: Record<string, string> =
   return jsonOf(failure.body, failure.status, ids, failure.retryAfterSeconds === undefined ? extra : { ...extra, "Retry-After": String(Math.max(1, Math.ceil(failure.retryAfterSeconds))) });
 }
 
-// -- the routes ---------------------------------------------------------------------------------------------------------------------
 
 type Call = {
   readonly request: Request;
@@ -165,12 +154,10 @@ type Call = {
   readonly validate: boolean;
 };
 
-/** Parse a body with the spec's request schema: a mismatch is a 400 with the issues in the message. */
 function parseWith<T>(schema: z.ZodType, body: unknown): T {
   return schema.parse(body) as T;
 }
 
-/** An emitted body checked against the spec's response schema (when asked); the answer carries the generation id the body names. */
 function emit(call: Call, schema: z.ZodType, body: unknown, what: string, extra: Record<string, string> = {}): Response {
   if (call.validate) {
     const checked = schema.safeParse(body);
@@ -217,7 +204,6 @@ async function chat(call: Call): Promise<Response> {
     return emit(call, openrouter.zChatResult, answer, "chat completion");
   }
   const iterator = answer[Symbol.asyncIterator]();
-  // the first chunk is read before the response starts: a refusal is then a status, and the generation id is the one of the record
   const first = await iterator.next();
   if (first.done !== true && typeof first.value.id === "string") {
     call.ids.generationId = first.value.id;
@@ -300,9 +286,7 @@ async function modelsOfKind(call: Call, kind: ModelsKind, schema: z.ZodType = op
   return emit(call, schema, answer, "model list");
 }
 
-// -- images, video, speech, transcription (OpenRouter pass-through) ---------------------------------------------------------------
 
-/** A media call's answer: the generation id of its record on the response, the provider's object as the body. */
 function emitGenerated<T>(call: Call, schema: z.ZodType, generated: Generated<T>, what: string, status = 200): Response {
   call.ids.generationId = generated.generationId;
   if (call.validate) {
@@ -315,7 +299,6 @@ function emitGenerated<T>(call: Call, schema: z.ZodType, generated: Generated<T>
   return jsonOf(generated.result, status, call.ids);
 }
 
-/** A binary answer (a video file, spoken audio) with the content type the provider gave. */
 function bytesOf(call: Call, generated: Generated<MediaBytes>): Response {
   call.ids.generationId = generated.generationId;
   return new Response(generated.result.bytes as ResponseBody, { status: 200, headers: headersOf(call.ids, generated.result.contentType) });
@@ -353,7 +336,6 @@ async function speech(call: Call): Promise<Response> {
   return bytesOf(call, await call.host.modelApi.speech(body, call.ctx));
 }
 
-/** The bytes of a body, refusing one past `limit` however it announces its length. */
 async function readBytes(request: Request, limit: number): Promise<Uint8Array> {
   const tooLarge = (): ApiError => new ApiError(WireErrorCode.PayloadTooLarge, `the upload is larger than ${limit} bytes`, { limit });
   if (Number(request.headers.get("content-length") ?? 0) > limit) {
@@ -380,10 +362,8 @@ async function readBytes(request: Request, limit: number): Promise<Uint8Array> {
   return new Uint8Array(Buffer.concat(chunks));
 }
 
-/** The body a `Response` takes (the DOM `BodyInit` is not in this package's lib). */
 type ResponseBody = ConstructorParameters<typeof Response>[0];
 
-/** The parts of a multipart form in the spec's types: `true`/`false` and numbers are read as such, a `name[]` part collects its values. */
 function formFields(form: { entries(): Iterable<[string, unknown]> }): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
   for (const [name, value] of form.entries()) {
@@ -402,7 +382,6 @@ function formFields(form: { entries(): Iterable<[string, unknown]> }): Record<st
   return fields;
 }
 
-/** A multipart transcription call as the seam's upload: the audio file and the text fields (arrays joined by commas under their `name[]`). */
 async function transcriptionUpload(call: Call): Promise<TranscribeUpload> {
   const bytes = await readBytes(call.request, call.options.uploadBytes);
   const form = await new Response(bytes as ResponseBody, { headers: { "Content-Type": call.request.headers.get("content-type") ?? "" } })
@@ -447,7 +426,6 @@ async function transcriptions(call: Call): Promise<Response> {
   return emitGenerated(call, openrouter.zSTTResponse, await call.host.modelApi.transcribe(request, call.ctx), "transcription answer");
 }
 
-/** The kinds table as JSON: our own shape, not validated against an OpenRouter schema. */
 async function capabilitiesOf(call: Call): Promise<Response> {
   return jsonOf(capabilities(), 200, call.ids);
 }
@@ -499,7 +477,6 @@ const HANDLERS: Readonly<Record<V1RouteId, (call: Call) => Promise<Response>>> =
   [V1RouteId.GenerationContent]: generationContent,
 };
 
-/** `models:call` stays the blanket scope; `ai:*` and the kind's `ai:<category>` also reach a kind route; a discovery route (no kind) takes any of them. */
 function scopeRefusal(granted: readonly string[], kind: AiKindRow | null): V1Failure | null {
   const needed: readonly string[] = kind === null ? [Scope.ModelsCall, ...AI_SCOPES] : [Scope.ModelsCall, AI_SCOPE_ALL, kind.scope];
   if (needed.some((scope) => scopeAllows(granted, scope))) {
@@ -509,7 +486,6 @@ function scopeRefusal(granted: readonly string[], kind: AiKindRow | null): V1Fai
   return { status: 403, body: envelope(403, `this token lacks the scope ${named}`, ChatErrorType.PermissionDenied) };
 }
 
-/** Answer one request of the model API. Every response carries `X-Request-Id` and `X-Generation-Id`. */
 export async function handleV1(request: Request, deps: V1Deps): Promise<Response> {
   const started = performance.now();
   const supplied = request.headers.get(HEADER_REQUEST_ID);

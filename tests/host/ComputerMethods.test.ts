@@ -12,7 +12,6 @@ const REFERENCE = { controllerInstanceId: "app_controller", controllerEpoch: 1 }
 const WINDOW = { windowId: "w1", processId: 7, processCreationTime: 100 };
 const SERVICE = { ...ANN, kind: AiCallerKind.Service };
 
-/** A host behind a real server, one session, one bound controller, and a grant with a queued attach action (so the target is busy). */
 async function world() {
   const { host, url } = await startServer({}, { ownHost: false });
   const client = createClient({ baseUrl: url, token: "agha_ann_secret" });
@@ -21,7 +20,6 @@ async function world() {
   const queued = await host.withEnv(env => prepareComputerAction(env, { caller: SERVICE, sessionId: session.id, requestId: "r1", action: { kind: ComputerActionKind.Attach, windowId: WINDOW.windowId, mode: ComputerGrantMode.Observe }, implicitConsent: true, window: WINDOW }, host.computerAutomationRelay.authority()));
   const { grantId, targetId } = queued.request.identity;
   const attached = { kind: "attached" as const, identity: queued.request.identity, actionId: queued.id, targetEpoch: 1, window: WINDOW, title: "Notepad" };
-  /** The action is claimed and answered: the target is ready. */
   const ready = async () => { await client.computer.actions.claim({ actionId: queued.id, ...REFERENCE }); await client.computer.actions.receipt({ actionId: queued.id, receipt: attached }); };
   const status = () => client.computer.status({ sessionId: session.id });
   return { host, client, session, queued, grantId, targetId, ready, status };

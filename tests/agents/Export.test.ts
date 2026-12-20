@@ -6,8 +6,6 @@ import { exportAgent, exportSkill, redactSecretReferences } from "@agent-harness
 import { unzipSync } from "fflate";
 import type { IInlineSkillSource } from "@agent-harness/plugin-agents/Export";
 
-// What an exported agent file holds: machine-specific secret references become placeholder names, a skill that does not fit stays a reference, and
-// no command, address or path is ever in the text.
 
 const agent = { version: 1, agent: "alpha", description: "d", instructions: "i", skills: ["notes", { name: "big", hash: "0123456789ab" }, "gone"] } as unknown as AgentDefinition;
 

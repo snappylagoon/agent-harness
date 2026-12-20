@@ -8,17 +8,6 @@ import { GitError, runGit as sharedGit } from "@agent-harness/plugin-projects/Gi
 import { bundleContents, manifestOf, readManifest } from "./Bundle";
 import type { IBundleContents } from "./Bundle";
 
-/**
- * The marketplace (docs/MARKETPLACE.md): catalogues of bundles, where a bundle is fetched from, what is installed and where.
- *
- * - A **marketplace** is a folder or a git repository with `.claude-plugin/marketplace.json`: `{ "name", "plugins": [{ "name", "source", "description", "version" }] }`.
- * - A plugin **source** is `"./relative/path"` inside the marketplace, or `{ source: "github", repo, ref?, sha? }`, `{ source: "url", url, ref?, sha? }`,
- *   `{ source: "git-subdir", url, path, ref?, sha? }`. An npm source is refused (not supported).
- * - **State** is files: the marketplaces and the cache under `stateDir`; what is installed in `installed.json` (scope `user`), `<project>/.agent-harness/plugins.json`
- *   (scope `project`, kept in the repository) and `<project>/.agent-harness/plugins.local.json` (scope `local`, not). The most specific scope that names a plugin decides if it is on.
- * - **Trust**: installing or updating needs `trusted: true` (the command asks the person first, after `needs_trust` has told them what the bundle ships); a source can be
- *   pinned with `sha` (a clone that is at another commit is refused, and an update never moves it); a deployment's `policy` allows or blocks sources by pattern.
- */
 
 export const MarketplaceErrorCode = {
   SourceNotAllowed: "source_not_allowed",
@@ -30,11 +19,8 @@ export const MarketplaceErrorCode = {
   GitFailed: "git_failed",
   Already: "already",
   InUse: "in_use",
-  /** A release lookup or a download failed (a rate limit is named in the message). */
   ReleaseFailed: "release_failed",
-  /** The sha256 of a downloaded asset is not the pinned one. */
   HashMismatch: "hash_mismatch",
-  /** `plugin.json` is missing or invalid, its id does not match, or the entry is not a single JS file. */
   ManifestInvalid: "manifest_invalid",
 } as const;
 export type MarketplaceErrorCode = (typeof MarketplaceErrorCode)[keyof typeof MarketplaceErrorCode];
@@ -53,12 +39,10 @@ export class MarketplaceError extends Error {
 export const Scope = { User: "user", Project: "project", Local: "local" } as const;
 export type Scope = (typeof Scope)[keyof typeof Scope];
 
-/** The folder of a project that holds its `project` and `local` install state. */
 export const PROJECT_STATE_FOLDER = `.${HARNESS_NAME}`;
 
 const SCOPES_BY_PRECEDENCE: readonly Scope[] = [Scope.Local, Scope.Project, Scope.User];
 
-// ── the catalogue file ──────────────────────────────────────────────────────────────────────────────────────────────
 
 const SourceSchema = z.union([
   z.string().startsWith("./"),
@@ -75,13 +59,10 @@ const CatalogueSchema = z.looseObject({
   plugins: z.array(z.looseObject({ name: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/), source: SourceSchema, description: z.string().optional(), version: z.string().optional() })),
 });
 
-/** Where a catalogue may be: Claude Code's place first, then Codex's. */
 export const CATALOGUE_FILES = [join(".claude-plugin", "marketplace.json"), join(".agents", "plugins", "marketplace.json")] as const;
 
-/** The catalogue of community engine plugins: a list of `{ id, title, author, description, repo, category }`. */
 export const COMMUNITY_CATALOGUE_FILE = "community-plugins.json";
 
-// ── state files ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const MarketplacesFile = z.object({
   version: z.literal(1),
@@ -100,9 +81,7 @@ const InstalledFile = z.object({
       enabled: z.boolean(),
       source: z.string(),
       installedAt: z.string(),
-      /** A record without a type is a bundle. */
       type: z.enum(["bundle", "engine"]).optional(),
-      /** Engine only: the absolute path of the entry file, the sha256 of that file, and the capabilities the person approved. */
       entry: z.string().optional(),
       assetSha256: z.string().optional(),
       approvedCapabilities: z.array(z.string()).optional(),
@@ -127,12 +106,9 @@ export function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
-// ── options, git, policy ────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Runs git with `args` in `cwd` and returns its output; throws `git_failed` with git's own message. */
 export type GitRunner = (args: readonly string[], cwd?: string) => string;
 
-/** The shared git runner (`plugin-projects/Git`), with its failure as a `MarketplaceError`. */
 export const runGit: GitRunner = (args, cwd) => {
   try {
     return sharedGit(args, cwd);
@@ -142,37 +118,28 @@ export const runGit: GitRunner = (args, cwd) => {
   }
 };
 
-/** The subset of `fetch` the engine installer uses: a GET that returns bytes or JSON. */
 export type FetchLike = (
   url: string,
   init?: { readonly headers?: Readonly<Record<string, string>>; readonly signal?: AbortSignal },
 ) => Promise<{ readonly ok: boolean; readonly status: number; arrayBuffer(): Promise<ArrayBuffer>; json(): Promise<unknown> }>;
 
-/** What a deployment allows (managed policy): sources are matched by pattern (`*` is any run of characters) against `github:owner/repo`, `url:<url>` and `path:<absolute path>`. */
 export interface IMarketplacePolicy {
-  /** When given, only a source that matches one of these is accepted. */
   readonly allowedSources?: readonly string[];
-  /** A source that matches one of these is refused, whatever `allowedSources` says. */
   readonly blockedSources?: readonly string[];
 }
 
 export interface IMarketplaceOptions {
-  /** Where the marketplaces, the cache and the user's install state live. */
   readonly stateDir: string;
-  /** The project the `project` and `local` scopes belong to; left out, those scopes are refused. */
   readonly project?: string | null;
   readonly policy?: IMarketplacePolicy;
   readonly git?: GitRunner;
-  /** The network seam of the engine installer (default: the global `fetch`). A test passes a table of url to body. */
   readonly fetch?: FetchLike;
-  /** Called after anything that changes what is installed or enabled. */
   readonly onChange?: () => void;
   readonly now?: () => Date;
 }
 
 const matches = (pattern: string, text: string): boolean => new RegExp(`^${pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(text);
 
-// ── the store ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface IPluginListed {
   readonly plugin: string;
@@ -184,9 +151,7 @@ export interface IPluginListed {
 
 export interface IInstalled {
   readonly spec: string;
-  /** `bundle` (a folder of skills and commands) or `engine` (one prebuilt JS file the kernel mounts). */
   readonly type: "bundle" | "engine";
-  /** Engine only: where it comes from (`github:owner/repo`) and the entry file. */
   readonly source?: string;
   readonly entry?: string;
   readonly assetSha256?: string;
@@ -195,7 +160,6 @@ export interface IInstalled {
   readonly version: string;
   readonly commit: string | null;
   readonly enabled: boolean;
-  /** Where its bundle is on this machine, and whether it is there (a project's file can name a plugin this machine has not installed). */
   readonly installPath: string;
   readonly present: boolean;
 }
@@ -207,7 +171,6 @@ export interface IInstallResult {
   readonly commit: string | null;
   readonly installPath: string;
   readonly contents: IBundleContents;
-  /** False when the same version was already installed in this scope. */
   readonly changed: boolean;
 }
 
@@ -226,17 +189,14 @@ export const safeKey = (text: string): string => text.replace(/[^A-Za-z0-9._-]/g
 export class MarketplaceStore {
   private readonly git: GitRunner;
 
-  /** Run git as the store does (the same runner: long paths on, no prompts). */
   run(args: readonly string[], cwd?: string): string {
     return this.git(args, cwd);
   }
 
-  /** Where the state files live (the imports of skill repositories sit beside them). */
   get stateDir(): string {
     return this.options.stateDir;
   }
 
-  /** The scopes this store may write: `user`, and `project` and `local` when it has a project. */
   get scopes(): readonly Scope[] {
     return this.options.project === undefined || this.options.project === null ? [Scope.User] : [Scope.User, Scope.Project, Scope.Local];
   }
@@ -245,27 +205,22 @@ export class MarketplaceStore {
     this.git = options.git ?? runGit;
   }
 
-  /** The time stamp the state files carry (the options' clock, so a test can fix it). */
   now(): string {
     return (this.options.now?.() ?? new Date()).toISOString();
   }
 
-  /** Where git sources and bundles are cached under the state folder. */
   get cache(): string {
     return join(this.options.stateDir, "cache");
   }
 
-  /** The network seam (default: the global `fetch`). */
   get fetcher(): FetchLike {
     return this.options.fetch ?? ((url, init) => fetch(url, init));
   }
 
-  /** Where engine plugins are cached: `<cache>/engine/<id>/<version>/`. */
   get engineCache(): string {
     return join(this.cache, "engine");
   }
 
-  /** Record an engine install in the user scope. The install state owns `enabled`; a new install starts off until the person turns it on. */
   recordEngine(spec: string, record: { readonly version: string; readonly source: string; readonly entry: string; readonly assetSha256: string; readonly approvedCapabilities: readonly string[]; readonly enabled?: boolean }): void {
     const state = this.installedIn(Scope.User);
     const before = state.plugins[spec];
@@ -285,7 +240,6 @@ export class MarketplaceStore {
     this.changed();
   }
 
-  /** The installed engine plugins, with their state. */
   listEngine(): readonly IInstalled[] {
     return this.listInstalled().filter((one) => one.type === "engine");
   }
@@ -312,12 +266,10 @@ export class MarketplaceStore {
     return readJson(this.marketplacesPath, MarketplacesFile, { version: 1, marketplaces: {} });
   }
 
-  /** Tell the bundles plugin that what is installed changed. */
   changed(): void {
     this.options.onChange?.();
   }
 
-  /** Refuse a source (`github:owner/repo`, `url:<url>`, `path:<absolute>`) the deployment's policy does not allow. */
   allowed(id: string): void {
     const policy = this.options.policy;
     if (policy?.blockedSources?.some((pattern) => matches(pattern, id)) === true) {
@@ -328,9 +280,7 @@ export class MarketplaceStore {
     }
   }
 
-  // ── marketplaces ───────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** Add a marketplace: a folder with a catalogue (used where it is), `owner/repo` on GitHub, or a git URL (cloned into the cache). */
   addMarketplace(source: string): { readonly name: string; readonly plugins: number } {
     const local = resolve(source);
     let kind: "directory" | "git";
@@ -404,7 +354,6 @@ export class MarketplaceStore {
     return Object.entries(this.marketplaces().marketplaces).map(([name, one]) => ({ name, source: one.source, kind: one.kind, plugins: this.readCatalogue(one.location).plugins.length }));
   }
 
-  /** Fetch a git marketplace again (a folder marketplace is read where it is). Returns the plugins it lists now. */
   updateMarketplace(name: string): { readonly name: string; readonly plugins: number } {
     const one = this.marketplace(name);
     if (one.kind === "git") {
@@ -414,7 +363,6 @@ export class MarketplaceStore {
     return { name, plugins: this.readCatalogue(one.location).plugins.length };
   }
 
-  /** Remove a marketplace. Refused while something installed came from it. */
   removeMarketplace(name: string): void {
     const one = this.marketplace(name);
     const using = this.listInstalled().filter((entry) => parseSpec(entry.spec).marketplace === name);
@@ -522,7 +470,6 @@ export class MarketplaceStore {
   private fetched(spec: string, trusted: boolean): { key: string; version: string; commit: string | null; contents: IBundleContents; installPath: string; sourceId: string; temp: string } {
     const { plugin, marketplace } = parseSpec(spec);
     const { plugin: entry, root } = this.entryOf(spec);
-    // Codex catalogues carry a policy per plugin: one that is not available is not installed
     const installation = (entry["policy"] as { installation?: unknown } | undefined)?.installation;
     if (installation !== undefined && installation !== "AVAILABLE") {
       throw new MarketplaceError(MarketplaceErrorCode.Invalid, `${spec} is ${String(installation)} in its catalogue's policy, not AVAILABLE`, { spec });
@@ -554,14 +501,12 @@ export class MarketplaceStore {
     }
   }
 
-  /** What `spec` would install, without installing it: its source, the commit and what it ships. The person reads this before trusting it. */
   inspect(spec: string): { readonly spec: string; readonly source: string; readonly commit: string | null; readonly version: string; readonly contents: IBundleContents } {
     const got = this.fetched(spec, true);
     rmSync(got.temp, { recursive: true, force: true });
     return { spec, source: got.sourceId, commit: got.commit, version: got.version, contents: got.contents };
   }
 
-  /** Install `plugin@marketplace` in `scope`. Without `trusted` it refuses with `needs_trust`, whose details say what the bundle ships. */
   install(spec: string, options: { readonly scope?: Scope; readonly trusted?: boolean } = {}): IInstallResult {
     const scope = options.scope ?? Scope.User;
     const state = this.installedIn(scope);
@@ -582,7 +527,6 @@ export class MarketplaceStore {
     return { spec, scope, version: got.version, commit: got.commit, installPath: got.installPath, contents: got.contents, changed: before?.key !== got.key };
   }
 
-  /** Fetch `spec` again and move it to what the marketplace lists now (a source pinned with `sha` stays where it is). Needs `trusted` like an install. */
   update(spec: string, options: { readonly scope?: Scope; readonly trusted?: boolean } = {}): IInstallResult {
     const scope = options.scope ?? this.scopeOf(spec);
     if (this.installedIn(scope).plugins[spec] === undefined) {
@@ -610,7 +554,6 @@ export class MarketplaceStore {
     }
   }
 
-  /** Delete the cached bundle `key` of `spec` when no scope uses it any more. */
   private collect(spec: string, key: string): void {
     const used = SCOPES_BY_PRECEDENCE.some((scope) => this.safeInstalled(scope)?.plugins[spec]?.key === key);
     if (!used) {
@@ -644,7 +587,6 @@ export class MarketplaceStore {
     this.changed();
   }
 
-  /** What is installed, in every scope that can be read. */
   listInstalled(): readonly IInstalled[] {
     return SCOPES_BY_PRECEDENCE.flatMap((scope) => {
       const state = this.safeInstalled(scope);
@@ -652,16 +594,11 @@ export class MarketplaceStore {
     });
   }
 
-  /** The folders of the bundles that are on: the most specific scope that names a plugin decides, and a bundle that is not on this machine is left out. */
   enabledBundles(): readonly string[] {
     return enabledBundleFolders(this.options.stateDir, this.options.project ?? null);
   }
 }
 
-/**
- * A catalogue entry can be the plugin itself (Claude Code's `"strict": false`, as Anthropic's skills repository writes it): no manifest in the folder, and the entry
- * lists the `skills` and `commands` it takes (paths inside the folder). Write the manifest the entry stands for into the cached copy, so it reads like any bundle.
- */
 function writeEntryManifest(dir: string, entry: z.infer<typeof CatalogueSchema>["plugins"][number]): void {
   const listOf = (given: unknown): string[] | undefined => (typeof given === "string" ? [given] : Array.isArray(given) && given.every((one) => typeof one === "string") ? (given as string[]) : undefined);
   const skills = listOf(entry["skills"]);
@@ -675,7 +612,6 @@ function writeEntryManifest(dir: string, entry: z.infer<typeof CatalogueSchema>[
   });
 }
 
-/** Where a manifest made from a catalogue entry is written. */
 const BUNDLE_MANIFEST_WRITTEN = join(".claude-plugin", "plugin.json");
 
 function installedList(stateDir: string, scope: Scope, state: InstalledFile): IInstalled[] {
@@ -702,7 +638,6 @@ function installedList(stateDir: string, scope: Scope, state: InstalledFile): II
   });
 }
 
-/** What the bundle loader reads: no store, no git, only the state files. A file that cannot be read is skipped. */
 export function enabledBundleFolders(stateDir: string, project: string | null): string[] {
   const decided = new Map<string, IInstalled>();
   for (const scope of SCOPES_BY_PRECEDENCE) {

@@ -16,8 +16,6 @@ import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
 beforeEach(resetDrawers);
 afterEach(cleanup);
 
-// A turn is drawn in the order it happened: the person's message, the model's reasoning, its text and tool calls, a message the person sent while it worked (a steer),
-// a sub-agent's report. Stored and live give the same parts.
 const text = (role: string, said: string) => ({ role, content: [{ kind: "text", text: said }] });
 const thinking = (thought: string, rest: unknown[]) => ({ role: "assistant", content: [{ kind: "reasoning", text: thought }, ...rest] });
 const turn = (messages: readonly unknown[]): TranscriptTurn =>
@@ -63,11 +61,8 @@ describe("the order of a turn", () => {
         </QueryClientProvider>
       </ClientProvider>,
     );
-    // The turn is still running: its steps are in closed "Working for" drawers (the steer row stays outside, where it came), so each drawer is opened to
-    // read them.
     const triggers = [...ui.container.querySelectorAll<HTMLButtonElement>("[data-slot=work-drawer-trigger]")];
-    expect(triggers).toHaveLength(2); // the steps before the steer, and the steps after it
-    // One per-turn choice opens every chunk: one press opens them all.
+    expect(triggers).toHaveLength(2);
     fireEvent.click(triggers[0]!);
     expect(triggers.every((trigger) => trigger.getAttribute("aria-expanded") === "true")).toBe(true);
 
@@ -77,7 +72,6 @@ describe("the order of a turn", () => {
     expect(at.every((index) => index >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
 
-    // The steer row is not inside a drawer's region: it sits between the two chunks, in part order.
     const steer = [...ui.container.querySelectorAll("*")].filter((one) => one.childElementCount === 0 && one.textContent === "How is the progress?")[0]!;
     expect(steer.closest("[data-slot=work-drawer-content]")).toBeNull();
     const panels = [...ui.container.querySelectorAll("[data-slot=work-drawer-content]")];
@@ -87,7 +81,6 @@ describe("the order of a turn", () => {
     expect(panels[0]!.compareDocumentPosition(steer) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(panels[1]!.compareDocumentPosition(steer) & Node.DOCUMENT_POSITION_PRECEDING).not.toBe(0);
 
-    // the thoughts are kept, each where the model had them, folded
     expect(ui.container.textContent?.match(/Thought/g)).toHaveLength(2);
   });
 

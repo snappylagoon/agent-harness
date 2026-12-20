@@ -1,4 +1,3 @@
-/** Trusted-runtime native-control fixture, intentionally unpacked; it is not packaged-artifact acceptance. */
 import { Database } from "bun:sqlite";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";

@@ -24,18 +24,11 @@ import { useSubAgents } from "./useSubAgents";
 import { subAgentActivity } from "./Rows";
 import { useChildTurns } from "./useChildTurns";
 
-// The tree of the sub-agents of a session (shared by the composer's menu and the session settings): an indented row per sub-agent with its
-// role icon, task, state, turns, tokens, cost and age. Popup rows also show the parent, branch and current action.
-// A row opens that child's session; a child that started sub-agents of its own
-// has a chevron that reads them when first opened (`sessions.children` of that child), so a deep tree costs a call per opened node.
-// A child waiting on a person says "Approval needed" and the badge opens its chat, which shows the ask inline. A click on a row splits the dock to the right and
-// opens the child there; the row's "More options" menu offers Open here, Split right and Split down (OpenPlacement.ts).
 
 const MAX_DEPTH = 6;
 
 type Props = {
   readonly sessionId: string;
-  /** Called when a link in the tree is followed (the menu closes itself). */
   readonly onNavigate?: () => void;
   readonly depth?: number;
   readonly showDetails?: boolean;
@@ -150,7 +143,6 @@ function RowDetails({ childId, parentTitle, working }: { childId: string; parent
   );
 }
 
-/** The "More options" button of a row: where its session opens. Shown on hover and focus, always where there is no hover (as in the sidebar's rows). */
 function RowMenu({ sessionId, name, onNavigate }: { sessionId: string; name: string; onNavigate?: () => void }) {
   const open = (placement: SubAgentOpen): void => {
     navigate(subAgentOpenPath(sessionId, placement));
@@ -195,7 +187,6 @@ function SubTree({ body, childId, depth, showDetails, onNavigate }: { body: Retu
   }
 }
 
-/** The sub-agent sessions `sessionId` started, as a tree; nothing when there are none. */
 export function SubAgentTree({ sessionId, onNavigate, depth = 0, showDetails = false }: Props) {
   return <Rows sessionId={sessionId} depth={depth} showDetails={showDetails} {...(onNavigate === undefined ? {} : { onNavigate })} />;
 }

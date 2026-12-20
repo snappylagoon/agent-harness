@@ -1,11 +1,6 @@
 import { ISSUE_READ, ISSUE_REVIEW, ISSUE_WRITE } from "@agent-harness/core";
 import type { Context } from "@agent-harness/kernel";
 
-/**
- * Registers Task Board's scoped agent instructions and optional tool grants for shipped agents.
- * Withdrawn automatically on plugin disposal or `Draining` so disabling Task Board leaves no
- * agent instructed to call missing issue tools.
- */
 export function registerTaskBoardAgentExtensions(ctx: Context): () => void {
   const extensions = ctx.root.get("agentExtensions");
   if (extensions === undefined) {

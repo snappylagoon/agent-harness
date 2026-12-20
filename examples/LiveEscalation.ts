@@ -9,19 +9,6 @@ import { registerHarnesses } from "@agent-harness/harnesses";
 import { StaticAgentSource, newSession, newSessionTimeline, newSessionType, type ISessionUnitOfWork } from "@agent-harness/sessions";
 import { generate, createSessionEnv } from "@agent-harness/sessions/services";
 
-// The host process of the live approval escalation (tests/bdd/features/live/approval_escalation.feature): it runs ONE turn of a
-// lead agent that delegates down a chain of sub-agents, the last of which writes. Nobody up the chain has an approver, so the
-// write waits as a stored ask at the origin session, and a person in ANOTHER process (the test) answers it on the same file.
-//
-// Environment (all read here, none hard-coded):
-//   ESC_DB        the SQLite file          ESC_CREATE=1   create the schema (the first process only)
-//   ESC_STORAGE_URL (+ ESC_STORAGE_SCHEMA)  a server storage instead of the SQLite file (PostgreSQL)
-//   ESC_HARNESS   `own` or a registry name (claude_code, pi)
-//   ESC_MODEL     a model address          ESC_WORK       where notes.log is written, and the CLI's cwd
-//   ESC_CHAIN     `lead>scribe` or `lead>manager>scribe`
-//   ESC_PROMPT    what the person asks the lead
-//   ESC_SCRIPTED=1  scripted models (no real model) and ESC_NOTE, the text the scripted scribe saves
-// Output: `ROOT_SESSION=<id>` first, then one `RESULT={json}` line. Exit 0 even when the turn ends canceled.
 
 const caller = AiCallerSchema.parse({ id: "tester@example.com" });
 
@@ -46,7 +33,6 @@ function say(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
-/** The write tool of the last node: appends its text to WORK/notes.log. */
 const saveNote = tool({
   name: "save_note",
   description: "Save a note: appends the text as one line to the notes file.",
@@ -79,7 +65,6 @@ function instructionsFor(name: string, next: string | null): string {
   return `You are ${name}. Call your sub-agent ${next} exactly once, with the task text you were given, then report its answer in one short sentence.`;
 }
 
-/** One agent of the chain, with the next one below it as its only delegate. */
 async function agentAt(index: number, harness: ReturnType<AiHarnessRegistry["build"]> | null): Promise<AiAgent> {
   const name = chain[index]!;
   const next = chain[index + 1] ?? null;
@@ -98,7 +83,6 @@ async function agentAt(index: number, harness: ReturnType<AiHarnessRegistry["bui
   });
 }
 
-// the default storage unless the person's process names another: a file, shared with the other process (MULTI_PROCESS)
 const storageUrl = process.env["ESC_STORAGE_URL"];
 const schema = process.env["ESC_STORAGE_SCHEMA"];
 const server = storageUrl !== undefined && storageUrl !== "";
@@ -125,10 +109,8 @@ const harness = scripted ? null : harnessName === HARNESS_NAME ? null : register
 const env = createSessionEnv({
   uow,
   clock: systemClock,
-  // the beat, and the poll a held approval uses to find the person's answer in the store
   heartbeatSeconds: 2,
   cancelPollSeconds: 0.5,
-  // one connection per process: the units are shared (docs/SQLITE.md)
   openUnit: null,
   agents: new StaticAgentSource(async (_session, _config, commit) => (await agentAt(0, harness)).withCommit(commit)),
 });

@@ -3,11 +3,9 @@ import { expect } from "bun:test";
 import { TraceKind } from "@agent-harness/plugin-trace/Builder";
 
 import { StepRegistry } from "../../../Gherkin";
-// the compaction and trace steps register on the shared full-loop registry: before this one copies it
 import "../../FullLoop/CompactionSteps";
 import { FullLoopWorld, fullLoopSteps } from "../../FullLoop/FullLoopSteps";
 
-/** The full-loop world, where `$LONG_SUMMARY` in a scripted reply is a summary far over the budget a short conversation is given. */
 export class TraceWorld extends FullLoopWorld {
   override fill(text: string): string {
     const long = JSON.stringify({ summary: "word ".repeat(700).trim(), left_out: "", keep_messages: [] });

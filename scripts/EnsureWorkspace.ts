@@ -1,11 +1,3 @@
-// `bun run workspace:check` / app preflight: workspace links and required runtime dependency slots.
-//
-//   bun scripts/EnsureWorkspace.ts            link what is missing (runs `bun install`), then check
-//   bun scripts/EnsureWorkspace.ts --check    only check: exit 1 and say what to do
-//
-// Why: a package added to `packages/` or `apps/` (by a merge, a pull, a branch switch) is not importable by `@agent-harness/<name>` until
-// `bun install` links it. Until then every build and every test that reaches it fails with "Could not resolve: @agent-harness/<name>", which
-// names an import and not the cause. An existing workspace may also gain a runtime dependency without gaining a new workspace link.
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -15,7 +7,6 @@ const ROOT = resolve(import.meta.dir, "..");
 
 export type WorkspacePackage = { readonly name: string; readonly dir: string };
 
-/** Every folder of the root's `workspaces` (`packages/*`, `apps/*`) that holds a package.json, by its package name. */
 export function workspacePackages(root: string = ROOT): WorkspacePackage[] {
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { workspaces?: readonly string[] };
   const found: WorkspacePackage[] = [];
@@ -39,7 +30,6 @@ export function workspacePackages(root: string = ROOT): WorkspacePackage[] {
 
 const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] as const;
 
-/** The names some package (or the root) depends on as `workspace:`: the ones `bun install` links, and that an import by name needs. */
 function dependedOn(root: string, packages: readonly WorkspacePackage[]): Map<string, Set<string>> {
   const consumers = new Map<string, Set<string>>();
   for (const file of [join(root, "package.json"), ...packages.map((one) => join(one.dir, "package.json"))]) {
@@ -57,7 +47,6 @@ function dependedOn(root: string, packages: readonly WorkspacePackage[]): Map<st
   return consumers;
 }
 
-/** A real path in one comparable form: native real path, Git-Bash `/c/..` turned into `C:\..`, and no case difference on Windows. */
 function canonical(path: string): string {
   const win = process.platform === "win32";
   const drive = win ? /^[\\/]([a-zA-Z])(?:[\\/]|$)/.exec(path) : null;
@@ -65,7 +54,6 @@ function canonical(path: string): string {
   return win ? resolve(real).toLowerCase() : resolve(real);
 }
 
-/** Use Node's real consumer lookup, never tsconfig aliases or a link belonging to another worktree. */
 function linkedFor(consumer: string, workspace: WorkspacePackage): boolean {
   const require = createRequire(join(consumer, "__workspace_check__.cjs"));
   try {
@@ -76,7 +64,6 @@ function linkedFor(consumer: string, workspace: WorkspacePackage): boolean {
     for (const lookup of require.resolve.paths(workspace.name) ?? []) {
       const slot = join(lookup, workspace.name);
       try { lstatSync(slot); } catch { continue; }
-      // The first installed slot must itself have the expected identity; an external forwarding link is not sufficient.
       if (canonical(slot) !== expected) return false;
       return (JSON.parse(readFileSync(join(slot, "package.json"), "utf8")) as { name?: unknown }).name === workspace.name;
     }
@@ -84,10 +71,6 @@ function linkedFor(consumer: string, workspace: WorkspacePackage): boolean {
   return false;
 }
 
-/**
- * Workspace dependencies must resolve from each actual consumer to this worktree's declared package identity. A package nothing
- * depends on (the app: the tests and the build reach it through tsconfig paths) is not linked and is not asked for.
- */
 export function missingLinks(root: string = ROOT): string[] {
   const packages = workspacePackages(root);
   const wanted = dependedOn(root, packages);
@@ -100,7 +83,6 @@ export function missingLinks(root: string = ROOT): string[] {
     .sort();
 }
 
-/** A required runtime dependency must have an installed slot visible from its consumer. */
 export function missingRuntimeDependencies(root: string = ROOT): string[] {
   const project = resolve(root);
   const missing = new Set<string>();
@@ -127,7 +109,6 @@ export function missingRuntimeDependencies(root: string = ROOT): string[] {
 
 const say = (message: string): void => console.log(`workspace: ${message}`);
 
-/** Install missing dependencies, then check resolution again. With `install: false` this only checks. */
 export function ensureWorkspace(root: string = ROOT, options: { readonly install?: boolean } = {}): string[] {
   const missing = () => [...missingLinks(root), ...missingRuntimeDependencies(root)];
   const before = missing();

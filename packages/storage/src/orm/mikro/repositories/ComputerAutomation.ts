@@ -28,7 +28,6 @@ export class MikroComputerAutomation implements IComputerAutomationRepository {
     await this.changed(record); await this.handoff(before, record); return true;
   }
   async deleteForSession(sessionId: string): Promise<void> { await this.unit.delete(ComputerAutomationRecordEntity, { sessionId }); }
-  /** Takeover facts: a target entering awaiting_person (user takeover or elevated window), or leaving it for ready. A cancelled or closed target is not a resume. */
   private async handoff(before: ComputerAutomationRecord | null, record: ComputerAutomationRecord): Promise<void> {
     if (record.kind !== "target" || before?.kind !== "target") return;
     const waiting = record.state.phase === "awaiting_person" ? record.state : null, was = before.state.phase === "awaiting_person" ? before.state : null;

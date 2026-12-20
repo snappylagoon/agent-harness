@@ -1,5 +1,3 @@
-// The two stable states are their CSS widths. Drag candidates and legacy storage
-// normalize at the same midpoint; there is no expanded resizing range.
 export const RAIL_COLLAPSED_WIDTH = 40;
 export const RAIL_EXPANDED_WIDTH = 160;
 export type RailWidth = typeof RAIL_COLLAPSED_WIDTH | typeof RAIL_EXPANDED_WIDTH;
@@ -10,7 +8,6 @@ export function clampRailWidth(width: number): RailWidth {
   return RAIL_EXPANDED_WIDTH;
 }
 
-/** Both states saturate outwards and remain reversible inwards. */
 export function railWidthAfterKey(_width: number, key: string): RailWidth | null {
   switch (key) {
     case "Home":
@@ -26,5 +23,5 @@ export function readRailWidth(): RailWidth {
 }
 
 export function saveRailWidth(width: number): void {
-  try { window.localStorage.setItem(RAIL_WIDTH_KEY, String(clampRailWidth(width))); } catch { /* width lasts for this window */ }
+  try { window.localStorage.setItem(RAIL_WIDTH_KEY, String(clampRailWidth(width))); } catch {  }
 }

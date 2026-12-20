@@ -5,13 +5,10 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Count, Timestamp } from "../wire/Primitives";
 
-// The marketplace and the skill imports as the desktop app's Skills tab uses them (docs/MARKETPLACE.md, "The app"). Everything the `/plugin:*` commands do,
-// with structured answers. All of it is tenant administration (`config:admin`): what is installed is instructions a model follows and scripts it may run.
 
 const str = z.string();
 const none = z.strictObject({});
 
-/** What an entry is: a marketplace (a catalogue of plugins), a plugin (`plugin@marketplace`), or a skill repository (a tree of `SKILL.md` folders). */
 const Kind = z.enum(["marketplace", "plugin", "skills"]).meta({ description: "marketplace, plugin (`plugin@marketplace`) or skills (a repository that is a tree of SKILL.md folders)" });
 const InspectKind = z.enum(["plugin", "skills"]);
 const InstallScope = z.enum(["user", "project", "local"]);
@@ -64,7 +61,6 @@ const scope = InstallScope.optional().meta({ description: "user (default), proje
 const trusted = z.boolean().default(false).meta({ description: "The person read what it ships and trusts it; without it a plugin or skill repository is refused with `marketplace_needs_trust`" });
 const ref = str.min(1).meta({ description: "A source (a folder, `owner/repo` or a git URL), a plugin as `plugin@marketplace`, or the name of what is already added" });
 
-/** Every code a marketplace method may answer: `MarketplaceError` of the plugin, spelled for the wire. */
 const errors = [
   "marketplace_not_configured",
   "marketplace_not_found",
@@ -78,7 +74,6 @@ const errors = [
   "marketplace_in_use",
 ] as const;
 
-// ── community plugins (docs/PLUGINS.md, "Community plugins") ─────────────────────────────────────────────────────────────
 
 const CommunityStateName = z.enum(["available", "downloading", "awaiting_approval", "installed_disabled", "enabled", "update_available", "removing", "failed"]).meta({ description: "Where the plugin is in its life in the app; `actions` lists what the state allows" });
 const CommunityGateName = z.enum(["restricted", "allowed"]).meta({ description: "`restricted` (the default): no community plugin mounts, and install, enable and update are refused with `community_restricted`. `allowed`: they work" });

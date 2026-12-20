@@ -9,7 +9,6 @@ import { TurnStage, badgeOf, isLive, rowOf, stageOf } from "@agent-harness/app/f
 import { viewOfLive, viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
 
-// One classification table for the turn state (terminal, retryable, live, badge). The protocol's list is the source: a state it adds with no row fails here.
 
 const RETRYABLE = ["failed", "canceled", "timed_out", "exhausted"];
 

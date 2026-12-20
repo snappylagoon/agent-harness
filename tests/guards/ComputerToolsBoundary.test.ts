@@ -6,8 +6,6 @@ import { PluginCapability } from "@agent-harness/kernel";
 import { scanText } from "./Imports";
 import { ROOT } from "./SourceScan";
 
-// The computer-tools plugin reaches the host only through `ctx.computerAutomation` (docs/PLUGIN_CAPABILITIES.md, "The never-list"):
-// it imports no sessions, storage, event-bus or host code, no other plugin, and the capability string has one home.
 
 const SOURCES = [...new Bun.Glob("packages/plugin-computer-tools/src/**/*.ts").scanSync({ cwd: ROOT })].map((path) => path.replaceAll("\\", "/")).sort();
 const ALLOWED = new Set(["agent", "core", "kernel"]);

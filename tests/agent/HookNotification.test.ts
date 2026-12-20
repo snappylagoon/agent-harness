@@ -14,7 +14,6 @@ import { FakeRuntime, runDefault } from "./DefaultSupport";
 import { AT, ScriptedGenerator, answer, toolCall } from "./EngineSupport";
 import { approverSaying } from "./harnessSupport";
 
-/** A turn of the default graph whose loop events go through the bridge into one `notification` observer. */
 function world(hooked = true) {
   const clock = new ManualClock(AT);
   const events: AiAgentEvent[] = [];

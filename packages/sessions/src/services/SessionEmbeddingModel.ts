@@ -1,4 +1,3 @@
-/** The calls to the embedding model: the profile it takes, one call with its usage recorded, the vectors of a batch with the overflow split and the stop after failures. */
 
 import { newId } from "@agent-harness/core/Ids";
 import type { EmbedInput } from "@agent-harness/core/Client";
@@ -12,42 +11,27 @@ import { billed, offeringPricesOf, recordUsage } from "../Usage";
 import { type SessionEnv } from "./Support";
 import { EMBEDDING_PURPOSE, NO_SESSION } from "./SessionEmbeddingOutcome";
 
-/** The embedding client as this service uses it: inputs are strings or files. */
 type Client = {
   capabilities(modelId: string): PromiseLike<unknown>;
   embed(address: string, inputs: readonly EmbedInput[], settings?: Record<string, unknown>): PromiseLike<unknown>;
 };
 
-/** What the host's model takes: the settings of a document call, and its capabilities. */
 export type Profile = { readonly settings: Record<string, unknown>; readonly capabilities: AiModelCapabilities };
 
 export type Counts = { calls: number; vectors: number; skipped: number };
 
 type Answer = {
-  /** One per input asked, in order; null: the call failed. */
   readonly vectors: number[][] | null;
-  /** Whether trying the same inputs again could help. */
   readonly retryable: boolean;
-  /** The model refused an input as longer than its window: not a failure of the owner, the input is to be split. */
   readonly overflow?: boolean;
 };
 
-/** What a provider answers when an input is longer than the model's window (`context_overflow` is what Ollama and Bedrock map to). */
 const OVERFLOW_CODES: ReadonlySet<string> = new Set(["context_overflow", "context_window_exceeded", "input_too_long"]);
 
-/**
- * How often an input that overflowed is split again, each time with half the window: a chunk of 2,048 estimated tokens is
- * tried as 1,024, 512, then 256. Past that the owner is failed (one attempt), as any input the model will not take.
- */
 export const MAX_SPLIT_DEPTH = 3;
 
-/** What became of one input of a pass: embedded, refused (a call was made), too long for the window, or never asked. */
 export type Slot = { vector: number[] | null; state: "ok" | "failed" | "overflow" | "untried" };
 
-/**
- * After this many inputs in a row, asked alone, that failed in a way worth retrying (a model that is down), no more calls are
- * made this pass. One is not enough: it may be the one poison input, and the owners behind it must still be tried.
- */
 export const STOP_AFTER_FAILURES = 2;
 
 export async function profileOf(env: SessionEnv, embedding: MemoryEmbedding): Promise<Profile | null> {
@@ -72,7 +56,6 @@ export async function profileOf(env: SessionEnv, embedding: MemoryEmbedding): Pr
   }
 }
 
-/** One embedding call, its usage recorded as the tenant's. Never raises on the model. */
 async function callModel(
   env: SessionEnv,
   embedding: MemoryEmbedding,
@@ -86,7 +69,6 @@ async function callModel(
   try {
     result = await (env.client as unknown as Client).embed(embedding.model, inputs, settings);
   } catch (error) {
-    // the model's failure, whatever it is, costs these owners an attempt and nothing else
     console.warn(`embedder: ${embedding.model} failed on ${inputs.length} input(s)`, error);
     return { vectors: null, retryable: true };
   }
@@ -114,13 +96,11 @@ async function recordEmbeddingUsage(
   usage: AiUsage | null,
 ): Promise<void> {
   if (usage === null || billed(usage).length === 0) {
-    // a call that billed nothing
     return;
   }
   await recordUsage(env.uow, {
     tenant,
     sessionId: NO_SESSION,
-    // the call's own id: no turn made it
     turnId: newId(),
     messageId: EMBEDDING_PURPOSE,
     purpose: EMBEDDING_PURPOSE,
@@ -132,18 +112,9 @@ async function recordEmbeddingUsage(
     at: env.clock.now(),
     offering: (await offeringPricesOf(env.client)?.(embedding.model)) ?? null,
   });
-  // billed: kept whatever becomes of the pass, so committed now, in a unit of its own (none is open: the embedder holds no
-  // unit while it calls the model)
   await env.uow.commit();
 }
 
-/**
- * A vector for each of one tenant's inputs, with what became of it. Texts go together up to the model's batch size, a file
- * alone. A call that fails is narrowed to the input that caused it: the inputs of that call are asked one by one, and only the
- * ones that fail are marked so (an owner whose input did not fail must not pay for the poison next to it). After
- * `STOP_AFTER_FAILURES` inputs in a row fail in a way worth retrying (a model that is down) no more calls are made this pass,
- * and the inputs not asked are `untried`: their owners lose no attempt. An input the model refuses as too long is `overflow`.
- */
 export async function vectorsOf(
   env: SessionEnv,
   embedding: MemoryEmbedding,
@@ -178,7 +149,6 @@ export async function vectorsOf(
   };
   for (const group of groups) {
     if (failures >= STOP_AFTER_FAILURES) {
-      // the model is down or busy: nothing more this pass would do better, at a cost
       break;
     }
     if (group.length === 1) {
@@ -205,7 +175,6 @@ export async function vectorsOf(
   return slots;
 }
 
-/** The inputs grouped by tenant, so a call's usage is one tenant's. */
 export function byTenant<T extends { readonly tenant: string }>(items: readonly T[]): T[][] {
   const groups = new Map<string, T[]>();
   for (const item of items) {
@@ -216,7 +185,6 @@ export function byTenant<T extends { readonly tenant: string }>(items: readonly 
   return [...groups.values()];
 }
 
-/** One attempt more on the owner's job: given up on at `maxAttempts`. Whether it was. */
 export async function attempt(
   env: SessionEnv,
   kind: VectorOwnerKind,

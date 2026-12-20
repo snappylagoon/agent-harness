@@ -4,7 +4,6 @@ import { SpeechEventKind } from "@agent-harness/core";
 
 import { followSpeech } from "@agent-harness/api/Speech";
 
-// A partial draft from the host reaches a speech.follow subscriber with phrase_seq on the wire (no server, a stub host).
 
 test("a partial event of the host is sent with phrase_seq, and the stream ends after ended", async () => {
   const host = {

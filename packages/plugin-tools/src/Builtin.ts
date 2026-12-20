@@ -7,76 +7,22 @@ import type { AgentTerminalPort, TaskCheckout, ToolCallContext, WorkspaceFolder 
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 
 export interface IBuiltinToolsOptions {
-  /**
-   * A fixed folder every session's file tools are confined to (the library's form: nothing is created, one folder for all).
-   * Left out, each session works in its own folder under `workspaces`.
-   */
   readonly root?: string;
-  /**
-   * The base folder of the sessions' working folders: `<base>/<session id>`, made on the first tool call that needs it. A folder, or
-   * `{ base }`. Left out: the environment variable `AGENT_HARNESS_WORKSPACES_DIR`, else `workspaces` in the working directory
-   * (the data folder of a program that runs there). Ignored when `root` is given.
-   */
   readonly workspaces?: string | { readonly base: string };
-  /**
-   * The file that lists the folders a person gave the file tools besides each session's own (`{ folders: [{ path, access }] }`, kept by the host:
-   * `workspaceFolderStore`). Read on every call, so a folder given now is there for the next one. A write in a folder given with `full` access
-   * is not asked about. Left out: only the session's own folder (and `root`).
-   */
   readonly foldersFile?: string;
-  /**
-   * The session's own working folder, used as the folder itself (a bound project's folder): an absolute path, or undefined for
-   * `<base>/<session id>`. Set programmatically by the host, not from yaml.
-   */
   readonly sessionFolder?: (context: ToolCallContext) => string | undefined;
-  /**
-   * The folders a session may reach besides its own and the given ones (a bound project's repos, with their access). Set
-   * programmatically by the host, not from yaml; an entry of the session wins over a given folder of the same path.
-   */
   readonly sessionFolders?: (context: ToolCallContext) => readonly WorkspaceFolder[];
-  /**
-   * Whether the session of a call is bound to a project. Such a session reaches only `sessionFolders` (its project's repos and reference
-   * folders), never the folders given for chats, and the unasked checks read the same list. Set programmatically by the host, not from yaml.
-   */
   readonly projectBound?: (context: ToolCallContext) => boolean;
-  /**
-   * The task folders' checkouts of a session (a bound project's repos that have a worktree in the session's task folder): `bash` refuses a
-   * `workdir` in a linked checkout of one of them. Set programmatically by the host, not from yaml.
-   */
   readonly sessionCheckouts?: (context: ToolCallContext) => readonly TaskCheckout[];
-  /** The one-writer hook: the writer session id when the call's session must not write in its task folder, else null. Set programmatically by the host. */
   readonly sessionWriteRefusal?: (context: ToolCallContext) => string | null;
-  /** The folder that keeps the whole output of a `bash` command whose output was cut (`<spillDir>/<session>/`). Set by the host (`toolOutputDir`). */
   readonly spillDir?: string;
-  /**
-   * The terminal tools' port for a session (`AgentTerminalPort`, bound to the session and its caller; null when terminals are off): the host's
-   * `agentTerminals`. Set programmatically by the host, not from yaml. Left out, the terminal tools are not served.
-   */
   readonly terminals?: (context: ToolCallContext) => AgentTerminalPort | null;
-  /**
-   * Which built-in tools to serve. Default: `bash` only. The file tools (file_read, file_write, move_file, grep, glob),
-   * http_get and current_time are served only when listed, and so are the process tools (process_start, process_stop, process_list,
-   * process_status), log_read, the candidate tools (candidate_start, candidate_stop, candidate_status,
-   * candidate_logs, candidate_call, candidate_view) and the terminal tools (terminal_open, terminal_list, terminal_read, terminal_send,
-   * terminal_wait, terminal_run; they need `terminals`, which the host gives when terminals are on).
-   */
   readonly tools?: readonly BuiltinTool[];
-  /** Hosts `http_get` may reach. */
   readonly hosts?: readonly string[];
   readonly maxChars?: number;
-  /** Prefix for the registry ids (`fs_` gives `fs_file_read`). */
   readonly prefix?: string;
 }
 
-/**
- * Plugin `tools-builtin`: `bash` (`builtinTools`), and, when listed in `tools`, file_read, file_write, move_file, grep, glob,
- * http_get and `current_time`. `current_time` follows the `clock` seam live (`liveClock`): a clock plugin swapped later changes what it reports,
- * with no re-apply; with no clock mounted it reads the system time.
- *
- * `bash` and the file tools work in a folder per session (`<base>/<session id>`), which the host tells the model (the `workspace` piece of the
- * system text) and the session's owner (`sessions.workspace.get`). The hook for a per-session base is `sessionWorkspaces({ override })`
- * (`agent/tools/Workspaces.ts`); no session setting feeds it yet.
- */
 export default definePlugin<IBuiltinToolsOptions>({
   name: "tools-builtin",
   inject: ["tools"],
@@ -84,7 +30,6 @@ export default definePlugin<IBuiltinToolsOptions>({
   async apply(ctx, options) {
     const given = typeof options.workspaces === "string" ? options.workspaces : options.workspaces?.base;
     const resolver = sessionWorkspaces({ option: given, env: process.env[WORKSPACES_ENV], fallback: join(process.cwd(), "workspaces"), ...(options.sessionFolder === undefined ? {} : { folder: options.sessionFolder }) });
-    // the session's own list (the host resolves it: the chat list, or the project folders for a project session); no session reaches nothing
     const foldersOf = (context?: ToolCallContext): readonly WorkspaceFolder[] => {
       if (context === undefined) {
         return sessionReach(undefined);
@@ -110,10 +55,8 @@ export default definePlugin<IBuiltinToolsOptions>({
     const folder = (where: { readonly conversationId: string | null }): string =>
       options.root === undefined ? resolver(toolCallContext(where.conversationId)) : resolve(options.root);
     const writes: readonly string[] = [BuiltinTool.FileWrite];
-    // a move is unasked only when both ends are in a folder given with full access
     const moves: readonly string[] = [BuiltinTool.MoveFile];
     type Session = { readonly allow: readonly string[]; readonly conversationId: string | null };
-    // the folders the call's session reaches: a project-bound session has not the chat list
     const reach = (session?: Session): readonly WorkspaceFolder[] => foldersOf(session === undefined ? undefined : toolCallContext(session.conversationId));
     await registerRuntime(ctx, runtime, options.prefix, (tool) => ({
       ...(shell !== null && tool === BuiltinTool.Bash ? { shell: describeShell(shell), unasked: (input: Readonly<Record<string, unknown>>, session?: Session) => bashUnasked(input, reach(session), session === undefined ? undefined : { allow: session.allow, root: folder(session), shell: shell.kind }) } : {}),

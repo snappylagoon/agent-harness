@@ -1,15 +1,3 @@
-/**
- * What the tool nodes ask of the hooks (`hooks/`): the four events of the tool pipeline, in the order a call meets them.
- *
- * 1. `pre_tool_use` (the `approval` node, before anything decides the call): a block ends the call with `hook_blocked`, a
- *    modified input (checked against the tool's schema) is what the call carries from there on, `ask` makes the call take
- *    the approval route even when the tool would not ask. `allow` goes on: it never skips the approver.
- * 2. `permission_request` (the `approval` node, when it would ask a person): the hooks answer first.
- * 3. `post_tool_use` (`run tools`, on a successful result, after the redaction): may replace the output, refuse it, or add a note.
- * 4. `post_tool_batch` (`run tools`, once every call has settled): observed.
- *
- * Every call here is a no-op when no hook is registered, so a run without hooks is what it always was.
- */
 
 import { HookDecisionKind } from "../../hooks/Decision";
 import { HookEvent } from "../../hooks/Names";
@@ -23,12 +11,10 @@ import { BadSchema, invalid } from "../../tools/InputCheck";
 import { AiErrorCode } from "@agent-harness/core";
 import type { JsonValue } from "@agent-harness/core";
 
-/** What the `pre_tool_use` hooks decided for one call. */
 export type PreToolUse =
   | { readonly kind: "block"; readonly error: AiToolError }
   | { readonly kind: "go"; readonly ask: boolean; readonly input: Record<string, JsonValue> | null };
 
-/** A call a hook refused: the model reads the reason. */
 export function hookBlockedError(reason: string): AiToolError {
   return AiToolErrorSchema.parse({ kind: AiToolErrorKind.Denied, code: AiErrorCode.HookBlocked, message: reason, retryable: false });
 }
@@ -37,7 +23,6 @@ function reasonOf(verdict: { readonly reason: string | null; readonly blockedBy:
   return verdict.reason ?? `a hook${verdict.blockedBy !== null ? ` (${verdict.blockedBy})` : ""} blocked ${what}`;
 }
 
-/** The gates of `pre_tool_use` for one call. */
 async function preOne(step: AiGraphStep, call: AiToolCall, spec: AiToolSpec): Promise<PreToolUse | null> {
   const verdict = await step.hooks.gate(HookEvent.PreToolUse, { ...toolCallFields(call), step: call.step, access: spec.access, permissions: step.permissions });
   if (verdict.ran === 0) {
@@ -67,10 +52,6 @@ async function preOne(step: AiGraphStep, call: AiToolCall, spec: AiToolSpec): Pr
   return { kind: "go", ask: verdict.decision === HookDecisionKind.Ask, input };
 }
 
-/**
- * `pre_tool_use` for each of `calls` that can be gated, side by side (a slow gate on one call holds back no other). A call
- * the hooks had no say in is not in the map.
- */
 export async function preToolUse(
   step: AiGraphStep,
   calls: readonly AiToolCall[],
@@ -94,12 +75,10 @@ export async function preToolUse(
   return found;
 }
 
-/** What the `permission_request` hooks answered, when they had an opinion. */
 export type PermissionAnswer =
   | { readonly kind: "allow"; readonly reason: string }
   | { readonly kind: "block"; readonly by: string; readonly reason: string };
 
-/** `permission_request`: the hooks answer a call's approval before a person is asked. `ask` and `defer` leave it to the person. */
 export async function permissionRequest(
   step: AiGraphStep,
   call: AiToolCall,
@@ -131,10 +110,6 @@ export async function permissionRequest(
   return null;
 }
 
-/**
- * `post_tool_use` for a successful result (already redacted): the outcome the model reads. A block turns it into the
- * refusal (`hook_blocked`); a modified output replaces it (the original is on the hook's record); added context follows it.
- */
 export async function postToolUse(step: AiGraphStep, call: AiToolCall, outcome: AiToolCompleted): Promise<AiToolCompleted | AiToolFailed> {
   if (!step.hooks.active) {
     return outcome;
@@ -153,7 +128,6 @@ export async function postToolUse(step: AiGraphStep, call: AiToolCall, outcome: 
   return output === outcome.output ? outcome : aiToolCompleted(output, outcome.provenance, outcome.files);
 }
 
-/** `post_tool_batch`: the batch settled. `settled` is each call as it ended. */
 export function postToolBatch(step: AiGraphStep, calls: readonly AiToolCall[]): void {
   if (!step.hooks.active || calls.length === 0) {
     return;

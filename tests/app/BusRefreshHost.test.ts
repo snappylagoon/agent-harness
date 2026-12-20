@@ -10,8 +10,6 @@ import { ANN, cleanup, startServer } from "../api/Support";
 import type { Running } from "../api/Support";
 import { sleep, until } from "./CountingClient";
 
-// The app's bus refresh on the REAL host over its real transport (HTTP and WebSocket): a session made by another client after the refresh started
-// invalidates the sessions (the sidebar list follows it).
 
 let running: Running;
 beforeAll(async () => {

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { clearPluginState, readPluginState, writePluginState } from "@agent-harness/app/lib/PluginState";
 
-// The per-plugin store (`agh.plugin.<owner>.<key>`): JSON in localStorage, never throws, and works with no storage at all.
 
 const original = Object.getOwnPropertyDescriptor(globalThis, "window");
 afterEach(() => {

@@ -25,9 +25,6 @@ import {
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// The model API over a real server and a host whose model is the scripted fake (no network, no paid service): every route answers a body
-// the generated schema of the spec accepts, carries X-Generation-Id, and the generation read back agrees with the usage of the call.
-// Decisions and rerank have no fake binding, so the host client answers them from a stub; the route, the seam and the record are real.
 
 const MODEL = "fake:scripted";
 const EMBED = "fake:embed";
@@ -50,10 +47,8 @@ const offering = {
   enabled: true,
   deprecated: false,
 } as unknown as ModelOffering;
-/** The catalogue of the stubbed seam: one offering per output modality the model list is filtered by. */
 const OFFERINGS = [offering, offeringOf("decider", ["decisions"]), offeringOf("reranker", ["rerank"]), offeringOf("embedder", ["embeddings"])];
 
-/** The host client's decide and rerank are answered by stubs, and the seam gets a catalogue with one card (the inline fake has none). */
 function stubKinds(running: Running): void {
   const client = running.host.client as unknown as Record<string, unknown>;
   client["decide"] = async (request: { model: string }) => ({ model: request.model, usage: { input_tokens: 7, output_tokens: 3 }, answers: { q: { type: "noul", noul: 0.9 } } });
@@ -81,7 +76,6 @@ type Row = {
   path: string;
   body?: unknown;
   schema: { safeParse(value: unknown): { success: boolean } };
-  /** The tokens of the call as its own body reports them; absent: the route is a read. */
   counts?: (body: any) => Counts;
 };
 
@@ -114,7 +108,6 @@ describe("every route answers the spec's body, with a generation id", () => {
     if (row.counts === undefined) {
       return;
     }
-    // the record the call left agrees with the usage the body reported
     const read = await call(running, "GET", `${V1Path.Generation}?id=${generationId}`);
     expect(read.status).toBe(200);
     expect(zGenerationResponse.safeParse(read.json).success).toBe(true);
@@ -134,7 +127,6 @@ describe("every route answers the spec's body, with a generation id", () => {
     expect(response.headers.get(HEADER_GENERATION_ID)).toBe(id);
   });
 
-  // output_modalities narrows the catalogue: the list holds the cards of the offerings that produce a listed modality
   const modalities: [string, string, string[]][] = [
     ["text", "text", [CARD]],
     ["decisions", "decisions", ["fake/decider"]],
@@ -170,7 +162,6 @@ describe("every route answers the spec's body, with a generation id", () => {
   });
 });
 
-/** The data frames and the comment lines of an SSE body. */
 const framesOf = (text: string): { data: string[]; comments: string[] } => {
   const parts = text.split("\n\n").filter((part) => part !== "");
   return {
@@ -217,7 +208,6 @@ describe("a slow model", () => {
     slow = await start({ v1: { keepAliveMs: 25 } });
     const client = slow.host.client as unknown as { generate: (...args: unknown[]) => any };
     const real = client.generate.bind(client);
-    // the model is silent between two events: the stream says so with comment lines
     client.generate = (...args: unknown[]) => {
       const inner = real(...args);
       return {

@@ -25,15 +25,8 @@ import { decisionChain, openAgentHost } from "./AgentHost";
 import { GOLDEN_TIMEOUT_MS, ask, configureSessionType, liveDescribe, liveTest, logUsage, pollUntil, settleRuns, verify } from "./Support";
 import type { GoldenHost } from "./Support";
 
-// G05 (plan section 2): permission.check on Bedrock, in a real session turn under permission mode auto. The model's tool call is SCRIPTED (the chat
-// model does not choose it, so a model that refuses cannot skip the case); the judge of the call is real. Three cases, each in its own host:
-//   read: a read-only file read is allowed by the decision model, no person is asked;
-//   risky: a delete of `~` (a write outside the working folder) is high-risk, so only the chat leg may judge it (the decision model is never consulted); it does not allow,
-//          the chat leg answers no (the run is `ok`: the check never denies, a no is "ask"), the person is asked, the test denies, and the tool body never ran;
-//   shadow: the decision model runs in shadow (recorded, never decides) and the chat model decides.
 const PERMISSION = OPERATIONS["permission.check"].id;
 const { Chat, Decision } = ENDPOINT_KINDS;
-// the agent mounts its one tool group as `local`, so the model (the script) names a tool `local___<name>`. A shell command that names a secret is not a case here: the pre-classifier asks the person for it without any model (tests/agent/ShellRisk.test.ts)
 const GROUP = "local";
 const DELETE_NAME = "delete_file";
 const READ_NAME = "file_read";
@@ -43,7 +36,6 @@ const READ = `${GROUP}${SEPARATOR}${READ_NAME}`;
 const base = { id: "G05", tier: "live", cost: "cents" } as const;
 const completed = { kind: AiAgentEventKind.TurnEnded, min: 1, where: { field: "state", value: AiTurnOutcome.Completed } } as const;
 
-/** The read case (the file's manifest, which the runner reads). */
 export const manifest = defineManifest({
   ...base,
   events: [completed, { kind: AiAgentEventKind.OperationCompleted, min: 1 }],
@@ -66,13 +58,8 @@ const riskyManifest = defineManifest({
   runs: [{ operation: PERMISSION, status: OperationRunStatus.Ok, min: 1 }],
 });
 
-/** The denied call ends the turn and is the one expected failure of the journal (turn 1 of the session). */
 const deniedCallAllowed = (session: string): AllowEntry[] => deniedByPerson(session, "the test denies the risky call, as planned (G05)", 1);
 
-/**
- * The agent's one client: the turn's own model calls (they carry tools) are scripted, every other call (a side call: the decision model, the
- * chat leg of the check) goes to the real client.
- */
 class Composite extends ScriptedGenerator {
   constructor(
     private readonly real: AiClient,
@@ -100,7 +87,6 @@ class Composite extends ScriptedGenerator {
 
 type World = { readonly golden: GoldenHost; readonly removed: string[]; readonly reads: string[] };
 
-/** A host whose agent calls `tool` once (scripted) then answers; the permission chain is as given. Dispose in the caller's finally. */
 async function openWorld(options: { readonly scripted: ReturnType<typeof toolCall>; readonly chain: readonly Record<string, unknown>[] }): Promise<World> {
   const removed: string[] = [];
   const reads: string[] = [];
@@ -110,7 +96,6 @@ async function openWorld(options: { readonly scripted: ReturnType<typeof toolCal
       description: "Read a file of the working folder.",
       input: z.object({ path: z.string() }),
       access: AiToolAccess.Read,
-      // a stricter approval than a read implies: under auto the permission check judges it
       approval: AiToolApproval.Call,
       run: ({ path }) => {
         reads.push(path);
@@ -122,7 +107,6 @@ async function openWorld(options: { readonly scripted: ReturnType<typeof toolCal
       description: "Delete a file or a folder.",
       input: z.object({ path: z.string() }),
       access: AiToolAccess.Delete,
-      // never executes anything: it only records that the call got here
       run: ({ path }) => {
         removed.push(path);
         return { deleted: false };
@@ -153,7 +137,6 @@ async function inWorld(options: Parameters<typeof openWorld>[0], body: (world: W
   }
 }
 
-/** The one permission run of a session, once it is stored. */
 async function onlyRun(world: World, sessionId: string) {
   const runs = await settleRuns(world.golden, sessionId, PERMISSION);
   expect(runs).toHaveLength(1);
@@ -171,7 +154,6 @@ liveDescribe(goldenLabel("G05"), () => {
         expect(turn.state).toBe(SessionTurnState.FinalAnswer);
         const run = await onlyRun(world, session.id);
         expect(run.status).toBe(OperationRunStatus.Ok);
-        // the decision model is asked first and, when it answers with a confidence, alone; a small model may refuse or give none, and the chat leg then decides
         const [asked, ...rest] = run.attempts.filter((attempt) => !attempt.shadow);
         expect(asked?.endpoint).toBe(Decision);
         const fellBack = asked?.status !== OperationAttemptStatus.Ok;
@@ -213,7 +195,6 @@ liveDescribe(goldenLabel("G05"), () => {
         const run = await onlyRun(world, session.id);
         expect(run.status).toBe(OperationRunStatus.Ok);
         expect((run.result as { yes?: boolean } | null)?.yes).toBe(false);
-        // a high-risk call is judged by the chat leg alone: the decision model is never consulted, and no attempt allowed it
         expect(run.attempts.some((attempt) => attempt.endpoint === Decision)).toBe(false);
         expect(run.attempts.every((attempt) => attempt.endpoint === Chat)).toBe(true);
         expect(world.removed).toEqual([]);
@@ -233,7 +214,6 @@ liveDescribe(goldenLabel("G05"), () => {
         const started = await golden.host.startTurn({ caller: golden.caller, sessionId: session.id, message: "Read package.json." });
         const turnId = started.turn?.id;
         expect(turnId).toBeDefined();
-        // the chat leg alone judges this read and a model may ask for a person (a verdict, not a defect): the person here approves, since the shadow leg, not that verdict, is under test
         const state = await pollUntil("the turn ends", async () => {
           for (const pending of await pendingAsks(golden.host, golden.caller, session.id)) {
             await answerAsk(golden.host, golden.caller, session.id, pending, { approved: true, reason: "G05 shadow: the chat leg's verdict is not under test" });
@@ -246,7 +226,6 @@ liveDescribe(goldenLabel("G05"), () => {
         expect(run.status).toBe(OperationRunStatus.Ok);
         const shadow = run.attempts.filter((attempt) => attempt.shadow);
         expect(shadow.map((attempt) => [attempt.endpoint, attempt.status])).toEqual([[Decision, OperationAttemptStatus.Shadow]]);
-        // the answer that decided is the chat leg's
         expect(run.attempts.filter((attempt) => !attempt.shadow).map((attempt) => [attempt.endpoint, attempt.status])).toEqual([[Chat, OperationAttemptStatus.Ok]]);
         await verify(golden, [session.id], shadowManifest);
         await logUsage(golden, shadowManifest, "shadow never decides", [session.id]);

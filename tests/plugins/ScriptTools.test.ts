@@ -15,7 +15,6 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 const STATE_FOLDER = `.${HARNESS_NAME}`;
 
-// `script-tools`: the fixed tools, the run path (hash, ajv, trust) and the per-turn exposure (docs/SCRIPT_TOOLS.md).
 
 let kernel: IKernel | undefined;
 let work = "";
@@ -161,7 +160,6 @@ describe("exposure from the next turn", () => {
 });
 
 describe("approval", () => {
-  /** The trust file's verdict on the hash that is on disk now. */
   const verdict = (scope: "user" | "project", name: string): string => {
     const folder = scope === "user" ? join(work, "tools", name) : join(project, STATE_FOLDER, "tools", name);
     const sha = (JSON.parse(readFileSync(join(folder, "tool.json"), "utf8")) as { sha256: string }).sha256;

@@ -24,9 +24,6 @@ import { closeInspect, inspect, inspectBack, useInspected } from "./Inspect";
 import type { Inspected } from "./Inspect";
 import { schemaNote, schemaRows } from "./Schema";
 
-// The one dialog that shows what a skill, a tool or an MCP server is (docs/APP.md, "Inspecting"): a skill's instructions and how it is called, a tool's description and
-// the JSON Schemas of its input and its result, a server's state, address and tools. Any list opens it with `inspect(...)`; a server's tool opens the tool and Back
-// returns to the server. It only reads: changing a server (connect, disconnect, remove) is the MCP servers page's.
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="flex flex-col gap-1.5" aria-label={title}>
@@ -48,7 +45,6 @@ function Loading({ what, error }: { what: string; error: unknown }) {
   );
 }
 
-/** A JSON Schema as a table of its properties and, folded, as the document itself. */
 function SchemaView({ schema, label }: { schema: Readonly<Record<string, unknown>>; label: string }) {
   const rows = schemaRows(schema);
   const note = schemaNote(schema);
@@ -93,7 +89,6 @@ function SchemaView({ schema, label }: { schema: Readonly<Record<string, unknown
 
 type References = MethodResult<"skills.get">["skill"]["references"];
 
-/** One reference: a chip with its status (and the source, when it is told apart), a link to where the thing is listed. */
 function ReferenceChip({ id, status, source, to, detail }: { id: string; status: SkillReferenceStatus; source: SkillReferenceSource; to: string; detail: string | null }) {
   const view = chipView(status, source);
   return (
@@ -183,7 +178,6 @@ function SkillBody({ name }: { name: string }) {
   );
 }
 
-/** The skills that name a tool, each opening the skill. */
 function UsedBySkills({ skills }: { skills: readonly string[] }) {
   return skills.length === 0 ? null : (
     <Section title="Used by skills">
@@ -274,7 +268,6 @@ function McpBody({ id }: { id: string }) {
 const TITLE: Readonly<Record<Inspected["kind"], string>> = { skill: "Skill", tool: "Tool", mcp: "MCP server" };
 const nameOf = (target: Inspected): string => (target.kind === "mcp" ? target.id : target.name);
 
-/** Mounted once, in the shell. */
 export function InspectDialog() {
   const { current, back } = useInspected();
   return (

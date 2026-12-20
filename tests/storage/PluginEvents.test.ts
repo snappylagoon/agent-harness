@@ -6,7 +6,6 @@ import type { PluginDataKey } from "@agent-harness/sessions/repositories/index";
 import { onEventsCommitted } from "@agent-harness/storage";
 import { fresh } from "../db/support";
 
-// The change events of the plugin document tier (docs/PLUGIN_DATA.md, "Change events"): one behaviour each, on the store the tests run on.
 
 const KEY: PluginDataKey = { tenant: "t1", plugin: "notes", collection: "note", scopeKind: "user", scopeId: "u1" };
 const COLLECTION = { tenant: "t1", plugin: "notes", collection: "note" };

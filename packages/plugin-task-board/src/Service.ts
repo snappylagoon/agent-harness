@@ -11,16 +11,10 @@ import { createTaskBoardDelegation } from "./Delegation";
 import type { ITaskBoardDelegationTracker } from "./Delegation";
 
 export interface ITaskBoardServiceConfig {
-  /** Tenant override; omitted uses the live `tenant` seam. */
   readonly tenant?: string;
-  /** Optional active-run lease tracker for deferred disposal. */
   readonly tracker?: ITaskBoardDelegationTracker;
 }
 
-/**
- * Cordis `taskBoard` service owned by `@agent-harness/plugin-task-board`.
- * Runs `IssueService` against the caller's unit of work so transactional mutations and outbox events stay atomic.
- */
 export class TaskBoardService extends Service implements ITaskBoardService {
   private readonly tenantOverride: string | undefined;
   readonly delegation: IDelegateLifecycle;
@@ -35,7 +29,6 @@ export class TaskBoardService extends Service implements ITaskBoardService {
     return this.tenantOverride ?? liveTenant(this.ctx)();
   }
 
-  /** Build an `IssueService` bound to `uow` and the plugin's live access/tenant seams. */
   forUnit(uow: ISessionUnitOfWork, options?: { readonly tenant?: string; readonly clock?: IssueServiceOptions["clock"] }): IssueService {
     return new IssueService({
       uow,

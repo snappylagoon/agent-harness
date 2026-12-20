@@ -1,5 +1,5 @@
 ﻿#![cfg_attr(windows,windows_subsystem="windows")]
-//! Task-only fixed native menu selection. Never a model, page or production control port.
+
 #[allow(dead_code)]
 #[path="../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]mod native;
 use std::{ffi::c_void,fs::{File,OpenOptions},io,os::windows::{ffi::OsStringExt,fs::OpenOptionsExt,io::{AsRawHandle,FromRawHandle}}};

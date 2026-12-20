@@ -11,7 +11,6 @@ import { denied } from "@agent-harness/agent/tools/Commands";
 import { HIGH_RISK_TOOLS, commandLinesOf, shellCommandsOf } from "@agent-harness/agent/tools/Permissions";
 import { terminalRunUnasked, terminalSendUnasked } from "@agent-harness/agent/tools/Terminals";
 
-// The terminal tools over a fake port: who may use which terminal, the command rules on typed text, the line cursor, the screen and the wait.
 
 const ME = "s1";
 const view = (id: string, extra: Partial<AgentTerminalView> = {}): AgentTerminalView => ({

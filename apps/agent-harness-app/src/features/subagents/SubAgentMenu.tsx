@@ -2,7 +2,6 @@ import { SubAgentTree } from "./SubAgentTree";
 import { summaryLine } from "./States";
 import type { SubAgentsOf } from "./useSubAgents";
 
-// The body of the sub-agent menu (lazy: it loads when the chip is first opened): a line that counts the sub-agents by state, then the tree.
 
 export default function SubAgentMenu({ sessionId, found, onNavigate }: { sessionId: string; found: SubAgentsOf; onNavigate: () => void }) {
   return (

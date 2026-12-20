@@ -2,8 +2,6 @@ import { expect, test } from "bun:test";
 
 import { startServing } from "@agent-harness/agent/tools/Serve";
 
-// The live check (docs/specs/reports/LIVE_SEARCH_CHECK.md, 5): Bun cuts a request that sends no byte for 10 s by default ("Bun.serve() timed out a
-// request after 10 seconds"). A search tool that waits on an embedding model for longer must not be cut.
 
 test("a tool call slower than Bun's default idle timeout of 10 seconds is answered, not cut", async () => {
   const served = await startServing({

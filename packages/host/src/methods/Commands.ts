@@ -1,12 +1,3 @@
-/**
- * The host's commands methods (docs/COMMANDS.md): list the commands a session offers, run one, and the gate that expands a typed
- * `/name` in a message. The rules live in the pure resolver of `plugin-commands` (`resolveCommand`); this file builds its inputs from the kernel
- * (the `commands` registry, who registered what, the working folder's files) and the session (its effective settings, the access
- * policy for the caller), and carries out what it resolved: one `switch` per union, each ending in `assertNever`.
- *
- * Also the read-only lists of the other menus: skills, tools and plugins. A plugin is listed by what it is, never by its options (which
- * may hold secrets).
- */
 
 import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SkillReferenceSource, TokenCountMethod, assertNever, commandInvocation, countTexts } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
@@ -44,17 +35,13 @@ import { originOfRow, providesSeam } from "./PluginOverrides";
 import { groupIdsByTool } from "./ToolGroupResolve";
 import { versionsOf } from "./Versions";
 
-/** The registry the commands come from, as a hook event and a trace name it. */
 export const COMMANDS_SOURCE = "commands";
 
-/** Whether the caller's token allows what a command needs (the API maps the requirement to a scope); the engine's own callers allow all. */
 export type CommandHolds = (requires: CommandRequires) => boolean;
 
 const allowAll: CommandHolds = () => true;
 
-// ── the catalogue ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The commands of a working folder, when the `commandsWorkspace` seam is mounted and the folder is there. Read at each call. */
 function workspaceSources(host: IHost, sessionId: string): ICommandSource[] {
   const root = host.kernel.root;
   const folder = root.get("commandsWorkspace");
@@ -65,7 +52,6 @@ function workspaceSources(host: IHost, sessionId: string): ICommandSource[] {
   return folder.read(path).commands.map(({ id, entry }) => ({ id, entry, plugin: null }));
 }
 
-/** What the resolver is given for one caller in one session (or none): the catalogue, the policy, and what the caller may do. */
 type CommandState = {
   readonly catalogue: readonly ICommandRow[];
   readonly policy: ICommandPolicy;
@@ -77,7 +63,6 @@ async function stateFor(host: IHost, env: SessionEnv, session: Session | null, c
   const settings = session === null ? DEFAULT_COMMAND_POLICY : await effectiveCommandSettings(env, session);
   const registered: ICommandSource[] = root.commands.list().map(({ id, entry, owner }) => ({ id, entry, plugin: owner ?? null }));
   const files = session !== null && settings.workspace ? workspaceSources(host, session.id) : [];
-  // what the caller may do to the session, decided once by the resolver (it reads the project role), then looked up per command
   const mayDo = {
     [CommandRequires.View]: session === null || (await sessionAccess(env, caller, session, SessionAction.View)),
     [CommandRequires.Run]: session === null || (await sessionAccess(env, caller, session, SessionAction.Run)),
@@ -100,9 +85,7 @@ async function stateFor(host: IHost, env: SessionEnv, session: Session | null, c
   };
 }
 
-// ── commands.list ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A command a person may edit or remove: a file directly in the host's commands folder, read as the user's own (not a built-in, a plugin's example, a working folder's or a namespaced one). */
 export function canEditCommand(host: IHost, entry: ICommandEntry): boolean {
   const folder = host.commandsDir;
   return folder !== null && entry.origin === CommandOrigin.User && entry.file !== undefined && resolve(dirname(entry.file)) === resolve(folder);
@@ -110,9 +93,7 @@ export function canEditCommand(host: IHost, entry: ICommandEntry): boolean {
 
 export type ListCommandsInput = { readonly caller: AiCaller; readonly sessionId?: string | null; readonly holds?: CommandHolds };
 
-/** One command as a client lists it. */
 export type CommandListed = {
-  /** The registry id (unique); `name` is what a person types. */
   readonly id: string;
   readonly name: string;
   readonly namespace: string | null;
@@ -120,16 +101,11 @@ export type CommandListed = {
   readonly kind: CommandKind;
   readonly arguments: readonly ICommandArgument[];
   readonly argumentHint: string;
-  /** The plugins row that registered it; null for a command of a working folder. */
   readonly plugin: string | null;
   readonly origin: string;
-  /** A file of the user's commands folder: `commands.save` and `commands.delete` may change it. */
   readonly canEdit: boolean;
-  /** On in this session's settings (and the active one of its name). */
   readonly enabled: boolean;
-  /** Why it is off: `not_enabled`, `disabled`, `workspace_off`, `colliding`, `shadowed`, `malformed`. */
   readonly disabledReason: string | null;
-  /** The caller may run it. */
   readonly allowed: boolean;
   readonly requires: CommandRequires;
   readonly access: string;
@@ -177,21 +153,16 @@ export async function listCommands(host: IHost, input: ListCommandsInput): Promi
   });
 }
 
-// ── commands.run ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type RunCommandInput = {
   readonly caller: AiCaller;
   readonly sessionId?: string | null;
-  /** The name, with or without the slash. */
   readonly command: string;
-  /** The text after the name, or the arguments by name. */
   readonly arguments?: string | Readonly<Record<string, unknown>>;
-  /** The person confirmed a command that asks for it. */
   readonly confirmed?: boolean;
   readonly holds?: CommandHolds;
 };
 
-/** What a run did, by kind of command. */
 export type CommandRunOutput =
   | { readonly kind: typeof CommandKind.Prompt; readonly command: string; readonly text: string; readonly sent: SendMessageOutput }
   | { readonly kind: typeof CommandKind.Action; readonly command: string; readonly ok: boolean; readonly message: string; readonly effects: readonly string[] }
@@ -199,7 +170,6 @@ export type CommandRunOutput =
 
 const slashless = (name: string): string => (name.startsWith("/") ? name.slice(1) : name);
 
-/** The refusal a resolution that did not resolve is, as the error a client reads. Exhaustive over the other states. */
 function refusalOf(resolution: Exclude<Resolution, { readonly kind: typeof ResolutionKind.Resolved }>): SessionRefused | SessionForbidden | SessionNotFound {
   switch (resolution.kind) {
     case ResolutionKind.Unknown:
@@ -224,7 +194,6 @@ function refusalOf(resolution: Exclude<Resolution, { readonly kind: typeof Resol
   }
 }
 
-/** Carry out a resolved command: a prompt is sent as a message, an action runs with the caller's identity, a client command is handed back. */
 async function perform(host: IHost, input: RunCommandInput & { readonly sessionId: string }, resolution: Extract<Resolution, { readonly kind: typeof ResolutionKind.Resolved }>): Promise<CommandRunOutput> {
   const { command, plan } = resolution;
   host.kernel.root.provenance.record({ kind: "command", registry: "commands" satisfies RegistryKey, id: command.id, ref: input.sessionId });
@@ -281,12 +250,7 @@ export async function runCommand(host: IHost, input: RunCommandInput): Promise<C
   }
 }
 
-// ── skill mentions ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * The body of the skill `name` as a mention appends it: rendered with no inputs. A user mention is explicit, so a skill that keeps itself from
- * the model (`disableModelInvocation`) is allowed; the commands settings do not gate skills. A name that is no skill, or a skill that needs inputs, is null.
- */
 function renderedSkill(host: IHost, name: string, mention?: { readonly arguments: string; readonly sessionId: string }): string | null {
   const entry = host.kernel.root.skills.get(name);
   if (entry === undefined || entry.userInvocable === false) {
@@ -294,7 +258,6 @@ function renderedSkill(host: IHost, name: string, mention?: { readonly arguments
   }
   try {
     if (mention !== undefined) {
-      // the trace names the skill and the hash of the text that was used (the entry's `version`)
       host.kernel.root.provenance.record({ kind: "skill", registry: "skills" satisfies RegistryKey, id: name, ref: mention.sessionId });
     }
     return entry.invoke === undefined ? entry.render() : entry.invoke({ arguments: mention?.arguments ?? "", ...(mention === undefined ? {} : { sessionId: mention.sessionId }) });
@@ -303,17 +266,10 @@ function renderedSkill(host: IHost, name: string, mention?: { readonly arguments
   }
 }
 
-/** The text of the arguments a person typed: what `commands.run` reads for `$skill` mentions (never the command's own template). */
 const typedArguments = (given: RunCommandInput["arguments"]): string =>
   typeof given === "string" ? given : Object.values(given ?? {}).filter((value): value is string => typeof value === "string").join(" ");
 
-// ── the message gate ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * The port the session layer asks (`env.commands`): the same resolver as `commands.run`. A name no command has is not a command
- * (the message goes on as typed); a command that is off, forbidden or wrongly called refuses the send; a prompt command is expanded;
- * an action or a client command is refused (`command_not_expandable`: a send has no one to confirm and no app to hand it to).
- */
 export function commandGate(host: IHost): ICommandGate {
   return {
     skillBody: (name, mention) => renderedSkill(host, name, mention),
@@ -352,9 +308,7 @@ export function commandGate(host: IHost): ICommandGate {
   };
 }
 
-// ── skills, tools and plugins ───────────────────────────────────────────────────────────────────────────────────────
 
-/** Where a skill comes from (core `SkillOrigin`): kept exported here for the importers of the host. */
 export { SkillOrigin };
 
 export type SkillListed = {
@@ -363,29 +317,18 @@ export type SkillListed = {
   readonly loading: string;
   readonly plugin: string | null;
   readonly inputs: readonly { readonly name: string; readonly description: string }[];
-  /** `user`, `bundle:<name>`, `internal`, `shipped`, or the harness folder it was read from: `claude`, `dsh`, `agents`, `codex`, `antigravity` (core `SkillOrigin`). */
   readonly origin: string;
-  /** Only a user-owned skill can be written with `skills.put`: the others are copied to edit. */
   readonly editable: boolean;
-  /** How many tools and MCP servers the skill refers to, and how many of those are not `found`. */
   readonly referenceCount: number;
   readonly brokenCount: number;
-  /** An ESTIMATE of what the skill occupies in context (`tokensMethod`): the listing is always there, the body when it loads, the files when they are read. */
   readonly tokens: { readonly listing: number; readonly body: number; readonly files: number };
   readonly tokensMethod: TokenCountMethod;
-  /** The scope of the script tools linked to the skill; null when none is linked. */
   readonly scope: "user" | "project" | null;
-  /** The script tools whose manifest names the skill. */
   readonly linkedTools: readonly string[];
 };
 
-/** The skill as `skillSummary` and the loader know it, when the entry is a folder's: its `when_to_use` and attached text files. */
 const skillOf = (entry: object): Partial<ISkillFolderEntry>["skill"] => (entry as Partial<ISkillFolderEntry>).skill;
 
-/**
- * What a skill costs in context, by the shared counter (`countTexts`, an estimate): `listing` is the line the model always sees (name, then the description with
- * its `when_to_use`, cut as `skillSummary` cuts it), `body` the template as rendered, `files` the attached text files (their paths and contents).
- */
 function skillTokens(name: string, entry: ISkillEntry): { readonly tokens: SkillListed["tokens"]; readonly tokensMethod: TokenCountMethod } {
   const skill = skillOf(entry);
   const listing = `- ${name}: ${skillSummary({ description: entry.description ?? "", whenToUse: skill?.whenToUse ?? null })}`;
@@ -398,7 +341,6 @@ const INTERNAL_SKILLS_MODULE = "@agent-harness/plugin-skills/Internal";
 
 const skillFilesOf = (host: IHost): SkillsFiles | undefined => host.kernel.root.get("skillsFiles" as never) as SkillsFiles | undefined;
 
-/** The origin of a registered skill: a folder under a user-owned root is `user`, one read from another harness's folder says which (read-only), an id with a `<name>:` prefix is a bundle's, the internal plugin's is `internal`, the rest is shipped. */
 function originOf(host: IHost, id: string, entry: object, owner: string | undefined): string {
   const directory = (entry as Partial<ISkillFolderEntry>).directory;
   if (directory !== undefined && skillFilesOf(host)?.owns(directory) === true) {
@@ -418,20 +360,16 @@ function originOf(host: IHost, id: string, entry: object, owner: string | undefi
 
 const loadingOf = (entry: object): string => (entry as { readonly skill?: { readonly loading?: string } }).skill?.loading ?? "on_demand";
 
-// ── what a skill refers to ──────────────────────────────────────────────────────────────────────────────────────────
 
-/** The resolutions kept per host: valid for one registry revision, keyed by skill content and by the scope (MCP servers, session tool list). */
 type ReferenceCache = { revision: number; readonly entries: Map<string, ISkillReferences> };
 
 const referenceCaches = new WeakMap<IHost, ReferenceCache>();
 const MAX_CACHED_REFERENCES = 2000;
 
-/** How many resolutions were computed (not served from the cache): for the cache test. */
 export const referenceResolutions = { count: 0 };
 
 type ReferenceScope = { readonly scope: ISkillReferenceScope; readonly fingerprint: string };
 
-/** The scope of a call: with a session, the tools its agent has on (unset: every tool); without, none. */
 async function referenceScopeOf(host: IHost, input: { readonly caller?: AiCaller; readonly sessionId?: string | null }): Promise<ReferenceScope> {
   if (input.sessionId === undefined || input.sessionId === null || input.caller === undefined) {
     return { scope: {}, fingerprint: "" };
@@ -445,7 +383,6 @@ async function referenceScopeOf(host: IHost, input: { readonly caller?: AiCaller
   return enabled === null ? { scope: {}, fingerprint: "" } : { scope: { enabledTools: new Set(enabled) }, fingerprint: [...enabled].sort().join(",") };
 }
 
-/** The references of every mounted skill (or the one named), resolved against the live registry and MCP servers. */
 function referencesOf(host: IHost, rows: readonly { readonly id: string; readonly entry: { readonly render: () => string; readonly allowedTools?: readonly string[] } }[], scoped: ReferenceScope): Map<string, ISkillReferences> {
   const tools = host.kernel.root.tools;
   let cache = referenceCaches.get(host);
@@ -453,7 +390,6 @@ function referencesOf(host: IHost, rows: readonly { readonly id: string; readonl
     cache = { revision: tools.revision, entries: new Map() };
     referenceCaches.set(host, cache);
   }
-  // with no `mcp-servers` row mounted there are no servers to refer to
   const servers: IReferenceServer[] = host.kernel.root.get("mcp") === undefined ? [] : host.listMcpServers().items.map((server) => ({ id: server.id, enabled: server.enabled }));
   const registry: IRegistryTool[] = tools.list().map(({ id, owner }) => ({ name: id, server: toolServerOf(id), plugin: owner ?? null, enabled: true }));
   const context = createHash("sha1").update(JSON.stringify([servers, scoped.fingerprint])).digest("hex");
@@ -476,7 +412,6 @@ function referencesOf(host: IHost, rows: readonly { readonly id: string; readonl
 type SkillLinks = { readonly scope: "user" | "project" | null; readonly linkedTools: readonly string[] };
 const NO_LINKS: SkillLinks = { scope: null, linkedTools: [] };
 
-/** For each skill name the plugin turn-tool rows that name it and their scope (the first tool's: the skill and its tools are written into one scope). A script tool is linked by its bare name. */
 function linksOf(plugged: readonly PluggedToolRow[]): Map<string, SkillLinks> {
   const links = new Map<string, SkillLinks>();
   const add = (skill: string, scope: "user" | "project" | null, name: string): void => {
@@ -491,7 +426,6 @@ function linksOf(plugged: readonly PluggedToolRow[]): Map<string, SkillLinks> {
   return links;
 }
 
-/** A turn-tool row a plugin listed, with the plugin that listed it. */
 export type PluggedToolRow = { readonly plugin: string; readonly row: TurnToolRow };
 
 async function turnToolsQueryOf(host: IHost, sessionId: string | null | undefined, caller: AiCaller | undefined): Promise<TurnToolsQuery> {
@@ -508,10 +442,6 @@ async function turnToolsQueryOf(host: IHost, sessionId: string | null | undefine
   }
 }
 
-/**
- * The rows the `list` of each live `turn_tools` entry gives (same grant predicate as a turn). With a session its id is asked; with none (the settings screens)
- * the roots of the projects the caller can list, else no project. A throw or rejection gives no rows for that entry and is logged; a list never fails because of them.
- */
 export async function pluginTurnToolRows(host: IHost, sessionId?: string | null, caller?: AiCaller): Promise<readonly PluggedToolRow[]> {
   const query = await turnToolsQueryOf(host, sessionId, caller);
   const plugins = host.kernel.snapshot().plugins;
@@ -529,7 +459,6 @@ export async function pluginTurnToolRows(host: IHost, sessionId?: string | null,
   return rows;
 }
 
-/** `skills.list`: the skills mounted now, with how many tools each refers to (in the session, when one is given). */
 export async function listSkills(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }> {
   const rows = host.kernel.root.skills.list();
   const references = referencesOf(host, rows, await referenceScopeOf(host, input));
@@ -562,7 +491,6 @@ export type SkillDetailed = SkillListed & {
   readonly references: ISkillReferences;
 };
 
-/** `skills.get`: one skill in full, with what the model reads of it and what it refers to (in the session, when one is given). */
 export async function getSkill(host: IHost, name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed> {
   const scoped = await referenceScopeOf(host, input);
   const detailed = skillDetailed(host, name, scoped);
@@ -596,22 +524,15 @@ function skillDetailed(host: IHost, name: string, scoped: ReferenceScope): Skill
   };
 }
 
-// ── the history of the person's own skills ──────────────────────────────────────────────────────────────────────────
 
-/**
- * The content hash of a skill: of its SKILL.md and the text files beside it, as the history stores it (after the secret scrub), and nothing else (not the
- * absolute folder, not the load hash). What `skills.put` answers as `content_hash` and takes as `expected_revision`.
- */
 export const skillContentHash = (skillMd: string, files: Readonly<Record<string, string>>): string => scrubbedContentHash({ skillMd, files });
 
-/** The hash the registration gives a recorded (already scrubbed) skill content: the same fields as `skillContentHash`. */
 export function skillHashOf(content: Readonly<Record<string, unknown>> | null): string {
   return content === null ? scrubbedContentHash(null) : defaultContentHash({ skillMd: content["skillMd"], files: content["files"] });
 }
 
 type SkillCaller = { readonly id: string };
 
-/** The folders a write may use: where this skill lives (a user-owned skill's own folder) or where a new one goes. */
 function writeTargetOf(host: IHost, name: string): { readonly root: string; readonly folder: string } {
   const files = skillFilesOf(host);
   const directory = files?.directory ?? null;
@@ -632,7 +553,6 @@ function writeTargetOf(host: IHost, name: string): { readonly root: string; read
   return { root: directory, folder: join(directory, name) };
 }
 
-/** The hash the skill folder has now (the hash of null when there is none): what a revision and a restore compare. */
 function liveHashOf(folder: string): string {
   const path = join(folder, "SKILL.md");
   return existsSync(path) ? skillContentHash(readFileSync(path, "utf8"), readSkillFiles(folder).files) : skillHashOf(null);
@@ -640,12 +560,6 @@ function liveHashOf(folder: string): string {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/**
- * `skills.put`: write a user-owned skill (its `SKILL.md` and the text files beside it) through the writer `skill_write` uses; the files not named are removed.
- * A skill of another origin is refused (copy it to your own), a name off the rule is refused, a folder that does not load is put back and refused. It runs no
- * script: a dynamic `!command` in the body stays under the deployment's own `dynamicContext` policy when the skill is used. With `expectedRevision` a skill
- * that no longer hashes so is `version_conflict` and nothing is written. The write is recorded after it succeeded (best effort: the save stands when the history fails).
- */
 export async function putSkill(
   host: IHost,
   input: { readonly name: string; readonly skillMd: string; readonly files?: Readonly<Record<string, string>>; readonly expectedRevision?: string; readonly note?: string; readonly caller?: SkillCaller },
@@ -690,11 +604,6 @@ export async function putSkill(
   };
 }
 
-/**
- * The skills applier of the history (kind `skill`, key the skill name): a restore writes the recorded `SKILL.md` and files back through the same writer as
- * `skills.put` (the loader's checks run again), and runs no script. It refuses when the skill on disk is not what the latest version recorded
- * (`version_conflict`) and for a skill that is not the person's own.
- */
 export function skillsApplier(host: IHost): IVersionApplier {
   return {
     async apply(key, content, context): Promise<void> {
@@ -732,18 +641,14 @@ export type ToolDetailed = {
   readonly server: string | null;
   readonly tokens: number;
   readonly tokensMethod: TokenCountMethod;
-  /** The skills that refer to it (declared or detected), without a session's scope. */
   readonly usedBySkills: readonly string[];
-  /** The ids of the tool groups it belongs to: derived and custom, sorted. */
   readonly groups: readonly string[];
 };
 
-/** An ESTIMATE of the tokens a tool's definition (name, description, input schema: what the model is sent) adds to every request, by the shared counter (`countTexts`). */
 function definitionTokens(name: string, entry: { readonly description?: string; readonly inputSchema?: unknown }): number {
   return countTexts([JSON.stringify({ name, description: entry.description ?? "", inputSchema: entry.inputSchema ?? {} })])[0] ?? 0;
 }
 
-/** `tools.get`: one tool in full: the schemas of its input and, when it declares one, of its result. Never a session's working folder. */
 export async function getTool(host: IHost, name: string): Promise<ToolDetailed> {
   const row = host.kernel.root.tools.list().find((one) => one.id === name);
   if (row === undefined) {
@@ -770,7 +675,6 @@ export async function getTool(host: IHost, name: string): Promise<ToolDetailed> 
   };
 }
 
-/** The names of the skills whose references name the tool, declared or detected. */
 function usedBySkills(host: IHost, tool: string): string[] {
   const rows = host.kernel.root.skills.list();
   const references = referencesOf(host, rows, { scope: {}, fingerprint: "" });
@@ -781,25 +685,17 @@ export type ToolListed = {
   readonly name: string;
   readonly description: string;
   readonly access: "read" | "write";
-  /** In this session's tool list (`agent.tools.enabled`; unset: every tool). */
   readonly enabled: boolean;
-  /** The working folder of a file tool, shown only to the session's owner; null otherwise. */
   readonly workspace: string | null;
   readonly plugin: string | null;
-  /** The MCP server the tool belongs to; null for any other tool. */
   readonly server: string | null;
-  /** An ESTIMATE of the tokens its definition adds to every request. */
   readonly tokens: number;
   readonly tokensMethod: TokenCountMethod;
-  /** The ids of the tool groups it belongs to: the derived ones (topic, MCP server) and the custom ones, sorted. */
   readonly groups: readonly string[];
-  /** For a script tool: where it lives; null for any other tool. */
   readonly scope: "user" | "project" | null;
-  /** For a script tool: the skill it is linked to; null otherwise. */
   readonly linkedSkill: string | null;
 };
 
-/** The group ids of every mounted tool, by tool name: derived groups of the registry plus the host-wide custom ones. */
 async function toolGroupIds(host: IHost, plugged: readonly PluggedToolRow[] = []): Promise<Map<string, string[]>> {
   const custom = await host.withEnv((env) => env.uow.toolGroups.list());
   const tools = host.kernel.root.tools.list().map(({ id, entry, owner }) => ({ name: id, access: entry.access ?? "write", plugin: owner ?? null, server: toolServerOf(id) }));
@@ -808,7 +704,6 @@ async function toolGroupIds(host: IHost, plugged: readonly PluggedToolRow[] = []
   return groupIdsByTool([...tools, ...pluginRows], custom);
 }
 
-/** `tools.list`: the tools mounted, and for a session whether each is enabled in it. */
 export async function listTools(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }> {
   const plugged = await pluginTurnToolRows(host, input.sessionId, input.caller);
   const groups = await toolGroupIds(host, plugged);
@@ -819,7 +714,6 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
     const conversationId = session === null ? null : session.id.replaceAll("-", "");
     const registered = host.kernel.root.tools.list();
     const names = new Set(registered.map(({ id }) => id));
-    // the rows a plugin's turn-tools entry lists (the browser tools and the script___ tools are two such plugins): never twice, never shadowing a core tool
     const taken = new Set(names);
     const pluggedTurnTools: ToolListed[] = [];
     for (const { plugin, row } of plugged) {
@@ -851,41 +745,28 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
   });
 }
 
-/** What a plugin row is now, as a person reads it. */
 export const PluginListStatus = { Mounted: "mounted", Failed: "failed", Disabled: "disabled", Loading: "loading" } as const;
 export type PluginListStatus = (typeof PluginListStatus)[keyof typeof PluginListStatus];
 
 export type PluginListed = {
   readonly id: string;
   readonly module: string;
-  /** The name a person reads, from the manifest; the id when there is none. */
   readonly title: string;
-  /** One short line from the manifest; empty when there is none. */
   readonly description: string;
   readonly category: PluginCategory;
   readonly author: string | null;
   readonly repo: string | null;
   readonly experimental: boolean;
-  /** `core` or `community`, derived from the trust tier by the kernel; a plugin never sets it. */
   readonly kind: PluginKind;
-  /** The registries it has entries in (`tools`, `skills`, `commands` ...). */
   readonly registries: readonly string[];
-  /** The version one of its entries states, when one does. */
   readonly version: string | null;
   readonly status: PluginListStatus;
-  /** `builtin`, or `system_modified` when the person's override differs from what the plugins file ships. */
   readonly origin: PluginOrigin;
-  /** Whether the row is switched on now. */
   readonly enabled: boolean;
-  /** False for a row that provides a seam: turning it off would stop the host. */
   readonly canDisable: boolean;
-  /** The data the plugin declared through `ctx.data`; left out when it declared none. */
   readonly data?: PluginListedData;
-  /** The trust tier, from the source (docs/PLUGIN_CAPABILITIES.md). */
   readonly trust: PluginTrust;
-  /** What the plugin declares and where each stands (default closed: only a granted one is in force). */
   readonly capabilities: readonly IPluginCapabilityRow[];
-  /** The native half the plugin needs (browser or computer) and whether it is available now; left out when the plugin has none. */
   readonly native?: PluginNativeHalf;
 };
 
@@ -895,7 +776,6 @@ export type PluginListedData = {
   readonly vectors: boolean;
 };
 
-/** The four words of the wire for the kernel's eight statuses: a swap or a wait reads as loading, a lost plugin as failed. */
 function listStatus(status: PluginStatus): PluginListStatus {
   switch (status) {
     case PluginStatus.Active:
@@ -916,8 +796,6 @@ function listStatus(status: PluginStatus): PluginListStatus {
   }
 }
 
-/** `plugins.list`: the plugins rows and what they are. Never their options: those may hold secrets. */
-/** The `data` field of a plugin row, from the data service when it is mounted and the plugin declared a collection. */
 function dataOfPlugin(host: IHost, id: string): { readonly data?: PluginListedData } {
   const service = host.kernel.root.get("data") as { declaredData?(plugin: string): PluginListedData } | undefined;
   const declared = service?.declaredData?.(id);
@@ -926,7 +804,6 @@ function dataOfPlugin(host: IHost, id: string): { readonly data?: PluginListedDa
 
 type ManifestFacts = Pick<PluginListed, "title" | "description" | "category" | "author" | "repo" | "experimental">;
 
-/** One manifest read per module for the life of the process: `plugins.list` stays cheap. */
 const manifestCache = new Map<string, ManifestFacts>();
 
 function manifestFactsOf(id: string, module: string): ManifestFacts {

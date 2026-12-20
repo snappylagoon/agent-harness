@@ -10,18 +10,11 @@ import type { CallContext } from "./Context";
 import { parseAfter, wireEvent } from "./Streams";
 import type { StreamItem } from "./Streams";
 
-// `events.subscribe`: the stored events of the bus whose type matches a pattern, the caller's own view of them (the host checks each event's
-// session per subscriber). Every item's cursor is the real seq of its event, never "". With `after` the missed events are replayed, then live;
-// without it the head is read first and the stream is live from there. A bus gap is one item `{ kind: "gap", floor, head }` with the head as cursor.
 
 const METHOD = "events.subscribe";
 
 const KNOWN_TYPES: readonly string[] = Object.values(EventType);
 
-/**
- * The scope check of `events.subscribe` and `events.read` per event type (EVENT_TYPE_SCOPES): every type a requested pattern can match
- * (the known types it matches, or the literal name) needs its scope. A missing one is `forbidden_scope`, naming the pattern.
- */
 export function requireEventScopes(c: Pick<CallContext, "caller">, types: readonly string[]): void {
   for (const pattern of types) {
     const matched = KNOWN_TYPES.filter((type) => matchTopic(pattern, type));
@@ -43,7 +36,6 @@ export async function* subscribeEvents(c: CallContext, p: Params): AsyncGenerato
     if (c.signal?.aborted === true) {
       return;
     }
-    // a `BusEvent` and a `BusGap` already have the wire spelling (every field is one word)
     const wire = wireEvent(METHOD, entry);
     if (wire !== null) {
       yield { cursor: String("kind" in entry ? entry.head : entry.seq), event: wire };

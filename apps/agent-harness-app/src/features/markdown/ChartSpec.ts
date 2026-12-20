@@ -1,4 +1,3 @@
-/** Inline data only, matching the Markdown renderer's no-automatic-external-fetch policy. */
 export function parseChartSpec(source: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(source);
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("A chart needs a JSON object.");

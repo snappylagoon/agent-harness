@@ -4,7 +4,6 @@ import { SKILL_MENTION_LIMITS, skillMentions } from "@agent-harness/core";
 import { SkillExpansionKind, expandSkillMentions } from "@agent-harness/sessions";
 import type { SkillExpansion } from "@agent-harness/sessions";
 
-// `$skill` mentions in a message (docs/COMMANDS.md, "Skill mentions"): which tokens are mentions, and what the appended blocks come to.
 
 const BODIES: Readonly<Record<string, string>> = { alpha: "Do alpha.", beta: "Do beta.", gamma: "Do gamma.", delta: "Do delta.", eps: "Do eps.", zeta: "Do zeta.", big: "x".repeat(30_000), huge: "y".repeat(30_000) };
 const bodyOf = (name: string): string | null => BODIES[name] ?? null;

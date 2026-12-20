@@ -30,7 +30,6 @@ export { selfEditParentRef } from "./ParentPolicy";
 export interface SelfEditParentInvocation {
   readonly sessionId: string; readonly turnId: string; readonly agent: AiAgent;
   readonly startAttempt: number;
-  /** Original active harness frame and its evolving transcript; absent outside that claimed turn. */
   readonly pending: () => AiPendingToolAuthorization | null;
   readonly acceptContext: (context: AiAgentContext) => void;
 }
@@ -39,13 +38,9 @@ export interface SelfEditBindingsInput {
   readonly parent: SelfEditParentInvocation; readonly capture: CapturedPreparation; readonly receipt: SelfEditPreparationReceipt;
   readonly processIdentity: SelfEditProcessIdentity;
   readonly credentialNames: Readonly<Record<string, readonly string[]>>;
-  /** Existing committed observer, owned by the feature driver. Each notice triggers a fresh canonical read. */
   readonly watch: (jobId: string, changed: () => void) => () => void;
-  /** Existing bounded log-review owner, called only after sensitive-output screening. */
   readonly errorCount: (screenedOutput: string) => number;
-  /** Dedicated committed-reader connection, separate from both active journal and bus-observer storage. */
   readonly unitOfWork: () => Promise<ISessionUnitOfWork>;
-  /** Existing native-owned job reservation, shared with child binding. */
   readonly reservePolicy: () => Promise<() => Promise<void>>;
   readonly recovery?: SelfEditPreparationRecovery;
 }
@@ -53,7 +48,6 @@ export interface SelfEditBoundGateContext { readonly job: SelfEditJob; readonly 
 
 export const SelfEditBindingOpenStage = { Redactor: "redactor", Current: "current", Frame: "frame", Credentials: "credentials", Policy: "policy", Recovery: "recovery", Grant: "grant" } as const;
 export type SelfEditBindingOpenStage = (typeof SelfEditBindingOpenStage)[keyof typeof SelfEditBindingOpenStage];
-/** Fixed owner boundary only: underlying exceptions may contain private filesystem or credential data. */
 export class SelfEditBindingOpenRefused extends Error {
   constructor(readonly stage: SelfEditBindingOpenStage) { super(`self_edit_binding_${stage}_refused`); }
 }
@@ -79,7 +73,6 @@ function preparedWorkspace(state: SelfEditState): SelfEditWorkspace | null {
   return null;
 }
 
-/** Trusted per-job composition: actual approval/journal, credential, private-directory and stopped-consumer owners. */
 export class SelfEditBindings {
   private readonly executions = new Map<SelfEditExecution, string>();
   private credentialsOwner!: SelfEditCredentials;
@@ -161,7 +154,6 @@ export class SelfEditBindings {
       return job;
     });
   }
-  /** Passed directly to SelfEditRuns; values stay private and the exact preparation receipt is required. */
   async credentials(receipt: SelfEditPreparationReceipt): Promise<SelfEditCredentials> {
     await this.current();
     if (!isDeepStrictEqual(receipt, this.input.receipt)) throw new Error("Credential receipt differs");
@@ -259,7 +251,6 @@ export class SelfEditBindings {
     });
     if (!stopped) return false;
     const directory = join(this.input.capture.workspacesRoot, binding.workspaceId, "storage", "operations");
-    // Base-advance retries retain reviewed child bindings. Old owned consumers may be observed stopped, never adopted as a new execution result.
     return operations.operationIntents.every(intent => intent.jobId === job.jobId && Number.isSafeInteger(intent.attempt) && intent.attempt >= 1 && intent.attempt <= job.attempt && intent.sessionId === binding.childSessionId && observeSelfEditOperation(intent, directory).state === "stopped");
   }
   async stopChild(binding: SelfEditChildBinding): Promise<void> {

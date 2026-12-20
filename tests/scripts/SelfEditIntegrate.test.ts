@@ -109,7 +109,6 @@ async function fixture(bulkFiles = 0) {
     },
     approval: { publish: async () => { throw new Error("unexpected extra approval"); }, wait: async () => null },
   };
-  // The actual native owner creates/checks the private deployment root before any proof uses it.
   const fence = await acquire();
   cleanups.push(async () => { for (const f of fences) await f.release(); await uow.rollback(); await store.close(); rmSync(root, { recursive: true, force: true }); });
   return { root, base, candidate, proofs, trials, deployment, job, service, uow, read, ports, adapter: new SelfEditIntegrationAdapter(ports), fence, acquire, behavior, counts: () => ({ gateRuns, reviews }) };

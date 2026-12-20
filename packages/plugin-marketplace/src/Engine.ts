@@ -9,13 +9,7 @@ import type { PluginManifest } from "@agent-harness/kernel";
 import { COMMUNITY_CATALOGUE_FILE, MarketplaceError, MarketplaceErrorCode, Scope, safeKey } from "./Store";
 import type { IInstalled, MarketplaceStore } from "./Store";
 
-/**
- * The engine installer (docs/MARKETPLACE.md, "Community plugins"): a community plugin is a GitHub repository whose release carries `plugin.json` and one prebuilt
- * JS file. This file fetches them through the store's `FetchLike`, checks them, caches them in `<stateDir>/cache/engine/<id>/<version>/` and records the install
- * state. It never mounts anything and never reads a trust level or a kind from `plugin.json`: the kernel derives both from where the row comes from.
- */
 
-/** The spec the install state uses for a community plugin. */
 export const COMMUNITY_MARKETPLACE = "community";
 export const communitySpec = (id: string): string => `${id}@${COMMUNITY_MARKETPLACE}`;
 
@@ -25,26 +19,20 @@ export type EngineStatus = (typeof EngineStatus)[keyof typeof EngineStatus];
 const API = "https://api.github.com/repos";
 const ENTRY_PATTERN = /^[A-Za-z0-9._-]+\.(?:js|mjs)$/;
 
-/** What `inspect` reports: what the person reads before they approve. */
 export interface IEngineInspected {
   readonly id: string;
   readonly title: string;
   readonly description: string;
   readonly version: string;
-  /** `github:owner/repo`. */
   readonly repo: string;
   readonly capabilities: readonly string[];
   readonly entry: string;
-  /** The sha256 (hex) of the entry file. */
   readonly sha256: string;
   readonly files: readonly string[];
 }
 
-/** Why an install or an update waits for the person. */
 export interface IEngineChange {
-  /** True for an update whose entry file is not the one that was approved. */
   readonly hashChanged: boolean;
-  /** True for an update whose capability set is not the one that was approved. */
   readonly capabilitiesChanged: boolean;
 }
 
@@ -54,21 +42,15 @@ export type EngineOutcome =
   | { readonly status: typeof EngineStatus.UpToDate; readonly inspected: IEngineInspected };
 
 export interface IEngineInstallOptions {
-  /** A tag; left out, the latest release. */
   readonly version?: string;
-  /** The person approved what `inspect` showed. Without it the answer is `needs_approval`. */
   readonly trusted?: boolean;
-  /** The sha256 the person saw in `inspect`: a download that differs is refused. */
   readonly expectedSha256?: string;
-  /** The id the catalogue lists: a manifest with another id is refused. */
   readonly expectedId?: string;
 }
 
-/** The engine installer as the host uses it: a fake can stand in for it in a test. */
 export interface IEngineInstaller {
   inspect(repo: string, version?: string, expectedId?: string): Promise<IEngineInspected>;
   install(repo: string, options?: IEngineInstallOptions): Promise<EngineOutcome>;
-  /** The newest release of an installed plugin, and whether it differs from what is installed. */
   checkUpdate(id: string): Promise<{ readonly inspected: IEngineInspected; readonly updateAvailable: boolean }>;
   update(id: string, options?: { readonly trusted?: boolean }): Promise<EngineOutcome>;
   uninstall(id: string): void;
@@ -76,14 +58,12 @@ export interface IEngineInstaller {
   catalogue(source: string): readonly ICommunityEntry[];
 }
 
-// ── the community catalogue ─────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ICommunityEntry {
   readonly id: string;
   readonly title: string;
   readonly author: string;
   readonly description: string;
-  /** `github:owner/repo`. */
   readonly repo: string;
   readonly category: PluginCategory;
 }
@@ -104,7 +84,6 @@ const CommunityEntry = z.object({
 
 const CommunityCatalogue = z.union([z.array(CommunityEntry), z.object({ plugins: z.array(CommunityEntry) })]);
 
-/** Parse the text of `community-plugins.json`: a list of entries, or `{ "plugins": [...] }`. Duplicate ids are refused. */
 export function parseCommunityCatalogue(text: string): readonly ICommunityEntry[] {
   let json: unknown;
   try {
@@ -127,7 +106,6 @@ export function parseCommunityCatalogue(text: string): readonly ICommunityEntry[
   return entries;
 }
 
-// ── helpers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const sha256Of = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
@@ -135,7 +113,6 @@ const sameSet = (left: readonly string[], right: readonly string[]): boolean => 
 
 const manifestInvalid = (message: string, details: Record<string, unknown> = {}): MarketplaceError => new MarketplaceError(MarketplaceErrorCode.ManifestInvalid, message, details);
 
-/** `github:owner/repo` or `owner/repo` to `owner/repo`. */
 function slugOf(repo: string): string {
   const slug = repo.replace(/^github:/, "");
   if (!/^[\w.-]+\/[\w.-]+$/.test(slug)) {
@@ -307,7 +284,6 @@ export class EngineInstaller implements IEngineInstaller {
     return { status: EngineStatus.Installed, inspected, installPath: folder, entry };
   }
 
-  /** Delete the cached versions of `id` other than `keep`. */
   private collectOld(id: string, keep: string): void {
     const root = join(this.store.engineCache, safeKey(id));
     if (!existsSync(root)) {
@@ -342,7 +318,6 @@ export class EngineInstaller implements IEngineInstaller {
     return held.source;
   }
 
-  /** Move an installed plugin to its newest release. A changed entry file or capability set needs approval again. */
   async update(id: string, options: { readonly trusted?: boolean } = {}): Promise<EngineOutcome> {
     const held = this.requireInstalled(id);
     return this.install(this.repoOf(held), { expectedId: id, ...(options.trusted === undefined ? {} : { trusted: options.trusted }) });
@@ -358,7 +333,6 @@ export class EngineInstaller implements IEngineInstaller {
     return this.store.listEngine();
   }
 
-  /** Read `community-plugins.json` of a catalogue repository: a folder, `owner/repo` on GitHub, or a git URL (cloned shallow into a temp folder). */
   catalogue(source: string): readonly ICommunityEntry[] {
     const local = resolve(source);
     if (existsSync(local) && statSync(local).isDirectory()) {

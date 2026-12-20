@@ -6,10 +6,7 @@ import type { PromptCard, PromptDetail, PromptParameter } from "../features/sett
 import { DEMO_PROMPT_IDS } from "../lib/Wire";
 import type { DemoVersions } from "./Versions";
 
-// The prompts of the engine's operations in the demo world: four built-in ones, each of which a person can replace by a file, and one whose hand-edited file the
-// "host" refused. The check is the app's own (the host's is the same rule): a file that fails it is refused and nothing is kept.
 
-// the host's codes for these refusals (`protocol/src/methods/Prompts.ts`)
 const PROMPT_NOT_FOUND = "prompt_not_found";
 const PROMPT_INVALID = "prompt_invalid";
 
@@ -41,7 +38,6 @@ const BUILTIN: Readonly<Record<string, PromptCard>> = {
 const fileOf = (card: PromptCard): string =>
   `---\ndescription: "${card.description}"\nparameters:\n${card.parameters.map((one) => `  - name: ${one.name}\n    required: ${one.required}\n    description: "${one.description}"\n`).join("")}---\n${card.template}`;
 
-/** A file somebody edited by hand and broke: the decide prompt uses a name it does not declare. */
 const BROKEN = fileOf(BUILTIN[DEMO_PROMPT_IDS.decide]!).replace("$choices.", "$choices, $limit.");
 
 type State = { text: string | null; refused: string | null };
@@ -53,7 +49,6 @@ export function createPrompts(versions: DemoVersions): Script {
   const detail = (id: string): PromptDetail => {
     const builtin = known(id);
     const state = states.get(id)!;
-    // a refused file is not in use: the built-in text is
     const own = state.text !== null && state.refused === null ? splitPrompt(state.text) : null;
     const current: PromptCard = own === null ? builtin : { ...builtin, description: /^description:\s*"?(.*?)"?\s*$/m.exec(state.text!)?.[1] ?? builtin.description, template: own.body };
     return { id, builtin, current, overridden: own !== null, fileText: state.text ?? fileOf(builtin), refused: state.refused, version: versions.latest("prompt", id) ?? 0 };
@@ -81,7 +76,6 @@ export function createPrompts(versions: DemoVersions): Script {
       const { id } = params as { id: string };
       known(id);
       states.set(id, { text: null, refused: null });
-      // the tombstone: a reset prompt stays restorable
       const version = versions.record("prompt", id, null);
       return { ...detail(id), version };
     },

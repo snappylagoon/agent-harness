@@ -1,23 +1,3 @@
-/**
- * The model API seam (docs/AUTH.md, "Model API seam"): what the `/api/v1` and `/api/alpha` routes call, so a route holds no
- * storage and no provider knowledge. `host.modelApi` is one narrow object over the host's `AiClient`; there is no second provider path.
- *
- * Every call, in this order: the scope (`models:call` or `*`, else `forbidden_scope`), the token's rate limit, its allowed models, its
- * output-token cap and its daily spend; then the call through the client; then one record (`ModelApiRecord`: a generation id, the model,
- * provider, tokens, cost, latency, finish reason, status and the token id as attribution, purpose `api`). `generation(id)` and
- * `generationContent(id)` read that record back in the spec's shapes. A refusal is a `ModelApiError` with its HTTP status and
- * the spec's `error_type`.
- *
- * The image, video, speech and transcription calls (`image`, `imageJobCreate`, `videoCreate`, `speech`, `transcribe` and the job reads)
- * pass the OpenRouter wire objects through. Each answers `Generated<T>`: the provider's result plus `generationId`, the id of the record
- * the call left, so the route sets `X-Generation-Id` from it. A job is remembered in `IModelApiJobs` (tenant + kind + job id -> the provider
- * address and the creating call's generation id): a poll or a content read goes to the same provider and answers the creating call's
- * generation id; an unknown id, or another tenant's, is a 404. The job's final cost is added to the creating record when a poll first
- * sees it completed.
- *
- * The record store is a port (`IModelApiRecords`); the default keeps the newest records in memory, which is what a token's daily spend is read
- * from too. A durable ledger behind the port is the one piece left (see docs/AUTH.md).
- */
 
 import {
   AiContentKind,
@@ -50,10 +30,8 @@ import { RateLimiter, modelAllowed } from "./ModelApiLimits";
 import { UnsupportedFields, kindModelOf, chatResultOf, chunkOf, endpointsOf, finishReasonOf, messagesResultOf, messagesToChat, modelIdOf, modelOf, responsesResultOf, responsesToChat } from "./ModelApiShapes";
 import type { Dropped } from "./ModelApiShapes";
 
-/** The prefix of a generation id (`gen-...`), the spec's `^gen-[0-9A-Za-z-]+$`. The one home of the literal. */
 export const GENERATION_ID_PREFIX = "gen-";
 
-/** The kinds of call a record names (the route it came through). */
 export const ModelApiKind = {
   Chat: "chat",
   Responses: "responses",
@@ -70,7 +48,6 @@ export const ModelApiKind = {
 } as const;
 export type ModelApiKind = (typeof ModelApiKind)[keyof typeof ModelApiKind];
 
-/** A refusal or failure of a model API call: the code, the HTTP status the route answers, and the spec's `error_type`. */
 export class ModelApiError extends Error {
   constructor(
     readonly code: string,
@@ -84,19 +61,15 @@ export class ModelApiError extends Error {
   }
 }
 
-/** Who is calling, and with what: what the route knows after it authenticated the bearer token. */
 export type ModelApiContext = {
   readonly caller: AiCaller;
   readonly tenant: string;
   readonly tokenId: string | null;
   readonly signal?: AbortSignal;
-  /** The token's scopes (`host.authenticate`): `models:call` or `*` is required. */
   readonly scopes: readonly string[];
-  /** The token's limits; absent or null: unlimited (a static or launch token). */
   readonly limits?: ITokenLimits | null;
 };
 
-/** What a call did not have or did not produce: absent as null. */
 type ModelApiOptional = {
   readonly tokenId: string | null;
   readonly provider: string | null;
@@ -106,12 +79,10 @@ type ModelApiOptional = {
   readonly errorMessage: string | null;
 };
 
-/** One call, as kept. */
 export type ModelApiRecord = ModelApiOptional & {
   readonly id: string;
   readonly tenant: string;
   readonly callerId: string;
-  /** The ledger purpose: `API_PURPOSE`. */
   readonly purpose: string;
   readonly kind: ModelApiKind;
   readonly model: string;
@@ -123,20 +94,16 @@ export type ModelApiRecord = ModelApiOptional & {
   readonly status: "ok" | "failed";
   readonly streamed: boolean;
   readonly createdAt: Date;
-  /** The request and the answer as sent and received, when the seam keeps bodies. */
   readonly request: unknown;
   readonly response: unknown;
 };
 
 export interface IModelApiRecords {
   put(record: ModelApiRecord): Promise<void>;
-  /** A record of this tenant by id, else null. */
   get(tenant: string, id: string): Promise<ModelApiRecord | null>;
-  /** USD this token spent since `since` (records with no price count 0). */
   spentSince(tokenId: string, since: Date): Promise<number>;
 }
 
-/** The newest `capacity` records in memory. */
 export class InMemoryModelApiRecords implements IModelApiRecords {
   private readonly rows = new Map<string, ModelApiRecord>();
 
@@ -165,29 +132,22 @@ export class InMemoryModelApiRecords implements IModelApiRecords {
   }
 }
 
-/** A job the seam created: where to ask for it again. */
 export type ModelApiJob = {
   readonly tenant: string;
   readonly kind: typeof ModelApiKind.ImageJob | typeof ModelApiKind.Video;
   readonly jobId: string;
-  /** `<provider>:<model>`: the provider that owns the job. */
   readonly address: string;
-  /** The model as the caller named it. */
   readonly model: string;
-  /** The id of the creating call's record. */
   readonly generationId: string;
   readonly tokenId: string | null;
-  /** The cost was added to the creating record. */
   readonly settled: boolean;
 };
 
 export interface IModelApiJobs {
   put(job: ModelApiJob): Promise<void>;
-  /** A job of this tenant, else null. */
   get(tenant: string, kind: ModelApiJob["kind"], jobId: string): Promise<ModelApiJob | null>;
 }
 
-/** The newest `capacity` jobs in memory. */
 export class InMemoryModelApiJobs implements IModelApiJobs {
   private readonly rows = new Map<string, ModelApiJob>();
 
@@ -211,10 +171,8 @@ export class InMemoryModelApiJobs implements IModelApiJobs {
   }
 }
 
-/** A media call's answer with the id of the record it left (the route's `X-Generation-Id`). */
 export type Generated<T> = { readonly result: T; readonly generationId: string };
 
-/** What the seam needs of the host's `AiClient` (it satisfies it). */
 export interface IModelApiClient {
   generate(request: ChatRequest, options?: { readonly caller?: AiCaller | null; readonly stream?: boolean }): AiCall;
   embed(address: string, inputs: string | readonly string[], settings?: { readonly dimensions?: number }): AiCall;
@@ -233,22 +191,18 @@ export interface IModelApiClient {
 
 export type ModelApiOptions = {
   readonly client: IModelApiClient;
-  /** The catalogue's enabled offerings (the host's `models()`). */
   readonly offerings: () => Promise<readonly ModelOffering[]>;
   readonly records?: IModelApiRecords;
   readonly jobs?: IModelApiJobs;
   readonly now?: () => Date;
-  /** Keep the request and answer bodies for `generationContent`. Default true. */
   readonly keepBodies?: boolean;
   readonly limiter?: RateLimiter;
 };
 
 export type EmbeddingsRequest = { readonly model: string; readonly input: unknown; readonly dimensions?: number; readonly encoding_format?: string; readonly [key: string]: unknown };
-/** The kinds that have a `GET <kind>/models` list. */
 export type ModelsKind = typeof ModelApiKind.Embeddings | typeof ModelApiKind.Rerank | typeof ModelApiKind.Image | typeof ModelApiKind.Video | typeof ModelApiKind.Speech | typeof ModelApiKind.Transcription;
 export type ModelsQuery = { readonly offset?: number; readonly limit?: number; readonly output_modalities?: string };
 
-/** A converted call's answer with what the conversion left out. */
 export type Reported<T> = { readonly result: T; readonly dropped: readonly Dropped[] };
 
 type Usage = { prompt: number; completion: number; cached: number; reasoning: number; cost: number | null };
@@ -272,7 +226,6 @@ function statusOfCall(error: AiCallError): number {
   }
 }
 
-/** A client error as the refusal the route answers. */
 export function modelApiErrorOf(error: AiCallError): ModelApiError {
   const status = statusOfCall(error);
   const type = error.errorType ?? (status === 429 ? ChatErrorType.RateLimitExceeded : status >= 500 ? ChatErrorType.ProviderUnavailable : ChatErrorType.InvalidRequest);
@@ -290,7 +243,6 @@ function usageOfTurn(turn: AiTurn): Usage {
   };
 }
 
-/** The spec's `api_type` of a record kind. */
 function apiTypeOf(kind: ModelApiKind): string {
   switch (kind) {
     case ModelApiKind.Embeddings:
@@ -335,17 +287,14 @@ export class ModelApi {
     this.keepBodies = options.keepBodies ?? true;
   }
 
-  // -- the checks ----------------------------------------------------------------------------------------------------------
 
   private scope(ctx: ModelApiContext): void {
-    // the door of the seam: models:call, ai:* or any ai:<category>; which kind a category reaches is the router's check
     const open = [Scope.Any, Scope.ModelsCall, AI_SCOPE_ALL, ...AI_SCOPES];
     if (!open.some((scope) => ctx.scopes.includes(scope))) {
       throw new ModelApiError(AiErrorCode.ForbiddenScope, `the token needs the ${Scope.ModelsCall} scope, ${AI_SCOPE_ALL} or an ai:<category> scope`, 403, ChatErrorType.PermissionDenied);
     }
   }
 
-  /** The checks before a call that names a model: scope, rate, model, output cap, daily spend. */
   private async admit(ctx: ModelApiContext, model: string, maxOutput: number | null | undefined): Promise<void> {
     this.scope(ctx);
     const limits = ctx.limits ?? null;
@@ -369,7 +318,6 @@ export class ModelApi {
     }
   }
 
-  /** The checks of a call with no model (a read): scope only. */
   private readOnly(ctx: ModelApiContext): void {
     this.scope(ctx);
   }
@@ -415,9 +363,7 @@ export class ModelApi {
     signal.addEventListener("abort", () => call.cancel("the client closed the request"), { once: true });
   }
 
-  // -- chat ----------------------------------------------------------------------------------------------------------------
 
-  /** `/chat/completions`: a `ChatResult`, or with `request.stream` the chunks (the stream ends with a usage chunk). Refusals throw before anything is sent. */
   async chat(request: ChatRequest, ctx: ModelApiContext): Promise<ChatResult | AsyncIterable<ChatStreamChunk>> {
     const maxOutput = (request as { max_completion_tokens?: number | null; max_tokens?: number | null }).max_completion_tokens ?? (request as { max_tokens?: number | null }).max_tokens;
     await this.admit(ctx, request.model ?? "", maxOutput);
@@ -501,13 +447,11 @@ export class ModelApi {
         yield { id, object: "chat.completion.chunk", created: head.created, model, choices: [], usage: { prompt_tokens: usage.prompt, completion_tokens: usage.completion, total_tokens: usage.prompt + usage.completion, ...(usage.cost === null ? {} : { cost: usage.cost }) } } as ChatStreamChunk;
       }
     } finally {
-      // a consumer that stops reading stops the model; the record is kept either way
       call.cancel("the consumer stopped reading");
       await this.keep(ctx, { id, kind: ModelApiKind.Chat, model, usage, startedAt, finish: failure === undefined ? finishReasonOf(stop) : null, streamed: true, ...(failure === undefined ? {} : { error: failure }), request, response: { completion: text.join("") } });
     }
   }
 
-  // -- responses and messages (converted over chat) --------------------------------------------------------------------------
 
   private convert(fn: () => { request: ChatRequest; dropped: readonly Dropped[] }): { request: ChatRequest; dropped: readonly Dropped[] } {
     try {
@@ -520,7 +464,6 @@ export class ModelApi {
     }
   }
 
-  /** `/responses` (text subset, not streamed): fields that cannot be carried are a 400; hints are dropped and listed in `dropped`. */
   async responses(request: ResponsesRequest, ctx: ModelApiContext): Promise<Reported<ResponsesResult>> {
     if (request.stream === true) {
       throw new ModelApiError(AiErrorCode.InvalidRequest, "responses: stream is not supported on this API yet", 400, ChatErrorType.InvalidRequest);
@@ -531,7 +474,6 @@ export class ModelApi {
     return { result: responsesResultOf(result, request, Math.floor(this.now().getTime() / 1000)), dropped };
   }
 
-  /** `/messages` (text subset, not streamed): as `responses`. */
   async messages(request: MessagesRequest, ctx: ModelApiContext): Promise<Reported<MessagesResult>> {
     if (request.stream === true) {
       throw new ModelApiError(AiErrorCode.InvalidRequest, "messages: stream is not supported on this API yet", 400, ChatErrorType.InvalidRequest);
@@ -542,9 +484,7 @@ export class ModelApi {
     return { result: messagesResultOf(result), dropped };
   }
 
-  // -- embeddings, rerank, decisions -------------------------------------------------------------------------------------------
 
-  /** `/embeddings`: text inputs, float vectors. */
   async embeddings(request: EmbeddingsRequest, ctx: ModelApiContext): Promise<Record<string, unknown>> {
     await this.admit(ctx, request.model, null);
     const input = request.input;
@@ -578,7 +518,6 @@ export class ModelApi {
     return body;
   }
 
-  /** `/rerank`. */
   async rerank(request: RerankRequest, ctx: ModelApiContext): Promise<RerankResult> {
     await this.admit(ctx, request.model, null);
     const id = `${GENERATION_ID_PREFIX}${newId()}`;
@@ -594,7 +533,6 @@ export class ModelApi {
     return { ...result, id: result.id ?? id };
   }
 
-  /** `/systemone` and `/api/alpha/decisions`. */
   async decide(request: DecisionsRequest, ctx: ModelApiContext): Promise<DecisionsResult> {
     await this.admit(ctx, request.model, null);
     const id = `${GENERATION_ID_PREFIX}${newId()}`;
@@ -610,7 +548,6 @@ export class ModelApi {
     return { ...result, id: result.id ?? id };
   }
 
-  /** `/ai/extractions`. */
   async extract(request: ExtractionsRequest, ctx: ModelApiContext): Promise<ExtractionsResult> {
     await this.admit(ctx, request.model, null);
     const id = `${GENERATION_ID_PREFIX}${newId()}`;
@@ -626,9 +563,7 @@ export class ModelApi {
     return { ...result, id: result.id ?? id };
   }
 
-  // -- images, video, speech, transcription (OpenRouter pass-through) ------------------------------------------------------------
 
-  /** One media call: the client call, one record on success and on error, the answer with its generation id. */
   private async media<T>(
     ctx: ModelApiContext,
     init: { kind: ModelApiKind; model: string; request: unknown; run: () => Promise<MediaAnswer<T> | AiCallError>; usage: (result: T) => Usage; response: (result: T) => unknown },
@@ -658,7 +593,6 @@ export class ModelApi {
     return job;
   }
 
-  /** A poll that first sees the job completed adds its cost to the creating record. */
   private async settle(job: ModelApiJob, status: string, cost: number | null | undefined): Promise<void> {
     if (job.settled || status !== "completed") {
       return;
@@ -674,7 +608,6 @@ export class ModelApi {
     return usage === undefined ? NO_USAGE : { ...NO_USAGE, prompt: usage.prompt_tokens, completion: usage.completion_tokens, cost: usage.cost ?? null };
   }
 
-  /** `POST /images`: the JSON answer; `stream: true` is a 400. */
   async image(request: ImageGenerationRequest, ctx: ModelApiContext): Promise<Generated<ImageGenerationResponse>> {
     if (request.stream === true) {
       throw new ModelApiError(AiErrorCode.InvalidRequest, "images: stream is not supported on this API yet", 400, ChatErrorType.InvalidRequest);
@@ -684,7 +617,6 @@ export class ModelApi {
     return { result: answer.result, generationId: id };
   }
 
-  /** `POST /images/jobs`: the provider's job object (202). */
   async imageJobCreate(request: ImageGenerationRequest, ctx: ModelApiContext): Promise<Generated<ImageGenerationJobResponse>> {
     await this.admit(ctx, request.model, null);
     const { answer, id } = await this.media(ctx, { kind: ModelApiKind.ImageJob, model: request.model, request, run: () => this.options.client.imageJobCreate(request, ctx.signal), usage: (r) => this.usageOfImage(r.usage), response: (r) => r });
@@ -692,7 +624,6 @@ export class ModelApi {
     return { result: answer.result, generationId: id };
   }
 
-  /** `GET /images/jobs/{jobId}`: asked of the provider that owns the job; answers the creating call's generation id. */
   async imageJobGet(jobId: string, ctx: ModelApiContext): Promise<Generated<ImageGenerationJobResponse>> {
     const job = await this.job(ModelApiKind.ImageJob, jobId, ctx);
     const answer = await this.options.client.imageJobGet(job.address, jobId, ctx.signal);
@@ -703,7 +634,6 @@ export class ModelApi {
     return { result: answer.result, generationId: job.generationId };
   }
 
-  /** `POST /videos`: the provider's job object (202). */
   async videoCreate(request: VideoGenerationRequest, ctx: ModelApiContext): Promise<Generated<VideoGenerationResponse>> {
     await this.admit(ctx, request.model, null);
     const { answer, id } = await this.media(ctx, { kind: ModelApiKind.Video, model: request.model, request, run: () => this.options.client.videoCreate(request, ctx.signal), usage: (r) => ({ ...NO_USAGE, cost: r.usage?.cost ?? null }), response: (r) => r });
@@ -711,7 +641,6 @@ export class ModelApi {
     return { result: answer.result, generationId: id };
   }
 
-  /** `GET /videos/{jobId}`. */
   async videoGet(jobId: string, ctx: ModelApiContext): Promise<Generated<VideoGenerationResponse>> {
     const job = await this.job(ModelApiKind.Video, jobId, ctx);
     const answer = await this.options.client.videoGet(job.address, jobId, ctx.signal);
@@ -722,7 +651,6 @@ export class ModelApi {
     return { result: answer.result, generationId: job.generationId };
   }
 
-  /** `GET /videos/{jobId}/content`: the file with its content type. */
   async videoContent(jobId: string, ctx: ModelApiContext): Promise<Generated<MediaBytes>> {
     const job = await this.job(ModelApiKind.Video, jobId, ctx);
     const answer = await this.options.client.videoContent(job.address, jobId, ctx.signal);
@@ -732,17 +660,14 @@ export class ModelApi {
     return { result: answer.result, generationId: job.generationId };
   }
 
-  /** `POST /audio/speech`: the audio bytes and their content type. */
   async speech(request: SpeechRequest, ctx: ModelApiContext): Promise<Generated<MediaBytes>> {
     await this.admit(ctx, request.model, null);
     const { answer, id } = await this.media(ctx, { kind: ModelApiKind.Speech, model: request.model, request, run: () => this.options.client.speechWire(request, ctx.signal), usage: () => NO_USAGE, response: (r) => ({ bytes: r.bytes.byteLength, content_type: r.contentType }) });
     return { result: answer.result, generationId: id };
   }
 
-  /** `POST /audio/transcriptions`: a JSON request or a multipart upload (`TranscribeUpload`). */
   async transcribe(request: TranscribeRequest, ctx: ModelApiContext): Promise<Generated<STTResponse>> {
     await this.admit(ctx, request.model, null);
-    // the audio bytes are not kept with the record
     const kept = isTranscribeUpload(request) ? { ...request, file: { filename: request.file.filename, contentType: request.file.contentType, bytes: request.file.bytes.byteLength } } : request;
     const { answer, id } = await this.media(ctx, {
       kind: ModelApiKind.Transcription,
@@ -755,9 +680,7 @@ export class ModelApi {
     return { result: answer.result, generationId: id };
   }
 
-  // -- models and generations --------------------------------------------------------------------------------------------------
 
-  /** `/models`: the offerings the token may call (its `allowedModels` filters the list), in the spec's `ModelsListResponse`. */
   async listModels(query: ModelsQuery, ctx: ModelApiContext): Promise<Record<string, unknown>> {
     this.readOnly(ctx);
     const wanted = query.output_modalities === undefined || query.output_modalities === "all" ? null : query.output_modalities.split(",").map((item) => item.trim());
@@ -770,10 +693,6 @@ export class ModelApi {
     return { data: page.map((offering) => modelOf(offering)), links: { next: null }, total_count: offerings.length };
   }
 
-  /**
-   * `GET <kind>/models`: the `/models` list narrowed to the offerings that produce that kind. The four media kinds answer in the
-   * spec's own list shape (`ImageModelsListResponse` and the like).
-   */
   async listModelsOfKind(kind: ModelsKind, query: Omit<ModelsQuery, "output_modalities">, ctx: ModelApiContext): Promise<Record<string, unknown>> {
     if (kind === ModelApiKind.Embeddings || kind === ModelApiKind.Rerank) {
       return await this.listModels({ ...query, output_modalities: kind }, ctx);
@@ -787,7 +706,6 @@ export class ModelApi {
     return { data: items.slice(offset, offset + (query.limit ?? 500)) };
   }
 
-  /** `/models/{author}/{slug}/endpoints`: a typed 404 when no offering is listed under that card id. */
   async modelEndpoints(author: string, slug: string, ctx: ModelApiContext): Promise<Record<string, unknown>> {
     this.readOnly(ctx);
     const id = `${author}/${slug}`;
@@ -807,7 +725,6 @@ export class ModelApi {
     return row;
   }
 
-  /** `/generation?id=`: the spec's `GenerationResponse`, built from the record. */
   async generation(id: string, ctx: ModelApiContext): Promise<Record<string, unknown>> {
     const row = await this.record(id, ctx);
     return {
@@ -858,7 +775,6 @@ export class ModelApi {
     };
   }
 
-  /** `/generation/content?id=`: the spec's `GenerationContentResponse`; the bodies are null when the seam keeps none. */
   async generationContent(id: string, ctx: ModelApiContext): Promise<Record<string, unknown>> {
     const row = await this.record(id, ctx);
     const request = row.request as { messages?: unknown[]; prompt?: string } | null;

@@ -5,11 +5,6 @@ import type { CommandValues, ICommandArgument, ICommandContext, ICommandEntry, I
 
 import type { ClientAction } from "./ClientActions";
 
-/**
- * What the built-in commands need of the host: a structural slice of `IHost` (`packages/host`), which this package does not import. An
- * action reaches the session only through these public methods, with the caller's identity; it gains no right the caller lacks. The
- * shapes are the parts the commands read.
- */
 export interface ICommandHost {
   getSession(input: { caller: AiCaller; sessionId: string }): Promise<{ session: { id: string; title: string | null; state: string; labels: Record<string, string> }; head: { id: string; state: string } | null; turnCount: number }>;
   updateSession(input: { caller: AiCaller; sessionId: string; title?: string | null; state?: "active" | "closed"; labels?: Record<string, string> }): Promise<unknown>;
@@ -30,10 +25,8 @@ export interface ICommandHost {
   exportSession(input: { caller: AiCaller; sessionId: string; format?: "markdown" | "json"; name?: string }): Promise<{ path: string; bytes: number; format: string }>;
 }
 
-/** The refusals of the on-demand session actions a person reads as a message rather than as an error (`SessionActionErrorCode`: nothing to do yet, or a turn is running). */
 const FRIENDLY: ReadonlySet<string> = new Set(Object.values(SessionActionErrorCode));
 
-/** Run `work`; a refusal that says what to do first (`FRIENDLY`) is answered as a refused outcome, any other error goes on. */
 export async function friendly(work: () => Promise<ICommandOutcome>): Promise<ICommandOutcome> {
   try {
     return await work();
@@ -46,15 +39,12 @@ export async function friendly(work: () => Promise<ICommandOutcome>): Promise<IC
   }
 }
 
-/** A count the way a person reads it: `950`, `12.4k`. */
 export const compactCount = (count: number): string => (count < 1000 ? String(count) : `${(count / 1000).toFixed(1)}k`);
 
 export const hostOf = (context: ICommandContext): ICommandHost => context.host as ICommandHost;
 export const callerOf = (context: ICommandContext): AiCaller => context.caller as AiCaller;
 
-/** A done action: what it says and the settings or records it changed (named, never valued). */
 export const done = (message: string, ...effects: string[]): ICommandOutcome => ({ ok: true, message, effects });
-/** A refusal the person reads. */
 export const refused = (message: string): ICommandOutcome => ({ ok: false, message });
 
 const argument = (type: ICommandArgument["type"], name: string, description: string, required: boolean, choices?: readonly string[]): ICommandArgument => ({
@@ -70,22 +60,18 @@ export const sessionArgument = (name: string, description: string): ICommandArgu
 
 type Common = Pick<ICommandEntry, "description" | "arguments" | "argumentHint" | "requires" | "confirm">;
 
-/** An action command: host code, no model call. */
 export function action(access: ICommandEntry["access"], common: Common, handler: (values: CommandValues, context: ICommandContext) => ICommandOutcome | Promise<ICommandOutcome>): ICommandEntry {
   return { kind: CommandKind.Action, access, ...common, handler };
 }
 
-/** A client command: the app does it. Read-only: it changes no session. */
 export function client(clientAction: ClientAction, common: Pick<ICommandEntry, "description" | "arguments" | "argumentHint">): ICommandEntry {
   return { kind: CommandKind.Client, access: CommandAccess.Read, ...common, clientAction };
 }
 
-/** A prompt command written in code: a template the model is sent. */
 export function prompt(access: ICommandEntry["access"], common: Common, template: string): ICommandEntry {
   return { kind: CommandKind.Prompt, access, ...common, template };
 }
 
-/** One built-in domain as a plugin: registers its commands (origin `builtin`) in `commands`; unmounting removes them. */
 export function domain(name: string, entries: Readonly<Record<string, ICommandEntry>>) {
   return definePlugin<Record<string, never>>({
     name,

@@ -1,4 +1,3 @@
-// Started processes of one e2e run, their logs, bounded waits and the cleanup that kills ONLY what this run started.
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
@@ -12,10 +11,8 @@ const started: Started[] = [];
 const extraPids = new Set<number>();
 let hooked = false;
 
-/** The error `waitFor` throws; its message starts with `STALE: <label>`. */
 export class StaleError extends Error {}
 
-/** Poll `condition` every `everyMs` until it returns a truthy value; after `timeoutMs` print and throw `STALE: <label>`. Never unbounded. */
 export async function waitFor<T>(condition: () => T | Promise<T>, timeoutMs: number, label: string, everyMs: number = 250): Promise<NonNullable<T>> {
   const begin = Date.now();
   let last = "";
@@ -35,7 +32,6 @@ export async function waitFor<T>(condition: () => T | Promise<T>, timeoutMs: num
   throw new StaleError(message);
 }
 
-/** Start a named child; stdout and stderr go to `<runDir>/<name>.log`. It is registered for `cleanupAll`. */
 export function startProcess(name: string, command: string, args: readonly string[], options: { runDir: string; env?: Record<string, string>; cwd?: string }): Started {
   hookCleanup();
   mkdirSync(options.runDir, { recursive: true });
@@ -51,7 +47,6 @@ export function startProcess(name: string, command: string, args: readonly strin
   return one;
 }
 
-/** Kill a process and its children (taskkill /T /F on Windows, SIGKILL elsewhere). Returns whether it was stopped or already gone. */
 export function killTree(pid: number): boolean {
   if (process.platform === "win32") {
     const out = spawnSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { encoding: "utf8" });
@@ -60,12 +55,10 @@ export function killTree(pid: number): boolean {
   try {
     process.kill(pid, "SIGKILL");
   } catch {
-    // already gone
   }
   return true;
 }
 
-/** Register a pid started outside `startProcess` (for example a browser the run launched) so the cleanup stops it too. */
 export function registerPid(pid: number): void {
   hookCleanup();
   extraPids.add(pid);
@@ -86,7 +79,6 @@ export function listProcesses(): Listed[] {
 
 const OWN_CHILD_NAMES = ["msedgewebview2.exe", `${HARNESS_NAME}-api.exe`];
 
-/** The processes below `roots` (any depth) whose exe is one the app starts: the WebView2 processes and the sidecar. Pure. */
 export function descendantsOf(all: readonly Listed[], roots: readonly number[], names: readonly string[] = OWN_CHILD_NAMES): Listed[] {
   const found = new Map<number, Listed>();
   let frontier = [...roots];
@@ -103,10 +95,6 @@ export function descendantsOf(all: readonly Listed[], roots: readonly number[], 
   return [...found.values()].filter((one) => names.includes(one.name.toLowerCase()));
 }
 
-/**
- * Stop everything this run started: the registered processes (by pid, with their trees), the WebView2 and sidecar processes below them (found
- * before the kill, since a killed parent loses its children's link), then check nothing is left and print the result. Safe to call twice.
- */
 export function cleanupAll(): { stopped: number; leftover: number[] } {
   const roots = [...started.map((one) => one.pid), ...extraPids];
   if (roots.length === 0) {

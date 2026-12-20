@@ -1,4 +1,3 @@
-/** `MikroSessionSummaryRepository`: `ISessionSummaryRepository` over MikroORM (the rolling summaries and the turn summaries). */
 
 import type { SessionSummary, SessionTurnSummary } from "@agent-harness/sessions";
 import type { ISessionSummaryRepository } from "@agent-harness/sessions/repositories/Summaries";

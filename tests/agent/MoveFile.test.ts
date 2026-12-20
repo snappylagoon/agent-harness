@@ -12,7 +12,6 @@ import { inFullFolder } from "@agent-harness/agent/tools/WorkspaceFolders";
 
 import { FILES } from "../support/FileTools";
 
-// `move_file`: a move or a rename inside the folders the file tools reach, never replacing anything.
 
 const SESSION = "22222222-2222-4222-8222-222222222222";
 const base = mkdtempSync(join(tmpdir(), "ah-move-"));

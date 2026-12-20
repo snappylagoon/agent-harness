@@ -1,24 +1,3 @@
-/**
- * The life of one community plugin in the app, as a state machine (AGENTS.md). One pure reducer owns every transition; the app derives its buttons from the state.
- *
- * | From                | Event                         | To                                                         |
- * |---------------------|-------------------------------|------------------------------------------------------------|
- * | available           | Install                       | downloading (install)                                      |
- * | downloading         | Downloaded                    | awaiting_approval                                          |
- * | awaiting_approval   | Approved                      | installed_disabled, or enabled when an update of an enabled one |
- * | awaiting_approval   | Declined                      | available (install) or update_available (update)           |
- * | installed_disabled  | Enable                        | enabled                                                    |
- * | enabled             | Disable                       | installed_disabled                                         |
- * | enabled, disabled   | UpdateFound                   | update_available                                           |
- * | update_available    | Update                        | downloading (update)                                       |
- * | update_available    | Enable, Disable               | update_available (the flag flips)                          |
- * | installed, update_available | Remove                | removing                                                   |
- * | removing            | Removed                       | available                                                  |
- * | downloading, awaiting_approval, removing | Fail     | failed (the state it left is kept)                         |
- * | failed              | Retry                         | the state it left                                          |
- *
- * Any other pair is a stale or illegal event: the state is returned unchanged (the same object).
- */
 
 export const CommunityState = {
   Available: "available",
@@ -32,11 +11,10 @@ export const CommunityState = {
 } as const;
 export type CommunityState = (typeof CommunityState)[keyof typeof CommunityState];
 
-/** What a download is for. */
 export const CommunityFlow = { Install: "install", Update: "update" } as const;
 export type CommunityFlow = (typeof CommunityFlow)[keyof typeof CommunityFlow];
 
-type Pending = { readonly flow: CommunityFlow; /** Whether the plugin was on before an update started. */ readonly enabled: boolean };
+type Pending = { readonly flow: CommunityFlow;  readonly enabled: boolean };
 
 export type CommunityStateValue =
   | { readonly state: typeof CommunityState.Available }
@@ -58,7 +36,6 @@ export const CommunityEvent = {
   UpdateFound: "update_found",
   Update: "update",
   Remove: "remove",
-  /** The fact that the files and the state record are gone. */
   Removed: "removed",
   Fail: "fail",
   Retry: "retry",
@@ -71,7 +48,6 @@ export const initialCommunityState: CommunityStateValue = { state: CommunityStat
 
 const at = <S extends CommunityState>(state: S): Extract<CommunityStateValue, { readonly state: S }> => ({ state }) as Extract<CommunityStateValue, { readonly state: S }>;
 
-/** Apply one event. Exhaustive over the events; a stale or illegal one returns `current` itself. */
 export function reduceCommunity(current: CommunityStateValue, input: CommunityEventPayload): CommunityStateValue {
   switch (input.event) {
     case CommunityEvent.Install:
@@ -127,7 +103,6 @@ export const CommunityAction = {
 } as const;
 export type CommunityAction = (typeof CommunityAction)[keyof typeof CommunityAction];
 
-/** The buttons a state allows: the app shows exactly these. */
 export function communityActions(current: CommunityStateValue): readonly CommunityAction[] {
   switch (current.state) {
     case CommunityState.Available:

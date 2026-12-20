@@ -14,7 +14,6 @@ const PromptParameter = z.object({
   description: str,
 });
 
-/** A prompt as text: what an operation sends as its system message, and the values it fills into it. */
 const PromptText = z.object({
   description: str,
   template: str.meta({ description: "The body: placeholders are `$name` or `${name}`, `$$` is a literal dollar" }),
@@ -40,7 +39,6 @@ const PromptDetail = z.object({
   version: z.number().int().nullable().meta({ description: "The latest version of this prompt in the history (`versions.list`); 0 when the built-in runs and no override was ever recorded; null when no history is kept. After a write: the version it recorded (for a reset, the tombstone that makes it restorable)" }),
 });
 
-/** What a write answers: the prompt as it runs now (its `version` is the one this write recorded), and whether the history skipped it. */
 const PromptWritten = PromptDetail.extend({
   history: HistoryNote.optional().meta({ description: "`skipped_too_large`: the write worked but the version was not recorded" }),
 });

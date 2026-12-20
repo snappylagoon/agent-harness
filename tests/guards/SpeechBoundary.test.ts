@@ -2,8 +2,6 @@ import { expect, test } from "bun:test";
 
 import { sourceFiles } from "./SourceScan";
 
-// The speech code is a boundary of the host (docs/DICTATION.md, Architecture): it imports only core and itself, and the host reaches it
-// through methods/Speech.ts (type SpeechPort) and the package index.
 
 const SPEECH_DIR = "packages/host/src/speech/";
 const ENTRIES = ["packages/host/src/methods/Speech.ts", "packages/host/src/index.ts"];

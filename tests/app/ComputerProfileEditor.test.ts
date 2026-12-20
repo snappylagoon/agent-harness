@@ -6,7 +6,6 @@ import {
   emptyAllowListWarning, emptyProfileDraft, isOpen, nameClash, OutdatedReason, outdatedNotice, patternRefusal, type ProfileDraft, previewWindow, reduceComputerProfileEditor,
 } from "@agent-harness/app/features/settings/ComputerProfileEditor";
 
-// The computer profile editor as a transition table (one row per state and event), then the draft checks and the window preview.
 
 const draft: ProfileDraft = { name: "Office", description: "", mode: "deny_list", patterns: "process:cmd.exe\ntitle:*bank*" };
 const target = { id: "office", revision: "aaaaaaaaaaaa" };

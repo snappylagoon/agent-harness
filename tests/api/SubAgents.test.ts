@@ -8,8 +8,6 @@ import { ScriptedGenerator, answer, toolCall } from "../agent/EngineSupport";
 import { ANN, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// `sessions.children` over a real server with a real sub-agent: each item is the child's session plus how its work stands (the view
-// `SubAgentSession`), spelled in snake_case on the wire. The service is proved in tests/sessions/SubAgentSessions.test.ts.
 
 let running: Running;
 let leadSessionId: string;

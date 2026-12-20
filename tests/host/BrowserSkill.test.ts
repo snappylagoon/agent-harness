@@ -11,8 +11,6 @@ import { readSkillText } from "@agent-harness/plugin-skills/Directory";
 import { INTERNAL_SKILLS } from "@agent-harness/plugin-skills/Internal";
 import { quietChat } from "./QuietChat";
 
-// The skill `browser-requests` and the agent `web-researcher` (docs/BROWSER.md, "Agent control of a visible page"): one text, found in the
-// registry and offered to a session of /chat and of /projects alike. The model is the fake provider; what it was sent is read back.
 
 const SKILL = "browser-requests";
 const ann = AiCallerSchema.parse({ id: "ann" });
@@ -48,12 +46,10 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
 
-/** The system text the model was sent for one turn of the session. */
 async function systemOf(host: IHost, sessionId: string): Promise<string> {
   const binding = (host.kernel.root.providers.get("fake") as unknown as { factory(): { requests: { messages: { role: string; content: string | { text?: string }[] }[] }[] } }).factory();
   const before = binding.requests.length;

@@ -11,7 +11,6 @@ import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 import { EventType } from "@agent-harness/event-bus";
 import { quietChat } from "./QuietChat";
 
-// The agent every chat starts as (the shipped orchestrator) is offered the browser tools when the native controller is connected.
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
@@ -35,7 +34,7 @@ async function open(replies: unknown[] = ["ok"]): Promise<IHost> {
 afterEach(async () => {
   await Promise.all(hosts.splice(0).map((host) => host.dispose()));
   for (const dir of dirs.splice(0)) {
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* held */ }
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {  }
   }
 });
 

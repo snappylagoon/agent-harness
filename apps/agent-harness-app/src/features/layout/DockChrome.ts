@@ -2,8 +2,6 @@ import { dragRegionProps } from "../shell/WindowFrame";
 import type { WindowFrame } from "../shell/WindowFrame";
 import { STRIP } from "./TabStripFit";
 
-/** Dockview owns these elements. Mark only header containers: Tauri's deep
- * regions exclude tabs, buttons, inputs and other interactive descendants. */
 export function applyDockDragRegions(group: HTMLElement, frame: WindowFrame): void {
   const props = dragRegionProps(frame, "deep");
   const strip = group.querySelector<HTMLElement>(STRIP.strip);
@@ -14,7 +12,6 @@ export function applyDockDragRegions(group: HTMLElement, frame: WindowFrame): vo
   }
 }
 
-/** A live ghost is a visual copy, never another focusable/accessibility tab. */
 export function prepareTabGhost(ghost: HTMLElement): void {
   ghost.inert = true;
   ghost.setAttribute("aria-hidden", "true");

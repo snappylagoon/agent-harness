@@ -4,7 +4,6 @@ import type { GitRunner } from "@agent-harness/plugin-projects";
 import { RefreshReason, TaskFolderStatusWatcher } from "../../packages/host/src/taskfolders/TaskFolderStatusWatcher";
 import type { IClock, IStatusChange } from "../../packages/host/src/taskfolders/TaskFolderStatusWatcher";
 
-// The watcher with a fake clock, a fake directory watch and a fake git.
 
 class FakeClock implements IClock {
   private time = 0;
@@ -17,7 +16,6 @@ class FakeClock implements IClock {
     return id;
   }
   clearTimer(handle: unknown): void { this.timers.delete(handle as number); }
-  /** Moves time forward and runs due timers in order; lets pending promises settle after each. */
   async advance(ms: number): Promise<void> {
     await settle();
     const end = this.time + ms;

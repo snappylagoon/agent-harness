@@ -1,4 +1,3 @@
-/** Claude: signed thinking, asked by generation (`bedrock/Claude.ts`), replayed only when signed and Claude's own. */
 
 import { requestError } from "../bindings/Errors";
 import { claudeProfile, requestFields, thinksByDefault } from "../bindings/bedrock/Claude";
@@ -21,7 +20,6 @@ export const anthropicAdapter: AiReasoningAdapter = {
   requestFields(settings, options) {
     const profile = claudeProfile(settings.modelId);
     if (profile === null) {
-      // A card names the family, but the wire id is not one a Claude generation can be read from.
       return requestError(AiErrorCode.UnsupportedModel, `cannot tell which Claude generation ${JSON.stringify(settings.modelId)} is`);
     }
     return requestFields(profile, settings, options);

@@ -10,11 +10,6 @@ import { V1Path } from "@agent-harness/api/v1/Paths";
 import { call, cleanup, startServer } from "../api/Support";
 import type { Running } from "../api/Support";
 
-// Spike (docs/specs/research/2026-12-16-audio-cpp-spike.md): the repo's own AiClient and REST routes against a running audio.cpp server
-// (`audiocpp_server`, listening on 127.0.0.1 only), through a provider with protocol `openai`. Opt-in: it runs only when both variables are set,
-// and it starts nothing itself (the server, its models and the JFK sample are the person's, in a temp folder). Not a golden tier.
-//   AUDIOCPP_SPIKE_URL=http://127.0.0.1:<port>/v1 AUDIOCPP_SPIKE_SAMPLE=<jfk.wav> [AUDIOCPP_SPIKE_ASR=moonshine-tiny] [AUDIOCPP_SPIKE_TTS=pocket-2m]
-//   [AUDIOCPP_SPIKE_VOICE=alba] bun test tests/spikes/AudioCppLive.test.ts
 
 const BASE = process.env["AUDIOCPP_SPIKE_URL"] ?? "";
 const SAMPLE = process.env["AUDIOCPP_SPIKE_SAMPLE"] ?? "";
@@ -31,7 +26,6 @@ const log = (line: string): void => console.log(`[audiocpp ${((performance.now()
 
 const normalise = (text: string): string => text.toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
 
-/** Word error rate: the word-level Levenshtein distance over the number of reference words. */
 function wer(reference: string, hypothesis: string): number {
   const r = normalise(reference).split(" ");
   const h = normalise(hypothesis).split(" ").filter((word) => word !== "");
@@ -48,7 +42,6 @@ function wer(reference: string, hypothesis: string): number {
   return row[h.length]! / r.length;
 }
 
-/** The user layer (docs/MODELS.md): a lab, two cards, one `openai` provider at the server's base URL, and one link per model. */
 const USER = [
   "labs:",
   "  - { id: audiocpp, name: audio.cpp }",
@@ -91,7 +84,6 @@ afterAll(async () => {
   try {
     rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds is a temp file: left for it
   }
 });
 

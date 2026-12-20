@@ -2,7 +2,6 @@ import type { IComputerActionView } from "@agent-harness/kernel";
 import { fenceScreenResult, stableNonce } from "./Fence";
 import type { SecretRedactor } from "./Fence";
 
-/** The receipt of a terminal computer action, as the sessions journal records it (the port hands it over structurally). */
 type Receipt =
   | { kind: "apps"; apps: readonly { windowId: string; title: string; processName: string; displayId?: number }[]; displays?: readonly { displayId: number; index: number; x: number; y: number; width: number; height: number; isPrimary: boolean }[] }
   | { kind: "attached"; targetEpoch: number; title: string }
@@ -13,13 +12,10 @@ type Receipt =
   | { kind: "refused"; code: string }
   | { kind: "uncertain"; code: string };
 
-/** The capture id of a screenshot action (the journal's rule: `cc_` and the action id). A manifest only: the pixels never go to the model here. */
 const computerCaptureId = (actionId: string): string => `cc_${actionId}`;
 
-/** The fixed note of an uncertain receipt: the action may have happened. */
 const UNCERTAIN_NOTE = "The action may have happened. Take a fresh snapshot to check; never replay it.";
 
-/** What the model sees of one action. Deliberately excludes the controller identity, the input text, the process id and any private path. */
 export function computerActionToolView(action: IComputerActionView, secrets?: SecretRedactor) {
   return fenceScreenResult(rawView(action), { nonce: stableNonce(action.id), ...(secrets ? { secrets } : {}) });
 }

@@ -12,8 +12,6 @@ import { World } from "./World";
 import { provisionFile } from "./storage/libsql";
 import { newBarrier, releaseWhenReady } from "../db/Barrier";
 
-// What is particular to libSQL (features/fake/storage_libsql.feature): in-process contention on a file, two OS processes on one
-// file, a rollback after several statements. MikroORM drives libSQL in file mode only (the driver is synchronous).
 
 type Report = { readonly who: string; readonly committed: number; readonly errors: Readonly<Record<string, number>> };
 
@@ -92,7 +90,6 @@ steps.step(
   },
 );
 
-// ── seeding ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 async function seedSession(uow: ISessionUnitOfWork, turns = 0): Promise<{ session: Session; turns: SessionTurn[] }> {
   if ((await uow.sessionTypes.get("chat")) === null) {
@@ -114,7 +111,6 @@ async function seedSession(uow: ISessionUnitOfWork, turns = 0): Promise<{ sessio
   return { session, turns: made };
 }
 
-// ── a rollback after several statements ──────────────────────────────────────────────────────────────────────────────────
 
 steps.step("the first connection writes a session, a timeline, two turns and a job, then rolls back", async (world: World) => {
   const state = of(world);
@@ -125,7 +121,7 @@ steps.step("the first connection writes a session, a timeline, two turns and a j
   const [turn] = seeded.turns;
   await uow.jobs.add(newSessionJob({ sessionId: seeded.session.id, turnId: turn!.id, callId: "c", tool: "t", startedAt: new Date() }));
   await uow.events.mark(turn!.id, 1, "event");
-  expect(await uow.sessions.get(seeded.session.id)).not.toBeNull(); // visible inside the unit
+  expect(await uow.sessions.get(seeded.session.id)).not.toBeNull();
   await uow.rollback();
 });
 
@@ -179,7 +175,6 @@ steps.step("the store has no session", async (world: World) => {
   await uow.commit();
 });
 
-// ── two OS processes on one file ───────────────────────────────────────────────────────────────────────────────────────
 
 const WORKER = join(import.meta.dir, "..", "db", "LibsqlWorker.ts");
 
@@ -195,7 +190,6 @@ steps.step("a turn for each of the two workers is committed", async (world: Worl
 steps.step("two processes each make {int} read-wait-write transactions on that file in {string} mode", async (world: World, rounds: number, mode: string) => {
   const state = of(world);
   expect(["deferred", "immediate", "default"]).toContain(mode);
-  // both workers open the store first and start their rounds together (tests/db/Barrier.ts): the race must overlap
   const dir = mkdtempSync(join(tmpdir(), "libsql-race-"));
   world.cleanups.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const barrier = newBarrier(dir);

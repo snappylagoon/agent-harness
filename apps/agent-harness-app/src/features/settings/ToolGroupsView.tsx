@@ -9,9 +9,6 @@ import { ScrollPages } from "./ScrollPages";
 import { sectionLabel } from "./ToolGroups";
 import type { GroupedTool, ToolSection } from "./ToolGroups";
 
-// The grouped view of the Tools tab (docs/TOOL_GROUPS.md, "Tools tab"): one section per group, each under a heading that names the group and says how many of its tools are on and
-// what they cost. A heading is a button that folds its section (aria-expanded); a custom group also has Edit and Delete, a derived one is read-only. How the tools of a section are
-// drawn (table or grid) is the caller's, so the list and the grid views share this.
 
 function SectionHead({ section, open, onToggle, onEdit, onDelete }: { readonly section: ToolSection; readonly open: boolean; readonly onToggle: () => void; readonly onEdit: () => void; readonly onDelete: () => void }) {
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
@@ -46,13 +43,11 @@ export function ToolGroupsView<T extends GroupedTool>({
   children,
 }: {
   readonly sections: readonly ToolSection<T>[];
-  /** The ids of the sections that are folded. */
   readonly collapsed: ReadonlySet<string>;
   readonly onToggle: (id: string) => void;
   readonly onEdit: (id: string) => void;
   readonly onDelete: (id: string) => void;
   readonly resetKey: string;
-  /** Draws the tools of one section. */
   readonly children: (tools: readonly T[]) => ReactNode;
 }) {
   return (

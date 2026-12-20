@@ -22,7 +22,6 @@ const RECALL = OPERATIONS["memory.recall"].id;
 
 type Answers = DecisionsResult["answers"];
 
-/** A decision client that answers `answers` (or the error) and keeps the requests it was given. */
 function client(reply: Answers | AiCallError) {
   const requests: DecisionsRequest[] = [];
   return {

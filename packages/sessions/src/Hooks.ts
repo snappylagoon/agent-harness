@@ -1,11 +1,3 @@
-/**
- * The session layer's part of the hook bridge (`docs/HOOKS.md`).
- *
- * The loop's events become hook events inside the agent (`HookBridge`). The two session events are made here, because only
- * this layer knows them: `session_start` from the `session.created` a first turn writes before its loop begins, and
- * `session_end` from a session that is closed or deleted, outside any turn. `session.state_changed` is not an end: a turn that
- * waits for a person changes the state to `suspended`.
- */
 
 import { isDeepStrictEqual } from "node:util";
 
@@ -23,7 +15,6 @@ import type { SessionEnv } from "./services/Support";
 
 type Created = Extract<TraceEvent, { readonly kind: typeof SessionEventKind.SessionCreated }>;
 
-/** The fields of `session_start` from the `session.created` event. */
 export function sessionStartFields(event: Created): HookFields {
   return {
     source: "create",
@@ -38,10 +29,6 @@ export function sessionStartFields(event: Created): HookFields {
   };
 }
 
-/**
- * Collects what the session layer wrote before the loop began that is a hook event, as a sink of the turn's session events;
- * the run fires them once its own event sink exists (`HookRunScope.events`), so their invocations are on the turn's record.
- */
 export class SessionHookEvents {
   private readonly before: { event: string; fields: HookFields }[] = [];
 
@@ -51,9 +38,7 @@ export class SessionHookEvents {
     }
   };
 
-  /** What the run is told: the session, its tenant, and what happened before the loop. */
   scope(session: Session): HookRunScope {
-    // a delegate's session: its exit is guarded by `subagent_stop`, with the lead's ids in the payload
     const delegate =
       session.sessionType === SUBAGENT_SESSION_TYPE && session.parentSessionId !== null
         ? { name: session.agentRef, parentSessionId: session.parentSessionId, parentTurnId: session.parentTurnId }
@@ -62,7 +47,6 @@ export class SessionHookEvents {
   }
 }
 
-/** A session was closed or deleted: fire `session_end`, queued, outside any turn. Does nothing without hooks. */
 export function emitSessionEnd(
   env: SessionEnv,
   session: Session,
@@ -87,13 +71,10 @@ export function emitSessionEnd(
   else env.uow.afterCommit(fire);
 }
 
-/** What happened to a file: the wire values of `file_changed.change`. */
 export type FileChange = "attached" | "deleted" | "ingested" | "ingest_failed" | "ingest_unsupported";
 
-/** The characters of a file's sha256 a hook payload carries: enough to tell files apart, never the content. */
 export const FILE_HASH_PREFIX = 12;
 
-/** A file changed: fire `file_changed`, queued, outside any turn. Never carries contents. Does nothing without hooks. */
 export function emitFileChanged(env: SessionEnv, file: SessionFile, change: FileChange): void {
   if (env.hooks === null) {
     return;
@@ -114,7 +95,6 @@ export function emitFileChanged(env: SessionEnv, file: SessionFile, change: File
   });
 }
 
-/** What a worktree event names: the project, the repo, the branch and the path. */
 export type WorktreeChange = {
   readonly projectId: string;
   readonly repo: string;
@@ -122,10 +102,6 @@ export type WorktreeChange = {
   readonly path: string;
 };
 
-/**
- * A task folder worktree was created or removed: fire `worktree_create` or `worktree_remove`, queued. It has no session, so the
- * context has `sessionId` and `turnId` null. Does nothing without a dispatcher.
- */
 export function emitWorktreeChange(
   input: { readonly dispatcher: HookDispatcher | null; readonly tenant: string; readonly now: () => Date },
   kind: "create" | "remove",
@@ -143,7 +119,6 @@ export function emitWorktreeChange(
   });
 }
 
-/** A delegate's child session and turn exist: fire `subagent_start` in the child's scope, queued. Does nothing without hooks. */
 export function emitSubagentStart(
   env: SessionEnv,
   started: {
@@ -178,7 +153,6 @@ export function emitSubagentStart(
   });
 }
 
-/** Observe a committed delivery in the receiving parent's scope. */
 export function emitDelegateDelivery(
   env: SessionEnv,
   parent: Session,
@@ -194,13 +168,6 @@ export function emitDelegateDelivery(
   hooks.emit(event, { ...fields, parent_session_id: parent.id });
 }
 
-/**
- * `user_prompt_submit`: the gate on a person's message, before it is stored as a request. The hooks see the text parts (after
- * the host's screen and the redactor) and each file's name and media type, never bytes. A `block` is a `SessionRefused`
- * (`hook_blocked`); `ask` is a `block` saying approval is needed, because the send path has no person to ask. A modified
- * prompt replaces the text parts (the first text part is the prompt, the other text parts go; files stay), and added context
- * follows as a text part. Returns the message unchanged when there is no dispatcher or no hook decided anything.
- */
 export async function gateUserPrompt(env: SessionEnv, session: Session, message: AiMessage): Promise<AiMessage> {
   if (env.hooks === null) {
     return message;
@@ -243,7 +210,6 @@ export async function gateUserPrompt(env: SessionEnv, session: Session, message:
   }
   let content: AiMessage["content"] = message.content;
   if (modified !== undefined) {
-    // the rewrite replaces the text the model reads: the typed text, or a command's expansion (the line typed for it, a skill body and the rest stay)
     const reads = (part: AiMessage["content"][number]): boolean => part.kind === "text" && (part.source === undefined || part.source.kind === TextSourceKind.Command);
     const at = content.findIndex(reads);
     const kept = content.map((part, index) => (index === at ? { kind: "text" as const, text: modified, ...(part.kind === "text" && part.source !== undefined ? { source: part.source } : {}) } : part)).filter((part, index) => part.kind !== "text" || index === at || part.source !== undefined);
@@ -256,7 +222,6 @@ export async function gateUserPrompt(env: SessionEnv, session: Session, message:
   return AiMessageSchema.parse({ ...message, content });
 }
 
-/** The layers a `config_change` names. */
 export const ConfigLayer = {
   Session: "session",
   SessionType: "session_type",
@@ -264,10 +229,8 @@ export const ConfigLayer = {
   PluginRegistry: "plugin_registry",
 } as const;
 
-/** The dotted paths of the leaves of a plain object (arrays and other values are leaves). */
 function leafPaths(value: unknown, prefix: string, into: Map<string, unknown>): void {
   if (typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date)) {
-    // an empty object holds no key: a map that lost its last entry shows that entry as gone
     for (const [key, inner] of Object.entries(value)) {
       leafPaths(inner, prefix === "" ? key : `${prefix}.${key}`, into);
     }
@@ -276,7 +239,6 @@ function leafPaths(value: unknown, prefix: string, into: Map<string, unknown>): 
   into.set(prefix, value);
 }
 
-/** The dotted paths whose value differs between two plain objects: the KEYS only, never a value. Sorted. */
 export function changedKeys(before: unknown, after: unknown): string[] {
   const left = new Map<string, unknown>();
   const right = new Map<string, unknown>();
@@ -287,10 +249,6 @@ export function changedKeys(before: unknown, after: unknown): string[] {
   return [...keys].filter((key) => !isDeepStrictEqual(left.get(key), right.get(key))).sort();
 }
 
-/**
- * A setting was written: fire `config_change` once for the write, outside any turn. It names the layer, the target and the
- * dotted KEYS that changed, never a value (a setting can hold a secret). Does nothing without hooks or without keys.
- */
 export function emitConfigChange(
   env: Pick<SessionEnv, "hooks" | "clock">,
   change: {
@@ -300,7 +258,6 @@ export function emitConfigChange(
     readonly sessionId?: string | null;
     readonly tenant?: string;
     readonly sessionType?: string | null;
-    /** The version a restore put back: explicit, set only by a restore (never inferred from the content). */
     readonly restoredFrom?: number | null;
   },
 ): void {

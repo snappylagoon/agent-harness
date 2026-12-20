@@ -80,7 +80,6 @@ const set: Command = {
     if (text.trim() === "") {
       throw new UsageError("the input is empty: nothing to set");
     }
-    // A refused text is an error of the server (prompt_invalid) whose message says why: the top-level handler prints it and exits non-zero.
     const note = ctx.flags.string("note");
     const expectedRevision = ctx.flags.string("expected-revision");
     const detail = await ctx.client.prompts.set({ id: ctx.args[0]!, text, ...(note === undefined ? {} : { note }), ...(expectedRevision === undefined ? {} : { expectedRevision }) });

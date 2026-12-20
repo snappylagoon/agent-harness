@@ -8,7 +8,6 @@ import type { AiCaller } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { filesView } from "@agent-harness/host/methods/FilesView";
 
-// `files.view`: the text of one file inside the granted folders; roots and refusals as `files.tree`. The host is the members the method reads.
 
 const caller = { id: "ann" } as unknown as AiCaller;
 let base: string;

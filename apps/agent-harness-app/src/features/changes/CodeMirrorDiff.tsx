@@ -17,7 +17,6 @@ const theme = EditorView.theme({
   ".cm-insertedLine, .cm-insertedText": { backgroundColor: "color-mix(in oklab, var(--diff-added) 15%, transparent)" },
 });
 
-/** Each hunk is its own comparison: omitted source is never invented or joined to another hunk. */
 function HunkDiff({ hunk, path }: { hunk: Hunk; path: string }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {

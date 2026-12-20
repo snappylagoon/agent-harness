@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-/** Inspects the actual paid fixture instruction without importing/starting its Engine. No model or native proof. */
 test("full acceptance user task explicitly orders a separate same-URL navigation before observation", () => {
   const source = readFileSync(new URL("../fixtures/browser-acceptance/Engine.ts", import.meta.url), "utf8");
   const task = source.match(/host\.generate\(\{ caller, sessionId: session\.id, message: `([^`]+)`/u)?.[1];

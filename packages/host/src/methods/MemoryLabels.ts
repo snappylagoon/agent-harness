@@ -1,8 +1,3 @@
-/**
- * The memory label registry methods (docs/MEMORY.md, "Labels"): list, create, update, delete. Listing is open to any caller of the
- * tenant; the other three need the right to administer the tenant's memory (`memory_admin_forbidden`), like `MemoryAdmin.ts`.
- * The host fills the `tenant`.
- */
 
 import { createMemoryLabel, deleteMemoryLabel, listMemoryLabels, updateMemoryLabel } from "@agent-harness/sessions/services";
 import type {

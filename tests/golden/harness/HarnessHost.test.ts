@@ -5,7 +5,6 @@ import { G20B_MANIFEST } from "./SubAgentsRepo.golden.test";
 import { JobGate, StaleError, bounded, libsqlUrl, staleLine, waitFor } from "./HarnessHost";
 import { G21_MANIFEST } from "./Jobs.golden.test";
 
-// The pure parts of the live helper, offline: the STALE waits, the job gate, the manifests of G20 and G21.
 
 describe("the STALE waits", () => {
   test("a wait that does not end prints STALE: <step> and fails", async () => {

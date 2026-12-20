@@ -4,7 +4,6 @@ import { dirname, parse, resolve } from "node:path";
 import { selfEditWindowsTools } from "./Windows";
 import nativeScript from "./SecretFiles.ps1" with { type: "text" };
 
-/** Fail closed on links, including any ancestor. Called again by the Windows handle owner. */
 export function noLinks(path: string): void {
   let current = resolve(path);
   for (;;) {
@@ -23,19 +22,16 @@ export interface SecretFilePort {
 
 async function windows(action: string, path: string, destination = "", signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) throw new Error("Preparation cancelled");
-  // Embed the helper in Bun bundles/compiled hosts; no runtime source-tree asset lookup.
   const command = Buffer.from(`& {\n${nativeScript}\n} $env:SELF_EDIT_ACTION $env:SELF_EDIT_SOURCE $env:SELF_EDIT_DESTINATION`, "utf16le").toString("base64");
   const tools = selfEditWindowsTools(action === "restrict" ? path : dirname(destination));
   const child = Bun.spawn([tools.executable, "-NoProfile", "-NonInteractive", "-EncodedCommand", command], {
     stdout: "pipe", stderr: "pipe", timeout: 20_000,
-    // No application env/credentials are inherited by the trusted helper.
     env: { ...tools.environment, SELF_EDIT_ACTION: action, SELF_EDIT_SOURCE: path, SELF_EDIT_DESTINATION: destination },
   });
   const cancel = () => child.kill();
   signal?.addEventListener("abort", cancel, { once: true });
   let exitCode: number;
   try { exitCode = await child.exited; } finally { signal?.removeEventListener("abort", cancel); }
-  // Native diagnostics may include content from an unexpected file: never forward them.
   if (signal?.aborted) throw new Error("Preparation cancelled");
   if (exitCode !== 0) throw new Error("Trusted Windows secret operation refused or timed out");
 }
@@ -75,16 +71,14 @@ function posixFiles(source: string, destination: string, copy: boolean): void {
     posixVerify(src, dst);
     const after = fstatSync(src);
     if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs) throw new Error("Source changed during provisioning");
-    // link is atomic and refuses an existing destination; rename would overwrite it.
     if (copy) linkSync(target, destination);
   } finally {
     closeSync(src);
     if (dst !== undefined) closeSync(dst);
-    if (copy) { try { unlinkSync(target); } catch { /* exclusive partial may not exist */ } }
+    if (copy) { try { unlinkSync(target); } catch {  } }
   }
 }
 
-/** Trusted I/O only; neither values nor digests cross this port. */
 export const trustedSecretFiles: SecretFilePort = {
   async restrictDirectory(path) {
     noLinks(path);

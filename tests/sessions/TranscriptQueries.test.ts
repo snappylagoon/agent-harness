@@ -7,7 +7,6 @@ import { seedLongSession } from "../support/LongSession";
 import { ScriptedGenerator, answer } from "./SubAgentSupport";
 import { ann, freshEnv } from "./ServicesCSupport";
 
-// What opening a session costs the database: the storage operations of the reads the chat makes, counted. A long session must not cost more than a short one.
 
 const TURNS = 25;
 
@@ -46,7 +45,6 @@ describe("sessions.transcript", () => {
     const w = await world();
     const { value, ops } = await counted(() => getTranscript(w.env, { caller: ann, sessionId: w.session.id, limit }));
     expect(value.items).toHaveLength(limit);
-    // the session and its timeline, the page of turns and the turns' rows, the messages, the calls
     expect(ops).toBeLessThanOrEqual(7);
   });
 
@@ -82,7 +80,6 @@ describe("sessions.context.measure", () => {
     const { value, ops } = await counted(() => measureSessionContext(w.env, { caller: ann, sessionId: w.session.id }));
     expect(value).toMatchObject({ source: "last_request", turnId: w.ids[TURNS - 1], totalTokens: 1000 + (TURNS - 1) * 50 });
     expect(ops).toBeLessThanOrEqual(5);
-    // the rows read are those of the newest turns: the largest components list is the last turn's
     expect(value.components).toHaveLength(40 + (TURNS - 1) * 4);
   });
 });

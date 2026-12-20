@@ -8,15 +8,10 @@ import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 import { TOOL_CALL_SHAPE, toolCallFields } from "../Projections";
 
-/**
- * A tool call failed: `tool.result` whose call ended `failed`. A denied call is `permission_denied`, a canceled one is not a
- * tool failure; `tool.repair_requested` is the loop's answer to a failure, not a second firing.
- */
 export const PostToolUseFailurePayloadSchema = hookPayload(HookEvent.PostToolUseFailure, {
   ...TOOL_CALL_SHAPE,
   attempt: z.number().int().min(1),
   error: z.strictObject({ kind: z.string(), code: z.string(), message: z.string(), retryable: z.boolean() }),
-  /** The closing reason, when the closing step wrote it. */
   why: z.string().nullable(),
 });
 export type PostToolUseFailurePayload = z.infer<typeof PostToolUseFailurePayloadSchema>;

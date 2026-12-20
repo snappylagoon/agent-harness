@@ -29,9 +29,6 @@ import {
 } from "../operations/Settings";
 import type { DecisionOffering, Dict, Executor, OperationScope } from "../operations/Settings";
 
-// The executor chain of one scope (an aspect or one operation): the executors tried in order, each an endpoint (only the kinds the scope allows; one the engine
-// cannot run yet is marked), a model (or the session's own), a provider preference, the request settings, a confidence threshold and a shadow switch. The chain
-// is edited over the `operations` value of the draft (`../operations/Settings`).
 
 export const INHERIT = "inherit";
 const PROVIDER_ORDER = "order";
@@ -40,7 +37,6 @@ const REQUEST_FIELDS = [
   { key: "temperature", label: "Temperature", integer: false },
 ] as const;
 
-/** A choice of a select; `icon` (a model's address) puts its maker's mark in front of the label, in the list and in the closed trigger. */
 export type Choice = { readonly value: string; readonly label: string; readonly disabled?: boolean; readonly icon?: AiIconQuery };
 
 const ChoiceFace = ({ choice }: { choice: Choice }) => (choice.icon === undefined ? <>{choice.label}</> : <AiLabelled name={choice.label} {...choice.icon}>{choice.label}</AiLabelled>);
@@ -62,7 +58,6 @@ export function PickOne({ label, value, choices, onChange }: { label: string; va
 
 const modelIcon = (address: string): AiIconQuery => ({ modelId: address, scope: AiIconScope.Lab });
 
-/** The models that can answer a decision, cheapest first, as `<name> [badge] <price>`; the current one stays visible when it is not listed. `hidden` counts the offerings left out. */
 export function useDecisionChoices(current: string | undefined): { readonly choices: readonly Choice[]; readonly hidden: number } {
   const offerings = useOfferings();
   return useMemo(() => {
@@ -81,7 +76,6 @@ type NumberBoxProps = { label: string; value: number | undefined; onChange: (val
 const acceptable = (next: number, { integer, min, max }: Pick<NumberBoxProps, "integer" | "min" | "max">): boolean =>
   Number.isFinite(next) && (integer !== true || Number.isInteger(next)) && (min === undefined || next >= min) && (max === undefined || next <= max);
 
-/** A number box that keeps what is typed until it is a number in range (or blank, which removes the value). */
 export function NumberBox({ label, value, onChange, integer, min, max, placeholder }: NumberBoxProps) {
   const [text, setText] = useState(value === undefined ? "" : String(value));
   const range = { integer, min, max };
@@ -203,7 +197,6 @@ type ChainProps = {
   onChange: (next: Dict) => void;
   allowed: readonly string[];
   implemented: readonly string[];
-  /** What runs while the layer sets no chain: shown as a line, never edited in place. */
   defaults: readonly { readonly endpoint: string; readonly model?: string }[];
 };
 

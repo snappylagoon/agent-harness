@@ -28,7 +28,6 @@ const caller = { id: "ana", name: null, kind: "user" as const };
 
 type Reply = ExecutorAnswer<unknown> | "error" | "timeout";
 
-/** A decision model that answers what it is told and keeps the calls it was given. */
 function decider(reply: Reply): IOperationExecutor<never, unknown> & { readonly calls: ExecutorCall<never>[] } {
   const calls: ExecutorCall<never>[] = [];
   return {
@@ -48,12 +47,10 @@ function decider(reply: Reply): IOperationExecutor<never, unknown> & { readonly 
 
 const allow = (confidence: number | null = 0.99): ExecutorAnswer<unknown> => ({ value: { yes: true, reason: "safe shape" }, confidence });
 
-/** The chain of the permission check: the entries, in order. */
 const chain = (...entries: Record<string, unknown>[]): OperationsSettings => ({ permission: { executors: entries } }) as unknown as OperationsSettings;
 const decisionEntry = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ endpoint: Decision, model: "decider", ...extra });
 const chatEntry: Record<string, unknown> = { endpoint: Chat, model: "inherit" };
 
-/** A run in `auto` mode, with the check wired to `executors`, whose person says yes to anything they are asked. */
 async function checked(options: { operations: OperationsSettings; executor: IOperationExecutor<never, unknown>; generator?: ScriptedGenerator; spent?: boolean }) {
   const runtime = new FakeRuntime(() => aiToolCompleted("saved"));
   const generator = options.generator ?? new ScriptedGenerator(toolCall("save"), answer("Done."));
@@ -94,7 +91,6 @@ async function checked(options: { operations: OperationsSettings; executor: IOpe
   return { ...ran, asked, runtime, generator };
 }
 
-/** What decided the one call: the automatic approvals and the person's. */
 const decidedBy = (events: Parameters<typeof eventsOf>[0]): [string, boolean][] =>
   eventsOf(events, "tool.approval_accepted").map((event) => [event.decidedBy, event.automatic ?? false]);
 
@@ -142,7 +138,6 @@ describe("the permission check never allows without a decision", () => {
   test("a spent allowance makes no LLM call: skipped as budget_spent, and the person is asked", async () => {
     const generator = new ScriptedGenerator(toolCall("save"), answer("Done."));
     const { asked, events } = await checked({ operations: chain(chatEntry), executor: decider("error"), generator, spent: true });
-    // the model's own two calls; none for the check
     expect(generator.calls).toBe(2);
     expect(asked).toHaveLength(1);
     expect(decidedBy(events)).toEqual([["ana", false]]);
@@ -167,7 +162,6 @@ describe("a decision that stands", () => {
     const { asked, events } = await checked({ operations: chain(decisionEntry(), chatEntry), executor, generator, spent: true });
     expect(asked).toEqual([]);
     expect(decidedBy(events)).toEqual([["auto:decider", true]]);
-    // the model's own two calls only: the check was the decision model's
     expect(generator.calls).toBe(2);
   });
 

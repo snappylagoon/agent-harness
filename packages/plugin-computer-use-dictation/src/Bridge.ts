@@ -8,21 +8,10 @@ export const ComputerUseDictationPlugin = {
 } as const;
 
 export interface ComputerUseDictationOptions {
-  /** Optional callback invoked when a non-stop finalized utterance arrives while computer-use is active. */
   readonly onUtterance?: (utterance: IDictationUtterance, sessions: readonly string[]) => void | Promise<void>;
-  /** Optional callback invoked after a spoken stop word cancels active computer-use actions. */
   readonly onStopped?: (utterance: IDictationUtterance, sessions: readonly string[]) => void | Promise<void>;
 }
 
-/**
- * Bridge plugin that depends on BOTH `ctx.dictation` (`@agent-harness/plugin-dictation`) and
- * `ctx.computerUse` (`@agent-harness/plugin-computer-tools`) via Cordis `inject`.
- *
- * - Waits in `pending` until both upstream plugins are active.
- * - Spoken stop words (from `dictation.onStop`) immediately cancel all active computer-use actions.
- * - Non-stop finalized phrases while computer-use is active emit `plugin.computer-use-dictation.utterance`.
- * - Automatically disposes its subscriptions if either upstream plugin unmounts or reloads.
- */
 export default definePlugin<ComputerUseDictationOptions>({
   name: ComputerUseDictationPlugin.Name,
   inject: ["dictation", "computerUse"],

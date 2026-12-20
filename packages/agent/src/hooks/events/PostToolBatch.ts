@@ -5,12 +5,6 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/**
- * Every call of one batch has settled, before the next model call.
- *
- * Fired by `run tools` once, when every call has settled (not when a cancel stopped the batch). `blocked` counts the calls a
- * hook or a permission refused, `failed` the others that failed.
- */
 export const PostToolBatchPayloadSchema = hookPayload(HookEvent.PostToolBatch, {
   step: z.number().int(),
   call_count: z.number().int().min(1),

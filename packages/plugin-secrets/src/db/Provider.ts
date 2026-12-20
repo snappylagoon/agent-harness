@@ -7,11 +7,9 @@ import type { ISecretProvider, ISecretRef, ISecretScope } from "@agent-harness/s
 import { type MasterKeyFn, loadMasterKey } from "../crypto/MasterKey";
 import { SECRET_NAME, decryptSecret } from "./Services";
 
-/** `last_used_at` is written at most once a minute. */
 export const LAST_USED_INTERVAL_MS = 60_000;
 
 export type DbSecretProviderDeps = {
-  /** Open a short unit, run `work`, commit and release it. The provider never holds one across the master key read. */
   readonly withUnit: <T>(work: (uow: ISessionUnitOfWork) => Promise<T>) => Promise<T>;
   readonly masterKey: MasterKeyFn;
   readonly clock: IClock;
@@ -19,10 +17,6 @@ export type DbSecretProviderDeps = {
 
 type Lookup = { readonly scope: (typeof SecretScope)[keyof typeof SecretScope]; readonly name: string };
 
-/**
- * The lookups a reference path asks for, in order: `name` tries the caller's user scope, then the tenant's; `tenant/name` and
- * `user/name` ask for one. A user lookup needs the caller's id. A path that is none of these is a bad reference.
- */
 function lookupsOf(path: string, scope: ISecretScope): Lookup[] {
   const slash = path.indexOf("/");
   const prefix = slash < 0 ? null : path.slice(0, slash);
@@ -38,13 +32,11 @@ function lookupsOf(path: string, scope: ISecretScope): Lookup[] {
   return prefix === SecretScope.User ? user : [{ scope: SecretScope.Tenant, name }];
 }
 
-/** The provider of `secret:db:` references: decrypts from the tables, in the caller's tenant. Null when nothing matches. */
 export function createDbSecretProvider(deps: DbSecretProviderDeps): ISecretProvider {
   return {
     scheme: "db",
     async resolve(ref: ISecretRef, scope: ISecretScope): Promise<string | null> {
       const lookups = lookupsOf(ref.path, scope);
-      // the master key may come from anywhere: read it before a unit is open
       const master = await loadMasterKey(deps.masterKey);
       return await deps.withUnit(async (uow) => {
         for (const lookup of lookups) {

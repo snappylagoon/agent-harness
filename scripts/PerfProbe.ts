@@ -1,14 +1,3 @@
-// `bun scripts/PerfProbe.ts --name <slug>`: measure one running parallel desktop instance (scripts/DesktopParallel.ts) as numbers, so branches can be compared.
-//
-//   bun scripts/PerfProbe.ts --name <slug> [--n 60] [--concurrency 12] [--rounds 3] [--port P] [--token T] [--json]
-//
-// What it does, in order, each step with a limit (`STALE: <step>`):
-//   1. finds the engine port: `--port`, else `connection.json` in the instance's state folder, else the listening port of the engine process (its command line names the instance's data folder).
-//   2. fires N concurrent `GET /healthz` calls (no token needed: the cheapest call the engine answers) in rounds, and prints p50, p95, max.
-//   3. with a token (`--token`, `AGENT_HARNESS_PROBE_TOKEN`, or `token` in connection.json) also times `GET /api/v1/harness/meta` and the workspace lookup `GET /api/v1/harness/workspace/folders` the same way.
-//      The managed desktop gives its token to the window only, so without one these two are reported as `skipped`.
-//   4. reads `<data>/logs/host.log` (when the instance's build writes it) and prints the count, p50, p95 and max of `loop_lag` lines, and the count of `slow_request` lines, since the start of the probe.
-// The probe only reads: it never changes the instance or its data folder.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -17,9 +6,7 @@ import { instancePaths, validateSlug, type RunRecord } from "./DesktopParallel";
 
 const STEP_LIMIT_MS = 30_000;
 
-// ---------- pure parts ----------
 
-/** Nearest-rank percentile of `values` (any order); NaN for no values. */
 export function percentile(values: readonly number[], p: number): number {
   if (values.length === 0) return Number.NaN;
   const sorted = [...values].sort((a, b) => a - b);
@@ -43,7 +30,6 @@ const msOf = (line: Record<string, unknown>): number | undefined => {
   return undefined;
 };
 
-/** Digest of host log text (JSON lines `{"t":"<ISO>","kind":...}`): only lines at or after `sinceMs` (epoch) count; a line that is not JSON is skipped. */
 export function digestHostLog(text: string, sinceMs: number): HostLogDigest {
   const lag: number[] = [];
   const slow: number[] = [];
@@ -83,7 +69,6 @@ export function parseProbeFlags(argv: readonly string[]): { name: string; n: num
   return { name: validateSlug(value("--name")), n: num("--n", 60), concurrency: num("--concurrency", 12), rounds: num("--rounds", 3), port: value("--port") === undefined ? undefined : num("--port", 0), token: value("--token"), json: argv.includes("--json") };
 }
 
-/** Run `total` calls with at most `concurrency` in flight; returns the latencies of the calls that answered 2xx and the count of the others. */
 export async function runLoad(total: number, concurrency: number, call: () => Promise<boolean>, now: () => number = performance.now.bind(performance), latencies: number[] = []): Promise<Summary> {
   let errors = 0;
   let issued = 0;
@@ -105,9 +90,7 @@ export async function runLoad(total: number, concurrency: number, call: () => Pr
   return summarize(latencies, errors);
 }
 
-// ---------- effects ----------
 
-/** The listening ports of processes whose command line names `dataDir` (the engine runs with `--data <dir>`). */
 function discoverPort(dataDir: string): number | undefined {
   const needle = dataDir.replaceAll("\\", "/").toLowerCase();
   const script = `$n='${needle.replaceAll("'", "''")}'; $ids = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Replace('\\','/').ToLower().Contains($n) } | ForEach-Object { $_.ProcessId }; if ($ids) { Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.OwningProcess -and $_.LocalAddress -eq '127.0.0.1' } | ForEach-Object { $_.LocalPort } }`;

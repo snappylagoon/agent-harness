@@ -27,7 +27,6 @@ const MEDIA_TYPES: Readonly<Record<string, string>> = {
 
 export const mediaTypeOf = (path: string): string => MEDIA_TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
 
-/** Uploads one local file into a session and prints what the server made of it. */
 export async function uploadFile(ctx: Context, sessionId: string, path: string, name?: string): Promise<string> {
   let bytes: Uint8Array;
   try {
@@ -42,7 +41,6 @@ export async function uploadFile(ctx: Context, sessionId: string, path: string, 
 
 const WAIT_SECONDS = 60;
 
-/** Polls until the file is read by an extractor (or has failed), at most a minute. */
 async function waitForIngest(ctx: Context, fileId: string): Promise<void> {
   const until = Date.now() + WAIT_SECONDS * 1000;
   for (;;) {

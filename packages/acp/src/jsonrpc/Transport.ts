@@ -1,7 +1,3 @@
-/**
- * The generic duplex an `AcpConnection` runs on. `write` takes one serialized frame WITHOUT the
- * trailing newline; the duplex adds it. `onData` receives raw text chunks (any split).
- */
 export interface AcpDuplex {
   write(line: string): void;
   onData(handler: (chunk: string) => void): void;
@@ -10,7 +6,6 @@ export interface AcpDuplex {
 }
 
 export interface CreateAcpPipePairOptions {
-  /** Deliver data in pieces of this many characters (tests partial frames). */
   chunkSize?: number;
 }
 
@@ -69,12 +64,10 @@ class PipeEnd implements AcpDuplex {
   private notifyClosed(): void {
     if (this.closeNotified) return;
     this.closeNotified = true;
-    // After pending data microtasks, so a reply written just before close is still delivered.
     queueMicrotask(() => queueMicrotask(() => this.closeHandlers.forEach((h) => h())));
   }
 }
 
-/** Two connected in-memory duplex ends. What one writes, the other reads. Closing one closes both. */
 export function createAcpPipePair(options: CreateAcpPipePairOptions = {}): [AcpDuplex, AcpDuplex] {
   const a = new PipeEnd(options.chunkSize);
   const b = new PipeEnd(options.chunkSize);
@@ -83,7 +76,6 @@ export function createAcpPipePair(options: CreateAcpPipePairOptions = {}): [AcpD
   return [a, b];
 }
 
-/** The part of a Bun child process (`Bun.spawn` with piped stdin and stdout) the duplex needs. */
 export interface BunChildLike {
   stdin: { write(data: string): unknown; flush?(): unknown; end?(): unknown };
   stdout: ReadableStream<Uint8Array>;
@@ -91,10 +83,6 @@ export interface BunChildLike {
   kill?(): void;
 }
 
-/**
- * Wrap a Bun child process. `close` ends stdin and calls `killChild` (if given). The owner of the
- * child decides how to kill it (on Windows: `taskkill /T /F`); this helper never spawns.
- */
 export function acpDuplexFromBunChild(child: BunChildLike, killChild?: () => void): AcpDuplex {
   let dataHandler: ((chunk: string) => void) | undefined;
   const closeHandlers: Array<() => void> = [];
@@ -114,7 +102,6 @@ export function acpDuplexFromBunChild(child: BunChildLike, killChild?: () => voi
         dataHandler?.(decoder.decode(value, { stream: true }));
       }
     } catch {
-      // a broken pipe ends the stream
     }
     notifyClosed();
   })();
@@ -135,7 +122,6 @@ export function acpDuplexFromBunChild(child: BunChildLike, killChild?: () => voi
       try {
         child.stdin.end?.();
       } catch {
-        // already closed
       }
       killChild?.();
       notifyClosed();
@@ -143,19 +129,16 @@ export function acpDuplexFromBunChild(child: BunChildLike, killChild?: () => voi
   };
 }
 
-/** The part of a Node-style readable the duplex needs. */
 export interface NodeReadableLike {
   setEncoding?(encoding: string): unknown;
   on(event: "data", listener: (chunk: string | Uint8Array) => void): unknown;
   on(event: "close" | "end", listener: () => void): unknown;
 }
-/** The part of a Node-style writable the duplex needs. */
 export interface NodeWritableLike {
   write(data: string): unknown;
   end?(): unknown;
 }
 
-/** Wrap Node-style streams (for example `process.stdin` and `process.stdout` of `agha acp`). */
 export function acpDuplexFromNodeStreams(readable: NodeReadableLike, writable: NodeWritableLike): AcpDuplex {
   const closeHandlers: Array<() => void> = [];
   let closed = false;
@@ -183,7 +166,6 @@ export function acpDuplexFromNodeStreams(readable: NodeReadableLike, writable: N
       try {
         writable.end?.();
       } catch {
-        // already closed
       }
       notifyClosed();
     },

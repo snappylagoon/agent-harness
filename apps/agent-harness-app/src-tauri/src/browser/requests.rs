@@ -1,4 +1,4 @@
-//! Deferred native requests. Content supplies neither a destination path nor a permission decision.
+
 use super::windows::Facts;
 use std::{
     cell::{Cell, RefCell},
@@ -145,7 +145,6 @@ impl Requests {
             COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS => "notifications",
             _ => "unsupported",
         };
-        // Unknown/clipboard/file-system permissions never become a generic capability grant.
         if permission == "unsupported" {
             facts.send(serde_json::json!({"kind":"notice","message":"This permission is not supported and was denied"}));
             return Ok(());

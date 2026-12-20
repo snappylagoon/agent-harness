@@ -4,13 +4,10 @@ import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli, feed } from "./Support";
 
-// follow, turns show --wait and wait exit codes, the confirm prompts of queue rm and feedback rm, and the local validation
-// (the generic rows test cannot give a command input or a stream).
 
 const turn = (id: string, state: string) => ({ id, state, depth: 1 });
 const got = (state: string): Script => ({ "turns.get": { turn: turn("trn_1", state), messages: [], toolCalls: [] } });
 const stream = (...events: Record<string, unknown>[]): StreamScript => ({ "turns.follow": events.map((e, i) => feed(i + 1, e)) });
-// a stream that remembers the params the follow was opened with (a stream is not in `fake.calls`)
 const spy = (seen: unknown[], ...events: Record<string, unknown>[]): StreamScript => ({
   "turns.follow": (params) => {
     seen.push(params);
@@ -21,7 +18,6 @@ const spy = (seen: unknown[], ...events: Record<string, unknown>[]): StreamScrip
     })();
   },
 });
-// no deltas: the answer arrives whole with its message
 const answer = [{ kind: "message.appended", message: { id: "m1", role: "assistant", content: [{ kind: "text", text: "hello" }] } }, { kind: "turn.ended", state: "final_answer" }];
 
 describe("turns follow", () => {

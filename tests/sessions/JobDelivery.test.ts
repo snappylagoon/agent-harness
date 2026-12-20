@@ -25,7 +25,6 @@ const D = SessionJobDeliveryState;
 const base = newSessionJob({ sessionId: "s", turnId: "t", callId: "c", tool: "x", startedAt: START });
 const at = (seconds: number): Date => new Date(START.getTime() + seconds * 1000);
 
-/** deliveredAt (seconds after START, or null), delivery, now (seconds): what the columns say. */
 const TABLE: readonly (readonly [string, number | null, SessionJobDelivery | null, number, SessionJobDeliveryState])[] = [
   ["nobody claimed it", null, null, 10, D.Undelivered],
   ["claimed a moment ago", 0, null, 10, D.Claimed],
@@ -47,7 +46,6 @@ describe("a delivery that crashed between its claim and its record is retried", 
     const world = await jobWorld("noted", "again");
     const origin = await endedTurn(world, "go");
     const job = await closedJob(world, origin);
-    // a deliverer claimed it, committed the claim, and died before it recorded anything
     expect(await world.uow.jobs.claimDelivery(job.id, world.clock.now())).toBe(true);
     await world.uow.commit();
     const crashed = (await world.uow.jobs.get(job.id))!;
@@ -55,11 +53,9 @@ describe("a delivery that crashed between its claim and its record is retried", 
     expect(crashed.deliveredAt).not.toBeNull();
     await world.uow.commit();
 
-    // while the claim lives it is the claimer's: neither the sweep nor a second deliverer takes it
     expect(await world.uow.jobs.undelivered({ at: world.clock.now() })).toHaveLength(0);
     expect(await deliverJob(world.env, job)).toBe(false);
 
-    // the lease lapses: the job is undelivered again, and the sweep delivers it
     world.clock.advance(DELIVERY_LEASE_SECONDS + 1);
     expect((await world.uow.jobs.undelivered({ at: world.clock.now() })).map((each) => each.id)).toEqual([job.id]);
     const swept = await recoverLostJobs(world.env, { workerGone: () => false });
@@ -71,7 +67,6 @@ describe("a delivery that crashed between its claim and its record is retried", 
     await world.uow.commit();
     expect(requests.filter((request) => request.idempotencyKey === `job:${job.id}`)).toHaveLength(1);
 
-    // and once delivered it is never claimed again, however long ago
     world.clock.advance(10 * DELIVERY_LEASE_SECONDS);
     expect(await world.uow.jobs.claimDelivery(job.id, world.clock.now())).toBe(false);
     expect(await world.uow.jobs.undelivered({ at: world.clock.now() })).toHaveLength(0);
@@ -157,7 +152,6 @@ describe("a delivery that made a pending turn tells the host to run it", () => {
 
 const blocks = (text: string): number => text.split("<delegate_result").length - 1;
 
-/** The job rows as the builder reads each outcome: done, failed, stopped (canceled) and budget (a failure that says so). */
 const OUTCOMES: readonly (readonly [string, Partial<SessionJob>])[] = [
   ["done", {}],
   ["failed", { state: AiJobState.Failed, output: null, error: "it broke" }],
@@ -254,7 +248,6 @@ describe("results that finish together make one turn", () => {
     expect(await deliverJob(labelled.env, job2)).toBe(true);
     const delivered2 = (await labelled.uow.turns.get((await labelled.uow.jobs.get(job2.id))!.deliveredTurnId!))!;
     await labelled.uow.commit();
-    // Session labels drive `turnSettings` directly; `deliverJob` does not write a reasoning-stripped override.
     expect(delivered2.request["settings"]).toBeUndefined();
   });
 });

@@ -9,8 +9,6 @@ import { resetSession } from "@agent-harness/app/slots/Session";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The Files tab of the right sidebar on the demo host (`files.tree`): the tree of the project's folders, read-only. Registered by `Ui.test.tsx`.
-// happy-dom has no layout, so what is checked is structure, state and keys, not how it looks.
 
 const WAIT = { timeout: 5000 };
 const SHOP = String.raw`C:\Work\shop`;
@@ -176,12 +174,10 @@ export function fileExplorerTests(): void {
   });
 
   describe("opening a file", () => {
-    // the file tab: the dock draws its pane (`FilePane`) in the main area
     const tab = (name: string) => document.querySelector(`[data-pane-id^="file:"] [data-slot="file-viewer"][data-path$="${name}"]`);
 
     test("Enter opens the file as a tab of the main area, and the tree stays", async () => {
       const view = await open();
-      // the dock of the project mounts once its workspace has restored
       await waitFor(() => expect(document.querySelector("[data-dock-host]")).not.toBeNull(), WAIT);
       await waitFor(() => item("src"));
       fireEvent.click(item("src"));

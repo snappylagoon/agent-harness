@@ -6,7 +6,6 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/** A background task begins: a call started a job (`job.started`); its handle was the call's result. */
 export const TaskCreatedPayloadSchema = hookPayload(HookEvent.TaskCreated, {
   job_id: z.string().min(1),
   tool_name: z.string().min(1),

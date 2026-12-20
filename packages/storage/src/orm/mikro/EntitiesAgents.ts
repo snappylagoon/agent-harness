@@ -1,8 +1,3 @@
-/**
- * The mikro adapter's schema, part: the binding of sessions to agents. A table of its own, so `createSchema` adds it to an existing
- * store (it adds tables, never columns). No foreign key to `sessions` (the catalog is files; `SessionRepository.delete` removes a
- * session's rows). The partial unique index holds at most one active `primary` row per session on libSQL, SQLite and PostgreSQL.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -32,10 +27,8 @@ export const SessionAgentEntity: EntitySchema<any> = table(
   },
 );
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const AGENTS_ENTITIES: readonly EntitySchema<any>[] = [SessionAgentEntity];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const AGENTS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   SessionAgent: {
     entity: SessionAgentEntity,

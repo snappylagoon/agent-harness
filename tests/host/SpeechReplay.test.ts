@@ -8,7 +8,6 @@ import { EnergyVad } from "@agent-harness/host/speech/Vad";
 import { FINAL_JSON, FINAL_REPORT, adaptiveRuleMet, buildFinalComparison, renderFinalReport, ADAPTIVE_JSON, ADAPTIVE_REPORT, BASELINE_JSON, BASELINE_REPORT, EARLY_JSON, EARLY_REPORT, buildEarlyComparison, renderEarlyReport, FRAME_SAMPLES, SCENARIOS, buildAdaptiveComparison, buildBaseline, renderAdaptiveReport, clipFrames, countCuts, generateClip, percentile, renderReport, runReplay, wordErrorRate } from "../../scripts/SpeechReplay";
 import type { ClipPause } from "../../scripts/SpeechReplay";
 
-// The offline replay of dictation (scripts/SpeechReplay.ts): generated clips, metrics and the six clocks with the real SpeechService and a fake clock.
 
 const scenario = (name: string) => SCENARIOS.find((item) => item.name === name)!;
 const quiet = scenario("quiet-room");

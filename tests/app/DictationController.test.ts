@@ -12,7 +12,6 @@ import { AudioSourceFailure } from "@agent-harness/app/features/dictation/Source
 
 import { until } from "./CountingClient";
 
-// The session controller on the demo's scripted engine (full path) and on a hand-driven speech api (ordering, stale runs, retry).
 
 const loud = () => Int16Array.from({ length: 1600 }, () => 8000);
 
@@ -123,7 +122,6 @@ describe("on the demo engine", () => {
   });
 });
 
-/** A speech api the test drives by hand: the events of the stream are pushed, the acks are released one at a time. */
 function scripted() {
   const events: unknown[] = [];
   const wakers: (() => void)[] = [];
@@ -180,7 +178,6 @@ async function scriptedWorld() {
   return { speech, source, commits, controller };
 }
 
-/** A Live recording on the scripted host: the draft is a string the world edits through onInsert and onCommit, like the composer does. */
 async function liveWorld() {
   const speech = scripted();
   const source = createFakeAudioSource();

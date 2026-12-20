@@ -7,7 +7,6 @@ import { CLAUDE_CODE_CAPABILITIES } from "@agent-harness/harnesses";
 import { ClaudeCodeBinding } from "@agent-harness/harnesses/bindings/index";
 import { SIGNED_OUT_MESSAGE, cliHarness } from "@agent-harness/plugin-harnesses/Cli";
 
-// The ambient route (no model) runs on the person's own login: the host's keys and cloud switches are not copied into the child.
 
 const HOST = {
   PATH: "/bin",

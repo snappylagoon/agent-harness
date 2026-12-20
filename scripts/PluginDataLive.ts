@@ -1,32 +1,3 @@
-// `bun run test:plugin-data-live`: the plugin data proof (docs/PLUGIN_DATA.md, "Live proof"). Opt-in: no golden tier, no default gate, no test run starts it (only `--fake` has one small test).
-//
-//   bun scripts/PluginDataLive.ts [--fake] [--shots <dir>] [--model <provider:offering>] [--ui-path <route of a page that lists notes>]
-//   --shots: default work/plugin-data-live/shots (one screenshot per step, live mode). --model: default bedrock-eu:eu.anthropic.claude-haiku-5-5 (profile pc-aws-sso, AWS profile root-dev).
-//
-// Live (default): checks `aws sts get-caller-identity --profile root-dev` first and stops with exit 2 when the login is not valid (you run `aws sso login --profile root-dev`
-// yourself: this script never does, and never uses another profile). Then it builds the standalone host (scripts/BuildSidecar.ts, recipe in docs/DICTATION.md), starts it on a
-// temp data folder, a free port and a launch token (plugins file config/plugins.desktop.yaml: notes-data active; models from config/profiles/pc-aws-sso), starts the dev server of the
-// app on a free port, and opens the UI in Microsoft Edge through playwright-core (a new browser of its own: never the desktop app). At most about 6 agent turns (the woken agent
-// makes one or two). It stops only what it started (host, dev server, browser, by pid) and removes the temp folder, in every case.
-// --fake: no AWS, no browser, no cost. A real server on a free port with the scripted fake provider, a temp libSQL file, the fake embedding model `fake:hash` and a script-owned
-// tool `note_add`; the scripted agent calls it once. It runs steps 1 to 5 and exits 0 when every fact held (`runFake()`; tests/e2e/PluginDataLive.test.ts runs it).
-//
-// Scenario (each fact is read from the REST, SSE and WebSocket wire or from the database, opened read only with bun:sqlite; never from the agent's words):
-//   1 the notes-data collection is served.            2 REST: create, GET (ETag), PATCH ok, PATCH stale is 409 (body version and If-Match).
-//   3 SSE through the generic adaptor (ticket) and WebSocket `plugin_data.subscribe` see create and update; an SSE reconnect with Last-Event-ID replays the missed events.
-//   4 a file on a note and a vector search that finds it (fake embeddings, printed).   5 an `agent_wake` reaction: the woken agent writes only a derived note, and no approval ask exists.
-//   6 (live only) the UI in Edge: a browser EventSource with a ticket sees the change made through REST; with --ui-path the text of the note must appear in that page.
-//
-// What the tree serves decides how a step runs. The routes come from the protocol catalogue (METHOD_LIST) at run time, never from a guess:
-//   - ETag / If-Match: the GET answers an ETag header equal to the record version; a stale PATCH with If-Match is 409.
-//   - Files and vector search use the REST routes of the catalogue (`plugin_data.files.put|get|delete`, `plugin_data.vector_search`) in both modes: a raw PUT, a GET, a Range GET (206), a DELETE,
-//     and a text search that must find the fox note first. The vector part needs an embedding seam: --fake has one (`fake:hash`, backfilled in process, no network); the live host has none
-//     (the desktop plugins file), so there the vector part is a SKIP that says so. No model is called for it, ever.
-//   - Reactions: the REST route `plugin_data.reactions.create` (live mode; the answer echoes the bound tools, access and asks_permission false); --fake calls the host method `createPluginReaction`.
-//   - The woken agent: no agent tool writes a note (and none is added: the evidence gate). --fake registers a script-owned tool `note_add`. Live binds `bash` and the template gives one
-//     `bun -e` fetch that creates the derived note over REST with the launch token.
-//   - The UI at that tip has no page that lists notes: step 6 proves the browser path (CORS, ticket, EventSource) and prints the gap unless --ui-path names a page.
-// Every step prints START and END with elapsed seconds; a step that runs over its limit prints `STALE: <step>` and fails. Exit 0: every fact held (SKIP is not a failure, it is printed).
 import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -50,10 +21,8 @@ const secondsNow = (): number => Math.round((Date.now() - started) / 1000);
 export const log = (line: string): void => console.log(`[${secondsNow()}s] ${line}`);
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
-/** What a step found: `ok` true, false, or "skip" (a capability the tree does not serve yet; the detail names the gap). */
 export type Fact = { readonly step: string; readonly name: string; readonly ok: boolean | "skip"; readonly detail: string };
 
-/** One step with a limit: START and END lines with seconds, `STALE: <step>` when the limit passes (the step then fails). */
 export async function step<T>(name: string, limitMs: number, fn: () => Promise<T>): Promise<T> {
   log(`START ${name}`);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -73,7 +42,6 @@ export async function step<T>(name: string, limitMs: number, fn: () => Promise<T
   }
 }
 
-/** A command with a limit; over it prints `STALE: ...` and kills its tree. */
 async function exec(command: string[], limitMs: number, env: Record<string, string> = {}): Promise<{ code: number; out: string }> {
   const proc = Bun.spawn(command, { cwd: ROOT, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   const timer = setTimeout(() => {
@@ -85,17 +53,14 @@ async function exec(command: string[], limitMs: number, env: Record<string, stri
   return { code, out: out + err };
 }
 
-// ---- the catalogue: real routes, found at run time ----
 
 type Params = Readonly<Record<string, string>>;
 const methodDef = (name: string): MethodDef | undefined => METHOD_LIST.find((method) => method.method === name);
 const fill = (route: string, params: Params): string => route.replace(/\{([a-z_]+)\}/g, (_, key: string) => encodeURIComponent(params[key] ?? ""));
-/** The REST verb and path of a catalogue method, or null when the tree has no such REST method. */
 export function restOf(name: string, params: Params = {}): { verb: string; path: string } | null {
   const rest = methodDef(name)?.rest;
   return rest === undefined ? null : { verb: rest.verb, path: fill(rest.route, params) };
 }
-/** The SSE route of a stream method (its ticket route is `<route>/ticket`). */
 export function sseOf(name: string, params: Params): string | null {
   const route = methodDef(name)?.stream?.sse.route;
   return route === undefined ? null : fill(route, params);
@@ -106,7 +71,6 @@ const METHOD = {
   filesPut: "plugin_data.files.put", filesGet: "plugin_data.files.get", filesDelete: "plugin_data.files.delete", vector: "plugin_data.vector_search", reactionCreate: "plugin_data.reactions.create", sessionCreate: "sessions.create",
 } as const;
 
-// ---- the wire ----
 
 export type Wire = { readonly base: string; readonly token: string };
 export type Reply = { readonly status: number; readonly headers: Headers; readonly json: any };
@@ -127,7 +91,6 @@ const rest = async (wire: Wire, name: string, params: Params, body?: unknown, he
 export type SseItem = { readonly id: string; readonly event: string; readonly data: any };
 export type Feed<T> = { readonly items: T[]; waitFor(match: (item: T) => boolean, ms: number): Promise<T | null>; close(): void };
 
-/** Parse the frames of an SSE text (`id:`, `event:`, `data:` lines, a blank line ends a frame). Comments and `retry:` are dropped. */
 export function parseSse(text: string): SseItem[] {
   const out: SseItem[] = [];
   for (const block of text.split("\n\n")) {
@@ -164,7 +127,6 @@ function feed<T>(): { feed: Feed<T>; push(item: T): void; abort: AbortController
   };
 }
 
-/** An SSE stream of a collection through the generic adaptor: `POST <route>/ticket` with the bearer, then `GET <route>?ticket=` with no Authorization header. */
 export async function openSse(wire: Wire, params: Record<string, string>, lastEventId?: string): Promise<Feed<SseItem>> {
   const route = sseOf(METHOD.subscribe, collectionParams);
   if (route === null) throw new Error("the catalogue has no SSE route for plugin_data.subscribe");
@@ -190,13 +152,11 @@ export async function openSse(wire: Wire, params: Record<string, string>, lastEv
         pending = pending.slice(cut + 2);
       }
     } catch {
-      // the stream was closed by us
     }
   })();
   return out.feed;
 }
 
-/** The change event inside a frame, wherever the envelope puts it: the first object with `record_id` and `op`. */
 export function changeOf(value: unknown): { record_id: string; op: string; seq?: number } | null {
   if (typeof value !== "object" || value === null) return null;
   const record = value as Record<string, unknown>;
@@ -208,7 +168,6 @@ export function changeOf(value: unknown): { record_id: string; op: string; seq?:
   return null;
 }
 
-/** A WebSocket subscription to `plugin_data.subscribe`: every frame is kept. */
 export async function openWs(wire: Wire, params: Record<string, unknown>): Promise<Feed<any>> {
   const socket = new WebSocket(wire.base.replace("http", "ws") + WS_PATH, WS_SUBPROTOCOL);
   const out = feed<any>();
@@ -226,7 +185,6 @@ export async function openWs(wire: Wire, params: Record<string, unknown>): Promi
   return out.feed;
 }
 
-// ---- the database, read only ----
 
 export type Rows = { notes(): { id: string; data: Record<string, unknown> }[]; files(recordId: string): { name: string; media_type: string; bytes: number }[]; asks(sessionId: string): number; toolCalls(sessionId: string): number };
 export function readOnly(file: string): Rows {
@@ -246,19 +204,15 @@ export function readOnly(file: string): Rows {
   };
 }
 
-// ---- the steps ----
 
-/** What a mode gives the steps. The optional hooks exist only where the tree has no REST route for the capability (--fake: in process). */
 export type Env = {
   readonly wire: Wire;
   readonly label: string;
   readonly rows: () => Rows;
   readonly embedding: string;
   readonly waitMs: number;
-  /** The tool the woken agent may use, and the template that tells it what to do. */
   readonly wake: { readonly tools: readonly string[]; readonly template: string };
   readonly hooks: {
-    /** Embeds the notes made so far (--fake only: the host has the fake embedding seam). Without it the vector part is a SKIP. */
     backfill?(): Promise<void>;
     createSession?(): Promise<string>;
     createReaction?(binding: Record<string, unknown>): Promise<void>;
@@ -288,7 +242,6 @@ export type Context = { env: Env; facts: Facts; noteId: string; seq: { create: s
 
 const isOp = (op: string): boolean => (PLUGIN_DATA_SUBSCRIBE_OPS as readonly string[]).includes(op);
 
-/** 1: the collection is served. */
 export async function stepActive(c: Context): Promise<void> {
   const list = await rest(c.env.wire, METHOD.collections, {});
   const items = (list.json?.data?.items ?? []) as { plugin: string; name: string; api: string }[];
@@ -296,7 +249,6 @@ export async function stepActive(c: Context): Promise<void> {
   c.facts.check("notes-data/notes is in the served collections", found?.api === "read_write", JSON.stringify(found ?? list.json?.error ?? list.status));
 }
 
-/** 2: REST create, GET (ETag), PATCH, a stale PATCH is a conflict. */
 export async function stepRest(c: Context): Promise<void> {
   const { wire } = c.env;
   const made = await rest(wire, METHOD.create, collectionParams, { data: { title: "first", body: "the quick brown fox" } });
@@ -317,7 +269,6 @@ export async function stepRest(c: Context): Promise<void> {
   c.facts.check("PATCH with a stale If-Match is 409", staleHeader.status === 409 && staleHeader.json?.error?.code === AiErrorCode.VersionConflict, `status ${staleHeader.status} ${staleHeader.json?.error?.code ?? ""}`);
 }
 
-/** 3: SSE through the ticket, WebSocket, create and update seen; an SSE reconnect replays what was missed. */
 export async function stepEvents(c: Context): Promise<void> {
   const { wire } = c.env;
   const include = PLUGIN_DATA_SUBSCRIBE_INCLUDES[0];
@@ -334,7 +285,6 @@ export async function stepEvents(c: Context): Promise<void> {
   c.facts.check("SSE (ticket, generic adaptor) sees the create and the update", sseCreate !== null && sseUpdate !== null && updated.status === 200);
   c.facts.check("WebSocket plugin_data.subscribe sees the create and the update", (await seen(c.ws, create!)) !== null && (await seen(c.ws, update!)) !== null);
   c.seq = { create: (sseCreate as SseItem | null)?.id ?? "", update: (sseUpdate as SseItem | null)?.id ?? "" };
-  // reconnect from the cursor of the create: the update is replayed, the create is not
   const again = await openSse(wire, { include }, c.seq.create);
   const replayed = await again.waitFor((item) => changeOf(item)?.op === update && changeOf(item)?.record_id === id, 5000);
   c.facts.check("SSE reconnect with Last-Event-ID replays the update", replayed !== null && replayed.id === c.seq.update, replayed?.id ?? "nothing");
@@ -346,7 +296,6 @@ const FILE_BYTES = new TextEncoder().encode("a plain text attachment");
 const FILE_FIELD = "attachment";
 const FILE_NAME = "note.txt";
 const FILE_TYPE = "text/plain";
-/** 4: a file on a note over REST (put, get, Range, delete) and searches that find the note. */
 export async function stepFileAndVector(c: Context): Promise<void> {
   const { env, facts } = c;
   const { wire } = env;
@@ -393,7 +342,6 @@ const wakeBinding = (sessionId: string, wake: Env["wake"]): Record<string, unkno
   action: { kind: PluginReactionActionKind.AgentWake, session_id: sessionId, template: wake.template, tools: [...wake.tools], access: PluginReactionAccess.Write },
 });
 
-/** 5: an agent_wake reaction. The woken agent writes only a derived note; nothing asks for a permission. */
 export async function stepWake(c: Context): Promise<void> {
   const { env, facts } = c;
   const session = env.hooks.createSession !== undefined ? await env.hooks.createSession() : ((await rest(env.wire, METHOD.sessionCreate, {}, {})).json?.data?.session?.id as string);
@@ -428,7 +376,6 @@ export async function stepWake(c: Context): Promise<void> {
   facts.check("the create event of the derived note arrived on the stream", event !== null && event !== undefined);
 }
 
-/** Steps 1 to 5, each with a limit and one screenshot hook. Returns every fact. */
 export async function runSteps(env: Env): Promise<Facts> {
   let name = "";
   const facts = new Facts(() => name);
@@ -457,7 +404,6 @@ export async function runSteps(env: Env): Promise<Facts> {
   return facts;
 }
 
-// ---- --fake: an in-process host ----
 
 export async function runFake(): Promise<{ ok: boolean; facts: Fact[] }> {
   const { startServer, cleanup, ANN } = await import("../tests/api/Support");
@@ -468,7 +414,6 @@ export async function runFake(): Promise<{ ok: boolean; facts: Fact[] }> {
   const MODEL = "fake:hash";
   const DIMENSION = 1024;
   const scope = { kind: "user", id: ANN.id };
-  // the script-owned tool of the woken agent: it writes one derived note (no agent tool for notes exists; none is added)
   const noteTool = definePlugin({
     name: "note-tool",
     inject: ["tools", "data"],
@@ -496,7 +441,6 @@ export async function runFake(): Promise<{ ok: boolean; facts: Fact[] }> {
           { id: "clock", module: "@agent-harness/plugin-clock/System" },
           { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${slash}/fake.db` } },
           { id: "models", module: "@agent-harness/plugin-models/Inline" },
-          // the first scripted reply goes to the session title operation, the next two to the woken turn (call the tool, then stop)
           { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["a title", { tools: [{ name: "note_add", input: { title: DERIVED_TITLE, body: "derived from the trigger" } }] }, "done"], cycle: true, embedModel: "hash" } },
           { id: "embedding", module: "@agent-harness/plugin-seams/Embedding", options: { model: MODEL, dimensions: DIMENSION } },
           { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
@@ -537,12 +481,10 @@ export async function runFake(): Promise<{ ok: boolean; facts: Fact[] }> {
     try {
       rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 }
 
-// ---- live ----
 
 async function awsLoginValid(): Promise<boolean> {
   return (await exec(["aws", "sts", "get-caller-identity", "--profile", PROFILE], 30_000)).code === 0;
@@ -633,7 +575,6 @@ async function runLive(argv: { shots: string; model: string; uiPath: string | nu
     };
     const facts = await runSteps(env);
 
-    // 6: the UI in Edge. A browser EventSource with a ticket must see a change made through REST.
     const six = new Facts(() => "6 UI in Edge");
     try {
       await step("live 6 UI in Edge", 120_000, async () => {
@@ -645,8 +586,6 @@ async function runLive(argv: { shots: string; model: string; uiPath: string | nu
             const seen: string[] = [];
             (window as unknown as { __pd: string[] }).__pd = seen;
             const source = new EventSource(`${api}${route}?ticket=${ticket}`);
-            // a frame is named by the op of the change (`event: create`), so `onmessage` never sees it: listen on every op.
-            // The default `include` is `ids` (no record data in the event), so the ticket asks for `full`: the page looks for the title in the data.
             for (const op of ops) source.addEventListener(op, (event) => seen.push((event as MessageEvent).data));
             await new Promise((resolve) => (source.onopen = resolve));
           },
@@ -677,12 +616,10 @@ async function runLive(argv: { shots: string; model: string; uiPath: string | nu
     try {
       rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 }
 
-/** Print the facts; the exit code: 0 when none failed. */
 export function summary(facts: readonly Fact[]): number {
   for (const fact of facts) console.log(`${fact.ok === true ? "ok  " : fact.ok === "skip" ? "SKIP" : "FAIL"} [${fact.step}] ${fact.name}${fact.detail === "" ? "" : ` (${fact.detail})`}`);
   const failed = facts.filter((fact) => fact.ok === false).length;

@@ -1,21 +1,14 @@
-// The dictation shortcut as a pure machine with two modes on one key:
-// a hold of PUSH_TO_TALK_HOLD_MS or more then release is push to talk (release stops); a quick tap toggles (the next press stops). Escape cancels.
-// Events carry the time in ms; the owner maps them to controller commands through the returned effect.
 
 export const PUSH_TO_TALK_HOLD_MS = 300;
 
-/** The person's choice (Settings > Voice): Auto reads the hold time, Toggle never stops on release, PushToTalk always does. */
 export const ShortcutBehaviour = { Auto: "auto", Toggle: "toggle", PushToTalk: "push_to_talk" } as const;
 export type ShortcutBehaviour = (typeof ShortcutBehaviour)[keyof typeof ShortcutBehaviour];
 
 export const ShortcutMode = { Idle: "idle", Pressed: "pressed", Toggled: "toggled", Releasing: "releasing" } as const;
 export type ShortcutState =
   | { mode: typeof ShortcutMode.Idle }
-  /** Down, dictation started, the key not yet released. */
   | { mode: typeof ShortcutMode.Pressed; at: number }
-  /** A quick tap: listening continues until the next press. */
   | { mode: typeof ShortcutMode.Toggled }
-  /** The toggle-off press is down; its release is swallowed. */
   | { mode: typeof ShortcutMode.Releasing };
 
 export const ShortcutEventKind = { Down: "down", Up: "up", Escape: "escape", SessionEnded: "session_ended" } as const;

@@ -11,7 +11,6 @@ import type { GroupDraft } from "@agent-harness/app/features/settings/ToolGroupE
 import { ToolGroupPrefix, ToolTopic } from "../../packages/core/src/ToolGroups";
 
 
-// The Tools tab with tool groups (docs/TOOL_GROUPS.md, "Tools tab") on the demo world: the grouped list, the switcher, folding a section, and the editor dialog.
 
 releaseDom();
 beforeEach(() => {
@@ -31,7 +30,6 @@ const open = async () => {
 const section = (region: HTMLElement, id: string): HTMLElement => region.querySelector<HTMLElement>(`[data-group="${id}"]`)!;
 const body = () => within(document.body);
 
-/** Fill the editor's name and add one pattern member. */
 function fill(name: string, pattern: string): void {
   fireEvent.change(body().getByLabelText("Group name"), { target: { value: name } });
   fireEvent.change(body().getByLabelText("Pattern"), { target: { value: pattern } });

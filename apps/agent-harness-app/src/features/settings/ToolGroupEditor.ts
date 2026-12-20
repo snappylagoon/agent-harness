@@ -1,11 +1,3 @@
-// The lifecycle of the tool group editor as one pure reducer (docs/TOOL_GROUPS.md). A group is a name, a description and members
-// (tool names and shell patterns over them); the editor holds a draft until the host accepts it.
-//
-//   Idle     --Open-->      Editing
-//   Editing  --Change-->    Editing        --Outdated--> Editing (outdated)   --Cancel--> Idle   --Save (name set)--> Saving
-//   Saving   --Saved-->     Idle           --Rejected--> Failed               --Cancel--> Idle
-//   Failed   --Change-->    Editing        --Save--> Saving                   --Cancel--> Idle
-// Every other (state, event) pair leaves the state as it is: a Saved or a Rejected that arrives when nothing is being saved is stale.
 
 import { ToolGroupErrorCode } from "../../../../../packages/core/src/ToolGroups";
 
@@ -23,10 +15,8 @@ export const EditorEventKind = {
 } as const;
 export type EditorEventKind = (typeof EditorEventKind)[keyof typeof EditorEventKind];
 
-/** What is being edited: `id` is null for a new group (the host makes the id from the name). */
 export type GroupDraft = { readonly id: string | null; readonly name: string; readonly description: string; readonly members: readonly string[] };
 
-/** Why the host refused: a code of `ToolGroupErrorCode` (a derived id, a name taken) or another one, and the words to show. */
 export type EditorError = { readonly code: string; readonly message: string };
 
 export type EditorState =
@@ -48,7 +38,6 @@ export const IDLE_EDITOR: EditorState = { phase: EditorPhase.Idle };
 
 export const emptyDraft = (): GroupDraft => ({ id: null, name: "", description: "", members: [] });
 
-/** Whether the draft has a name the host can make an id from. */
 const hasName = (draft: GroupDraft): boolean => draft.name.trim() !== "";
 
 export function reduceEditor(state: EditorState, event: EditorEvent): EditorState {
@@ -73,23 +62,16 @@ export function reduceEditor(state: EditorState, event: EditorEvent): EditorStat
   }
 }
 
-/** The editor is showing (a draft is held in any phase but Idle). */
 export const isOpen = (state: EditorState): boolean => state.phase !== EditorPhase.Idle;
 
-/** Save is offered when a draft has a name and no save is under way. */
 export const canSave = (state: EditorState): boolean => (state.phase === EditorPhase.Editing || state.phase === EditorPhase.Failed) && hasName(state.draft);
 
-/** The tool list changed while the draft was open: the preview may differ from what the draft was written against. */
 export const isOutdated = (state: EditorState): boolean => state.phase === EditorPhase.Editing && state.outdated;
 
-/** A refusal about the name (a clash), to show beside the name field. */
 export const nameError = (state: EditorState): string | null => (state.phase === EditorPhase.Failed && state.error.code === ToolGroupErrorCode.NameTaken ? state.error.message : null);
 
-/** A refusal because the group is a derived one (it cannot be replaced). */
 export const isDerivedRefusal = (state: EditorState): boolean => state.phase === EditorPhase.Failed && state.error.code === ToolGroupErrorCode.Derived;
 
-// The same reading of a pattern as the host's `fnmatchCase` (`packages/agent/src/tools/Fnmatch.ts`, Python's fnmatchcase): the app does not import
-// the agent package, and tests/app/ToolGroups.test.ts holds the cases.
 const escapeRegex = (char: string): string => char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function patternToRegex(pattern: string): RegExp {
@@ -122,7 +104,6 @@ function patternToRegex(pattern: string): RegExp {
   return new RegExp(`^(?:${out})$`, "s");
 }
 
-/** The tool names a member (a name or a shell pattern) matches, in the order given. */
 export function matchMembers(pattern: string, toolNames: readonly string[]): string[] {
   const regex = patternToRegex(pattern);
   return toolNames.filter((name) => regex.test(name));
@@ -130,7 +111,6 @@ export function matchMembers(pattern: string, toolNames: readonly string[]): str
 
 export type MemberPreview = { readonly member: string; readonly matched: readonly string[]; readonly matchesNone: boolean };
 
-/** Per member of the draft, the tools it matches now; a member that matches none is flagged. */
 export function draftMatches(members: readonly string[], toolNames: readonly string[]): MemberPreview[] {
   return members.map((member) => {
     const matched = matchMembers(member, toolNames);

@@ -1,7 +1,3 @@
-/**
- * Branch changes (docs/CHANGES.md): what the branch of each repo worktree of a session's task folder changed since its recorded base.
- * The list is numstat only (capped, with a truncated marker); the patch of one file is read on demand. A session with no task folder answers `{ off }`.
- */
 
 import { basename } from "node:path";
 
@@ -20,10 +16,8 @@ export type BranchChangesHost = Pick<IHost, "withEnv"> & TurnCheckpointHost;
 
 export type BranchChangeFile = { readonly path: string; readonly status: SnapshotStatus } & BranchLineCounts;
 export type BranchChangesRepo = {
-  /** The folder name of the repo worktree. */
   readonly repo: string;
   readonly branch: string | null;
-  /** The recorded base the diff starts from; null when none resolves. */
   readonly base: string | null;
   readonly files: readonly BranchChangeFile[];
   readonly truncated: boolean;
@@ -57,14 +51,12 @@ export async function branchChangesList(host: BranchChangesHost, input: BranchCh
     return opened;
   }
   const run = input.run ?? runGitAsync;
-  // the repos are read together; the git limiter bounds the processes
   const repos = await Promise.all(opened.map(async (repo): Promise<BranchChangesRepo> => {
     const branch = await branchOf(repo, run);
     try {
       const diff = await branchDiff({ repo, run, ...(branch === null ? {} : { branch }) });
       return { repo: basename(repo), branch, base: diff.base, files: diff.files.map((file) => ({ ...file, status: STATUS[file.status] })), truncated: diff.truncated, omitted: diff.omitted };
     } catch {
-      // a repo with no base that resolves, or that git cannot read, shows no files
       return { repo: basename(repo), branch, base: null, files: [], truncated: false, omitted: 0 };
     }
   }));
@@ -99,7 +91,6 @@ export async function branchChangesDiff(host: BranchChangesHost, input: BranchCh
         truncated: patch.truncated,
       };
     } catch {
-      // the next repo
     }
   }
   return { repo: input.repo ?? "", path: input.path, status: "modified", added: 0, removed: 0, binary: false, hunks: [], truncated: false };

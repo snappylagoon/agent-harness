@@ -1,4 +1,3 @@
-/** The Ollama converter: `/api/chat` and `/api/embed` against the OpenRouter chat shape. */
 
 import type { ChatResult, ConversionRefusal, ConversionReport, ProviderConverter, Result } from "../Converter";
 import { ollamaCapabilities } from "./Capabilities";
@@ -22,7 +21,6 @@ export * from "./OllamaWire";
 
 export type OllamaConverter = ProviderConverter<OllamaChatBody, OllamaWire, OllamaWire, OllamaFailure>;
 
-/** The converter for one Ollama provider: the window it asks for and what is known of its models come from the binding. */
 export function createOllamaConverter(options: { readonly contextTokens?: number; readonly factsOf?: OllamaFactsOf } = {}): OllamaConverter {
   return {
     id: OLLAMA_CONVERTER_ID,

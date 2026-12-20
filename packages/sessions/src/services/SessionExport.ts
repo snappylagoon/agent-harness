@@ -1,11 +1,3 @@
-/**
- * `renderSessionExport`: a timeline's transcript as one document, for `/export` (the host writes it into the session's working folder).
- *
- * `markdown` is for a person to read, `json` for a program. Both hold, per turn, what the user said, what the assistant answered,
- * the tool calls (name and a short form of the arguments) with their results shortened, and a usage footer; the step records the
- * loop keeps (approvals, summaries' records, titles) and the model's reasoning are not part of it. Nothing leaves unredacted: every
- * string goes through the secrets redactor and the host's screen, the same two the trace and the stored free text go through.
- */
 
 import { AiContentKind, TextSourceKind, aiIsNotePart, assertNever, aiMessageText } from "@agent-harness/core";
 import type { AiCaller, AiMessage } from "@agent-harness/core";
@@ -14,18 +6,15 @@ import type { SessionTurn } from "../records";
 import { loadSession, timelineOf } from "./Support";
 import type { SessionEnv } from "./Support";
 
-/** The formats of an export (wire values). */
 export const ExportFormat = { Markdown: "markdown", Json: "json" } as const;
 export type ExportFormat = (typeof ExportFormat)[keyof typeof ExportFormat];
 
-/** The longest a tool call's arguments and a tool result are shown. */
 export const EXPORT_ARGUMENTS_CHARS = 200;
 export const EXPORT_RESULT_CHARS = 400;
 
 export type RenderSessionExportInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;
-  /** The branch; the session's active one when left out. */
   readonly timelineId?: string | null;
   readonly format: ExportFormat;
 };
@@ -35,7 +24,6 @@ export type RenderSessionExportOutput = {
   readonly content: string;
   readonly title: string | null;
   readonly turns: number;
-  /** When it was rendered (the environment's clock): the date in a file name. */
   readonly at: Date;
 };
 
@@ -60,7 +48,6 @@ type ExportedTurn = {
 
 const shortened = (text: string, limit: number): string => (text.length <= limit ? text : `${text.slice(0, limit)}... [${text.length - limit} more characters]`);
 
-/** The redaction every string of an export goes through: the secrets redactor, then the host's screen. */
 function redaction(env: SessionEnv): (text: string) => string {
   return (text) => {
     const scrubbed = env.redactor === null ? text : env.redactor.scrub(text);
@@ -79,9 +66,7 @@ function exportedMessage(message: AiMessage, redact: (text: string) => string): 
     switch (part.kind) {
       case AiContentKind.Text:
         if (part.source?.kind === TextSourceKind.Command) {
-          // a command's expansion: the line typed for it, the part before, says it
         } else if (part.source?.kind === TextSourceKind.Skill) {
-          // a skill body the host added: named, never repeated
           parts.push(`[Skill: ${part.source.name}]`);
         } else if (!aiIsNotePart(message, index)) {
           parts.push(part.text);
@@ -99,7 +84,6 @@ function exportedMessage(message: AiMessage, redact: (text: string) => string): 
       case AiContentKind.Embedding:
       case AiContentKind.CachePoint:
       case AiContentKind.Extension:
-        // an attachment: named by its kind, never embedded
         parts.push(`[${part.kind}]`);
         break;
       default:
@@ -208,7 +192,6 @@ export async function renderSessionExport(env: SessionEnv, input: RenderSessionE
   }
 }
 
-/** The messages of one turn in order. (`hydrate` refuses a turn that has not ended: an export of a running turn shows what is stored so far.) */
 function hydrateOne(turn: SessionTurn, stored: readonly { readonly turnId: string; readonly sequence: number; readonly message: AiMessage }[]): AiMessage[] {
   return stored
     .filter((row) => row.turnId === turn.id)

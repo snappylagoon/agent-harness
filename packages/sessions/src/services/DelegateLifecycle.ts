@@ -37,23 +37,13 @@ export interface DelegateSettleInput {
 }
 
 export interface DelegatePreparedRun {
-  /** Merged labels to attach to the child session. */
   readonly labels: Readonly<Record<string, string>>;
-  /** Initial turn prompt message for the child session. */
   readonly message: string;
-  /** Runs inside the child creation transaction before `unit.commit()`. */
   onStart(input: DelegateStartInput): Promise<void>;
-  /** Runs after the child turn finishes or fails; commits its own transaction on `unit`. */
   onSettle(input: DelegateSettleInput): Promise<void>;
-  /** Always invoked in `finally` when the delegation exits (for active-run tracking / deferred disposal). */
   onRelease?(): void;
 }
 
-/**
- * Plugin-owned delegation lifecycle boundary (`SessionEnv.delegateLifecycle`).
- * Keeps `SessionSubAgents` and `SessionJobs` free of direct task/issue rules while letting the owning
- * plugin participate in the child's creation and settlement transactions.
- */
 export interface IDelegateLifecycle {
   prepare(input: DelegatePrepareInput): Promise<DelegatePreparedRun | null>;
   resultNotes(uow: ISessionUnitOfWork, job: Pick<SessionJob, "sessionId" | "childSessionId" | "state">): Promise<DelegateResultNotes>;

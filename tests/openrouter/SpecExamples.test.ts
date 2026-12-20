@@ -2,10 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { generated, readSpec, schemaOf } from "./Support";
 
-// Every example the spec carries must parse with the generated schema, except the ones OpenRouter published wrong. The list
-// of those is exact: fix one (a new spec, a regeneration) and the test says to remove it, so the list only shrinks.
 
-/** Examples known to fail: the spec's example misses fields its own schema requires. */
 const KNOWN_BAD: Readonly<Record<string, string>> = {
   "schema ListEndpointsResponse": "the schema example misses required endpoint fields",
   "get /models/{author}/{slug}/endpoints 200 example": "the response example misses required endpoint fields",

@@ -1,5 +1,5 @@
 #![cfg_attr(windows,windows_subsystem="windows")]
-//! Task-only debug transport: both local client and established upstream are bound to actual birth handles.
+
 #[path="../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]mod native;
 use native::windows_owner::{assert_loopback_peer,DesktopClient,ProcessIdentity};
 use std::{io::{self,Read,Write},net::{TcpListener,TcpStream,SocketAddr,Ipv4Addr,Shutdown},sync::{Arc,atomic::{AtomicBool,Ordering}},thread,time::{Instant,Duration}};

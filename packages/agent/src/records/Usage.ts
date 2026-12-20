@@ -1,10 +1,8 @@
 import { AiUsageSchema } from "@agent-harness/core/generation/index";
 import type { AiUsage } from "@agent-harness/core/generation/index";
 
-/** No tokens: where a spend starts. */
 export const ZERO_USAGE: AiUsage = AiUsageSchema.parse({ inputTokens: 0, outputTokens: 0 });
 
-/** The four token counts of `a` and `b` added (`units` are a call's own and are not summed). */
 export function usageSum(a: AiUsage, b: AiUsage): AiUsage {
   return AiUsageSchema.parse({
     inputTokens: a.inputTokens + b.inputTokens,
@@ -17,7 +15,6 @@ export function usageSum(a: AiUsage, b: AiUsage): AiUsage {
   });
 }
 
-/** Every token a usage counts, cache reads and writes included. */
 export function usageTotal(usage: AiUsage): number {
   return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
 }

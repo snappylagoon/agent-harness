@@ -1,7 +1,3 @@
-// The native capture path: the Tauri shell captures the microphone (cpal) and streams 100 ms PCM16 frames over a channel. The Rust side is a
-// parallel piece (apps/agent-harness-app/src-tauri); the contract here is the one both sides keep:
-//   commands  dictation_native_available() -> bool, dictation_capture_start({ deviceId, onFrame: Channel }), dictation_capture_stop()
-//   channel   { kind: "frame", pcm_b64 } (1600 samples, 16 kHz mono PCM16 little endian, base64) | { kind: "level", level } | { kind: "error", error_kind, message }
 import { ignoreUnknown } from "@agent-harness/protocol/Never";
 
 import { AudioSourceErrorKind, AudioSourceKind, type AudioSource, type AudioSourceError, type Unsubscribe } from "./AudioSource";
@@ -21,7 +17,6 @@ export type NativeCaptureMessage =
   | { kind: typeof NativeMessageKind.Error; error_kind: string; message: string };
 
 export type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
-/** A Tauri `Channel`: the shell calls `onmessage` for every message. */
 export interface ChannelLike {
   onmessage: (message: NativeCaptureMessage) => void;
 }
@@ -29,7 +24,6 @@ export type MakeChannel = () => ChannelLike;
 
 const ERROR_KINDS: readonly string[] = Object.values(AudioSourceErrorKind);
 
-/** Whether the shell can capture (false in a plain page, where the invoke fails, and on a shell build without the command). */
 export async function nativeCaptureAvailable(invoke: Invoke): Promise<boolean> {
   try {
     return (await invoke(NativeDictationCommand.Available)) === true;
@@ -38,7 +32,6 @@ export async function nativeCaptureAvailable(invoke: Invoke): Promise<boolean> {
   }
 }
 
-/** Base64 of 16 bit little endian samples into the samples. */
 export function pcm16FromBase64(base64: string): Int16Array {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -100,7 +93,6 @@ export function createNativeAudioSource(invoke: Invoke, makeChannel: MakeChannel
         channel = null;
         next.onmessage = () => undefined;
         const mapped = toSourceError(caught);
-        // The shell rejects with a string or `{ error_kind, message }`; a plain string is a failure.
         const shell = caught as { error_kind?: unknown } | null;
         const kind = typeof shell?.error_kind === "string" && ERROR_KINDS.includes(shell.error_kind) ? (shell.error_kind as AudioSourceErrorKind) : mapped.kind;
         throw new AudioSourceFailure(kind, mapped.message);

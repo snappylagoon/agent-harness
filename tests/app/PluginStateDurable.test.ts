@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-// Dom.ts installs happy-dom (the window's localStorage); it must be evaluated first.
 import "./Dom";
 
 import { clearPluginState, hydratePluginState, readPluginState, resetPluginState, setDurableStore, writePluginState } from "@agent-harness/app/lib/PluginState";
 import type { DurableStore } from "@agent-harness/app/lib/PluginState";
 
-// WebView2 does not commit pending localStorage when the app quits, so every saved value (the layout, the chat the app was left on) has a second, durable copy
-// that is read back before the first render. The durable copy here is a map; the app's is IndexedDB.
 function mapStore(): DurableStore & { readonly kept: Map<string, string> } {
   const kept = new Map<string, string>();
   return {
@@ -41,7 +38,7 @@ describe("saved state with a durable copy", () => {
 
   test("a start whose localStorage lost the last writes reads them from the durable copy", async () => {
     writePluginState("app", "dock.last", "/sessions/old");
-    store.kept.set("agh.plugin.app.dock.last", '"/sessions/new"'); // the newer write that localStorage never committed
+    store.kept.set("agh.plugin.app.dock.last", '"/sessions/new"');
     store.kept.set("agh.plugin.app.dock.global", '{"v":1}');
     store.kept.set("not.ours", "x");
     await hydratePluginState();

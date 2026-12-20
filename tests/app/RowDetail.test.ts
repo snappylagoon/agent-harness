@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import type { CatalogueRow, ModelCatalogue } from "@agent-harness/app/features/models/Catalogue";
 import { priceText, rowDetail, stateText } from "@agent-harness/app/features/models/RowDetail";
 
-// What the read-only view of a catalogue row says.
 
 const row = (over: Partial<CatalogueRow> & { fields?: Record<string, unknown> }): CatalogueRow => ({ id: "x", fields: {}, origin: "user", enabled: true, hidden: false, refused: null, inherited: {}, ...over }) as CatalogueRow;
 const catalogue = { labs: [], models: [], providers: [], links: [] } as unknown as ModelCatalogue;

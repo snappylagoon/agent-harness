@@ -28,7 +28,6 @@ import {
 const str = z.string();
 const sessionId = Id;
 
-/** The params `turns.start` and `turns.steer` share. */
 const startParams = {
   session_id: sessionId,
   message: MessageInput,

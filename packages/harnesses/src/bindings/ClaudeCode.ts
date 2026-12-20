@@ -16,40 +16,8 @@ import { startModelGateway } from "../model-gateway";
 import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
-/**
- * The Claude Code binding: how to start `claude` headless, and how to read what it prints.
- *
- * Recorded against `claude` 2.1.263 (the 2.1.x series): `claude -p --output-format stream-json --verbose
- * --include-partial-messages` prints one JSON object per line, of the types `system`, `stream_event`, `assistant`,
- * `user`, `rate_limit_event` and `result`. The parser is pure: a line in, events out.
- *
- * What this binding taught us (from the Python `harnesses/CLAUDE.md`):
- *
- * - Claude Code reports its version in the stream (`system/init`) and is told about our endpoint by a file
- *   (`--mcp-config`) and a permission prompt tool; every MCP call carries `_meta["claudecode/toolUseId"]`. Our tools are
- *   `mcp__agha__<tool>`. The turn is one CLI process, so the budget is given to it: `--max-turns` from `maxSteps` (left
- *   out when none: no limit) and `--max-budget-usd` from what is left of `maxCostUsd`. Its own stops come back as
- *   `max_turns` / `budget` (`error_max_turns`, `error_max_budget_usd`).
- * - On a model that is not Anthropic's, Claude Code speaks only Anthropic's Messages API. On Bedrock it sends Anthropic's
- *   own request body, which a partner model refuses (`400 Request metadata contains a value that violates the regular
- *   expression`). So for any other Bedrock model `route()` sets `modelEndpoint`, and the harness asks `startModelEndpoint` for a local
- *   endpoint before the process starts and stops it after. An Anthropic model keeps Claude Code's own Bedrock route.
- * - **No repository configuration reaches the CLI**: `--setting-sources user` keeps the working folder's
- *   `.claude/settings*.json` out, and with it the repository's `CLAUDE.md`, skills, hooks and MCP servers. Do not relax
- *   the flags to get them.
- * - Claude Code runs a command it reads as read-only (a plain `echo`) without asking, so the approval route never sees
- *   it: with command rules this binding adds a PreToolUse hook on `Bash` (`--settings`, `tools/CommandsHook.ts`, the same
- *   matcher; exit 2 blocks, failing closed) that runs before that judgement.
- * - A kept session (`persist`) drops `--no-session-persistence` and passes `sessionId` / `resume` from the options.
- *   Claude needs a UUID; the transcript also needs the same absolute cwd on resume.
- *
- * Option keys are camelCase (`maxTurns`, `sessionId`); `tools`, `allowed`, `persist`, `resume` and `model` are as before.
- * The process is started with `Bun.spawn` by the harness, which passes arguments as an array: nothing of the
- * conversation is ever in a shell string (the prompt goes in on stdin).
- */
 
 export const NAME = "claude_code";
-// The versions whose output this was written from.
 export const RECORDED_AGAINST: readonly string[] = ["2.1."];
 
 const NOISE_SYSTEM: ReadonlySet<string> = new Set(["hook_started", "hook_response", "status", "thinking_tokens"]);
@@ -61,7 +29,6 @@ const STOP_REASONS: ReadonlySet<string> = new Set(Object.values(AiStopReason));
 
 export const OLLAMA_URL = "http://localhost:11434";
 
-// The hook is the matcher of `tools/CommandsHook.ts`, run by the interpreter that runs us (bun).
 const COMMANDS_HOOK = fileURLToPath(new URL("../../tools/CommandsHook.ts", import.meta.url));
 
 type Row = Record<string, unknown>;
@@ -78,21 +45,14 @@ function text(value: unknown): string {
   return value === undefined || value === null || value === false || value === 0 ? "" : String(value);
 }
 
-/** Whether a Bedrock model id is one of Anthropic's, which Claude Code's own Bedrock route can call. */
 function anthropic(wire: string): boolean {
   return wire.includes("claude") || wire.includes("anthropic");
 }
 
-/** A path as a double-quoted word of the hook's command line (Claude Code runs a hook through a shell). */
 function quoted(path: string): string {
   return `"${path.replaceAll("\\", "/").replaceAll('"', "")}"`;
 }
 
-/**
- * The turn's command rules as a PreToolUse hook on `Bash`, in a settings file in the turn's own directory: Claude Code
- * runs a command it reads as read-only without asking (so the host's approval route never sees it), and its hooks run
- * before that, for every call. The hook is the local matcher (`tools/CommandsHook.ts`), in this interpreter.
- */
 function commandRulesSettings(plan: AiHostPlan): string {
   const rules = join(plan.directory, "command-rules.json");
   writeFileSync(rules, JSON.stringify([...plan.commandRules]), "utf-8");
@@ -106,7 +66,6 @@ function commandRulesSettings(plan: AiHostPlan): string {
   return settings;
 }
 
-/** The model gateway as Claude Code is told of it. */
 class ModelEndpoint implements IAiCliModelEndpoint {
   constructor(
     readonly env: Readonly<Record<string, string>>,
@@ -118,7 +77,6 @@ class ModelEndpoint implements IAiCliModelEndpoint {
   }
 }
 
-/** Translate our permission mode to Claude Code's `--permission-mode` flag. Read-only agents stay in `default`. */
 export function claudePermissionMode(mode: AiPermissionMode, readOnly = false): string {
   if (readOnly) return "default";
   if (mode === AiPermissionMode.Bypass || mode === AiPermissionMode.Autonomous) return "bypassPermissions";
@@ -130,41 +88,25 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   readonly name = NAME;
   readonly executable = "claude";
   readonly recordedAgainst = RECORDED_AGAINST;
-  /** The `_meta` field Claude Code tags each MCP call with. */
   readonly callIdKey = "claudecode/toolUseId";
-  /**
-   * The built-ins a coding turn has, each running unasked: no web, no subagents. `Skill` loads the agent's skills from
-   * the skills home (`skillsHome`): without it the CLI has them written and cannot open them.
-   */
   readonly codingTools: readonly string[] = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "TodoWrite", "Skill"];
-  /** The built-in that loads a skill; with it, our `skills` tool is not served too. */
   readonly skillsBuiltin = "Skill";
-  /** The stream says its version (`system/init`). */
   readonly versionArgv = null;
   readonly versionEnv: Readonly<Record<string, string>> = {};
-  /** What the CLI calls our MCP server: its tools are `mcp__<server>__<tool>`. */
   readonly server: string;
 
   constructor(server: string = AGHA_MCP_SERVER) {
     this.server = server;
   }
 
-  /** What the CLI calls one of our tools. */
   cliTool(tool: string): string {
     return mcpToolName(this.server, tool);
   }
 
-  /** Our name for a tool the CLI called: ours without the prefix, the CLI's own as they are. */
   plain(tool: string): string {
     return ownMcpTool(this.server, tool) ?? tool;
   }
 
-  /**
-   * The arguments after `claude`: headless, streaming JSON with partial messages, one process per turn that leaves no
-   * session behind (unless `persist`: then it keeps its session under `sessionId`, or takes up `resume`), no MCP servers
-   * but ours, and only the built-in tools `options` names (none by default). The prompt is not here: it goes in on
-   * stdin, so nothing of the conversation is in an argument.
-   */
   argv(context: AiAgentContext, step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[] {
     const tools = Array.isArray(options.tools) ? options.tools.map(String) : [];
     const mode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
@@ -178,24 +120,18 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       ...(options.persist ? session(options) : ["--no-session-persistence"]),
       "--strict-mcp-config",
       "--permission-mode",
-      // Explicit, never left to the CLI: matches the session's permission mode.
       claudePermissionMode(mode, readOnly),
       "--setting-sources",
-      // Never the working folder's `.claude/settings*.json` (a repository must not pre-allow its own writes). `user` is
-      // the scratch config dir on a route; on the ambient login it is the person's own settings (an empty value means
-      // "all sources", so it cannot be used to load none).
       "user",
       "--tools",
       tools.join(","),
     ];
     const turns = options.maxTurns !== undefined ? options.maxTurns : context.budget.maxSteps;
     if (turns !== null && turns !== undefined) {
-      // None: the budget has no step limit, and the CLI none of its own.
       argv.push("--max-turns", String(turns));
     }
     const limit = context.budget.maxCostUsd;
     if (limit !== null && limit !== undefined) {
-      // The turn is one CLI process: it keeps to the cost itself.
       const spent = Number(context.turn.spend.costUsd ?? 0);
       const left = Math.max(0, Number(limit) - spent);
       argv.push("--max-budget-usd", left.toFixed(2));
@@ -206,14 +142,6 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     return argv;
   }
 
-  /**
-   * The launch for a model: its own state in `scratch`, and the one route the model's provider is, with the model given
-   * to every slot the CLI has (its small background model too), so nothing runs on a model nobody chose.
-   *
-   * An Anthropic model on Bedrock is Claude Code's own Bedrock route. Any other Bedrock model cannot be: Claude Code
-   * sends Anthropic's request body, which a partner model refuses, so it reaches the model through the local Messages
-   * endpoint (`startModelEndpoint`), which calls it through the agent's client.
-   */
   route(resolved: AiResolvedModel, scratch: string): AiCliLaunch | AiCliRefusal {
     const provider = resolved.provider;
     const wire = resolved.model.id;
@@ -257,20 +185,12 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     return { env, argv: ["--model", wire], files: {}, description: `${where} ${wire}`, modelEndpoint };
   }
 
-  /**
-   * The model gateway for a route that needs one (its `anthropic` codec): Claude Code is told where it is and the token to send, and no API
-   * key, so it never asks for a login.
-   */
   async startModelEndpoint(generator: IAiGenerator, address: string): Promise<IAiCliModelEndpoint> {
     const served = await startModelGateway(generator, address);
     const env = { ANTHROPIC_BASE_URL: served.url, ANTHROPIC_AUTH_TOKEN: served.token, ANTHROPIC_API_KEY: "" };
     return new ModelEndpoint(env, served);
   }
 
-  /**
-   * The channel: where our endpoint is (a file, since it holds the token), what may run without asking, and the tool the
-   * CLI asks before it runs any other: its `--permission-prompt-tool`.
-   */
   hostArgv(plan: AiHostPlan): string[] {
     const argv = ["--mcp-config", plan.config];
     if (plan.approvalTool !== null) {
@@ -285,10 +205,6 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     return argv;
   }
 
-  /**
-   * The user skills of the CLI's own config directory (`CLAUDE_CONFIG_DIR` on a route): `--setting-sources user` loads
-   * them, and nothing is written into the working folder.
-   */
   skillsHome(scratch: string): string {
     return join(scratch, "claude", "skills");
   }
@@ -297,17 +213,14 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     return [];
   }
 
-  /** What goes in on stdin: the instructions, the conversation before this turn, and the user's message. */
   prompt(context: AiAgentContext): string | null {
     return conversationPrompt(context);
   }
 
-  /** Claude Code is told about our endpoint by a file, not by its environment. */
   hostEnv(_plan: AiHostPlan): Record<string, string> {
     return {};
   }
 
-  /** The events one line of `claude`'s stream-json output carries. */
   parse(line: string): AiCliEvent[] {
     let row: unknown;
     try {
@@ -336,7 +249,6 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     }
   }
 
-  // ── one type each ──────────────────────────────────────────────────────────
 
   private system(row: Row, line: string): AiCliEvent[] {
     const subtype = row.subtype;
@@ -378,7 +290,6 @@ export class ClaudeCodeBinding implements IAiCliBinding {
         if (delta.type === "thinking_delta") {
           return [{ type: "reasoning_delta", text: text(delta.thinking) }];
         }
-        // A signature, or the pieces of a tool's input: the finished block carries them.
         return [];
       }
       case "message_delta":
@@ -394,7 +305,6 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       case "content_block_start": {
         const block = rowOf(event.content_block);
         if (block.type === "tool_use") {
-          // A call begins: shown now, made from the finished block.
           return [{ type: "tool_use_start", toolUseId: text(block.id), name: this.plain(text(block.name)) }];
         }
         return [];
@@ -501,9 +411,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   }
 }
 
-// ── small readers ──────────────────────────────────────────────────────────────
 
-/** A session kept on disk: taken up (`resume`), or started under the id it is given (`sessionId`, a UUID). */
 function session(options: Readonly<Record<string, unknown>>): string[] {
   if (options.resume) {
     return ["--resume", String(options.resume)];
@@ -527,7 +435,6 @@ function usageOf(raw: unknown): AiUsage | null {
   });
 }
 
-/** Anthropic's stop reasons are ours by name, apart from the full context window's. */
 function stopReason(raw: unknown): AiStopReason | null {
   if (raw === "model_context_window_exceeded") {
     return AiStopReason.ContextWindow;
@@ -535,7 +442,6 @@ function stopReason(raw: unknown): AiStopReason | null {
   return typeof raw === "string" && STOP_REASONS.has(raw) ? (raw as AiStopReason) : null;
 }
 
-/** A tool result's text: a string, or a list of blocks whose text parts are joined. */
 function resultText(content: unknown): string {
   if (typeof content === "string") {
     return content;

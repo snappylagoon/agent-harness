@@ -10,13 +10,8 @@ import { ask, configureSessionType, openGoldenHost, pollUntil, settleRuns } from
 import type { GoldenHost } from "../operations/Support";
 import { aspect } from "../support/Settings";
 
-/**
- * Set-up of G09c (plan section 2): one real host and one planted fact, with the embedder on or off. The fact is stated in words
- * a paraphrase does not share, so only a vector can connect them. Reuses the G03 set-up of `operations/Support.ts`.
- */
 const EXTRACT = OPERATIONS["memory.extract"].id;
 
-/** The fact as the person says it, and a question about it that shares no keyword with it (the nonce is the fact's name, never in the question). */
 export function plantedFact(nonce: string): { readonly statement: string; readonly paraphrase: string } {
   return {
     statement: `Please remember this for later: our team mascot is a purple axolotl named ${nonce}. Just say OK.`,
@@ -30,7 +25,6 @@ export function newNonce(): string {
 
 export type PlantedWorld = { readonly golden: GoldenHost; readonly sessionId: string; readonly nonce: string; readonly paraphrase: string };
 
-/** Open a host (embedder on or off), keep memory for the owner, tell the fact in one turn and wait until the fact is stored. */
 export async function plantFact(id: string, embedder: boolean): Promise<PlantedWorld> {
   const golden = await openGoldenHost({ id, embedder });
   try {
@@ -58,7 +52,6 @@ export async function plantFact(id: string, embedder: boolean): Promise<PlantedW
   }
 }
 
-/** The vectors stored for a fact (read through the repository): their `embeddedAt` is what the embedder wrote. */
 export async function factVectors(golden: GoldenHost, factId: string): Promise<readonly { readonly embeddedAt: Date | null; readonly model: string }[]> {
   return await golden.host.withEnv(async (env) => await env.uow.vectors.ofOwner(VectorOwnerKind.MemoryFact, factId));
 }

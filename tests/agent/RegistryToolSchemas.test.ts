@@ -6,8 +6,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
 
-// The registry runtime checks a call's input against the tool's own schema before the tool runs. A schema names its draft (`$schema`): a newer MCP server's tools say
-// 2020-12, and a checker that only knows draft-07 used to throw on them, so every call of such a server failed (`no schema with key or ref`).
 
 const kernels: IKernel[] = [];
 afterEach(async () => {

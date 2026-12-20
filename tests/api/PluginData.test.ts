@@ -10,8 +10,6 @@ import type { Context } from "@agent-harness/kernel";
 import { Frames, bearer, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// The plugin_data.* methods over a real server: one table of operations run on REST and on a WebSocket with identical results, and the
-// collections the API keeps closed. The rules of the service are in tests/plugin-data.
 
 const P = `${HARNESS_PREFIX}/plugin-data`;
 const slash = (dir: string): string => dir.replaceAll("\\", "/");
@@ -54,7 +52,6 @@ afterAll(async () => {
   try {
     rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds is a temp file: left for it
   }
 });
 
@@ -73,7 +70,6 @@ const steps: readonly Step[] = [
   { name: "a deleted record is not found", method: "plugin_data.get", params: { id: "r1" }, verb: "GET", path: at("r1"), status: 404, code: "plugin_data_not_found" },
 ];
 
-/** What two runs must agree on: the status or code, and the body without the clock and the collection's own name. */
 const strip = (value: any): unknown => JSON.parse(JSON.stringify(value, (key, member) => (key === "created_at" || key === "updated_at" ? null : member)));
 
 describe("plugin_data over REST and WebSocket", () => {
@@ -116,7 +112,6 @@ describe("the collections the API keeps closed", () => {
   });
 });
 
-// Files and vector search: one table, one behaviour per row (the rules of the service are in tests/plugin-data).
 const file = (verb: string, path: string, options: { body?: string; type?: string; range?: string } = {}) =>
   fetch(`${running.url}${P}/notes/${path}`, {
     method: verb,

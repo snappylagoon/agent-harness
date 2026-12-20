@@ -1,45 +1,45 @@
-//! Platform-neutral dialog, download and popup watchdog: a pure reducer, no engine or bus code.
-//! Compiled on every platform. Facts leave through the facts channel owned by the surface; this
-//! module only decides which fact an engine event yields. Page-derived strings (dialog message,
-//! urls, paths) are untrusted: they are bounded here and fenced by the caller.
-//!
-//! Three independent lanes plus one phase (`WatchdogState::apply`). `Active` is the only phase in
-//! which events have an effect; `Faulted` and `Closed` ignore everything (never replayed).
-//!
-//! | event                               | condition                         | effect and fact                          |
-//! |-------------------------------------|-----------------------------------|------------------------------------------|
-//! | `DialogOpened{id,..}`               | dialogs lane on, dialog idle      | dialog Open; `dialog_opened`             |
-//! | `DialogOpened{id,..}`               | dialog open (same or other id)    | ignored (duplicate delivery)             |
-//! | `DialogOpened{id,..}`               | dialogs lane off                  | ignored                                  |
-//! | `DialogClosed{id}`                  | dialog open with this id          | dialog Idle; `dialog_closed`             |
-//! | `DialogClosed{id}`                  | idle or another id                | ignored (stale)                          |
-//! | `DownloadStarted{id,url}`           | downloads lane on, id not current | download Pending; `download_started`     |
-//! | `DownloadStarted{id,url}`           | id is the current one             | ignored (duplicate delivery)             |
-//! | `DownloadCompleted{id,path}`        | Pending with this id              | Completed (path may be None); fact       |
-//! |                                     |                                   | `download_completed`                     |
-//! | `DownloadCompleted{id,path}`        | any other state or id             | ignored (stale / duplicate)              |
-//! | `DownloadFailed{id}`                | Pending with this id              | Failed; `download_failed`                |
-//! | `DownloadFailed{id}`                | any other state or id             | ignored (stale / duplicate)              |
-//! | `PopupRequested{shares_opener=true}`| any                               | `popup_blocked` (explicit decision, below)|
-//! | `PopupRequested{..}`                | policy Block                      | `popup_blocked`                          |
-//! | `PopupRequested{id,..}`             | policy Handle, popup idle         | popup Opened; `popup_handled`            |
-//! | `PopupRequested{id,..}`             | policy Handle, popup Opened       | ignored (duplicate delivery)             |
-//! | `Navigated`                         | any                               | dialog and popup Idle; finished          |
-//! |                                     |                                   | downloads kept, Pending kept; no fact    |
-//! | `EngineFault`                       | Active                            | phase Faulted, lanes Idle; `watchdog_fault` once |
-//! | `Closed`                            | Active or Faulted                 | phase Closed (absorbing); no fact        |
-//!
-//! Decision: a popup that shares the opener's controller on macOS skips init scripts and the IPC
-//! handler (wry), so it could not be observed or driven. With `shares_opener_controller = true`
-//! the reducer always yields `popup_blocked`, whatever the policy. The default policy is `Block`.
-//! The macOS download completion path may be empty; it is kept as `None`, never invented.
-//! A new download id while another is Pending replaces it; the old id then counts as stale.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 use super::engine::EngineCapabilities;
 use super::observe::bound_string;
 use serde::{Deserialize, Serialize};
 
-/// Wire strings of `WatchdogFact`. Mirror of `BrowserWatchdogKind` in
-/// `packages/protocol/src/BrowserDriverCodes.ts`: spell identically.
+
+
 pub(crate) mod watchdog_kind {
     pub const DIALOG_OPENED: &str = "dialog_opened";
     pub const DIALOG_CLOSED: &str = "dialog_closed";
@@ -122,7 +122,7 @@ pub(crate) enum WatchdogPhase {
     Closed,
 }
 
-/// Which lanes the engine can feed, derived from its capabilities.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct WatchdogLanes {
     pub dialogs: bool,
@@ -168,7 +168,7 @@ impl WatchdogState {
         }
     }
 
-    /// Apply one event; the returned fact is what the surface should publish, if anything.
+
     pub(crate) fn apply(&mut self, event: WatchdogEvent) -> Option<WatchdogFact> {
         if self.phase == WatchdogPhase::Closed {
             return None;
@@ -304,7 +304,6 @@ mod tests {
 
     #[test]
     fn fact_table() {
-        // (name, policy, events, expected facts of the whole sequence)
         let cases: Vec<(&str, PopupPolicy, Vec<E>, Vec<Option<F>>)> = vec![
             ("dialog opens", PopupPolicy::Block, vec![dialog("d1")], vec![Some(F::DialogOpened)]),
             ("duplicate dialog open ignored", PopupPolicy::Block, vec![dialog("d1"), dialog("d1")], vec![Some(F::DialogOpened), None]),

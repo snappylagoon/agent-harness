@@ -3,7 +3,6 @@ import { VectorOwnerKind, newSessionVector } from "@agent-harness/sessions/recor
 import { StepRegistry } from "../../Gherkin";
 import { SearchToolsWorld, searchToolsSteps } from "../SearchTools/SearchToolsSteps";
 
-/** The search tools' world, plus what the Bedrock round's fixes need. */
 export const liveFixes2Steps = new StepRegistry<SearchToolsWorld>();
 liveFixes2Steps.use(searchToolsSteps);
 

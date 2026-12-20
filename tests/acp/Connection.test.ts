@@ -27,7 +27,6 @@ function pair(chunkSize?: number) {
   return { a: new AcpConnection(a, { onDiagnostic: (d) => da.push(d) }), b: new AcpConnection(b, { onDiagnostic: (d) => db.push(d) }), da, db, rawA: a, rawB: b };
 }
 
-/** A raw end to script exact frames at a connection. */
 function raw(duplex: AcpDuplex) {
   const lines: string[] = [];
   let buf = "";

@@ -5,11 +5,6 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/**
- * The working directory changed. Reserved: never fires here.
- *
- * RESERVED: this name is accepted in configuration and never fires in this harness.
- */
 export const CwdChangedPayloadSchema = hookPayload(HookEvent.CwdChanged, {
   cwd: z.string(),
 });

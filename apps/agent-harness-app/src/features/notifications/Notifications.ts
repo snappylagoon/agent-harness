@@ -15,38 +15,29 @@ import { markServerNotice } from "./AskNotices";
 import { playHookSound, unlockHookSounds } from "./HookSounds";
 import { typingSession } from "./Typing";
 
-// The inbox, its badge, the presence this window reports and the OS notice, all fed by the bus (`events.subscribe` of `notification.*`): nothing is
-// polled. The server decides which window shows the OS notice (docs/EVENT_BUS.md): the event names it in `os_client_id`.
 
 export type NotificationItem = MethodResult<"notifications.list">["items"][number];
 
-/** The events of the inbox on the bus (the one home of these strings in the app). */
 export const NOTIFICATION_EVENTS = { pattern: "notification.*", created: "notification.created", seen: "notification.seen" } as const;
-/** The self-edit approval events (from `EventType` of the event-bus package, which the app may import: it has no engine index). */
 export const SELF_EDIT_EVENTS = { pattern: "self_edit.*", requested: EventType.SelfEditApprovalRequested, answered: EventType.SelfEditApprovalAnswered } as const;
-/** A window reports itself this often; the server forgets a client after 45 s. */
 export const PRESENCE_INTERVAL_MS = 15_000;
 
 
 let windowClientId: string | null = null;
 
-// Not `newId` of `@agent-harness/core`: its barrel pulls Node's crypto into the browser build.
 function randomHex(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** The id of this window for presence and the OS notice: made once, kept in memory (a new window is a new client). */
 export function clientIdOfWindow(): string {
   windowClientId ??= `win-${randomHex()}`;
   return windowClientId;
 }
 
-/** A test starts from a window it has not used. */
 export function resetClientIdOfWindow(): void {
   windowClientId = null;
 }
 
-/** The inbox: the unseen, undismissed notifications of the sessions the person may view, newest first, with the unseen count. */
 export function useNotifications() {
   const client = useClient();
   return useQuery({
@@ -60,7 +51,6 @@ function useInvalidateInbox(): () => Promise<void> {
   return () => queries.invalidateQueries({ queryKey: keys.notifications.list });
 }
 
-/** `notifications.mark_seen` for some ids, or for all of them. */
 export function useMarkSeen() {
   const client = useClient();
   const refresh = useInvalidateInbox();
@@ -79,10 +69,8 @@ export function useDismiss() {
   });
 }
 
-/** What `notification.created` carries (ids and small state only). */
 export type CreatedData = { readonly notificationId: string; readonly kind: string; readonly sessionId: string | null; readonly osClientId: string | null };
 
-/** Read the data of a `notification.created` event (snake_case on the wire); null when it is not one. */
 export function createdOf(event: unknown): CreatedData | null {
   const item = event as { readonly type?: unknown; readonly data?: Record<string, unknown> } | null;
   if (item === null || typeof item !== "object" || item.type !== NOTIFICATION_EVENTS.created || item.data === undefined) {
@@ -94,10 +82,8 @@ export function createdOf(event: unknown): CreatedData | null {
     : null;
 }
 
-/** Whether this window shows the OS notice: only the client the server chose. */
 export const isOsClient = (data: CreatedData, clientId: string): boolean => data.osClientId === clientId;
 
-/** The OS notice of a notification: its fixed title (from the inbox) and no body. */
 export async function showOsNotice(client: AgentClient, data: CreatedData, fixedTitle?: string): Promise<void> {
   markServerNotice(data.sessionId);
   const title = fixedTitle ?? (await client.notifications.list({ includeSeen: true })).items.find((item) => item.id === data.notificationId)?.title ?? data.kind;
@@ -105,10 +91,6 @@ export async function showOsNotice(client: AgentClient, data: CreatedData, fixed
   await native.notify(title, "", sessionId === null ? undefined : () => openBlocked(sessionId));
 }
 
-/**
- * Listen to `notification.*` on the window's one event stream (features/events/EventHub.ts): the inbox is read again on each event (so a `notification.seen`
- * from another window clears the badge here), at each (re)open and after a gap; a `notification.created` that names this window shows the OS notice.
- */
 export function useNotificationEvents(): void {
   const client = useClient();
   const refresh = useInvalidateInbox();
@@ -151,13 +133,11 @@ export function useNotificationEvents(): void {
   );
 }
 
-/** The session the open route shows, or null (`/sessions/:id`; `/sessions/all` is the list). */
 export function focusedSessionOf(path: string): string | null {
   const found = /^\/sessions\/([^/?]+)/.exec(path);
   return found === null || found[1] === "all" ? null : decodeURIComponent(found[1]!);
 }
 
-/** Report this window's presence on each change and every 15 s while mounted: visible, and the open chat when the window has focus. The one place that sends it. */
 export function usePresence(): void {
   const client = useClient();
   const path = useHashPath();

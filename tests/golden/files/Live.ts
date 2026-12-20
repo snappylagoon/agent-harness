@@ -16,13 +16,7 @@ import { quietChat } from "../../host/QuietChat";
 import { BEDROCK_MODELS } from "../support/Settings";
 import type { JournalLine } from "../support/JournalVerifier";
 
-/**
- * The shared shell of the live golden tests of files (G10 to G13): an isolated in-process host on Bedrock, its own temp folder
- * (libSQL file, traces, working folders), and a person who answers the approvals. Nothing here is global: the working-folder base and
- * the list of added folders are host options, so `AGENT_HARNESS_WORKSPACES_DIR` is never touched and the tests run in parallel.
- */
 
-/** Same gate as `tests/bdd/Live.bdd.test.ts`: off by default, it spends tokens and needs `aws sso login --profile root-dev`. */
 export const live = process.env["LIVE"] === "1";
 if (live) {
   process.env["AWS_PROFILE"] ??= "root-dev";
@@ -35,44 +29,34 @@ const POLL_MS = 200;
 export type FolderAccess = "ask" | "full";
 export type AddedFolder = { readonly path: string; readonly access: FolderAccess };
 
-/** What the person does with an ask: the test answers for them, and records every ask. */
 export type Approver = {
   answer: "approve" | "deny";
   readonly asked: { readonly tool: string; readonly input: Readonly<Record<string, unknown>> }[];
 };
 
 export type LiveHostOptions = {
-  /** A model address; default Haiku 4.5 on Bedrock. */
   readonly model?: string;
-  /** Folders given to the file tools besides the session's own (written to the host's list before it starts). */
   readonly folders?: readonly AddedFolder[];
-  /** The projects base (a host option, never the environment variable): the projects the host makes live under it. Omit for a host with none. */
   readonly projects?: string;
-  /** The built-in tools to serve (the `tools` option of the builtin row); default: the row's own default, `bash`. */
   readonly tools?: readonly string[];
-  /** Plugin rows added after the standard ones. */
   readonly plugins?: readonly Record<string, unknown>[];
 };
 
 export type LiveHost = {
   readonly host: IHost;
   readonly caller: AiCaller;
-  /** The host's temp folder: removed by `dispose`. */
   readonly dir: string;
-  /** The base of the sessions' working folders: `<base>/<session id>`. */
   readonly base: string;
   readonly approve: Approver;
   dispose(): Promise<void>;
 };
 
-/** A temp folder of the test, real path (links followed), made now. */
 export function tempFolder(parent: string, name: string): string {
   const path = join(parent, name);
   mkdirSync(path, { recursive: true });
   return realpathSync(path);
 }
 
-/** The host, on Bedrock, in its own temp folder. The caller must `dispose` it (the temp folder goes with it). */
 export async function openLiveHost(options: LiveHostOptions = {}): Promise<LiveHost> {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), `${HARNESS_NAME}-golden-files-`)));
   const base = tempFolder(dir, "workspaces");
@@ -113,13 +97,11 @@ export async function openLiveHost(options: LiveHostOptions = {}): Promise<LiveH
       try {
         rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } catch {
-        // a file the OS still holds is a temp file: left for it
       }
     },
   };
 }
 
-/** A new session, and its working folder made (the tools make it on first use; a test seeds files in it first). */
 export async function newSession(live: LiveHost): Promise<{ readonly sessionId: string; readonly folder: string }> {
   const sessionId = (await live.host.createSession({ caller: live.caller })).session.id;
   return { sessionId, folder: tempFolder(live.base, sessionId) };
@@ -127,10 +109,6 @@ export async function newSession(live: LiveHost): Promise<{ readonly sessionId: 
 
 export type AskResult = { readonly state: string; readonly answer: string };
 
-/**
- * One message, and the asks of the turn answered as `live.approve.answer` says, until the turn ends. Bounded: a turn that holds longer than
- * `timeoutMs` (an ask nobody answered, a model that hangs) fails with `STALE: askAndWait`, and the turn is cancelled.
- */
 export async function askAndWait(live: LiveHost, sessionId: string, message: string, timeoutMs = APPROVE_TIMEOUT_MS): Promise<AskResult> {
   const { host, caller } = live;
   let settled = false;
@@ -156,23 +134,19 @@ export async function askAndWait(live: LiveHost, sessionId: string, message: str
   return { state: String(out.turn.state), answer: aiAgentResponseOutputText(out.response) };
 }
 
-/** One tool call of a turn, as the trace saw it. */
 export type SeenCall = {
   readonly id: string;
   readonly name: string;
   readonly args: Readonly<Record<string, unknown>>;
-  /** The state of the last event of the call: `succeeded`, `failed`, `denied` ... */
   readonly state: string;
   readonly started: boolean;
   readonly resulted: boolean;
-  /** The error code of a failed or denied call. */
   readonly errorCode: string | null;
   readonly output: string;
 };
 
 const K = AiAgentEventKind;
 
-/** The calls of trace lines, in order of first sight: pure, so it is tested without a model. */
 export function toolCallsOf(lines: readonly JournalLine[]): SeenCall[] {
   const calls = new Map<string, SeenCall>();
   for (const line of lines) {
@@ -197,7 +171,6 @@ export function toolCallsOf(lines: readonly JournalLine[]): SeenCall[] {
   return [...calls.values()];
 }
 
-/** Every tool call of the session, read from the stored trace of its turns (no deltas). */
 export async function toolCalls(live: LiveHost, sessionId: string): Promise<SeenCall[]> {
   const { host, caller } = live;
   const lines: JournalLine[] = [];

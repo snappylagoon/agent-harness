@@ -49,7 +49,6 @@ describe("DSML written as text by DeepSeek", () => {
     expect(aiMessageToolUses(out.message).map((call) => call.toolUseId)).toEqual(["t1", "t2"]);
   });
 
-  // [name, calls written in the text, tool inputs expected]
   const wellFormed: [string, string[], Record<string, unknown>[]][] = [
     ["one call", [invoke("write_file", param("path", "a.md"), param("content", "hello"))], [{ path: "a.md", content: "hello" }]],
     [
@@ -68,7 +67,6 @@ describe("DSML written as text by DeepSeek", () => {
     expect(out.message.content[0]).toMatchObject({ kind: "text", text: "Now:" });
   });
 
-  // [name, text, why it fails]
   const refused: [string, string, string][] = [
     ["a marker with no call", `Let me create it:\n${tag("function_calls").slice(0, -1)}`, "no call"],
     ["a block cut off before its end", `${tag("function_calls")}\n${tag("invoke", ' name="write_file"')}${param("path", "a")}`, "no call"],

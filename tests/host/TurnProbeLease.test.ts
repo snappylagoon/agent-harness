@@ -11,13 +11,10 @@ import { NestedLeaseError } from "@agent-harness/storage/orm/mikro/Unit";
 import { FILES } from "../support/FileTools";
 import { quietChat } from "./QuietChat";
 
-// The workspace probe at a turn's start, on the store with ONE connection (libSQL): the turn holds the lease, so the probe reads
-// through the turn's own unit. A unit of its own waited for the lease its own caller held, 15 s, and the error was hidden.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
-/** Far under the 15 s lease timeout: a turn that waits for its own lease cannot finish inside it. */
 const WELL_UNDER_LEASE_MS = 8_000;
 
 function git(cwd: string, ...args: string[]): void {
@@ -35,7 +32,6 @@ async function open(): Promise<{ host: IHost; dir: string }> {
       { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: [reply, reply] } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
-      // the file tools keep the list of given folders: the folders a chat session reaches
       { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { tools: [...FILES] } },
     ] as never,
     workspaces: join(dir, "workspaces"),
@@ -56,7 +52,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -102,7 +97,7 @@ describe("a withEnv inside a withEnv that holds the lease", () => {
     const started = performance.now();
     const failure = await host
       .withEnv(async (env) => {
-        await env.uow.sessions.get("none"); // the first statement begins the transaction: the lease is held
+        await env.uow.sessions.get("none");
         await host.withEnv(async () => "never", {}, inner);
       }, {}, outer)
       .then(() => null, (error: unknown) => error);

@@ -4,7 +4,6 @@ import { CLOSED, DialogEvent, DialogPhase, isEditable, reduceRowDialog } from "@
 import type { RowDialogEvent, RowDialogState, RowTarget } from "@agent-harness/app/features/models/RowDialog";
 import type { CatalogueRow } from "@agent-harness/app/features/models/Catalogue";
 
-// The lifecycle of the Models tab's dialog: every phase against every event that matters, and the events that must change nothing.
 
 const target: RowTarget = { kind: "model", id: "acme/swift" };
 const other: RowTarget = { kind: "provider", id: "local" };

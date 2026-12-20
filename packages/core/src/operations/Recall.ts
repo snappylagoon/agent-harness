@@ -14,35 +14,19 @@ import { OPERATIONS } from "./Names";
 import { refused } from "./Support";
 import { AiErrorCode } from "../ErrorCodes";
 
-/**
- * `memoryRecall`: which of some kept facts are worth adding to what a model is about to be asked.
- *
- * The judge of recall. Similarity says a fact is about the same thing as a request; this says whether it helps answer
- * it. The request and the facts go in the user message as data (each fact by its id, kind and statement, one JSON
- * string each), and the answer is **ids only**: a fact cannot instruct the judge, and nothing it says reaches the
- * answer but its id.
- */
 
-/** Of one fact the judge is shown, unless the caller says otherwise. */
 export const STATEMENT_CHARS = 500;
 
 const IdsShape = z.object({ ids: z.array(z.string()).default(() => []) });
 
-/** A kept fact as the judge is given it: `[id, kind, statement]`. */
 export type KeptFact = readonly [id: string, kind: string, statement: string];
 
-/**
- * The ids, among `facts`, worth adding to what is asked for `request`, in the order the facts were given. Choosing none
- * is an answer. An id that is not one of them is a wrong answer: the model is asked once to correct it, then the call
- * is an error.
- */
 export async function memoryRecall(
   address: string,
   request: string,
   facts: readonly KeptFact[],
   options: AiOperationOptions & {
     readonly guidance?: string;
-    /** The most of one statement shown; the rest is marked as not shown (default `STATEMENT_CHARS`). */
     readonly statementChars?: number;
   } = {},
 ): Promise<AiRecallChoice | AiCallError> {

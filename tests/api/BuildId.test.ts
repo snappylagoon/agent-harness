@@ -8,7 +8,6 @@ import { UNKNOWN_BUILD_ID, buildId, formatBuildId, gitBuildId, givenBuildId } fr
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// The build id: one value for /healthz and meta.info, and how it is formed from git.
 
 const SHA = "a3594218c0ffee0123456789abcdef0123456789";
 

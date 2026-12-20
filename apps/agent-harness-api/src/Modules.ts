@@ -1,6 +1,3 @@
-// The modules a compiled program hands the host (docs/COMPILED_BUILD.md): a bundle cannot import a plugins row's module by name, so
-// every module the shipped plugins files name is imported here, as a value, and passed as `modules` to `createHost`. Used by the
-// sidecar (`Sidecar.ts`) and by the CLI's `serve` and `--local`. A row naming a module that is not here still loads by name.
 import * as auth from "@agent-harness/plugin-auth/Auth";
 import * as clock from "@agent-harness/plugin-clock/System";
 import * as clockManual from "@agent-harness/plugin-clock/Manual";
@@ -79,7 +76,6 @@ import { WorkerId, findWorker } from "@agent-harness/core/Workers";
 import type { HostExtractorsRow } from "@agent-harness/host";
 import * as libsql from "storage-mikro-libsql";
 
-/** Module specifier (as a plugins row writes it, or a storage driver's package name) to its namespace. */
 export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-auth/Auth": auth,
   "@agent-harness/plugin-clock/System": clock,
@@ -158,18 +154,11 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "storage-mikro-libsql": libsql,
 };
 
-/** True inside a `bun build --compile` executable, where every file's `import.meta.url` is the executable's. */
 export function isCompiled(url: string = import.meta.url): boolean {
   return /[$]bunfs|~BUN|%7EBUN/i.test(url);
 }
 
-/**
- * What a program gives `createHost` so a bundle works: the module map, and (in a bundle that shipped it) the extractors run in the worker
- * that was built as an extra entry, beside the entry. From the sources the host's own defaults apply.
- */
 export function bundledOptions(): { readonly modules: Readonly<Record<string, object>>; readonly extractors?: HostExtractorsRow } {
-  // the worker registry (packages/core/src/Workers.ts) finds the extractor worker the build shipped beside the entry: `Worker.ts` in an
-  // executable, `Worker.js` beside a script bundle; from the sources nothing is beside this file, so the host's defaults apply
   const worker = findWorker(WorkerId.Extractor, import.meta.url);
   if (worker === null) {
     return { modules: BUNDLED_MODULES };

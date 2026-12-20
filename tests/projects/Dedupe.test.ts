@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { dedupeKeys, sameRepo } from "@agent-harness/plugin-projects/Dedupe";
 import type { ProbeResult } from "@agent-harness/plugin-projects/Probe";
 
-// Dedupe keys: the same repo by any key, a linked worktree against its main checkout (docs/PROJECTS.md).
 
 const repo = (root: string, mainCheckout: string | null = null): ProbeResult => ({ kind: "repo", root, branch: "main", defaultBranch: "main", linkedWorktree: mainCheckout !== null, mainCheckout });
 const none: ProbeResult = { kind: "not-repo", bare: false };

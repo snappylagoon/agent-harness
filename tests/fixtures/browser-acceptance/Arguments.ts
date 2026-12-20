@@ -2,7 +2,6 @@ import { isAbsolute, resolve } from "node:path";
 export const BrowserAcceptanceMode = { CleanupProbe: "cleanup_probe", Model: "model" } as const;
 export type BrowserAcceptanceMode = (typeof BrowserAcceptanceMode)[keyof typeof BrowserAcceptanceMode];
 export type BrowserAcceptanceFixture = { mode: typeof BrowserAcceptanceMode.CleanupProbe; directory: string } | { mode: typeof BrowserAcceptanceMode.Model; directory: string; configuration: string };
-/** Fixed debug-fixture aliases only. Parent validates task-child identity/ACL and refuses release activation. */
 export function browserAcceptanceArguments(input: readonly string[]): { argv: string[]; fixture: BrowserAcceptanceFixture | null; dataDirectory: string | null } {
   const argv: string[] = []; let mode: BrowserAcceptanceMode | null = null, directory: string | null = null, configuration: string | null = null;
   for (let index = 0; index < input.length; index++) {
@@ -28,7 +27,6 @@ export function browserAcceptanceArguments(input: readonly string[]): { argv: st
   return { argv, fixture, dataDirectory: data[0] ?? null };
 }
 
-/** Fixed trusted Serve settings, derived only after the external argv gate; never accepted from a model/record override. */
 export function browserAcceptanceServeArguments(parsed: ReturnType<typeof browserAcceptanceArguments>): string[] {
   if (parsed.fixture === null) return parsed.argv;
   if (parsed.dataDirectory === null || !isAbsolute(parsed.dataDirectory)) throw new Error("fixed_fixture_data_required");

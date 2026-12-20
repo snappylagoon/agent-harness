@@ -7,8 +7,6 @@ import { to } from "@agent-harness/agent/engine/Transition";
 import { AiGraphRouting } from "@agent-harness/agent/records/Routing";
 import { Pick, agentContext, eventsOf, recordingStep } from "./EngineSupport";
 
-// One graph with every kind of way out: a plain rule, a rule that is also an offer, an offer, and the default. Pinned before
-// and after the edge kinds became a union: the ids, the order and what `describe()` says of each are the contract.
 const A = new Pick("custom.a");
 const B = new Pick("custom.b");
 const graph = new AiGraph("custom.edges", {

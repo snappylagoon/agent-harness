@@ -1,4 +1,3 @@
-// What the Converse converter passes for a model. The set a client is told equals what `toBedrockRequest` really sends.
 import { claudeProfile } from "../../bindings/bedrock/Claude";
 import { AiReasoningEffort } from "../../generation/Settings";
 import { ReasoningReplay } from "../../reasoning/Adapter";
@@ -7,7 +6,6 @@ import { ChatPartType, StructuredOutputs } from "../Converter";
 import type { ConverterCapabilities, ModelRef } from "../Converter";
 import { Param } from "../Policy";
 
-/** Converse takes up to four cache points (system, tools and the history share them). */
 export const BEDROCK_CACHE_POINTS_MAX = 4;
 
 const ALWAYS: readonly string[] = [Param.MaxTokens, Param.MaxCompletionTokens, Param.Stop, Param.Tools, Param.ToolChoice, Param.Temperature, Param.TopP];

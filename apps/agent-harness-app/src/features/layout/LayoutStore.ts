@@ -6,9 +6,6 @@ import type { LayoutDoc, LayoutScope } from "./Layout";
 import { closePane, openPane, parseLayout } from "./Layout";
 import { reconcileProjectTasks } from "./ProjectTasks";
 
-// The layout docs in the window's memory, one per scope, saved through the `usePluginState` seam (`lib/PluginState.ts`: the only place that touches
-// storage) under `dock.<scope>`, about 500 ms after the last change. A saved doc that is corrupt or of an unknown version gives the default.
-// Both dock and fallback presentation consume these same scoped documents.
 
 const docs = new Map<string, LayoutDoc>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -21,7 +18,6 @@ const notify = (): void => {
   }
 };
 
-/** The layout of `scope`: the one in memory, else the saved one, else the default. The same object until it changes. */
 export function getLayout(scope: LayoutScope): LayoutDoc {
   const key = keyOf(scope);
   let doc = docs.get(key);
@@ -41,7 +37,6 @@ function save(scope: LayoutScope): void {
   }
 }
 
-/** Replace the layout of `scope`: history changes save immediately, other changes after a short wait. */
 export function setLayout(scope: LayoutScope, doc: LayoutDoc): void {
   const key = keyOf(scope);
   const previous = docs.get(key);
@@ -58,10 +53,8 @@ export function setLayout(scope: LayoutScope, doc: LayoutDoc): void {
   notify();
 }
 
-/** Change the layout of `scope` with one of the pure actions of `Layout.ts`. */
 export const updateLayout = (scope: LayoutScope, change: (doc: LayoutDoc) => LayoutDoc): void => setLayout(scope, change(getLayout(scope)));
 
-/** Write every waiting change now. */
 export function flushLayouts(): void {
   for (const [key, timer] of [...timers]) {
     clearTimeout(timer);
@@ -74,11 +67,6 @@ export function flushLayouts(): void {
 
 type FlushTarget = { addEventListener(type: string, listener: () => void): void; removeEventListener(type: string, listener: () => void): void };
 
-/**
- * Write the waiting changes when the window is going away: `pagehide` and `beforeunload` (a reload, a close), and the page turning hidden (the shell hides the
- * window on close, and a hidden window can be ended without another event). A graceful close then keeps the last 500 ms of changes without waiting for the timer.
- * Returns what removes the listeners.
- */
 export function installLayoutFlush(win: FlushTarget, doc: FlushTarget & { readonly visibilityState: string }): () => void {
   const onHide = (): void => flushLayouts();
   const onVisibility = (): void => {
@@ -96,7 +84,6 @@ export function installLayoutFlush(win: FlushTarget, doc: FlushTarget & { readon
   };
 }
 
-/** Forget the layouts in memory, the waiting writes and the remembered last chat (a test calls it between cases; the saved layouts stay). */
 export function resetLayouts(): void {
   for (const timer of timers.values()) {
     clearTimeout(timer);
@@ -112,7 +99,6 @@ const subscribe = (listener: () => void): (() => void) => {
 };
 export const observeLayouts = subscribe;
 
-/** Repair confirmed legacy ownership only after a durable destination exists; errors keep recoverable refs. */
 export async function relocateSessionPanes(sessionId: string, destination: LayoutScope, current: () => boolean): Promise<void> {
   const destinationKey = keyOf(destination);
   const candidates = new Set([...docs.keys(), ...pluginStateKeys(LAYOUT_OWNER, "dock.")]);
@@ -133,7 +119,6 @@ export async function relocateSessionPanes(sessionId: string, destination: Layou
   }
 }
 
-/** Close every chat tab of a session in every layout (the global one and each project's), as the host does when a session is archived: it is no longer a place to work in. */
 export function closeSessionPanes(sessionId: string): void {
   const candidates = new Set([...docs.keys(), ...pluginStateKeys(LAYOUT_OWNER, "dock.")]);
   for (const key of candidates) {
@@ -147,7 +132,6 @@ export function closeSessionPanes(sessionId: string): void {
   }
 }
 
-/** The layout of `scope` and what changes it. */
 export function useLayout(scope: LayoutScope) {
   const kind = scope.kind;
   const id = scope.id;

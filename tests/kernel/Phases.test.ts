@@ -41,7 +41,6 @@ const EVENTS: Record<PluginEventKind, PluginEvent> = {
   [PluginEventKind.Unmount]: { kind: PluginEventKind.Unmount },
 };
 
-// every (phase, event) pair: the next phase, or "illegal"
 const P = PluginPhase;
 const E = PluginEventKind;
 const TABLE: Record<PluginPhase, Record<PluginEventKind, PluginPhase | "illegal">> = {
@@ -117,7 +116,6 @@ describe("pluginStatus", () => {
     try {
       await failing;
     } catch {
-      // the fiber settles failed
     }
     seen["failed"] = failing.state;
     expect(fiberStatus(seen["pending"]!)).toBe(PluginStatus.Pending);

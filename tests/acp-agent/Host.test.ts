@@ -19,7 +19,6 @@ import { AiApprovalDuration } from "../../packages/core/src/ask/index";
 import { createFakeLocal, fail } from "@agent-harness/client-sdk/testing";
 import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
-// The host over a fake client (scripted answers and feeds) and a plain ACP connection that plays the editor.
 
 const SCRIPT: Script = {
   "projects.add": { id: "prj_1" },
@@ -40,7 +39,6 @@ const SCRIPT: Script = {
 type Gate = Promise<unknown>;
 type FeedStep = Record<string, unknown> | Gate;
 
-/** A feed: the events in order, a promise is waited for, and with `hold` the feed stays open until the follow is aborted. */
 function feedOf(steps: readonly FeedStep[], hold = false): NonNullable<StreamScript["turns.follow"]> {
   return (_params, request) =>
     (async function* () {
@@ -84,7 +82,6 @@ function boot(options: Boot = {}) {
   const [agentEnd, editorEnd] = createAcpPipePair();
   const editor = new AcpConnection(editorEnd);
   const updates: { sessionId: string; update: { sessionUpdate: string } }[] = [];
-  /** The session setup updates (commands, mode): kept apart so a turn's updates can be counted. */
   const setup: { sessionId: string; update: Record<string, unknown> & { sessionUpdate: string } }[] = [];
   const asked: unknown[] = [];
   const notes: string[] = [];

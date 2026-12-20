@@ -7,7 +7,6 @@ import { pathToFileURL } from "node:url";
 import { WORKERS, WorkerId, WorkerMissingError, findWorker, workerEnvName, workerUrl } from "@agent-harness/core/Workers";
 import { grepScan } from "@agent-harness/sessions/search/Grep";
 
-// The worker registry (docs/BUNDLE_CONTRACT.md): one table, found beside the program's entry in a bundle, beside the caller from the sources.
 const dir = mkdtempSync(join(tmpdir(), "workers-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const from = pathToFileURL(join(dir, "engine.js")).href;

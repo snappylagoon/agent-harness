@@ -1,4 +1,3 @@
-/** The `AcpSession` transition table: one row per (state, event), plus the derived flags. */
 import { describe, expect, test } from "bun:test";
 import { AcpStopReason } from "../../packages/acp/src";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";

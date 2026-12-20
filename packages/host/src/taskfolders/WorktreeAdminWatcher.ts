@@ -5,17 +5,13 @@ import { normalizePath, worktreeAdminDirs, worktreeFingerprint } from "@agent-ha
 import { fsDirWatch, systemClock } from "./TaskFolderStatusWatcher";
 import type { DirWatch, IClock } from "./TaskFolderStatusWatcher";
 
-/** The quiet time that joins a burst of file events (one `git worktree add` writes many files) into one check, in ms. */
 export const WORKTREE_WATCH_DEBOUNCE_MS = 250;
 
-/** The pause between two shallow checks, in ms. The check reads a few small files; it catches what a file event cannot (a folder deleted by hand). */
 export const WORKTREE_POLL_MS = 2_000;
 
-/** A repository nobody asked about for this long is not watched any more, in ms. The poll stops when no repository is left. */
 export const WORKTREE_PARK_MS = 5 * 60_000;
 
 export interface IWorktreeAdminWatcherOptions {
-  /** Called once per detected change with the projects that asked about the repository. */
   readonly onChange: (change: { readonly commonDir: string; readonly projectIds: readonly string[] }) => void;
   readonly watch?: DirWatch;
   readonly clock?: IClock;
@@ -34,7 +30,6 @@ interface Watched {
   debounce: unknown;
 }
 
-/** Timers that never keep the process alive. */
 const quietClock: IClock = {
   now: () => Date.now(),
   setTimer: (run, ms) => {
@@ -45,12 +40,6 @@ const quietClock: IClock = {
   clearTimer: systemClock.clearTimer,
 };
 
-/**
- * Tells when the worktree list of a repository changed outside the app. It watches the git admin folders (the common dir, its `worktrees`
- * folder and each entry) with a debounce, and checks a fingerprint of those files every few seconds as well. A change means a different
- * fingerprint, so a burst of events or a file event with no real change announces nothing. The first look of a repository sets the baseline.
- * Nothing runs when no repository was asked about lately.
- */
 export class WorktreeAdminWatcher {
   private readonly watchDir: DirWatch;
   private readonly clock: IClock;
@@ -71,7 +60,6 @@ export class WorktreeAdminWatcher {
     this.fingerprintOf = options.fingerprint ?? worktreeFingerprint;
   }
 
-  /** `projectId` looks at the repository with this git common dir: watch it (once) and keep it watched. */
   track(projectId: string, commonDir: string): void {
     if (this.disposed) return;
     const key = normalizePath(commonDir);
@@ -86,7 +74,6 @@ export class WorktreeAdminWatcher {
     this.schedule();
   }
 
-  /** The number of repositories that are watched. */
   get size(): number {
     return this.watched.size;
   }
@@ -99,7 +86,6 @@ export class WorktreeAdminWatcher {
     this.poll = null;
   }
 
-  /** Opens the watches that are missing and closes those whose folder is gone. A folder that does not exist yet is picked up at the next sync. */
   private sync(entry: Watched): void {
     const wanted = new Set(worktreeAdminDirs(entry.commonDir).filter((dir) => existsSync(dir)));
     for (const [dir, close] of [...entry.closers]) {

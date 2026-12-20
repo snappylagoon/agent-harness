@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { matchesSearch, readView, viewStorageKey, writeView } from "@agent-harness/app/features/settings/Collection";
 
-// The search and the remembered view of the collections in the settings (the Skills and MCP servers tabs).
 
 describe("what a search matches", () => {
   test.each<[what: string, search: string, texts: string[], expected: boolean]>([

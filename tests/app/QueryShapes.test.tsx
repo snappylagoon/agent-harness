@@ -13,7 +13,6 @@ import { rootScopeQuery } from "@agent-harness/app/features/sessions/RootSession
 import { archivedRowsOf } from "@agent-harness/app/features/settings/ArchivedSessionsTab";
 import { useProjectRepos, useWorkspaceFolders } from "@agent-harness/app/features/settings/FolderLists";
 
-// One query key holds one shape: a list read by two components (in either order) shows each its own view of the same host items.
 
 releaseDom();
 afterEach(() => cleanup());
@@ -31,7 +30,6 @@ const Workspace = () => <Texts id="workspace" texts={useWorkspaceFolders({ selec
 const Repos = () => <Texts id="repos" texts={useProjectRepos("p1", { select: (items) => items.map((repo) => `${repo.id}:${repo.path}`) }).data} />;
 const Raw = () => <Texts id="raw" texts={useWorkspaceFolders().data?.map((folder) => folder.path)} />;
 
-/** Mount `first`, wait for it, then add `second` to the same query cache. */
 async function inOrder(first: ReactNode, second: ReactNode, ready: string) {
   const queries = createQueryClient();
   const tree = (children: ReactNode) => (

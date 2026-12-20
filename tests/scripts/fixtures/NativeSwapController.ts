@@ -1,4 +1,3 @@
-/** Disposable adapter proof inside real retained controller custody; not an installed job trigger. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -38,7 +37,6 @@ const bootstrap = await frame();
 console.log(`BOOTSTRAPPED ${process.pid} ${process.createdAt} ${config.lease.sourceGeneration} ${config.lease.generation}`);
 let stage = "bootstrap";
 try {
-  // The native handshake waiter, rather than a fabricated readiness fact, changes Starting to Bootstrapped.
   await withTimeout(5, async () => { for (;;) { try { await native.assert(AbortSignal.timeout(1000)); return; } catch { await Bun.sleep(10); } } }, () => new Error("STALE: native controller bootstrap"));
   const fence = await NativePromotionFence.attachManaged(native, config.common, config.root, { jobId: config.jobId, attempt: 1, deploymentId: config.plan.deploymentId }, AbortSignal.timeout(10000));
   const controller = { launchId: config.controllerId, process, generation: bootstrap.generation };
@@ -117,7 +115,6 @@ try {
   } else {
   z.object({ terminalUsage: z.strictObject({ state: z.literal("unavailable"), reason: z.literal("descendant_unsettled") }) })
     .parse(await readSourceWorkerReference(completed.completion.references.result, 1024 * 1024));
-  // Real worker refusal before storage, without a TS substitute for a native desktop ACK.
   stage = "api_fixture_metadata"; writeFileSync(join(config.root, "fixture-progress.json"), JSON.stringify({ stage }));
   const badId = randomUUID(), badDirectory = join(directory, badId); mkdirSync(badDirectory); await trustedSecretFiles.restrictDirectory(badDirectory);
   const badIntent = { ...intent, operationId: badId, jobName: `Local\\selfedit-${badId}` }, badIntentPath = join(badDirectory, `${badId}.intent.json`);

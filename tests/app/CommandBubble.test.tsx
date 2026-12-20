@@ -9,7 +9,6 @@ import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { PanelKind } from "@agent-harness/app/features/chat/QueueMachines";
 
-// A prompt command in the user's bubble: the line the person typed is shown once, and the expansion the model reads is not.
 
 releaseDom();
 afterEach(cleanup);

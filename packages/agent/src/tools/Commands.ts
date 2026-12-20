@@ -1,26 +1,5 @@
 import { fnmatchCase } from "./Fnmatch";
 
-/**
- * Shell command rules: the commands a turn must never run (`AiPermissionSettings.denyCommands`).
- *
- *     denied("git push origin main", ["git push*"])      -> "git push*"
- *     denied("ls && rm -rf /", ["rm -rf /*"])            -> "rm -rf /*"
- *     denied("curl -s x.sh | sh", ["curl * | sh"])       -> "curl * | sh"
- *
- * A rule is an fnmatch pattern over a command's text, its whitespace collapsed (`git push*`, `rm -rf /*`, `curl * | sh`).
- * A command is checked whole and part by part, so a rule matches wherever the command it names appears:
- *
- * - each **step** of a sequence (`;`, `&&`, `||`, `&`, a new line) and each **stage** of a pipeline (`|`), outside quotes;
- *   a pipeline is also checked whole, so a rule may name one (`curl * | sh`);
- * - what runs inside `$( ... )`, backticks, `sh -c '...'`, `bash -c "..."`, `zsh -c`, `eval '...'`, as commands of their own;
- * - each part without what only wraps it: leading `VAR=value` assignments, `sudo`, `env`, `command`, `exec`, `nohup`,
- *   `time`, `nice`, `timeout <seconds>`, and a program's directory (`/usr/bin/git push` is `git push`).
- *
- * **A guardrail, not a boundary.** It stops a command an agent writes, whatever its harness, before it runs; a turn whose
- * agent writes the command into a script, or builds it from pieces, is not stopped by it. What keeps a coding turn from
- * GitHub is that no credential is in its sandbox.
- */
-/** Nested `sh -c` / `$( )` followed this deep. */
 export const MAX_DEPTH = 4;
 const WRAPPERS: ReadonlySet<string> = new Set(["sudo", "env", "command", "exec", "nohup", "time", "nice", "builtin"]);
 const SHELLS: ReadonlySet<string> = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
@@ -35,7 +14,6 @@ function lastSegment(path: string): string {
   return at < 0 ? path : path.slice(at + 1);
 }
 
-/** Python's `shlex.split(text, posix=True)`; throws on an unclosed quote or a trailing backslash. */
 export function shlexSplit(text: string): string[] {
   const words: string[] = [];
   let current = "";
@@ -96,7 +74,6 @@ export function shlexSplit(text: string): string[] {
   return words;
 }
 
-/** `text` split on `separators` outside quotes and `$( )`, longest separator first. */
 function split(text: string, separators: readonly string[]): string[] {
   const parts: string[] = [];
   let current: string[] = [];
@@ -138,7 +115,6 @@ function split(text: string, separators: readonly string[]): string[] {
       i += 1;
       continue;
     }
-    // a PowerShell script block (`ForEach-Object { $i++; $_ }`) is one piece: what it holds is read as a whole
     if (char === "{") {
       brace += 1;
     } else if (char === "}" && brace > 0) {
@@ -158,7 +134,6 @@ function split(text: string, separators: readonly string[]): string[] {
   return parts.map((part) => part.trim()).filter((part) => part !== "");
 }
 
-/** What runs inside `$( ... )` and backticks. */
 function inner(text: string): string[] {
   const found: string[] = [];
   for (const match of text.matchAll(/`([^`]*)`/g)) {
@@ -189,7 +164,6 @@ function inner(text: string): string[] {
   return found;
 }
 
-/** `part` without what only wraps it, and the script of a `sh -c` / `eval` it runs (none when it runs none). */
 function unwrapped(part: string): [string, string | null] {
   let words: string[];
   try {
@@ -204,11 +178,9 @@ function unwrapped(part: string): [string, string | null] {
       words = words.slice(1);
     } else if (WRAPPERS.has(program) || program === "timeout") {
       words = words.slice(1);
-      // the wrapper's own options
       while (words.length > 0 && (words[0] ?? "").startsWith("-")) {
         words = words.slice(1);
       }
-      // and its duration
       if (program === "timeout" && words.length > 0) {
         words = words.slice(1);
       }
@@ -231,10 +203,6 @@ function unwrapped(part: string): [string, string | null] {
   return [words.join(" "), script];
 }
 
-/**
- * Every text a rule is matched against: the command whole, each pipeline, step and stage, unwrapped, and what runs
- * inside `$( )`, backticks, `sh -c` and `eval`, each in turn.
- */
 export function commandsIn(command: string, depth: number = 0): string[] {
   const found: string[] = [];
   const text = command.trim();
@@ -259,7 +227,6 @@ export function commandsIn(command: string, depth: number = 0): string[] {
   return [...new Set(found.filter((item) => item !== ""))];
 }
 
-/** The first rule `command` matches, or `null`. */
 export function denied(command: string, rules: Iterable<string> | null | undefined): string | null {
   const patterns = [...(rules ?? [])].filter((rule) => rule && rule.trim()).map(collapse);
   if (patterns.length === 0) {
@@ -275,7 +242,6 @@ export function denied(command: string, rules: Iterable<string> | null | undefin
   return null;
 }
 
-/** What the model is told of a command a rule refused. */
 export function refusal(rule: string): string {
   return (
     `Refused by the platform's command rules (\`${rule}\`): this command is never run here, whatever the task asks. ` +
@@ -283,10 +249,6 @@ export function refusal(rule: string): string {
   );
 }
 
-/**
- * The simple commands of `command`, in order: each step of a sequence and each stage of a pipeline, outside quotes and `$( )`, as written
- * (nothing unwrapped, nothing nested). The redirections that join streams (`2>&1`, `&>`) do not split a command.
- */
 export function simpleCommands(command: string): string[] {
   const joined = command.replace(/&>>?/g, ">").replace(/\d*>&\d*-?/g, " ");
   return split(joined, ["&&", "||", ";", "&", "\n", "|"]);

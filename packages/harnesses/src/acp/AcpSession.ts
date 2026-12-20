@@ -1,32 +1,3 @@
-/**
- * The `AcpSession` machine: the life of one ACP agent process as seen by the client.
- *
- * One pure reducer, `reduceAcpSession(state, event)`, owns every transition. It returns the next state and an
- * `effect`: what the owner (`AcpClient`) must do about the event. Derived facts (`canPrompt`, `canCancel`) are
- * functions of the state, never stored flags.
- *
- * | From          | Event                       | To                                  | Effect            |
- * |---------------|-----------------------------|-------------------------------------|-------------------|
- * | starting      | spawned                     | starting                            | none              |
- * | starting      | initialize_ok               | initialized                         | none              |
- * | initialized   | authenticate_ok             | authenticated                       | none              |
- * | initialized   | authenticate_refused        | closed (AiErrorCode.AuthRequired)   | kill_process      |
- * | authenticated | session_ready               | idle                                | none              |
- * | idle          | turn_start                  | prompting                           | none              |
- * | prompting     | update (same turn)          | prompting                           | emit_update       |
- * | prompting     | permission_request (same)   | prompting                           | ask_permission    |
- * | prompting     | stop_reason (same turn)     | idle                                | turn_ended        |
- * | prompting     | cancel_requested (same)     | prompting, cancelRequested          | send_cancel       |
- * | prompting     | cancel_confirmed (same)     | idle                                | turn_ended        |
- * | prompting     | cancel_timeout (cancelling) | closing                             | kill_process      |
- * | any live      | close_requested             | closing                             | kill_process      |
- * | any live      | process_exit                | closed                              | turn_lost if prompting |
- * | closing       | process_exit                | closed                              | none              |
- * | closed        | anything                    | closed (unchanged)                  | dropped           |
- *
- * A stale event (an update after `closed`, or for an older turn id) is dropped: state unchanged, effect `dropped`.
- * A permission request that cannot be asked (not prompting, or an older turn) is answered `cancelled`: `reject_permission`.
- */
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AcpStopReason } from "@agent-harness/acp";
 
@@ -50,7 +21,6 @@ export type AcpSessionState =
       readonly phase: typeof AcpSessionPhase.Prompting;
       readonly sessionId: string;
       readonly turnId: string;
-      /** The cancel notification was sent; the agent has not confirmed yet. */
       readonly cancelRequested: boolean;
     }
   | { readonly phase: typeof AcpSessionPhase.Closing; readonly reason: string }
@@ -125,17 +95,14 @@ export const INITIAL_ACP_SESSION: AcpSessionState = { phase: AcpSessionPhase.Sta
 const NONE: AcpEffect = { kind: AcpEffectKind.None };
 const DROPPED: AcpEffect = { kind: AcpEffectKind.Dropped };
 
-/** Derived: a prompt may start. */
 export function canPrompt(state: AcpSessionState): boolean {
   return state.phase === AcpSessionPhase.Idle;
 }
 
-/** Derived: a cancel may be sent (a turn runs and no cancel is pending). */
 export function canCancel(state: AcpSessionState): boolean {
   return state.phase === AcpSessionPhase.Prompting && !state.cancelRequested;
 }
 
-/** Derived: nothing more happens in this session. */
 export function isAcpSessionOver(state: AcpSessionState): boolean {
   return state.phase === AcpSessionPhase.Closed;
 }

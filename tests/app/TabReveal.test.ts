@@ -4,7 +4,6 @@ import { centerOffset, revealActiveTab } from "@agent-harness/app/features/layou
 import "./Dom";
 
 describe("centerOffset", () => {
-  // viewport 300 wide, content 1000 wide; a tab 100 wide
   const cases: ReadonlyArray<readonly [string, number, number]> = [
     ["a tab in the middle is centred", 450, 350],
     ["a tab near the start cannot go below 0", 20, 0],
@@ -19,7 +18,6 @@ describe("centerOffset", () => {
   });
 });
 
-/** A strip whose layout is stubbed: happy-dom has none. */
 function strip(options: { readonly width: number; readonly viewport: number; readonly content: number; readonly tabLeft: number; readonly tabWidth: number; readonly scrollLeft?: number }) {
   const root = document.createElement("div");
   root.className = "dv-tabs-and-actions-container";

@@ -1,9 +1,3 @@
-/**
- * `TranscribeCppBinding`: speech-to-text on this machine, through the `LocalTranscriber` port the host provides (the engine
- * is the host's, not core's). It serves the transcription kind only: chat is refused. The audio must be PCM16 mono 16 kHz WAV
- * (`decodeWav`); a multipart upload or a JSON request with inline base64 audio is read. A local call costs nothing, so the
- * answer says `cost: 0`. Browser-safe: no `node:`, no `Buffer`.
- */
 
 import type { STTResponse } from "@agent-harness/openrouter";
 
@@ -23,7 +17,6 @@ import type { BindingDeps } from "../http/Deps";
 const TRANSCRIPTION_FORMATS = new Set(["json", "verbose_json"]);
 const CHAT_REFUSAL = "this provider serves transcription only, not chat";
 
-/** The port, or a function that finds it when a call needs it (a host may provide the port after the binding is built). */
 export type LocalTranscriberSource = LocalTranscriber | (() => LocalTranscriber | undefined) | undefined;
 
 function resolvePort(source: LocalTranscriberSource): LocalTranscriber | undefined {

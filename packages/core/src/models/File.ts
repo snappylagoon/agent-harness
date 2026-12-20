@@ -1,21 +1,3 @@
-/**
- * The two files a deployment edits to say which models it has: `config/model_labs.yaml` and `config/model_providers.yaml`.
- *
- * Nothing about a model is listed in code. `model_labs.yaml` holds the labs and their model CARDS, provider-free (what the
- * model is: modalities, window, parameters, reasoning, a list price); `model_providers.yaml` holds the PROVIDERS (protocol,
- * connection, defaults) and their OFFERINGS: one model as that provider serves it, naming a card (`lab_model: <lab>/<card id>`)
- * and overriding what it serves differently, or complete on its own. The shapes are OpenRouter's model object and endpoint
- * object (docs/specs/research/openrouter-model-card.md), in snake_case as the naming rule asks; docs/MODELS.md is the reference.
- *
- * This module is protocol-neutral: it knows no binding. It turns the files into the catalogue's values (`AiLab`,
- * `AiLabModel`, `AiProvider`, `AiProviderModel`) and resolves every enabled offering at load, so a bad row is refused ONCE,
- * naming the file, the row and the address. An unknown FIELD is an error; an unknown VALUE of an open enumeration (a modality,
- * a parameter, an effort, a tokenizer ...) is kept out of the capabilities and reported in `warnings`, never fatal.
- *
- * Where the files are, in order: the paths in `AGENT_HARNESS_MODEL_LABS` and `AGENT_HARNESS_MODEL_PROVIDERS`, then
- * `config/` under the working directory, then the copy beside the source. A missing file is empty; a wrong one is an
- * error.
- */
 
 import { existsSync, readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
@@ -50,7 +32,6 @@ export const MODEL_PROVIDERS_FILE = "model_providers.yaml";
 export const MODEL_USER_ENV = "AGENT_HARNESS_MODELS_USER";
 export const MODEL_USER_FILE = "models.user.yaml";
 
-// What the standard enumerates for the open enums that are kept as text (docs/specs/research/openrouter-model-card.md, 1.1 and 2.1).
 const TOKENIZERS: ReadonlySet<string> = new Set([
   "Router", "Media", "Other", "GPT", "Claude", "Gemini", "Gemma", "Grok", "Cohere", "Nova", "Qwen", "Yi", "DeepSeek", "Mistral",
   "Llama2", "Llama3", "Llama4", "PaLM", "RWKV", "Qwen3",
@@ -64,18 +45,15 @@ const QUANTIZATIONS: ReadonlySet<string> = new Set([
 ]);
 const SERVICE_TIERS: ReadonlySet<string> = new Set(["flex", "priority", "ultrafast"]);
 
-// ── the file schemas (snake_case) ──────────────────────────────────────────────
 
 const Text = z.string().min(1);
 const PositiveInt = z.number().int().gt(0);
 const Fraction = z.number().min(0).max(1);
 
-/** `{ value, unit }`, the standard's measure. */
 function measure(unit: string) {
   return z.strictObject({ value: z.number().gt(0), unit: z.literal(unit) });
 }
 
-/** A typed input modality (`supported_inputs`), or its bare name. */
 const InputModalitySchema = z.union([
   Text,
   z.strictObject({
@@ -89,7 +67,6 @@ const InputModalitySchema = z.union([
         max_items: PositiveInt.optional(),
         max_pages: PositiveInt.optional(),
         max_duration: measure("second").optional(),
-        // the standard's, read and not used
         detail_levels: z.unknown().optional(),
         references: z.unknown().optional(),
         role: z.unknown().optional(),
@@ -100,7 +77,6 @@ const InputModalitySchema = z.union([
   }),
 ]);
 
-/** The standard's `ParameterDescriptor`. */
 const ParameterDescriptorSchema = z.strictObject({
   type: Text,
   values: z.array(z.union([z.string(), z.number()])).optional(),
@@ -135,7 +111,6 @@ const CardSchema = z.strictObject({
   description: z.string().optional(),
   context_length: PositiveInt.optional(),
   architecture: z.strictObject({
-    // derived from the arrays by the standard; accepted when a file copied from the API has it, never read
     modality: z.string().nullable().optional(),
     input_modalities: z.array(InputModalitySchema).min(1),
     output_modalities: z.array(OutputModalitySchema).min(1),
@@ -285,7 +260,6 @@ const ProviderSchema = z.strictObject({
 });
 const ProvidersFileSchema = z.strictObject({ providers: z.array(ProviderSchema).default(() => []) });
 
-// ── errors that name the file and the row ──────────────────────────────────────
 
 type Values = Record<string, unknown>;
 
@@ -293,7 +267,6 @@ function isRecord(value: unknown): value is Values {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** `labs[0] (anthropic).models[2] (claude-x).architecture.tokenizer`: where in the file a path points, rows by their id. */
 function locate(raw: unknown, path: readonly PropertyKey[]): string {
   let text = "";
   let at: unknown = raw;
@@ -325,7 +298,6 @@ class Context {
     this.warnings.push(`${this.source}: ${where}: ${message}`);
   }
 
-  /** The schema's parse of the raw file, or an error naming the file and the row of the first issue. */
   parse<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
     const parsed = schema.safeParse(raw);
     if (parsed.success) {
@@ -344,7 +316,6 @@ function yamlOf(text: string, source: string): unknown {
   }
 }
 
-/** The error of a core schema that rejected what a row converted to, as the row's. */
 function coreFailure(context: Context, where: string, error: unknown): never {
   if (error instanceof z.ZodError) {
     const issue = error.issues[0]!;
@@ -354,7 +325,6 @@ function coreFailure(context: Context, where: string, error: unknown): never {
   return context.fail(where, error instanceof Error ? error.message : String(error));
 }
 
-// ── conversions: the standard's values into the catalogue's ────────────────────
 
 function compact<T extends Values>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
@@ -462,7 +432,6 @@ function descriptorLimits(
   return Object.keys(limits).length === 0 ? {} : { limits };
 }
 
-/** The settings, and the defaults, a card says (the lab layer). */
 function cardSettings(card: CardFile, context: Context, where: string): AiModelSettings {
   const input: Values = {};
   const output: Values = {};
@@ -558,7 +527,6 @@ const LIMIT_FIELDS: Readonly<Record<string, string>> = {
   max_seconds: "maxSeconds",
 };
 
-/** The `overrides` object of a row as partial settings, and the endpoint-shaped fields beside it, which it may not repeat. */
 function settingsOf(
   endpoint: {
     readonly contextLength?: number | undefined;
@@ -665,17 +633,13 @@ function pricingOf(raw: unknown, context: Context, where: string): AiPricing | u
   }
 }
 
-// ── the labs file ──────────────────────────────────────────────────────────────
 
 export type ParsedModelLabs = {
   readonly labs: readonly AiLab[];
-  /** Every card, its `id` namespaced by its lab: `<lab>/<card id>`, the address a provider's `lab_model` names. */
   readonly labModels: readonly AiLabModel[];
-  /** Open-enum values and ignored fields the file has, each naming the file and the row. Not errors. */
   readonly warnings: readonly string[];
 };
 
-/** Parse and check the labs file's text. `source` names it in errors. */
 export function parseModelLabs(text: string, source: string): ParsedModelLabs {
   const raw = yamlOf(text, source);
   const context = new Context(source, raw);
@@ -730,19 +694,13 @@ export function parseModelLabs(text: string, source: string): ParsedModelLabs {
   return { labs, labModels, warnings: context.warnings };
 }
 
-// ── the providers file ─────────────────────────────────────────────────────────
 
 export type ParsedModelProviders = {
   readonly providers: readonly AiProvider[];
-  /** Every offering, enabled or not, with its settings, pricing and key. */
   readonly providerModels: readonly AiProviderModel[];
   readonly warnings: readonly string[];
 };
 
-/**
- * Parse and check the providers file's text against `labs` (the cards its offerings name). Every enabled offering of an
- * enabled provider is resolved here, so one that does not add up to complete settings is refused now, by file, row and address.
- */
 export function parseModelProviders(
   text: string,
   source: string,
@@ -867,24 +825,18 @@ function offeringOf(offering: OfferingFile, providerId: string, context: Context
   }
 }
 
-// ── both files ─────────────────────────────────────────────────────────────────
 
 export type ModelFiles = {
-  /** The files they came from; `null` when there was none. */
   readonly labsPath: string | null;
   readonly providersPath: string | null;
-  /** The user layer's file (where a write goes), even when it is not there yet; `null` when none is configured. */
   readonly userPath: string | null;
   readonly labs: readonly AiLab[];
   readonly labModels: readonly AiLabModel[];
   readonly providers: readonly AiProvider[];
   readonly providerModels: readonly AiProviderModel[];
   readonly warnings: readonly string[];
-  /** What the user layer set on a shipped row: list, then row id (card `<lab>/<id>`, link `<provider>:<wire id>`), then the field names. */
   readonly patched: PatchedFields;
-  /** Ids of the shipped rows the user layer hides, per list. */
   readonly hidden: HiddenIds;
-  /** The user layer's patches and `hidden` for rows that no longer ship; also in `warnings`. */
   readonly orphans: readonly string[];
 };
 
@@ -904,11 +856,6 @@ export const EMPTY_MODEL_FILES: ModelFiles = {
 
 type FileText = { readonly text: string; readonly source: string };
 
-/**
- * Parse both files' texts together, with the user layer's text when there is one. The shipped files are parsed first, alone;
- * the user layer is then merged over them as flat rows and the merged files go through the same parser, so an error in a user
- * row is reported as `models.user.yaml` and the row.
- */
 export function parseModelFiles(labs: FileText, providers: FileText, user?: FileText): ModelFiles {
   const parsedLabs = parseModelLabs(labs.text, labs.source);
   const parsedProviders = parseModelProviders(providers.text, providers.source, parsedLabs, labs.source);
@@ -956,13 +903,11 @@ function userLayerOf(labs: FileText, providers: FileText, user: FileText): Model
   };
 }
 
-/** The offerings that are served: enabled, of an enabled provider. */
 export function enabledProviderModels(files: Pick<ModelFiles, "providers" | "providerModels">): AiProviderModel[] {
   const enabled = new Set(files.providers.filter((provider) => provider.enabled).map((provider) => provider.id));
   return files.providerModels.filter((model) => model.enabled && enabled.has(model.providerId));
 }
 
-/** The lab an offering's card belongs to (`anthropic` for `anthropic/claude-sonnet-5-5`), or `undefined` for a standalone one. */
 export function labOf(model: Pick<AiProviderModel, "labModelId">): string | undefined {
   return model.labModelId?.split("/", 1)[0];
 }
@@ -989,11 +934,9 @@ function fileIn(
 export type ModelFilePaths = {
   readonly labs: string | null;
   readonly providers: string | null;
-  /** The user layer's file: the path in `AGENT_HARNESS_MODELS_USER` (it need not exist yet), or `null` when it is not set. */
   readonly user?: string | null;
 };
 
-/** The files to read, or `null` for one that is not there: the environment's paths, the working directory's, the ones beside the source. */
 export function modelFilePaths(
   environ: Readonly<Record<string, string | undefined>> = process.env,
 ): { readonly labs: string | null; readonly providers: string | null; readonly user: string | null } {
@@ -1005,7 +948,6 @@ export function modelFilePaths(
   };
 }
 
-/** Both files read from `paths`; a path that is `null` is an empty file (a providers file may carry complete offerings and no labs file). */
 export function readModelFiles(paths: ModelFilePaths): ModelFiles {
   const labs = paths.labs === null ? { text: "labs: []", source: MODEL_LABS_FILE } : { text: readFileSync(paths.labs, "utf8"), source: paths.labs };
   const providers =
@@ -1018,13 +960,11 @@ export function readModelFiles(paths: ModelFilePaths): ModelFiles {
   return { ...files, labsPath: paths.labs, providersPath: paths.providers, userPath };
 }
 
-/** The catalogue a deployment has: from its two files (a missing one is empty), or empty when neither is there; the local speech provider is layered in (`withLocalSpeech`). */
 export function loadModelFiles(environ: Readonly<Record<string, string | undefined>> = process.env): ModelFiles {
   const paths = modelFilePaths(environ);
   return withLocalSpeech(paths.labs === null && paths.providers === null ? EMPTY_MODEL_FILES : readModelFiles(paths));
 }
 
-/** `<provider>:<wire id>` of the offering with `key` (`sonnet55`), for scripts and the live suite. */
 export function addressOfKey(files: Pick<ModelFiles, "providerModels" | "providersPath">, key: string): string {
   const found = files.providerModels.find((model) => model.key === key);
   if (found === undefined) {

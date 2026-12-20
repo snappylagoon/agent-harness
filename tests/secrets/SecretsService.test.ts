@@ -8,7 +8,6 @@ import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 import { parseSecretRef } from "@agent-harness/sessions/secrets/SecretStore";
 import { fresh } from "../db/support";
 
-// The management services and the db provider on a real unit: scope rules, write-only results, key rotation, resolution order.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -17,7 +16,6 @@ const boss = AiCallerSchema.parse({ id: "boss" });
 const KEY = "11".repeat(32);
 const OTHER_KEY = "22".repeat(32);
 
-/** `root` administers every tenant, `boss` only acme; everyone else is owner-only. */
 const policy: IAccessPolicy = Object.assign(Object.create(OWNER_ONLY) as IAccessPolicy, {
   visibility: (caller: { id: string }) =>
     caller.id === "root" ? createVisibility({ everything: true }) : caller.id === "boss" ? createVisibility({ everything: true, tenant: "acme" }) : OWNER_ONLY.visibility(caller as never),

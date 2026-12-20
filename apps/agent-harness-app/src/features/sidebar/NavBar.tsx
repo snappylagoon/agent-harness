@@ -12,9 +12,6 @@ import { ThemeToggle } from "../theme/ThemeToggle";
 import { NavItemLink } from "./NavItemLink";
 import { Tip, TooltipGroup } from "./Tip";
 
-// The sidebar's bottom row, one line: `Options` at the start, `Usage, Theme` at the end. What each is comes from the route table's
-// `nav` entries (`place`: "start" is the default, "end", or "options" for an item of the Options menu), in `nav.order`; no path is written here.
-// A plugin's `app.nav.item` entries (the manifest) follow the start group. The open screen's button has `aria-current="page"`.
 
 const entriesOf = (routes: readonly RouteDef[], place: NavPlace): RouteDef[] =>
   routes.filter((route) => route.nav !== undefined && route.nav.sidebar !== false && (route.nav.place ?? "start") === place).sort((a, b) => a.nav!.order - b.nav!.order);
@@ -27,7 +24,6 @@ function RouteButton({ route, active, index, count }: { route: RouteDef; active:
   );
 }
 
-/** The Options icon button and its menu: one item per route placed in "options", with the route's icon, label and path. */
 function OptionsMenu({ items, active, plugin }: { items: readonly RouteDef[]; active: string | null; plugin: readonly Contribution<typeof UiSlot.AppNavItem>[] }) {
   const { engine } = useLocalization();
   if (items.length === 0 && plugin.length === 0) {
@@ -67,7 +63,6 @@ export function NavBar({ routes }: { routes: readonly RouteDef[] }) {
   const match = matchRoute(routes, path);
   const activeRoute = match?.route.parent ?? match?.route.id ?? null;
   const ctx = { activeRoute, route: match?.route.id ?? null };
-  // a plugin entry may take a built-in button out (`hidden` + `replaces`) and joins a group with `place` (slots/NavPlacement.tsx)
   const replaced = useReplacedNavIds(ctx);
   const groups = useNavGroups(ctx);
   const shown = (place: NavPlace): RouteDef[] => entriesOf(routes, place).filter((route) => !replaced.has(`app/${route.id}`));

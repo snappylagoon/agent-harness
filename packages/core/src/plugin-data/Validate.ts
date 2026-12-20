@@ -8,7 +8,6 @@ export type PluginDataRecordError = { readonly path: string; readonly message: s
 export type PluginDataValidation = { readonly ok: true } | { readonly ok: false; readonly errors: readonly PluginDataRecordError[] };
 type Check = (data: unknown) => PluginDataValidation;
 
-/** Compiles a JSON Schema; the draft is the one `$schema` names (2020-12 when none). */
 function compile(schema: Record<string, unknown>): { ok: true; check: Check } | { ok: false; message: string } {
   const declared = typeof schema.$schema === "string" ? schema.$schema : "";
   let ajv: Ajv | Ajv2019 | Ajv2020;
@@ -42,14 +41,12 @@ function compile(schema: Record<string, unknown>): { ok: true; check: Check } | 
   }
 }
 
-/** Whether a JSON Schema compiles. */
 export function compileSchema(schema: Record<string, unknown>): { ok: true } | { ok: false; message: string } {
   const result = compile(schema);
   return result.ok ? { ok: true } : result;
 }
 
 export type SchemaValidator = {
-  /** Checks `data` against the manifest's schema; the compiled check is cached per (plugin, collection, schema_version). */
   validateRecord(plugin: string, manifest: Pick<PluginCollectionManifest, "name" | "schema_version" | "schema">, data: unknown): PluginDataValidation;
 };
 

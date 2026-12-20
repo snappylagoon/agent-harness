@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { countNewlines, logicalLines, readLineWindow, renderLine, stripEscapes } from "@agent-harness/host/terminals/Lines";
 
-// The text of a terminal for a reader that is not a screen: escapes out, overwrites applied, lines numbered from the start.
 
 describe("stripEscapes", () => {
   test.each([
@@ -56,7 +55,6 @@ describe("readLineWindow", () => {
   });
 
   test("lines the ring dropped set truncated and start at the oldest kept line (its stub is skipped)", () => {
-    // the terminal wrote 10 lines; the ring holds the end of line 6 and lines 7 to 9
     const window = readLineWindow("tail6\nl7\nl8\nl9\n", 6, true, 0, 100);
     expect(window).toEqual({ lines: ["l7", "l8", "l9"], nextLine: 10, truncated: true });
     expect(readLineWindow("tail6\nl7\nl8\nl9\n", 6, true, 8, 100)).toMatchObject({ lines: ["l8", "l9"], truncated: false });

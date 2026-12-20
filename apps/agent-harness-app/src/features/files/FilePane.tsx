@@ -10,8 +10,6 @@ import { SuspendedCodeViewer } from "../viewer/LazyCodeViewer";
 import { ViewerEventKind, ViewerStatus, initialViewer, viewerReducer } from "../viewer/ViewerState";
 import { messageFor, reasonOf } from "./ViewerMessages";
 
-// The body of a file tab (`PaneKind.File`): one viewer state machine per tab. It reads the file when it mounts (a restored layout reads it again) and on Retry,
-// each read under a fresh request id so an old answer is dropped by the reducer. A missing or no longer granted file ends in the Error state.
 
 const CACHE_MS = 30_000;
 
@@ -33,7 +31,6 @@ export function FilePane({ projectId, path, sessionId }: { readonly projectId: s
   };
   useEffect(() => {
     read((requestId) => dispatch({ type: ViewerEventKind.Open, path, requestId }));
-    // the read is a function of the tab's file only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, path, sessionId]);
 

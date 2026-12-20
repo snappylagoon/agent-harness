@@ -6,8 +6,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The Agents tab of the settings screen in the DOM, on the demo world: the list with origin badges, the editor (a form and the YAML of the same document,
-// read-only for a shipped agent), New agent, Import, Export and Delete. Registered by `Ui.test.tsx`.
 
 const connect = (): Connection => {
   const demo = createDemoBackend({ validate: true });
@@ -26,7 +24,6 @@ async function openAgents(connection: Connection) {
     region,
     row: (id: string): HTMLElement | null => region.querySelector(`[data-agent="${id}"]`),
     dialog,
-    /** The button of a dialog, by name. */
     press: (name: string | RegExp): void => void fireEvent.click(within(dialog()).getByRole("button", { name })),
     closed: (): Promise<void> => waitUntilGone(() => document.body.querySelector("[data-slot='dialog-content']")),
   };
@@ -143,7 +140,6 @@ export function agentsSettingsTests(): void {
       ui.press("Save to my agents");
       await ui.closed();
       await waitFor(() => expect(ui.row("imported-one")).toBeTruthy());
-      // the same text again: the name is taken, and Save is off
       fireEvent.click(within(ui.region).getByRole("button", { name: "Import" }));
       await waitFor(() => ui.dialog());
       fireEvent.change(within(ui.dialog()).getByLabelText("Agent YAML to import"), { target: { value: IMPORTED } });

@@ -9,8 +9,6 @@ import { SLOT_KINDS as GENERATED_KINDS, UiSlot as GeneratedSlot } from "@agent-h
 import { BADGE_METHODS, SLOT_KINDS, UiKind, bind, readEntry } from "@agent-harness/app/slots/Narrow";
 import { APP_CONTRACT } from "@agent-harness/app/slots/Slots";
 
-// The manifest as the app reads it (docs/specs/UI_SLOTS.md): the mirrors of the contract's tables, the defensive narrowing of an entry, and the
-// substitution of `${...}`. The screens that show the entries are in SlotsUi.tsx and ManifestUi.tsx.
 
 describe("the app's mirrors of the contract", () => {
   test.each([

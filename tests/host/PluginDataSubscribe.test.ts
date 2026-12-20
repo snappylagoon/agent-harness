@@ -10,8 +10,6 @@ import { dataOf } from "@agent-harness/plugin-data";
 import type { PluginCollection } from "@agent-harness/plugin-data";
 import type { Context } from "@agent-harness/kernel";
 
-// `host.pluginDataSubscribe` (docs/PLUGIN_DATA.md, "Public API"): the change events of a collection, replayed from a cursor then live.
-// One table per rule; the service and the events themselves are in tests/plugin-data.
 
 const dir = mkdtempSync(join(tmpdir(), "pd-subscribe-"));
 const ANN = AiCallerSchema.parse({ id: "ann" });
@@ -45,12 +43,10 @@ afterAll(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds
   }
 });
 
 type Options = { readonly caller?: typeof ANN; readonly scopeId?: string; readonly ops?: string[]; readonly include?: "ids" | "full"; readonly filter?: unknown; readonly after?: number };
-/** The first `count` items of a subscription (it stays open for live events), then stop it. */
 async function take(count: number, options: Options = {}) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 10_000);

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 
-// The `commands` registry on the kernel: registered like skills, removed with the plugin, and its provenance is the plugin row (docs/PLUGINS.md).
 
 let kernel: IKernel | undefined;
 

@@ -11,13 +11,10 @@ import { coerceQuery, paramNames } from "./Encode";
 import { ApiError, describeError } from "./Errors";
 import type { ErrorResult } from "./Errors";
 
-// REST: the routes are the catalogue's (`rest` binding of every method, its alternative routes included), so a route cannot exist that
-// the catalogue does not describe. A request becomes `{ method, params, caller }` for the dispatcher and its answer becomes a response.
 
 export type RequestLog = {
   readonly at: string;
   readonly requestId: string;
-  /** The logical method (`sessions.create`), or null for a request that matched none. */
   readonly method: string | null;
   readonly status: number;
   readonly ms: number;
@@ -25,13 +22,9 @@ export type RequestLog = {
 };
 
 export type RestOptions = {
-  /** The most a JSON body may hold, in bytes (default 1 MiB): `payload_too_large`, 413. */
   readonly jsonBytes: number;
-  /** The most an uploaded file may hold, in bytes (default 64 MiB). The files settings of a session type may only lower it. */
   readonly uploadBytes: number;
-  /** Origins a browser page may call from. None (the default): no CORS header is ever sent. */
   readonly corsOrigins: readonly string[];
-  /** One line per request: the caller and the operation, never a body or a token. */
   readonly log?: (entry: RequestLog) => void;
 };
 
@@ -40,7 +33,6 @@ export type RestDeps = {
   readonly dispatch: Dispatcher;
   readonly options: RestOptions;
   readonly closing: () => boolean;
-  /** The peer's address, for the auth seam's failure counting. */
   readonly peer: (request: Request) => string | null;
 };
 
@@ -49,7 +41,6 @@ export type Route = {
   readonly verb: string;
   readonly pattern: RegExp;
   readonly names: readonly string[];
-  /** Routes with fewer `{params}` are tried first, so `/api/v1/harness/approvals/waiting` is never read as a parameter. */
   readonly dynamic: number;
 };
 
@@ -69,7 +60,6 @@ export const compile = (method: MethodDef, verb: string, route: string): Route =
   return { method, verb, pattern: new RegExp(`^${source}$`), names, dynamic: names.length };
 };
 
-/** Every REST route of the catalogue. */
 export const ROUTES: readonly Route[] = METHOD_LIST.flatMap((method) =>
   method.rest === undefined ? [] : [compile(method, method.rest.verb, method.rest.route), ...(method.rest.alt ?? []).map((alt) => compile(method, alt.verb, alt.route))],
 ).sort((a, b) => a.dynamic - b.dynamic);
@@ -101,11 +91,9 @@ export function failureResponse({ status, error: body }: ErrorResult, requestId:
   return new Response(JSON.stringify({ ok: false, error: body }), { status, headers });
 }
 
-/** The methods whose answer is one record envelope: the REST layer sends its `version` as a strong `ETag` and reads `If-Match` on an update. */
 const RECORD_METHODS: ReadonlySet<string> = new Set(["plugin_data.get", "plugin_data.create", "plugin_data.update"]);
 const IF_MATCH_METHOD = "plugin_data.update";
 
-/** The version in an `If-Match` value (`"3"`, `W/"3"` or `3`); anything else is `invalid_params`. */
 export function versionOfIfMatch(value: string): number {
   const version = Number(value.trim().replace(/^W\//, "").replace(/^"(.*)"$/, "$1"));
   if (!Number.isInteger(version) || version < 1) {
@@ -124,7 +112,6 @@ export function jsonResponse(data: unknown, status: number, requestId: string, m
   return new Response(JSON.stringify({ ok: true, data }), { status, headers });
 }
 
-/** The text of a body, refusing one past `limit` bytes however it announces its length. */
 async function readLimited(request: Request, limit: number): Promise<string> {
   const announced = Number(request.headers.get("content-length") ?? 0);
   if (announced > limit) {
@@ -172,7 +159,6 @@ export async function jsonBody(request: Request, limit: number): Promise<Record<
   return value as Record<string, unknown>;
 }
 
-/** One `bytes=a-b`, `bytes=a-` or `bytes=-n` range; anything else (several ranges, another unit) is ignored and the whole file is sent. */
 export function parseRange(header: string | null): ByteRange | undefined {
   const match = /^bytes=(\d*)-(\d*)$/i.exec((header ?? "").trim());
   if (match === null || (match[1] === "" && match[2] === "")) {
@@ -193,7 +179,6 @@ function downloadResponse(download: Download, requestId: string): Response {
     new Headers({ "Content-Type": download.mediaType });
     type = download.mediaType;
   } catch {
-    // a stored media type that is not a header value is served as plain bytes
   }
   headers.set("Content-Type", type);
   headers.set("Accept-Ranges", "bytes");
@@ -208,7 +193,6 @@ function downloadResponse(download: Download, requestId: string): Response {
   return new Response(download.stream, { status: 206, headers });
 }
 
-/** One JSON value per line, as it is read: a client that goes away ends the read (`cancel` returns the generator). */
 function linesResponse(lines: AsyncGenerator<unknown, void, undefined>, requestId: string): Response {
   const headers = baseHeaders(requestId);
   headers.set("Content-Type", "application/x-ndjson");
@@ -271,10 +255,8 @@ function matchRoute(path: string, verb: string): { readonly route: Route; readon
   return allowed.size === 0 ? null : { allowed: [...allowed] };
 }
 
-/** Whether a request is for the REST surface (a path of the catalogue), so the server can leave other paths to its own routes. */
 export const isCataloguePath = (path: string): boolean => ROUTES.some((route) => route.pattern.test(path));
 
-/** Answer one REST request. */
 export async function handleRest(request: Request, deps: RestDeps): Promise<Response> {
   const started = performance.now();
   const supplied = request.headers.get(HEADER_REQUEST_ID);

@@ -1,4 +1,4 @@
-//! Disposable native desktop custody client; stdout never publishes browser credentials.
+
 #[path = "../../../apps/agent-harness-app/src-tauri/src/desktop_scope.rs"]
 mod desktop_scope;
 #[path = "../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
@@ -78,7 +78,6 @@ fn main() -> io::Result<()> {
     let roots: Vec<_> = roots.split(' ').collect();
     let source_id = roots[3];
     let deployment_id = roots[4];
-    // This fixture never creates a WebView, page or UDF. Its native owned set is empty.
     let close_empty = |closed: bool| -> io::Result<String> {
         let current = request(sg, dg, "CURRENT")?;
         let p: Vec<_> = current.split(' ').collect();
@@ -154,7 +153,6 @@ fn main() -> io::Result<()> {
                     let data_pins=supervisor::reviewed_artifact::pin_path(&data)?;let data_id=supervisor::windows_owner::held_file_identity(data_pins.first().ok_or_else(||io::Error::other("canary_data_identity_absent"))?)?.1;
                     let canary="SYNTHETIC-only-Canary";
                     write.write_all(format!("DEEPSEEK1\t{}\t{}\t{}\t{}\n{}\n",p[1],p[2],p[3],canary.len(),canary).as_bytes())?;
-                    // The actual owner begins fetching before ARM_CANARY closes this native input.
                     write.write_all(format!("ARM1\t{}\t{}\t{}\t{}\t{data_id}\t{}\t{}\t{}\n",owner.pid,owner.created_at,directories[3],directories[4],current[3],current[4],p[4]).as_bytes())?;
                     publisher=Some(CanaryPublisher{child:process,input:Some(write)});
                     format!("PUBLISHER {endpoint} {} {}",fields[1],fields[2])
@@ -193,8 +191,6 @@ fn main() -> io::Result<()> {
                     Instant::now() + Duration::from_secs(5),
                 )
                 .unwrap_or_else(|_| "REFUSED".into()),
-                // A newly copied measured runtime can still be attaching during the short legacy probe wait.
-                // Match the existing controller's bounded 25-second wait; no owner deadline or authority changes.
                 "NORMAL_CONTROLLER_WAIT" if p.len()==3=>private_owner_request(
                     &format!("{pipe}-controller"),&owner,&format!("WAIT {} {}",p[1],p[2]),Instant::now()+Duration::from_secs(25)
                 ).unwrap_or_else(|_|"REFUSED".into()),

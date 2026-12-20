@@ -1,5 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-//! Fixed normal desktop launcher. Build metadata is compiled, never supplied by argv or environment.
+
 #[path = "../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
 mod native;
 mod installation { include!(env!("NORMAL_PROVIDER_BUILD_SOURCE")); }
@@ -28,7 +28,6 @@ fn run()->std::io::Result<()> {
     }
     fn app_command(path:&Path,data:&Path,system:&std::ffi::OsStr)->Command{
         let mut command=Command::new(path);command.env_clear().env("SystemRoot",system).env("AGENT_HARNESS_DATA_DIR",data).creation_flags(0x08000000).current_dir(path.parent().unwrap());
-        // Nonsecret OS locations retain the existing data override semantics. No provider values enter this child.
         for name in ["APPDATA","LOCALAPPDATA","TEMP","TMP"]{if let Some(value)=std::env::var_os(name){command.env(name,value);}}command
     }
     if std::env::args_os().count()!=1{return Err(refused())}
@@ -40,7 +39,6 @@ fn run()->std::io::Result<()> {
     let outer_digest=digest(&mut File::open(&executable)?,deadline)?;
     let references=FixedReferences::parse(installation::REFERENCES)?;
     let mut closure=NormalClosure{manifest:ReviewedArtifact{path:root.join("normal-engine.json"),digest:String::new()},build_id:installation::BUILD_ID.into(),outer:NormalFile{path:"normal-outer.exe".into(),digest:outer_digest,bytes:std::fs::metadata(&executable)?.len()},runtime:fixed_file(installation::RUNTIME),entry:fixed_file(installation::ENTRY),assets:installation::ASSETS.iter().copied().map(fixed_file).collect(),references,data_directory:PathBuf::new()};
-    // Hash only public immutable manifest bytes. Exact canonical reconstruction anchors every resource.
     closure.manifest.digest=digest(&mut File::open(&closure.manifest.path)?,deadline)?;
     let _closure_pins=closure.pin_resources(deadline)?;
     let helper=ReviewedArtifact{path:root.join("owner.exe"),digest:installation::HELPER_DIGEST.into()};let _helper_pin=helper.pin(deadline)?;
@@ -49,7 +47,6 @@ fn run()->std::io::Result<()> {
     let system=native::windows_owner::trusted_system_root()?;
     stage(StartupStage::Data);
     let data=match std::env::var_os("AGENT_HARNESS_DATA_DIR"){Some(value)if !value.is_empty()=>PathBuf::from(value),_=>{
-        // The same RoamingAppData owner used by Tauri app_data_dir; no fallback to cwd or a profile file.
         #[repr(C)]struct Guid(u32,u16,u16,[u8;8]);
         #[link(name="shell32")]unsafe extern "system"{fn SHGetKnownFolderPath(id:*const Guid,flags:u32,token:*mut c_void,path:*mut *mut u16)->i32;}
         #[link(name="ole32")]unsafe extern "system"{fn CoTaskMemFree(value:*mut c_void);}
@@ -58,18 +55,15 @@ fn run()->std::io::Result<()> {
     native::reviewed_artifact::safe_absolute(&data)?;let _data_pins=create_data(&data)?;
     let data=data.canonicalize()?;let data_pins=pin_path(&data)?;let data_id=held_file_identity(data_pins.first().ok_or_else(refused)?)?.1;
     let custody=data.join("managed-desktop");if !custody.exists(){create_restricted_root(&custody)?}verify_restricted_root(&custody)?;let _custody=pin_path(&custody)?;
-    // A held no-share file serializes intentional startup. A live registration uses reconnect with no key lookup.
     let _intent=OpenOptions::new().read(true).write(true).create(true).truncate(false).share_mode(0).custom_flags(0x00200000).open(custody.join("normal-startup.lock"))?;
     native::windows_owner::verify_private_file(&_intent)?;
     if !_intent.metadata()?.is_file()||_intent.metadata()?.file_attributes()&0x400!=0||held_file_identity(&_intent)?.0!=custody.join("normal-startup.lock").canonicalize()?{return Err(refused())}
     if custody.join("deployment/native-desktop-registration.json").exists(){
-        // Native bootstrap remains the sole parser/authenticator of a retained registration. It never requests a new slot on reconnect.
         let child=app_command(&app_path,&data,&system).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::inherit()).spawn()?;
         let identity=process_identity(child.id(),child.as_raw_handle())?;println!("NORMAL_DESKTOP_RECONNECTED {} {}",identity.pid,identity.created_at);return Ok(())
     }
     let nonce=random_reference()?;let publisher_name=format!("normal-provider-{nonce}");
     stage(StartupStage::Publisher);
-    // These are the only two environment lookups in the outer credential owner. No dotenv, user-layer refs or map enumeration.
     let deepseek=Secret(if matches!(references,FixedReferences::Deepseek|FixedReferences::Both){match std::env::var("DEEPSEEK_API_KEY"){Ok(value)=>value.into_bytes(),Err(std::env::VarError::NotPresent)=>vec![],Err(_)=>return Err(refused())}}else{vec![]});
     let openrouter=Secret(if matches!(references,FixedReferences::Openrouter|FixedReferences::Both){match std::env::var("OPENROUTER_API_KEY"){Ok(value)=>value.into_bytes(),Err(std::env::VarError::NotPresent)=>vec![],Err(_)=>return Err(refused())}}else{vec![]});
     unsafe{std::env::remove_var("DEEPSEEK_API_KEY");std::env::remove_var("OPENROUTER_API_KEY");}
@@ -108,7 +102,6 @@ fn run()->std::io::Result<()> {
     let consumed=receive.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_|refused())??;let c:Vec<_>=consumed.trim_end_matches('\n').split(' ').collect();
     stage(StartupStage::ConsumeFrame);
     if c.len()!=7||c[0]!="NORMAL_CONSUMED"||c[1]!=nonce||c[2]!=closure.manifest.digest||c[6]!=p[6]||!desktop_client.is_running(){return Err(refused())}
-    // Endpoint generations advance for controller and engine launches independently of the held directory generation.
     let endpoint_generation=positive(c[5])?;if endpoint_generation>9007199254740991{return Err(refused())}
     let engine=ProcessIdentity{pid:u32::try_from(positive(c[3])?).map_err(|_|refused())?,created_at:positive(c[4])?};let engine_client=DesktopClient::open(&engine)?;
     stage(StartupStage::ConsumeImage);
@@ -117,7 +110,6 @@ fn run()->std::io::Result<()> {
     if !query(&["OBSERVE",p[6]])?.starts_with(&format!("RUNNING {endpoint_generation} {} {} ",engine.pid,engine.created_at)){return Err(refused())}
     stage(StartupStage::Observed);
     drop(publisher);
-    // Native owner now owns the exact engine and desktop. No raw value, length or secret-derived digest is reported.
     desktop.0.take();println!("NORMAL_DESKTOP_STARTED {} {}",desktop_identity.pid,desktop_identity.created_at);Ok(())
 }
 fn main(){#[cfg(windows)]if run().is_ok(){return}eprintln!("normal_desktop_outer_refused:{}",stage_name());std::process::exit(1);}

@@ -21,7 +21,6 @@ describe("a chat request becomes the Messages body (golden fixtures)", () => {
     }
     golden(fixturePath(DIR, name, "request.provider.json"), converted.value.body);
     golden(fixturePath(DIR, name, "report.json"), converted.value.report);
-    // The body is also a valid `MessagesRequest` of the generated OpenRouter spec.
     expect(zMessagesRequest.safeParse(converted.value.body).success).toBe(true);
     expect(converted.value.headers).toEqual({ "anthropic-version": "2023-06-01" });
   });

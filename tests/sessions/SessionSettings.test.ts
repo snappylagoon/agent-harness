@@ -9,8 +9,6 @@ import { getSessionSettings, updateSessionSettings } from "@agent-harness/sessio
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { ann, bob, freshEnv } from "./ServicesCSupport";
 
-// A session's own settings layer (docs/CONFIGURATION.md): the storage round trip on whichever database STORAGE_URL names, the ladder as pure
-// functions, and what a session may not widen.
 
 const cfg = (config: object): SessionConfig => SessionConfigSchema.parse(config);
 

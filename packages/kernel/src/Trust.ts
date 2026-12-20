@@ -1,10 +1,8 @@
 import { PluginCapability, type PluginCapabilityName } from "./Capabilities";
 
-/** The trust tier of a plugin. The host derives it from the source; a plugin never sets it. */
 export const PluginTrust = { Bundled: "bundled", User: "user", Marketplace: "marketplace", SelfEdited: "self_edited" } as const;
 export type PluginTrust = (typeof PluginTrust)[keyof typeof PluginTrust];
 
-/** The two sources a host may put on a plugins row (`source`); a file row cannot claim `bundled` or `path`. */
 export const RowSource = { Marketplace: "marketplace", Agent: "agent" } as const;
 export type RowSource = (typeof RowSource)[keyof typeof RowSource];
 
@@ -23,7 +21,6 @@ export function trustFromSource(source: PluginSource): PluginTrust {
   }
 }
 
-/** What a tier does with a capability. `WorkerOnly` waits for the worker isolation (w9) and is refused until then. */
 export const TierRule = {
   Auto: "auto",
   AskOnce: "ask_once",
@@ -52,7 +49,6 @@ const hostScoped = row(TierRule.Ask, TierRule.WorkerOnly, TierRule.Refused);
 const hostRisk = row(TierRule.AskHighRisk, TierRule.WorkerOnly, TierRule.Refused);
 const bundledOnly = row(TierRule.Refused, TierRule.Refused, TierRule.Refused);
 
-/** The tier-by-capability table of docs/PLUGIN_CAPABILITIES.md, as data. */
 export const CAPABILITY_POLICY: Record<PluginCapabilityName, Row> = {
   contribute_tools: contribute,
   contribute_skills: contribute,
@@ -78,7 +74,6 @@ export const CAPABILITY_POLICY: Record<PluginCapabilityName, Row> = {
   dictation: hostRisk,
   [PluginCapability.InvokeModels]: bundledOnly,
   [PluginCapability.SpawnDelegates]: bundledOnly,
-  // marketplace: worker only (w9), plus an operator allow once w9 lands
   mcp_servers: hostRisk,
   replace_prompt: row(TierRule.Ask, TierRule.OperatorAllow, TierRule.Refused),
   replace_seam: row(TierRule.SecondConfirmation, TierRule.OperatorAllowSecond, TierRule.Refused),
@@ -88,7 +83,6 @@ export function tierRule(capability: PluginCapabilityName, trust: PluginTrust): 
   return CAPABILITY_POLICY[capability][trust];
 }
 
-/** Refused now: `WorkerOnly` stays refused until the worker isolation (w9) exists. */
 export function isRefusedNow(rule: TierRule): boolean {
   return rule === TierRule.Refused || rule === TierRule.WorkerOnly;
 }
@@ -106,7 +100,6 @@ const HIGH_RISK: ReadonlySet<PluginCapabilityName> = new Set([
   PluginCapability.ReplaceSeam,
 ]);
 
-/** Default expiry choices: a high-risk capability is `once` or `session` (the ask picks; `once` is the default), others 30 days, bundled none. */
 export function defaultExpiry(capability: PluginCapabilityName, trust: PluginTrust): GrantExpiry {
   if (trust === PluginTrust.Bundled) {
     return GrantExpiry.None;
@@ -114,11 +107,9 @@ export function defaultExpiry(capability: PluginCapabilityName, trust: PluginTru
   return HIGH_RISK.has(capability) ? GrantExpiry.Once : GrantExpiry.Days30;
 }
 
-/** Where a plugin comes from: `core` ships with the host, `community` does not. */
 export const PluginKind = { Core: "core", Community: "community" } as const;
 export type PluginKind = (typeof PluginKind)[keyof typeof PluginKind];
 
-/** The one place that derives the kind. A plugin never sets its own kind. */
 export function pluginKind(trust: PluginTrust): PluginKind {
   switch (trust) {
     case PluginTrust.Bundled:

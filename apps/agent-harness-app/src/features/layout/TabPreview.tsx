@@ -8,7 +8,6 @@ import { PANE_ICON } from "./TabIcons";
 export const TabDragPhase = { Idle: "idle", Dragging: "dragging" } as const;
 export const TabDragContext = createContext<(typeof TabDragPhase)[keyof typeof TabDragPhase]>(TabDragPhase.Idle);
 
-/** Read only existing text; never activate a hidden pane, create a browser, or fetch its address. */
 export function paneExcerpt(paneId: string): string {
   const pane = [...document.querySelectorAll<HTMLElement>("[data-pane-id]")].find(node => node.dataset.paneId === paneId);
   if (pane === undefined) return "";
@@ -25,7 +24,6 @@ export function paneExcerpt(paneId: string): string {
   return text.join(" ").replace(/\s+/g, " ").slice(0, 900);
 }
 
-/** Base UI owns closed -> delayed hover -> open -> closed, including stale hover cancellation and unmount cleanup. */
 export function TabPreview({ paneId, pane, title, children }: { paneId: string; pane: PaneRef | undefined; title: string; children: ReactElement }) {
   const [excerpt, setExcerpt] = useState("");
   const dragPhase = useContext(TabDragContext);
@@ -35,8 +33,6 @@ export function TabPreview({ paneId, pane, title, children }: { paneId: string; 
   const kind = pane?.kind ?? PaneKind.Chat;
   const Icon = PANE_ICON[kind];
   const source = pane?.url ?? pane?.path ?? pane?.cwd ?? pane?.pluginEntry ?? null;
-  // Keep the native drag source mounted; reject delayed opens
-  // during dragging. Drop/cancellation restores the normal long-hover preview.
   return <HoverCard open={dragPhase === TabDragPhase.Idle && open} onOpenChange={next => {
     const accepted = next && dragPhase === TabDragPhase.Idle && hoverPhase.current === TabDragPhase.Idle;
     setOpen(accepted);

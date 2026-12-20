@@ -1,12 +1,3 @@
-/**
- * The pure pair between the stored transcript and the chat shape: `toChatMessages` / `toChatRequest` (the messages, system,
- * tools and settings of one call, a `ChatInput`, to a `ChatRequest`) and `fromChatResult` (a `ChatResult` to an `AiTurn`). No I/O: a file that needs fetching
- * (`stored_file`) is a refusal here, because a resolver turns it into bytes before this runs.
- *
- * What the chat shape has no slot for stays out: `extension` and `embedding` parts, a tool result's `isError`, a message's
- * `id` and `caller`. A `cache_point` part is `cache_control` on the part before it; a reasoning block is a
- * `reasoning_details` entry that keeps its signature, so the replay survives the trip.
- */
 
 import { AiCacheTtl, AiContentKind, AiMessageSchema, AiRole, aiFileMedium, aiIsDisplayOnlyPart } from "../Messages";
 import type { AiCachePoint, AiContent, AiFile, AiMessage, AiReasoning } from "../Messages";
@@ -35,7 +26,6 @@ type ChatPart = { type: string; text?: string; cache_control?: { type: string; t
 type ReasoningDetail = NonNullable<Extract<ChatMessage, { role: "assistant" }>["reasoning_details"]>[number];
 type ChatTool = NonNullable<ChatRequest["tools"]>[number];
 
-/** The `format` a reasoning detail carries for a block of this `origin` (the family that wrote it). */
 export const REASONING_FORMATS: Readonly<Record<string, string>> = { anthropic: "anthropic-claude-v1" };
 
 const ORIGIN_OF_FORMAT: ReadonlyMap<string, string> = new Map(Object.entries(REASONING_FORMATS).map(([origin, format]) => [format, origin]));
@@ -48,9 +38,7 @@ function refusal(field: string, message: string): ConversionRefusal {
   return { field, message };
 }
 
-// -- reasoning --------------------------------------------------------------------------------------------------------
 
-/** A reasoning block as a `reasoning_details` entry: a signed or plain text block, or an opaque redacted one. */
 export function reasoningToDetail(part: AiReasoning, index: number): ReasoningDetail {
   const format = part.origin === null ? undefined : (REASONING_FORMATS[part.origin] ?? part.origin);
   const base = { index, ...(format === undefined ? {} : { format }) };
@@ -60,7 +48,6 @@ export function reasoningToDetail(part: AiReasoning, index: number): ReasoningDe
   return { ...base, type: ReasoningDetailType.Text, text: part.text, signature: part.signature };
 }
 
-/** A `reasoning_details` entry back to a reasoning block (`null` for one carrying nothing a block can hold). */
 export function reasoningFromDetail(detail: ReasoningDetail): AiReasoning | null {
   const format = (detail as { format?: string | null }).format;
   const origin = format === undefined || format === null ? null : (ORIGIN_OF_FORMAT.get(format) ?? format);
@@ -78,7 +65,6 @@ export function reasoningFromDetail(detail: ReasoningDetail): AiReasoning | null
   return { kind: AiContentKind.Reasoning, origin, ...part } as AiReasoning;
 }
 
-// -- files ------------------------------------------------------------------------------------------------------------
 
 function toBase64(data: Uint8Array): string {
   return Buffer.from(data).toString("base64");
@@ -109,19 +95,15 @@ function filePart(file: AiFile, field: string): Result<ChatPart, ConversionRefus
   return ok({ type: ChatPartType.File, file: { file_data: url, ...(file.name === null ? {} : { filename: file.name }) } });
 }
 
-// -- content ----------------------------------------------------------------------------------------------------------
 
-/** The cache marker of a `cache_point` part. */
 function cacheControl(point: AiCachePoint): { type: string; ttl?: string } {
   return point.ttl === undefined ? { type: EPHEMERAL } : { type: EPHEMERAL, ttl: point.ttl };
 }
 
-/** Parts of one message to chat parts; a `cache_point` marks the nearest text part before it. */
 function contentParts(content: readonly AiContent[], field: string): Result<ChatPart[], ConversionRefusal> {
   const parts: ChatPart[] = [];
   for (const [i, part] of content.entries()) {
     if (aiIsDisplayOnlyPart(part)) {
-      // the typed line of a prompt command is for the person: the model reads its expansion
       continue;
     }
     if (part.kind === AiContentKind.Text) {
@@ -142,7 +124,6 @@ function contentParts(content: readonly AiContent[], field: string): Result<Chat
   return ok(parts);
 }
 
-/** One plain text part is a string; anything else stays parts. */
 function compact(parts: ChatPart[]): string | ChatPart[] {
   const only = parts[0];
   return parts.length === 1 && only !== undefined && only.type === ChatPartType.Text && only.cache_control === undefined ? (only.text ?? "") : parts;
@@ -178,7 +159,6 @@ function toolMessages(message: AiMessage, field: string): Result<ChatMessage[], 
   for (const [i, part] of message.content.entries()) {
     if (part.kind === AiContentKind.ToolResult) {
       pending = [{ type: ChatPartType.Text, text: part.output }];
-      // `is_error` is a harness extension on the tool message: the chat shape has no slot for a failed result.
       out.push({ role: ChatRole.Tool, tool_call_id: part.toolUseId, content: pending, ...(part.isError ? { is_error: true as const } : {}) });
     } else if (pending !== null && part.kind === AiContentKind.File) {
       const converted = filePart(part, `${field}.content[${i}]`);
@@ -196,7 +176,6 @@ function toolMessages(message: AiMessage, field: string): Result<ChatMessage[], 
   return ok(out.map((entry) => ({ ...entry, content: compact(entry.content as ChatPart[]) })) as ChatMessage[]);
 }
 
-/** The messages of a conversation to chat messages. Roles that are not sent are skipped. */
 export function toChatMessages(messages: readonly AiMessage[]): Result<ChatMessage[], ConversionRefusal> {
   const out: ChatMessage[] = [];
   for (const [i, message] of messages.entries()) {
@@ -227,11 +206,9 @@ export function toChatMessages(messages: readonly AiMessage[]): Result<ChatMessa
   return ok(out);
 }
 
-// -- the request ------------------------------------------------------------------------------------------------------
 
 const TOOL_CHOICE_REQUIRED = "required";
 
-/** The settings as the chat shape's fields: ranges are the spec's (temperature 0 to 2), reasoning `off` is effort `none`. */
 export function settingsToChat(settings: AiResolvedTextSettings): Partial<ChatRequest> {
   const out: Record<string, unknown> = { max_completion_tokens: settings.maxOutputTokens };
   if (settings.temperature !== undefined) {
@@ -265,11 +242,6 @@ export function settingsToChat(settings: AiResolvedTextSettings): Partial<ChatRe
   return out as Partial<ChatRequest>;
 }
 
-/**
- * Everything one chat call is made of, before it is a request: the stored transcript, the system message, the tools, the cache
- * boundaries after the system block and the last tool, and the resolved settings. A plain value: the rules over it are
- * `aiConversationIssue` (`generation/Transcript.ts`).
- */
 export type ChatInput = {
   readonly system?: AiMessage | null;
   readonly messages: readonly AiMessage[];
@@ -279,10 +251,6 @@ export type ChatInput = {
   readonly settings: AiResolvedTextSettings;
 };
 
-/**
- * A `ChatInput` as a `ChatRequest`: `model` is the settings' model id (the harness-level address or card; the client turns it into
- * the provider's wire id), and a settings `route` becomes the request's `models` and `provider`.
- */
 export function toChatRequest(input: ChatInput, options: { readonly stream?: boolean } = {}): Result<ChatRequest, ConversionRefusal> {
   const settings = input.settings;
   const context = { system: input.system ?? null, messages: input.messages, tools: input.tools ?? [], systemCachePoint: input.systemCachePoint, toolsCachePoint: input.toolsCachePoint };
@@ -327,15 +295,11 @@ export function toChatRequest(input: ChatInput, options: { readonly stream?: boo
   return ok(request as ChatRequest);
 }
 
-// -- the result -------------------------------------------------------------------------------------------------------
 
-/** The raw provider stop reasons that mean the conversation filled the window (a larger output cap does not help). */
 export const CONTEXT_WINDOW_STOP_REASONS: ReadonlySet<string> = new Set(["model_context_window_exceeded"]);
 
 export type FromChatOptions = {
-  /** The provider's own stop reason, kept on the generation and used to tell a full window from a full output cap. */
   readonly providerStopReason?: string;
-  /** The family that wrote any reasoning the result carries without a `format` of its own. */
   readonly origin?: string;
 };
 
@@ -364,7 +328,6 @@ function parseArguments(text: string): Record<string, unknown> | null {
   }
 }
 
-/** A `ChatResult` as an `AiTurn`, or the `AiCallError` that says why it is none (an `error` finish, a tool call whose arguments are not an object). */
 export function fromChatResult(result: ChatResult, options: FromChatOptions = {}): AiTurn | AiCallError {
   const choice = result.choices[0];
   if (choice === undefined) {

@@ -6,7 +6,6 @@ import { MarketplaceAdmin, MarketplaceError, MarketplaceKind, MarketplaceStore, 
 import { readBundle } from "@agent-harness/plugin-marketplace/Bundle";
 import { bundle, catalogue, cleanTemp, commitAll, fileUrl, put, temp } from "./Support";
 
-// Skill repositories and the admin facade the app's Skills tab drives (docs/MARKETPLACE.md, "Skill repositories" and "The app").
 
 afterEach(cleanTemp);
 
@@ -31,7 +30,6 @@ const codeOf = (work: () => unknown): string => {
   return "none";
 };
 
-/** A git repository of skills, nested by category as Hermes publishes them, with one script. */
 function skillRepo(): string {
   const root = temp("mk-skills-");
   skill(root, "skills/devops/deploy");

@@ -5,8 +5,6 @@ import { AiToolSchema } from "@agent-harness/core/ToolDefinition";
 
 import { WEATHER_TOOL, text, textContext, userMessage } from "../../core/BindingsSupport";
 
-// The main chat requests an existing session sends to Bedrock. Each one's bytes were captured from the Converse request map
-// before the converter replaced it (fixtures/<name>.json); the golden test holds the converter to them.
 
 const POINT = { kind: "cache_point" };
 const HOUR = { kind: "cache_point", ttl: AiCacheTtl.OneHour };

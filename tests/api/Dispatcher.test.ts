@@ -8,8 +8,6 @@ import { METHODS } from "@agent-harness/protocol";
 import { ANN, TOKENS, cleanup, finishedTurn, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// The dispatcher is the in-process entry both transports call: these tests call it directly, with no network, on a host with the fake
-// provider. What a method means is the host's business (tests/host); here is what the dispatcher adds: scope, params, errors, results.
 
 let running: Running;
 const asToken = (token: string): ApiCaller => ({ ...TOKENS[token]!, tokenId: null });
@@ -104,7 +102,6 @@ describe("every bound method answers a result its schema accepts", () => {
   });
 });
 
-/** Methods the server may leave unbound, and why. Empty: a method with no binding is a failing test, not a silent 501. */
 const UNBOUND_EXCEPTIONS: Readonly<Record<string, string>> = {};
 
 describe("the binding table", () => {

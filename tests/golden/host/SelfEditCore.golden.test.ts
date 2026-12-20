@@ -21,10 +21,6 @@ import type { LiveHost } from "../files/Live";
 import { defineManifest } from "../support/Manifest";
 import { git as gitIn } from "../projects/Repos";
 
-// G64: an agent edits a core string in its own worktree, boots a candidate from it, sees the new string through `candidate_call` and reads the
-// candidate's log. Two parts. Offline (no model, no credentials): the real built-in tools run in the order a model would call them, against a tiny
-// git repo and a fake candidate program that serves a string read from a file of the worktree. Live (`LIVE=1`, Haiku): the shipped `core-builder`
-// does the same in a temp worktree of this repository. Both assert on structure (tool order, result states, ids), never on model wording.
 
 export const manifest = defineManifest({ id: "G64", tier: "live", cost: "cents", lane: "parallel" });
 export const manifests = [manifest] as const;
@@ -48,7 +44,6 @@ afterAll(() => {
 
 const slashed = (path: string): string => path.replaceAll("\\", "/");
 
-// The fake candidate: prints the `listening` line, answers /healthz with the worktree sha, and any other route with the string the worktree file holds now.
 const FAKE = `const [sha, data, stringFile] = process.argv.slice(2);
 const { mkdirSync, readFileSync } = require("node:fs");
 mkdirSync(data, { recursive: true });
@@ -112,7 +107,6 @@ describe(goldenLabel("G64") + " offline: edit, commit, candidate, call, log", ()
     };
 
     await step(BuiltinTool.FileWrite, { op: "edit", path: STRING_FILE, old_text: OLD, new_text: NEW });
-    // the candidate answers from the worktree files: the old string is gone before any commit
     expect(readFileSync(join(repo, STRING_FILE), "utf8")).toContain(NEW);
     const committed = await step(BuiltinTool.Bash, { command: "git -c user.name=t -c user.email=t@t commit -qam change && git log --oneline" });
     expect(committed.text).toContain("change");
@@ -142,7 +136,6 @@ const ROOT = join(import.meta.dir, "..", "..", "..");
 const TURN_MS = 240_000;
 const PROGRESS_MS = 20_000;
 
-/** Registers the shipped core-builder as the host's catalog would: read from config/agents. */
 function registerCoreBuilder(world: LiveHost): void {
   const parsed = parseAgentYaml(readFileSync(join(ROOT, "config", "agents", "core-builder.agent.yaml"), "utf8"));
   if (!parsed.ok) {
@@ -151,7 +144,6 @@ function registerCoreBuilder(world: LiveHost): void {
   world.host.kernel.root.agents.register("core-builder", { definition: parsed.definition, revision: parsed.revision, origin: "shipped", canEdit: false, path: "core-builder.agent.yaml", requires: { skills: [], mcp: [], tools: [] } }, world.host.kernel.root);
 }
 
-// Pending gate: runs only with LIVE=1 (Haiku, ambient credentials); never run in light mode.
 describe.skipIf(!live)(goldenLabel("G64") + " live: core-builder", () => {
   let world: LiveHost | null = null;
   afterEach(async () => {
@@ -165,7 +157,6 @@ describe.skipIf(!live)(goldenLabel("G64") + " live: core-builder", () => {
     gitIn(ROOT, "worktree", "add", "--detach", worktree, "HEAD");
     const portBefore = process.env["AGENT_HARNESS_PORT"];
     try {
-      // A new worktree has no node_modules and the candidate cannot boot without them: the person's setup step, not the model's.
       console.log("G64 installing dependencies in the temp worktree");
       const install = Bun.spawn(["bun", "install", "--frozen-lockfile"], { cwd: worktree, stdout: "ignore", stderr: "ignore" });
       const installTick = setInterval(() => console.log("G64 still installing"), PROGRESS_MS);
@@ -180,7 +171,6 @@ describe.skipIf(!live)(goldenLabel("G64") + " live: core-builder", () => {
       registerCoreBuilder(world);
       const made = await host.createProject({ caller, name: `g64 ${crypto.randomUUID().slice(0, 8)}`, repos: [worktree] });
       const sessionId = (await host.createSession({ caller, project: made.project.slug, agentRef: "core-builder" })).session.id;
-      // One line per call, so the runner sees activity and a hang shows the call it stopped at.
       const began = Date.now();
       const printed = new Set<string>();
       const ticker = setInterval(() => {
@@ -213,7 +203,6 @@ describe.skipIf(!live)(goldenLabel("G64") + " live: core-builder", () => {
       expect(process.env["AGENT_HARNESS_PORT"]).toBe(portBefore);
       expect(gitIn(ROOT, "status", "--porcelain", "--untracked-files=no")).not.toContain("README.md");
     } finally {
-      // `git worktree remove` fails on the installed node_modules on Windows: delete the folder, then drop the registration.
       rmSync(worktree, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
       gitIn(ROOT, "worktree", "prune");
     }

@@ -38,10 +38,7 @@ import { hashParam } from "../../lib/Hash";
 import { formatTime } from "../../lib/Format";
 import { notifyError, notifySuccess } from "../../lib/Toast";
 
-// Screen 5 (browser half): the facts the agent remembered in a session, and what the person can do with them: add, edit (a new fact takes the
-// old one's place, the old one stays as history), remove, and read the history of a fact.
 
-// The labels manager is its own chunk: the facts are the screen's first page.
 const LabelsManager = lazy(() => import("../../features/memory/LabelsManager").then((module) => ({ default: module.LabelsManager })));
 
 function FactHistory({ memoryId }: { memoryId: string }) {
@@ -90,7 +87,6 @@ export function MemoryScreen() {
   const [superseded, setSuperseded] = useState(false);
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<FactSort | null>(null);
-  // One dialog at a time: a single union, not a slot per dialog.
   const [dialog, send] = useReducer(reduceFactDialog, NO_FACT_DIALOG);
   const adding = dialog.kind === FactDialogKind.Add ? dialog.draft : null;
   const editing = dialog.kind === FactDialogKind.Edit ? dialog.draft : null;
@@ -106,7 +102,6 @@ export function MemoryScreen() {
     enabled: sessionId !== null,
   });
   const changed = (): void => void queries.invalidateQueries({ queryKey: keys.memory.all });
-  // the registry, and what the chosen session lets the model and a person add to it (its effective `operations.memory.options.labels.mode`)
   const labels = useQuery({ queryKey: keys.memory.labels, queryFn: async () => (await client.memory.labels.list({})).items });
   const settings = useQuery({ queryKey: keys.sessions.settings(sessionId ?? ""), queryFn: () => client.sessions.settings.get({ sessionId: sessionId! }), enabled: sessionId !== null });
   const mode = memoryLabelsModeOf((settings.data?.settings.effective ?? null) as Record<string, unknown> | null);

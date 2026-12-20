@@ -10,7 +10,6 @@ import {
 } from "@agent-harness/plugin-code-review";
 import type { PriorFinding } from "@agent-harness/plugin-code-review";
 
-// The reviewer agent: its text is built from the depth, carries the fixed rules, and the plugin registers it.
 
 const DEPTHS = Object.values(ReviewDepth);
 const anglesOf = (depth: ReviewDepth): string[] => DEPTH_SETTINGS[depth].angles.map((a) => a.id);

@@ -1,14 +1,9 @@
-/**
- * Python's `fnmatch.fnmatchcase`: shell-style patterns (`*`, `?`, `[seq]`, `[!seq]`) over a whole string, case-sensitive.
- * Tool-name rules and command rules are written in it, so the TypeScript port has to read them the same way.
- */
 const cache = new Map<string, RegExp>();
 
 function escapeRegex(char: string): string {
   return char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The regular expression a pattern means. */
 export function fnmatchTranslate(pattern: string): RegExp {
   const cached = cache.get(pattern);
   if (cached !== undefined) {
@@ -55,7 +50,6 @@ export function fnmatchTranslate(pattern: string): RegExp {
   return compiled;
 }
 
-/** Whether `name` matches `pattern`, case-sensitively. */
 export function fnmatchCase(name: string, pattern: string): boolean {
   return fnmatchTranslate(pattern).test(name);
 }

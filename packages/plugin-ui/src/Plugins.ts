@@ -8,20 +8,14 @@ import { UI_PLUGINS_DIR_ENV, followAlways, listPlugins, moduleHashOf, restoreSna
 import type { IHostFacts, IPluginRead } from "./Store";
 
 export interface IUiPluginsOptions {
-  /** The folder of installed plugins (default: the environment variable `AGENT_HARNESS_UI_PLUGINS_DIR`; with neither the plugin reads nothing). */
   readonly directory?: string;
-  /** Make the folder when it is not there. */
   readonly create?: boolean;
-  /** Follow the folder with the plugin's own watcher even when the kernel does not watch (the desktop engine never does). */
   readonly watch?: boolean;
-  /** The running version, for `engines.harness` (default: `AGENT_HARNESS_VERSION`, else the repository's). */
   readonly hostVersion?: string;
 }
 
-/** The version assumed when the host gives none. */
 const FALLBACK_HOST_VERSION = "0.1.0";
 
-/** What this host is, for the compatibility gate (the plugin and the host methods share it). */
 export const uiHostFacts = (version?: string): IHostFacts => ({ hostContract: UI_CONTRACT, hostVersion: version ?? process.env["AGENT_HARNESS_VERSION"] ?? FALLBACK_HOST_VERSION });
 
 interface ILoaded {
@@ -29,17 +23,10 @@ interface ILoaded {
   readonly entries: readonly { readonly id: string; readonly manifest: Readonly<Record<string, unknown>>; readonly module?: { readonly plugin: string; readonly file: string; readonly css?: string; readonly scope?: readonly string[]; readonly hash: string } }[];
 }
 
-/** What `ui/refused` carries (the declaration of its event is in `Directory.ts`). */
 type IRefusal = IUiRefusal;
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/**
- * Plugin `ui-plugins`: reads the plugin folders of `<root>/<plugin_id>/ui.plugin.json` (docs/specs/UI_PLUGINS_PLAN.md) and registers their entries in `ui`
- * as `<row id>/<entry id>` (an entry id carries its plugin id as a prefix), origin `user`. A `disabled` or `failed` plugin registers nothing, a `preview` one registers
- * its entries with status `preview`. A plugin whose manifest is invalid, whose integrity fails or that is incompatible is refused: named in the refusals (and
- * `ui/refused`), its last good entries keep serving. Under safe mode (`AGENT_HARNESS_SAFE_MODE=1`) it registers nothing.
- */
 export default definePlugin<IUiPluginsOptions>({
   name: "ui-plugins",
   inject: ["ui"],
@@ -122,7 +109,6 @@ export default definePlugin<IUiPluginsOptions>({
       }
     };
 
-    // `versions.restore` of a `ui_plugin` rewrites the folder through the install path, then this plugin re-reads it
     try {
       ctx.get("versions")?.register("ui_plugin", {
         applier: {

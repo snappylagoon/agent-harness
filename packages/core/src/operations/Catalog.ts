@@ -13,15 +13,7 @@ import { OPERATIONS } from "./Names";
 import { refused } from "./Support";
 import { AiErrorCode } from "../ErrorCodes";
 
-/**
- * `catalogSelect`: which of the skills and tools that are not loaded yet a request may need.
- *
- * The request, the last few messages and the catalog go in the user message as data (each entry one JSON line); the answer
- * is names only, and a name that is not one of the entries given is **dropped**, never an error: the check can only choose
- * from what it was shown. Choosing none is an answer.
- */
 
-/** Of one description the model is shown. */
 export const CATALOG_SELECT_DESCRIPTION_CHARS = 500;
 
 export type SelectableTool = { readonly server: string; readonly name: string; readonly description: string };
@@ -34,17 +26,13 @@ const SelectionShape = z.object({
 });
 
 export type CatalogSelectOptions = AiOperationOptions & {
-  /** The unloaded tools: `server` and `name` as the catalog lists them (the name without the server). */
   readonly tools: readonly SelectableTool[];
   readonly skills: readonly SelectableSkill[];
-  /** Names already loaded (registry names), so the model does not ask for them again. */
   readonly loaded?: readonly string[];
-  /** The last few messages, as text, oldest first. */
   readonly recent?: readonly string[];
   readonly guidance?: string;
 };
 
-/** The skills and tools, among those given, that `request` may need. */
 export async function catalogSelect(
   address: string,
   request: string,

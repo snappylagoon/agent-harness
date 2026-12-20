@@ -8,7 +8,6 @@ import type { LimitState } from "@agent-harness/app/features/settings/TypeSettin
 import { unsetBoolLabel } from "@agent-harness/app/features/models/RowEditor";
 import { defaultMicrophoneName } from "@agent-harness/app/features/settings/VoiceModel";
 
-// The soft default indicator: a control names the value in effect and marks it as the default, it never says "Default" in place of the value.
 
 describe("the default mark", () => {
   test("the badge is a muted D that says Default", () => {
@@ -29,7 +28,6 @@ describe("the default mark", () => {
 });
 
 describe("the value a control shows", () => {
-  // [stored, default, shown]
   const cases: [string, string | null | undefined, string, { value: string; isDefault: boolean }][] = [
     ["unset", undefined, "opus", { value: "opus", isDefault: true }],
     ["null", null, "opus", { value: "opus", isDefault: true }],
@@ -48,7 +46,6 @@ describe("the value a control shows", () => {
 
 describe("the choices that name the default", () => {
   const field = LIMIT_FIELDS[0]!;
-  // [state, is it the default]
   const limits: [LimitState, boolean][] = [
     [{ kind: "default" }, true],
     [{ kind: "none" }, true],
@@ -63,7 +60,6 @@ describe("the choices that name the default", () => {
     expect(isDefaultLimit({ ...field, fallback: 4 }, { kind: "none" })).toBe(false);
   });
 
-  // [levels, default level, current, choices as value:label]
   const levels: [string[], string | null, string, string[]][] = [
     [["low", "medium", "high"], "medium", "", ["default:Medium", "low:Low", "high:High"]],
     [["low", "medium", "high"], "medium", "high", ["default:Medium", "low:Low", "high:High"]],

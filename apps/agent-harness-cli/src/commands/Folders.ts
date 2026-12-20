@@ -3,7 +3,6 @@ import { flag } from "../Command";
 import type { Command } from "../Command";
 import { orNone, renderTable } from "../Format";
 
-// The protocol does not export the access enum (WorkspaceFolderView.access): kept in step with it here.
 const ACCESS: readonly string[] = ["ask", "full"];
 
 const foldersLs: Command = {

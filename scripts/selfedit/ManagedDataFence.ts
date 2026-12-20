@@ -1,4 +1,3 @@
-/** Final storage IO requires the original source operation to be gone, not merely its Host.dispose result. */
 import { isAbsolute, relative, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
@@ -9,7 +8,6 @@ import type { ManagedEngineBirth } from "./ManagedOwner";
 import { NativePromotionFence, canonicalSelfEditPath } from "./Lock";
 import type { SupervisorRequest } from "./SupervisorContract";
 
-/** A concrete controller/worker fence; no caller-supplied stopped flag or permission callback. */
 export class ManagedDataFence {
   private readonly controller: ManagedEngineBirth & { launchId: string };
   private readonly source: ManagedSourceOperation;
@@ -38,7 +36,6 @@ export class ManagedDataFence {
     await this.fence.assert(held);
     if (!isDeepStrictEqual(this.fence.receipt, held) ||
       observeSelfEditOperation(this.source.intent, this.source.directory).state !== "stopped") throw new Error("managed_data_source_stop_unconfirmed");
-    // Include interrupted and older source launches, not just the successful receipt selected by the driver.
     const pending = [{ path: join(held.deploymentRoot, "jobs", held.jobId, "source"), depth: 0 }];
     let files = 0;
     while (pending.length) {
@@ -64,7 +61,6 @@ export class ManagedDataFence {
       if (previous.kind !== "stopped" || previous.generation !== this.source.controller.generation || !isDeepStrictEqual(previous.process, this.source.controller.process)) throw new Error("managed_data_previous_controller_unconfirmed");
     }
     const observed = await this.owner.observeController(this.controller.launchId, signal);
-    // The fixed native query helper can itself be a member. Every other descendant is refused.
     if (observed.kind !== "running" || !isDeepStrictEqual(observed.process, this.controller.process) || observed.generation !== this.controller.generation ||
       observed.queryMembers !== 1 || observed.activeProcesses !== 1 + observed.queryMembers) throw new Error("managed_data_consumers_unconfirmed");
     this.owner.assertLeaseSync({ owner: held.owner, sourceGeneration: held.sourceGeneration, generation: held.generation });

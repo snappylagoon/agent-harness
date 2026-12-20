@@ -1,8 +1,3 @@
-/**
- * Outbound webhooks for a client (`webhooks.*`, docs/WEBHOOKS.md): the `WebhookService` of `@agent-harness/webhooks` over the host's bus, its
- * webhook store and its encrypted secret store, with the records spelled as the wire spells them. The signing secret is stored as a tenant
- * secret (`secret:db:webhook-<id>`): only that reference is ever in a record or on the wire, and `create` answers the value once.
- */
 
 import { AiCallerKind, AiCallerSchema, AiErrorCode } from "@agent-harness/core";
 import { deleteSecret, setSecret } from "@agent-harness/plugin-secrets/Db";
@@ -25,7 +20,6 @@ export type WebhookSubscriptionWire = {
   readonly created_at: string;
 };
 
-/** The attempt's outcome on the wire; each field is null when the attempt did not get that far. */
 export type WebhookDeliveryOutcomeWire = {
   readonly status_code: number | null;
   readonly duration_ms: number | null;
@@ -51,7 +45,6 @@ export type WebhookDeliveriesOutput = { readonly deliveries: WebhookDeliveryWire
 
 const DEFAULT_PAGE = 50;
 
-/** Each webhook port call owns its host transaction, before a service starts a consumer or publishes an event. */
 export function hostWebhookStore(host: Pick<OpsHost, "withEnv">): IWebhookStore {
   const run = <T>(work: (store: IWebhookStore) => Promise<T>): Promise<T> =>
     host.withEnv(env => work((env.uow as unknown as { webhooks: IWebhookStore }).webhooks));
@@ -103,10 +96,8 @@ export function deliveryWire(record: WebhookDeliveryRecord): WebhookDeliveryWire
   };
 }
 
-/** The host acts for the secret: the scope `webhooks:write` already authorised the call, so the tenant-administrator check of the secret store is met by the host itself. */
 const HOST_ADMIN: IAccessPolicy = Object.assign(Object.create(OWNER_ONLY) as IAccessPolicy, { visibility: () => createVisibility({ everything: true }) });
 
-/** The signing secrets in the host's encrypted store (the `db` scheme), in the host's tenant. */
 export function webhookSecretPort(host: OpsHost, masterKey: MasterKeyFn): SecretPort {
   const actor = AiCallerSchema.parse({ id: "host", kind: AiCallerKind.Service });
   return {
@@ -132,7 +123,6 @@ export function webhookSecretPort(host: OpsHost, masterKey: MasterKeyFn): Secret
 
 const notFound = (id: string): SessionNotFound => new SessionNotFound(AiErrorCode.WebhookNotFound, `no webhook '${id}'`);
 
-/** The guard's refusals are `webhook_url_invalid`; everything else passes through. */
 async function guarded<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
@@ -182,7 +172,6 @@ export async function testWebhookOf(service: WebhookService, id: string): Promis
   return { delivery: deliveryWire(record) };
 }
 
-/** Newest first; `after` is the `next` of the previous page (the `created_at` of its last row). */
 export async function webhookDeliveriesOf(service: WebhookService, store: IWebhookStore, input: WebhookDeliveriesInput): Promise<WebhookDeliveriesOutput> {
   if ((await store.getSubscription(input.id)) === null) {
     throw notFound(input.id);
@@ -204,7 +193,6 @@ export type InboundHookWire = {
 export type CreateInboundHookInput = { readonly name: string; readonly enabled?: boolean };
 export type CreateInboundHookOutput = { readonly hook: InboundHookWire; readonly secret: string };
 export type ReceiveWebhookInput = { readonly name: string; readonly headers: InboundHeaders; readonly body: Uint8Array | string };
-/** `status` is the HTTP status the route answers (202, 401, 404, 409, 413). */
 export type ReceiveWebhookOutput = { readonly status: number; readonly outcome: string };
 
 export function inboundHookWire(record: InboundHookRecord): InboundHookWire {

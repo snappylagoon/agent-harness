@@ -7,8 +7,6 @@ import { credentialProblem, getAt, setAt } from "../features/models/Fields";
 import type { Dict } from "../features/models/Fields";
 import { LINK_FIELDS } from "../features/models/Inherit";
 
-// The model catalogue in the demo world: a shipped layer that never changes, a user layer that `model_catalogue.apply` edits, and the merge of the two, answered in
-// the shape of `model_catalogue.read`. It lives in memory. A connection test answers from the rows alone: no model is ever called.
 
 type Kind = "lab" | "model" | "provider" | "link";
 type Layer = Record<Kind, Map<string, Dict>>;
@@ -48,7 +46,6 @@ const shipped = (): Layer => ({
 const clone = <T>(value: T): T => jsonCopy(value);
 const isMap = (value: unknown): value is Dict => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** `patch` laid over `base`: a key present replaces (an object merges key by key), a `null` removes. */
 function merge(base: Dict, patch: Dict): Dict {
   const out = clone(base);
   for (const [key, value] of Object.entries(patch)) {
@@ -63,7 +60,6 @@ function merge(base: Dict, patch: Dict): Dict {
   return out;
 }
 
-/** The paths (as arrays) of the leaves of a patch, to say which fields a layer set. */
 const leaves = (patch: Dict, prefix: readonly string[] = []): string[][] =>
   Object.entries(patch).flatMap(([key, value]) => (isMap(value) ? leaves(value, [...prefix, key]) : [[...prefix, key]]));
 
@@ -118,7 +114,6 @@ export function createModelCatalogue(): DemoModelCatalogue {
   const idsOf = (layer: Layer, kind: Kind): string[] => [...new Set([...base[kind].keys(), ...layer[kind].keys()])];
   const rows = (kind: Kind, only?: string): Dict[] => idsOf(user, kind).filter((id) => only === undefined || id === only).map((id) => rowOf(user, hidden, kind, id));
 
-  /** What is wrong with the catalogue after an edit; each message names the row. */
   const problems = (layer: Layer): string[] => {
     const out: string[] = [];
     for (const [id, own] of layer.provider) {
@@ -171,7 +166,6 @@ export function createModelCatalogue(): DemoModelCatalogue {
         nextHidden.delete(hideKey(op.kind, op.id));
       }
     }
-    // a user row that no layer fills is not a row
     for (const kind of KINDS) {
       for (const id of [...next[kind].keys()]) {
         if (!base[kind].has(id) && fieldsOf(next, kind, id) === null) {

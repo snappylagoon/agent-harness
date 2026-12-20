@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
-// The demo `files.find`: the same ranking, kind filter, limit and `truncated` as the host, over the invented demo tree.
 
 const setup = async () => {
   const demo = createDemoBackend({ validate: true });

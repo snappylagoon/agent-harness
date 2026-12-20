@@ -1,4 +1,3 @@
-/** Actual retained controller for the registered storage closure boundary, with no Host or model. */
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withTimeout } from "@agent-harness/core/Async";

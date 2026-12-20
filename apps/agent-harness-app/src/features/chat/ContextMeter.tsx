@@ -15,11 +15,6 @@ import { METER_COMPACT } from "./ComposerCompact";
 import { RING_CIRCUMFERENCE, RING_RADIUS, RING_SIZE, RING_STROKE, ringColor, ringDashOffset, ringFraction, ringWarnT } from "./ContextRing";
 import type { ContextMeasure, ContextTone } from "./Adapter";
 
-// The Context meter of the composer: hover/focus previews usage; click opens the detailed Popover. It measures what the next request is expected to carry against the window
-// of the session's model, with a table of every part of it: system prompt, each skill, instructions, tool definitions (each
-// tool under it), memory recall, the messages, the tool calls and results, files, with tokens, share and cost. The host measures it
-// (`sessions.context.measure`): the composition stored with the timeline's last model call, in the provider's own count when it gave one,
-// else the stored messages alone, and then it says what it could not see instead of showing a zero. The session header reads the same query.
 
 const TONE: Readonly<Record<ContextTone, string>> = {
   ok: "",
@@ -27,7 +22,6 @@ const TONE: Readonly<Record<ContextTone, string>> = {
   danger: "text-red-600 dark:text-red-400 [&_[data-slot=progress-indicator]]:bg-red-500",
 };
 
-/** A cost rounded up for the narrow column; hovering shows the exact amount. */
 function Cost({ value }: { value: string | number | null | undefined }) {
   if (value === null || value === undefined) {
     return <>-</>;
@@ -40,10 +34,8 @@ function Cost({ value }: { value: string | number | null | undefined }) {
   );
 }
 
-/** A row of the table: the name, then tokens (with the share) and cost, in the same columns for a group and for each part under it. */
 const COLUMNS = "grid grid-cols-[1fr_6.5rem_5.5rem] items-baseline gap-x-2";
 
-/** Where the numbers come from, in a sentence: the card's footnote. */
 export function sourceNote(measure: Pick<ContextMeasure, "source" | "reported" | "model" | "estimatedTokens" | "totalTokens">): string {
   if (measure.source === "transcript") {
     return "Not recorded for this session: it was made before the content of each request was kept. The messages are measured from the stored transcript; the system prompt, the skills and the tool definitions were never stored with them, so they are not counted here.";
@@ -54,7 +46,6 @@ export function sourceNote(measure: Pick<ContextMeasure, "source" | "reported" |
     : `The last request${model}: the provider reported no count, so every number is an estimate.`;
 }
 
-/** What the card says: the meter, the table of every part of the context, the total and where the numbers come from. */
 export function ContextBreakdown({ data, window }: { data: ContextMeasure; window: number | null }) {
   const [bySize, setBySize] = useState(false);
   const meter = contextMeter(data, window, { bySize });

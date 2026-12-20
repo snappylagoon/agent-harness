@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { decodeVector, encodeVector } from "@agent-harness/storage/orm/mikro/VectorCodec";
 
-// A stored vector is Float32 little-endian bytes: the same on every machine and database, exact at Float32 precision.
 
 describe("the vector codec", () => {
   test.each([

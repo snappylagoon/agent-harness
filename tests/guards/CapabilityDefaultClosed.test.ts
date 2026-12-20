@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { PluginCapability, PluginTrust, effectiveSetOf } from "@agent-harness/kernel";
 
-// Default closed: a plugin with no grant gets no elevated capability (docs/PLUGIN_CAPABILITIES.md). Behavioural: no source scan.
 
 const everything = Object.values(PluginCapability).map((name) => (name === PluginCapability.Data || name === PluginCapability.Secrets || name === PluginCapability.EventsSubscribe || name === PluginCapability.Native || name === PluginCapability.Network || name === PluginCapability.ReplaceSeam ? `${name}:x` : name === PluginCapability.Fs ? `${name}:/x:read` : name));
 

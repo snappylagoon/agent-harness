@@ -14,13 +14,6 @@ import { defineManifest } from "../support/Manifest";
 import { BEDROCK_MODELS } from "../support/Settings";
 import { BATCH_TEXTS, SAME_INPUT_COSINE, TITAN_V2_DEFAULT_DIMENSIONS, cosine, norm } from "./Vectors";
 
-/**
- * G09a (tier live, cost cents): the embeddings route on a real embedder, with no session and no host: `AiClient.embed` over the model
- * files, Bedrock Titan v2 (and Cohere multilingual where the catalogue lists it). The credential is the AWS profile chain (LIVE_ENV).
- * It asserts on structure only: counts, dimensions, norms, the order of two cosines, the error codes and that usage is reported,
- * never an exact number. The oversize and the medium cases are refused by the client before any call to the service.
- * The test touches no database and no workspace: nothing is written, so there is no folder of its own to isolate.
- */
 export const manifest = defineManifest({ id: "G09a", tier: "live", cost: "cents", lane: "parallel" });
 
 const live = new LiveHost(process.env).enabled();
@@ -41,7 +34,6 @@ type Answer = AiTurn | AiCallError;
 const files = loadModelFiles();
 const client = buildClient({ providers: files.providers, providerModels: files.providerModels, labs: files.labs, labModels: files.labModels });
 
-/** Titan v2, and Cohere multilingual v3 where the catalogue lists it (both return unit vectors). */
 function models(): readonly Model[] {
   const rows: Model[] = [{ name: "Titan text v2", address: BEDROCK_MODELS.TitanV2, normalised: true }];
   if (files.providerModels.some((one) => one.key === COHERE_KEY)) {
@@ -54,7 +46,6 @@ function embed(address: string, inputs: Parameters<typeof client.embed>[1], sett
   return Promise.resolve(client.embed(address, inputs, settings));
 }
 
-/** The vectors of an answer, in input order; an error answer fails the test with its code. */
 function vectorsOf(result: Answer): number[][] {
   if (isAiCallError(result)) {
     throw new Error(`the embedding call failed: ${result.code}: ${result.message}`);
@@ -116,7 +107,7 @@ liveDescribe.each(models().map((row) => [row.name, row] as const))("G09a %s thro
     async () => {
       const [query, paraphrase, unrelated, again] = vectorsOf(await embed(model.address, [QUERY, PARAPHRASE, UNRELATED, QUERY])) as [number[], number[], number[], number[]];
       expect(cosine(query, paraphrase)).toBeGreaterThan(cosine(query, unrelated));
-      expect(cosine(query, again)).toBeGreaterThan(SAME_INPUT_COSINE); // some embedders are not bit-stable across calls: same direction is the contract
+      expect(cosine(query, again)).toBeGreaterThan(SAME_INPUT_COSINE);
     },
     CALL_TIMEOUT_MS,
   );
@@ -126,7 +117,7 @@ liveDescribe.each(models().map((row) => [row.name, row] as const))("G09a %s thro
     async () => {
       const maxChars = (await capabilitiesOf(model.address)).input.limits.text?.maxChars;
       if (maxChars === undefined) {
-        return; // the card declares no character limit: there is none to cross
+        return;
       }
       const refused = refusal(await embed(model.address, "x".repeat(maxChars + 1)));
       expect(refused.code).toBe(AiErrorCode.UnsupportedSetting);

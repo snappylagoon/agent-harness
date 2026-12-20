@@ -1,16 +1,3 @@
-/**
- * The dictation session machine of the host: one session at a time. `run` is the client's counter, echoed on every event.
- *
- * | phase \ event | Start | Stop | Cancel | Fail | Done | Clear |
- * |---|---|---|---|---|---|---|
- * | Idle | Listening | . | . | . | . | . |
- * | Listening | busy | Stopping | Idle | Error | . | . |
- * | Stopping | busy | . | Idle | Error | Idle | . |
- * | Error | Listening | . | . | . | . | Idle |
- *
- * `busy` is a refusal (`speech_session_busy`), not a transition: the state stays. Error is the closed session that failed; it does not block
- * the next Start. Unlisted pairs return the same object.
- */
 export const SessionPhase = { Idle: "idle", Listening: "listening", Stopping: "stopping", Error: "error" } as const;
 export type SessionPhase = (typeof SessionPhase)[keyof typeof SessionPhase];
 
@@ -30,11 +17,9 @@ export type SessionEvent =
 
 export const idleSession: SessionState = { phase: SessionPhase.Idle };
 
-/** Whether `Start` would be refused as busy. */
 export const isBusy = (state: SessionState): boolean => state.phase === SessionPhase.Listening || state.phase === SessionPhase.Stopping;
 
 export function reduceSession(state: SessionState, event: SessionEvent): SessionState {
-  // an event about another session than the current one is stale (except Start)
   if (event.kind !== K.Start && state.phase !== SessionPhase.Idle && event.sessionId !== state.sessionId) {
     return state;
   }

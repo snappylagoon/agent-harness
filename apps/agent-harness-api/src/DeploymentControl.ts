@@ -1,4 +1,3 @@
-/** Private stdin control owned by the native launcher. No public method can invoke these commands. */
 import { z } from "zod";
 import { AiCallerSchema, AiErrorCode, withTimeout } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
@@ -57,7 +56,6 @@ export function createDeploymentControl(host: IHost, server: ApiServer, admissio
     const encoded = JSON.stringify(request);
     const previous = requests.get(request.request_id);
     if (previous) return previous.encoded === encoded ? previous.reply.then((value)=>structuredClone(value)) : refused("refused");
-    // Keep every accepted request until engine exit; never evict a mutating result then replay it.
     if (requests.size >= 64) return refused("refused");
     const reply = (async (): Promise<DeploymentControlReply> => {
       let releaseStarted = false;
@@ -70,7 +68,6 @@ export function createDeploymentControl(host: IHost, server: ApiServer, admissio
             case BrowserControllerPrivateKind.Install:
             case BrowserControllerPrivateKind.Revoke:
             case BrowserControllerPrivateKind.Assert: {
-              // Canonical cleanup kinds share only reference metadata; no input authority is restored.
               if (!browser) return refused("refused");
               const reference = fromWire(BrowserControllerReferenceWireSchema, request.kind === BrowserControllerPrivateKind.Install ? { controller_instance_id: request.bootstrap.controller_instance_id, controller_epoch: request.bootstrap.controller_epoch } : request.reference) as BrowserControllerReference;
               if (request.kind === BrowserControllerPrivateKind.Install) await browser.install(fromWire(BrowserControllerBootstrapWireSchema, request.bootstrap) as BrowserControllerBootstrap, AbortSignal.timeout(Math.min(remaining, 30000)));
@@ -111,8 +108,6 @@ export function createDeploymentControl(host: IHost, server: ApiServer, admissio
           }
         }, () => new Error("deployment_control_deadline"));
       } catch {
-        // host.start may finish after a deadline. Its admission owner checks this frozen state
-        // before opening, so a late completion cannot release writes after an unknown result.
         if (releaseStarted) admission.freeze();
         return refused(AiErrorCode.Failed);
       }
@@ -132,7 +127,7 @@ export function installDeploymentControl(control: ReturnType<typeof createDeploy
       try {
         const request = deploymentControlRequestSchema.parse(JSON.parse(line));
         void control(request).then((reply) => emit(JSON.stringify(deploymentControlReplySchema.parse(reply)))).catch(() => undefined);
-      } catch { /* Invalid private frames never echo caller text, credentials or arbitrary diagnostics. */ }
+      } catch {  }
     }
   };
   process.stdin.on("data", read); process.stdin.resume();

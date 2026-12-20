@@ -1,12 +1,3 @@
-/**
- * The OpenRouter shapes of the model API, built from what the client returns: pure functions, no I/O (docs/AUTH.md, "Model API seam").
- *
- * - `/chat/completions`: an `AiTurn` as a `ChatResult`, the client's deltas as `ChatStreamChunk`s.
- * - `/responses` and `/messages`: no provider converter reads these shapes, so a request is converted to a `ChatRequest` and the
- *   `ChatResult` back, for the text subset. A field that changes what the model does and cannot be carried is refused
- *   (`UnsupportedFields`); a pure hint is dropped and reported (`dropped`). Nothing required is dropped silently.
- * - `/models`, `/generation`: the catalogue's offerings and the call record as the generated schemas' objects.
- */
 
 import {
   AiContentKind,
@@ -26,7 +17,6 @@ export type Dropped = { readonly field: string; readonly reason: string };
 
 type Head = { readonly id: string; readonly model: string; readonly created: number };
 
-/** The finish reason of the chat shape for a stop reason of the client. */
 export function finishReasonOf(stop: AiTurn["stopReason"]): string {
   switch (stop) {
     case AiStopReason.ToolUse:
@@ -42,7 +32,6 @@ export function finishReasonOf(stop: AiTurn["stopReason"]): string {
   }
 }
 
-/** A turn as a chat result. */
 export function chatResultOf(turn: AiTurn, head: Head): ChatResult {
   const texts: string[] = [];
   const reasoning: string[] = [];
@@ -78,16 +67,13 @@ export function chatResultOf(turn: AiTurn, head: Head): ChatResult {
   };
 }
 
-/** One stream chunk: the head, a delta and (last) a finish reason. */
 export function chunkOf(head: Head, delta: ChatStreamChunk["choices"][number]["delta"], finish: string | null = null): ChatStreamChunk {
   return { id: head.id, object: "chat.completion.chunk", created: head.created, model: head.model, choices: [{ index: 0, delta, finish_reason: finish }] };
 }
 
-// -- /responses and /messages ----------------------------------------------------------------------------------------------------
 
 export type Converted = { readonly request: ChatRequest; readonly dropped: readonly Dropped[] };
 
-/** A field that changes what the model does and that this API cannot carry. The route answers 400 `invalid_request`. */
 export class UnsupportedFields extends Error {
   constructor(
     readonly fields: readonly string[],
@@ -121,7 +107,6 @@ function split(body: Record<string, unknown>, carried: readonly string[], hints:
   return dropped;
 }
 
-/** The text of a content that is a string or a list of text parts of the given types; null when it holds anything else. */
 function textOf(content: unknown, types: readonly string[]): string | null {
   if (typeof content === "string") {
     return content;
@@ -274,9 +259,7 @@ export function messagesResultOf(result: ChatResult): MessagesResult {
   } as unknown as MessagesResult;
 }
 
-// -- /models -----------------------------------------------------------------------------------------------------------------------
 
-/** The card id an offering is listed under (`vendor/slug`), else its address. */
 export function modelIdOf(offering: ModelOffering): string {
   return offering.labModel?.id ?? offering.address;
 }
@@ -302,7 +285,6 @@ function modalitiesOf(offering: ModelOffering): { input: string[]; output: strin
   return { input: [...caps.input.modalities].map(String), output: [...caps.output.modalities].map(String) };
 }
 
-/** An offering as the spec's `Model`. */
 export function modelOf(offering: ModelOffering, created = 0): Record<string, unknown> {
   const id = modelIdOf(offering);
   const caps = offering.capabilities;
@@ -326,7 +308,6 @@ export function modelOf(offering: ModelOffering, created = 0): Record<string, un
   };
 }
 
-/** The offerings of one card as the spec's `ListEndpointsResponse`. */
 export function endpointsOf(id: string, offerings: readonly ModelOffering[], created = 0): Record<string, unknown> {
   const first = offerings[0]!;
   const { input, output } = modalitiesOf(first);
@@ -362,14 +343,8 @@ export function endpointsOf(id: string, offerings: readonly ModelOffering[], cre
   };
 }
 
-/** The media kinds that have a `GET <kind>/models` list in the spec's own shape. */
 export type MediaModelsKind = typeof ModelApiKind.Image | typeof ModelApiKind.Video | typeof ModelApiKind.Speech | typeof ModelApiKind.Transcription;
 
-/**
- * An offering as an item of the image, video, speech or transcription model list, or null when it does not produce that kind: image,
- * video and speech by the output modality (speech is `audio`), transcription by taking audio in and giving text out. The catalogue holds
- * no per-kind parameters, so the supported parameters are empty and the fields it lacks are null (the spec allows it).
- */
 export function kindModelOf(kind: MediaModelsKind, offering: ModelOffering, created = 0): Record<string, unknown> | null {
   const { input, output } = modalitiesOf(offering);
   const id = modelIdOf(offering);

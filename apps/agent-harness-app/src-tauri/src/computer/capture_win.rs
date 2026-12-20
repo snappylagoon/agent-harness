@@ -1,7 +1,7 @@
-//! The OS side of a screenshot: the pixels of one window through PrintWindow with `PW_RENDERFULLCONTENT` into a GDI bitmap.
-//! Chosen over Windows Graphics Capture because it needs no WinRT interop or Direct3D device and captures one HWND by itself,
-//! even when another window covers it. Every decision (size, scale, PNG, hash) is in `capture.rs`; this file only calls the OS.
-//! UNVERIFIED: real Windows API code is not proven in CI.
+
+
+
+
 use super::capture::bgra_to_rgb;
 use super::engine::{EngineError, EngineResult, Frame};
 use ::windows::Win32::Foundation::{HWND, RECT};
@@ -12,10 +12,10 @@ use ::windows::Win32::Graphics::Gdi::{
 use ::windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use ::windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic};
 
-/// `PW_RENDERFULLCONTENT`: ask the window (also a DirectX or browser window) to draw its full content.
+
 const PW_RENDERFULLCONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
 
-/// The pixels of one window, never of the desktop. A minimised or empty window and any OS refusal are `CaptureUnavailable`.
+
 pub(crate) fn capture_window(hwnd: HWND) -> EngineResult<Frame> {
     unsafe {
         if IsIconic(hwnd).as_bool() {
@@ -38,7 +38,6 @@ pub(crate) fn capture_window(hwnd: HWND) -> EngineResult<Frame> {
         } else {
             let previous = SelectObject(memory, HGDIOBJ(bitmap.0));
             let drawn = PrintWindow(hwnd, memory, PW_RENDERFULLCONTENT).as_bool();
-            // A negative height asks for rows top to bottom.
             let mut info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,

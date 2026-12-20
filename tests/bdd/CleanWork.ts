@@ -3,7 +3,6 @@ import { join } from "node:path";
 
 import { WORK_PREFIX } from "./WorkDirs";
 
-// `bun run clean:work`: deletes the `.work-*` scratch folders that interrupted scenarios left under tests/ (nothing outside tests/).
 const TESTS = join(import.meta.dir, "..");
 
 function sweep(dir: string): number {

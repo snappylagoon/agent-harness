@@ -22,12 +22,9 @@ import { DetailDialog } from "../inspect/DetailDialog";
 import { useDetail } from "../inspect/useDetail";
 import { LOCKED_HEADER } from "./ScrollPages";
 
-// The run history of one aspect: a panel over the page with the runs of one session (the newest first, a page at a time): the operation, how it ended, what
-// started it, the executor attempts, the tokens and the cost. The settings page belongs to a session type, so the panel asks which session to read.
 
 type Run = ReturnType<typeof useSessionOperationRuns>["data"] extends infer D ? (D extends { pages: readonly { items: readonly (infer R)[] }[] } ? R : never) : never;
 
-/** The runs of `aspect` in the session `sessionId`. The table sits in its own scroll box, so the header stays locked and the feather shows at the edges (the sheet itself does not scroll). */
 export function OperationRunsTable({ sessionId, aspect }: { sessionId: string; aspect: string }) {
   const runs = useSessionOperationRuns(sessionId, { aspect });
   const detail = useDetail<string>();

@@ -1,4 +1,3 @@
-/** The Grok dialect: argv, authenticate id, initialize capabilities and the environment rules. */
 import { describe, expect, test } from "bun:test";
 import { AcpAuthMethodId, AcpEnvName, GROK_DIALECT } from "@agent-harness/harnesses";
 

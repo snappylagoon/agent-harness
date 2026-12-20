@@ -1,4 +1,3 @@
-/** Textareas normalize CRLF/CR to LF. Preserve untouched source bytes across an edit. */
 export function editSource(source: string, value: string): string {
   const display = source.replace(/\r\n?/g, "\n");
   if (display === value) return source;

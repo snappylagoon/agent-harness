@@ -8,14 +8,8 @@ import type { MemoryEmbedding } from "@agent-harness/sessions/services";
 import type { AuthFacts } from "@agent-harness/plugin-auth";
 import { FILES_DEFAULTS } from "./Explain";
 
-/** The seams a host cannot run without; the others have a narrow default. */
 export const REQUIRED_SEAMS: readonly string[] = ["storage"];
 
-/**
- * The plugins that are experimental (docs/EXPERIMENTAL.md): no stability promise, kept out of the default plugins files. A plugin
- * row is one of them when its module ends in the entry named here, as a path (`./packages/plugin-harnesses/src/Pi.ts`) or a
- * specifier (`@agent-harness/plugin-harnesses/Pi`).
- */
 export const EXPERIMENTAL_PLUGINS: readonly { readonly entry: RegExp; readonly what: string }[] = [
   { entry: /plugin-harnesses\/(?:src\/)?Pi(?:\.ts)?$/, what: "the pi CLI harness" },
   { entry: /plugin-harnesses\/(?:src\/)?Codex(?:\.ts)?$/, what: "the codex CLI harness (it runs through the model gateway, also experimental)" },
@@ -25,33 +19,23 @@ export const EXPERIMENTAL_PLUGINS: readonly { readonly entry: RegExp; readonly w
 
 export interface IDoctorSeam {
   readonly key: string;
-  /** A plugins row id, `host option` (the host mounted it), `default`, or `missing` (a required seam with no provider). */
   readonly provider: string;
   readonly required: boolean;
 }
 
 export interface IDoctorPrompt {
   readonly id: string;
-  /** Where the prompt comes from when no session type's settings carry one: the config folder or inline row, or the built-in. */
   readonly source: "config" | "builtin";
   readonly origin: string;
-  /** Session types whose stored settings carry a prompt of their own for it (those win over `source`). */
   readonly settingIn: readonly string[];
 }
 
-/** The secrets seam as the doctor reads it. Names and references as written; never a value, or any part of one. */
 export interface IDoctorSecrets {
-  /** Whether a `secrets` seam is mounted (without one, `secret:env:` references still resolve for the plugins that read them). */
   readonly mounted: boolean;
-  /** A plugins row id, `host option`, or `default`. */
   readonly provider: string;
-  /** The schemes the store resolves. */
   readonly schemes: readonly string[];
-  /** Every secret reference in the enabled plugin rows: the row, the field path, the reference as written, and whether it resolves now. */
   readonly references: readonly { readonly row: string; readonly field: string; readonly reference: string; readonly resolves: boolean }[];
-  /** Plain values in a field that holds a secret: the row and the field, never the value. */
   readonly plaintext: readonly { readonly row: string; readonly field: string }[];
-  /** Whether the host lets a secret-typed field hold a plain value (development). */
   readonly allowPlaintext: boolean;
 }
 
@@ -60,10 +44,8 @@ export interface IHostReport {
   readonly missing: readonly string[];
   readonly embedding: { readonly mode: "none" | "model"; readonly model: string | null; readonly dimensions: number | null; readonly judge: string | null };
   readonly storage: { readonly kind: string | null; readonly concurrentUnits: boolean | null };
-  /** The file store (`kind` `none`: attachments are refused) and the limits a session type may only narrow. */
-  readonly files: { readonly kind: string; readonly limits: typeof FILES_DEFAULTS; /** The extractors that turn documents into text units (`none`, `default`, `custom` or `empty`), the files by ingestion state (null: not readable) and the failed ones by error code. */ readonly ingest: { readonly extractors: string; readonly byState: Readonly<Record<string, number>> | null; readonly failures: Readonly<Record<string, number>> }; /** How often `start()` runs the collector of unreferenced blobs, in seconds; null: it does not run (no store, or `loops.files` is false). */ readonly collectorEverySeconds: number | null };
+  readonly files: { readonly kind: string; readonly limits: typeof FILES_DEFAULTS;  readonly ingest: { readonly extractors: string; readonly byState: Readonly<Record<string, number>> | null; readonly failures: Readonly<Record<string, number>> };  readonly collectorEverySeconds: number | null };
   readonly secrets: IDoctorSecrets;
-  /** The authenticators in order, whether the pepper is there, and the tokens by tenant and status (counts only, never a secret); empty and `none` when no auth seam is mounted. */
   readonly auth: {
     readonly authenticators: readonly string[];
     readonly pepper: AuthFacts["pepper"] | "none";
@@ -79,18 +61,13 @@ export interface IDoctorInput {
   readonly secrets: IDoctorSecrets;
   readonly embedding: MemoryEmbedding | null;
   readonly storage: { readonly kind: string; readonly concurrentUnits: boolean } | null;
-  /** The latest stored settings of every session type, by code (empty when the store cannot be read). */
   readonly types: ReadonlyMap<string, { readonly version: number; readonly config: object }>;
   readonly agentModel: string | null;
   readonly hasAgentSource: boolean;
   readonly embeddingLoopOff: boolean;
-  /** The mounted file store (null: none) and the credential environment variables it names that are empty. */
   readonly files: { readonly kind: string; readonly missingEnv: readonly string[] } | null;
-  /** What the auth seam is and the host tenant's tokens by status (null: no auth seam). */
   readonly auth: { readonly facts: AuthFacts; readonly tokens: IHostReport["auth"]["tokens"] } | null;
-  /** The interval of the blob collector loop in seconds, or null when `loops.files` is false. */
   readonly filesCollectorEverySeconds: number | null;
-  /** The mounted extractors (`none` when absent) and the counts of the tenant's files by ingestion state (null: not readable). */
   readonly ingest: { readonly extractors: string; readonly counts: { readonly byState: Readonly<Record<string, number>>; readonly byError: Readonly<Record<string, number>> } | null };
 }
 
@@ -105,7 +82,6 @@ function at(source: unknown, path: readonly string[]): unknown {
   return current;
 }
 
-/** Where a layer's config may carry the prompt of the operations that read prompt `id`: `operations.<aspect>.prompt`, and the operation's own override under it (a layer's `agent.operations` is the same shape). */
 function promptPaths(id: string): string[][] {
   const paths: string[][] = [];
   for (const operation of OPERATION_IDS.map((key) => OPERATIONS[key]).filter((entry) => entry.promptId === id)) {
@@ -116,7 +92,6 @@ function promptPaths(id: string): string[][] {
   return paths;
 }
 
-/** The models the session types give the `memory.resolve` judge (the first chat executor's, else the operations' model), without repeats; none when no type gives one. */
 function judgeModels(types: IDoctorInput["types"]): string[] {
   const found = new Set<string>();
   for (const layer of types.values()) {
@@ -130,7 +105,6 @@ function judgeModels(types: IDoctorInput["types"]): string[] {
   return [...found];
 }
 
-/** A read of what the host is made of, with the warnings a deployment should hear. No network, no write. */
 export function buildReport(input: IDoctorInput): IHostReport {
   const snapshot = input.kernel.snapshot();
   const root = input.kernel.root;
@@ -251,7 +225,6 @@ export function buildReport(input: IDoctorInput): IHostReport {
   };
 }
 
-/** The report as text, one fact a line, for a terminal. */
 export function renderReport(report: IHostReport): string {
   const lines: string[] = ["seams"];
   for (const seam of report.seams) {

@@ -6,16 +6,11 @@ import { Failure, fail } from "@agent-harness/client-sdk/testing";
 import type { GitBranchList, GitBranchesApi, GitRepoBranches, ProjectGitBranchesApi } from "../client/GitBranches";
 import type { DemoContext } from "./Context";
 
-// The git branches of the demo world (`sessions.branches.*` and `projects.branches.*`): a fixed table of branches per repo, one of them held by another worktree, and the
-// real rules of a switch (a turn running, a branch that is gone, a branch another worktree holds, a dirty folder). The branch a repo is on lives with the project part
-// (`context.gitReposOf`, `context.setGitBranch`, `context.projectGitReposOf`, `context.setProjectGitBranch`), so the rest of the demo (workspace status, the next turn's separators) sees the switch. Nothing is read from a disk.
 
 export const DEMO_BRANCHES: readonly string[] = ["main", "dev", "feature/search", "feature/a-very-long-branch-name-for-the-width-proof"];
-/** The branch every demo repo has checked out in another worktree. */
 export const DEMO_HELD_BRANCH = "hotfix/held";
 export const demoHeldPath = (repoPath: string): string => `${repoPath}-worktrees/hotfix`;
 
-// a task folder named dirty-* has uncommitted changes (the same rule as `workspaces.remove`)
 const isDirty = (workspace: string | null): boolean => workspace !== null && workspace.startsWith("dirty-");
 
 export function createGitBranches(context: DemoContext): { script: GitBranchesApi; projectScript: ProjectGitBranchesApi; attach(client: AgentClient): void } {

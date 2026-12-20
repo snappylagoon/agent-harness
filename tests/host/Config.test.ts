@@ -11,7 +11,6 @@ import { MemoryFileStore } from "@agent-harness/sessions/FileStores";
 import { OwnerOnly, createVisibility } from "@agent-harness/sessions/Access";
 import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 
-// The models, usage, configuration, files and meta methods of docs/specs/PROTOCOL_CATALOGUE.md section 5 (G5, G6, G0, G4), through the host.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -50,7 +49,6 @@ const CATALOGUE = {
   },
 };
 
-/** `root` is an operator and a tenant administrator; everyone else is owner-only. */
 const policy: IAccessPolicy = (() => {
   const owner = new OwnerOnly();
   return {
@@ -96,7 +94,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

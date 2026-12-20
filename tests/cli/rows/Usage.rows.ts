@@ -4,7 +4,6 @@ const row = { key: "default", sessions: 2, turns: 4, inputTokens: 100, outputTok
 const report = { "usage.report": { rows: [row] } };
 const active = { "usage.active": { byState: { running: 2, awaiting_approval: 1 }, total: 3 } };
 
-// The filters map one by one to the wire; the same table is used for both commands.
 const FILTERS = [
   { flags: ["--owner", "u1"], wire: { owner_id: "u1" } },
   { flags: ["--agent", "default"], wire: { agent_ref: "default" } },

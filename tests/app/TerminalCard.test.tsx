@@ -1,7 +1,6 @@
 import { PanePlacement } from "@agent-harness/protocol/PanePlacement";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
 import { cleanup, fireEvent, render, releaseDom, waitFor, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
@@ -19,8 +18,6 @@ import { TerminalCard } from "@agent-harness/app/features/terminal/TerminalCard"
 import { setTermFactory } from "@agent-harness/app/features/terminal/Xterm";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 
-// The agent's terminal in the app: the result card of `terminal_open` (its parser, the layout decision of "Show terminal", the link on a dock) and the
-// header switch that shares a terminal with the agent.
 
 releaseDom();
 

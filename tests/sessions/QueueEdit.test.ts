@@ -16,7 +16,6 @@ import { runtimeWithRuns } from "../agent/harnessSupport";
 import { ScriptedGenerator, answer, toolCall } from "../agent/EngineSupport";
 import { ann, bob, freshEnv } from "./ServicesCSupport";
 
-/** A session whose turn waits for a person (so it stays in flight) with three messages queued behind it. */
 async function busy() {
   const { runtime } = runtimeWithRuns();
   const generator = new ScriptedGenerator(toolCall("note", { input: { text: "hi" } }), answer("a"), answer("b"));
@@ -64,7 +63,6 @@ describe("promote: a queued message becomes a steer in one step", () => {
       async (w) => {
         const lease = await beginQueueEdit(w.env, { ...w.of, requestId: w.ids[0]! });
         await w.endTurn();
-        // the queue is held, so the session is idle with messages waiting
         expect(lease.leaseId).toBeTruthy();
         return await promoteRequest(w.env, { ...w.of, requestId: w.ids[1]! });
       },
@@ -244,7 +242,6 @@ describe("the drain is held while a lease lives", () => {
     expect(w.ids.map((id) => held[id])).toEqual(["queued", "queued", "queued"]);
     const released = await cancelQueueEdit(w.env, { ...w.of, requestId: w.ids[0]!, leaseId });
     expect(released.turn?.state).toBe("pending");
-    // the three waiting messages, one author: one turn (coalesced)
     const states = Object.values(await w.states());
     expect(states.filter((s) => s === SessionRequestState.Applied)).toHaveLength(1);
     expect(states.filter((s) => s === SessionRequestState.Coalesced)).toHaveLength(2);

@@ -11,20 +11,12 @@ import { probeGit } from "./Probe";
 import { parseRemoteUrl, readRemotes } from "./Remotes";
 
 export interface IProjectTypesOptions {
-  /** The git runner (a test passes a fake); the real `git` executable by default. */
   readonly runGit?: GitRunner;
 }
 
-/** The type id and priority of the git type: first. */
 const CODING_PRIORITY = 10;
-/** The folder type is the fallback: last. */
 const FOLDER_PRIORITY = 1000;
 
-/**
- * The git type: a folder inside a working tree is a `git` repo, with what the probe and the remotes say. A folder git does not
- * know (not a repo, a bare repo, git unavailable) is not claimed. A refusal of git (`dubious ownership`) throws, so the caller
- * can show git's message (`detectProjectType` reports it in `skipped`) instead of calling the folder plain.
- */
 export function codingType(runGit: GitRunner = defaultRunGit): IProjectTypeEntry {
   return {
     priority: CODING_PRIORITY,
@@ -44,12 +36,10 @@ export function codingType(runGit: GitRunner = defaultRunGit): IProjectTypeEntry
   };
 }
 
-/** The folder type: any existing path is a plain folder. */
 export function folderType(): IProjectTypeEntry {
   return { priority: FOLDER_PRIORITY, detect: (path) => (existsSync(path) ? { kind: ProjectRepoKind.Folder, detected: {} } : null) };
 }
 
-/** Plugin `projects`: registers the built-in project types `coding` (git) and `folder` in the `projectTypes` registry. */
 export default definePlugin<IProjectTypesOptions>({
   name: "projects",
   inject: ["projectTypes"],

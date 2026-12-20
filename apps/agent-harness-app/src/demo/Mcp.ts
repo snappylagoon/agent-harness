@@ -5,9 +5,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 import type { DemoContext } from "./Context";
 import type { DemoVersions } from "./Versions";
 
-// The MCP servers of the demo world (docs/MCP.md): what the settings screen lists and does, with no host behind it. Two servers of the plugins file (one
-// connected, one that did not start) and whatever a person connects. The refusals are the host's: a secret written as its value, plain http to
-// another machine, no URL for a server that is not declared, a server that does not answer.
 
 type Tool = { name: string; description: string; access: string };
 
@@ -18,10 +15,8 @@ type DemoServer = {
   origin: string;
   status: "disabled" | "idle" | "connecting" | "connected" | "failed";
   error: string | null;
-  /** How its tools reach the model: the default is on demand. */
   loading: "always" | "on_demand";
   tools: Tool[];
-  /** When it last connected; shown only while it is connected. */
   connectedAt: string;
 };
 
@@ -133,7 +128,6 @@ export function createMcp(context: DemoContext, versions: DemoVersions): Script 
         throw fail("mcp_server_refused", `${server.id} is declared in the plugins file or a bundle, not connected by a person: disconnect it, or remove it there`);
       }
       servers.splice(servers.indexOf(server), 1);
-      // a tombstone, so the removed server stays restorable in the history
       return { version: versions.record("mcp_server", server.id, null) };
     },
   };

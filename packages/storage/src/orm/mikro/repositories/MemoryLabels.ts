@@ -1,4 +1,3 @@
-/** `MikroSessionMemoryLabelRepository`: `ISessionMemoryLabelRepository` over MikroORM. */
 
 import type { ISessionMemoryLabelRepository, SessionMemoryLabel } from "@agent-harness/sessions";
 import { SessionMemoryLabelEntity } from "../Entities";

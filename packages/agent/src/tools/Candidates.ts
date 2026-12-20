@@ -25,26 +25,6 @@ import type { ShellSpec } from "./Shell";
 import { toolCallContext } from "./Workspaces";
 import type { ToolCallContext } from "./Workspaces";
 
-/**
- * A candidate: a second copy of this program, built from a task checkout, that the session starts, looks at, calls and stops.
- *
- *     candidate_start(worktree?, workdir?)                          -> {id, pid, url, port, logFile, dataDir, buildId, worktree}
- *     candidate_stop(id, grace_seconds?)                            -> {id, stopped, exited, killed, exitCode}
- *     candidate_status(id)                                          -> process state, url, build id, health now, the last log lines
- *     candidate_logs(id, tail?, level?, since?, until?, offset?, limit?)  -> what `log_read` answers for the candidate's log
- *     candidate_call(id, method, params?)                           -> {status, body} of one authenticated request to the candidate
- *     candidate_view(id, app_url?, path?, mode, ...)                -> screenshot, DOM or console of a page (see CandidateView.ts)
- *
- * A candidate never touches the running install: it has a data folder of its own under the temp folder (never the app data folder, never `./data`),
- * a free port on 127.0.0.1, a launch token and a master key made for it, and its own database. The token and the key live in the process
- * environment and in the handle; no tool answer, log line or error shows them. It is a process of `ProcessRegistry` (so the session's limit,
- * `log_read` and the end of the session apply) and belongs to the session that started it: another session gets `not_found`.
- *
- * `candidate_start` waits for the `listening` line in the log, then for `GET /healthz`, then checks that the `build_id` the candidate reports
- * (a `-dirty` suffix is ignored: a task checkout has changes in it) is the commit of the worktree; otherwise it stops the candidate and fails
- * `build_id_mismatch`. `candidate_call` sends to the URL of the handle only, never to one the model names; its method names are the catalogue's
- * (`sessions.create`), mapped to a verb and a route through the candidate's own `packages/protocol/generated/openapi.json`.
- */
 
 const LISTEN_TIMEOUT_MS = 60_000;
 const HEALTH_TIMEOUT_MS = 60_000;
@@ -61,15 +41,11 @@ const TOKEN_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRST
 const SHUTDOWN_METHOD = /shutdown/i;
 const PATH_PARAM = /\{([A-Za-z0-9_]+)\}/g;
 
-/** What a test changes: the program that is started, the waits and where the temp folders go. */
 export type CandidateOptions = {
-  /** The command that starts the candidate (run in the worktree, in the platform's shell); default `bun <Sidecar.ts> ...`. */
   readonly launcher?: (start: { readonly port: number; readonly dataDir: string }) => string;
   readonly listenTimeoutMs?: number;
   readonly healthTimeoutMs?: number;
-  /** The folder the candidate folders are made in; default the OS temp folder. */
   readonly tmpBase?: string;
-  /** The root of the running install, which is never a candidate; default the git root of the host's working folder. */
   readonly liveRoot?: string;
 };
 
@@ -97,7 +73,6 @@ function git(cwd: string, ...args: string[]): string | null {
   return run.status === 0 ? run.stdout.trim() : null;
 }
 
-/** A launch token: `agha_launch_` and 43 letters and digits. */
 function newToken(): string {
   let body = "";
   for (const byte of randomBytes(43)) {
@@ -106,7 +81,6 @@ function newToken(): string {
   return `agha_launch_${body}`;
 }
 
-/** A free port on 127.0.0.1: bound on port 0, read, closed. */
 function freePort(): Promise<number> {
   return new Promise((done, fail) => {
     const server = createServer();
@@ -119,7 +93,6 @@ function freePort(): Promise<number> {
   });
 }
 
-/** The `listening` line of a log, as `{port, url}`. */
 function listeningIn(text: string): { readonly port: number; readonly url: string } | null {
   for (const line of text.split(/\r?\n/)) {
     if (!line.startsWith("{")) {
@@ -131,7 +104,6 @@ function listeningIn(text: string): { readonly port: number; readonly url: strin
         return { port: value.port, url: value.url };
       }
     } catch {
-      // another line
     }
   }
   return null;
@@ -157,11 +129,9 @@ function removeFolder(folder: string): void {
   try {
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   } catch {
-    // a file the OS still holds for a moment: it is a temp folder
   }
 }
 
-/** The verb and route of a catalogue method in an OpenAPI document (`x-method`), the first route when it has alternatives; null when there is none. */
 export function routeOfMethod(openapi: unknown, method: string): { readonly verb: string; readonly route: string } | null {
   const paths = (openapi as { paths?: Record<string, Record<string, { "x-method"?: unknown }>> }).paths ?? {};
   for (const [route, operations] of Object.entries(paths)) {
@@ -174,7 +144,6 @@ export function routeOfMethod(openapi: unknown, method: string): { readonly verb
   return null;
 }
 
-/** The path, query and body of a request: `{name}` of the route from `params`; the rest in the query of a GET or DELETE, else in the JSON body. */
 export function requestOf(verb: string, route: string, params: Readonly<Record<string, unknown>>): { readonly path: string; readonly query: string; readonly body: string | null } {
   const rest: Record<string, unknown> = { ...params };
   const path = route.replace(PATH_PARAM, (_whole, name: string) => {
@@ -198,7 +167,6 @@ export function requestOf(verb: string, route: string, params: Readonly<Record<s
   return { path, query: "", body: JSON.stringify(rest) };
 }
 
-/** The candidates of one runtime, by session. */
 export class CandidateRegistry {
   private readonly all = new Map<string, Candidate>();
 
@@ -374,25 +342,21 @@ export class CandidateRegistry {
     try {
       body = JSON.stringify(JSON.parse(text), null, 2);
     } catch {
-      // not JSON: shown as it is
     }
     return `HTTP ${response.status} ${route.verb} ${request.path}\n${shown(body, BODY_CHARS)}`;
   }
 
-  /** What `candidate_view` needs of a handle (never the token). */
   target(conversationId: string | null, id: string): ViewTarget {
     const one = this.find(conversationId, id);
     return { url: one.url, folder: one.folder, worktree: one.worktree };
   }
 
-  /** Stop what a session started. */
   async endSession(conversationId: string | null): Promise<void> {
     const session = sessionKey(conversationId);
     await Promise.all([...this.all.values()].filter((one) => one.session === session).map((one) => this.drop(one)));
     await this.processes.endSession(conversationId);
   }
 
-  /** Stop everything: the runtime's end. */
   async closeAll(): Promise<void> {
     await Promise.all([...this.all.values()].map((one) => this.drop(one)));
   }
@@ -411,7 +375,6 @@ export class CandidateRegistry {
   }
 }
 
-/** The `build_id` of a healthy `/healthz`, or null (not listening yet, not `ok`). */
 async function healthBuildId(url: string): Promise<string | null> {
   try {
     const response = await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(2_000), redirect: "manual" });
@@ -429,11 +392,9 @@ async function healthBuildId(url: string): Promise<string | null> {
 export type CandidateToolOptions = {
   readonly shell: ShellSpec;
   readonly checkouts?: (call: ToolCallContext) => readonly TaskCheckout[];
-  /** The browser `candidate_view` uses (a test gives a fake). */
   readonly view?: CandidateViewOptions;
 };
 
-/** Register the six candidate tools that `serving` names, over `candidates`. */
 export function registerCandidateTools(runtime: LocalRuntime, workspaceOf: (context: AiToolContext) => Workspace, candidates: CandidateRegistry, options: CandidateToolOptions, serving: ReadonlySet<string>): void {
   const serve = <S extends z.ZodObject>(declaration: AiToolOptions<S>): void => {
     if (serving.has(declaration.name)) {

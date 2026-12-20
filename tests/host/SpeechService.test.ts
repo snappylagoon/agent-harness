@@ -15,8 +15,6 @@ import { SessionPhase } from "@agent-harness/host/speech/SessionState";
 import { SpeechService } from "@agent-harness/host/speech/SpeechService";
 import type { SpeechEvent } from "@agent-harness/host/speech/SpeechService";
 
-// The session service with a fake `transcribe`; then the same path through a real host whose local provider is a fake engine.
-// Frames: S (loud) or . (quiet), 100 ms of PCM16 each; the hangover is 6 quiet frames.
 
 const pcmB64 = (level: number, samples = SPEECH_FRAME_BYTES / 2): string => bytesToBase64(new Uint8Array(new Int16Array(samples).fill(level).buffer));
 const loud = pcmB64(6500);
@@ -41,7 +39,6 @@ function setup(script: Array<string | Error> = []) {
 
 type Started = { sessionId: string; run: number };
 
-/** One frame per call, waiting for each to be processed (the in-flight limit is tested on its own). */
 async function feed(service: SpeechService, started: Started, pattern: string, from = 0): Promise<void> {
   let seq = from;
   for (const symbol of pattern) {
@@ -178,7 +175,6 @@ describe("SpeechService", () => {
   });
 
   describe("the queue of accepted frames (the ack means queued, not processed)", () => {
-    /** A service whose first transcription waits: the frames after the closing one pile up in the queue. */
     async function blocked() {
       let release: () => void = () => undefined;
       const gate = new Promise<void>((resolve) => (release = resolve));
@@ -196,13 +192,11 @@ describe("SpeechService", () => {
       { name: "at the cap", extra: SPEECH_MAX_QUEUED_FRAMES - 1, refused: true },
     ])("$name", async ({ extra, refused }) => {
       const { service, send, release } = await blocked();
-      // the closing frame of the phrase is in the transcription and counts as queued
       for (let seq = 8; seq < 8 + extra; seq += 1) {
         send(seq);
       }
       if (refused) {
         expect(() => send(8 + extra)).toThrow(expect.objectContaining({ code: AiErrorCode.SpeechBackpressure }));
-        // the refusal is not a failure and does not move the seq: the same frame is taken after a drain
         expect(service.phase).toBe(SessionPhase.Listening);
       } else {
         expect(send(8 + extra).acceptedSeq).toBe(8 + extra);
@@ -276,7 +270,6 @@ describe("SpeechService", () => {
   });
 });
 
-// Through a real host: the phrase is one transcribeWire call to the `local` provider, whose engine is a fake.
 
 const CONFIG = join(import.meta.dir, "..", "..", "config");
 const dirs: string[] = [];
@@ -306,7 +299,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

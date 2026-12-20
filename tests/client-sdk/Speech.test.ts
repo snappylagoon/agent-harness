@@ -6,7 +6,6 @@ import { HARNESS_PREFIX } from "@agent-harness/protocol";
 
 import { authOk, envelope, errorEnvelope, fakeWebSocket, stubFetch } from "./Stubs";
 
-// The speech methods through the generic client: REST routes, the socket-only `speech.audio`, the `speech.follow` stream and a coded refusal.
 
 const MODEL = { state: "ready", percent: null, error: null, reason: null };
 

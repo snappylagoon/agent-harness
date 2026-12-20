@@ -11,9 +11,6 @@ import { KEY_STEP, clampPoint, readPoint } from "./Geometry";
 import { useBrowserOverlayBox } from "../browser/useBrowserOverlayBox";
 import type { Point } from "./Geometry";
 
-// The floating layer (slot `app.floating`): mounted once in the shell, above every screen and across route changes, so a widget never remounts when
-// the person navigates. The layer itself takes no pointer events and never moves the layout; each widget is fixed on the window, moves by its handle
-// (pointer drag or arrow keys), stays inside the window, and keeps its place per plugin through the plugin state.
 
 const FALLBACK_POSITION: Point = { x: 16, y: 80 };
 const FALLBACK_WIDTH = 280;
@@ -42,7 +39,6 @@ function Widget({ entry }: { entry: Contribution<typeof UiSlot.AppFloating> }) {
     }
   };
 
-  // a smaller window pulls the widget back in
   useEffect(() => {
     const onResize = (): void => place(here.current, true);
     window.addEventListener("resize", onResize);
@@ -93,7 +89,6 @@ function Widget({ entry }: { entry: Contribution<typeof UiSlot.AppFloating> }) {
 export function FloatingLayer() {
   const entries = useFloatingEntries({});
   const before = useRef<readonly string[]>([]);
-  // an entry that goes away forgets its place: the next one under that id starts at its default
   useEffect(() => {
     const ids = entries.map((entry) => entry.id);
     for (const gone of before.current.filter((id) => !ids.includes(id))) {

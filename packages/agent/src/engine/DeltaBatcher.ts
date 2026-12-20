@@ -1,22 +1,3 @@
-/**
- * `DeltaBatcher`: joins the text and reasoning pieces of one stream into larger `model.delta` events.
- *
- * A model streams many small pieces (a few characters each). Each one made an event: stamped, validated, delivered one at a
- * time through the emitter's lock to every sink. A batch has the same text in far fewer events.
- *
- * | State    | Event                                         | Next / action |
- * |----------|-----------------------------------------------|---------------|
- * | empty    | a piece                                       | `buffered`, and the flush timer starts |
- * | buffered | a piece of the same kind and index            | `buffered`: the text is appended |
- * | buffered | a piece of another kind or index              | the buffer is sent, then `buffered` with the piece |
- * | buffered | the buffer reaches `maxChars`                 | sent, `empty` |
- * | buffered | the timer fires (`flushMs` after the first piece) | sent, `empty` |
- * | buffered | any other event (a tool call start, a stop)   | the buffer is sent first, then that event |
- * | any      | `close` (the stream ended, or failed)         | sent, `empty`, timer cleared |
- *
- * Order is kept: a send is chained after the one before it, and the buffer is taken at once, so a later piece cannot pass an
- * earlier one. The text is the same, only cut in other places. A failure of a send surfaces at the next call.
- */
 
 import type { AiStreamEvent } from "@agent-harness/core";
 
@@ -34,13 +15,11 @@ export class DeltaBatcher {
   private failure: { readonly error: unknown } | null = null;
 
   constructor(
-    /** Sends one batch as one event: it is given a text or reasoning delta with the joined text. */
     private readonly send: (kind: "text" | "reasoning", index: number, text: string) => Promise<void>,
     private readonly flushMs: number = DELTA_FLUSH_MS,
     private readonly maxChars: number = DELTA_MAX_CHARS,
   ) {}
 
-  /** A piece of text or reasoning. */
   async add(kind: "text" | "reasoning", index: number, text: string): Promise<void> {
     this.check();
     if (text === "") {
@@ -60,20 +39,17 @@ export class DeltaBatcher {
     }
   }
 
-  /** Send what is buffered, and wait until everything sent so far was delivered. Call before any other event of the stream. */
   async settle(): Promise<void> {
     this.flush();
     await this.sent;
     this.check();
   }
 
-  /** The stream is over: send the rest and stop the timer. Never throws, so it can run in `finally`. */
   async close(): Promise<void> {
     this.flush();
     await this.sent;
   }
 
-  /** Whether the delta is one the batcher joins: plain text, or reasoning with no signature or redacted data. */
   static joins(event: AiStreamEvent): event is Joinable {
     const reasoning = event as { readonly kind?: string; readonly signature?: string | null; readonly redactedData?: string | null };
     return reasoning.kind === "text" || (reasoning.kind === "reasoning" && (reasoning.signature ?? null) === null && (reasoning.redactedData ?? null) === null);

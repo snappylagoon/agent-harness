@@ -2,10 +2,6 @@ import type { AcpDuplex } from "@agent-harness/acp";
 
 import type { RunOptions } from "./Support";
 
-/**
- * Joins a scripted editor to the program's streams: what the editor writes becomes standard input (as bytes, a line at a time), what
- * the program writes to standard output goes to the editor, and the editor closing ends standard input.
- */
 export function acpRun(editor: AcpDuplex): { readonly options: Pick<RunOptions, "stdinStream" | "onStdout"> } {
   const queue: Uint8Array[] = [];
   let wake: (() => void) | null = null;

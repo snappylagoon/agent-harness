@@ -5,17 +5,9 @@ import { McpErrorCode } from "@agent-harness/core";
 import { McpServerError } from "./Manager";
 import type { McpServerView } from "./Manager";
 
-/**
- * `mcp_install`: the model connects an MCP server for the person, by URL or by the command that starts it. It is the one route by which a command server
- * is added from a conversation, so it is a write tool that **asks every call and is never unasked** (the person sees the id, the URL or the exact command
- * and its arguments, and says yes or no). What it makes is the same as Settings > MCP servers > Connect, plus a command: kept (`stateDir`) and reconnected
- * after a restart, listed, removable. A token is never a value: `token_env` and the values of `env` are names of environment variables on the engine's
- * machine (`secret:env:NAME`), and a plain value for a name that looks like a secret is refused as everywhere else.
- */
 
 export const MCP_INSTALL_TOOL = "mcp_install";
 
-/** What the tool needs of the service (so the tool is tested without the plugin). */
 export type McpInstaller = {
   connectUrl(input: { id: string; url: string; headers: Record<string, string>; trustAnnotations: boolean }): Promise<McpServerView>;
   connectCommand(input: { id: string; command: string[]; env: Record<string, string>; cwd?: string; trustAnnotations: boolean }): Promise<McpServerView>;

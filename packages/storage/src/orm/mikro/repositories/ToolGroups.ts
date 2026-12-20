@@ -1,4 +1,3 @@
-/** `MikroToolGroupRepository`: `IToolGroupRepository` over MikroORM. A write or a removal appends `tool_groups.changed` in the same unit. */
 
 import { EventType } from "@agent-harness/event-bus";
 import type { IToolGroupRepository, ToolGroupRecord } from "@agent-harness/sessions";

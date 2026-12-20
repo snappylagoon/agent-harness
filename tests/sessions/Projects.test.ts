@@ -11,7 +11,6 @@ import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { ProjectService, PROJECT_SUBFOLDERS } from "@agent-harness/sessions/services/Projects";
 import { fresh } from "../db/support";
 
-// These tests start real git processes; on a loaded Windows machine one takes over the 5 s default.
 setDefaultTimeout(30_000);
 
 const ann: AiCaller = { id: "ann", name: null, kind: "user" };
@@ -27,7 +26,6 @@ afterAll(() => {
   for (const dir of temp) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A git repository with one commit, in a folder of its own. */
 function gitRepo(name: string): string {
   const dir = join(scratch(), name);
   mkdirSync(dir);
@@ -167,7 +165,6 @@ describe("the project and its folder", () => {
 });
 
 describe("a git that cannot answer", () => {
-  // a runner that fails like a missing git until `down` is set false, then runs the real one
   const flaky = () => {
     const state = { down: true };
     const run: GitRunner = (args, cwd, options) => {

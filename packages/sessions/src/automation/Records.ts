@@ -17,7 +17,6 @@ export interface AutomationArtifact extends ExecutorArtifactCandidate {
   id: string; tenant: string; sessionId: string; runId: string; attemptId: string; leaseEpoch: number;
   blobKey: string; sensitive: boolean; createdAt: number;
 }
-/** Durable before bytes are written. A reserved slot is reconciled even if put or manifest insertion crashes. */
 export type AutomationArtifactWriteState =
   | { kind: "reserved" }
   | { kind: "stored"; blobKey: string; existed: boolean }
@@ -27,6 +26,5 @@ export type AutomationArtifactWriteState =
 export interface AutomationArtifactWrite {
   id: string; tenant: string; sessionId: string; runId: string; artifactId: string; sha256: string;
   candidate: ExecutorArtifactCandidate; attemptId: string; leaseEpoch: number;
-  /** Bounded recoverable staging: idempotent FileStore.put recovers its opaque key after a crash. Cleared after attach/cleanup. */
   stagedBytes: string | null; state: AutomationArtifactWriteState; revision: number; createdAt: number;
 }

@@ -17,7 +17,6 @@ import { scriptTurnToolsFactory, scriptTurnToolsList } from "@agent-harness/plug
 
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
-// `script-tools` offers `script___<name>` through registerTurnTools (capability turn_tools), only while its gate hook is registered.
 
 const dir = mkdtempSync(join(tmpdir(), "script-turn-tools-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -85,13 +84,12 @@ describe("through the host", () => {
     const kernel = await boot({ "script-tools": GRANT });
     expect(await served(kernel, ["bash"])).toEqual([]);
     expect((await served(kernel, null)).every((name) => name.startsWith(SCRIPT_TOOL_PREFIX))).toBe(true);
-    expect((await served(kernel, null)).length).toBe(2); // the two user tools: this session has no project
+    expect((await served(kernel, null)).length).toBe(2);
     await kernel.dispose();
   }, 60_000);
 });
 
 describe("the script turn tools list", () => {
-  // two project folders: both have "shared" (the first keeps it), "only-b" is in the second, "a-user" is a (disabled) user tool; the store refuses a project tool named like a user tool, so the shadowing rule is the merge of the two scopes of one name
   const projectA = join(dir, "pa");
   const projectB = join(dir, "pb");
   const userDir = join(dir, "tools-list");

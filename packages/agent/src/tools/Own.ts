@@ -12,19 +12,7 @@ import {
 } from "./Contract";
 import { AiLifetimes, enterAll } from "./Lifetime";
 
-/**
- * An agent's own tools beside the ones it was given: always offered, under their own names.
- *
- *     withOwnTools(runtime, skillsRuntime, codeRuntime)
- *
- * Some tools are not the agent's to be granted but part of what it is: the `skills` tool of an agent whose skills load
- * on demand, and the code tools of one whose skills carry code. They are offered whatever the enabled list says (a grant
- * names the tools the agent may reach, and these reach nothing outside the run), keep their own names (no `mount___`
- * prefix), and a call to one is answered by it. Every runtime's lifetime is passed on: opened for the run, closed after
- * it, so a sandbox a code tool started is stopped when the run ends.
- */
 export class AiOwnTools implements IAiToolRuntime {
-  /** Listed whatever the enabled list holds, even none (`resolveTools`). */
   readonly offersOwn = true;
 
   private readonly owner = new Map<string, IAiToolRuntime>();
@@ -56,7 +44,6 @@ export class AiOwnTools implements IAiToolRuntime {
   async invoke(call: AiToolInvocation): Promise<AiToolOutcome> {
     const owner = this.owner.get(call.tool);
     if (owner !== undefined) {
-      // offered whatever the enabled list said: the agent's own
       return owner.invoke({ ...call, enabled: aiToolListOf([call.tool]) });
     }
     if (this.runtime === null) {
@@ -65,7 +52,6 @@ export class AiOwnTools implements IAiToolRuntime {
     return this.runtime.invoke(call);
   }
 
-  /** The agent's own tools never are; a tool it was given says for itself. */
   unasked(call: AiUnaskedCall): boolean {
     return !this.owner.has(call.tool) && this.runtime?.unasked?.(call) === true;
   }
@@ -88,7 +74,6 @@ export class AiOwnTools implements IAiToolRuntime {
   }
 }
 
-/** `runtime` with the session's own tools beside it; `runtime` itself when there are none. */
 export function withOwnTools(
   runtime: IAiToolRuntime | null | undefined,
   ...own: (IAiToolRuntime | null | undefined)[]

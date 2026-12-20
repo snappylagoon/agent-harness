@@ -1,7 +1,6 @@
 import { AiErrorCode } from "@agent-harness/core";
 import { SecretError } from "@agent-harness/sessions/secrets/SecretStore";
 
-/** The encodings the store uses: base64 text in the database, UTF-8 for values and additional data. */
 
 export const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 
@@ -11,16 +10,10 @@ export const utf8 = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder()
 
 export const fromUtf8 = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
-/** A key is exactly 256 bits. */
 export const KEY_BYTES = 32;
 
-/** What a caller may give as key material: bytes, or text in hex (64 characters) or base64 (standard or URL-safe). */
 export type KeyMaterial = string | Uint8Array;
 
-/**
- * The 32 bytes `material` stands for. Anything else (a wrong length, text that is neither hex nor base64) is `secret_store_unavailable`:
- * the store refuses to work with a key it cannot trust, and never falls back to plaintext. The message never contains the material.
- */
 export function keyBytes(material: KeyMaterial | null | undefined, what: string): Uint8Array<ArrayBuffer> {
   let bytes: Uint8Array<ArrayBuffer> | null = null;
   if (material instanceof Uint8Array) {

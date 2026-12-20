@@ -33,16 +33,9 @@ import { DetailDialog } from "../inspect/DetailDialog";
 import { useDetail } from "../inspect/useDetail";
 import { useResolvedSession } from "../navigation/WorkspaceNavigation";
 
-// The Folders tab of the settings screen and the Folders modal of a chat: the folders given to the model's file tools besides each session's own (docs/PLUGINS.md,
-// "Folders you add"). There are two lists, and one component shows either, by its source: the **Global** list (the library, `workspace.folders.*`: every new chat starts
-// with a copy of it) and **this chat's** list (`session.folders.*`: the folders this chat reaches). A folder is added by its path (the system dialog fills it in where
-// the app has one), and each has an access: **Ask** (a write or an edit asks first, as in the session's own folder) or **Full** (it runs without asking, an operator's
-// choice). Reads there run unasked; keys and credentials stay unreadable. A chat with no session id yet (a draft) has no list of its own: it shows and writes the
-// Global list, which the chat copies when it starts.
 
 type Show = (folder: FolderRow) => void;
 
-/** One row of either list: the library's rows carry no `origin`. */
 type FolderRow = GivenFolder | SessionFolder;
 const originOf = (folder: FolderRow): FolderOrigin | undefined => ("origin" in folder ? folder.origin : undefined);
 
@@ -55,10 +48,8 @@ const ACCESS_FILTER: readonly { readonly value: Access; readonly label: string }
 
 const NO_PROJECT_HINT = "This chat has no project";
 
-/** A host with no folder list (no data folder for it) answers 501: the tab says so. */
 const notConfigured = (error: unknown): boolean => isAgentError(error) && error.status === 501;
 
-/** What a row's controls may do: the list is a chat's (`chat`) or the library's, and each change names its scope (the library's list has only one). */
 type RowActions = {
   readonly chat: boolean;
   readonly busy: boolean;
@@ -67,7 +58,6 @@ type RowActions = {
   readonly onRemove: (folder: FolderRow, scope: FolderScope) => void;
 };
 
-/** The access of a row. In a chat's list it is this chat's; a row that is also Global has a second select that sets the Global list (the chats keep their copies). */
 function AccessSelect({ folder, actions }: { folder: FolderRow; actions: RowActions }) {
   const inGlobal = actions.chat && originOf(folder) === FolderOrigin.Global;
   return (
@@ -94,7 +84,6 @@ function AccessSelect({ folder, actions }: { folder: FolderRow; actions: RowActi
   );
 }
 
-/** Remove. A row that is also Global is taken out of this chat (its own action) or out of the Global list (the chats keep their copies). */
 function RemoveButtons({ folder, actions }: { folder: FolderRow; actions: RowActions }) {
   const inGlobal = actions.chat && originOf(folder) === FolderOrigin.Global;
   return (
@@ -112,7 +101,6 @@ function RemoveButtons({ folder, actions }: { folder: FolderRow; actions: RowAct
   );
 }
 
-/** Where a row of a chat's list comes from: the Global list (also in the library) or this chat only. */
 function OriginBadge({ folder }: { folder: FolderRow }) {
   const origin = originOf(folder);
   return origin === undefined ? null : (
@@ -122,19 +110,16 @@ function OriginBadge({ folder }: { folder: FolderRow }) {
   );
 }
 
-/** The scope options of the add form: this chat only (the default), or Global (the library and this chat). */
 const SCOPE_OPTIONS: readonly { readonly value: FolderScope; readonly label: string }[] = [
   { value: FolderScope.Chat, label: "This chat only" },
   { value: FolderScope.Global, label: "Global (every new chat, and this chat)" },
 ];
 
-/** The add form. With a `sessionId` it asks where to add (this chat only, by default); with none (the Global section, or a draft) it writes the library only. */
 export function AddFolderForm({ onAdded, sessionId = null }: { onAdded: () => void; sessionId?: string | null }) {
   const client = useClient();
   const queries = useQueryClient();
   const chatList = useSessionFolderMutations(sessionId ?? "");
   const [path, setPath] = useState("");
-  // a person who works in full access is offered the folder with full access too (`PermissionMode.ts`)
   const [access, setAccess] = useState<FolderAccess>(() => folderAccessFor(loadPermissionChoice()));
   const [scope, setScope] = useState<FolderScope>(FolderScope.Chat);
   const add = useMutation({
@@ -205,7 +190,6 @@ export function AddFolderForm({ onAdded, sessionId = null }: { onAdded: () => vo
   );
 }
 
-/** The path as the one tab stop of its row or card: Enter opens the detail, as a click on the rest of the row does. */
 function PathButton({ folder, onShow }: { folder: FolderRow; onShow: Show }) {
   return (
     <button type="button" className="text-left font-mono text-xs font-medium break-all hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => onShow(folder)}>
@@ -259,10 +243,8 @@ function FoldersGrid({ folders, actions }: { folders: readonly FolderRow[]; acti
   );
 }
 
-/** The 'Project folders' switch of a chat: on, the folders of the chat's project are reached too (`session.folders.set_project_folders`). Off, and disabled with a hint, when the chat has no project. */
 function ProjectFoldersToggle({ sessionId, enabled, busy, onChange }: { sessionId: string; enabled: boolean; busy: boolean; onChange: (enabled: boolean) => void }) {
   const client = useClient();
-  // the same query as the task folder chip: how a chat names its project
   const bound = useQuery({ queryKey: keys.sessions.project(sessionId), queryFn: () => client.sessions.project.get({ sessionId }), retry: false });
   const hasProject = bound.data?.project != null;
   return (
@@ -279,7 +261,6 @@ function ProjectFoldersToggle({ sessionId, enabled, busy, onChange }: { sessionI
 
 type Change = { readonly folder: FolderRow; readonly scope: FolderScope } & ({ readonly access: FolderAccess } | { readonly remove: true });
 
-/** The list of one source: the chat's (`sessionId`) or, with none, the library. Reads and changes go through the hooks of `FolderLists.ts`. */
 function useFolderSource(sessionId: string | null) {
   const client = useClient();
   const queries = useQueryClient();
@@ -308,7 +289,6 @@ function useFolderSource(sessionId: string | null) {
   };
 }
 
-/** One list of folders. With a `sessionId` it is that chat's list (a badge on each row, the scope in each control, the Project folders switch); with none it is the Global list. */
 export function FoldersTab({ sessionId = null }: { sessionId?: string | null }) {
   const [search, setSearch] = useState("");
   const [access, setAccess] = useState<Access>("all");
@@ -393,10 +373,8 @@ export function FoldersTab({ sessionId = null }: { sessionId?: string | null }) 
   );
 }
 
-/** The chat the settings are opened from: the one the address names, else `?session=` (the settings route holds no chat of its own). Null when none. */
 const useSettingsChat = (): string | null => useResolvedSession() ?? hashParam("session");
 
-/** The Folders tab of the settings: the Global list, and below it this chat's list when a chat is open. */
 export function FoldersSections() {
   const chatId = useSettingsChat();
   return (

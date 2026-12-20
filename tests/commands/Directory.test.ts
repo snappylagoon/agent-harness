@@ -9,7 +9,6 @@ import { CommandRefused, parseCommandFile } from "@agent-harness/plugin-commands
 import type { ICommandRefusal } from "@agent-harness/plugin-commands";
 import { CommandOrigin } from "@agent-harness/kernel";
 
-// The directory plugin (docs/COMMANDS.md, "Command files"): parse, namespace, refusal keeps the last good set, hot reload, unmount, workspace.
 
 const dirs: string[] = [];
 const kernels: IKernel[] = [];

@@ -1,11 +1,3 @@
-/**
- * The behaviour every `IAiCatalogue` implementation must show, as plain checks.
- *
- * A registry that persists labs, models and providers proves itself by running these against its own implementation:
- * `const failures = await runCatalogueContract(make)`, where `make(seed)` returns a catalogue holding exactly the
- * seed's values. An empty list is a correct catalogue; each failure names the rule it broke. No test-runner import, so
- * the checks ship in the base package and run anywhere.
- */
 
 import { isAiCallError } from "../generation/Result";
 import { AiReasoningEffort } from "../generation/Settings";
@@ -274,7 +266,6 @@ export const CHECKS: readonly (readonly [string, (factory: CatalogueFactory) => 
   ["checkAnExpiredLabModelStillResolvesFlagged", checkAnExpiredLabModelStillResolvesFlagged],
 ];
 
-/** Every check against catalogues built by `make`; the failures, each prefixed by its check. */
 export async function runCatalogueContract(factory: CatalogueFactory): Promise<string[]> {
   const failures: string[] = [];
   for (const [name, check] of CHECKS) {
@@ -286,7 +277,6 @@ export async function runCatalogueContract(factory: CatalogueFactory): Promise<s
   return failures;
 }
 
-/** The reference implementation's factory, for the suite's own test. */
 export function inMemory(seed: AiCatalogueSeed): InMemoryCatalogue {
   return new InMemoryCatalogue({
     providers: seed.providers,

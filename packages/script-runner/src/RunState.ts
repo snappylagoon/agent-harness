@@ -1,19 +1,3 @@
-/**
- * The lifecycle of one run, one reducer.
- *
- * | from      | event                | to        |
- * |-----------|----------------------|-----------|
- * | starting  | spawned              | running   |
- * | starting  | spawn_error          | failed    |
- * | starting  | exited (code 0)      | finished  |
- * | starting  | exited (other)       | failed    |
- * | running   | exited (code 0)      | finished  |
- * | running   | exited (other)       | failed    |
- * | starting, running | timeout      | timed_out |
- * | starting, running | abort        | aborted   |
- * | running   | spawn_error          | (ignored: stale) |
- * | terminal  | any                  | (ignored: stale) |
- */
 export const RunPhase = {
   starting: "starting",
   running: "running",
@@ -45,7 +29,6 @@ export function isTerminal(state: RunState): boolean {
   return state.phase !== RunPhase.starting && state.phase !== RunPhase.running;
 }
 
-/** The next state; an event that does not apply (after the run ended, or out of order) leaves the state as it is. */
 export function reduceRun(state: RunState, event: RunEvent): RunState {
   if (isTerminal(state)) {
     return state;

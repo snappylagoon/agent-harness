@@ -14,14 +14,10 @@ export type QueueMenuProps = {
   readonly queue: UseQueue;
   readonly running: boolean;
   readonly onEdit: (requestId: string) => void;
-  /** Independent presentation preference; /queue expands it without opening a popup. */
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 };
 
-// No entries: absent. Entries arrive: expanded by default. Toggle collapses or expands;
-// /queue expands; a picker temporarily hides the card without changing its expansion.
-// Row actions, failures and edit locks remain owned by useQueue and QueueMachines.
 export function QueueMenu({ queue, running, onEdit, open, onOpenChange }: QueueMenuProps) {
   if (queue.depth === 0) return null;
   const note = panelNote(queue.mode, running);

@@ -1,5 +1,5 @@
 #![windows_subsystem="windows"]
-//! Test-only native normal outer role. Synthetic constants only; not shipped by PrepareManagedDesktop.
+
 #[path="../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]mod native;
 use native::{reviewed_artifact::pin_path,windows_owner::{held_file_identity,private_owner_request,process_identity,self_identity,verify_restricted_root,DesktopClient,Descriptor,ProcessIdentity}};
 use std::{ffi::c_void,fs::File,io::{self,BufRead,Read,Write},os::windows::{io::{AsRawHandle,FromRawHandle},process::CommandExt},path::PathBuf,process::{Child,Command,Stdio},time::{Duration,Instant}};

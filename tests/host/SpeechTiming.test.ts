@@ -6,7 +6,6 @@ import { SPEECH_FRAME_BYTES } from "@agent-harness/host/speech/Destination";
 import { SpeechService } from "@agent-harness/host/speech/SpeechService";
 import type { PhraseTiming, SpeechEvent } from "@agent-harness/host/speech/SpeechService";
 
-// The timing hook of one decoded phrase. Frames: S (loud) or . (quiet), 100 ms each; the fake clock moves 100 ms per frame.
 
 const pcmB64 = (level: number): string => bytesToBase64(new Uint8Array(new Int16Array(SPEECH_FRAME_BYTES / 2).fill(level).buffer));
 const loud = pcmB64(6500);

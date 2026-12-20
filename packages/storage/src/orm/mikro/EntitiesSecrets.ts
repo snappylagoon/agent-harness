@@ -1,8 +1,3 @@
-/**
- * The mikro adapter's schema, part: the encrypted secret store (docs/SECRETS_STORE.md). Same rules as `EntitiesCore.ts`: one
- * `EntitySchema` per table (`Columns.ts`), property for property the record's fields. The rows hold no foreign key: a tenant is a
- * label, not a table.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -44,10 +39,8 @@ export const SecretKeyEntity: EntitySchema<any> = table(
   },
 );
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const SECRETS_ENTITIES: readonly EntitySchema<any>[] = [SecretEntity, SecretKeyEntity];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const SECRETS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   SecretRow: {
     entity: SecretEntity,

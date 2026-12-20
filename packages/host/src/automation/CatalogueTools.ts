@@ -7,7 +7,6 @@ import { AiErrorCode, AUTOMATION_SOURCE_MAX_BYTES } from "@agent-harness/core";
 import type { Session, TurnServices } from "@agent-harness/sessions";
 import { createAutomationScript, updateAutomationScript, getAutomationScript, listAutomationScripts } from "@agent-harness/sessions/services";
 
-/** Measured before shipping in report f270590; the evidence gate hashes each exact string. */
 export const automationCatalogueDescriptions = {
   automation_script_create: "Create a session-owned JavaScript or TypeScript source catalogue entry. Saves exact source without executing it; returns script_id, revision and source_sha256. Execution is unavailable.",
   automation_script_update: "Save the complete next source/name/language using script_id and expected_revision. A stale revision conflicts: get current, preserve intended edits and retry with its revision. Saving never executes; execution is unavailable.",
@@ -21,7 +20,6 @@ const schemas = {
   automation_script_get: z.strictObject({ script_id: z.string().min(1), revision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() }),
   automation_script_list: z.strictObject({}),
 };
-/** Private registry per generation: no closure is published into the shared kernel or reused by a later turn. */
 export async function automationCatalogueTools(session: Session, services: TurnServices, only?: readonly string[]) {
   if (services.sessionId !== session.id) throw new Error("catalogue generation session mismatch");
   const ctx = new Context(); new ToolsRegistry(ctx);

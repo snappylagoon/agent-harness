@@ -1,8 +1,3 @@
-/**
- * Ollama NDJSON chat frames to `ChatStreamChunk`s. One frame is one object: `message.thinking` becomes `delta.reasoning`,
- * `message.content` becomes `delta.content`, each tool call (whole in one frame) becomes one `tool_calls` entry, and
- * `done: true` ends the stream with a finish chunk and then the usage chunk, which is always the last one.
- */
 
 import { AiErrorCode } from "../../ErrorCodes";
 import { ChatErrorType, chatError } from "../Converter";
@@ -13,7 +8,6 @@ import type { OllamaWire } from "./OllamaWire";
 
 const CHUNK_OBJECT = "chat.completion.chunk";
 
-/** Idle until the first chunk (which carries the role), open while chunks flow, closed after the final frame or a failure. */
 const StreamPhase = { Idle: "idle", Open: "open", Closed: "closed" } as const;
 type StreamPhase = (typeof StreamPhase)[keyof typeof StreamPhase];
 

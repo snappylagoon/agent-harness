@@ -44,7 +44,6 @@ describe("a background sub-agent", () => {
     const out = await world.run();
     expect(out.turn.state).toBe(SessionTurnState.FinalAnswer);
 
-    // the lead is done; the ask is still there, at its session
     const [ask] = await waitPending(world, world.rootId);
     expect(ask).toMatchObject({ tool: "save_note", input: { text: "late" } });
     const child = (await childrenOf(world, world.rootId))[0]!;
@@ -97,7 +96,6 @@ describe("two answerers", () => {
 
     const winner = (won[0] as PromiseFulfilledResult<Awaited<ReturnType<typeof answerApproval>>>).value;
     await run;
-    // what the run did is what the one recorded answer says
     expect(world.saved).toEqual(winner.answer.approved === true ? ["raced"] : []);
     const stored = await world.other.uow.approvalAsks.get(ask!.id);
     await world.other.uow.commit();
@@ -124,7 +122,6 @@ describe("who may see and answer", () => {
     const [ask] = await waitPending(world, world.rootId);
     const middle = (await childrenOf(world, world.rootId))[0]!;
 
-    // a stranger finds nothing, at any session
     for (const sessionId of [world.rootId, middle.id]) {
       await expect(listPendingApprovals(world.other, { caller: bob, sessionId })).rejects.toMatchObject({ code: "session_not_found" });
       await world.other.uow.commit();
@@ -135,7 +132,6 @@ describe("who may see and answer", () => {
     }
     expect(await askStateOf(world, ask!.id)).toBe("pending");
 
-    // carol may view everything below the root and run only the root: she answers there
     expect((await pendingAt(world, world.rootId, carol)).map((one) => one.id)).toEqual([ask!.id]);
     await expect(answerApproval(world.other, { caller: carol, sessionId: middle.id, askId: ask!.askId, approved: true })).rejects.toMatchObject({
       code: "session_forbidden",
@@ -188,7 +184,6 @@ describe("cancelling what asked", () => {
     expect(canceled).toEqual([ask!.id]);
     expect(await cancelApprovalsOf(world.other, ask!.raisedSessionId)).toEqual([]);
     await world.other.uow.commit();
-    // the waiting run was refused, as any no is: its turn ends
     await done;
     await run.cancel("done");
     expect(world.saved).toEqual([]);
@@ -202,7 +197,6 @@ describe("expiry", () => {
       description: "Saves notes.",
       agent: delegateAgent("scribe", new ScriptedGenerator(toolCall("save_note", { input: { text: "late" } }), answer("saved")), {
         tools: [noteTool(saved)],
-        // the run's own hold waits for ever: only the stored ask can expire
         settings: { approvals: { approvalTimeout: null } },
       }),
     },
@@ -241,7 +235,6 @@ describe("expiry", () => {
     stored.expiresAt = new Date(world.clock.now().getTime() + 1000);
     await world.other.uow.approvalAsks.save(stored);
     await world.other.uow.commit();
-    // the world's clock is a manual one: move it past the ask
     world.clock.advance(5);
     await run;
     expect(await askStateOf(world, pending!.id)).toBe("expired");
@@ -263,7 +256,6 @@ describe("expiry", () => {
     await waitPending(world, world.rootId);
     await run.cancel("done");
     const out = await done;
-    // an ask a dead process left behind: its turn (the lead's here) is over
     const orphan = newSessionApprovalAsk({
       askId: "approve:tu-9",
       rootSessionId: world.rootId,

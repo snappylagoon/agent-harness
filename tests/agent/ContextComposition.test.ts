@@ -10,7 +10,6 @@ import { ContextKind } from "@agent-harness/core";
 import { ScriptedGenerator, answer, eventsOf, toolCall } from "./EngineSupport";
 import { USER, runtimeWithRuns } from "./harnessSupport";
 
-// Every model call announces what its request is made of, each part named: the engine's side of the context accounting.
 
 const skill = AiSkillSchema.parse({ name: "style", description: "House style", template: "Be terse.", directory: "skills/style" });
 
@@ -34,12 +33,9 @@ describe("model.requested carries the composition of the request", () => {
     const asked = eventsOf(events, AiAgentEventKind.ModelRequested);
     expect(asked).toHaveLength(2);
     const named = (index: number) => (asked[index]!.composition ?? []).map((part) => [part.kind, part.name].join(":"));
-    // the first request: no call or result yet
     expect(named(0)).toEqual(expect.arrayContaining([`${ContextKind.System}:`, `${ContextKind.Skill}:style`, `${ContextKind.MemoryRecall}:`, `${ContextKind.User}:`, `${ContextKind.ToolDefinition}:note`]));
     expect(named(0).some((part) => part.startsWith(ContextKind.ToolCall))).toBe(false);
-    // the second one carries the call and its result by tool
     expect(named(1)).toEqual(expect.arrayContaining([`${ContextKind.ToolCall}:note`, `${ContextKind.ToolResult}:note`]));
-    // the parts are the request's whole: no part has no tokens
     expect((asked[1]!.composition ?? []).every((part) => part.tokens > 0)).toBe(true);
   });
 });

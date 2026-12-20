@@ -1,4 +1,3 @@
-/** Fixed metadata-only native controller transport. It grants no job or session effects. */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { selfEditDeploymentId, selfEditDiscoveryHintOf, selfEditDiscoveryHintSchema, selfEditDiscoveryPageSchema, selfEditDiscoveryEventSchema } from "@agent-harness/core";
@@ -13,7 +12,6 @@ export const SELF_EDIT_DISCOVERY_CAPABILITY_HEADER = "x-harness-self-edit-capabi
 export const SelfEditDiscoveryPrivateKind = { Install: "self_edit_discovery_install", Revoke: "self_edit_discovery_revoke", Scan: "self_edit_scan" } as const;
 const id = z.string().min(1).max(128).regex(/^[^\x00-\x20\x7f]+$/), positive = z.number().int().positive().safe();
 const processIdentity = z.strictObject({ pid: positive, createdAt: z.string().regex(/^[0-9]{1,24}$/) });
-/** Values are supplied only by the retained native execution registration, never HTTP request selectors. */
 export const selfEditDiscoveryRegistrationSchema = z.strictObject({
   scopeId: z.string().regex(/^[a-f0-9]{64}$/), capability: z.string().regex(/^[a-f0-9]{64}$/), tenant: id,
   deploymentId: id, deploymentDirectoryFileId: z.string().regex(/^[a-f0-9]{48}$/), dataDirectoryFileId: z.string().regex(/^[a-f0-9]{48}$/),
@@ -120,7 +118,6 @@ export function createSelfEditDiscoveryBridge(options: {
       return new Response(stream, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
     } catch { operation.abort(); return refused(); }
   }
-  /** Secret-free view of the installed registration for currentness checks (same digests as scripts/selfedit/DriverCapability.ts). */
   const installed = () => {
     if (!slot) return null;
     const { capability, ...rest } = slot.registration;

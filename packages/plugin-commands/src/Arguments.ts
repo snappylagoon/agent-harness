@@ -2,16 +2,7 @@ import { assertNever } from "@agent-harness/core";
 import { CommandArgumentType, CommandKind } from "@agent-harness/kernel";
 import type { CommandValues, ICommandArgument, ICommandEntry } from "@agent-harness/kernel";
 
-/**
- * The arguments of a command line, parsed against the command's declaration (docs/COMMANDS.md, "Arguments").
- *
- * - Positional words fill the declared arguments in order; `name=value` fills a declared argument by name (`value` may be quoted).
- * - A word may be quoted (`"two words"`, `'two words'`); a quote only starts a word, so an apostrophe inside one stays text.
- * - The LAST declared argument, when it is a string, takes the rest of the line (`/rename My new title`).
- * - The result is a union: parsed values, or every problem found, each with the hint to show.
- */
 
-/** What is wrong with one argument. */
 export const ArgumentProblemKind = {
   Missing: "missing",
   Unexpected: "unexpected",
@@ -34,21 +25,17 @@ export type ArgumentProblem =
   | { readonly kind: typeof ArgumentProblemKind.NotAScalar; readonly argument: string }
   | { readonly kind: typeof ArgumentProblemKind.UnterminatedQuote; readonly text: string };
 
-/** The result of parsing: the state of the arguments of one command line. */
 export const ParsedKind = { Parsed: "parsed", Invalid: "invalid" } as const;
 
 export type ParsedArguments =
   | {
       readonly kind: typeof ParsedKind.Parsed;
       readonly values: CommandValues;
-      /** The text after the name, as typed (`$ARGUMENTS`). */
       readonly raw: string;
-      /** The words, unquoted (`$1` to `$9`). */
       readonly words: readonly string[];
     }
   | { readonly kind: typeof ParsedKind.Invalid; readonly problems: readonly ArgumentProblem[] };
 
-/** The one-line form of the arguments: the entry's `argumentHint`, else `<required> [optional]` from the declaration. */
 export function argumentHint(entry: Pick<ICommandEntry, "argumentHint" | "arguments">): string {
   if (entry.argumentHint !== undefined) {
     return entry.argumentHint;
@@ -60,7 +47,6 @@ type Word = { readonly key: string | null; readonly text: string; readonly start
 
 const KEY = /^([a-z][a-z0-9_-]*)=/;
 
-/** Split a line into words; a word may start with `key=`. The second member is the text of an unterminated quote, when there is one. */
 function wordsOf(raw: string): { readonly words: readonly Word[]; readonly unterminated: string | null } {
   const words: Word[] = [];
   let i = 0;
@@ -108,7 +94,6 @@ function wordsOf(raw: string): { readonly words: readonly Word[]; readonly unter
 const TRUE_WORDS = ["true", "yes", "on", "1"];
 const FALSE_WORDS = ["false", "no", "off", "0"];
 
-/** One value of the declared type: the value, or what is wrong with it. */
 function coerced(argument: ICommandArgument, text: string): string | number | boolean | ArgumentProblem {
   const type = argument.type;
   switch (type) {
@@ -139,7 +124,6 @@ function coerced(argument: ICommandArgument, text: string): string | number | bo
 
 const isProblem = (value: string | number | boolean | ArgumentProblem): value is ArgumentProblem => typeof value === "object";
 
-/** Parse the text after `/name` against the entry's declared arguments. */
 export function parseArguments(entry: Pick<ICommandEntry, "argumentHint" | "arguments" | "kind">, raw: string): ParsedArguments {
   const text = raw.trim();
   const declared = entry.arguments ?? [];
@@ -155,7 +139,6 @@ export function parseArguments(entry: Pick<ICommandEntry, "argumentHint" | "argu
     if (word.key !== null && names.has(word.key)) {
       named.set(word.key, word.text);
     } else {
-      // a `key=` that names no argument is ordinary text: the word as it was typed
       positional.push(word.key === null ? word : { ...word, key: null, text: text.slice(word.start, word.end) });
     }
   }
@@ -189,7 +172,6 @@ export function parseArguments(entry: Pick<ICommandEntry, "argumentHint" | "argu
       values[argument.name] = value;
     }
   }
-  // a command with no declaration takes free text only when it is a prompt (it goes to `$ARGUMENTS`)
   const freeText = declared.length === 0 && entry.kind === CommandKind.Prompt;
   if (next < positional.length && !freeText) {
     problems.push({ kind: ArgumentProblemKind.Unexpected, text: text.slice(positional[next]!.start).trim(), hint });
@@ -200,7 +182,6 @@ export function parseArguments(entry: Pick<ICommandEntry, "argumentHint" | "argu
   return { kind: ParsedKind.Parsed, values, raw: text, words: words.map((word) => word.text) };
 }
 
-/** Arguments given as an object (`commands.run` with `arguments: { title: "x" }`), validated like the text form. */
 export function parseArgumentObject(entry: Pick<ICommandEntry, "argumentHint" | "arguments" | "kind">, given: Readonly<Record<string, unknown>>): ParsedArguments {
   const declared = entry.arguments ?? [];
   const hint = argumentHint(entry);
@@ -237,7 +218,6 @@ export function parseArgumentObject(entry: Pick<ICommandEntry, "argumentHint" | 
   return { kind: ParsedKind.Parsed, values, raw: words.join(" "), words };
 }
 
-/** A person's sentence for one problem. */
 export function describeProblem(problem: ArgumentProblem): string {
   switch (problem.kind) {
     case ArgumentProblemKind.Missing:

@@ -8,8 +8,6 @@ import { PluginAudit } from "@agent-harness/host/PluginAudit";
 import { PluginGrants } from "@agent-harness/host/PluginGrants";
 import type { IGrantStore } from "@agent-harness/host/PluginGrants";
 
-// The plugin audit trail (docs/PLUGIN_CAPABILITIES.md, "Audit"): each grant change publishes one `plugin.audit` fact after its write;
-// a refused use is recorded; a write that did not commit records nothing; the writer has no update or delete.
 
 const Tools = PluginCapability.ContributeTools;
 const plugin = { id: "p", capabilities: [Tools], trust: PluginTrust.User, bundle: "h1" };
@@ -42,7 +40,7 @@ describe("a grant change publishes one fact", () => {
   ];
   test.each(table)("$name by $actor", async ({ act, actor }) => {
     const { grants, audit, published } = world();
-    grants.get("p", "h1", Tools); // the declared event: requested
+    grants.get("p", "h1", Tools);
     await grants.flush();
     await audit.flush();
     published.length = 0;

@@ -1,20 +1,7 @@
-/**
- * The two pattern languages a model writes, compiled once for every caller: a glob over paths and a regular expression over
- * text. The history search (`sessions/search/Glob.ts`, `Grep.ts`) and the file tools (`glob`, `grep` in
- * `agent/tools/FileSearch.ts`) share these, so the limits and the refusal codes are the same everywhere.
- *
- * A refusal is a `PatternError` with the code the callers already speak: `invalid_input`, `pattern_too_long`, `bad_pattern`.
- *
- * The glob: `*` is any run of characters but `/`, `**` any run at all, `?` one character but `/`, `{a,b}` either. Case
- * matters; nothing else is special. With `globstar`, a `**` followed by `/` also matches no folder at all (`**` + `/*.cs`
- * finds `a.cs` as well as `x/y/a.cs`), as a shell does.
- */
 
 import { AiErrorCode } from "./ErrorCodes";
 
-/** The longest glob a search takes. */
 export const GLOB_MAX = 200;
-/** The longest regular expression a search takes. */
 export const GREP_MAX_PATTERN = 200;
 
 export class PatternError extends Error {
@@ -30,7 +17,6 @@ export class PatternError extends Error {
 
 const escapeChar = (char: string): string => char.replace(/[.+^$()|[\]\{}*?]/g, "\$&");
 
-/** The glob as a regular expression over a whole path. */
 export function globToRegExp(glob: string | null | undefined, options: { readonly globstar?: boolean } = {}): RegExp {
   if (glob === null || glob === undefined || glob === "") {
     throw new PatternError(AiErrorCode.InvalidInput, "glob needs a glob");
@@ -74,7 +60,6 @@ export function globToRegExp(glob: string | null | undefined, options: { readonl
   return new RegExp(`^${out}$`);
 }
 
-/** The pattern as JavaScript compiles it, with `flags` (the history search is case-insensitive). */
 export function compileRegex(pattern: string | null | undefined, flags: string = "i"): RegExp {
   if (pattern === null || pattern === undefined || pattern === "") {
     throw new PatternError(AiErrorCode.InvalidInput, "grep needs a pattern");

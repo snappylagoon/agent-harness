@@ -160,7 +160,6 @@ export async function retryAutomationRun(env: SessionEnv, input: RetryAutomation
   if (grant.id === prior.snapshot.grantId || grant.intent.scriptId !== prior.snapshot.scriptId || grant.intent.revision !== prior.snapshot.revision || grant.intent.sourceSha256 !== prior.snapshot.sourceSha256 || grant.intent.target !== prior.snapshot.target || grant.intent.inputsHash !== inputHash(prior.snapshot.inputs)) invalid("retry requires new explicit authority for the original pinned work");
   return startAutomationRun(env, { caller: input.caller, sessionId: prior.sessionId, requestId: input.requestId, grantId: grant.id, inputs: input.inputs }, { ...trusted, retryOf: prior.id });
 }
-/** Trusted effect port only: deliberately absent from client protocol and IHost. Caller owns commit. */
 export async function applyAutomationRunEvent(env: SessionEnv, runId: string, event: AutomationRunEvent, expectedRevision?: number): Promise<AutomationRun> {
   const run = await env.uow.automationRuns.get(runId);
   if (!run) return missing();
@@ -170,7 +169,6 @@ export async function applyAutomationRunEvent(env: SessionEnv, runId: string, ev
   return next;
 }
 
-/** Live checks for trusted effects and upload reads, in addition to the immutable authority snapshot. */
 export async function automationRunAuthorized(env: SessionEnv, run: AutomationRun): Promise<boolean> {
   const session = await env.uow.sessions.get(run.sessionId);
   const grant = await env.uow.automationGrants.get(run.snapshot.grantId);

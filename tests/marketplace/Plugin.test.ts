@@ -10,8 +10,6 @@ import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "../host/QuietChat";
 import { bundle, catalogue, cleanTemp, commitAll, put, temp } from "./Support";
 
-// The whole of S5 and S6 through a running host: a person adds a marketplace and installs a plugin with the `/plugin:*` commands, the bundle's skills and
-// commands appear (and go when it is uninstalled), a bundle in a folder loads, and what is not allowed is refused.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const hosts: IHost[] = [];
@@ -90,7 +88,6 @@ describe("through the /plugin commands", () => {
     expect(await names(host)).not.toContain("tools:lint");
     expect(host.kernel.root.agents.get("tools:reviewer")).toBeUndefined();
 
-    // an install asks for confirmation first: unconfirmed it is refused, and nothing is installed
     await expect(run(host, sessionId, "plugin:install", "tools@team")).rejects.toThrow(/asks for confirmation/);
     expect(await names(host)).not.toContain("tools:lint");
 
@@ -98,7 +95,6 @@ describe("through the /plugin commands", () => {
     await until(async () => (await names(host)).includes("tools:lint"), "the installed skill is a command");
     expect(await names(host)).toEqual(expect.arrayContaining(["tools:lint", "tools:fix"]));
     expect(host.kernel.root.skills.get("tools:lint")?.invoke?.({ arguments: "the diff" })).toBe("Lint the diff.");
-    // the bundle's agent is in the catalogue, read-only, with no skill missing (it names its own bundle's)
     expect(host.kernel.root.agents.get("tools:reviewer")).toMatchObject({ origin: "bundle:tools", canEdit: false });
     expect(host.listAgents().items.find((one) => one.id === "tools:reviewer")?.missing.skills).toEqual([]);
 

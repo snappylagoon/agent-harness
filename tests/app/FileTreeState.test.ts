@@ -63,7 +63,7 @@ describe("the rows of the tree", () => {
 });
 
 describe("the keys of the tree", () => {
-  const rows = visibleRows(open); // src (open), x.ts, b.md
+  const rows = visibleRows(open);
   test.each<[string, string | null, string, FileTreeEvent | null]>([
     ["Down with nothing selected picks the first", null, "ArrowDown", { type: E.Select, path: "/a/src" }],
     ["Down moves", "/a/src", "ArrowDown", { type: E.Select, path: "/a/src/x.ts" }],

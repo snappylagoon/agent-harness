@@ -8,7 +8,6 @@ import { bytesLabel, orNone, renderPairs, renderTable, inline } from "../Format"
 import { readJsonInput } from "../Input";
 import { mediaTypeOf } from "./Files";
 
-// The data plugins keep, through the public API (docs/PLUGIN_DATA.md, "Public API"). The group is `plugin-data`; the wire says `plugin_data`.
 
 type Json = Record<string, unknown>;
 type CollectionRow = { plugin: string; name: string; tier: string; scopes: readonly string[]; schemaVersion: number; api: string };
@@ -41,7 +40,6 @@ const recordPairs = (r: RecordRow): string =>
     ["data", inline(r.data, 400)],
   ]);
 
-/** A JSON object from `--data`, or from standard input when the flag is left out. */
 async function dataOf(ctx: Context): Promise<Json> {
   const text = ctx.flags.string("data");
   let value: unknown;

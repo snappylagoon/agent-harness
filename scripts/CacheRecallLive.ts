@@ -1,17 +1,3 @@
-// Live check that memory recall keeps the previous turn's prompt cache warm (docs/specs/CACHE_IMPROVEMENT_PLAN.md, C3).
-//
-//   bun scripts/CacheRecallLive.ts <model> [turns=8] [stepTimeoutSeconds=120] [db=examples/.cache-recall-live.db]
-//   e.g. AWS_PROFILE=root-dev AWS_REGION=eu-west-1 AWS_DEFAULT_REGION=eu-west-1 bun scripts/CacheRecallLive.ts bedrock-eu:eu.anthropic.claude-haiku-5-5 8
-//
-// One session of the `chat` graph with recall on (`operations.memory.operations.recall: { enabled, options: { judge: false } }`: no judge, so no extra model call), the
-// session's own facts seeded by hand (three per topic, four topics) and every turn's message naming one topic, so recall injects that topic's
-// facts on every turn. Search is lexical (no embedder). The system text is padded just over the model's cache minimum, so the recalled body
-// is a visible share of the prompt.
-// Per turn: cacheRead, cacheWrite, uncached input, whether recall injected, and from turn 2 on
-//   reread = cacheRead(N) / (cacheRead(N-1) + cacheWrite(N-1))   how much of what the previous turn had in cache this turn read again
-//   lost   = (cacheRead(N-1) + cacheWrite(N-1)) - cacheRead(N)   tokens the previous turn cached that this turn did not read
-// The hit rate is computed inline (no helper), so this one file runs unchanged on an older commit.
-// Exit 1: a turn spent no tokens, or recall never injected. A step that takes longer than the timeout prints `STALE: <step>` and exits 1.
 
 import { existsSync, rmSync } from "node:fs";
 
@@ -35,7 +21,6 @@ const timeoutMs = Number(timeoutArg) * 1000;
 const started = Date.now();
 const elapsed = (): string => `${((Date.now() - started) / 1000).toFixed(1)}s`;
 
-/** A step that does not finish in time is stale: say which, and stop. */
 async function within<T>(step: string, work: PromiseLike<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stale = new Promise<never>((_, reject) => {
@@ -57,13 +42,11 @@ function cleanDb(): void {
       try {
         rmSync(file);
       } catch {
-        // still open on Windows until the process ends: the next run removes it
       }
     }
   }
 }
 
-// Four topics of four distinctive words each; a turn names one topic's words, so that topic's facts are found (lexical relevance 0.4 or more).
 const topics = [
   ["zebra", "migration", "quartz", "scheduler"],
   ["falcon", "billing", "ledger", "reconciliation"],
@@ -88,7 +71,6 @@ try {
   await storage.createSchema();
   const uow = await storage.unitOfWork();
   await uow.sessionTypes.add(newSessionType({ code: "chat", name: "Chat" }));
-  // recall on, judge off (no extra model call), the session's own facts only, search by words (no embedder)
   await uow.sessionTypes.addSettings(
     newSessionTypeSettings({
       sessionType: "chat",
@@ -103,7 +85,6 @@ try {
   await uow.timelines.add(timeline);
   session.activeTimelineId = timeline.id;
   await uow.sessions.save(session);
-  // the facts' source turn lives in a second session, so it is never one of the turns this session is handed (the gate drops those)
   const origin = newSession({ agentRef: "agent", sessionType: "chat", ownerId: "ann" });
   await uow.sessions.add(origin);
   const originTimeline = newSessionTimeline({ sessionId: origin.id });
@@ -135,7 +116,6 @@ try {
   await uow.commit();
   console.log(`[${elapsed()}] session ${session.id} on ${model}, ${turns} turns, ${seeded} facts seeded`);
 
-  // a system text just over the model's cache minimum (512 tokens on Haiku 5.5, 1024 on most others), with a unique label
   const label = `cache-recall-${Date.now().toString(36)}`;
   const padding = Array.from({ length: 24 }, (_, n) => `Rule ${n + 1} of ${label}: answer in one short sentence and never repeat the question.`).join("\n");
   const registry = registerHarnesses(AiHarnessRegistry.default());
@@ -155,7 +135,6 @@ try {
         settings: { generation: { text: { maxOutputTokens: 200 } } },
       });
       agent.onEvent((event) => {
-        // the facts recall chose are a record in the turn's transcript: a message appended with the `memory_recalled` extension
         const seen = event as unknown as { kind: string; message?: AiMessage };
         if (seen.kind === AiAgentEventKind.MessageAppended && seen.message !== undefined) {
           if (aiMessageExtensions(seen.message, AiMemoryRecalledExtension).some((record) => record.facts.length > 0)) {

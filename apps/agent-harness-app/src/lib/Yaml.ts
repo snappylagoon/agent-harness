@@ -1,12 +1,8 @@
-// The small part of YAML the app reads and writes with no YAML library (the demo world's agent files, and the front matter of a prompt command; the app depends on the client
-// SDK only): block maps, block lists, `|` text blocks, flow lists (`[a, b]`) and flow maps (`{ name: x }`), quoted and plain scalars, and comments. The
-// engine reads real YAML; this is the app's own subset. A text it cannot read throws an `Error` that names the line.
 
 type Json = unknown;
 
 const indentOf = (line: string): number => line.length - line.trimStart().length;
 
-/** A plain or quoted scalar of YAML as a value. */
 function scalar(text: string): Json {
   const value = text.trim();
   if (value === "" || value === "null" || value === "~") {
@@ -43,7 +39,6 @@ function scalar(text: string): Json {
   return value.replace(/\s+#.*$/, "");
 }
 
-/** The parts of a flow collection, split at the commas that are not inside quotes. */
 function splitFlow(text: string): string[] {
   const parts: string[] = [];
   let quote = "";
@@ -151,7 +146,6 @@ const PLAIN = /^[A-Za-z0-9_./][A-Za-z0-9_./ -]*$/;
 const asScalar = (value: Json): string =>
   typeof value === "string" && PLAIN.test(value) && !/^(true|false|null|~|-?\d+(\.\d+)?)$/.test(value) && value === value.trim() && !value.includes(": ") ? value : JSON.stringify(value);
 
-/** A value as the lines of YAML under `key`, indented by `indent`. */
 function entry(key: string, value: Json, indent: number): string[] {
   const pad = " ".repeat(indent);
   if (typeof value === "string" && value.includes("\n")) {

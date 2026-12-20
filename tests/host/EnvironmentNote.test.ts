@@ -9,7 +9,6 @@ import type { SessionNoteContext } from "@agent-harness/host/Notes";
 import { shellName } from "@agent-harness/host/SystemInfo";
 import type { SystemInfo } from "@agent-harness/host/SystemInfo";
 
-// The environment note: its exact text, the notes.enabled gate, the re-tell rule (once a day) and the shell name.
 
 const lisbon: SystemInfo = { platform: "linux", arch: "x64", osVersion: "Test OS 1.0", shell: "bash", timeZone: "Europe/Lisbon" };
 const at = (iso: string, system: SystemInfo = lisbon) => ({ now: () => new Date(iso), system });

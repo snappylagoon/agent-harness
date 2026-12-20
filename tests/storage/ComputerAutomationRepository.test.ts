@@ -12,7 +12,6 @@ const window = { windowId: "w", processId: 7, processCreationTime: 100 };
 const identity = (sessionId: string) => ({ tenant: "default", sessionId, targetId: "tg", controllerInstanceId: "c", controllerEpoch: 1, leaseEpoch: 1, grantId: "gr", expiresAt: 9 });
 const ready = { phase: "ready", observation: { target: { targetEpoch: 1 }, snapshot: null } } as const;
 
-/** Runs `steps` on a fresh session in one unit and returns the computer events it committed, in order. */
 async function events(steps: (repository: import("@agent-harness/sessions").IComputerAutomationRepository, sessionId: string) => Promise<void>) {
   const uow = await store.storage.unitOfWork();
   const { session } = await seedSession(uow);

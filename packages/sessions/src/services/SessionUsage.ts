@@ -1,11 +1,3 @@
-/**
- * What sessions have used and what is running, across sessions: `countActiveTurns` and `usageReport`.
- *
- * `turns.usage` is one session's. A cap on a person's active runs, a team's daily quota and an analytics page need totals
- * across sessions, so these are the same numbers over the sessions the caller may view (`SessionEnv.access`), narrowed by
- * what they ask: a platform's quota job calls with a caller whose policy sees everything, and a person asking about their
- * own runs sees their own. They only read. Whether a number is a limit is the platform's to decide.
- */
 
 import { type AiCaller, OPERATIONS, isOperationId } from "@agent-harness/core";
 import { visibilityNothing } from "../Access";
@@ -17,7 +9,6 @@ import { attemptRefOf } from "../OperationRuns";
 import { loadSession, requireInput, requireNonEmpty } from "./Support";
 import type { SessionEnv } from "./Support";
 
-/** Which sessions: the ones the caller may view, narrowed by these. */
 export type UsageScope = {
   readonly caller: AiCaller;
   readonly ownerId?: string | null;
@@ -25,7 +16,6 @@ export type UsageScope = {
   readonly sessionType?: string | null;
   readonly trigger?: string | null;
   readonly source?: string | null;
-  /** Every one of them must match. */
   readonly labels?: Readonly<Record<string, string>>;
 };
 
@@ -44,12 +34,10 @@ function where(env: SessionEnv, scope: UsageScope): UsageFilter {
 export type CountActiveTurnsInput = UsageScope;
 
 export type CountActiveTurnsOutput = {
-  /** Pending, running, waiting: the turns that have not ended. */
   readonly byState: ReadonlyMap<SessionTurnState, number>;
   readonly total: number;
 };
 
-/** The turns that have not ended, by state, over the sessions the caller may view: what a cap on active runs reads. */
 export async function countActiveTurns(env: SessionEnv, input: CountActiveTurnsInput): Promise<CountActiveTurnsOutput> {
   if (visibilityNothing(env.access.visibility(input.caller))) {
     return { byState: new Map(), total: 0 };
@@ -59,25 +47,16 @@ export async function countActiveTurns(env: SessionEnv, input: CountActiveTurnsI
 }
 
 export type UsageReportInput = UsageScope & {
-  /** `none` (one row for the total) when left out. */
   readonly groupBy?: UsageGroup | OperationUsageGroup;
-  /** Which label, when `groupBy` is `label`: and only then. */
   readonly labelKey?: string | null;
-  /** Inclusive; a turn counts in the window it started in. */
   readonly startedFrom?: Date | null;
-  /** Exclusive. */
   readonly startedTo?: Date | null;
 };
 
 export type UsageReportOutput = {
-  /** Largest cost first; one row for the total when ungrouped (none when nothing was used). Grouped by aspect or operation (the usage ledger's purposes), a row counts calls, one per attempt, in `turns`. */
   readonly rows: readonly UsageRow[];
 };
 
-/**
- * Turns, tokens and cost over a window, over the sessions the caller may view, optionally grouped by owner, agent, type,
- * trigger, source or a label. Priced turns only add to the cost: a turn that ended with no price is counted apart.
- */
 export async function usageReport(env: SessionEnv, input: UsageReportInput): Promise<UsageReportOutput> {
   const group = input.groupBy ?? UsageGroup.None;
   const labelKey = input.labelKey ?? null;
@@ -104,7 +83,6 @@ export async function usageReport(env: SessionEnv, input: UsageReportInput): Pro
 
 export type GetSessionUsageInput = { readonly caller: AiCaller; readonly sessionId: string };
 
-/** What one session has used over every turn on every branch: the session must be viewable by the caller (else `session_not_found`). */
 export async function getSessionUsage(env: SessionEnv, input: GetSessionUsageInput): Promise<SessionUsage> {
   const session = await loadSession(env, input.sessionId, input.caller);
   return await env.uow.turns.usage(session.id);
@@ -112,21 +90,17 @@ export async function getSessionUsage(env: SessionEnv, input: GetSessionUsageInp
 
 export type ListTurnCallsInput = { readonly caller: AiCaller; readonly sessionId: string; readonly turnId: string };
 
-/** One model call of a turn: what it billed and cost (`SessionMessageUsage`) and, when it was recorded, what its request was made of. */
 export type TurnCall = {
   readonly usage: SessionMessageUsage;
   readonly context: SessionMessageContext | null;
-  /** Which run and attempt of which operation made the call; null for the turn's own calls. */
   readonly operation: { readonly aspect: string; readonly operation: string; readonly runId: string; readonly attempt: number } | null;
 };
 
-/** The operation a ledger row belongs to (its purpose is the operation's id, its message id names the run and the attempt), or null. */
 function operationOf(usage: SessionMessageUsage): TurnCall["operation"] {
   const ref = isOperationId(usage.purpose) ? attemptRefOf(usage.messageId) : null;
   return ref === null || !isOperationId(usage.purpose) ? null : { aspect: OPERATIONS[usage.purpose].aspect, operation: usage.purpose, runId: ref.runId, attempt: ref.n };
 }
 
-/** The calls a turn made, in the order they were made, each with its usage and composition: the turn's tokens are their sum. */
 export async function listTurnCalls(env: SessionEnv, input: ListTurnCallsInput): Promise<{ readonly turnId: string; readonly items: readonly TurnCall[] }> {
   const session = await loadSession(env, input.sessionId, input.caller);
   const turn = await env.uow.turns.get(input.turnId);

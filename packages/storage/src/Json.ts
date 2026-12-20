@@ -1,9 +1,3 @@
-/**
- * The JSON every storage adapter writes into a text column: plain JSON that also keeps what JSON cannot. A `Date` is written as
- * `{"$date": iso}` and a `Uint8Array` as `{"$bytes": base64}`, and both come back as they were (the Python
- * `model_dump(mode="json")` and validate round-trip the same two). The tags are exact, so a string that merely looks like a date
- * stays a string. Every ORM adapter uses this codec, so any of them reads another's rows.
- */
 
 export function encodeJson(value: unknown): string {
   return JSON.stringify(value, function replacer(this: Record<string, unknown>, key: string, item: unknown): unknown {
@@ -19,7 +13,6 @@ export function encodeJson(value: unknown): string {
 }
 
 export function decodeJson(text: string): unknown {
-  // A unicode escape can spell part of a tag key in data written by another encoder.
   if (!text.includes('"$date"') && !text.includes('"$bytes"') && !text.includes("\\u")) {
     return JSON.parse(text);
   }

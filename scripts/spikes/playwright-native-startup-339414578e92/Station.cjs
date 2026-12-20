@@ -1,5 +1,3 @@
-// Fixed native differential only: NULL station open-or-create can reuse a
-// logon-session object. Never changes its DACL, selects it, or opens its UI.
 const ffi = require('koffi');
 const fs = require('node:fs');
 const kernel = ffi.load('kernel32.dll'), user = ffi.load('user32.dll'), advapi = ffi.load('advapi32.dll');

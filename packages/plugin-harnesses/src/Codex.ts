@@ -3,7 +3,6 @@ import { cliHarnessConfig } from "./Cli";
 import { harnessPlugin } from "./Support";
 import { codexRuntime, CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "@agent-harness/harnesses";
 
-/** Codex over app-server. Desktop opts into the person's account; explicit gateway routing remains available elsewhere. */
 export default harnessPlugin({
   name: new CodexBinding().name,
   description: "the codex CLI as the loop, over its app-server, with approvals held",

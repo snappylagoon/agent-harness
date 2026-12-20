@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { OutputCap, chooseShell, detachedIdiom, killTree, describeShell, runShell, scrubbedEnvironment, shellArgv } from "@agent-harness/agent/tools/Shell";
 import type { ShellHost, ShellKind, ShellSpec } from "@agent-harness/agent/tools/Shell";
 
-// The platform shell: which one is chosen and how it is called (every platform, on any machine), and real short commands on this one.
 
 const host = (platform: NodeJS.Platform, ...installed: string[]): ShellHost => ({ platform, has: (program) => installed.includes(program) });
 
@@ -86,7 +85,6 @@ describe("OutputCap", () => {
     expect(text).toContain("[80 bytes cut]");
   });
 
-  // 10 chunks of 10 bytes through a cap of 20: 80 bytes are cut. The spill file is made only when the output is cut.
   const spillDir = mkdtempSync(join(tmpdir(), "ah-spill-"));
   afterAll(() => rmSync(spillDir, { recursive: true, force: true }));
   test.each<[string, number, number | undefined, { cut: number; file: string | null; marker: string | null }]>([
@@ -117,7 +115,6 @@ describe("OutputCap", () => {
   });
 });
 
-// Real commands, in the shell of this machine: only syntax both families share, or a script of our own run by bun.
 const shell = chooseShell();
 const dirs: string[] = [];
 const folder = (): string => {
@@ -127,17 +124,14 @@ const folder = (): string => {
 };
 afterAll(() => {
   for (const dir of dirs) {
-    // On Windows a killed shell can still hold its working folder for a moment; a temp folder left behind is not a failure.
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // best effort
     }
   }
 });
 const run = (command: string, more: { timeoutMs?: number; signal?: AbortSignal; cwd?: string; spill?: { path: string } } = {}) =>
   runShell({ shell, command, cwd: more.cwd ?? folder(), timeoutMs: more.timeoutMs ?? 30_000, maxBytes: 10_000, ...(more.signal === undefined ? {} : { signal: more.signal }), ...(more.spill === undefined ? {} : { spill: more.spill }) });
-/** The command that runs a script of ours with bun, in this shell's quoting. */
 const bun = (script: string): string => {
   const file = join(folder(), "s.js");
   writeFileSync(file, script);
@@ -197,7 +191,6 @@ describe("runShell on this machine", () => {
     expect(out.output).toContain("bytes cut");
   });
 
-  // 50,000 bytes, then the command stays alive until it is stopped: the file holds what was written, whatever ended the call
   test.each<["timeout" | "abort"]>([["timeout"], ["abort"]])("a spill file is kept when the call ends by %s", async (how) => {
     const path = join(folder(), "spill.txt");
     const controller = new AbortController();
@@ -224,8 +217,6 @@ describe("runShell on this machine", () => {
     expect(await gone(pid)).toBe(true);
   }, 30_000);
 
-  // Measured on Windows PowerShell 5: Start-Process with -RedirectStandardOutput hands the child the call's own pipes, so the call lasts as long as the job;
-  // the redirect inside cmd.exe /c (the idiom the description teaches) returns at once, the job outlives the shell, and `taskkill /T` of a still-living parent kills it.
   test.skipIf(process.platform !== "win32" || (shell.kind !== "powershell" && shell.kind !== "pwsh"))("a Start-Process job does not hold the call, outlives the shell, and dies with a killed parent", async () => {
     const job = join(folder(), "job.js");
     writeFileSync(job, "setTimeout(() => {}, 20000)");

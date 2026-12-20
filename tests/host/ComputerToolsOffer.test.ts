@@ -12,15 +12,13 @@ import { computerToolDescriptions } from "@agent-harness/plugin-computer-tools";
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 import { FakeComputerEngine, fakeComputerPort } from "../fixtures/computer-fake/Engine";
 
-// The offer table of the computer tools: the `computer-tools` plugin offers them through the `turnTools` registry, on a kernel with a port
-// (the fake engine, or a stub that is unavailable). The port itself has its own tests (ComputerPort.test.ts).
 
 setDefaultTimeout(60_000);
 const ann = AiCallerSchema.parse({ id: "ann" });
 const ROOT = join(import.meta.dir, "../..");
 const dirs: string[] = [];
 const scratch = (): string => { const dir = mkdtempSync(join(tmpdir(), "host-ct-offer-")); dirs.push(dir); return dir; };
-afterAll(() => { for (const dir of dirs.splice(0)) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* held */ } });
+afterAll(() => { for (const dir of dirs.splice(0)) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {  } });
 
 const NAMES = Object.keys(computerToolDescriptions);
 const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;

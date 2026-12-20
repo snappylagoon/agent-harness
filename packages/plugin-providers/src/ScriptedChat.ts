@@ -1,10 +1,8 @@
 import { type ChatResult, type ChatRequest, type ChatStreamChunk, ChatFinishReason } from "@agent-harness/core";
 import type { ChatStreamItem } from "@agent-harness/core/Execution";
 
-/** A tool call a scripted answer makes: the tool's registry id, its input and the `tool_use` id. */
 export type ScriptedChatToolCall = { readonly id: string; readonly name: string; readonly input: Record<string, unknown> };
 
-/** What a scripted answer holds: text, tool calls (the model then stops to use them) and the tokens it reports. */
 export type ScriptedChatAnswer = {
   readonly text?: string;
   readonly tools?: readonly ScriptedChatToolCall[];
@@ -24,7 +22,6 @@ function usageOf(answer: ScriptedChatAnswer): { prompt_tokens: number; completio
   return { prompt_tokens: input, completion_tokens: output, total_tokens: input + output };
 }
 
-/** A `ChatResult` a test scripts from text, tool calls and usage: what a fake binding answers `generate` with. */
 export function scriptedChatResult(answer: ScriptedChatAnswer): ChatResult {
   const tools = answer.tools ?? [];
   return {
@@ -62,7 +59,6 @@ function chunkOf(answer: ScriptedChatAnswer, delta: Record<string, unknown>, fin
   };
 }
 
-/** The same answer as chunks: the text, one chunk per tool call, then the finish with the usage. */
 export function scriptedChatChunks(answer: ScriptedChatAnswer): ChatStreamItem[] {
   const items: ChatStreamItem[] = [chunkOf(answer, { role: "assistant", ...(answer.text === undefined ? {} : { content: answer.text }) }, null)];
   (answer.tools ?? []).forEach((call, index) => {
@@ -72,7 +68,6 @@ export function scriptedChatChunks(answer: ScriptedChatAnswer): ChatStreamItem[]
   return items;
 }
 
-/** The text of every message of a request, one per line: what a scripted answer fills its ids from, and what a test reads. */
 export function textOfRequest(request: ChatRequest): string {
   const parts: string[] = [];
   for (const message of request.messages) {

@@ -24,7 +24,6 @@ const controlClass = "flex h-(--chrome-control-height) w-full shrink-0 items-cen
 const iconClass = "flex size-(--chrome-control-height) shrink-0 items-center justify-center [&>svg]:size-4";
 const rowClass = "flex h-(--chrome-height) shrink-0 items-center px-1";
 
-/** Global shell navigation; its label width is independent of the content sidebar. */
 export function ShellNavigation({ routes, home, width, onWidthChange }: { routes: readonly RouteDef[]; home: string; width: number; onWidthChange: (width: number) => void }) {
   const { engine } = useLocalization();
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
@@ -35,8 +34,6 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
   const ownSidebar = matchRoute(routes, path)?.route.sidebar !== undefined;
   const shownWidth = isMobile ? RAIL_COLLAPSED_WIDTH : clampRailWidth(width);
   const expanded = shownWidth === RAIL_EXPANDED_WIDTH;
-  // A drag follows the pointer with no easing (`data-resizing`, set on the node by the drag hook, not as state); any other change of width (double click, keys) eases: slower to open than to close.
-  // The rail has two widths, so the width changes only where the pointer crosses the midpoint: `resize` runs once per frame and commits only a change.
   const drag = useResizeDrag((event) => {
     event.preventDefault();
     event.currentTarget.focus();
@@ -51,7 +48,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
       }
     };
     return {
-      mark: nav, // `data-resizing` (no easing) from the press to one frame after the end
+      mark: nav,
       resize: (x) => show(clampRailWidth(start + x - startX)),
       finish: (x) => show(clampRailWidth(start + x - startX)),
       cancel: () => show(start),

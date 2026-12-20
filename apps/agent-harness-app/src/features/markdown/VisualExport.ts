@@ -1,4 +1,3 @@
-/** Capture the actual visual, excluding controls and the modal's pan/zoom transform. */
 export async function visualPng(content: HTMLElement): Promise<Blob> {
   const { toBlob } = await import("html-to-image");
   const target = content.querySelector<SVGElement>("svg[aria-roledescription], svg.marks") ?? content;
@@ -12,7 +11,6 @@ export async function visualPng(content: HTMLElement): Promise<Blob> {
   return blob;
 }
 
-/** Use the same PNG capture as copying; release the download URL after handoff. */
 export async function downloadVisual(content: HTMLElement, type: string): Promise<void> {
   const blob = await visualPng(content);
   const url = URL.createObjectURL(blob);

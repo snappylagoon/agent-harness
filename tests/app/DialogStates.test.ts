@@ -11,7 +11,6 @@ import { Overlay, OverlayEventType, reduceOverlay } from "@agent-harness/app/scr
 import { FactDialogEventType, FactDialogKind, NO_FACT_DIALOG, reduceFactDialog } from "@agent-harness/app/screens/memory/FactDialog";
 import type { FactDialog } from "@agent-harness/app/screens/memory/FactDialog";
 
-// The dialogs of the app as one value each: opening replaces, a close only closes the dialog it names, so two are never open together.
 
 const alpha = { id: "a", title: "Alpha" };
 const beta = { id: "b", title: "Beta" };

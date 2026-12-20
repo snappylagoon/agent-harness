@@ -1,15 +1,3 @@
-/**
- * The issues service (docs/specs/PROJECT_WORKSPACE_PLAN.md, 3.5): the task board of a project and of each chat.
- *
- * `IssueService` makes, reads and changes issues. An issue belongs to a project; one made for a chat (`sessionId`) takes the
- * project the chat is bound to and shows on that chat's board. A chat's board is the issues with its `session_id`, the project
- * board is the issues with the project's id. Access is the project's, as in `ProjectService`: viewing needs `View`, every write
- * needs `Admin` (the owner and an editor; a viewer only reads). Issue text is untrusted, so every text is trimmed and capped.
- *
- * Every change appends to the log (`issue_events`). A write is a compare-and-set on `updatedAt` (`issue_conflict`), and a state
- * change must be in `ISSUE_TRANSITIONS` (`issue_transition_invalid`). Each method uses the repositories of the unit of work and
- * never commits: the unit is the caller's.
- */
 
 import {
   AiErrorCode,
@@ -35,23 +23,15 @@ import { ReviewEventKind, reviewStep } from "./ReviewRun";
 export type IssueServiceOptions = {
   readonly uow: ISessionUnitOfWork;
   readonly access: IAccessPolicy;
-  /** The tenant the service serves. */
   readonly tenant: string;
   readonly clock?: Clock;
-  /**
-   * Whether a task of this project, on this chat's board (null: no chat), must be closed by a review run: an agent closing an `in_review`
-   * task is then refused (`issue_review_required`). Default: never. The host wires it to the session setting `delegation.review` being `reviewer`.
-   */
   readonly reviewRequired?: (projectId: string, sessionId: string | null) => Promise<boolean> | boolean;
 };
 
-/** A person or an agent: an assignee, or the author of a change. */
 export type IssueActor = { readonly kind: IssueActorKind; readonly ref: string };
 
-/** An issue with its labels (sorted) and its links to turns, oldest first (an old issue has none). */
 export type IssueView = { readonly issue: Issue; readonly labels: readonly string[]; readonly links: readonly IssueLink[] };
 
-/** A link to write: the turn (and job) that made, picked up or reviewed the issue. */
 export type IssueLinkInput = {
   readonly role: IssueLinkRole;
   readonly sessionId: string;
@@ -63,16 +43,13 @@ export type IssueLinkInput = {
 export type CreateIssueInput = {
   readonly title: string;
   readonly body?: string;
-  /** The project; with `sessionId` it must be the project the chat is bound to (omitted: that one). */
   readonly projectId?: string;
-  /** The chat whose board the issue is on. */
   readonly sessionId?: string;
   readonly parentId?: string;
   readonly assignee?: IssueActor;
   readonly labels?: readonly string[];
   readonly position?: number;
   readonly externalRef?: string;
-  /** The author when it is not the caller as a person (an agent acting for them). */
   readonly actor?: IssueActor;
 };
 
@@ -80,27 +57,20 @@ export type UpdateIssueInput = {
   readonly title?: string;
   readonly body?: string;
   readonly state?: IssueState;
-  /** Required exactly when the issue is `closed` after the change; a reopen clears it. */
   readonly closeReason?: IssueCloseReason;
-  /** An actor to assign; null removes the assignee. */
   readonly assignee?: IssueActor | null;
-  /** The whole label set after the change. */
   readonly labels?: readonly string[];
   readonly position?: number;
-  /** The `updatedAt` the caller read; another write since then gives `issue_conflict`. Omitted: the stored one. */
   readonly expectedUpdatedAt?: Date;
   readonly actor?: IssueActor;
-  /** True only on the `issue_review` tool path: the review run may close an `in_review` task. */
   readonly reviewRun?: boolean;
 };
 
 export type ListIssuesInput = Omit<IssueFilter, "projectId" | "sessionId"> & {
   readonly projectId?: string;
-  /** A chat: its board (the project is the chat's, `projectId` may be left out). */
   readonly sessionId?: string;
 };
 
-/** A text trimmed and checked against its cap; empty is refused when `required`. */
 function cleanText(value: string, field: string, cap: number, required: boolean): string {
   const text = value.trim();
   if (required && text === "") {
@@ -112,7 +82,6 @@ function cleanText(value: string, field: string, cap: number, required: boolean)
   return text;
 }
 
-/** The label set: trimmed, lower case, empty ones dropped, duplicates merged, each and the count capped. */
 export function cleanLabels(labels: readonly string[]): string[] {
   const set = new Set<string>();
   for (const raw of labels) {
@@ -138,7 +107,6 @@ export class IssueService {
     return this.options.uow.issues;
   }
 
-  /** Make an issue, `open`, with its `created` event. The caller needs to change the project. */
   async create(caller: AiCaller, input: CreateIssueInput): Promise<IssueView> {
     const title = cleanText(input.title, "title", ISSUE_LIMITS.title, true);
     const body = cleanText(input.body ?? "", "body", ISSUE_LIMITS.body, false);
@@ -180,7 +148,6 @@ export class IssueService {
     return { issue, labels: await this.issues.listLabels(issue.id), links: await this.issues.listLinks(issue.id) };
   }
 
-  /** The issue of a project by its number. */
   async getByNumber(caller: AiCaller, projectId: string, number: number): Promise<IssueView> {
     await this.load(caller, projectId, ProjectAction.View);
     const issue = await this.issues.getByNumber(this.options.tenant, projectId, number);
@@ -190,7 +157,6 @@ export class IssueService {
     return { issue, labels: await this.issues.listLabels(issue.id), links: await this.issues.listLinks(issue.id) };
   }
 
-  /** A board: a project's issues, or only a chat's (`sessionId`, a subset of the project's). Needs a project or a chat. */
   async list(caller: AiCaller, input: ListIssuesInput): Promise<readonly IssueView[]> {
     const projectId = await this.projectOf(input.projectId, input.sessionId);
     await this.load(caller, projectId, ProjectAction.View);
@@ -205,7 +171,6 @@ export class IssueService {
     }));
   }
 
-  /** Change an issue; each change is logged. Compare-and-set on `updatedAt`. */
   async update(caller: AiCaller, id: string, input: UpdateIssueInput): Promise<IssueView> {
     const issue = await this.find(caller, id, ProjectAction.Admin);
     const actor = input.actor ?? this.actorOf(caller);
@@ -220,7 +185,6 @@ export class IssueService {
         throw new SessionConflict(AiErrorCode.IssueTransitionInvalid, `an issue cannot go from ${issue.state} to ${input.state}`);
       }
     }
-    // the setting is read only when everything else already says refuse
     const probe = reviewStep(
       { issueState: issue.state, rounds: 0 },
       { kind: ReviewEventKind.CloseRequest, to: state, byAgent: input.actor?.kind === IssueActorKind.Agent, reviewRun: input.reviewRun === true, settingReviewer: true },
@@ -303,17 +267,12 @@ export class IssueService {
     return { issue: next, labels, links: await this.issues.listLinks(issue.id) };
   }
 
-  /** Add a comment to the log of an issue (capped). The caller needs to change the project. */
   async comment(caller: AiCaller, id: string, text: string, actor?: IssueActor): Promise<IssueEvent> {
     const issue = await this.find(caller, id, ProjectAction.Admin);
     const body = cleanText(text, "comment", ISSUE_LIMITS.comment, true);
     return await this.log(issue, actor ?? this.actorOf(caller), IssueEventKind.Commented, { text: body });
   }
 
-  /**
-   * Link the issue to a turn. Idempotent on `(issue, role, session, turn)`: only a new link appends a `linked` log event (and so
-   * one `issue.updated` on the bus, which carries no session id). True when a link was written.
-   */
   async link(caller: AiCaller, id: string, link: IssueLinkInput, actor?: IssueActor): Promise<boolean> {
     const issue = await this.find(caller, id, ProjectAction.Admin);
     const row = newIssueLink({
@@ -336,19 +295,16 @@ export class IssueService {
     return true;
   }
 
-  /** The links of an issue, oldest first. */
   async links(caller: AiCaller, id: string): Promise<readonly IssueLink[]> {
     const issue = await this.find(caller, id, ProjectAction.View);
     return await this.issues.listLinks(issue.id);
   }
 
-  /** The log of an issue, oldest first. */
   async events(caller: AiCaller, id: string): Promise<readonly IssueEvent[]> {
     const issue = await this.find(caller, id, ProjectAction.View);
     return await this.issues.listEvents(issue.id);
   }
 
-  // ---- internals ----
 
   private actorOf(caller: AiCaller): IssueActor {
     return { kind: IssueActorKind.Person, ref: caller.id };
@@ -364,7 +320,6 @@ export class IssueService {
     return event;
   }
 
-  /** The project of a request: the given one, or the one the chat is bound to; they must agree. */
   private async projectOf(projectId: string | undefined, sessionId: string | undefined): Promise<string> {
     if (sessionId !== undefined) {
       const binding = await this.options.uow.sessionProjects.get(sessionId);
@@ -382,7 +337,6 @@ export class IssueService {
     return projectId;
   }
 
-  /** The issue, when its project allows `action`: one the caller may not even view is not found. */
   private async find(caller: AiCaller, id: string, action: ProjectAction): Promise<Issue> {
     const issue = await this.issues.get(this.options.tenant, id);
     if (issue === null) {

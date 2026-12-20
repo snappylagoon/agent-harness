@@ -3,13 +3,10 @@ import { readFileSync } from "node:fs";
 import { UsageError } from "./Args";
 import type { Flags } from "./Args";
 
-/** The config file: named profiles, one of them the default. Written by `agha profile`; a person may edit it. */
 export type Profile = {
   readonly url?: string;
   readonly token?: string;
-  /** The name of an environment variable that holds the token (keeps it out of the file). */
   readonly tokenEnv?: string;
-  /** In-process: the plugins file and what the host takes. */
   readonly local?: LocalSettings;
 };
 
@@ -22,12 +19,10 @@ export type LocalSettings = {
 
 export type ConfigFile = { readonly defaultProfile?: string; readonly profiles?: Readonly<Record<string, Profile>> };
 
-/** Where each setting came from, so `agha config` and an error can say it. */
 export type Settings = {
   readonly mode: "remote" | "local" | "none";
   readonly profile: string | null;
   readonly url: string | null;
-  /** The secret itself: only the connection reads it; nothing prints it. */
   readonly token: string | null;
   readonly tokenSource: string | null;
   readonly local: LocalSettings;
@@ -42,7 +37,6 @@ function pick<K extends keyof LocalSettings>(key: K, value: string | undefined):
   return value === undefined ? {} : { [key]: value };
 }
 
-/** The first line of `--token-file`, trimmed; the message names the file, never its content. */
 function tokenFromFile(path: string): string {
   let text: string;
   try {
@@ -57,7 +51,6 @@ function tokenFromFile(path: string): string {
   return token;
 }
 
-/** Flag, then environment, then the profile: the first that is set wins. `stdinToken` is the line `--token-stdin` read. */
 export function resolveSettings(flags: Flags, env: Env, file: ConfigFile, stdinToken?: string): Settings {
   const profileName = flags.string("profile") ?? nonEmpty(env["AGENT_HARNESS_PROFILE"]) ?? file.defaultProfile ?? null;
   const profile: Profile = (profileName === null ? undefined : file.profiles?.[profileName]) ?? {};
@@ -90,7 +83,6 @@ export function resolveSettings(flags: Flags, env: Env, file: ConfigFile, stdinT
   };
 }
 
-/** Text with every secret replaced: applied to everything the program writes. */
 export function redactor(secrets: readonly (string | null)[]): (text: string) => string {
   const known = secrets.filter((secret): secret is string => secret !== null && secret.length >= 4);
   return (text) => known.reduce((acc, secret) => acc.split(secret).join("***"), text);

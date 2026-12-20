@@ -23,36 +23,22 @@ import { followSpeech } from "./Speech";
 import { attachTerminal, shellView, watchTerminals } from "./Terminals";
 import { watchApprovals, watchJobs, watchMemory, watchSessions, watchUi } from "./Watches";
 
-// The one table that says which host call answers which protocol method: every method of the catalogue has a row (a test fails for one
-// that has none, so a method never answers `not_implemented` by accident). To bind a new one, add a row:
-// `"sessions.get": (c, p) => c.host.getSession(...)`.
-//
-// A row receives the call context and the params in the SDK's spelling (camelCase, the schema's defaults filled in, a path parameter
-// among them), and returns what the host returned. The dispatcher spells the keys back in snake_case, turns dates into ISO strings and
-// checks the result against the method's schema, so a row only maps names and shapes the host and the wire do not share
-// (`Adapters.ts`). The caller comes from the token (`c.caller`), never from the params. The tenant is the host's: a host serves one
-// tenant (docs/API_SERVER.md, "Tenants"); `sessions.create` is the one call that takes the token's tenant.
 
-/** Params of a method: the shape of its zod schema, which the dispatcher has already checked. */
 export type Params = Record<string, any>;
 
 export type Binding = (c: CallContext, p: Params) => unknown;
 
-/** A subscription: its notifications in order, until the generator ends or the reader stops pulling. */
 export type StreamBinding = (c: CallContext, p: Params) => AsyncGenerator<StreamItem, void, undefined>;
 
 const who = (c: CallContext) => c.caller.caller;
-/** Automation is session-owned; a matching caller ID is insufficient under another authenticated tenant. */
 const automationCaller = (c: CallContext, code: typeof AiErrorCode.AutomationResourceNotFound | typeof AiErrorCode.BrowserResourceNotFound = AiErrorCode.AutomationResourceNotFound) => {
   if (c.caller.tenant !== c.host.tenant) throw ApiError.fromBody({ code, message: code === AiErrorCode.BrowserResourceNotFound ? "browser resource not found" : "automation resource not found", details: null });
   return who(c);
 };
 
-/** The scope a token needs for what a command asks of the session: the command's own requirement, held by the token as well as by the caller. */
 const REQUIRES_SCOPE: Readonly<Record<Parameters<CommandHolds>[0], string>> = { view: Scope.SessionsRead, run: Scope.TurnsRun, admin: Scope.SessionsWrite };
 const tokenHolds = (c: CallContext) => (requires: Parameters<CommandHolds>[0]): boolean => scopeAllows(c.caller.scopes, REQUIRES_SCOPE[requires]);
 
-/** Both ends inclusive, as HTTP states a range; null when no byte of the file is in it. */
 function resolveRange(range: ByteRange, size: number): { readonly start: number; readonly end: number } | null {
   const start = range.suffix === undefined ? (range.start ?? 0) : Math.max(0, size - range.suffix);
   const end = range.suffix === undefined ? Math.min(range.end ?? size - 1, size - 1) : size - 1;
@@ -79,7 +65,6 @@ async function readFileBytes(c: CallContext, p: Params): Promise<Download> {
   return new Download(part.stream, file.mediaType, file.name, file.bytes, range);
 }
 
-/** The bytes of a plugin file: the whole file, or the part a Range names (the stream is cut here: the store has no ranged read). */
 async function readPluginFile(c: CallContext, p: Params): Promise<Download> {
   const { meta, stream } = await c.host.pluginDataFileGet({ caller: who(c), plugin: p.plugin as string, collection: p.collection as string, id: p.id as string, field: p.field as string, scopeKind: p.scopeKind as string | undefined, scopeId: p.scopeId as string | undefined });
   if (c.range === undefined) {
@@ -93,7 +78,6 @@ async function readPluginFile(c: CallContext, p: Params): Promise<Download> {
   return new Download(range.start === 0 && range.end === meta.bytes - 1 ? stream : byteRangeOf(stream, range.start, range.end + 1), meta.mediaType, meta.name, meta.bytes, range);
 }
 
-/** The bytes `[start, end)` of a stream. */
 function byteRangeOf(stream: ReadableStream<Uint8Array>, start: number, end: number): ReadableStream<Uint8Array> {
   const reader = stream.getReader();
   let at = 0;
@@ -123,7 +107,6 @@ function byteRangeOf(stream: ReadableStream<Uint8Array>, start: number, end: num
   });
 }
 
-/** `after` of a turn feed: the last `seq` the client has. */
 function afterSeqOf(after: unknown): number {
   const seq = Number(after);
   if (!Number.isSafeInteger(seq) || seq < 0) {
@@ -132,7 +115,6 @@ function afterSeqOf(after: unknown): number {
   return seq;
 }
 
-/** `sessions.transcript`'s cursor is the depth the page starts after (the service pages by `afterDepth`). */
 function afterDepthOf(cursor: unknown): number | undefined {
   if (cursor === undefined) {
     return undefined;
@@ -144,7 +126,6 @@ function afterDepthOf(cursor: unknown): number | undefined {
   return depth;
 }
 
-/** `sessions.operations.list`'s cursor is the instant the next page starts before (the start of the last run shown). */
 function beforeOf(cursor: unknown): Date | undefined {
   if (cursor === undefined) {
     return undefined;
@@ -156,7 +137,6 @@ function beforeOf(cursor: unknown): Date | undefined {
   return at;
 }
 
-/** The target of a feedback call, and the surface the client says it is (the trust is the server's: the caller is the token's). */
 const feedbackOf = (c: CallContext, p: Params) => ({
   caller: who(c),
   sessionId: p.sessionId as string,
@@ -165,7 +145,6 @@ const feedbackOf = (c: CallContext, p: Params) => ({
   attribution: { surface: p.surface as string },
 });
 
-/** The first line is read before the answer starts, so a refusal (no such turn, no trace store) is an error and not a broken stream. */
 async function primedLines(source: AsyncGenerator<unknown, void, undefined>): Promise<Lines> {
   const first = await source.next();
   return new Lines(
@@ -182,11 +161,6 @@ async function primedLines(source: AsyncGenerator<unknown, void, undefined>): Pr
   );
 }
 
-/**
- * A turn's feed from after `after`, summary detail (the prompt, the settings and the context bodies are left out). The wait for the next
- * line is raced against `signal`, so an unsubscribe is answered at once instead of at the next event (the host's own follow ends when the
- * turn does or the host is disposed).
- */
 function followFeed(c: CallContext, p: Params): AsyncGenerator<StreamItem, void, undefined> {
   const after = afterSeqOf(p.after);
   const input = { caller: who(c), sessionId: p.sessionId as string, turnId: p.turnId as string, afterSeq: after, includeDeltas: p.includeDeltas as boolean, detail: "summary" as const };
@@ -269,7 +243,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     return new Download(stream, "application/octet-stream", read.artifact.name, read.data.byteLength, null);
   },
   "automation.artifacts.promote": (c, p) => c.host.promoteAutomationArtifact({ caller: automationCaller(c), artifactId: p.artifactId }),
-  // meta: the server's own state
   "meta.health": (c) => {
     if (c.server.closing()) {
       throw new ApiError(WireErrorCode.ShuttingDown, "the server is stopping");
@@ -299,7 +272,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     };
   },
 
-  // sessions
   "sessions.create": async (c, p) => {
     const made = await c.host.createSession({ ...p, caller: who(c), tenant: c.caller.tenant });
     c.status = made.created ? 201 : 200;
@@ -349,18 +321,14 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.context.measure": async (c, p) => contextView(await c.host.measureContext({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId })),
   "sessions.usage": (c, p) => c.host.sessionUsage({ caller: who(c), sessionId: p.sessionId }),
 
-  // the operations table
   "operations.catalogue": (c) => c.host.operationCatalogue(),
 
-  // token counts (an estimate)
   "tokens.count": (c, p) => c.host.countTokens({ texts: p.texts }),
 
-  // the model catalogue (the user layer of the models)
   "model_catalogue.read": (c, p) => c.host.modelCatalogueRead({ kind: p.kind, id: p.id }),
   "model_catalogue.apply": (c, p) => c.host.modelCatalogueApply({ ops: p.ops }),
   "model_catalogue.test": (c, p) => c.host.modelCatalogueTest({ provider: p.provider, link: p.link }),
 
-  // turns
   "turns.start": (c, p) => c.host.startTurn({ ...p, caller: who(c), message: messageOf(p.message) } as never),
   "turns.steer": (c, p) => c.host.steer({ ...p, caller: who(c), message: messageOf(p.message) } as never),
   "turns.queue.list": async (c, p) => {
@@ -484,7 +452,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "marketplace.add": (c, p) => c.host.marketplaceAdd({ kind: p.kind, ref: p.ref, scope: p.scope, trusted: p.trusted }),
   "marketplace.update": (c, p) => c.host.marketplaceUpdate({ kind: p.kind, ref: p.ref, scope: p.scope, trusted: p.trusted }),
   "marketplace.remove": (c, p) => c.host.marketplaceRemove({ kind: p.kind, ref: p.ref, scope: p.scope }),
-  // the body is the zip, as a stream or as bytes: the engine reads it whole (a zip is capped at ZIP_LIMITS.zipBytes when it is kept)
   "marketplace.upload": async (c, p) => c.host.marketplaceUpload({ name: p.name, data: await bodyBytes(c.body, ZIP_LIMITS.zipBytes) }),
   "marketplace.set_enabled": (c, p) => c.host.marketplaceSetEnabled({ ref: p.ref, enabled: p.enabled, scope: p.scope }),
   "turns.get": async (c, p) => transcriptTurnView(await c.host.getTurn({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
@@ -497,7 +464,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "turns.feedback.edit": (c, p) => c.host.editFeedback({ ...feedbackOf(c, p), rating: p.rating, comment: p.comment }, SessionFeedbackTrust.Verified),
   "turns.feedback.remove": (c, p) => c.host.removeFeedback(feedbackOf(c, p), SessionFeedbackTrust.Verified),
 
-  // approvals
   "approvals.list": async (c, p) => pageOf(await c.host.listPendingApprovals({ caller: who(c), sessionId: p.sessionId })),
   "approvals.answer": (c, p) => c.host.answerApproval({ ...p, caller: who(c) } as never),
   "approvals.waiting": (c, p) => c.host.listWaiting({ caller: who(c), cursor: p.cursor, limit: p.limit }),
@@ -508,7 +474,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   },
   "approvals.release": (c, p) => c.host.releaseApproval({ caller: who(c), approvalId: p.approvalId }),
 
-  // files
   "files.attach": (c, p) =>
     c.host.attach({ caller: who(c), sessionId: p.sessionId, name: p.name, mediaType: c.contentType ?? "application/octet-stream", data: c.body ?? new Uint8Array() }),
   "files.list": async (c, p) => pageOf(await c.host.listFiles({ caller: who(c), sessionId: p.sessionId })),
@@ -519,7 +484,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     return { deleted: true };
   },
   "files.units.read": async (c, p) => {
-    // the host reads units by session: the file names its own, and a caller who cannot see the file is told it does not exist
     const file = await c.host.getFile({ caller: who(c), fileId: p.fileId });
     const units = p.from === undefined && p.to === undefined ? undefined : { from: p.from, to: p.to };
     return fileUnitsView(
@@ -527,7 +491,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     );
   },
 
-  // search and memory
   "history.search": async (c, p) => ({
     ...(await c.host.searchHistory({ ...p, caller: who(c), since: dateOf(p.since), until: dateOf(p.until) } as never)),
     nextCursor: null,
@@ -553,14 +516,12 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "memory.labels.update": (c, p) => c.host.updateMemoryLabel({ ...p, caller: who(c) } as never),
   "memory.labels.delete": (c, p) => c.host.deleteMemoryLabel({ ...p, caller: who(c) } as never),
 
-  // models and usage
   "models.list": async (c, p) => pageOf(await c.host.models({ providerId: p.providerId })),
   "models.get": (c, p) => c.host.model({ address: p.address }),
   "usage.report": (c, p) => c.host.usageReport({ ...p, caller: who(c), startedFrom: dateOf(p.startedFrom), startedTo: dateOf(p.startedTo) } as never),
   "usage.accounts": (c, p) => c.host.accountUsage({ refresh: p.refresh }),
   "usage.active": async (c, p) => activeView(await c.host.countActiveTurns({ ...p, caller: who(c), startedFrom: dateOf(p.startedFrom), startedTo: dateOf(p.startedTo) } as never)),
 
-  // configuration
   "config.describe": (c) => descriptionView(c.host.describe(), scopeAllows(c.caller.scopes, Scope.ConfigAdmin)),
   "config.explain": (c, p) => c.host.explain(p.key, { sessionType: p.sessionType, call: p.call, ...(p.sessionId === undefined ? {} : { sessionId: p.sessionId, caller: who(c) }) }),
   "config.doctor": async (c) => doctorView(await c.host.doctor()),
@@ -573,13 +534,11 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "session_types.settings.restore": (c, p) => c.host.restoreSessionTypeSettings({ caller: who(c), code: p.code, version: p.version, expectedVersion: p.expectedVersion }),
   "session_types.settings.diff": (c, p) => c.host.diffSessionTypeSettings({ caller: who(c), code: p.code, from: p.from, to: p.to }),
 
-  // traces
   "traces.turn.get": async (c, p) => traceSpansView(await c.host.getTurnTrace({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
   "traces.turn.read": async (c, p) =>
     await primedLines(c.host.streamTurnTrace({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, attempt: p.attempt, includeDeltas: p.includeDeltas, detail: "summary" })),
   "traces.session.build": async (c, p) => sessionTraceView(await c.host.buildSessionTrace({ caller: who(c), sessionId: p.sessionId })),
 
-  // issues (the host returns an issue and its labels apart; the wire view has the labels inside)
   "issues.create": async (c, p) =>
     issueView(
       await c.host.createIssue({ caller: who(c), title: p.title, body: p.body, projectId: p.projectId, sessionId: p.sessionId, parentId: p.parentId, assignee: p.assignee, labels: p.labels, position: p.position, externalRef: p.externalRef }),
@@ -597,7 +556,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "issues.comment": (c, p) => c.host.commentIssue({ caller: who(c), issueId: p.issueId, text: p.text }),
   "issues.events": async (c, p) => pageOf(await c.host.listIssueEvents({ caller: who(c), issueId: p.issueId })),
 
-  // plugin data (the host returns a stored record; the wire's envelope drops what is internal and leaves `data` as the plugin wrote it)
   "plugin_data.openapi": (c) => {
     const caller = who(c);
     const served = c.host.pluginDataCollections({ caller }).map((one) => c.host.pluginDataSchema({ caller, plugin: one.plugin, collection: one.name }));
@@ -629,7 +587,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   },
   "plugin_data.batch": async (c, p) => batchView(await c.host.pluginDataBatch({ caller: who(c), plugin: p.plugin, collection: p.collection, ops: p.ops })),
 
-  // projects (the host returns a project and its repos apart; the wire view has the repos inside)
   "projects.create": async (c, p) => projectView(await c.host.createProject({ caller: who(c), name: p.name, repos: p.repos })),
   "projects.add": async (c, p) => projectView(await c.host.addProject({ caller: who(c), path: p.path })),
   "projects.get": async (c, p) => projectView(await c.host.getProject({ caller: who(c), projectId: p.projectId })),
@@ -659,15 +616,12 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "projects.workspaces.lineage": async (c, p) => pageOf((await c.host.listWorkspaceLineage({ caller: who(c), projectId: p.projectId })).map(lineageView)),
   "projects.workspaces.status": async (c, p) => pageOf(await c.host.projectWorkspaceStatus({ caller: who(c), projectId: p.projectId, name: p.name, refresh: p.refresh })),
   "projects.workspaces.remove": (c, p) => c.host.removeProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, force: p.force }),
-  // jobs
   "jobs.list": async (c, p) => pageOf(await c.host.listJobs({ caller: who(c), sessionId: p.sessionId, states: p.states, limit: p.limit })),
   "jobs.get": (c, p) => c.host.getJob({ caller: who(c), jobId: p.jobId }),
   "jobs.cancel": (c, p) => c.host.cancelJob({ caller: who(c), jobId: p.jobId }),
 
-  // events
   "events.read": (c, p) => (requireEventScopes(c, p.types), c.host.readEvents({ caller: who(c), types: p.types, after: p.after, limit: p.limit }).then((page) => ({ events: page.events, floor: page.floor, head: page.head }))),
 
-  // notifications and presence
   "notifications.list": (c, p) => c.host.listNotifications({ caller: who(c), includeSeen: p.includeSeen, limit: p.limit }),
   "notifications.mark_seen": async (c, p) => {
     if ((p.ids === undefined) === (p.all !== true)) {
@@ -704,7 +658,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     }
     return { ok: true };
   },
-  // webhooks (scopes webhooks:read and webhooks:write are checked by the dispatcher from the method table)
   "webhooks.create": (c, p) => c.host.createWebhook({ url: p.url, eventTypes: p.eventTypes, enabled: p.enabled }),
   "webhooks.list": (c) => c.host.listWebhooks(),
   "webhooks.update": (c, p) => c.host.updateWebhook({ id: p.id, url: p.url, eventTypes: p.eventTypes, enabled: p.enabled }),
@@ -715,13 +668,11 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "webhooks.inbound_delete": (c, p) => c.host.deleteInboundHook({ name: p.name }),
   "webhooks.deliveries": (c, p) => c.host.webhookDeliveries({ id: p.id, after: p.after, limit: p.limit }),
 
-  // operations
   "admin.files.collect": async (c, p) => {
     const report = await c.host.adminCollectFiles({ caller: who(c), limit: p.limit });
     return { ...report, failed: report.failed.length };
   },
   "admin.drain": (c) => c.host.adminDrain({ caller: who(c) }),
-  // terminals (a shell on a pty: the host gates them, `terminals.enabled`, and refuses a caller that is not an operator)
   "terminals.create": (c, p) => c.host.createTerminal({ caller: who(c), cwd: p.cwd, sessionId: p.sessionId, projectId: p.projectId, shell: p.shell, cols: p.cols, rows: p.rows, title: p.title, idempotencyKey: p.idempotencyKey }),
   "terminals.list": (c, p) => ({ items: c.host.listTerminals({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId, status: p.status }) }),
   "terminals.get": (c, p) => c.host.getTerminal({ caller: who(c), id: p.id }),
@@ -731,7 +682,6 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "terminals.input": (c, p) => c.host.terminalInput({ caller: who(c), id: p.id, dataB64: p.dataB64 }),
   "terminals.ack": (c, p) => c.host.ackTerminal({ caller: who(c), id: p.id, chars: p.chars }),
   "terminals.shells": async (c) => ({ items: (await c.host.terminalShells({ caller: who(c) })).map(shellView) }),
-  // speech (dictation: the host cuts the audio into phrases and sends each to a transcription model; `speech.audio` is a WebSocket request only)
   "speech.status": (c, p) => c.host.speechStatus({ caller: who(c), model: p.model }),
   "harnesses.status": (c, p) => c.host.harnessesStatus({ caller: who(c), refresh: p.refresh, harnessId: p.harnessId }),
   "harnesses.sign_in": (c, p) => c.host.harnessesSignIn({ caller: who(c), harnessId: p.harnessId }),
@@ -775,5 +725,4 @@ export const HOST_STREAMS: Readonly<Record<string, StreamBinding>> = {
   "plugin_data.subscribe": subscribePluginData,
 };
 
-/** The streams of the event log: with no `after` they start live from the bus head, and the subscribe result carries that head as its cursor. */
 export const HEAD_STREAMS: ReadonlySet<string> = new Set(["events.subscribe"]);

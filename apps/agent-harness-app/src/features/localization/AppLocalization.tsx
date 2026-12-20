@@ -10,7 +10,6 @@ const PreferenceContext = createContext<Preference | null>(null);
 
 function PlatformLocale({ children, development }: { children: ReactNode; development: boolean }) {
   const { state, activate } = useLocalization();
-  // User intent is independent of the engine's active/loading/failed catalog state.
   const [preference, setPreference] = useState(() => readLanguagePreference(development));
   useEffect(() => {
     const metadata = localeMetadata(state.locale);
@@ -20,7 +19,6 @@ function PlatformLocale({ children, development }: { children: ReactNode; develo
   useEffect(() => {
     if (preference !== LanguagePreference.System) return;
     const changed = () => {
-      // An explicit choice can precede this effect's cleanup in the same event turn.
       if (readLanguagePreference(development) === LanguagePreference.System) void activate();
     };
     window.addEventListener("languagechange", changed);

@@ -11,7 +11,6 @@ import { ScriptedGenerator, answer, recordingStep } from "./EngineSupport";
 
 const TOOL = { name: "weather", description: "Weather for a city.", inputSchema: { type: "object", properties: {} } };
 
-/** A request with a system block, a tool and `words` words of user text. */
 function requestOf(words: number): ModelInput {
   return ModelInputSchema.parse({
     system: { role: AiRole.SYSTEM, content: [{ kind: "text", text: "Be brief and kind." }] },
@@ -81,7 +80,6 @@ describe("cache points: a prefix certainly below the provider's minimum gets non
   });
 
   test("the system and tool points are judged by their own prefix", async () => {
-    // the whole request is big, the tools and the system are not: only the message end qualifies
     const out = await placed({ cacheMinTokens: 4096, cachePointsMax: 4 }, { cachePrefixPoints: true }, 6000);
     expect(out).toEqual(MESSAGE_ONLY);
   });

@@ -13,9 +13,6 @@ import { openTitleNodeHost } from "./AgentHost";
 import { GOLDEN_TIMEOUT_MS, ask, configureSessionType, liveDescribe, liveTest, logUsage, settleRuns, verify } from "./Support";
 import type { GoldenHost } from "./Support";
 
-// G08 (plan section 2): the skip and failure paths of an operation, in one session with two settings of the title aspect.
-// Turn 1: the aspect is off, so the run is skipped (disabled): no attempt, no ledger row. Turn 2: the aspect is on with a model
-// address that does not exist, so the run fails and the turn still ends with its answer. The journal is verified once, at the end.
 const TITLE = OPERATIONS["title.generate"].id;
 const BAD_MODEL = "bedrock-eu:eu.anthropic.golden-no-such-model-v0";
 const SECOND_TURN = 2;
@@ -32,7 +29,6 @@ export const manifest = defineManifest({
   runs: [
     { operation: TITLE, status: OperationRunStatus.Skipped, skipReason: OperationSkipReason.Disabled, min: 1 },
     { operation: TITLE, status: OperationRunStatus.Failed, min: 1 },
-    // a title that could not be made leaves the first sentence of what the person said: a run with no attempt
     { operation: TITLE, status: OperationRunStatus.Ok, min: 0 },
   ],
 });
@@ -44,7 +40,6 @@ afterAll(async () => {
   await world?.golden.dispose();
 });
 
-/** The host and the session, made by the first test that needs them (nothing is opened while LIVE is unset). */
 async function open(): Promise<World> {
   if (world === null) {
     const golden = await openTitleNodeHost(manifest.id);

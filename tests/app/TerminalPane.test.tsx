@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
 import { cleanup, fireEvent, render, releaseDom, waitFor, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
@@ -16,14 +15,11 @@ import { TerminalCommand } from "@agent-harness/app/features/terminal/Constants"
 import { setTermFactory } from "@agent-harness/app/features/terminal/Xterm";
 import type { TermHandle } from "@agent-harness/app/features/terminal/Xterm";
 
-// The terminal pane on the dock (flag `dockEnabled`), over the demo host's scripted shell and a stand-in for xterm (happy-dom has no canvas). The stream, the
-// keys and the pure rules have their own files (TerminalStream.test.ts, TerminalKeys.test.ts); this one is the pane: attach, close, the banner, the capability.
 
 releaseDom();
 
 const GLOBAL = { kind: LayoutScopeKind.Global, id: "" } as const;
 
-/** A screen that records what is written to it and lets a test type. */
 function fakeScreen() {
   const handles: (TermHandle & { screen: string; grid: { cols: number; rows: number }; type(text: string): void })[] = [];
   let typed: (data: string) => void = () => undefined;
@@ -72,7 +68,6 @@ const run = async (view: ReturnType<typeof render>, command: string): Promise<vo
   await waitFor(() => within(dialog).getByText(command));
   fireEvent.click(within(dialog).getByText(command));
 };
-/** Wait for an element: `waitFor` with a bare query would return null at once. */
 const banner = (view: ReturnType<typeof render>): Promise<HTMLElement> =>
   waitFor(
     () => {
@@ -145,7 +140,7 @@ describe("terminal pane", () => {
   test("a restored pane whose terminal the host no longer knows shows the banner", async () => {
     fakeScreen();
     const { view } = await openDock();
-    await palette(view); // the host's capabilities are read once the dock is on screen
+    await palette(view);
     fireEvent.keyDown(window, { key: "Escape" });
     updateLayout(GLOBAL, (doc) => openPane(doc, "terminal:term_gone", { kind: PaneKind.Terminal, terminalId: "term_gone", cwd: "/demo", title: "Terminal" }));
     expect((await banner(view)).textContent).toContain("gone");

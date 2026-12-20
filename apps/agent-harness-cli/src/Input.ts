@@ -4,10 +4,7 @@ import { UsageError } from "./Args";
 import { flag } from "./Command";
 import type { Io } from "./Io";
 
-// Body flags are --in / --from / --out, never --file: --files is a global flag.
-/** `--in <file|->`: where a body is read from (`-` is standard input). */
 export const IN_FLAG = flag("in", "string", "Read the input from a file, or - for standard input", { value: "<file|->" });
-/** `--out <file>`: where a result is written instead of standard output. */
 export const OUT_FLAG = flag("out", "string", "Write the result to a file instead of standard output", { value: "<file>" });
 
 function readFile(path: string): Buffer {
@@ -20,7 +17,6 @@ function readFile(path: string): Buffer {
   }
 }
 
-/** The text of `source`: `-` is standard input (a terminal is a `UsageError`), anything else a file on disk. */
 export async function readInput(io: Pick<Io, "readAll">, source: string): Promise<string> {
   if (source === "-") {
     const text = await io.readAll();
@@ -32,12 +28,10 @@ export async function readInput(io: Pick<Io, "readAll">, source: string): Promis
   return readFile(source).toString("utf8");
 }
 
-/** Like `readInput` for bytes (an upload); standard input is read as text. */
 export async function readInputBytes(io: Pick<Io, "readAll">, source: string): Promise<Uint8Array> {
   return source === "-" ? new TextEncoder().encode(await readInput(io, source)) : new Uint8Array(readFile(source));
 }
 
-/** The JSON in `source`; a parse failure names the source. */
 export async function readJsonInput(io: Pick<Io, "readAll">, source: string): Promise<unknown> {
   const text = await readInput(io, source);
   try {
@@ -47,7 +41,6 @@ export async function readJsonInput(io: Pick<Io, "readAll">, source: string): Pr
   }
 }
 
-/** Writes `data` to the file `out`, or to standard output; binary data is never sent to a terminal. Returns the file written, or null. */
 export function writeOutput(io: Io, out: string | undefined, data: string | Uint8Array): string | null {
   if (out !== undefined) {
     try {

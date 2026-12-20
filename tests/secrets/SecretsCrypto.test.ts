@@ -6,7 +6,6 @@ import { b64, fromB64, keyBytes, utf8 } from "@agent-harness/plugin-secrets/cryp
 import { loadMasterKey } from "@agent-harness/plugin-secrets/crypto/MasterKey";
 import { MASTER_KEY_REFERENCE, defaultMasterKey } from "@agent-harness/plugin-secrets/Db";
 
-// The AES-256-GCM layer on its own: round trip, tamper, binding, nonces, key wrapping and the master key's forms.
 
 const raw = (fill: number): Uint8Array<ArrayBuffer> => new Uint8Array(32).fill(fill);
 const aad = secretAad("acme", "user", "ann", "key", 1);

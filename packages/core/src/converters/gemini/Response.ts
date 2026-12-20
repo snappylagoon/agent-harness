@@ -1,4 +1,3 @@
-// A `generateContent` answer -> ChatResult. Pure.
 import type { ChatResult } from "@agent-harness/openrouter";
 
 import { ChatFinishReason, ChatErrorType, ReasoningDetailType, fail, ok } from "../Converter";
@@ -7,17 +6,13 @@ import { normaliseUsage } from "../Usage";
 import { statusError } from "../WireHelpers";
 import { blockedPromptError, geminiError } from "./Errors";
 
-/** The origin tag on `reasoning_details` written from Gemini's thought parts and signatures. */
 export const GEMINI_REASONING_FORMAT = "google-gemini-v1";
 
-/** The ids a signature is joined to its part by on replay: a function call's id, or one of these for text. */
 export const SIGNATURE_ON_TEXT = "text";
 export const SIGNATURE_ON_THOUGHT = "thought";
 
-/** The prefix of the ids this converter makes up for function calls the model gave none (Gemini's `id` is optional). */
 export const GENERATED_CALL_PREFIX = "call_";
 
-/** `reasoning_details[].index` of the thought summary; signatures count from 1 in the order they arrive. */
 export const SUMMARY_INDEX = 0;
 
 export type GeminiPart = {
@@ -59,13 +54,10 @@ export type GeminiAnswer = {
   responseId?: string;
 };
 
-/** What the transport hands a converter: an answer, or the error body that stands in for one. */
 export type GeminiResponse = GeminiAnswer | { error: { code?: number | string; message?: string; status?: string } };
 
-/** `ResponseContext` plus what the request's report said: `parallel_tool_calls: false` is emulated by keeping the first call. */
 export type GeminiResponseContext = ResponseContext & { readonly singleToolCall?: boolean };
 
-/** Gemini `finishReason` -> `finish_reason`. `STOP` is a tool call when the candidate holds one: Gemini says STOP for both. */
 export const GEMINI_FINISH: Readonly<Record<string, ChatFinishReason>> = {
   STOP: ChatFinishReason.Stop,
   FINISH_REASON_UNSPECIFIED: ChatFinishReason.Stop,
@@ -87,10 +79,6 @@ export function finishOf(reason: string | undefined, hasToolCalls: boolean): Cha
   return finish === ChatFinishReason.Stop && hasToolCalls ? ChatFinishReason.ToolCalls : finish;
 }
 
-/**
- * `prompt_tokens` is `promptTokenCount` (it includes the cached tokens) plus the tokens a tool added; `completion_tokens` is
- * `candidatesTokenCount` PLUS `thoughtsTokenCount`, which Gemini reports apart. The arithmetic is `normaliseUsage`'s.
- */
 export function geminiUsage(usage: GeminiUsage): NonNullable<ChatResult["usage"]> {
   return normaliseUsage({
     inputTokens: (usage.promptTokenCount ?? 0) + (usage.toolUsePromptTokenCount ?? 0),

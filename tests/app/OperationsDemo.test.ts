@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { OPERATIONS } from "../../packages/core/src/operations/Names";
 
-// The demo's operations through the real client, every answer checked against the protocol's schema (validate: true).
 
 const TITLE = OPERATIONS["title.generate"].id;
 const SUMMARY = OPERATIONS["summaries.session"].id;

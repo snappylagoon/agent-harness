@@ -7,17 +7,12 @@ import { recordCrash } from "./Crashes";
 import { getActions } from "./Session";
 import { ownerOf } from "./Slots";
 
-// What shows in place of a plugin's entry that could not be built or that threw while rendering (docs/specs/UI_PLUGINS_PLAN.md, 4.1 "A visible
-// failure"): small, naming the plugin that supplies it, with a way to try again and a link to the page that manages plugins. Never silent.
 
 export const EXTENSIONS_ROUTE = "/settings?tab=extensions";
 
 type Props = {
-  /** The entry's id (`<owner>/<id>`). */
   readonly id: string;
-  /** Why: "could not be built", or the message of the error it threw. */
   readonly reason: string;
-  /** The entry threw while rendering: count it (three crashes turn the plugin off). */
   readonly crashed?: boolean;
 };
 

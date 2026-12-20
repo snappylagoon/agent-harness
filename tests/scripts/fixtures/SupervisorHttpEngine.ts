@@ -1,4 +1,3 @@
-/** Standalone native-spawn regression: fixture root only, no account configuration or credentials. */
 import { Database } from "bun:sqlite";
 import { writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";

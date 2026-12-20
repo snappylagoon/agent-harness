@@ -29,7 +29,6 @@ export class SeamsWorld {
     return this.kernel;
   }
 
-  /** Options written in a scenario may name the scenario's temp folder as `{dir}`. */
   options(json: string | undefined): Record<string, unknown> {
     return json === undefined || json === "" ? {} : (JSON.parse(json.replaceAll("{dir}", this.dir)) as Record<string, unknown>);
   }
@@ -39,7 +38,6 @@ export class SeamsWorld {
     try {
       rmSync(this.dir, { recursive: true, force: true });
     } catch (error) {
-      // a libSQL file stays open on Windows after close(): the folder is left for the OS temp cleanup
       if ((error as NodeJS.ErrnoException).code !== "EBUSY") {
         throw error;
       }

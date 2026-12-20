@@ -8,7 +8,6 @@ import { updateLayout } from "../layout/LayoutStore";
 import { dockScope } from "../layout/useDockKeys";
 import type { SetupRun } from "./WorkspaceSetup";
 
-/** The Enter key of a terminal: a carriage return, as the terminal screen sends it. */
 const ENTER = "\r";
 
 export const RunSetupKind = {
@@ -23,10 +22,6 @@ export type RunSetupResult =
   | { readonly kind: typeof RunSetupKind.NoDock }
   | { readonly kind: typeof RunSetupKind.Failed; readonly message: string };
 
-/**
- * Run one approved setup command in a terminal pane: `terminals.create` in the worktree folder, a pane for it, then the command typed ONCE.
- * The caller gives only commands the plan (`setupRuns`) allows. Without a dock on screen nothing happens.
- */
 export async function runSetupInTerminal(client: AgentClient, projectId: string, run: SetupRun): Promise<RunSetupResult> {
   const scope = dockScope();
   if (scope === null) return { kind: RunSetupKind.NoDock };

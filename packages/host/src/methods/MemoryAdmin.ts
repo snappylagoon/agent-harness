@@ -1,8 +1,3 @@
-/**
- * The tenant-admin group of memory methods: tombstones, embedding status, export, tags. Each needs administrator access to the
- * tenant (`canAdminTenant`); the services refuse anyone else (`memory_admin_forbidden`, `tombstone_lift_forbidden`). The host
- * fills the `tenant` and takes the caller as given: there is no admin flag a client could send.
- */
 
 import { exportMemories, liftMemoryTombstone, listMemoryTombstones, memoryEmbeddingStatus } from "@agent-harness/sessions/services";
 import type {
@@ -41,7 +36,6 @@ export async function exportMemoriesOf(host: MemoryHost, input: ExportMemoriesHo
   return await host.withEnv((env) => exportMemories(env, { ...input, tenant: host.tenant }));
 }
 
-/** Adds tags to the facts of the named sessions of the tenant; the unit commits. */
 export async function tagMemories(host: MemoryHost, input: TagMemoriesInput): Promise<TagSessionMemoriesOutput> {
   return await host.withEnv((env) => tagSessionMemories(env, { ...input, tenant: host.tenant }));
 }

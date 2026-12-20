@@ -1,4 +1,3 @@
-// The Messages API stream -> ChatStreamChunk. `createAnthropicSseDecoder` turns bytes into events, `createAnthropicStream` events into chunks.
 import type { ChatStreamChunk } from "@agent-harness/openrouter";
 
 import { ChatFinishReason } from "../Converter";
@@ -11,7 +10,6 @@ import type { AnthropicUsage } from "./Response";
 
 type StreamDelta = { type: string; text?: string; thinking?: string; signature?: string; partial_json?: string };
 
-/** One decoded event of the stream. The events the converter does not read (`ping`, citations, server tools) fall under the last arm. */
 export type AnthropicStreamEvent =
   | { type: "message_start"; message: { id?: string; model?: string; usage?: AnthropicUsage } }
   | { type: "content_block_start"; index: number; content_block: { type: string; id?: string; name?: string; data?: string; text?: string } }
@@ -30,7 +28,6 @@ export type AnthropicSseDecoder = {
 
 const UNREADABLE: AnthropicStreamEvent = { type: "error", error: { type: "api_error", message: "the stream carried an event that is not JSON" } };
 
-/** SSE bytes -> events. A chunk may end inside a line; an event whose data is not JSON becomes an `error` event. */
 export function createAnthropicSseDecoder(): AnthropicSseDecoder {
   const sse = createSseDecoder();
   const read = (events: ReturnType<typeof sse.push>): AnthropicStreamEvent[] =>
@@ -43,7 +40,6 @@ export function createAnthropicSseDecoder(): AnthropicSseDecoder {
 
 type Delta = ChatStreamChunk["choices"][number]["delta"];
 
-/** Merge the usage the stream reports in pieces: `message_start` has the input side, `message_delta` the cumulative output. */
 function mergeUsage(into: AnthropicUsage, next: AnthropicUsage | undefined): void {
   if (next === undefined) {
     return;
@@ -118,7 +114,7 @@ export function createAnthropicStream(ctx: ResponseContext): StreamTranslator<An
         return index === undefined ? [] : [delta({ tool_calls: [{ index, function: { arguments: piece.partial_json ?? "" } }] })];
       }
       default:
-        return []; // citations and the deltas of server tools have no slot in a chat delta
+        return [];
     }
   };
 
@@ -146,7 +142,7 @@ export function createAnthropicStream(ctx: ResponseContext): StreamTranslator<An
           return [errorChunk(error, undefined, requestId)];
         }
         default:
-          return []; // ping, content_block_stop
+          return [];
       }
     },
     end() {
@@ -154,7 +150,6 @@ export function createAnthropicStream(ctx: ResponseContext): StreamTranslator<An
         return [];
       }
       if (phase !== StreamPhase.Finished) {
-        // The connection ended before `message_stop`: the answer is incomplete, never a quiet success.
         return [errorChunk({ type: "api_error", message: "the stream ended before the message was complete" }, 502)];
       }
       return usageChunk();

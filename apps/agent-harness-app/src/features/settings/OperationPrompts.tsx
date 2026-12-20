@@ -20,10 +20,7 @@ import { SettingsGroup, SettingsRow } from "./Group";
 import { GlobalPromptEditor, TypePromptEditor } from "./OperationPromptEditor";
 import { PROMPT_SOURCE_LABEL, promptScopeOf, sourceOf } from "./SessionPrompts";
 
-// The prompts of an operation card (docs/APP.md, "Sessions: Operations"): one row per operation of the aspect, with where the text of this type comes from. A
-// type's own text goes into the draft of its settings (saved with Save settings); the global file is written at once.
 
-/** A host with no prompts folder answers 501: the card says so. */
 const notConfigured = (error: unknown): boolean => isAgentError(error) && error.status === 501;
 
 type Open = { readonly operation: CatalogueOperation; readonly layer: "type" | "global" };

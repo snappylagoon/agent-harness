@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
 import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 
 import { FadeScroll } from "@agent-harness/app/components/ui/fade-scroll";
 import { useFadeScroll } from "@agent-harness/app/lib/useFadeScroll";
 
-// happy-dom has no layout: the scroll metrics are mocked per box. These assert the rule on the element (mask, data hooks, gutter), not the pixels.
 
 releaseDom();
 afterEach(() => cleanup());

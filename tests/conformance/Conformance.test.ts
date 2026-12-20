@@ -11,9 +11,6 @@ import type { Case } from "./Cases";
 import { PEOPLE, cleanup, onlyToken, settle, startWorld, tokenOf, wireParams } from "./World";
 import type { Who, World } from "./World";
 
-// The conformance suite: one real server, every method of the catalogue driven through the SDK (over REST and in process), each result
-// checked against the method's own schema; then the refusals, the scopes, the tenants, the idempotency key, the sockets and the resume.
-// Run: `bun test tests/conformance --reporter=verbose > log 2>&1` (a line per test, with its time).
 
 let world: World;
 const started = Date.now();
@@ -23,7 +20,6 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(cleanup);
 
-/** A line of progress per case, with the seconds since the server came up (the log of a run shows where it is). */
 async function step<T>(label: string, work: () => Promise<T>): Promise<T> {
   const began = performance.now();
   try {
@@ -42,7 +38,6 @@ const fits = (method: string, value: unknown): string[] => {
   return checked.success ? [] : checked.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
 };
 
-/** The call as the SDK makes it, and the wire answer under it. */
 type Callable = { call(method: string, ...args: unknown[]): Promise<unknown> };
 
 async function drive(sdk: AgentClient, c: Case, params: Record<string, unknown>, tap: { data?: unknown }): Promise<Outcome> {
@@ -127,12 +122,10 @@ test("the table has a case for every method that is not a subscription", () => {
   expect(CASES.map((entry) => entry.method).sort()).toEqual([...requestMethods].sort());
 });
 
-// `host.drain` is one way: the host refuses every new turn after it. It is driven last (the describe at the end of the file), never in the loops below.
 const DRAIN = "host.drain";
 const beforeDrain = (entry: Case): boolean => entry.method !== DRAIN;
 
 describe("every method over REST, as the SDK calls it", () => {
-  // a socket-only request (`terminals.input`, `terminals.ack`) has no REST route: it is driven below, over the socket
   for (const c of CASES.filter((entry) => beforeDrain(entry) && def(entry.method).transport !== "ws")) {
     test(c.method, () => step(`rest ${c.method}`, async () => expectOutcome(c, await overRest(c), true)), 30_000);
   }
@@ -208,7 +201,6 @@ describe("the error envelope: one refusal per domain", () => {
 });
 
 describe("a token only narrows: one scope family at a time", () => {
-  // `models:call` is the blanket scope of the model API (`/api/v1/ai`, tests/api/V1Auth.test.ts), not of a harness method
   const scopes = [...new Set(SCOPE_TABLE.map((row) => row.scope))].filter((scope) => scope !== "public" && scope !== "*" && METHOD_LIST.some((method) => method.scope === scope));
   const firstOf = (scope: string): string => METHOD_LIST.find((method) => method.scope === scope && method.stream === undefined)?.method ?? METHOD_LIST.find((method) => method.scope === scope)!.method;
   const call = async (token: string, method: string): Promise<{ status: number; code: string | undefined }> => {
@@ -343,7 +335,6 @@ describe("the watches", () => {
     }
   };
 
-  /** Events of a stream, read in the background into a list. */
   const collect = (stream: AsyncIterable<unknown>): { events: unknown[]; stop: () => Promise<void> } => {
     const events: unknown[] = [];
     const reading = (async () => {
@@ -352,7 +343,6 @@ describe("the watches", () => {
           events.push(event);
         }
       } catch {
-        // a closed stream
       }
     })();
     return { events, stop: async () => { await (stream as unknown as { close(): Promise<void> }).close(); await reading; } };
@@ -414,7 +404,6 @@ describe("the traces are one line per line", () => {
   });
 });
 
-// last: after this the host refuses new turns (`shutting_down`), so nothing that starts a turn may run after it
 describe("host.drain, last", () => {
   const drain = CASES.find((entry) => entry.method === DRAIN)!;
   test("over REST", () => step(`rest ${DRAIN}`, async () => expectOutcome(drain, await overRest(drain), true)), 30_000);

@@ -1,8 +1,5 @@
-/** Options of the plugin `notes-data`: plain data only (docs/BUNDLE_CONTRACT.md). */
 export interface INotesOptions {
-  /** The embedding model for the vector over the body. */
   readonly model?: string;
-  /** The vector size the model answers. */
   readonly dimension?: number;
 }
 
@@ -11,7 +8,6 @@ export const NOTES_COLLECTION = "notes";
 export const NOTES_DEFAULT_MODEL = "openai/text-embedding-3-small";
 export const NOTES_DEFAULT_DIMENSION = 1536;
 
-/** The manifest of the collection `notes`, pure: tests and the live proof script import it. */
 export function notesManifest(options: INotesOptions = {}) {
   return {
     name: NOTES_COLLECTION,

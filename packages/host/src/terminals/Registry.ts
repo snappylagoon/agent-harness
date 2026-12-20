@@ -11,22 +11,12 @@ import { Ring } from "./Ring";
 import { shellIntegration, shellLaunch } from "./Shells";
 import type { DetectedShell } from "./Shells";
 
-/**
- * The terminals of the host (docs/specs/DOCK_WORKSPACE_PLAN.md, 5.3 and D4.2). Each terminal is a pty (`PtyDriver`) with a replay ring, byte offsets,
- * output coalesced every 16 ms, client-ack flow control (the pty is paused above 100000 unacked characters and resumed below 5000, with a stall
- * timer), one size owner, and a limit of 8 per chat and 16 in all. The registry knows nothing of access: the host's methods check who may.
- *
- * Closing a terminal kills the shell's process tree first, then closes the pty. `disposeAll` (host stop, `host.drain`) does that for every terminal
- * and tells the attached clients first, in the terminal itself.
- */
 
-/** What the shell process says: its id (null when unknown or ended) and, once it ended, its exit code. Read together with `status`. */
 type TerminalProcess = {
   readonly pid: number | null;
   readonly exitCode: number | null;
 };
 
-/** A terminal as the wire's `Terminal` has it (camelCase; the API spells it). */
 export type TerminalView = TerminalProcess & {
   readonly id: string;
   readonly title: string;
@@ -40,15 +30,12 @@ export type TerminalView = TerminalProcess & {
   readonly sessionId?: string;
   readonly projectId?: string;
   readonly opener: TerminalOpener;
-  /** For an agent-opened terminal, the chat of the agent that owns it. */
   readonly ownerSessionId?: string;
-  /** A terminal of the user that the agent may read and type into. */
   readonly shared: boolean;
   readonly createdAt: string;
 };
 
 export type TerminalCreate = {
-  /** Who opened it: the size owner at first. */
   readonly ownerId: string;
   readonly shell: DetectedShell;
   readonly cwd: string;
@@ -59,11 +46,8 @@ export type TerminalCreate = {
   readonly sessionId?: string;
   readonly projectId?: string;
   readonly idempotencyKey?: string;
-  /** Default `user`. */
   readonly opener?: TerminalOpener;
-  /** The chat of the agent that opens it (`opener: agent`). */
   readonly ownerSessionId?: string;
-  /** The shell starts with the environment of the agent's own shell tool (`scrubbedEnvironment`) instead of the user's. */
   readonly agentEnv?: boolean;
   readonly runtimeEnv?: Readonly<Record<string, string>>;
 };
@@ -81,12 +65,10 @@ export type WaitInput = {
   readonly text?: string;
   readonly idleMs?: number;
   readonly timeoutMs?: number;
-  /** For `text`: look in the output from this byte offset (default: from the last input, else the output that arrives after the call). */
   readonly sinceOffset?: number;
   readonly signal?: AbortSignal;
 };
 
-/** What `runCommand` answers (the port's `AgentTerminalRun`). */
 export type RunResult = {
   readonly reason: TerminalRunReason;
   readonly exitCode: number | null;
@@ -101,12 +83,10 @@ export type WaitResult = { readonly reason: TerminalWaitReason; readonly status:
 
 export type TerminalListFilter = { readonly sessionId?: string; readonly projectId?: string; readonly status?: TerminalStatus };
 
-/** What an attached client is sent (camelCase; `kind` values are `TerminalEventKind`). Items carry the cursor to resume after. */
 export type TerminalStreamItem = {
   readonly cursor: string;
   readonly event: unknown;
   readonly end?: boolean;
-  /** The reader fell behind: the transport closes it with `closed.reason: lagged` and the cursor. */
   readonly lagged?: boolean;
 };
 
@@ -114,18 +94,15 @@ export type TerminalChangeItem = { readonly cursor: string; readonly event: unkn
 
 export type TerminalRegistryOptions = {
   readonly driver: PtyDriver;
-  /** The environment a terminal starts from (the user's own); the secrets are taken out (`terminalEnvironment`). Default `process.env`. */
   readonly env?: () => Readonly<Record<string, string | undefined>>;
   readonly ringBytes?: number;
   readonly coalesceMs?: number;
-  /** A paused pty with no ack for this long is resumed and its readers are told they lagged. Default 10000. */
   readonly stallMs?: number;
   readonly maxPerSession?: number;
   readonly maxTotal?: number;
   readonly now?: () => Date;
 };
 
-/** The user's environment minus what may hold a credential (the engine's own token and the provider keys), with the terminal's `TERM`. */
 export function terminalEnvironment(source: Readonly<Record<string, string | undefined>>): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {
@@ -136,7 +113,6 @@ export function terminalEnvironment(source: Readonly<Record<string, string | und
   return { ...kept, TERM: "xterm-256color", COLORTERM: "truecolor" };
 }
 
-/** One output event is at most this many bytes (a replay of the ring is cut into frames of this size). */
 const FRAME_BYTES = 48 * 1024;
 const WATCH_LOG = 1000;
 
@@ -157,15 +133,11 @@ type Entry = {
   readonly ownerId: string;
   readonly idempotencyKey: string | null;
   readonly screen: ScreenEmulator;
-  /** OSC 633 marks in the output (`Marks.ts`): the scanner finds them, the tracker follows the command. */
   readonly scanner: MarkScanner;
   readonly tracker: CommandTracker;
-  /** The shell was started with the changes that make it emit marks (`shellIntegration`). */
   readonly integrated: boolean;
   readonly waiters: Set<() => void>;
-  /** How many \n the pty ever wrote: line numbers count from the start of the terminal, whatever the ring dropped. */
   lineBreaks: number;
-  /** The ring offset when something was last typed (by anyone): a wait for a text looks from there. */
   inputHead: number | null;
   lastOutputAt: number;
   sizeOwner: string;
@@ -195,7 +167,6 @@ export class TerminalRegistry {
     return this.options.ringBytes ?? TERMINAL_RING_BYTES;
   }
 
-  /** Open a terminal. A repeat with the same `idempotencyKey` (of the same opener) answers the terminal it made. */
   create(input: TerminalCreate): TerminalView {
     if (this.disposed) {
       throw new TerminalError(AiErrorCode.TerminalsNotConfigured, "the host is stopping");
@@ -212,7 +183,6 @@ export class TerminalRegistry {
     if (input.sessionId !== undefined && [...this.entries.values()].filter((entry) => entry.view.sessionId === input.sessionId).length >= perSession) {
       throw new TerminalError(AiErrorCode.TerminalLimitReached, `this chat has ${perSession} terminals: close one first`, { limit: perSession, scope: "session" });
     }
-    // marks are opt-in: only the agent's terminals ask for them, the person's shell is left as it is
     const integration = input.agentEnv === true ? shellIntegration(input.shell) : null;
     const launch = shellLaunch(input.shell, input.cwd);
     const handle = this.options.driver.spawn({
@@ -289,17 +259,14 @@ export class TerminalRegistry {
     return this.snapshot(this.entry(id));
   }
 
-  /** The terminals that are open now (running or exited, not closed). */
   get size(): number {
     return this.entries.size;
   }
 
-  /** The OS process ids of the running shells (a test asserts none is left). */
   pids(): number[] {
     return [...this.entries.values()].map((entry) => entry.view.pid).filter((pid): pid is number => pid !== null);
   }
 
-  /** Close: the shell's tree is killed first, then the pty is closed, and the terminal is forgotten. */
   async close(id: string): Promise<void> {
     const entry = this.entry(id);
     this.forget(entry);
@@ -316,7 +283,6 @@ export class TerminalRegistry {
       return { cols: entry.view.cols, rows: entry.view.rows, owner: false };
     }
     if (entry.view.status === TerminalStatus.Running && (entry.view.cols !== cols || entry.view.rows !== rows)) {
-      // what the shell printed at the old size reaches the clients first: a client resizes its screen at this point of the stream
       this.flush(entry);
       entry.view.cols = cols;
       entry.view.rows = rows;
@@ -328,7 +294,6 @@ export class TerminalRegistry {
     return { cols, rows, owner: true };
   }
 
-  /** Type: at most the input limit (`terminal_input_too_large`). A lone Ctrl-C is an interrupt (`PtyHandle.interrupt`). Input to an ended shell is dropped. */
   input(id: string, data: Uint8Array): number {
     if (data.length > TERMINAL_MAX_INPUT_BYTES) {
       throw new TerminalError(AiErrorCode.TerminalInputTooLarge, `one input is at most ${TERMINAL_MAX_INPUT_BYTES} bytes`, { limit: TERMINAL_MAX_INPUT_BYTES, bytes: data.length });
@@ -346,7 +311,6 @@ export class TerminalRegistry {
     return data.length;
   }
 
-  /** Share a terminal of the user with the agent (or take it back) and rename it; the change is sent on the watch. */
   update(id: string, patch: { readonly shared?: boolean | undefined; readonly title?: string | undefined }): TerminalView {
     const entry = this.entry(id);
     if (patch.shared !== undefined && entry.view.opener === TerminalOpener.User) {
@@ -359,12 +323,10 @@ export class TerminalRegistry {
     return this.snapshot(entry);
   }
 
-  /** Ctrl-C. A shell that ignores it on Windows (PowerShell, cmd) has what it runs killed after a grace period (`PtyHandle.interrupt`); the shell stays. */
   interrupt(id: string): number {
     return this.input(id, new Uint8Array([0x03]));
   }
 
-  /** The text lines after `afterLine`, escapes stripped; line numbers count from the start of the terminal (`Lines.ts`). */
   readLines(id: string, afterLine = 0, maxLines = TERMINAL_READ_LINES): LinesRead {
     const entry = this.entry(id);
     const read = entry.ring.read(0);
@@ -374,16 +336,11 @@ export class TerminalRegistry {
     return { ...window, status: entry.view.status, exitCode: entry.view.exitCode };
   }
 
-  /** The rendered screen (rows, cursor, alternate buffer) of the terminal's headless emulator. */
   async readScreen(id: string): Promise<ScreenRead & { readonly status: TerminalStatus; readonly exitCode: number | null }> {
     const entry = this.entry(id);
     return { ...(await entry.screen.read()), status: entry.view.status, exitCode: entry.view.exitCode };
   }
 
-  /**
-   * Wait for the output to go quiet (`idle`, `idleMs` default 800), for a text to show in it (`text`, in the output since the last input), or for the shell to end (`exit`).
-   * Always bounded: `timeoutMs` is clamped to 120000. A terminal that ends or is closed during the wait ends it with `exit`.
-   */
   waitFor(id: string, input: WaitInput): Promise<WaitResult> {
     const entry = this.entry(id);
     const started = Date.now();
@@ -426,11 +383,6 @@ export class TerminalRegistry {
     });
   }
 
-  /**
-   * Type one command line and wait for its end mark (OSC 633 `D`), at most `timeoutMs` (clamped as a wait is). The answer is the exit code and the output between the
-   * command's start and end marks (the typed text's echo is dropped when the shell sends no start mark). A shell that sends no marks (none was set up, or its rc file
-   * removed them) answers `marks: false`: the call waits for quiet output instead, and the exit code is null.
-   */
   async runCommand(id: string, input: { readonly command: string; readonly timeoutMs?: number; readonly signal?: AbortSignal }): Promise<RunResult> {
     const entry = this.entry(id);
     const started = Date.now();
@@ -439,7 +391,6 @@ export class TerminalRegistry {
       return this.runResult(entry, TerminalRunReason.Exit, null, this.outputOf(entry, entry.ring.head, entry.ring.head, null), false, started);
     }
     if (!entry.tracker.seen && entry.integrated) {
-      // the shell was set up for marks and has not shown its first prompt yet
       await this.until(entry, () => (entry.tracker.seen ? true : null), Math.min(TERMINAL_RUN_MARKS_GRACE_MS, timeoutMs), input.signal);
     }
     const marks = entry.tracker.seen;
@@ -459,7 +410,6 @@ export class TerminalRegistry {
     return this.runResult(entry, TerminalRunReason.Finished, finished.exitCode, this.outputOf(entry, start, finished.endOffset, finished.startOffset === null ? input.command : null), true, started);
   }
 
-  /** The last finished command's output and exit code, or null when no command finished yet or the shell sends no marks. Its output may start before the ring (`truncated`). */
   readLastCommand(id: string): { readonly exitCode: number | null; readonly output: string; readonly truncated: boolean; readonly commandLine: string | null } | null {
     const entry = this.entry(id);
     const last = entry.tracker.last;
@@ -470,7 +420,6 @@ export class TerminalRegistry {
     return { exitCode: last.exitCode, output: text.output, truncated: text.truncated || (last.startOffset !== null && last.startOffset < entry.ring.floor), commandLine: last.commandLine };
   }
 
-  /** Whether the terminal's shell has sent marks. */
   hasMarks(id: string): boolean {
     return this.entry(id).tracker.seen;
   }
@@ -479,7 +428,6 @@ export class TerminalRegistry {
     return { reason, exitCode, output: text.output, truncated: text.truncated, marks, status: entry.view.status, waitedMs: Date.now() - started };
   }
 
-  /** The text of the ring from `from` to `to` (escapes removed, last `TERMINAL_RUN_OUTPUT_CHARS` kept); `echo` is the typed line whose echo, if it is the first line, is dropped. */
   private outputOf(entry: Entry, from: number, to: number, echo: string | null): { readonly output: string; readonly truncated: boolean } {
     const read = entry.ring.read(from);
     const bytes = Buffer.concat(read.chunks.map((chunk) => chunk.data)).subarray(0, Math.max(0, to - Math.max(from, read.floor)));
@@ -492,7 +440,6 @@ export class TerminalRegistry {
     return { output: cut ? output.slice(output.length - TERMINAL_RUN_OUTPUT_CHARS) : output, truncated: read.gap || cut };
   }
 
-  /** Resolve with what `test` returns once it is not null (checked at every output and at the terminal's end), or null at the timeout, the abort, or the terminal's end. */
   private until<T>(entry: Entry, test: () => T | null, timeoutMs: number, signal?: AbortSignal): Promise<T | null> {
     return new Promise<T | null>((resolve) => {
       const done = (value: T | null): void => {
@@ -521,7 +468,6 @@ export class TerminalRegistry {
     });
   }
 
-  /** Whether `text` shows in the output written from `since` on (escapes stripped; the last 256 KB at most). */
   private shows(entry: Entry, since: number, text: string): boolean {
     const read = entry.ring.read(Math.max(since, entry.ring.head - 262_144));
     return stripEscapes(new TextDecoder().decode(Buffer.concat(read.chunks.map((chunk) => chunk.data)))).includes(text);
@@ -533,7 +479,6 @@ export class TerminalRegistry {
     }
   }
 
-  /** The client has written `chars` characters to its screen: flow control. */
   ack(id: string, chars: number): void {
     const entry = this.entry(id);
     entry.unacked = Math.max(0, entry.unacked - chars);
@@ -546,15 +491,10 @@ export class TerminalRegistry {
     }
   }
 
-  /**
-   * The output of a terminal, as items for the transport. A cursor is the byte offset after the event. Without `after` the whole ring is replayed;
-   * an `after` older than the ring gives a gap marker first, and the kept screen after it when `restore` is `tail`.
-   */
   attach(id: string, options: { readonly after?: number; readonly restore?: TerminalRestore; readonly signal?: AbortSignal } = {}): AsyncGenerator<TerminalStreamItem, void, undefined> {
     const entry = this.entry(id);
     this.flush(entry);
     const sub: Sub = { queue: [], bytes: 0, lagged: false, closed: false, wake: null };
-    // everything up to here is read from the ring and everything after it arrives through the subscription: no await in between
     const read = entry.ring.read(options.after ?? 0);
     const replay: TerminalStreamItem[] = [];
     if (read.gap && options.after !== undefined) {
@@ -562,7 +502,6 @@ export class TerminalRegistry {
     }
     const wantsScreen = options.after === undefined || !read.gap || options.restore === TerminalRestore.Tail;
     if (wantsScreen) {
-      // the chunks of the ring are contiguous: one run of bytes, cut into frames
       const first = read.chunks[0];
       const run = Buffer.concat(read.chunks.map((chunk) => chunk.data));
       for (let at = 0; first !== undefined && at < run.length; at += FRAME_BYTES) {
@@ -624,7 +563,6 @@ export class TerminalRegistry {
     }
   }
 
-  /** The set of terminals as it changes: the current ones first (`created`), then live; with `after` the log from there (a gap when it is older). */
   async *watch(options: { readonly after?: number; readonly signal?: AbortSignal; readonly filter?: (terminal: TerminalView) => boolean } = {}): AsyncGenerator<TerminalChangeItem, void, undefined> {
     const keep = options.filter ?? (() => true);
     let seen = options.after ?? this.seq;
@@ -662,7 +600,6 @@ export class TerminalRegistry {
     }
   }
 
-  /** The host is stopping (or draining): tell every attached client, then kill every tree and close every pty. */
   async disposeAll(notice = "the host is stopping: this terminal is closed"): Promise<void> {
     this.disposed = true;
     const all = [...this.entries.values()];
@@ -682,7 +619,6 @@ export class TerminalRegistry {
     }
   }
 
-  // --- internals
 
   private entry(id: string): Entry {
     const entry = this.entries.get(id);
@@ -696,7 +632,6 @@ export class TerminalRegistry {
     return { ...entry.view, head: entry.ring.head };
   }
 
-  /** Remove from the table, end the readers, stop timers. */
   private forget(entry: Entry): void {
     this.entries.delete(entry.view.id);
     if (entry.idempotencyKey !== null) {
@@ -749,7 +684,6 @@ export class TerminalRegistry {
     this.wake(entry);
   }
 
-  /** Send what is pending as one event per frame. */
   private flush(entry: Entry): void {
     if (entry.flushTimer !== null) {
       clearTimeout(entry.flushTimer);
@@ -797,7 +731,6 @@ export class TerminalRegistry {
     return event?.kind === TerminalEventKind.Output && event.dataB64 !== undefined ? entry.decoder.decode(Buffer.from(event.dataB64, "base64"), { stream: true }).length : 0;
   }
 
-  /** Give an item to every reader; a reader whose queue grows past two rings is lagging. */
   private push(entry: Entry, item: TerminalStreamItem): void {
     for (const sub of entry.subs) {
       if (sub.lagged) {
@@ -805,7 +738,6 @@ export class TerminalRegistry {
       }
       sub.queue.push(item);
       sub.bytes += this.sizeOf(item);
-      // base64 is a third larger than the bytes it holds
       if (sub.bytes > this.ringBytes * 2 * 1.4) {
         sub.lagged = true;
         sub.queue.length = 0;
@@ -836,7 +768,6 @@ export class TerminalRegistry {
       if (!entry.paused) {
         return;
       }
-      // nobody acks: the readers are given up on (they attach again from their offset), and the pty runs on
       for (const sub of entry.subs) {
         sub.lagged = true;
         sub.queue.length = 0;
@@ -861,7 +792,6 @@ export class TerminalRegistry {
   }
 
   private exited(entry: Entry, code: number | null): void {
-    // a terminal that was closed is gone: its readers end, they are not told of an exit
     if (entry.view.status === TerminalStatus.Exited || !this.entries.has(entry.view.id)) {
       return;
     }

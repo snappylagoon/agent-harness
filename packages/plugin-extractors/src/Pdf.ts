@@ -7,7 +7,6 @@ import { UnitBuilder } from "./Units";
 
 export const PDF = "application/pdf";
 
-/** PDF text layer, one page unit per page (unpdf: pdf.js built for serverless runtimes, pure JavaScript, no native code). */
 export class PdfExtractor implements IFileExtractor {
   readonly name = "pdf";
   readonly version = "1";

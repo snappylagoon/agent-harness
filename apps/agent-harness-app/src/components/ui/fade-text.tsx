@@ -3,7 +3,6 @@ import type { ComponentPropsWithoutRef } from "react";
 import { cn } from "cn";
 import "./fade-text.css";
 
-/** Fade only overflowing text; measure both the available space and the unconstrained label. */
 export const FadeText = forwardRef<HTMLSpanElement, ComponentPropsWithoutRef<"span">>(function FadeText({ children, className, ...props }, ref) {
   const outer = useRef<HTMLSpanElement>(null);
   const inner = useRef<HTMLSpanElement>(null);

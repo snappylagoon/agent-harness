@@ -1,3 +1,4 @@
+// G50 (tier app)
 import { goldenLabel } from "../support/Titles";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -10,8 +11,6 @@ import { unallowed } from "../../../scripts/Golden";
 import { parseListening, spawnSidecar } from "../../../scripts/golden/SpawnSidecar";
 import type { SpawnedSidecar } from "../../../scripts/golden/SpawnSidecar";
 
-// G50 (tier app, free): the sidecar as the desktop shell starts it (the compiled exe when GOLDEN_SIDECAR_EXE is set,
-// else the source entry with the same consumer plugin set), checked from the outside only.
 
 const ROOT = join(import.meta.dir, "..", "..", "..");
 const VERSION = (JSON.parse(readFileSync(join(ROOT, "apps", `${HARNESS_NAME}-api`, "package.json"), "utf8")) as { version: string }).version;

@@ -18,14 +18,12 @@ export { START, seedSession, seedTurn, userMessage } from "../db/support";
 export const ann: AiCaller = AiCallerSchema.parse({ id: "ann" });
 export const bob: AiCaller = AiCallerSchema.parse({ id: "bob" });
 
-/** An agent source whose agent answers from `generator`, committing through the journal it is handed. */
 export function sourceOf(generator: IAiGenerator, extra: Partial<AiAgentOptions> = {}): IAgentSource {
   return new StaticAgentSource(
     (_session, _config, commit) => new AiAgent("agent", { model: "test:m", client: generator, commit, ...extra }),
   );
 }
 
-/** A fresh in-memory database with one session, and the environment services run in (no heartbeat: nothing polls). */
 export async function freshEnv(
   generator: IAiGenerator,
   extra: Partial<AiAgentOptions> = {},
@@ -44,7 +42,6 @@ export async function freshEnv(
   return { ...made, ...seeded, env };
 }
 
-/** Two units on one database file: the run's own, and another process's (a cancel, an answer, a sweep). */
 export async function twoProcesses(
   generator: IAiGenerator,
   extra: Partial<AiAgentOptions> = {},
@@ -72,7 +69,6 @@ export async function twoProcesses(
   return { running, other, ...seeded };
 }
 
-/** Wait until `check` holds, polling: another unit's progress is real time. */
 export async function until(check: () => Promise<boolean>, timeoutMs = 30_000): Promise<void> {
   const stop = Date.now() + timeoutMs;
   while (Date.now() < stop) {
@@ -84,7 +80,6 @@ export async function until(check: () => Promise<boolean>, timeoutMs = 30_000): 
   throw new Error("timed out waiting");
 }
 
-/** The state of the session's current turn as another process sees it: read, and the read transaction ended. */
 export async function currentState(env: SessionEnv, sessionId: string): Promise<string | null> {
   const turn = await env.uow.turns.current(sessionId);
   await env.uow.commit();

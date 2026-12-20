@@ -12,8 +12,6 @@ import { fileRefOf } from "@agent-harness/sessions/services";
 import { MemoryFileStore } from "@agent-harness/sessions/FileStores";
 import { seen } from "../support/RecordingProvider";
 
-// An attachment end to end, through the host only: attach, send a message that holds the file, the model sees the bytes, and the
-// model reads the file back with the tools.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -25,7 +23,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -63,14 +60,11 @@ test("attach, send the reference, the model sees the bytes, and reads the text b
   });
   expect(out.turn.state).toBe("final_answer");
 
-  // the model was sent the bytes of the image, and the text file under its name
   const content = (seen[0]!.messages.find((message) => message.role === "user") as { content: Record<string, unknown>[] }).content;
-  // the parts after the environment note and the typed text
   const first = content.slice(content.findIndex((part) => part.text === "what do you see?"));
   expect(first[1]).toEqual({ type: "image_url", image_url: { url: `data:image/png;base64,${Buffer.from(png).toString("base64")}` } });
   expect(first[2]).toEqual({ type: "text", text: '<file name="notes.txt" media_type="text/plain">\nthe plan is blue\n</file>' });
 
-  // and read the text back through the tools, in this session
   const results = seen.at(-1)!.messages.flatMap((message) => (message.role === "tool" ? [message as { content: string; is_error?: true }] : []));
   expect(results.map((result) => result.is_error ?? false)).toEqual([false, false]);
   expect(results[0]?.content).toContain(image.id);

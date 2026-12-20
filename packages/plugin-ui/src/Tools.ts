@@ -14,13 +14,6 @@ import { previewHandler } from "./Preview";
 import { UI_PLUGINS_DIR_ENV, installPlugin, listPlugins, moduleFilesOf, readPlugin, setStatus, snapshotOf, validateFolder } from "./Store";
 import type { IHostFacts } from "./Store";
 
-/**
- * Plugin `ui-tools`: the two tools the agent builds a UI plugin with (docs/UI_PLUGINS.md). `ui_plugin_read` (access read, no approval) has the ops `docs`, `list` and
- * `validate`; `ui_plugin_write` (access write, a person approves every call) has `scaffold`, `install`, `disable`, `restore` and `preview`. The agent works in a workspace
- * folder of its own; only op `install` writes the live folder (`ui-plugins`' folder), and a person approves it (the hook `builtin:ui_install_gate` and the write access of
- * the tool). The typed result of an install, not a log, says whether the plugin is live.
- */
-/** One run of a child process: what `ui_plugin_read` op `validate` asks of its runner. */
 export interface IUiToolRun {
   readonly command: string;
   readonly args: readonly string[];
@@ -30,7 +23,6 @@ export interface IUiToolRun {
 export type UiToolRunResult = { readonly status: "done"; readonly code: number; readonly output: string } | { readonly status: "missing" } | { readonly status: "timeout" };
 export type UiToolRunner = (run: IUiToolRun) => Promise<UiToolRunResult>;
 
-/** The default runner: a child process with a timeout; a command that is not on the PATH is `missing`, never a crash. */
 export const spawnRunner: UiToolRunner = (run) =>
   new Promise((done) => {
     let output = "";
@@ -65,16 +57,12 @@ const BUILD_TIMEOUT_MS = 60_000;
 const NO_BUN = "a module is built with Bun and `bun` is not on the PATH: install Bun in the workspace, then call ui_plugin_read op validate again";
 
 export interface IUiToolsOptions {
-  /** Runs the child `bun` that builds and typechecks a module (default: a real child process). Tests give a fake. */
   readonly runner?: UiToolRunner;
-  /** The live folder of installed plugins (default: the environment variable `AGENT_HARNESS_UI_PLUGINS_DIR`). */
   readonly directory?: string;
-  /** The running version, for `engines.harness` (default: `AGENT_HARNESS_VERSION`). */
   readonly hostVersion?: string;
 }
 
 const FALLBACK_HOST_VERSION = "0.1.0";
-/** The templates `ui_plugin_write` op `scaffold` takes. */
 const UI_SCAFFOLD_TEMPLATES: string[] = [...UI_DOC_TEMPLATES];
 const PLUGIN_ID = /^[a-z0-9][a-z0-9_-]*$/;
 
@@ -82,7 +70,6 @@ const reason = (error: unknown): string => (error instanceof Error ? error.messa
 const str = (input: Input, key: string): string => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 const json = (value: unknown): string => JSON.stringify(value, null, 2);
 
-/** The manifest a scaffold writes: a nav item that opens a panel, and a Settings tab with the same notes. The one place of the template. */
 export function scaffoldManifest(id: string, name: string): Record<string, unknown> {
   return {
     id,
@@ -113,7 +100,6 @@ export function scaffoldManifest(id: string, name: string): Record<string, unkno
   };
 }
 
-/** The module template (the SDK's `templates/module`, or `templates/composer`) copied into `target` with the id and name filled in. */
 export function writeModuleScaffold(target: string, id: string, name: string, templateDir: string = uiModuleTemplateDir()): void {
   cpSync(templateDir, target, { recursive: true });
   const manifestPath = join(target, UI_PLUGIN_MANIFEST_FILE);
@@ -125,7 +111,6 @@ export function writeModuleScaffold(target: string, id: string, name: string, te
   writeFileSync(join(target, "CHANGELOG.md"), scaffoldChangelog(name));
 }
 
-/** The two read-only files every scaffold carries: the SDK types (`sdk.d.ts`) and the contract of the template's slot (`CONTRACT.md`). */
 export function writeScaffoldContext(target: string, template: string): void {
   writeFileSync(join(target, UI_SDK_DECLARATION_FILE), uiSdkDeclarations());
   writeFileSync(join(target, "CONTRACT.md"), uiScaffoldContract(template));
@@ -170,7 +155,6 @@ export default definePlugin<IUiToolsOptions>({
     };
     const host: IHostFacts = { hostContract: UI_CONTRACT, hostVersion: options.hostVersion ?? process.env["AGENT_HARNESS_VERSION"] ?? FALLBACK_HOST_VERSION };
     const runner = options.runner ?? spawnRunner;
-    /** Build and typecheck a module folder in a child `bun`; the problems come back as sentences. */
     const buildModule = async (folder: string): Promise<string[]> => {
       const run = await runner({ command: "bun", args: [uiModuleBuildCli(), folder], cwd: folder, timeoutMs: BUILD_TIMEOUT_MS });
       if (run.status === "missing") {
@@ -211,7 +195,6 @@ export default definePlugin<IUiToolsOptions>({
       try {
         liveFolder = live();
       } catch {
-        // no live folder is set: nothing to protect from here
       }
       if (liveFolder !== null && (inside(liveFolder, target) || inside(target, liveFolder))) {
         throw new Error("the workspace is the live plugins folder (or holds it): work in a scratch folder and install from there");
@@ -343,7 +326,6 @@ export default definePlugin<IUiToolsOptions>({
       }
     };
 
-    /** One `op` of a tool: its handler, or an answer that names the valid ops. */
     const dispatch = (tool: string, ops: Readonly<Record<string, (input: Input, call: Call) => Promise<string>>>) => async (input: Input, call: Call): Promise<string> => {
       const op = str(input, "op");
       const run = Object.hasOwn(ops, op) ? ops[op] : undefined;

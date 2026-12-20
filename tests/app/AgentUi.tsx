@@ -5,8 +5,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// The session settings' Agent section in the DOM on the demo world (docs/AGENTS.md, "In the app"): the bound agent and its history. There is no agent
-// chip in the composer: every chat runs as the orchestrator. Registered by `Ui.test.tsx`.
 
 const body = () => within(document.body);
 

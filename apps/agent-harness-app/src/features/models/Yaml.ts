@@ -1,5 +1,3 @@
-// A row as YAML, for the escape hatch of the editor (typed modalities and `overrides` are written there). Read-only text: what is changed is sent as a JSON patch,
-// and JSON is YAML. Only what the catalogue holds: maps, lists, text, numbers, booleans.
 
 const SAFE = /^[A-Za-z0-9_./-][A-Za-z0-9_ ./-]*$/;
 const scalar = (value: unknown): string => {

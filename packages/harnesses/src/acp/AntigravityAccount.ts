@@ -13,10 +13,6 @@ const row = (value: unknown): Row => (typeof value === "object" && value !== nul
 
 const DISCOVERY_TIMEOUT_MS = 20_000;
 
-/**
- * Pure parser for Antigravity's `session/new` response (`configOptions` + `models.availableModels`).
- * Collapses `<family>-<effort>` variants into one `HarnessModelRow` per family with `reasoning.supportedEfforts`.
- */
 export function parseAntigravityModels(sessionResult: unknown): readonly HarnessModelRow[] {
   const session = row(sessionResult);
   const modelsObj = row(session.models);
@@ -55,7 +51,6 @@ export function parseAntigravityModels(sessionResult: unknown): readonly Harness
           if (!variantEfforts.includes(norm)) variantEfforts.push(norm);
         }
       }
-      // Order efforts by the thought_level option order when available.
       const order = knownEfforts.map(normalize);
       variantEfforts.sort((a, b) => {
         const ai = order.indexOf(a);
@@ -75,7 +70,6 @@ export function parseAntigravityModels(sessionResult: unknown): readonly Harness
     return out;
   }
 
-  // Fallback when configOptions is absent: expose availableModels directly.
   const out: HarnessModelRow[] = [];
   const seen = new Set<string>();
   for (const item of available) {
@@ -88,7 +82,6 @@ export function parseAntigravityModels(sessionResult: unknown): readonly Harness
   return out;
 }
 
-/** One bounded ACP discovery process (`initialize` + `session/new`), owned and reaped here. No prompt turn is started. */
 export async function discoverAntigravityModels(runtime: AntigravityRuntime = antigravityRuntime(), geminiDir?: string | null): Promise<readonly HarnessModelRow[]> {
   if (runtime.command === null || runtime.command[0] === undefined) return [];
   const child = spawn(runtime.command[0], [...runtime.command.slice(1), ...antigravityArgv(geminiDir)], {
@@ -135,7 +128,6 @@ function shortGroupName(name: string): string {
   return trimmed;
 }
 
-/** Parse `agy usage --output-format json` output into rolling quota windows. Returns `null` when no usage payload is present. */
 export function parseAntigravityAccountUsage(value: unknown): AntigravityAccountUsage | null {
   const envelope = row(value);
   const command = row(envelope.command);
@@ -166,7 +158,6 @@ export function parseAntigravityAccountUsage(value: unknown): AntigravityAccount
   return { plan, windows };
 }
 
-/** Read the local Antigravity CLI account's quota windows via `agy usage --output-format json` (silent auth, zero tokens). */
 export async function readAntigravityAccountUsage(runtime: AntigravityRuntime = antigravityRuntime()): Promise<AntigravityAccountUsage | null> {
   if (runtime.command === null || runtime.command[0] === undefined) return null;
   const child = spawn(runtime.command[0], [...runtime.command.slice(1), "usage", "--output-format", "json"], {

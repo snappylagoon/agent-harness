@@ -1,8 +1,3 @@
-/**
- * The mikro adapter's schema, part: projects, their repos, the sessions bound to them and their people. Tables of their own, so
- * `createSchema` adds them to an existing store (it adds tables, never columns). No foreign keys (the catalog is files; the
- * repository removes the rows of a project or a session). The people table is `project_people`, there is no team column.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -60,10 +55,8 @@ export const ProjectPersonEntity: EntitySchema<any> = table("ProjectPerson", "pr
   role: text("role"),
 });
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const PROJECTS_ENTITIES: readonly EntitySchema<any>[] = [ProjectEntity, ProjectRepoEntity, SessionProjectEntity, ProjectPersonEntity];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const PROJECTS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   Project: { entity: ProjectEntity, fields: Object.keys(newProject({ tenant: "t", name: "n", slug: "s", rootPath: "/p" })) },
   ProjectRepo: { entity: ProjectRepoEntity, fields: Object.keys(newProjectRepo({ projectId: "p", name: "n", path: "/p" })) },

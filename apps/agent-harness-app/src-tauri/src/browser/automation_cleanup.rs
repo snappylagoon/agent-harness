@@ -1,5 +1,5 @@
-//! Exact fresh-UDF browser collection ownership. Controller drop is not an exit
-//! receipt: wait for Environment5, retained process birth/handle, then UDF removal.
+
+
 use super::automation_relay::BrowserRelay;
 use crate::supervisor::windows_owner::{process_identity, ProcessIdentity};
 use ::windows::{
@@ -222,8 +222,6 @@ impl PageCleanup {
                 {
                     return Err("retained_browser_exit_unconfirmed".into());
                 }
-                // The path was exclusively created by this allocation, never a
-                // shell/model path. The browser collection has released its UDF.
                 settle_profile(super::driver::profile::ProfileMode::Fresh, &root, deadline)?;
                 Ok(())
             })();
@@ -260,8 +258,8 @@ impl PageCleanup {
         });
     }
 }
-/// Apply the profile lifecycle after the browser released its folder: a fresh root is deleted
-/// (retrying until `deadline`); a site root is kept, so it is only released, never deleted here.
+
+
 pub(super) fn settle_profile(
     mode: super::driver::profile::ProfileMode,
     root: &std::path::Path,
@@ -284,8 +282,8 @@ pub(super) fn settle_profile(
         }
     }
 }
-/// A claim that never allocated any view can attest absence, but an allocated
-/// profile without retained collection ownership must remain unconfirmed.
+
+
 pub(super) fn without_collection(
     mut receipt: Value,
     native_closed: bool,

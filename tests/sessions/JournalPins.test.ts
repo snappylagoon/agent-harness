@@ -8,7 +8,6 @@ import { MemoryChangeAction, MemoryLabelOrigin, newSessionMemoryLabel } from "@a
 import { START, fresh, seedSession, seedTurn, userMessage } from "../db/support";
 import { made, runEvent } from "./RunSupport";
 
-/** A real store with one session and one turn, and a journal of that turn under `policy`. */
 async function world(policy: Partial<ReturnType<typeof newJournalPolicy>> = {}) {
   const store = fresh();
   const { session, timeline } = await seedSession(store.uow, { ownerId: "ann", tenant: "acme" });
@@ -20,7 +19,6 @@ async function world(policy: Partial<ReturnType<typeof newJournalPolicy>> = {}) 
 
 type World = Awaited<ReturnType<typeof world>>;
 
-/** The run of `memory.extract` that found these facts, delivered as the event the graph's node emits. */
 const extracted = async (w: World, ...items: { kind?: string; text: string; tags?: string[] }[]) =>
   await w.journal.handle(runEvent(w, OPERATIONS["memory.extract"].id, made.facts(...items)).event);
 
@@ -74,7 +72,6 @@ describe("the facts a run projects", () => {
 });
 
 describe("the labels the model may put on a fact (operations.memory.options.labels.mode)", () => {
-  // the registry holds the seeded kinds and "mine"; the model proposes "mine", "invented" and (as a kind) "gotcha"
   async function labelled(mode: "off" | "existing" | "create") {
     const w = await world({ memory: true, memoryLabelsMode: mode, memoryTags: ["repo:a/b"] });
     await w.uow.memoryLabels.add(newSessionMemoryLabel({ tenant: "acme", name: "mine" }));
@@ -98,7 +95,6 @@ describe("the summary a run projects", () => {
     const w = await world({ summary: true });
     await w.journal.record(userMessage("m1", "first"));
     for (const [id, gist] of [["sum-1", "the gist"], ["sum-2", "the gist again"]] as const) {
-      // the node appends the summary message, then its run names it
       await w.journal.record(aiMessageFromText(AiRole.USER, gist, { id }));
       await w.journal.handle(runEvent(w, OPERATIONS["summaries.session"].id, made.summary(gist, ["m1"]), { refs: { summaryMessageId: id } }).event);
     }

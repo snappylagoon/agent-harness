@@ -1,11 +1,3 @@
-/**
- * The unsupported-parameter policy, one function over the declared capabilities.
- *
- * OpenRouter's `require_parameters` is a routing rule; a converter has one endpoint, so it becomes a per-field disposition:
- * PASS (native), EMULATE (a faithful rewrite, recorded), DROP (a hint with no equivalent, recorded) or REFUSE (before any
- * network call). `provider.require_parameters` turns every DROP into a REFUSE; the always-refuse list is refused either
- * way, because dropping those fields would return a wrong-shaped answer.
- */
 
 import { ChatPartType, StructuredOutputs, fail, ok, emptyReport } from "./Converter";
 import type { ChatRequest, ConversionRefusal, ConversionReport, ConverterCapabilities, Result } from "./Converter";
@@ -13,7 +5,6 @@ import type { ChatRequest, ConversionRefusal, ConversionReport, ConverterCapabil
 export const Disposition = { Pass: "pass", Emulate: "emulate", Drop: "drop", Refuse: "refuse" } as const;
 export type Disposition = (typeof Disposition)[keyof typeof Disposition];
 
-/** The OpenRouter `Parameter` names this policy classifies, spelled once. */
 export const Param = {
   Temperature: "temperature",
   TopP: "top_p",
@@ -40,7 +31,6 @@ export const Param = {
 } as const;
 export type Param = (typeof Param)[keyof typeof Param];
 
-/** The request fields that are plain sampling or output hints: when set and unsupported they are dropped (or refused under `require_parameters`). */
 const HINT_FIELDS: readonly Param[] = [
   Param.Temperature,
   Param.TopP,
@@ -59,7 +49,6 @@ const HINT_FIELDS: readonly Param[] = [
   Param.ParallelToolCalls,
 ];
 
-/** The `response_format` types that can never be honoured by a converter. */
 const REFUSED_FORMATS: ReadonlySet<string> = new Set(["grammar", "python"]);
 
 const JSON_SCHEMA_FORMAT = "json_schema";
@@ -93,7 +82,6 @@ function responseFormatType(req: ChatRequest): string | undefined {
   return typeof type === "string" ? type : undefined;
 }
 
-/** The request fields that are set, as the `Parameter` names a model's `supported_parameters` lists. */
 export function requestedParameters(req: ChatRequest): Param[] {
   const found: Param[] = HINT_FIELDS.filter((field) => isSet((req as Record<string, unknown>)[field]) && !(field === Param.Stop && Array.isArray(req.stop) && req.stop.length === 0));
   if (req.logprobs === true) {
@@ -122,12 +110,10 @@ export function requestedParameters(req: ChatRequest): Param[] {
   return found;
 }
 
-/** The set parameters the model does not list: the one function the router (candidate filter) and a converter (per request) both use. */
 export function unsupportedOf(req: ChatRequest, caps: ConverterCapabilities): Param[] {
   return requestedParameters(req).filter((field) => !caps.supportedParameters.has(field));
 }
 
-/** The first always-refuse condition the request meets, or `null`: these are refused whatever `require_parameters` says. */
 export function alwaysRefused(req: ChatRequest, caps: ConverterCapabilities): ConversionRefusal | null {
   const supports = (field: Param): boolean => caps.supportedParameters.has(field);
   const detail = caps.detail;
@@ -184,7 +170,6 @@ export function alwaysRefused(req: ChatRequest, caps: ConverterCapabilities): Co
   return null;
 }
 
-/** The disposition of one set parameter the model does not list (or lists), under `requireParameters`. */
 export function dispositionOf(
   field: Param,
   req: ChatRequest,
@@ -210,14 +195,9 @@ export function dispositionOf(
 
 export type PolicyOutcome = {
   readonly decisions: readonly FieldDecision[];
-  /** The report with `dropped` and `emulated` filled in; a converter appends its `adjusted` entries. */
   readonly report: ConversionReport;
 };
 
-/**
- * Decide every set parameter: the always-refuse list first, then each field's disposition. One refusal ends it.
- * A converter then drops what is `drop`, rewrites what is `emulate`, and maps what is `pass`.
- */
 export function applyPolicy(
   req: ChatRequest,
   caps: ConverterCapabilities,

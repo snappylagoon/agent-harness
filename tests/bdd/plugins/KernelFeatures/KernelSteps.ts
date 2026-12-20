@@ -1,4 +1,3 @@
-// The kernel is imported by path, not by its package name: the "name is spelled in one place" invariant forbids the literal in tests/.
 import { expect } from "bun:test";
 
 import { bootHarness, parsePluginsYaml } from "@agent-harness/kernel";
@@ -8,7 +7,6 @@ import { StepRegistry } from "../../Gherkin";
 import { plugins } from "./KernelPlugins";
 import type { Log } from "./KernelPlugins";
 
-/** The world of the kernel scenarios: one kernel, the log its plugins write, the registry change events it announced. */
 export class KernelWorld {
   kernel: IKernel | undefined;
 
@@ -16,7 +14,6 @@ export class KernelWorld {
 
   readonly events: string[] = [];
 
-  /** Where the event list stood at the last "then the change events" check. */
   seen = 0;
 
   get live(): IKernel {
@@ -38,7 +35,6 @@ export class KernelWorld {
 export const kernelSteps = new StepRegistry<KernelWorld>();
 
 async function boot(world: KernelWorld, rows: { id: string; module: string; options?: Record<string, unknown>; enabled?: boolean }[]): Promise<void> {
-  // boot empty, listen, then mount, so the listener sees every registration
   world.kernel = await bootHarness({ plugins: [], builtins: plugins(world.log) });
   world.live.root.on("registry/changed", (change) => void world.events.push(`${change.registry} ${change.kind} ${change.id}`));
   for (const row of rows) {
@@ -137,7 +133,6 @@ kernelSteps.step("the change events are:", (world: KernelWorld, text: string) =>
 });
 
 kernelSteps.step("the change events then gain:", (world: KernelWorld, text: string) => {
-  // a plugin's effects are undone in reverse order, which is not a promise: compare as a set
   expect(world.events.slice(world.seen).sort()).toEqual(lines(text).sort());
   world.seen = world.events.length;
 });

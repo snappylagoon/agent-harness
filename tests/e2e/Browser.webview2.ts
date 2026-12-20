@@ -1,6 +1,3 @@
-// The browser pane of the dock (plan docs/specs/DOCK_WORKSPACE_PLAN.md, D6), checked in the real desktop app. Deterministic, no model: the flag is switched on in
-// Settings, a session is made through the app's own client, and the pages come from a tiny loopback server this spec starts (the sidecar serves no tokenless HTML page,
-// and a token must never be put in a URL). One route is a plain page, one sends `X-Frame-Options: DENY`. The iframe loads only http://127.0.0.1 and http://localhost.
 import type { Page } from "playwright-core";
 
 import { connectClient } from "./Client";
@@ -8,7 +5,7 @@ import { assert, goTo, launch, newRun, runSpec } from "./Steps";
 import { waitFor } from "./support/Index";
 
 const BLOCKED_TEXT = "This page does not allow embedding, or did not load";
-const LOAD_WAIT_MS = 15_000; // the pane gives a page about 4 s before it shows the notice
+const LOAD_WAIT_MS = 15_000;
 
 const pane = (page: Page) => page.locator("[data-pane-id] [data-browser-pane='true']").first();
 const address = (page: Page) => pane(page).getByRole("textbox", { name: "Address" });
@@ -25,7 +22,6 @@ async function navigate(page: Page, url: string): Promise<void> {
   await address(page).press("Enter");
 }
 
-// e2e-browser-pages: closed in the finally below.
 const pages = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,

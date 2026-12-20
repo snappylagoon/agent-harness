@@ -1,6 +1,3 @@
-// The steps of the live (agentic) WebView2 specs: a real model in the real app is asked in plain language, a person approves through the approval card,
-// and the result is read from places the agent does not write: the live DOM, `ui.plugins.list`, the files on disk and the tool-call records of the sessions.
-// The agent's own final text is never an assertion. Without `AGH_E2E_MODEL` a live spec prints PENDING and exits 0: it never falls back to the scripted model.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -13,13 +10,11 @@ import type { Run } from "./Steps";
 import { cleanupAll, makeRepo, sendMessage } from "./support/Index";
 
 export { MODEL_ENV };
-/** The most one live spec may run (cost control); a wait that is still going at the end prints `STALE:` and the spec fails. */
 export const SPEC_LIMIT_MS = 10 * 60_000;
 
-export type Live = { readonly model: string; readonly started: number; /** A folder the spec sets: the session records are written there as records.json when a wait goes stale. */ dumpTo?: string };
+export type Live = { readonly model: string; readonly started: number;  dumpTo?: string };
 export type ToolRecord = { readonly session: string; readonly agent: string; readonly name: string; readonly state: string; readonly input: unknown };
 
-/** The body of a live spec: PENDING (exit 0) without the model variable, then the same rules as `runSpec`, with the 10 minute limit and checks that keep going. */
 export async function runLiveSpec(name: string, body: (checks: Checks, live: Live) => Promise<void>): Promise<never> {
   const model = liveModel();
   if (model === "") {
@@ -47,10 +42,8 @@ export async function runLiveSpec(name: string, body: (checks: Checks, live: Liv
   );
 }
 
-/** Milliseconds left of the spec's limit, less a margin so a wait can print its STALE line and the spec can clean up. */
 const remaining = (live: Live): number => Math.max(5_000, live.started + SPEC_LIMIT_MS - 20_000 - Date.now());
 
-/** A new chat on the live model (and in `project` when given), opened in the window, with Full access so that only the install gate asks. */
 export async function openLiveChat(page: Page, app: AppClient, live: Live, options: { project?: string; title?: string } = {}): Promise<string> {
   const made = await app.client.sessions.create({ labels: { model: live.model }, ...(options.project === undefined ? {} : { project: options.project }), ...(options.title === undefined ? {} : { title: options.title }) });
   const id = made.session.id;
@@ -61,10 +54,6 @@ export async function openLiveChat(page: Page, app: AppClient, live: Live, optio
   return id;
 }
 
-/**
- * A project chat, the real flow (a chat of the Projects segment, so the orchestrator files an issue first and delegates to the builder): makes a project of one
- * git repo under the run's seed folder and opens a chat in it on the live model. Returns the project and the chat.
- */
 export async function openProjectChat(page: Page, app: AppClient, live: Live, run: Run, name: string): Promise<{ project: string; chat: string }> {
   const repo = makeRepo(run.seed, name);
   const project = await app.client.projects.create({ name, repos: [repo] });
@@ -72,7 +61,6 @@ export async function openProjectChat(page: Page, app: AppClient, live: Live, ru
   return { project: project.id, chat };
 }
 
-/** Connect the client of the app (and remember it: the end of the spec asks every session of it for a model change). */
 export async function connect(page: Page): Promise<AppClient> {
   const app = await connectClient(page);
   connected.push(app);
@@ -81,7 +69,6 @@ export async function connect(page: Page): Promise<AppClient> {
 
 const connected: AppClient[] = [];
 
-/** Fails when any turn of any session of the connected apps carries a "Model changed" separator: the model flipped between turns (a session or delegate fell back to the host default). */
 async function assertNoModelChange(live: Live): Promise<void> {
   const found: string[] = [];
   for (const app of connected) {
@@ -100,7 +87,6 @@ async function assertNoModelChange(live: Live): Promise<void> {
 
 type Loose = Record<string, unknown>;
 
-/** Every tool call of every session of the app (the chat and the sessions of its delegates), from the session records. */
 export async function toolRecords(app: AppClient): Promise<ToolRecord[]> {
   const listed = (await app.client.sessions.list({})) as unknown as { items: Loose[] };
   const records: ToolRecord[] = [];
@@ -118,7 +104,6 @@ export async function toolRecords(app: AppClient): Promise<ToolRecord[]> {
 
 const summary = (records: readonly ToolRecord[]): string => records.map((one) => `${one.agent}:${one.name}(${one.state})`).join(", ") || "no tool calls yet";
 
-/** Write every session's transcript to <live.dumpTo>/records.json for the report on a failure. */
 export async function dumpRecords(app: AppClient, live: Live): Promise<void> {
   if (live.dumpTo === undefined) {
     return;
@@ -136,12 +121,10 @@ export async function dumpRecords(app: AppClient, live: Live): Promise<void> {
   }
 }
 
-/** What the agent actually did, for a failure report and the progress lines. */
 export async function trail(app: AppClient): Promise<string> {
   return summary(await toolRecords(app).catch(() => []));
 }
 
-/** The id of a delegate chat that has a tool call still waiting (not succeeded, failed or denied), or null. */
 async function delegateWaiting(app: AppClient): Promise<string | null> {
   const listed = (await app.client.sessions.list({}).catch(() => ({ items: [] }))) as unknown as { items: Loose[] };
   for (const session of listed.items) {
@@ -155,11 +138,6 @@ async function delegateWaiting(app: AppClient): Promise<string | null> {
 
 export type Driven<T> = { readonly result: T; readonly asks: string[] };
 
-/**
- * Wait for `done` to give a value, approving every approval card on the way (as the person would) and printing a progress line every 30 seconds with
- * what the agent has done. `nudge` is a message sent when nothing changed for `nudgeAfterMs` (a person answering "yes, keep it").
- * Prints `STALE: <label>` and the agent's trail before it throws.
- */
 export async function driveUntil<T>(
   page: Page,
   app: AppClient,
@@ -197,8 +175,6 @@ export async function driveUntil<T>(
       return { result: value as T, asks };
     }
     const now = Date.now();
-    // A delegate's approval card shows in the delegate's own chat, not in an idle root chat (a gap of the app, reported in docs/WEBVIEW2_TESTS.md):
-    // when a delegate's tool call has waited 15 s with no card, the person opens the delegate's chat (the sub-agent chip) and answers there.
     const waiting = await delegateWaiting(app);
     waitingSince = waiting === null ? null : (waitingSince ?? now);
     if (waiting !== null && now - waitingSince! >= 15_000 && !page.url().includes(waiting)) {
@@ -230,25 +206,20 @@ export async function driveUntil<T>(
   throw new Error(message);
 }
 
-/** The installed plugins of `ui.plugins.list` (the host's own answer), simplified. */
 export async function installed(app: AppClient): Promise<{ id: string; status: string; version: string; entries: { id: string; slot: string }[] }[]> {
   const list = (await app.client.ui.plugins.list()) as unknown as { items: { id: string; status: string; version: string; entries: { id: string; slot: string }[] }[] };
   return list.items;
 }
 
-/** The first plugin of `ui.plugins.list` that is active, or false. */
 export async function activePlugin(app: AppClient): Promise<{ id: string; version: string; entries: { id: string; slot: string }[] } | false> {
   return (await installed(app)).find((one) => one.status === "active") ?? false;
 }
 
-/** The plugin's folder on disk has a manifest (the host wrote it at install, not the agent's say-so). */
 export const manifestOnDisk = (run: Run, id: string): boolean => existsSync(join(run.dataDir, "ui-plugins", id, "ui.plugin.json"));
 
-/** Poll until the host serves the plugin's entry in a slot and the person-facing preview is no longer pending: used after an install turn. */
 export const waitActive = async (page: Page, app: AppClient, live: Live, label: string, nudgeText: string): Promise<Driven<{ id: string; version: string; entries: { id: string; slot: string }[] }>> =>
   await driveUntil(page, app, live, label, () => activePlugin(app), { nudge: { text: nudgeText, afterMs: 45_000, times: 2, when: async () => (await installed(app)).some((one) => one.status === "preview") } });
 
-/** Assert the agent went through the loop for real: the records show an install and the person was asked for it. */
 export async function assertLoop(app: AppClient, asks: readonly string[]): Promise<void> {
   const records = await toolRecords(app);
   const names = records.map((one) => one.name);

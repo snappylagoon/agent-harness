@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { TokenCountMethod, countTexts, roughTextTokens } from "@agent-harness/core";
 import { countTokens } from "../../packages/host/src/methods/Tokens";
 
-// `tokens.count`: one estimate per text, in order, from the one shared counter; a real counter can replace it through `countTexts`.
 describe("tokens.count", () => {
   test("counts each text in order with the estimate method", () => {
     const answer = countTokens({ texts: ["", "hello world", "{\"a\":1}"] });

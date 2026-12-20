@@ -5,7 +5,6 @@ import { detectShells, parseWslList, pickShell, shellLaunch, wslPath } from "@ag
 import type { ShellProbe } from "@agent-harness/host/terminals/Shells";
 import { chooseShell, shellArgv } from "@agent-harness/agent/tools/Shell";
 
-// Shell detection as pure tables: a probe says what the machine has, for Windows and for POSIX.
 
 const probe = (platform: NodeJS.Platform, present: readonly string[], env: Record<string, string> = {}, distros: readonly string[] = []): ShellProbe => {
   const lower = present.map((path) => path.toLowerCase());

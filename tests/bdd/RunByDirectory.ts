@@ -1,6 +1,3 @@
-// `bun run test:dirs`: every tests/<directory> in its own bun process, one after the other. One process over the whole tree does not finish in
-// a bounded time on a loaded machine and loses its tally when it is cut; this prints a line per directory with the elapsed seconds and a
-// summary at the end. A directory whose log does not grow for STALE_MS is stopped and reported as `STALE: <directory>`.
 import { mkdirSync, readdirSync, statSync, createWriteStream } from "node:fs";
 import { join } from "node:path";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
@@ -8,7 +5,6 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 const STALE_MS = 2 * 60 * 1000;
 const DIRECTORY_MS = 30 * 60 * 1000;
 const LOG_DIR = process.env.TEST_DIRS_LOG ?? join(process.env.TEMP ?? "/tmp", `${HARNESS_NAME}-test-dirs`);
-// The UI files are heavy and keep their own process, as in the `test` script.
 const SOLO = ["tests/app/Ui.test.tsx", "tests/app/AutomationUi.test.tsx", "tests/app/AutomationHostUi.test.tsx", "tests/bdd/Fake.bdd.test.ts"];
 
 type Outcome = { target: string; code: number; seconds: number; stale: boolean };

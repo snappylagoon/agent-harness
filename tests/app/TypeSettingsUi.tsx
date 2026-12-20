@@ -7,7 +7,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The sections of the Sessions tab (the session types editor), in the DOM on the demo world. Registered by `Ui.test.tsx`.
 
 const connect = (): Connection & { updates: Record<string, unknown>[] } => {
   const demo = createDemoBackend({ validate: true });
@@ -70,7 +69,6 @@ export function typeSettingsTests(): void {
       await waitFor(() => ui.view.getByText("Saved as version 3."));
       expect(connection.updates).toHaveLength(1);
       expect(connection.updates[0]).toMatchObject({ code: "chat", replace: true, expectedVersion: 2, config: { agent: { budget: { maxSteps: 25 } } } });
-      // the form is rebuilt from the new version; switch the limit off again
       await waitFor(() => expect(ui.steps().value).toBe("25"));
       fireEvent.click(ui.noLimit());
       fireEvent.click(ui.save());
@@ -105,7 +103,6 @@ export function typeSettingsTests(): void {
       fireEvent.click(ui.save());
       await waitFor(() => ui.view.getByText("Saved as version 2."));
       expect(connection.updates[0]).toMatchObject({ config: { agent: { budget: { maxSteps: 33 } }, feedback: { collect: false } } });
-      // a form edit keeps the key the form does not know
       await waitFor(() => expect(ui.steps().value).toBe("33"));
       fireEvent.change(ui.steps(), { target: { value: "34" } });
       expect(JSON.parse(ui.json().value)).toEqual({ agent: { budget: { maxSteps: 34 } }, feedback: { collect: false } });
@@ -141,7 +138,6 @@ export function typeSettingsTests(): void {
       const connection = connect();
       const ui = await openTypes(connection);
       await waitFor(() => expect(ui.steps().placeholder).toBe("Unlimited"));
-      // another writer saves first
       await connection.client.sessionTypes.settings.update({ code: "chat", config: { feedback: { collect: false } } });
       fireEvent.click(ui.noLimit());
       fireEvent.change(ui.steps(), { target: { value: "12" } });

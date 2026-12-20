@@ -16,9 +16,6 @@ import { resetLayouts, updateLayout } from "@agent-harness/app/features/layout/L
 import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The whole path, with nothing scripted: the app mounted on the real host (an in-process client over the API's own dispatcher), a plugin
-// that puts entries in the slots, then that plugin reloaded and unmounted under the open app. What changes on screen is what the host
-// serves, through the kernel registry, `ui.contributions.list`, the SDK, `UiSync` and the slot registry. Registered by `Ui.test.tsx`.
 
 const FIXTURE = join(import.meta.dir, "..", "kernel", "fixtures", "UiPlugin.ts");
 const WAIT = { timeout: 5000 };
@@ -78,7 +75,6 @@ export function liveUiTests(): void {
       const connection = connect();
       const { session } = await connection.client.sessions.create({});
       await connection.client.turns.start({ sessionId: session.id, message: "hi" });
-      // the in-process client has no stream, so the chat is opened on a turn that has ended
       await waitFor(async () => expect((await connection.client.sessions.transcript({ sessionId: session.id })).items[0]?.turn.state).toBe("final_answer"), WAIT);
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(<App connection={connection} />);
@@ -151,7 +147,6 @@ export function liveUiTests(): void {
       rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     });
 
-    /** The app open on a project, with a sidebar panel whose list reads one level of `path`. */
     const openExplorer = async (path: string) => {
       const caller = localCaller(ANN, "default");
       const client = createLocalClient(async ({ method, params }) => {
@@ -164,9 +159,8 @@ export function liveUiTests(): void {
 
       const block = { kind: "list", title_field: "name", source: { method: "files.tree", params: { project_id: "${project.id}", path } } };
       await tree.host.kernel.mount({ id: "explorer", module: FIXTURE, options: { entries: { files: { slot: "app.sidebar.right", order: 1, kind: "panel", title: "Files", blocks: [block] } } } } as never);
-      // the project setup (its orchestrator chat) is a host call this fixture does not serve: the project is marked as set up
       updateLayout({ kind: LayoutScopeKind.Project, id: projectId }, (doc) => ({ ...doc, projectSetup: { sessionId: "set-up" } }));
-      window.location.hash = `#/projects/${projectId}`; // the project is in the address: the right sidebar reads it from the workspace
+      window.location.hash = `#/projects/${projectId}`;
       return render(<App connection={connection} />);
     };
 

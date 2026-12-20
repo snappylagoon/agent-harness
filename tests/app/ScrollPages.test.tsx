@@ -1,4 +1,3 @@
-// DomRegister installs happy-dom: it must be evaluated before Base UI (under ScrollPages) loads.
 import "./DomRegister";
 
 import { describe, expect, test } from "bun:test";
@@ -7,7 +6,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { PAGE_SIZE, ScrollPages } from "@agent-harness/app/features/settings/ScrollPages";
 
-// The first page of a collection is what is drawn before any scrolling (the next pages are added by the scroll handler, which needs a layout: see ScreensUi).
 
 const items = Array.from({ length: PAGE_SIZE * 2 + 5 }, (_, index) => index);
 
@@ -24,8 +22,6 @@ describe("ScrollPages", () => {
   });
 });
 
-// The box fills the card: its own classes, the settings panel that is a flex column, and the rule that makes every element between them one too. The measured
-// geometry (box bottom against the card's inner bottom, per page, view and window height) is `bun scripts/SettingsScrollGeometry.ts` (docs/APP.md).
 
 describe("the scroll box fills the settings card", () => {
   const src = (path: string): string => readFileSync(new URL(`../../apps/agent-harness-app/src/${path}`, import.meta.url), "utf8");
@@ -48,7 +44,6 @@ describe("the scroll box fills the settings card", () => {
     expect(src(path)).toMatch(pattern);
   });
 
-  // every page that lists draws its items in the box (the rows are the page's own: a table in list view, a grid or cards in grid view)
   test.each(["screens/settings/SkillsTab.tsx", "features/settings/PromptLibraryTab.tsx", "features/settings/AgentsTab.tsx", "features/settings/McpServers.tsx", "features/settings/ToolsTab.tsx", "features/settings/FoldersTab.tsx", "features/settings/ProjectsTab.tsx"])("%s lists in the box", (path) => {
     expect(src(path)).toContain("<ScrollPages");
   });

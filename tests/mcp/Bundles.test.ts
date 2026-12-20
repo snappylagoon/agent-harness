@@ -13,8 +13,6 @@ import { quietChat } from "../host/QuietChat";
 import { bundle as writeBundle, put } from "../marketplace/Support";
 import { httpFixture } from "./Support";
 
-// MCP servers that a plugin bundle ships (`.mcp.json`, `mcpServers` of its manifest): declared by `bundles-directory` into the `mcp-servers` plugin, off until a
-// person connects them, a variable named in the bundle a reference and never a value, and a person's choice kept across a restart.
 
 const SUPPORT = resolve("tests/mcp/Support.ts").replaceAll("\\", "/");
 const hosts: IHost[] = [];
@@ -30,7 +28,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds
     }
   }
   delete process.env["BUNDLE_MCP_TOKEN"];
@@ -79,7 +76,6 @@ async function until(check: () => boolean, what: string, ms = 20_000): Promise<v
 
 const ids = (host: IHost): string[] => host.listMcpServers().items.map((one) => one.id);
 
-/** A bundle folder `demo` with a server over http (a token named by a variable) and a server started with a command from its own folder. */
 function demoBundle(parent: string, web: string): string {
   const root = writeBundle(join(parent, "demo"), { name: "demo", version: "1.0.0" });
   put(root, "server.ts", `import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";\nimport { fixtureServer } from "${SUPPORT}";\nawait fixtureServer().connect(new StdioServerTransport());\n`);
@@ -96,7 +92,6 @@ describe("a bundle's MCP servers", () => {
     const { host } = await open(parent);
     await until(() => ids(host).length === 2, "both servers are declared");
     expect(host.listMcpServers().items.map((one) => [one.id, one.origin, one.status, one.tools.length])).toEqual([["demo-local", "bundle:demo", "disabled", 0], ["demo-web", "bundle:demo", "disabled", 0]]);
-    // the folder variable is the bundle's own folder in the command shown
     const target = host.listMcpServers().items.find((one) => one.id === "demo-local")?.target ?? "";
     expect(target).toContain("server.ts");
     expect(target).not.toContain("CLAUDE_PLUGIN_ROOT");

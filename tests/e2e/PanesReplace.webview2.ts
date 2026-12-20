@@ -1,6 +1,3 @@
-// Replaceable panes (plan docs/specs/DOCK_WORKSPACE_PLAN.md, D8.3), live: a real agent builds a plugin pane that replaces the built-in browser pane, a person approves the install,
-// and the pane that was open at an address now shows the plugin. Safe mode and turning the plugin off bring the built-in browser back with the address kept. The one hook given to
-// the model is a visible label, to tell the plugin's pane from the built-in one.
 import { join } from "node:path";
 
 import type { Page } from "playwright-core";
@@ -24,7 +21,6 @@ async function openBrowserPane(page: Page): Promise<void> {
   await address(page).waitFor({ state: "visible", timeout: 30_000 });
 }
 
-// e2e-panes-replace-page: closed in the finally below.
 const pages = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("<title>agh replace spec</title><h1>hello pane</h1>", { headers: { "content-type": "text/html; charset=utf-8" } }) });
 
 try {
@@ -38,7 +34,6 @@ try {
     let id = "";
     let session = "";
 
-    /** The built-in browser pane is on screen at the pane's address, and the plugin's own body is not. */
     const builtInShowsAddress = async (): Promise<void> => {
       await builtIn(page).first().waitFor({ state: "visible", timeout: 60_000 });
       await waitFor(async () => ((await address(page).inputValue()) ?? "").includes(`127.0.0.1:${pages.port}`), 30_000, "the built-in browser pane shows the pane's address");
@@ -74,14 +69,13 @@ try {
       assert(id !== "", "check 2 installed no plugin, so there is nothing to turn on (an empty id is refused by ui.plugins.set_status)");
       await app.client.ui.plugins.setStatus({ id, status: "active" });
       await label(page).waitFor({ state: "visible", timeout: 60_000 });
-      const profile = join(desktop.runDir, "webview"); // the window keeps its storage (the saved layout) across the restart
+      const profile = join(desktop.runDir, "webview");
       await desktop.stop();
       desktop = await launch("panes-replace-safe", run, { fileTools: AUTHOR_TOOLS, env: { [SAFE_MODE]: "1", WEBVIEW2_USER_DATA_FOLDER: profile } });
       page = desktop.page;
       app = await connect(page);
       assert.equal((await installed(app)).find((one) => one.id === id)?.status, "active");
       await page.evaluate(`location.hash = ${JSON.stringify(`#/sessions/${session}`)}`);
-      // The saved layout holds the browser pane the first run opened: after the restart on the same data it is on screen by itself (nothing opens it here), safe mode shows the built-in.
       await page.locator("[data-pane-id]").first().waitFor({ state: "visible", timeout: 60_000 });
       await builtIn(page).first().waitFor({ state: "visible", timeout: 30_000 });
       await builtInShowsAddress();

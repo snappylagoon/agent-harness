@@ -61,7 +61,6 @@ const EVENTS: readonly TurnEvent[] = [
   { kind: T.CancelWaiting },
 ];
 
-/** The rule, written out by hand: the states an event starts from and where it ends (what the table must say). */
 function expected(event: TurnEvent): { readonly from: readonly SessionTurnState[]; readonly to: SessionTurnState } | null {
   const held = [S.Running, S.AwaitingApproval];
   const waiting: readonly SessionTurnState[] = [S.AwaitingInput, S.AwaitingTool];
@@ -138,7 +137,6 @@ describe("sessionStep and requestStep: every state against every event", () => {
   });
 });
 
-/** Two units on one database file, one session per turn: the run's own, and another process's. */
 async function world(turns: number) {
   const path = join(mkdtempSync(join(tmpdir(), "w2-machines-")), "units.sqlite");
   const mine = fileUnit(path, true);
@@ -156,7 +154,6 @@ async function world(turns: number) {
 
 type Hook = (target: ISessionUnitOfWork, key: string | symbol) => unknown;
 
-/** `uow` with one member replaced: `hook` answers for it, anything else is the real one. */
 function wrapped(uow: ISessionUnitOfWork, hook: Hook): ISessionUnitOfWork {
   return new Proxy(uow, {
     get(target, key) {
@@ -170,7 +167,6 @@ function wrapped(uow: ISessionUnitOfWork, hook: Hook): ISessionUnitOfWork {
   });
 }
 
-/** The turn repository with one method replaced. */
 function turnsWith(uow: ISessionUnitOfWork, method: string, replacement: (real: (...args: unknown[]) => Promise<unknown>) => (...args: unknown[]) => Promise<unknown>): Hook {
   return (target, key) =>
     key !== "turns"
@@ -203,9 +199,8 @@ describe("a writer holding a stale copy cannot undo what another committed", () 
   test("the heartbeat's beat does not reopen a turn a sweeper closed between its read and its write", async () => {
     const { mine, other, made } = await world(1);
     const { turnId, sessionId } = made[0]!;
-    const copy = (await mine.turns.get(turnId))!; // what the beat holds: running
+    const copy = (await mine.turns.get(turnId))!;
     await mine.commit();
-    // the beat's read said "running"; another process closed the turn before its write
     const closing = (await other.turns.get(turnId))!;
     expect(await other.turns.move(closing, { kind: T.End, to: S.Failed })).toBe(true);
     await other.commit();
@@ -241,12 +236,10 @@ describe("a writer holding a stale copy cannot undo what another committed", () 
   test("a close that lost to a sweeper writes nothing and leaves the sweeper's word", async () => {
     const { mine, other, made } = await world(1);
     const { turnId, sessionId } = made[0]!;
-    // the close checked the state (running), then the sweeper closed the turn, then the close wrote
     const closing = wrapped(
       mine,
       turnsWith(mine, "stateOf", (real) => async (...args) => {
         const seen = await real(...args);
-        // read committed, as on PostgreSQL: the run's read does not hold the database against another process's write
         await mine.commit();
         const swept = (await other.turns.get(turnId))!;
         expect(await other.turns.move(swept, { kind: T.End, to: S.Failed })).toBe(true);
@@ -273,7 +266,6 @@ describe("a writer holding a stale copy cannot undo what another committed", () 
             await target.commit();
             if (first) {
               first = false;
-              // the sweep closed the first turn; the second beats now, in another process
               expect(await other.turns.touch(second, new Date(START.getTime() + 3_600_000))).toBe(true);
               await other.commit();
             }
@@ -328,7 +320,6 @@ describe("a writer holding a stale copy cannot undo what another committed", () 
     await other.commit();
     expect(stored.state).toBe(SessionState.Closed);
     expect(stored.title).toBe("renamed");
-    // a move from a state the session is not in loses
     expect(await mine.sessions.move(copy, SessionMoveKind.Suspend)).toBe(false);
   });
 });

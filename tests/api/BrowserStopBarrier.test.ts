@@ -15,7 +15,6 @@ test("failed native cleanup retains the server and Host until an explicit succes
   try {
     await expect(server.stop()).rejects.toThrow("cleanup_unconfirmed");
     expect(disposed).toBe(0);
-    // Transport remains reachable for the capability bridge's independently authenticated cleanup.
     expect((await fetch(server.url + BrowserControllerPrivatePath.PageRelease, { method: "POST" })).status).toBe(204);
     expect(admission.permits("sessions.create")).toBe(false);
   } finally { nativeClosed = true; await server.stop(); }

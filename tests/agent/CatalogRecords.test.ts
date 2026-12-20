@@ -15,7 +15,6 @@ import {
 import { AiSummarizedSchema, operationUsages, stepMessage, usageByCaller } from "@agent-harness/agent/records/Messages";
 import { SkillsTaken } from "@agent-harness/agent/SkillResources";
 
-// The lazy catalog's records, read from a transcript (docs/specs/LAZY_CATALOG_PLAN.md): what is loaded, what still counts as shown.
 
 const user = (id: string): AiMessage => aiMessageFromText(AiRole.USER, `ask ${id}`, { id });
 const calls = (...names: string[]): AiMessage => ({

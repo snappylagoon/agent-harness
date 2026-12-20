@@ -4,37 +4,25 @@ import { flag } from "./Command";
 import type { Context } from "./Command";
 import { EXIT, classOf } from "./Exit";
 
-/** One item of a followed stream. */
 export type WatchEvent = { readonly cursor: string | null; readonly event: unknown };
 
 export type WatchOptions = {
-  /** A readable line for one event (default: the compact JSON of the event). */
   readonly human?: (event: unknown) => string;
-  /** Stop (exit 0) after the event for which this is true, once it is printed. */
   readonly stopWhen?: (event: unknown, count: number) => boolean;
-  /** Stop (exit 0) after this many milliseconds if the stream has not ended. */
   readonly timeoutMs?: number;
-  /** The note written before a reconnect. */
   readonly onReconnect?: string;
-  /** How many times a network failure is answered with a new stream from the last cursor (needs a stream factory; default 0). */
   readonly reconnectAttempts?: number;
 };
 
-/** For the commands that follow a feed: `--reconnect-attempts <n>` and `--no-reconnect`. */
 export const WATCH_FLAGS = [
   flag("reconnect-attempts", "number", "Reconnect this many times when the connection drops", { value: "<n>" }),
   flag("no-reconnect", "boolean", "Do not reconnect: a dropped connection ends the command with exit 3"),
 ] as const;
 
-/** A stream, or a factory that opens one from a cursor (needed to reconnect). */
 type Source = AsyncIterable<WatchEvent> | ((cursor: string | null) => AsyncIterable<WatchEvent>);
 
 const STOP = Symbol("stop");
 
-/**
- * Prints a stream as it arrives: with `--json` one `{cursor,event}` line per event, else one readable line. Returns the exit code:
- * 0 when the stream ended or a stop condition was met, 130 on Ctrl+C, 3 when the connection failed for good; any other error is thrown.
- */
 export async function watch(ctx: Context, source: Source, opts: WatchOptions = {}): Promise<number> {
   const { signal } = ctx.io;
   const human = opts.human ?? ((event: unknown) => JSON.stringify(event));

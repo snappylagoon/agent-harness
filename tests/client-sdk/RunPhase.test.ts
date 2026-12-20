@@ -72,7 +72,6 @@ describe("a server that accepts the subscribe and then drops every socket", () =
     ]);
     expect(error).toBeInstanceOf(AgentError);
     expect(error).toMatchObject({ code: "network_error" });
-    // the first connection plus maxAttempts retries
     expect(net.sockets).toHaveLength(4);
   });
 

@@ -9,9 +9,6 @@ import { CommandIcon, PathKind, SkillIcon } from "../kinds/KindIcons";
 import { KIND_LABEL, RowKind } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
 
-// One row of a picker or of a "+" menu list: the name (`/name` or `$name`) with the argument hint, the description, and the badges: asks first,
-// untrusted (a command of the working folder), where it came from, and what kind it is. A row that cannot be chosen also says why, for a screen reader.
-// A file or folder of `@` is an icon, the name and the folder it is in, without badges.
 
 export function RowView({ row }: { row: PickerRow }) {
   switch (row.kind) {

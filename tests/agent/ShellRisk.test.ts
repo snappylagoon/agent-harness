@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { classifyCommand, type ShellRisk } from "@agent-harness/agent/tools/ShellRisk";
 
-// The deterministic pre-classifier of the `bash` tool: which commands run unasked, which are asked about, which the permission check judges.
 
 const SAFE: readonly string[] = [
   "ls -la",

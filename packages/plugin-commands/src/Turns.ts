@@ -18,7 +18,6 @@ async function answer(context: ICommandContext, approved: boolean): Promise<ICom
   return done(`${approved ? "Approved" : "Turned down"}: ${oldest.title}.`, "approval.answered");
 }
 
-/** Plugin `commands-turns`: /stop /steer /approve /deny, the client commands /queue /context /cost /usage, and the prompt command /delegate. */
 export default domain("commands-turns", {
   stop: action(CommandAccess.Write, { description: "Stop the running turn" }, async (_values, context) => {
     const out = await hostOf(context).cancelTurn({ caller: callerOf(context), sessionId: context.sessionId });

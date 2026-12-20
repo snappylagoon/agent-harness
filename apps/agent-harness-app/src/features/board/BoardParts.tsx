@@ -9,12 +9,9 @@ import type { BoardIssue, IssueStateId } from "./Board";
 import { PRIORITY_BARS, labelDotColor } from "./BoardStyle";
 import type { Priority } from "./BoardStyle";
 
-// The pieces of the board look (a Kanban like Plane or Linear): the status icon, the column header, the card face, the priority and label chips, the empty-column
-// drop box and the "New task" row. They only take props; the colours come from the tokens `--board-*` of theme/tokens.css.
 
 const PLAIN = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 
-/** A circle with a pie inside: `fraction` of a full turn, from the top, clockwise. */
 function PieIcon({ fraction, className }: { fraction: 0.5 | 0.75; className: string }) {
   const pie = fraction === 0.5 ? "M8 8 L8 5 A3 3 0 0 1 8 11 Z" : "M8 8 L8 5 A3 3 0 1 1 5 8 Z";
   return (
@@ -25,7 +22,6 @@ function PieIcon({ fraction, className }: { fraction: 0.5 | 0.75; className: str
   );
 }
 
-/** The icon of a state: an empty circle, a half and a three-quarter pie (orange), a green check. */
 export function StatusIcon({ state, className = "size-4" }: { state: IssueStateId; className?: string }) {
   switch (state) {
     case ISSUE_STATE.Open:
@@ -47,7 +43,6 @@ export function CountPill({ count, label }: { count: number; label?: string }) {
   return <span data-slot="board-count" aria-label={label} className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">{count}</span>;
 }
 
-/** The head of a column: the status icon, the name, the count, then an add button (when `onAdd`) and a menu button (when `onMenu`). One chrome row high. */
 export function ColumnHeader({ state, label, count, onAdd, onMenu }: { state: IssueStateId; label: string; count: number; onAdd?: () => void; onMenu?: () => void }) {
   return (
     <div data-slot="board-column-head" className="flex h-(--chrome-height) shrink-0 items-center gap-2 px-1">
@@ -70,7 +65,6 @@ export function ColumnHeader({ state, label, count, onAdd, onMenu }: { state: Is
   );
 }
 
-/** Signal bars (four, `PRIORITY_BARS` filled) in their own rounded chip. */
 export function PriorityChip({ priority }: { priority: Priority }) {
   const filled = PRIORITY_BARS[priority];
   return (
@@ -84,7 +78,6 @@ export function PriorityChip({ priority }: { priority: Priority }) {
   );
 }
 
-/** A label with a coloured dot; the colour comes from the text (`labelHue`). Long text is cut. */
 export function LabelChip({ label }: { label: string }) {
   return (
     <span data-slot="board-label" className="inline-flex h-5 min-w-0 max-w-32 shrink items-center gap-1 rounded-md border bg-background/60 px-1.5 text-xs">
@@ -94,7 +87,6 @@ export function LabelChip({ label }: { label: string }) {
   );
 }
 
-/** The key line (a type icon and `#number`), the title, and a row of chips. Shows a chip only for data the card has. `onOpen` makes the title and key a button. */
 export function CardFace({ issue, priority, onOpen }: { issue: BoardIssue; priority?: Priority | undefined; onOpen?: (() => void) | undefined }) {
   const owner = assigneeLabel(issue);
   const worker = workerOf(issue);
@@ -126,10 +118,8 @@ export function CardFace({ issue, priority, onOpen }: { issue: BoardIssue; prior
   );
 }
 
-/** The class of the card surface: a rounded, softly bordered, lightly shadowed card. */
 export const CARD_SURFACE = "flex flex-col gap-1.5 rounded-lg border bg-card/90 p-2.5 text-sm text-card-foreground shadow-xs transition-shadow hover:shadow-sm";
 
-/** The dashed box of a column with no card (or the slot a dragged card will take); `height` is the dragged card's height. */
 export function DropPlaceholder({ children, height }: { children?: ReactNode; height?: number | undefined }) {
   return (
     <div data-slot="board-slot" style={height === undefined ? undefined : { height }} className="board-ghost-in flex min-h-12 items-center justify-center rounded-lg border border-dashed border-(--board-slot) bg-(--board-slot-fill) text-xs text-muted-foreground">
@@ -138,7 +128,6 @@ export function DropPlaceholder({ children, height }: { children?: ReactNode; he
   );
 }
 
-/** The "New task" row at the end of a column. */
 export function NewTaskRow({ onClick }: { onClick: () => void }) {
   return (
     <Button type="button" variant="ghost" size="sm" aria-label="New task in this column" className="h-(--chrome-control-height) shrink-0 justify-start text-muted-foreground" onClick={onClick}>

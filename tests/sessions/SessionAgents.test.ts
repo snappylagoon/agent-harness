@@ -13,8 +13,6 @@ import { applySessionTypeSettings } from "@agent-harness/sessions/services/Sessi
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { fresh, seedSession, seedTurn } from "../db/support";
 
-// The binding of a session to an agent (docs/AGENTS.md, "Binding"): the service, on whichever backend STORAGE_URL names (the one-active-primary
-// index on the three backends is checked in tests/bdd/features/fake/storage_session_agents.feature), and the agent layer of the ladder.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const cfg = (config: object): SessionConfig => SessionConfigSchema.parse(config);
@@ -27,7 +25,6 @@ const definitionOf = (yaml: string): { definition: AgentDefinition; revision: st
   return parsed;
 };
 
-/** A catalogue of these agents, each with what this "host" lacks. */
 function catalogOf(agents: Readonly<Record<string, { yaml: string; missing?: Partial<AgentMissing> }>>): IAgentCatalog {
   return {
     get: (id): AgentCatalogEntry | null => {

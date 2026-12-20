@@ -12,7 +12,6 @@ import { FullLoopWorld, fullLoopSteps } from "./FullLoopSteps";
 
 const steps = fullLoopSteps;
 
-// ── the model's card and the agent's compaction ──
 
 steps.step("the provider {string} has a context window of {int} tokens and replies of up to {int} tokens", (world: FullLoopWorld, id: string, contextTokens: number, outputTokens: number) => {
   world.cards.set(id, { contextTokens, outputTokens });
@@ -31,7 +30,6 @@ steps.step("{int} events of kind {string} were emitted", (world: FullLoopWorld, 
   expect(found, `kinds seen: ${world.agentEvents.map((event) => event.kind).join(", ")}`).toHaveLength(count);
 });
 
-// ── the trace of a compaction ──
 
 function summaries(world: FullLoopWorld): ITraceNode[] {
   return world.nodes(TraceKind.Summary);
@@ -60,7 +58,6 @@ steps.step("summary step {int} of the trace failed", (world: FullLoopWorld, numb
   expect(summaries(world)[number - 1]!.data["status"]).toBe(OperationRunStatus.Failed);
 });
 
-// ── what the next turn is sent ──
 
 function sentIn(world: FullLoopWorld, turn: number, request: number): number {
   const turnNode = world.nodes(TraceKind.Turn)[turn - 1]!;
@@ -81,7 +78,6 @@ steps.step("the trace's turn {int} made {int} model requests", (world: FullLoopW
   expect(world.nodes(TraceKind.ModelRequest).filter((node) => node.turnId === turnNode.turnId)).toHaveLength(count);
 });
 
-// ── branching ──
 
 async function turnIdOf(world: FullLoopWorld, number: number): Promise<string> {
   const session = await world.sessionEnv.uow.sessions.get(world.sessionId!);
@@ -111,7 +107,6 @@ steps.step("I branch the session from the answer of turn {int} and go on in the 
   world.sessionId = branched.session.id;
 });
 
-// ── what a CLI is told ──
 
 function promptOf(world: FullLoopWorld): string {
   const file = world.path("cli-prompt.txt");

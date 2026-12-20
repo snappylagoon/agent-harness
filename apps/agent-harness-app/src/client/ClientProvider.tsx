@@ -7,24 +7,18 @@ import type { ConnectionPlan } from "../connection/Plan";
 import type { SwapChannel } from "../connection/Swap";
 import { clientReporter, reportingFetch } from "../lib/ClientReport";
 
-// The one way a screen reaches the backend: `useClient()`. A screen never builds a client, reads the URL or the token, and never
-// imports a Tauri package; it gets an `AgentClient` and does not know whether it is over REST, a sidecar or the demo's fake.
 
 export type ClientContextValue = {
   readonly client: AgentClient;
-  /** The model API; a test host may leave it out. */
   readonly ai?: AiClient;
-  /** The handover channel, when the connection has one. */
   readonly swap?: SwapChannel;
   readonly mode: ConnectionPlan["mode"];
-  /** Where the data comes from, for the status bar. */
   readonly label: string;
 };
 
 const ClientContext = createContext<ClientContextValue | null>(null);
 
 export function ClientProvider({ value, children }: { value: ClientContextValue; children: ReactNode }) {
-  // reports go to the host log through this connection; a demo or test client that has no `client.log` reports nowhere
   useEffect(() => {
     const sdk = value.client;
     if (typeof sdk.client?.log !== "function") {

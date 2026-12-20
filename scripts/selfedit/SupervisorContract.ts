@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** External deployment effects only. The canonical job lifecycle belongs to self-edit jobs. */
 export const SupervisorPhase = {
   Accepted: "accepted", Pending: "effect_pending", Settled: "effect_settled",
   Cancelled: "cancelled", RecoveryRequired: "recovery_required",
@@ -13,7 +12,6 @@ export const SupervisorEffectKind = {
 } as const;
 export type SupervisorEffectKind = (typeof SupervisorEffectKind)[keyof typeof SupervisorEffectKind];
 
-/** Creation identity is the OS process creation time, never an inferred heartbeat. */
 export type SupervisorProcessIdentity = { pid: number; createdAt: string };
 export type SupervisorIdentity = { deploymentId: string; jobId: string; attempt: number; leaseGeneration: number };
 export type SupervisorRequest = SupervisorIdentity & {
@@ -40,7 +38,6 @@ export type SupervisorReceipt = ReceiptBase & (
   | { phase: typeof SupervisorPhase.RecoveryRequired; effect: SupervisorEffect | null }
 );
 
-/** No endpoint, token, argv, environment, paths or arbitrary diagnostics cross this boundary. */
 export type SupervisorCommand =
   | { kind: "accept"; request: SupervisorRequest }
   | { kind: "query"; identity: SupervisorIdentity }
@@ -76,5 +73,4 @@ export function sameSupervisorIdentity(a: SupervisorIdentity, b: SupervisorIdent
   return a.deploymentId === b.deploymentId && a.jobId === b.jobId && a.attempt === b.attempt && a.leaseGeneration === b.leaseGeneration;
 }
 
-/** Managed activation is deliberately unavailable until S6/S7 native acceptance is reviewed. */
 export const MANAGED_SUPERVISOR_ENABLED = false;

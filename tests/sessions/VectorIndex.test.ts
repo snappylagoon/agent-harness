@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { fresh } from "../db/support";
 import { ask, vectorIndexRules, world } from "./VectorIndexContract";
 
-// The rules of `IVectorIndex` (the default brute-force one): the database decides the candidates, the index only ranks them.
 vectorIndexRules("brute force", async () => fresh().uow);
 
 describe("the brute-force index's scan bound", () => {

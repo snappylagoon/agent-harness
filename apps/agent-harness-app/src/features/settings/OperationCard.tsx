@@ -17,10 +17,6 @@ import { optionFieldsOf, parseOption, pathKey, readOption, setOptionAt } from ".
 import type { OptionField } from "./OperationOptions";
 import { OperationRunsPanel } from "./OperationRunsPanel";
 
-// One card of the Operations view: an aspect of the session's own work (title, summaries, memory, decisions, permission, catalogue), made from the host's
-// catalogue, so a new aspect is data and needs no code here. A card holds the aspect's settings (enabled, the executor chain, the budget, the typed options),
-// the prompts of its operations, one section per operation to override any of them, and the way to its run history. Every edit is an edit of the `operations`
-// value of the draft; a field the layer leaves out shows what applies below it.
 
 type Edit = { readonly value: Dict | undefined; readonly onChange: (next: Dict) => void };
 
@@ -34,7 +30,6 @@ function OptionRow({ field, scope, value, onChange, defaults }: Edit & { field: 
   const set = (next: unknown): void => onChange(setOptionAt(value, scope, field.path, next));
   const shown = stored ?? fallback;
   const hint = fallback === undefined ? undefined : Array.isArray(fallback) ? fallback.join(", ") : String(fallback);
-  // the value in the box is the default one when nothing is stored, or what is stored says the same
   const isDefault = fallback !== undefined && (stored === undefined || JSON.stringify(stored) === JSON.stringify(fallback));
   return (
     <SettingsRow label={label} description={field.description} {...(stored === undefined ? {} : { source: <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => set(undefined)}>Use the default</Button> })}>
@@ -56,18 +51,15 @@ function OptionRow({ field, scope, value, onChange, defaults }: Edit & { field: 
 
 type FieldsProps = Edit & {
   scope: OperationScope;
-  /** The endpoint kinds the scope allows, and those the engine can run now. */
   allowed: readonly string[];
   implemented: readonly string[];
   defaults: readonly { readonly endpoint: string; readonly model?: string }[];
   optionsSchema: Dict;
   optionDefaults: Dict;
   enabledByDefault: boolean;
-  /** The label to use in names, so two scopes of one card do not share them. */
   prefix: string;
 };
 
-/** The settings every scope has: enabled, the chain, the budget and the typed options. */
 function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, optionsSchema, optionDefaults, enabledByDefault, prefix }: FieldsProps) {
   const enabled = readField(value, scope, OperationField.Enabled);
   const budget = readField(value, scope, OperationField.Budget);

@@ -13,7 +13,6 @@ import { attemptOf, made, runEvent } from "./RunSupport";
 
 const POLICY = { memory: true, summary: true, turnSummary: true, title: true } as const;
 
-/** A real store with one session and one turn, and a journal of that turn that keeps every projection. */
 async function world() {
   const store = fresh();
   const { session, timeline } = await seedSession(store.uow, { ownerId: "ann", tenant: "acme" });
@@ -28,7 +27,6 @@ type World = Awaited<ReturnType<typeof world>>;
 const id = (operation: OperationId): OperationId => OPERATIONS[operation].id;
 
 describe("what each operation's run projects", () => {
-  // the rows each projection writes, read back from the store; an operation with no table is the record itself
   const PROJECTIONS: readonly [OperationId, (w: World) => unknown, (w: World) => Promise<unknown>, unknown][] = [
     ["title.generate", () => made.title("Trip to Lisbon"), async (w) => (await w.uow.sessions.get(w.session.id))?.title, "Trip to Lisbon"],
     ["memory.extract", () => made.facts({ text: "Ann uses bun" }), async (w) => (await w.uow.memories.active(w.session.id)).map((m) => m.statement), ["Ann uses bun"]],
@@ -51,7 +49,6 @@ describe("what each operation's run projects", () => {
     const sent = runEvent(w, id(operation), result(w));
     await w.journal.handle(sent.event);
     expect(await read(w)).toEqual(expected as never);
-    // the run itself is kept whatever the operation projects, with its result
     const [kept] = await w.uow.operationRuns.list({ sessionId: w.session.id, operation: id(operation), limit: 5 });
     expect(kept).toMatchObject({ id: sent.run.id, status: OperationRunStatus.Ok, aspect: OPERATIONS[operation].aspect });
     expect(kept?.result).toEqual(sent.run.result as never);
@@ -70,7 +67,6 @@ describe("what each operation's run projects", () => {
 });
 
 describe("the title and who may replace it", () => {
-  // the title the session holds, the run that set it, and a new model run: whether the new title stands
   test.each([
     ["an untitled session takes the model's", null, "Model title"],
     ["a title the first sentence made is replaced", "first", "Model title"],
@@ -128,7 +124,6 @@ describe("the usage ledger", () => {
       [id("memory.resolve"), 1, `${sent.run.id}:1`],
       [id("memory.resolve"), 2, `${sent.run.id}:2`],
     ]);
-    // `prompt_tokens` is the whole prompt: the cache's share is taken out of the input
     expect(rows[1]).toMatchObject({ inputTokens: 20, cacheReadTokens: 10, outputTokens: 6 });
   });
 

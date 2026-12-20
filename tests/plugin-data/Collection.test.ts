@@ -10,7 +10,6 @@ import { dataOf } from "@agent-harness/plugin-data";
 import type { PluginScope } from "@agent-harness/plugin-data";
 import type { Context } from "@agent-harness/kernel";
 
-// ctx.data over a real libSQL file (docs/PLUGIN_DATA.md, "In-process API"): the collection handle, in one pass.
 
 const dir = mkdtempSync(join(tmpdir(), "plugin-data-"));
 const hosts: IHost[] = [];
@@ -19,7 +18,6 @@ afterAll(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds
   }
 });
 

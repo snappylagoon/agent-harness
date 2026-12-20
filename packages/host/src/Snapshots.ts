@@ -10,10 +10,7 @@ import { runGitAsync } from "@agent-harness/plugin-projects";
 import { GitLane } from "@agent-harness/plugin-projects/GitAsync";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 
-// The per-turn snapshot of a session's working folder (docs/specs/FREEHAND_ADOPTION_PLAN.md, F6a): a hidden git
-// repository per session, outside the folder, one ref per turn. The user's folder is never written to.
 
-/** Why a checkpoint was not taken (`{ off: reason }`). */
 export const SnapshotOff = {
   NoFolder: "no_folder",
   HomeOrRoot: "home_or_root",
@@ -21,21 +18,18 @@ export const SnapshotOff = {
   BadId: "bad_id",
   Locked: "locked",
   GitFailed: "git_failed",
-  /** The host was given no `snapshotsDir`. */
   Disabled: "disabled",
 } as const;
 export type SnapshotOffReason = (typeof SnapshotOff)[keyof typeof SnapshotOff];
 
 export interface SnapshotOffResult {
   readonly off: SnapshotOffReason;
-  /** The failure's own text for `git_failed`. */
   readonly detail?: string;
 }
 
 export interface Checkpoint {
   readonly turnId: string;
   readonly commit: string;
-  /** Files kept in this snapshot. */
   readonly files: number;
 }
 
@@ -44,27 +38,22 @@ export type SnapshotStatus = "added" | "modified" | "deleted" | "renamed";
 export interface SnapshotChange {
   readonly path: string;
   readonly status: SnapshotStatus;
-  /** The old path of a rename. */
   readonly from?: string;
 }
 
-/** The snapshot id of the state of the folder when a turn started (the turn's own id names the state when it ended). */
 export const baseSnapshotId = (turnId: string): string => `${turnId}.base`;
 
-/** A changed file with its line counts (null for a binary file). */
 export interface SnapshotFileStat extends SnapshotChange {
   readonly added: number | null;
   readonly removed: number | null;
 }
 
-/** The same three kinds as `DiffLine` of the protocol (protocol/src/Diff.ts); the protocol maps them. */
 export interface SnapshotDiffLine {
   readonly kind: "same" | "removed" | "added";
   readonly text: string;
 }
 
 export interface SnapshotHunk {
-  /** The `@@ -a,b +c,d @@` line. */
   readonly header: string;
   readonly lines: SnapshotDiffLine[];
 }
@@ -74,7 +63,6 @@ export interface SnapshotFileDiff extends SnapshotFileStat {
   readonly hunks: SnapshotHunk[];
 }
 
-/** One turn of a session, in order (`ended` is false while it has no end snapshot). */
 export interface SnapshotTurn {
   readonly turnId: string;
   readonly ended: boolean;
@@ -82,47 +70,29 @@ export interface SnapshotTurn {
 
 export type RestoreResult =
   | { readonly undone: SnapshotChange[] }
-  /** Nothing was written: files changed since the range ended (`conflicts`), or other sessions work in the same folder (`overlap`, their ids). */
   | { readonly conflicts: string[]; readonly overlap: string[] }
   | SnapshotOffResult;
 
 export interface TurnSnapshotsOptions {
-  /** Where the hidden repositories and lock files live: `<app data>/snapshots`. */
   readonly snapshotsDir: string;
-  /** The git runner (default `runGitAsync`). */
   readonly run?: GitRunnerLike;
-  /** List the files with `git ls-files` when the folder is a git repository (default true); false always walks. */
   readonly useGitList?: boolean;
-  /** More files than this turns snapshots off (default 50,000). */
   readonly maxFiles?: number;
-  /** A file over this many bytes is left out (default 1 MB). */
   readonly maxFileBytes?: number;
-  /** How long a checkpoint waits for the session lock (default 30 s). */
   readonly lockTimeoutMs?: number;
-  /** A lock older than this is free (default 2 minutes). */
   readonly staleLockMs?: number;
 }
 
 export interface TurnSnapshots {
   checkpoint(sessionId: string, folder: string | null | undefined, turnId: string): Promise<Checkpoint | SnapshotOffResult>;
   changes(sessionId: string, fromTurnId: string, toTurnId: string): Promise<{ readonly changes: SnapshotChange[] } | SnapshotOffResult>;
-  /** The snapshot ids that exist. */
   list(sessionId: string): Promise<string[]>;
-  /** The turns in the order their start snapshots were taken. */
   turns(sessionId: string): Promise<SnapshotTurn[] | SnapshotOffResult>;
-  /** The files that changed between two snapshots, with their line counts. */
   stat(sessionId: string, fromId: string, toId: string): Promise<{ readonly files: SnapshotFileStat[] } | SnapshotOffResult>;
-  /** The unified hunks of the files that changed between two snapshots (one file when `path` is given). */
   diff(sessionId: string, fromId: string, toId: string, path?: string): Promise<{ readonly files: SnapshotFileDiff[] } | SnapshotOffResult>;
-  /**
-   * Puts every file that changed between `fromId` and `toId` back to its state at `fromId`: files added are deleted, the others written back.
-   * Refused, with nothing written, when a file differs from `toId` now or another session's snapshots overlap the folder.
-   */
   restore(sessionId: string, fromId: string, toId: string): Promise<RestoreResult>;
 
-  /** Deletes the hidden repository. */
   remove(sessionId: string): Promise<void>;
-  /** Resolves when no checkpoint of the session is running (never rejects). */
   settled(sessionId: string): Promise<void>;
 }
 
@@ -140,24 +110,20 @@ const tick = (ms = 0): Promise<void> => new Promise((done) => setTimeout(done, m
 class TooMany extends Error {}
 
 interface Walked {
-  /** Posix paths kept. */
   readonly kept: Set<string>;
-  /** Posix paths (files or whole folders) left out for the exclude file. */
   readonly excluded: string[];
 }
 
-/** How many entries the walk reads before it hands the event loop back. */
 const YIELD_EVERY = 200;
 const yieldLoop = (): Promise<void> => new Promise((done) => setImmediate(done));
 
-/** Keeps or leaves out one file path. A file over the cap, or one that may hold secrets, goes to `excluded`. */
 async function keep(full: string, path: string, walked: Walked, maxFileBytes: number): Promise<void> {
   let big = false;
   if (!holdsSecrets(path)) {
     try {
       big = (await stat(full)).size > maxFileBytes;
     } catch {
-      return; // gone while we read
+      return;
     }
   }
   if (big || holdsSecrets(path)) {
@@ -167,7 +133,6 @@ async function keep(full: string, path: string, walked: Walked, maxFileBytes: nu
   }
 }
 
-/** The async walk: it yields to the event loop every `YIELD_EVERY` entries, so a big folder never freezes the host. */
 async function walk(folder: string, maxFiles: number, maxFileBytes: number): Promise<Walked> {
   const walked: Walked = { kept: new Set<string>(), excluded: [] };
   let seen = 0;
@@ -182,7 +147,6 @@ async function walk(folder: string, maxFiles: number, maxFileBytes: number): Pro
       const path = rel === "" ? entry.name : `${rel}/${entry.name}`;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
-        // A nested repository is not ours to store: git would make it a gitlink.
         if (existsSync(join(full, ".git"))) {
           walked.excluded.push(`${path}/`);
           continue;
@@ -201,10 +165,6 @@ async function walk(folder: string, maxFiles: number, maxFileBytes: number): Pro
   return walked;
 }
 
-/**
- * The file list from git when the folder is a repository: tracked files and untracked files that are not ignored (one process, no walk).
- * Null when git cannot answer; the caller then walks. Ignored files are not snapshotted on this path.
- */
 async function listFromGit(folder: string, run: GitRunnerLike, maxFiles: number, maxFileBytes: number): Promise<Walked | null> {
   if (!existsSync(join(folder, ".git"))) return null;
   let text: string;
@@ -220,7 +180,7 @@ async function listFromGit(folder: string, run: GitRunnerLike, maxFiles: number,
   for (const raw of paths) {
     if (++seen % YIELD_EVERY === 0) await yieldLoop();
     if (raw.endsWith("/")) {
-      walked.excluded.push(raw); // a nested repository
+      walked.excluded.push(raw);
       continue;
     }
     if (raw.split("/").some((part) => SKIPPED_NAMES.includes(part))) continue;
@@ -230,7 +190,6 @@ async function listFromGit(folder: string, run: GitRunnerLike, maxFiles: number,
   return walked;
 }
 
-/** One anchored gitignore line for `path` (glob characters escaped). */
 function ignoreLine(path: string): string {
   return `/${path.replace(/[\\[\]*?]/g, "\\$&").replace(/^([#!])/, "\\$1").replace(/ $/, "\\ ")}`;
 }
@@ -242,9 +201,7 @@ function sameDir(a: string, b: string): boolean {
 
 export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshots {
   const base = options.run ?? runGitAsync;
-  // every snapshot git call goes through the snapshot lane: a slow snapshot never starves turn_changes.list, branches.list or branch changes
   const run: GitRunnerLike = (args, cwd, gitOptions) => base(args, cwd, { lane: GitLane.Snapshot, ...gitOptions });
-  // one checkpoint or restore at a time in this host: the walk and the git calls of two sessions never pile up
   const queue = new AsyncLock();
   const useGitList = options.useGitList ?? true;
   const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
@@ -275,7 +232,7 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
             continue;
           }
         } catch {
-          continue; // released between the open and the stat
+          continue;
         }
         if (Date.now() > deadline) {
           return undefined;
@@ -299,7 +256,6 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
       "core.autocrlf": "false",
       "core.safecrlf": "false",
       "core.longpaths": "true",
-      // The index casing is the truth: a case-only rename is a delete plus an add (see `checkpoint`).
       "core.ignorecase": "false",
       "core.hooksPath": join(hidden, "no-hooks"),
       "core.excludesFile": join(hidden, "no-excludes"),
@@ -316,7 +272,6 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
     "--git-dir", gitDir(sessionId), "--work-tree", folder, ...configArgs(sessionId), ...args,
   ];
 
-  /** Runs git after a yield, so two checkpoints of one process still hand over between steps. */
   async function step(sessionId: string, folder: string, args: string[]): Promise<string> {
     await tick();
     return await run(gitArgs(sessionId, folder, args), folder, { timeoutMs: 300_000 });
@@ -330,8 +285,6 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
     await run(["init", "-q", "--bare", hidden], root);
     mkdirSync(join(hidden, "no-hooks"), { recursive: true });
     writeFileSync(join(hidden, "no-excludes"), "");
-    // The same values are kept in the repository's own config, so a later reader sees them. One write of the file, not one git
-    // process per key (a config process costs about 100 ms on a Windows host with a virus scanner).
     const sections = new Map<string, string[]>();
     const args = configArgs(sessionId);
     for (let i = 0; i < args.length; i += 2) {
@@ -364,7 +317,6 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
     const hidden = gitDir(sessionId);
     mkdirSync(join(hidden, "info"), { recursive: true });
     writeFileSync(join(hidden, "info", "exclude"), `${[...SKIPPED_NAMES, ...walked.excluded.map(ignoreLine)].join("\n")}\n`);
-    // Anything tracked that is not kept now (deleted, grown over the cap, or only re-cased) leaves the index first.
     const tracked = (await step(sessionId, folder, ["ls-files", "-z"])).split("\0").filter((path) => path !== "");
     const stale = tracked.filter((path) => !walked.kept.has(path));
     for (let i = 0; i < stale.length; i += BATCH) {
@@ -439,7 +391,6 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
       }
       let path = found[3] ?? "";
       if (path === "") {
-        // a rename: the next two parts are the old and the new path
         path = parts[i + 2] ?? "";
         i += 2;
       }
@@ -454,7 +405,6 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
     return changes.map((change) => ({ ...change, added: counts.get(change.path)?.[0] ?? null, removed: counts.get(change.path)?.[1] ?? null }));
   };
 
-  /** One section per file, in the order `diff --name-status` lists them. */
   const parsePatch = (text: string): { binary: boolean; hunks: SnapshotHunk[] }[] => {
     const sections: { binary: boolean; hunks: SnapshotHunk[] }[] = [];
     for (const line of text.split("\n")) {
@@ -482,7 +432,6 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
     return sections;
   };
 
-  /** Other sessions whose folder overlaps `folder` and that took a snapshot at or after `sinceSeconds`. */
   async function overlapping(sessionId: string, folder: string, sinceSeconds: number): Promise<string[]> {
     const key = (value: string): string => (process.platform === "win32" ? resolve(value).toLowerCase() : resolve(value));
     const mine = key(folder);
@@ -503,13 +452,11 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
           found.push(other);
         }
       } catch {
-        // a repository that cannot be read is not working in the folder
       }
     }
     return found;
   }
 
-  /** The files of `changes` whose working copy is not what the snapshot `toId` holds. */
   async function changedSince(sessionId: string, folder: string, changes: SnapshotChange[], toId: string): Promise<string[]> {
     const present = changes.filter((change) => change.status !== "deleted");
     const wanted = new Map<string, string>();
@@ -535,7 +482,6 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
       } else if (hashes.get(change.path) !== wanted.get(change.path)) {
         conflicts.push(change.path);
       } else if (change.from !== undefined && change.from.toLowerCase() !== change.path.toLowerCase() && existsSync(join(folder, change.from))) {
-        // the old name came back (a case-only rename is the same file on a case-blind disk, so it is not looked at)
         conflicts.push(change.from);
       }
     }
@@ -555,7 +501,6 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
       if (overlap.length > 0 || conflicts.length > 0) {
         return { conflicts, overlap };
       }
-      // what the range added goes first (a case-only rename frees the name), then everything else is written back from `fromId`
       for (const change of changes.filter((one) => one.status === "added" || one.status === "renamed")) {
         const file = join(folder, change.path);
         rmSync(file, { force: true });
@@ -563,7 +508,7 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
           try {
             rmdirSync(dir);
           } catch {
-            break; // not empty
+            break;
           }
         }
       }

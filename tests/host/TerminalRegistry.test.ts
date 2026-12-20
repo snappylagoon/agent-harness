@@ -6,8 +6,6 @@ import { Ring } from "@agent-harness/host/terminals/Ring";
 import { TerminalRegistry, terminalEnvironment } from "@agent-harness/host/terminals/Registry";
 import type { TerminalCreate, TerminalRegistryOptions, TerminalStreamItem } from "@agent-harness/host/terminals/Registry";
 
-// The registry over a scripted pty: the ring and its offsets, replay and gap, coalescing, flow control, limits, idempotency, the size owner,
-// the input limit, and the end of a terminal (close, exit, dispose).
 
 const SHELL = { id: "bash", kind: "bash", label: "bash", executable: "bash", args: ["-i"], interruptKillsChildren: false } as const;
 const open: TerminalRegistry[] = [];
@@ -37,7 +35,6 @@ const outputOf = (item: TerminalStreamItem) => item.event as { kind: string; dat
 const text = (item: TerminalStreamItem): string => Buffer.from(outputOf(item).dataB64, "base64").toString("utf8");
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The next `count` items of a stream; an error (not a hang) when they do not come. */
 async function take(stream: AsyncGenerator<TerminalStreamItem, void, undefined>, count: number): Promise<TerminalStreamItem[]> {
   const got: TerminalStreamItem[] = [];
   while (got.length < count) {

@@ -1,16 +1,3 @@
-/**
- * Refs: the table that names elements for the model. An id is `f<frameNumber>e<n>`, minted once per element and never recycled. The table holds only weak
- * references, so it never keeps a removed node alive; a `FinalizationRegistry` drops the entry when the node is collected.
- *
- * Lifecycle of one ref (`nextRefState`, pure):
- *   live  --navigated-->    stale(stale_element)       (terminal: a new document starts a new table)
- *   live  --disconnected--> stale(detached)            (the node left the document)
- *   live  --collected-->    stale(not_found)
- *   stale --rebound-->      live                        (the fingerprint found the same element again; not after navigation)
- *   stale --other events--> stale (the first reason is kept)
- *
- * Exports: `RefPhase`, `RefEvent`, `RefState`, `nextRefState`, `Fingerprint`, `fingerprintOf`, `ResolvedRef`, `RefTable`, `createRefTable`.
- */
 import { BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverCodes";
 import { children, isConnected, localName, ownerDocument, parentElement, rootCall } from "./Primordials";
 import { accessibleName, roleOf } from "./Roles";
@@ -33,7 +20,6 @@ export function nextRefState(state: RefState, event: RefEvent): RefState {
   return state.phase === RefPhase.Stale ? state : { phase: RefPhase.Stale, code: STALE_CODE[event] };
 }
 
-/** What identifies an element across a re-render: role, name, tag and position among same-tag siblings. */
 export interface Fingerprint { readonly role: string | null; readonly name: string; readonly tag: string; readonly index: number }
 const NAME_LIMIT = 200;
 
@@ -55,10 +41,8 @@ interface Entry { target: WeakRef<Element>; state: RefState; print: Fingerprint;
 
 export interface RefTable {
   readonly frameNumber: number;
-  /** The id of the element, minted on first use (the fingerprint is computed when not given). */
   refFor(element: Element, print?: Fingerprint): string;
   resolveRef(ref: string): ResolvedRef;
-  /** Every ref goes stale (a navigation or a new document). */
   invalidateAll(): void;
   stateOf(ref: string): RefState | null;
   readonly size: number;

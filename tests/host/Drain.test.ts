@@ -26,7 +26,6 @@ class Operators extends OwnerOnly {
   }
 }
 
-/** A clock the drain reads: each sleep moves it, and `onSleep` may change the store meanwhile. */
 function fakeTiming(): DrainTiming & { onSleep: () => Promise<void> } {
   let now = 0;
   const timing = {
@@ -66,12 +65,10 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file
     }
   }
 });
 
-/** A session of ann's with a turn that is `running` and that no process executes. */
 async function withRunningTurn(host: IHost, extra: { parentTurnId?: string } = {}): Promise<{ sessionId: string; turnId: string }> {
   const { session } = await host.createSession({ caller: ann });
   const turn = await host.withEnv(async (env) => {
@@ -134,7 +131,6 @@ describe("host.drain", () => {
     const { turnId } = await withRunningTurn(host, parent === null ? {} : { parentTurnId: parent.turnId });
     const out = await host.hostDrain({ caller: ann, timeoutSeconds: 2 });
     expect(out).toMatchObject({ ...counts, timedOut: true });
-    // the clock moved by the timeout and no more
     expect(timing.now()).toBe(2000);
     expect((await host.withEnv((env) => env.uow.turns.liveness(turnId)))?.cancelReason).toBe("host_draining");
   });
@@ -173,7 +169,6 @@ describe("host.drain", () => {
       seen.splice(0, seen.length, ...read.events.map((event) => event.type));
     };
     await host.hostDrain({ caller: ann, timeoutSeconds: 1, restart: true, pendingSwap: "swap-1" });
-    // the one sleep of the wait found it already stored
     expect(seen).toEqual([EventType.HostRestarting]);
   });
 });

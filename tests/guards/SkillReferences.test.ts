@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { ROOT } from "./SourceScan";
 
-// A SKILL.md that names a `references/` or `templates/` file must ship it: a name with no file is a dead pointer the model cannot follow.
 
 const SKILLS = join(ROOT, "config/skills");
 const NAMED = /\b(?:references|templates)\/[\w./-]*\w\.\w+/g;

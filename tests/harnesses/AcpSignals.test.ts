@@ -1,4 +1,3 @@
-/** ACP to harness signals: updates, stop reasons and permission options. */
 import { describe, expect, test } from "bun:test";
 import {
   AcpPermissionOptionKind as OK,

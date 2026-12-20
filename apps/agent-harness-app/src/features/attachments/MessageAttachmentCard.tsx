@@ -16,16 +16,10 @@ type Preview = { readonly kind: typeof PreviewKind.Loading | typeof PreviewKind.
   | { readonly kind: typeof PreviewKind.Image; readonly url: string }
   | { readonly kind: typeof PreviewKind.Text; readonly text: string };
 
-/** Where a message shows its attachments: in the transcript's top row (one item per file) or in a message's own body (a card). */
 export type AttachmentPresentation = "row" | "card";
 
-/** A raster type the browser may decode on its own; never svg, which could run script. */
 const rasterOf = (mediaType: string): boolean => /^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(mediaType.split(";", 1)[0]!.trim().toLowerCase());
 
-// Metadata uses the existing file invalidation owner. Bytes and object URLs belong to this mount alone.
-// Loading -> image/text/file/unavailable; a changed file or retry starts loading again. Cleanup aborts
-// pending reads, ignores late completions and revokes the previous URL before another file can appear.
-// `presentation` only chooses what the same state looks like: a square thumbnail in the transcript's attachment row, a card otherwise.
 export function MessageAttachmentCard({ attachment, presentation = "card" }: { readonly attachment: MessageAttachment; readonly presentation?: AttachmentPresentation }) {
   const client = useClient();
   const { fileId, name } = attachment;
@@ -38,7 +32,6 @@ export function MessageAttachmentCard({ attachment, presentation = "card" }: { r
     let url: string | null = null;
     setPreview({ kind: PreviewKind.Loading });
     if (file.data !== undefined && !file.isError) {
-      // Browser previews have their own format policy; unfamiliar metadata still gets a file card.
       const mediaType = file.data.mediaType.split(";", 1)[0]!.trim().toLowerCase();
       const image = rasterOf(mediaType);
       const text = /^text\//.test(mediaType) || /^application\/(json|xml|yaml|x-yaml|rtf)$/.test(mediaType);
@@ -52,7 +45,6 @@ export function MessageAttachmentCard({ attachment, presentation = "card" }: { r
           } else {
             const blob = await download.blob();
             if (!abort.signal.aborted) {
-              // Force the verified raster type; never let a file execute HTML or SVG in the page.
               url = URL.createObjectURL(new Blob([blob], { type: mediaType }));
               setPreview({ kind: PreviewKind.Image, url });
             }
@@ -72,7 +64,6 @@ export function MessageAttachmentCard({ attachment, presentation = "card" }: { r
   const unavailable = file.isError || preview.kind === PreviewKind.Unavailable;
   const status = missing ? "File deleted or unavailable." : "Preview unavailable.";
   const retry = <button type="button" className="text-xs underline" onClick={() => { setAttempt((value) => value + 1); void file.refetch(); }}>Retry preview</button>;
-  // Clicking an attachment (never a link) opens it in a modal viewer; a deleted file has nothing to open.
   const viewLabel = `View ${name}`;
   const mediaType = file.data?.mediaType ?? attachment.mediaType;
   const viewer = missing ? null : (
@@ -86,9 +77,6 @@ export function MessageAttachmentCard({ attachment, presentation = "card" }: { r
       onOpenChange={setViewing}
     />
   );
-  // An image the browser can show is a square thumbnail with no card chrome; anything else (a document, or an image that turned out
-  // unavailable) is the shadcn Attachment at the smallest size, with its state text in place of the metadata.
-  // The viewer is a sibling of whatever the card shows, so a preview that reloads under an open dialog does not close it.
   let content: ReactNode;
   if (presentation === "row") {
     if (preview.kind === PreviewKind.Image) {

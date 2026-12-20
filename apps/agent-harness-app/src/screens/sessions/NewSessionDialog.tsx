@@ -18,8 +18,6 @@ import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "./paths";
 import { useCreateSession } from "./useCreateSession";
 
-// New session: an optional title and a model. The models
-// are the enabled offerings of `models.list`, chosen in a Model Selector (a Dropdown Menu in an Input Group).
 
 
 export function NewSessionDialog({ onClose }: { onClose: () => void }) {
@@ -28,7 +26,6 @@ export function NewSessionDialog({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState("");
   const models = useOfferings();
   const defaultAddress = resolvedModel("", null, models.data ?? []);
-  // no model chosen: the one that runs (the first on offer, as the composer names it), marked as the default
   const shown = models.data?.find((offering) => offering.address === (model === "" ? defaultAddress : model));
 
   const create = useMutation({
@@ -71,7 +68,7 @@ export function NewSessionDialog({ onClose }: { onClose: () => void }) {
                       <ChevronDownIcon />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      {/* choosing the default model keeps the "none chosen" value */}
+                      { }
                       <DropdownMenuRadioGroup value={model === "" ? defaultAddress : model} onValueChange={(value) => setModel(value === defaultAddress ? "" : String(value))}>
                         {models.data?.map((offering) => (
                           <DropdownMenuRadioItem key={offering.address} value={offering.address}>

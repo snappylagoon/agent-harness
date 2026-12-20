@@ -1,4 +1,3 @@
-/** Test-owned measured entry. Never included by PrepareManagedDesktop or activated in normal production entry. */
 import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
 import { desktopArguments,desktopRows } from "@agent-harness/api/DesktopProfile";

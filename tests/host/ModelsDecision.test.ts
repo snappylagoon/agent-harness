@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { offeringOf } from "@agent-harness/host/methods/Models";
 
-// `models.list` and `models.get` report `decision` per offering, taken from core's `decisionEligibility` (never recomputed in the host).
 
 const caps = (output: string[], parameters: string[]) => ({
   input: { modalities: new Set(["text"]), maxTokens: 1000, parameters: new Set(parameters) },

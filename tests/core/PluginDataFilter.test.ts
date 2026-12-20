@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { decodePluginCursor, encodePluginCursor, parsePluginFilter, parsePluginOrder } from "@agent-harness/core";
 
-// The plugin data filter language (docs/PLUGIN_DATA.md, "Filter and query"): one table over the parser.
 
 const manifest = { fields: { title: { type: "text" }, n: { type: "int" }, done: { type: "bool" }, blob: { type: "json" } } } as never;
 const deep = (levels: number): unknown => (levels === 0 ? { field: "n", op: "eq", value: 1 } : { not: deep(levels - 1) });

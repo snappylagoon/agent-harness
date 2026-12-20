@@ -1,4 +1,3 @@
-/** `db`: storage behind the repository ports. `src/index.ts` does not re-export it. */
 
 export { decodeJson, encodeJson } from "./Json";
 export {

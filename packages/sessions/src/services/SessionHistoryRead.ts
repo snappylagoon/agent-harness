@@ -1,32 +1,3 @@
-/**
- * `readSessionHistory`: read what a session's turns hold, by scope, in pages.
- *
- * The companion of `searchSessionHistory`: a search finds a turn, this reads it. `scopes` is a list that can mix:
- *
- * - `turn_edges`: the turn's edge messages (`first`, `last`; a turn with one message has one edge), each read through the
- *   `message_id` its edge points at: every content part, text inline and a file described (its type, name, size or place), never
- *   its bytes.
- * - `turn_summaries`: the turn's summary on the active timeline (`timeline: "active"`, the default; `all`: on every timeline,
- *   as `summaries`). The field is left out when the turn has none.
- * - `turn_full`: every message of the turn, in order, each part described as in an edge. It is its own action
- *   (`SessionAction.ReadFull`, `IAccessPolicy.canReadFull`), asked once the session is viewable.
- *
- * - `file_units`: the text units of one attached file of the session (`fileId`, and a range of unit indexes, `units`): each unit's
- *   label and text, in order, in pages of `limit` units with the same `maxChars` cap and cut marker. It is its own read: it is not
- *   combined with the turn scopes. A file whose units are not ready (`pending`, `failed`, ...) answers with its state and a notice, no units.
- *
- * A turn holds only the dimensions asked for. Whatever is read is bounded: `limit` turns a page and `maxChars` characters of
- * message text and summary text a page (`DEFAULT_READ_CHARS` by default). A text cut to fit says so (`truncated`), a turn that
- * does not fit the page's remaining room waits for the next page, and a page that stops early gives `nextCursor`.
- *
- * Tenant and access: the tenant is the host's, never the input's. The session must be viewable by the caller
- * (`loadSession`, `IAccessPolicy.canView`) and in the host's tenant; one that is missing, hidden or another tenant's is
- * `session_not_found`, and so is a turn id that is not one of this session's (`turn_not_found`): a guessed id of another session
- * finds nothing.
- *
- * Errors: `session_not_found`, `turn_not_found` (`SessionNotFound`); `read_full_forbidden` (`SessionForbidden`: the caller
- * may view the session, not read it whole); `invalid_input`, `invalid_cursor` (`SessionRefused`).
- */
 
 import { z } from "zod";
 
@@ -52,46 +23,33 @@ export type ReadScope = (typeof ReadScope)[keyof typeof ReadScope];
 
 export const DEFAULT_READ_LIMIT = 20;
 export const MAX_READ_LIMIT = 100;
-/** The characters of text one page holds, when the caller gives no cap. */
 export const DEFAULT_READ_CHARS = 20_000;
 export const MAX_READ_CHARS = 100_000;
 const MIN_READ_CHARS = 200;
-/** The most turn ids one read names. */
 export const MAX_TURN_IDS = 100;
 
-/** Which turns: a range of positions (from 1, inclusive; a side left out is open) or a list of turn ids. Default: all. */
 export type TurnSelection = { readonly from?: number | null; readonly to?: number | null } | { readonly ids: readonly string[] };
 
 export type ReadSessionHistoryInput = {
-  /** The host's: its connection's; never a query's. */
   readonly tenant: string;
   readonly caller: AiCaller;
   readonly sessionId: string;
   readonly turns?: TurnSelection | null;
-  /** At least one. `file_units` stands alone. */
   readonly scopes: readonly ReadScope[];
-  /** `file_units`: the file to read (one of the session's live files). */
   readonly fileId?: string | null;
-  /** `file_units`: the units to read, by index from 0, both ends inclusive; a side left out is open. */
   readonly units?: { readonly from?: number | null; readonly to?: number | null } | null;
-  /** Which timelines' summaries, and which timelines' turns, are read. Default `active`. */
   readonly timeline?: "active" | "all";
-  /** Turns a page. */
   readonly limit?: number;
-  /** Characters of text a page. */
   readonly maxChars?: number;
-  /** From a result's `nextCursor`. */
   readonly cursor?: string | null;
 };
 
-/** One content part as a model reads it: text inline, a file described, never its bytes. */
 export type ReadPart = Readonly<Record<string, unknown>> & { readonly kind: string };
 
 export type ReadMessage = {
   readonly id: string;
   readonly role: string;
   readonly parts: readonly ReadPart[];
-  /** True when a part's text was cut to fit the page. */
   readonly truncated: boolean;
 };
 
@@ -101,31 +59,21 @@ export type ReadSummary = { readonly timelineId: string; readonly text: string; 
 
 export type ReadTurn = {
   readonly turnId: string;
-  /** The turn's place in its session, from 1. */
   readonly position: number;
-  /** `turn_edges` only. */
   readonly edges?: readonly ReadEdge[];
-  /** `turn_summaries` on the active timeline; left out when the turn has none. */
   readonly summary?: ReadSummary;
-  /** `turn_summaries` with `timeline: "all"`; left out when the turn has none. */
   readonly summaries?: readonly ReadSummary[];
-  /** `turn_full` only. */
   readonly messages?: readonly ReadMessage[];
-  /** `turn_full`: messages left out because the page was full. */
   readonly messagesOmitted?: number;
-  /** Whether any text of this turn was cut or any message left out. */
   readonly truncated: boolean;
 };
 
-/** The file a `file_units` read is about. */
 export type ReadFile = {
   readonly fileId: string;
   readonly name: string;
   readonly mediaType: string;
   readonly ingestState: string;
-  /** The extractor's code when the file is `failed` or `unsupported`. */
   readonly ingestError: string | null;
-  /** How many units the file has. */
   readonly unitCount: number;
 };
 
@@ -134,42 +82,33 @@ export type ReadUnit = {
   readonly kind: string;
   readonly label: string;
   readonly text: string;
-  /** True when the text was cut to fit the page. */
   readonly truncated: boolean;
 };
 
 export type ReadSessionHistoryResult = {
   readonly sessionId: string;
   readonly turns: readonly ReadTurn[];
-  /** `file_units` only: the file, its units on this page, and why there are none when it is not ready. */
   readonly file?: ReadFile;
   readonly units?: readonly ReadUnit[];
   readonly notice?: string;
-  /** Pass it back as `cursor` for the next page; null when there is none. */
   readonly nextCursor: string | null;
-  /** Whether any text in this page was cut (`maxChars`). */
   readonly truncated: boolean;
-  /** How many characters of text the page holds, against `maxChars`. */
   readonly chars: number;
   readonly maxChars: number;
 };
 
 const refuse = (message: string): SessionRefused => new SessionRefused("invalid_input", message);
 
-// ── bounded text ───────────────────────────────────────────────────────────────
 
-/** The room left for text on a page. */
 class Room {
   constructor(public left: number) {}
 
-  /** `text`, or as much of it as there is room for; `cut` says it was shortened. */
   take(text: string): { readonly text: string; readonly cut: boolean } {
     if (text.length <= this.left) {
       this.left -= text.length;
       return { text, cut: false };
     }
     let end = Math.max(0, this.left);
-    // never half of a character made of two code units
     const last = text.charCodeAt(end - 1);
     if (end > 0 && last >= 0xd800 && last <= 0xdbff) {
       end -= 1;
@@ -195,7 +134,6 @@ function describedFile(file: AiFile): ReadPart {
 
 type Rendered = { readonly parts: readonly ReadPart[]; readonly cut: boolean };
 
-/** A message's content parts as data: text and tool output bounded by `room`, files described, thinking counted not shown. */
 function partsOf(message: AiMessage, room: Room): Rendered {
   const parts: ReadPart[] = [];
   let cut = false;
@@ -203,7 +141,6 @@ function partsOf(message: AiMessage, room: Room): Rendered {
     switch (part.kind) {
       case "text": {
         if (aiIsDisplayOnlyPart(part)) {
-          // the line typed for a prompt command: the model reads its expansion, the part after it
           break;
         }
         const taken = room.take(part.text);
@@ -238,7 +175,6 @@ function partsOf(message: AiMessage, room: Room): Rendered {
       case "embedding":
       case "cache_point":
       case "extension":
-        // nothing a reader asked for
         break;
       default:
         return assertNever(part, "content part");
@@ -252,7 +188,6 @@ function messageOf(message: AiMessage, room: Room): ReadMessage {
   return { id: message.id ?? "", role: message.role.value, parts, truncated: cut };
 }
 
-// ── the cursor ─────────────────────────────────────────────────────────────────
 
 type Place = { readonly position: number; readonly id: string };
 
@@ -271,7 +206,6 @@ function decodeCursor(cursor: string): Place {
 
 const before = (a: Place, b: Place): number => (a.position !== b.position ? a.position - b.position : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-// ── the read ───────────────────────────────────────────────────────────────────
 
 function checkedInput(input: ReadSessionHistoryInput): { limit: number; maxChars: number } {
   if (input.tenant === "") {
@@ -330,7 +264,6 @@ function checkedInput(input: ReadSessionHistoryInput): { limit: number; maxChars
   return { limit, maxChars };
 }
 
-/** The session's turns that a read of `timeline` reaches, in order of position. */
 async function turnsOf(env: SessionEnv, sessionId: string, activeTimelineId: string | null, timeline: "active" | "all"): Promise<SessionTurn[]> {
   const found = new Map<string, SessionTurn>();
   if (timeline === "active") {
@@ -403,8 +336,6 @@ export async function readSessionHistory(env: SessionEnv, input: ReadSessionHist
       next = encodeCursor({ position: (rest[index - 1] as SessionTurn).depth, id: (rest[index - 1] as SessionTurn).id });
       break;
     }
-    // a turn is read against the whole page's cap; one that does not fit what is left waits for the next page, unless it is the
-    // first (then it is cut: a page always makes progress)
     const room = new Room(maxChars);
     const read = await readTurn(env, turn, scopes, timeline, summaries.get(turn.id) ?? [], room);
     const size = maxChars - room.left;
@@ -419,7 +350,6 @@ export async function readSessionHistory(env: SessionEnv, input: ReadSessionHist
   return { sessionId: session.id, turns: out, nextCursor: next, truncated: cut, chars: used, maxChars };
 }
 
-// ── the units of a file ────────────────────────────────────────────────────────
 
 const encodeUnitCursor = (index: number): string => Buffer.from(`u:${index}`).toString("base64url");
 
@@ -432,7 +362,6 @@ function decodeUnitCursor(cursor: string): number {
   return index;
 }
 
-/** Why a file has no units to read, in words a model can act on. */
 export function ingestNotice(file: Pick<SessionFile, "name" | "ingestState" | "ingestError">): string {
   switch (file.ingestState) {
     case FileIngestState.Pending:
@@ -466,7 +395,6 @@ async function readFileUnits(
   const fileId = input.fileId as string;
   const file = await env.uow.sessionFiles.get(fileId);
   if (file === null || file.deletedAt !== null || file.sessionId !== sessionId) {
-    // a file of another session is a file that is not there
     throw new SessionNotFound(AiErrorCode.FileNotFound, `no file ${fileId} in session ${sessionId}`);
   }
   const info: ReadFile = {
@@ -489,7 +417,6 @@ async function readFileUnits(
   let next: string | null = null;
   let cut = false;
   for (const [at, unit] of found.entries()) {
-    // a page always makes progress: the first unit is cut to fit, any other waits for the next page
     if (units.length >= limit || (units.length > 0 && room.left <= 0)) {
       next = encodeUnitCursor(unit.unitIndex);
       break;
@@ -562,9 +489,7 @@ async function readTurn(
   return { ...(read as ReadTurn), truncated };
 }
 
-// ── the wire ───────────────────────────────────────────────────────────────────
 
-/** What a tool call (or a client) says, in wire names: snake_case. */
 export const SessionReadRequestSchema = z.strictObject({
   session_id: z.string().min(1),
   scopes: z.array(z.enum([ReadScope.TurnEdges, ReadScope.TurnSummaries, ReadScope.TurnFull, ReadScope.FileUnits])).min(1).max(4),
@@ -581,7 +506,6 @@ export const SessionReadRequestSchema = z.strictObject({
 });
 export type SessionReadRequest = z.infer<typeof SessionReadRequestSchema>;
 
-/** The request in TypeScript's names. The tenant and the caller are the host's, never in it. */
 export function readRequestOf(request: SessionReadRequest): Omit<ReadSessionHistoryInput, "tenant" | "caller"> {
   const ids = request.turn_ids ?? null;
   const ranged = request.from_position != null || request.to_position != null;
@@ -616,7 +540,6 @@ const summaryWire = (summary: ReadSummary): Record<string, unknown> => ({
   ...(summary.truncated ? { truncated: true } : {}),
 });
 
-/** A result as a model reads it. */
 export function readResultWire(result: ReadSessionHistoryResult): Record<string, unknown> {
   return {
     session_id: result.sessionId,

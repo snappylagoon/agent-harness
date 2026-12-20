@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { ROOT } from "../guards/SourceScan";
 
-// The SDK bundles for a webview: it imports only its own files, the protocol and openrouter packages (the latter for types) and zod, and reaches for no Node or Bun global.
 
 const FOLDER = join(ROOT, "node_modules/@agent-harness/client-sdk/src");
 const sources = [...new Bun.Glob("**/*.ts").scanSync({ cwd: FOLDER })].sort();

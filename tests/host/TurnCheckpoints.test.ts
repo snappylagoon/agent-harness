@@ -13,7 +13,6 @@ import type { TurnChangesHost } from "@agent-harness/host/methods/TurnChanges";
 import { checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, turnChangesFromRefs } from "@agent-harness/host/methods/TurnCheckpoints";
 import { listCheckpoints, runGit } from "@agent-harness/plugin-projects";
 
-// Task folder sessions keep their turn changes in hidden refs of the repo worktrees; other sessions keep the hidden-repo snapshots.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 let base: string;
@@ -42,7 +41,6 @@ afterAll(async () => {
   try {
     rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds is a temp file: left for it
   }
 });
 
@@ -63,14 +61,12 @@ function repo(name = "repo"): string {
 const put = (dir: string, path: string, text: string): void => writeFileSync(join(dir, path), text);
 const next = (): string => `t${(seq += 1)}`;
 
-/** A turn as the host sees it: start, the edit, end. */
 function turn(repos: readonly string[], id: string, edit: () => void): number | null {
   checkpointTurnStart(repos, sessionId, id);
   edit();
   return checkpointTurnEnd(repos, sessionId, id);
 }
 
-/** A host whose session is in a task folder with these repos (none: not in one), and optionally a snapshot store. */
 function hostOf(repos: readonly string[], snapshotsDir?: string, folder: string | null = repos[0] ?? null): TurnChangesHost {
   return Object.create(host, {
     taskFolderRepos: { value: async () => repos },

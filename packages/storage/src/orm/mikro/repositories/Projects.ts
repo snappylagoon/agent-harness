@@ -1,4 +1,3 @@
-/** `MikroProjectRepository`, `MikroSessionProjectRepository`, `MikroProjectPersonRepository`: the projects ports over MikroORM. */
 
 import type { IProjectPersonRepository, IProjectRepository, ISessionProjectRepository, Project, ProjectPerson, ProjectRepo, SessionProject } from "@agent-harness/sessions";
 import { EventType } from "@agent-harness/event-bus";
@@ -8,7 +7,6 @@ import type { MikroUnit } from "../Unit";
 import { MikroIssueRepository } from "./Issues";
 import { emitEvent } from "./Emit";
 
-/** A cascade only removes the binding it read, never a session concurrently rebound to another project. */
 async function removeBinding(unit: MikroUnit, binding: SessionProject): Promise<void> {
   if ((await unit.delete(SessionProjectEntity, { sessionId: binding.sessionId, projectId: binding.projectId, workspace: binding.workspace })) > 0) {
     await emitEvent(unit, EventType.SessionProjectChanged, binding.sessionId, {
@@ -17,7 +15,6 @@ async function removeBinding(unit: MikroUnit, binding: SessionProject): Promise<
   }
 }
 
-/** The project row (tenant and owner) a repo or person change is published under; null when it is gone. */
 async function projectOf(unit: MikroUnit, projectId: string): Promise<{ tenant: string; ownerId: string } | null> {
   return await unit.one<{ tenant: string; ownerId: string }>(ProjectEntity, { id: projectId });
 }

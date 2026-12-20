@@ -1,21 +1,21 @@
-//! Computer use, input decisions: no OS call lives here.
-//! The planner turns a click, a type or a key action into attempts of steps (UI Automation pattern first, `SendInput` second,
-//! a coordinate click only as a flagged fallback). `run_plan` walks the attempts over any executor and always releases what is
-//! still held. The real executor (`windows.rs`) and the fake one (`fake.rs`) only perform single steps.
-//! Typed text never appears in a log or a `Debug` output: `Secret` hides it.
+
+
+
+
+
 #![allow(dead_code)]
 use super::engine::*;
 use std::fmt;
 
-/// Every synthetic event of ours carries this tag in `dwExtraInfo`, so the takeover detector can tell our input from the person's ("AGHA").
+
 pub(crate) const OWN_INPUT_TAG: usize = 0x4147_4841;
 
-/// True when an input event carries our tag.
+
 pub(crate) fn is_own_input(extra_info: usize) -> bool {
     extra_info == OWN_INPUT_TAG
 }
 
-/// Text that must not leak: equal by content, printed as its length only.
+
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Secret(pub String);
 
@@ -25,7 +25,7 @@ impl fmt::Debug for Secret {
     }
 }
 
-/// A virtual key. `extended` marks the keys that need the extended-key flag (arrows, Home, End, Insert, Delete, Page keys, the Windows key).
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Key {
     pub vk: u16,
@@ -37,19 +37,19 @@ pub(crate) enum Button {
     Left,
 }
 
-/// One single thing the executor does. A step that changes the target (`dispatches`) cannot be undone.
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
     UiaInvoke { element_ref: String },
     UiaSetValue { element_ref: String, text: Secret },
     UiaFocus { element_ref: String },
-    /// Make the granted window the foreground window when it is not (no input before this succeeded).
+
     Foreground,
-    /// Move the pointer to the centre of an element (only inside the granted window).
+
     MoveToElement { element_ref: String },
     KeyDown(Key),
     KeyUp(Key),
-    /// One UTF-16 unit as a `KEYEVENTF_UNICODE` event.
+
     UnicodeDown(u16),
     UnicodeUp(u16),
     MouseDown(Button),
@@ -58,23 +58,23 @@ pub(crate) enum Step {
 }
 
 impl Step {
-    /// True for a step that can change the target: a failure after it leaves the outcome unknown.
+
     pub(crate) fn dispatches(&self) -> bool {
         !matches!(self, Step::UiaFocus { .. } | Step::Foreground | Step::MoveToElement { .. } | Step::Pause(_))
     }
 }
 
-/// Steps tried in order; the next attempt only starts when this one was not supported (nothing dispatched).
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Attempt {
     pub steps: Vec<Step>,
-    /// True for the coordinate click: it can hit something else than the element, so it is the last resort.
+
     pub fallback: bool,
 }
 
 pub(crate) type Plan = Vec<Attempt>;
 
-/// A screen rectangle (left, top, right, bottom exclusive).
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Rect {
     pub left: i32,
@@ -95,14 +95,14 @@ impl Rect {
     }
 }
 
-/// The pointer target of an element: its centre, only when the element has an area and the centre lies inside the granted window.
+
 pub(crate) fn pointer_target(element: Option<Rect>, window: Rect) -> Option<(i32, i32)> {
     let rect = element.filter(|r| !r.is_empty())?;
     let (x, y) = rect.center();
     window.contains(x, y).then_some((x, y))
 }
 
-/// Pixel position to the `0..=65535` range of `MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK`, over the virtual desktop.
+
 pub(crate) fn normalize_absolute(x: i32, y: i32, desktop: Rect) -> (i32, i32) {
     let scale = |value: i32, origin: i32, size: i32| ((value - origin) as i64 * 65_535 / (size as i64 - 1).max(1)).clamp(0, 65_535) as i32;
     (scale(x, desktop.left, desktop.right - desktop.left), scale(y, desktop.top, desktop.bottom - desktop.top))
@@ -110,11 +110,11 @@ pub(crate) fn normalize_absolute(x: i32, y: i32, desktop: Rect) -> (i32, i32) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ForegroundState {
-    /// The granted window (or a window of its process, such as a menu) has the foreground.
+
     Ready,
-    /// No foreground window: the secure desktop owns the screen.
+
     Secure,
-    /// Another window has the foreground: bring ours.
+
     Bring,
 }
 
@@ -128,13 +128,13 @@ pub(crate) fn foreground_state(foreground: isize, target: isize, foreground_pid:
     }
 }
 
-/// What the engine reads of a live element before it plans.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ElementFacts {
     pub is_password: bool,
     pub enabled: bool,
     pub offscreen: bool,
-    /// The value pattern is there, writable, and the value is empty (so setting it equals typing).
+
     pub value_settable_empty: bool,
 }
 
@@ -142,7 +142,6 @@ impl ElementFacts {
     pub(crate) const USABLE: ElementFacts = ElementFacts { is_password: false, enabled: true, offscreen: false, value_settable_empty: false };
 }
 
-// Virtual keys.
 const VK_BACK: u16 = 0x08;
 const VK_TAB: u16 = 0x09;
 const VK_RETURN: u16 = 0x0D;
@@ -157,11 +156,11 @@ fn key(vk: u16) -> Key {
     Key { vk, extended: matches!(vk, 0x21..=0x28 | 0x2D | 0x2E | VK_LWIN) }
 }
 
-/// The main key of a combination.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MainKey {
     Virtual(Key),
-    /// A printable character without a letter or digit key (punctuation): sent as a Unicode event.
+
     Char(char),
 }
 
@@ -177,7 +176,7 @@ pub(crate) enum KeyParseError {
     UnknownKey,
     UnknownModifier,
     DuplicateModifier,
-    /// A punctuation character cannot carry Ctrl, Alt or the Windows key.
+
     CharWithModifier,
 }
 
@@ -235,7 +234,7 @@ fn main_key(name: &str) -> Option<MainKey> {
     Some(MainKey::Char(first))
 }
 
-/// Parse `Ctrl+Shift+A`, `Enter`, `Escape`, `F5`. Names are case-insensitive. A trailing `+` is the plus key.
+
 pub(crate) fn parse_combo(text: &str) -> Result<KeyCombo, KeyParseError> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -266,7 +265,7 @@ pub(crate) fn parse_combo(text: &str) -> Result<KeyCombo, KeyParseError> {
     Ok(KeyCombo { modifiers, main })
 }
 
-/// Events of one character: Unicode down and up per UTF-16 unit; a line break is Enter and a tab is Tab.
+
 fn char_steps(c: char) -> Vec<Step> {
     match c {
         '\n' | '\r' => vec![Step::KeyDown(key(VK_RETURN)), Step::KeyUp(key(VK_RETURN))],
@@ -278,7 +277,7 @@ fn char_steps(c: char) -> Vec<Step> {
     }
 }
 
-/// Plans for the three drive actions.
+
 pub(crate) struct InputPlanner {
     pace_ms: u64,
 }
@@ -294,7 +293,7 @@ impl InputPlanner {
         InputPlanner { pace_ms }
     }
 
-    /// Pattern first; the coordinate click is the flagged last resort.
+
     pub(crate) fn plan_click(&self, element_ref: &str, facts: &ElementFacts) -> EngineResult<Plan> {
         if !facts.enabled || facts.offscreen {
             return Err(EngineError::NotActionable);
@@ -306,7 +305,7 @@ impl InputPlanner {
         ])
     }
 
-    /// A password field is refused before any step. An empty writable value is set by pattern; otherwise the text is typed by character.
+
     pub(crate) fn plan_type(&self, element_ref: &str, text: &str, facts: &ElementFacts) -> EngineResult<Plan> {
         if facts.is_password {
             return Err(EngineError::PasswordField);
@@ -330,7 +329,7 @@ impl InputPlanner {
         Ok(plan)
     }
 
-    /// Modifiers down in order, the main key down and up, modifiers up in reverse order.
+
     pub(crate) fn plan_key(&self, text: &str) -> EngineResult<Plan> {
         let combo = parse_combo(text).map_err(|_| EngineError::NotActionable)?;
         let mut steps = vec![Step::Foreground];
@@ -351,14 +350,14 @@ enum Held {
     Button(Button),
 }
 
-/// The keys and buttons that are down right now, in press order.
+
 #[derive(Debug, Default)]
 pub(crate) struct HeldInput {
     held: Vec<Held>,
 }
 
 impl HeldInput {
-    /// Record a step the executor did: a down adds, an up removes.
+
     pub(crate) fn apply(&mut self, step: &Step) {
         match step {
             Step::KeyDown(k) => self.down(Held::Key(*k)),
@@ -385,7 +384,7 @@ impl HeldInput {
         self.held.is_empty()
     }
 
-    /// The up steps of everything still held, last pressed first. Empties the set.
+
     pub(crate) fn release_all(&mut self) -> Vec<Step> {
         self.held
             .drain(..)
@@ -399,21 +398,21 @@ impl HeldInput {
     }
 }
 
-/// What the executor says about one step.
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum StepResult {
     Done,
-    /// The element has no such pattern, or the step cannot be done here: nothing happened, try the next attempt.
+
     NotSupported,
-    /// The step failed.
+
     Failed,
-    /// Stop with this refusal (for example `SecureInput`).
+
     Refuse(EngineError),
 }
 
-/// Walk the attempts. The next attempt starts only when a step was `NotSupported` before anything was dispatched.
-/// A failure after dispatch is `Uncertain` and ends the plan: nothing is replayed. `stop` is asked before each step
-/// once something was dispatched. Whatever the exit, everything still held is released through `exec`.
+
+
+
 pub(crate) fn run_plan(plan: &[Attempt], held: &mut HeldInput, stop: &dyn Fn() -> bool, exec: &mut dyn FnMut(&Step) -> StepResult) -> EngineResult<()> {
     let mut outcome: EngineResult<()> = Err(EngineError::NotActionable);
     let mut dispatched = false;
@@ -440,7 +439,6 @@ pub(crate) fn run_plan(plan: &[Attempt], held: &mut HeldInput, stop: &dyn Fn() -
                     break 'attempts;
                 }
                 _ => {
-                    // A failed down may still have gone out: hold it so it is released with the rest.
                     held.apply(step);
                     outcome = Err(EngineError::Uncertain(uncertain::MUTATION_OUTCOME_UNKNOWN));
                     break 'attempts;
@@ -674,7 +672,7 @@ mod tests {
         assert_eq!(held.release_all(), [Step::KeyUp(ctrl())]);
     }
 
-    /// An executor that records what it did and answers from a script by call number.
+
     fn run(plan: &[Attempt], script: &[(usize, StepResult)], stop_after: Option<usize>) -> (EngineResult<()>, Vec<Step>, HeldInput) {
         let mut held = HeldInput::default();
         let mut log: Vec<Step> = Vec::new();
@@ -702,7 +700,6 @@ mod tests {
 
     #[test]
     fn an_error_mid_key_press_releases_what_is_held_in_reverse_order() {
-        // Steps: Foreground(0) Ctrl down(1) Shift down(2) A down(3: fails) ...
         let plan = planner().plan_key("Ctrl+Shift+A").unwrap();
         let (result, log, held) = run(&plan, &[(3, StepResult::Failed)], None);
         assert_eq!(result, Err(EngineError::Uncertain(uncertain::MUTATION_OUTCOME_UNKNOWN)));
@@ -713,7 +710,6 @@ mod tests {
     #[test]
     fn a_stop_after_dispatch_is_uncertain_and_releases_everything() {
         let plan = planner().plan_key("Ctrl+A").unwrap();
-        // Calls 0 (foreground) and 1 (Ctrl down) happen; the stop is seen before call 2.
         let (result, log, held) = run(&plan, &[], Some(1));
         assert_eq!(result, Err(EngineError::Uncertain(uncertain::CANCELLED_AFTER_DISPATCH)));
         assert_eq!(log.last(), Some(&Step::KeyUp(ctrl())));
@@ -758,7 +754,6 @@ mod tests {
     #[test]
     fn a_click_that_fails_between_down_and_up_releases_the_button() {
         let plan = planner().plan_click("e", &ElementFacts::USABLE).unwrap();
-        // UiaInvoke(0) unsupported; Foreground(1) Move(2) MouseDown(3) MouseUp(4: fails).
         let (result, log, held) = run(&plan, &[(0, StepResult::NotSupported), (4, StepResult::Failed)], None);
         assert!(matches!(result, Err(EngineError::Uncertain(_))));
         assert_eq!(log.last(), Some(&Step::MouseUp(Button::Left)));

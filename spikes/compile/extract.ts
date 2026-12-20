@@ -1,5 +1,3 @@
-// Spike 2: the shipped extractors (each runs in a Bun Worker) on a generated docx, pptx, xlsx, pdf and text file.
-//   bun extract.ts
 import { FileExtractors } from "@agent-harness/sessions/files/Extractor";
 import { defaultExtractors } from "@agent-harness/plugin-extractors";
 

@@ -1,14 +1,8 @@
 import type { ShellKind, ShellSpec } from "./Shell";
 
-/**
- * What the model is told besides a shell's raw error text, so the next call is not the same mistake: a line after the output of a command that failed in a
- * known way (a dialect error of the shell, a program that is not installed), and the text of a refused or unstartable call. Pure functions of the shell, the
- * command and the output: nothing is run. A hint is added only when the output shows the failure, never to a command that worked.
- */
 
 const POWERSHELL: ReadonlySet<ShellKind> = new Set(["pwsh", "powershell"]);
 
-/** Programs a model reaches for that a machine may lack, and what to use in the shell's place. */
 const ALTERNATIVES: Readonly<Record<string, string>> = {
   rg: "Select-String -Path <glob> -Pattern <regex> (PowerShell), `git grep -n <regex>` in a repository, or the grep/glob tools if this agent has them",
   grep: "Select-String (PowerShell), `git grep -n <regex>` in a repository, or `findstr /s /i /n <text> <glob>` (cmd)",
@@ -23,7 +17,6 @@ const ALTERNATIVES: Readonly<Record<string, string>> = {
   test: "Test-Path (PowerShell); `test` is a bash program",
 };
 
-/** The one line of advice for a failed command, or null when its output shows no failure this knows. */
 export function failureHint(shell: ShellSpec, command: string, output: string): string | null {
   const powershell = POWERSHELL.has(shell.kind);
   if (powershell && shell.kind === "powershell" && /token '(?:&&|\|\|)' is not a valid statement separator/i.test(output)) {
@@ -48,7 +41,6 @@ export function failureHint(shell: ShellSpec, command: string, output: string): 
   return null;
 }
 
-/** The text of a command that ran: the output, then the hint when it failed. */
 export function withFailureHint(shell: ShellSpec, command: string, text: string, exitCode: number | null): string {
   if (exitCode === 0) {
     return text;
@@ -57,7 +49,6 @@ export function withFailureHint(shell: ShellSpec, command: string, text: string,
   return hint === null ? text : `${text}\n[hint: ${hint}]`;
 }
 
-/** What the model is told when the shell could not be started: an environment fault, so a variant of the command will fail the same way. */
 export function shellUnavailableText(shell: ShellSpec, cwd: string, error: unknown): string {
   const reason = error instanceof Error ? error.message : String(error);
   return (
@@ -66,7 +57,6 @@ export function shellUnavailableText(shell: ShellSpec, cwd: string, error: unkno
   );
 }
 
-/** Why a command the `read_only` profile refused was refused, and what would pass. `reason` is the classifier's (`ShellRisk.ts`). */
 export function readOnlyRefusal(command: string, reason: string): string {
   const shown = command.length > 160 ? `${command.slice(0, 160)}...` : command;
   const how =

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
 import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
 
 import { DetailDialog } from "@agent-harness/app/features/inspect/DetailDialog";
@@ -8,19 +7,16 @@ import { ScrollPages } from "@agent-harness/app/features/settings/ScrollPages";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@agent-harness/app/components/ui/table";
 import { fadeMask } from "@agent-harness/app/lib/ScrollEdges";
 
-// The shared pieces of the settings collections (docs/APP.md, "Settings collections"). happy-dom has no layout: these assert the contract (classes, data hooks, masks), not the pixels.
 
 releaseDom();
 const maskOf = (...args: Parameters<typeof fadeMask>): string => fadeMask(...args) ?? "";
 afterEach(() => cleanup());
 
-/** A layout for the boxes: `scrollHeight`, `clientHeight` and `scrollTop` of every element, and the height of a header cell (stuck at the top of the box unless `stuck` is false). */
 function withLayout(metrics: { scrollHeight: number; clientHeight: number; scrollTop: number; header?: number; stuck?: boolean }, run: () => Promise<void>): Promise<void> {
   const define = (name: string, value: (box: HTMLElement) => number) => Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return value(this); } });
   define("scrollHeight", () => metrics.scrollHeight);
   define("clientHeight", () => metrics.clientHeight);
   define("scrollTop", () => metrics.scrollTop);
-  // the box starts at y 0; a header cell is stuck at its top (y 0) while `stuck`, and scrolled away above it otherwise
   const rect = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function (this: Element) {
     const height = this.tagName === "TH" ? (metrics.header ?? 0) : 0;

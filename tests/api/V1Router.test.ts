@@ -15,7 +15,6 @@ import { ZodError } from "zod";
 import { ANN } from "./Support";
 
 const NOTHING = `${AI_PREFIX}/nothing`;
-/** The prefixes the model routes had before they moved under the model API prefix, built without a literal. */
 const OLD_PREFIX = AI_PREFIX.replace(/\/ai$/, "");
 const ALPHA_PREFIX = OLD_PREFIX.replace(/\/v1$/, "/alpha");
 
@@ -134,8 +133,8 @@ describe("the SSE framer", () => {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
     expect(decoder.decode((await reader.read()).value)).toBe(sseData({ a: 1 }));
-    tick(); // data was written since the last tick: quiet
-    tick(); // silent for a whole tick: a comment
+    tick();
+    tick();
     expect(decoder.decode((await reader.read()).value)).toBe(SSE_KEEP_ALIVE);
     release({ done: true, value: undefined });
     expect(decoder.decode((await reader.read()).value)).toBe(SSE_DONE);

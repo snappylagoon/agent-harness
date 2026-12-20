@@ -1,4 +1,3 @@
-// Disposable feasibility harness only. A successful Node probe is not runner acceptance.
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
@@ -121,7 +120,6 @@ public static partial class PlaywrightAppContainerProbe {
             startup.Startup.StdOutput = output;
             startup.Startup.StdError = output;
             startup.Startup.StdInput = input;
-            // Avoid Node canonicalizing drive ancestors outside the explicitly granted bundle.
             var command = Bootstrap == ProbeBootstrapMode.TrustedVersionOnly
                 ? new StringBuilder("\"" + node + "\" --version")
                 : String.IsNullOrEmpty(script)
@@ -132,7 +130,7 @@ public static partial class PlaywrightAppContainerProbe {
             job = CreateJobObject(IntPtr.Zero, name);
             if (job == IntPtr.Zero) throw new Win32Exception();
             var limits = new ExtendedLimits();
-            limits.Basic.Flags = 0x2208; // kill-on-close, active-process and aggregate memory limits.
+            limits.Basic.Flags = 0x2208;
             limits.Basic.ActiveProcesses = 32;
             limits.JobMemory = new UIntPtr(1024UL * 1024 * 1024);
             if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits))) throw new Win32Exception();
@@ -178,7 +176,6 @@ public static partial class PlaywrightAppContainerProbe {
             if (!GetExitCodeProcess(process.Process, out exitCode)) throw new Win32Exception();
             return "isolation=" + Isolation + "; exit_code=" + exitCode;
         } finally {
-            // Kill only our named job; never use PID-only cleanup or touch another job.
             if (job != IntPtr.Zero) {
                 if (!TerminateJobObject(job, 99)) throw new Win32Exception(Marshal.GetLastWin32Error(), "TerminateJobObject");
                 var elapsed = System.Diagnostics.Stopwatch.StartNew();
@@ -194,7 +191,6 @@ public static partial class PlaywrightAppContainerProbe {
                 System.IO.File.WriteAllText(System.IO.Path.Combine(scratch, "cleanup-proof.json"), "{\"active_processes\":0,\"total_processes\":" + account.TotalProcesses + "}");
             }
             if (process.Process != IntPtr.Zero) {
-                // Covers suspended creation followed by failed job assignment.
                 TerminateProcess(process.Process, 99);
                 if (WaitForSingleObject(process.Process, 5000) != 0) throw new Exception("cleanup_unconfirmed");
                 CloseHandle(process.Process);

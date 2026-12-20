@@ -8,7 +8,6 @@ import type { AiClient } from "@agent-harness/client-sdk";
 
 import { cleanup, fireEvent, render, waitFor } from "./Dom";
 
-// Settings > Harnesses on the demo backend: four rows with their states, Refresh asks the host to probe again, a failed read shows the error.
 
 afterEach(cleanup);
 

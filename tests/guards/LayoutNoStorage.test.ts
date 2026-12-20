@@ -2,8 +2,6 @@ import { expect, test } from "bun:test";
 
 import { matchesOutside, sourceFiles } from "./SourceScan";
 
-// Ratchet D1.6 of docs/specs/DOCK_WORKSPACE_PLAN.md: the layout code reaches storage only through `lib/PluginState.ts` (the seam that moves onto the
-// app's central store), never through `localStorage` or `sessionStorage`. No exceptions, and none may be added.
 
 const LAYOUT = "-app/src/features/layout/";
 

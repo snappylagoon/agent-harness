@@ -10,7 +10,6 @@ import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { fresh, seedSession } from "../db/support";
 import { ann, sourceOf } from "./ServicesCSupport";
 
-/** An in-memory session of tenant `acme` whose turns run the hooks of `dispatcher`; what each hook was given is in `seen`. */
 async function world(events: readonly string[]) {
   const made = fresh();
   const seeded = await seedSession(made.uow, { ownerId: "ann", tenant: "acme" });

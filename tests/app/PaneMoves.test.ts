@@ -6,9 +6,7 @@ import { groupsOf, normalize } from "@agent-harness/app/features/layout/Layout";
 import type { DockTree, LayoutDoc } from "@agent-harness/app/features/layout/Layout";
 import { flipSplit, joinPane, movePaneToNewGroup, rotateGroups, swapPanes } from "@agent-harness/app/features/layout/PaneMoves";
 
-// Pane moves (pure): swap, rotate, break out, join, flip. All panes kept, same doc object when nothing changes, sizes sum to 1, focus kept.
 
-// Global scope: no project Tasks tab is reconciled into the fixtures (the dockview round trip would add it).
 const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const group = (id: string, tabs: string[], active: string | null = tabs[0] ?? null): DockTree => ({ type: "group", id, tabs, active });
 const split = (direction: Axis, sizes: number[], ...children: DockTree[]): DockTree => ({ type: "split", direction, sizes, children });
@@ -25,8 +23,6 @@ const sizesOk = (tree: DockTree): boolean =>
   tree.type === "group" || (Math.abs(tree.sizes.reduce((sum, size) => sum + size, 0) - 1) < 1e-9 && tree.sizes.length === tree.children.length && tree.children.every(sizesOk));
 const alternates = (tree: DockTree): boolean => tree.type === "group" || tree.children.every((child) => (child.type === "group" || child.direction !== tree.direction) && alternates(child));
 
-// Whatever a move does: same panes, valid sizes, alternating axes, an active pane that exists, a round trip through the dock adapter.
-// `roundTrip` is off for legacy session Tasks tabs: the project Tasks policy drops them when a layout is read back.
 function expectSound(before: LayoutDoc, after: LayoutDoc, roundTrip = true): void {
   expect(allPanes(after)).toEqual(allPanes(before));
   expect(after.panes).toEqual(before.panes);
@@ -255,7 +251,6 @@ describe("flipSplit", () => {
 });
 
 describe("a chat with its Tasks tab", () => {
-  // the chat "a" has its Tasks tab ("ta", before it) in its group, as the app makes it for every chat of the orchestrator agent
   const withTasks = (): LayoutDoc => {
     const base = doc(row([0.5, 0.5], group("g1", ["ta", "a"], "a"), group("g2", ["tb", "b"], "b")), "a");
     return { ...base, panes: { ...base.panes, ta: { kind: PaneKind.Tasks, title: "Tasks", sessionId: "s-a" }, tb: { kind: PaneKind.Tasks, title: "Tasks", sessionId: "s-b" } } };

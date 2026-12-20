@@ -8,10 +8,8 @@ import type { ExistingComment } from "./Post";
 import { ReviewRefused, cancelReview, doneItem, evaluateGateFor, fileFindings, finishReview, postPlanFor, readReview, recordVerdicts, sessionScope, startReview, triageFinding, waiveGate } from "./Store";
 import type { Collections, GateOptions } from "./Store";
 
-/** Ops: the tool is one tool with an `op`, as `file_read` and `issue_read` are. `cancel` is a person's op and rides on `finish`'s shape. */
 export const CANCEL_OP = "cancel";
 
-/** The ops of the merge gate and of posting. They ride beside `ReviewOp` (Names.ts) like `cancel`: the gate is a person's or a runner's step, not the reviewer's. */
 export const GateOp = { Gate: "gate", Waive: "waive", Verify: "verify", PostPlan: "post_plan" } as const;
 export type GateOp = (typeof GateOp)[keyof typeof GateOp];
 const ALL_OPS: readonly string[] = [...Object.values(ReviewOp), CANCEL_OP, ...Object.values(GateOp)];
@@ -108,7 +106,6 @@ function scopeOf(input: Input, call: IToolCall | undefined): PluginScope {
   return session;
 }
 
-/** The registry entry of the tool. `open` hands the three collection handles (declared once by the plugin). */
 export function reviewToolEntry(collections: () => Collections): IToolEntry {
   return {
     description: REVIEW_TOOL_DESCRIPTION,

@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 import { ClaudeCodeBinding } from "@agent-harness/harnesses/bindings/index";
 import { cliHarness } from "@agent-harness/plugin-harnesses/Cli";
 
-// A CLI keeps its session under the absolute cwd it started in: the cwd is read per turn, and a stored session is taken up only in the same folder.
 
 const plugin = { allowAmbientLogin: true } as never;
 const build = (options: Record<string, unknown>) => cliHarness(new ClaudeCodeBinding(), options, plugin);

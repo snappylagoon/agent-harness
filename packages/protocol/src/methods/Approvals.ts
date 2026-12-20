@@ -9,7 +9,6 @@ import { Answer, AnswerDuration, Ask, PendingApproval, Reply, TurnState } from "
 
 const str = z.string();
 
-/** An item of `approvals.waiting`: a turn of a viewable session that is `awaiting_approval` or `awaiting_input`. */
 export const WaitingItem = z.object({
   session_id: Id,
   turn_id: Id,
@@ -23,7 +22,6 @@ export const WaitingItem = z.object({
   deadline: Timestamp.nullable().optional(),
 });
 
-/** An item of `approvals.inbox`: a pending ask plus who holds it (only a live claim counts). */
 export const InboxItem = PendingApproval.extend({
   claimed_by: z.string().nullable(),
   claim_expires_at: Timestamp.nullable(),

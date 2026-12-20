@@ -29,10 +29,6 @@ import { useCreateIssue, useIssues, useMoveIssue } from "./useBoard";
 
 export type { BoardScope } from "./Board";
 
-// The board (docs/specs/PROJECT_WORKSPACE_PLAN.md, 3.5): four columns of cards, for one chat or a whole project. A card moves by its "Move to"
-// menu (the accessible path) or by dragging it (pointer): the card is lifted, a slot opens where it would land and the cards below move down, the column under it is lit,
-// Escape or a drop outside puts it back. A drop sends the state and the `position` (the order in a column is kept by the host). Done holds the completed issues; those closed as not planned or as a duplicate
-// are behind the "Show not planned" switch, off by default. Issue text is untrusted: it is shown as plain text.
 
 const ALL = "";
 const PLAIN = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
@@ -105,7 +101,6 @@ function MoveSelect({ issue, onMove }: { issue: BoardIssue; onMove: (to: BoardCo
   );
 }
 
-/** The list view: one row per task, like the settings tables. The title opens the task; the last column moves it. */
 function TaskList({ issues, onOpen, onMove, readOnly }: { issues: readonly BoardIssue[]; onOpen: (issue: BoardIssue) => void; onMove: (issue: BoardIssue, to: BoardColumn) => void; readOnly: boolean }) {
   if (issues.length === 0) {
     return <p className="text-sm text-muted-foreground">No tasks</p>;
@@ -151,7 +146,6 @@ function TaskList({ issues, onOpen, onMove, readOnly }: { issues: readonly Board
 
 const everything = (issues: BoardIssue[]): BoardIssue[] => issues;
 
-/** `readOnly`: no Move menu, no drag, no New task (a view of another agent's tasks). `select`: which of the scope's issues this board shows (keep it stable, e.g. `useCallback`). */
 export function BoardView({ scope, title, showTitle = false, readOnly = false, select = everything }: { scope: BoardScope; title: string; showTitle?: boolean; readOnly?: boolean; select?: (issues: BoardIssue[]) => BoardIssue[] }) {
   const issues = useIssues(scope);
   const move = useMoveIssue();
@@ -171,7 +165,6 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
   const rows = useMemo(() => Object.values(sorted).flat().sort((a, b) => b.number - a.number), [sorted]);
   const open = all.find((issue) => issue.id === openId) ?? null;
   const moveTo = (issue: BoardIssue, to: BoardColumn) => move.mutate({ issue, to });
-  // A drop: show the card in its new place at once, send the state and the position, and take the show back when the board has been read again.
   const drop = (cardId: string, to: BoardColumn, index: number) => {
     const issue = all.find((one) => one.id === cardId);
     if (readOnly || issue === undefined) {
@@ -253,12 +246,10 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
             const cards = groups[column.id].filter((one) => one.id !== dragging?.cardId);
             const slotAt = slotColumn === column.id ? Math.min(slotIndex, cards.length) : -1;
             const allowed = dragging === null || dragging.allowed.includes(column.id);
-            // One ghost for every column: a faded dashed copy of the card, as tall as the card will be where it lands.
             const slot =
               lifted === null || dragging === null ? null : (
                 <li key="slot" data-slot="board-ghost" data-issue={lifted.id} className={`${CARD_SURFACE} board-ghost-in border-dashed opacity-40`}><CardFace issue={lifted} /></li>
               );
-            // One flat keyed list: the ghost keeps its element when its place changes, so its entry animation plays once.
             const items = cards.map((issue, at) => <Card key={issue.id} issue={issue} onOpen={() => setOpenId(issue.id)} onMove={(to) => moveTo(issue, to)} onPress={(event) => press(event, issue, column.id, at)} hidden={settle?.cardId === issue.id} readOnly={readOnly} />);
             if (slot !== null && slotAt >= 0) {
               items.splice(slotAt, 0, slot);
@@ -289,7 +280,6 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
           ref={overlayRef}
           data-slot="board-drag-overlay"
           aria-hidden="true"
-          // Only the compositor moves it: while held, the hook sets the transform on each pointer move; on a drop it flies to its place with a CSS transition on transform.
           style={
             dragging !== null
               ? { position: "fixed", left: 0, top: 0, width: cardSize.width, pointerEvents: "none", zIndex: 60, willChange: "transform" }

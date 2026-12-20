@@ -4,7 +4,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { NO_ROW, anchorBelow, bindOverflowList, nextRow, opensWithKey } from "@agent-harness/app/features/layout/OverflowList";
 
-// The overflow list of a tab strip (the button with the count and the popover of hidden tabs): the pure moves, then the wiring over markup the way the library draws it.
 
 describe("nextRow", () => {
   test.each([
@@ -30,7 +29,6 @@ describe("nextRow", () => {
   });
 });
 
-/** The markup and the click handler of the library's free overflow list: a div button, and a popover with the hidden tabs appended to `.dv-popover-anchor` at the click. */
 function fakeStrip(titles: string[]) {
   const root = document.createElement("div");
   root.innerHTML = `<div class="dv-popover-anchor"></div><div class="dv-right-actions-container"></div>`;
@@ -87,7 +85,7 @@ describe("bindOverflowList", () => {
     await settle();
     expect(strip.clicks).toEqual([{ x: 30, y: 40 }]);
     expect(strip.isOpen()).toBe(true);
-    strip.root.querySelector(".dv-popover-anchor")!.replaceChildren(); // Escape or an outside click: the library removes the list
+    strip.root.querySelector(".dv-popover-anchor")!.replaceChildren();
     await settle();
     expect(seen).toEqual(["open", "close"]);
   });

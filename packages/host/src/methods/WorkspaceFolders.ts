@@ -9,16 +9,6 @@ import type { IHost } from "../Host";
 import { publishHostEvent } from "./Changes";
 import { isOperator } from "./Config";
 
-/**
- * The host's methods for the folders given to the file tools besides each session's own (docs/PLUGINS.md, "Folders you add"): a list kept in one file
- * (`workspaceFolders` option), the same for every session. The tools read the same list on every call, so a change applies to the next one.
- *
- * Who may: anyone who may write sessions adds, changes and removes a folder, and what the model may do there is `ask` (a write asks first, as in its own folder).
- * `full` access (a write there runs without asking) is the widening only an operator may do, as running a session without asking is (`workspace_folder_forbidden`).
- *
- * The list is the library: adding a folder makes no project, and a repo added to a project is not written here. A remove touches this list only.
- * One time, `cleanWorkspaceFolderLibrary` removes what the earlier version wrote for project repos (a folder a project repo holds, with `ask` access).
- */
 
 export type AddWorkspaceFolderInput = { readonly caller: AiCaller; readonly path: string; readonly access: WorkspaceAccess };
 
@@ -30,7 +20,6 @@ export function storeOf(host: IHost) {
   return workspaceFolderStore(file);
 }
 
-/** Tell the readers the library changed (best effort, after the file was written). */
 export function announceWorkspaceFolders(host: IHost): Promise<void> {
   return publishHostEvent(host, EventType.WorkspaceFoldersChanged, null, {});
 }
@@ -42,7 +31,6 @@ export function listWorkspaceFolders(host: IHost): { readonly items: readonly Wo
 export function addWorkspaceFolder(host: IHost, input: AddWorkspaceFolderInput): WorkspaceFolder {
   const store = storeOf(host);
   const existing = store.list().find((folder) => folder.path.toLowerCase() === input.path.toLowerCase());
-  // making a folder more permissive than it is (a new one with `full`, or `ask` to `full`) is the operator's
   if (input.access === WorkspaceAccess.Full && existing?.access !== WorkspaceAccess.Full && !isOperator(host, input.caller)) {
     throw new SessionForbidden(WorkspaceFolderErrorCode.Forbidden, "only an operator may let the file tools write in a folder without asking: add it with ask access");
   }
@@ -59,7 +47,6 @@ export function addWorkspaceFolder(host: IHost, input: AddWorkspaceFolderInput):
 }
 
 export function removeWorkspaceFolder(host: IHost, input: { readonly caller: AiCaller; readonly path: string }): Record<string, never> {
-  // taking a folder away narrows what the model may reach, so anyone who may write sessions may, whatever its access
   if (!storeOf(host).remove(input.path)) {
     throw new SessionNotFound(WorkspaceFolderErrorCode.NotFound, `'${input.path}' is not one of the folders given to the file tools`);
   }
@@ -67,11 +54,6 @@ export function removeWorkspaceFolder(host: IHost, input: { readonly caller: AiC
   return {};
 }
 
-/**
- * The one-time cleanup of the library (docs/PLUGINS.md, "Folders you add"): it removes a library path only when a project repo holds the same path and its access is
- * `ask`, lists what it removes in the log, and sets a marker in the file so it runs once. It never fails the host: on an error it skips and leaves the marker unset.
- * It reads the repo paths through the unit of work and runs no git.
- */
 export async function cleanWorkspaceFolderLibrary(host: IHost): Promise<readonly string[]> {
   const file = host.workspaceFoldersFile;
   if (file === null) {

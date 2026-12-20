@@ -18,9 +18,6 @@ import { ScriptedGenerator, answer, chatSystemText, chatTexts } from "../agent/E
 import { quietChat } from "./QuietChat";
 import { FILES } from "../support/FileTools";
 
-// The session actions that run the engine on demand (docs/AGENT_SESSIONS.md "Operations by hand", docs/HOST.md "Exporting a session"):
-// `sessions.operations.run` for the summary and the title, the run record it leaves, and export, with a model that answers each operation
-// from its own script.
 
 const SUMMARY_OP = OPERATIONS["summaries.session"].id;
 const TITLE_OP = OPERATIONS["title.generate"].id;
@@ -35,7 +32,6 @@ const TITLE = '{"title":"Lisbon Trip"}';
 const LONG = "lorem ipsum dolor sit amet ".repeat(120);
 const SECRET = "SECRET-TOKEN-4711";
 
-/** Answers each operation from its own text: a summary for the summarize prompt, a title for the title prompt, a long answer otherwise. */
 class RoutedModel extends ScriptedGenerator {
   summary = SUMMARY;
   title = TITLE;
@@ -58,14 +54,12 @@ class RoutedModel extends ScriptedGenerator {
   override async *stream(context: Parameters<ScriptedGenerator["stream"]>[0]): ReturnType<ScriptedGenerator["stream"]> {
     yield this.route(context);
   }
-  /** The requests of the operations (not of turns). */
   operationRequests(kind: "summarize" | "title") {
     const marker = kind === "summarize" ? /summar/i : /name conversations/i;
     return this.requests.filter((request) => marker.test(chatSystemText(request)));
   }
 }
 
-/** `quiet-chat` configures session types; `viewer` may view every session and run or administer only its own. */
 const policy: IAccessPolicy = (() => {
   const owner = new OwnerOnly();
   return {
@@ -115,15 +109,12 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
 
-/** `/compact`: the summary operation by hand. */
 const compact = (host: IHost, sessionId: string, caller: typeof ann = ann, guidance?: string) =>
   host.runSessionOperation({ caller, sessionId, operation: SUMMARY_OP, ...(guidance === undefined ? {} : { input: { guidance } }) });
-/** `/rename` with no title: the automatic title by hand. */
 const retitle = (host: IHost, sessionId: string, caller: typeof ann = ann) => host.runSessionOperation({ caller, sessionId, operation: TITLE_OP });
 
 const failure = async (work: Promise<unknown>): Promise<string | undefined> =>
@@ -132,7 +123,6 @@ const failure = async (work: Promise<unknown>): Promise<string | undefined> =>
     (error: { code?: string }) => error.code,
   );
 
-/** One turn of `sessionId`, waited for (a bounded wait: STALE when it does not end). */
 async function say(host: IHost, sessionId: string, message: string): Promise<string> {
   const started = await host.startTurn({ caller: ann, sessionId, message });
   const turnId = started.turn!.id;
@@ -199,13 +189,11 @@ describe("running the summary operation by hand", () => {
     const revisions = (await host.listSummaries({ caller: ann, sessionId })).items;
     expect(revisions).toMatchObject([{ id: expect.any(String), revision: 1, trigger: "manual", turnsCovered: 2 }]);
     expect(revisions[0]!.content).toContain("Earlier we planned a trip to Lisbon");
-    // the next request: the summary stands where the first covered message was, and what it covers is not sent
     await say(host, sessionId, "and the flights?");
     const sent = requestText(model.requests.filter((request) => !/summar|name conversations/i.test(chatSystemText(request))).at(-1)!);
     expect(sent).toContain("Earlier we planned a trip to Lisbon");
     expect(sent).toContain("and the flights?");
     expect(sent).not.toContain("FIRST-QUESTION");
-    // the answers it covers are gone (the latest question is kept beside the summary, word for word, as the operation always does)
     expect(sent).not.toContain("lorem ipsum");
   });
 

@@ -8,8 +8,6 @@ import { resetSessionFeeds } from "@agent-harness/app/features/chat/SessionFeeds
 import { counting } from "./CountingClient";
 import { cleanup, fireEvent, releaseDom, render, setOnScreen, waitFor } from "./Dom";
 
-// The optimistic first message in the DOM, on the demo world: the person's message and the chat's address are there while the host has not answered
-// `sessions.create`; the sidebar and the settings are not read per row; a failure offers Retry, which resumes on the same session id.
 
 releaseDom();
 afterEach(() => {
@@ -24,7 +22,6 @@ const pendingText = (): string => document.querySelector("section[aria-label=Cha
 const storedText = (): string => document.querySelector("article[data-turn]")?.textContent ?? "";
 
 async function landing(options: { readonly hold?: Promise<void>; readonly holdTranscript?: Promise<void>;
-  /** The host writes the user message row when the run begins: the reads in this window return the turn with no messages (tests/sessions/FirstSend.test.ts). */
   readonly noUserRow?: { reads: number }; readonly failCreate?: boolean; readonly oldSessions?: number } = {}) {
   const demo = createDemoBackend({ validate: false });
   for (let index = 0; index < (options.oldSessions ?? 0); index += 1) await demo.client.sessions.create({ title: `Old ${index}` });
@@ -82,7 +79,6 @@ test("the message and the chat address are there before the host answers session
   expect(created).toHaveLength(1);
   expect((created[0] as { sessionId?: string }).sessionId).toBe(id);
   release();
-  // reconciled: the stored chat shows the same message on the same address, the session exists under the client's id
   await waitFor(async () => expect((await demo.client.sessions.get({ sessionId: id })).session.id).toBe(id), { timeout: 8000 });
   await waitFor(() => expect(storedText()).toContain(MESSAGE), { timeout: 8000 });
   expect(window.location.hash).toContain(id);
@@ -94,7 +90,6 @@ test("a send reads the settings of a sidebar row once, not again for each event"
   fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
   await waitFor(() => expect(pendingText() + storedText()).toContain(MESSAGE), { timeout: 8000 });
   await new Promise((done) => setTimeout(done, 2500));
-  // the bus fires several session events during a first message: an old row is still read once, whatever the events
   const oldRows = [...settingsReads].filter(([id]) => id.startsWith("session-"));
   expect(oldRows.length).toBeGreaterThan(0);
   expect(oldRows.every(([, reads]) => reads === 1)).toBe(true);
@@ -117,7 +112,6 @@ test("the stored chat draws the person's message at once while the thread read i
   const { box, view, demo } = await landing({ holdTranscript });
   fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
   const id = await waitFor(() => /sessions\/([A-Za-z0-9_-]+)/.exec(window.location.hash)![1]!, { timeout: 8000 });
-  // the host has the turn (create and start returned): the stored chat is open, the thread read is still held
   await waitFor(async () => expect((await demo.client.turns.list({ sessionId: id })).items).toHaveLength(1), { timeout: 8000 });
   await waitFor(() => expect(document.querySelector("section[aria-label='Chat panel']")).not.toBeNull(), { timeout: 8000 });
   expect(document.querySelector("[aria-label='Loading the conversation']")).toBeNull();
@@ -125,7 +119,6 @@ test("the stored chat draws the person's message at once while the thread read i
   const card = await waitFor(() => { const found = document.querySelector("article[data-turn]"); if (found === null) throw new Error("no card"); return found; }, { timeout: 8000 });
   expect(card.textContent).toContain(MESSAGE);
   release();
-  // the real turn replaces the drawn one: the same DOM node, still one card
   await waitFor(() => expect(document.querySelector("article[data-turn]")?.getAttribute("data-turn")).not.toMatch(/^first:/), { timeout: 8000 });
   expect(document.querySelectorAll("article[data-turn]")).toHaveLength(1);
   expect(document.querySelector("article[data-turn]")).toBe(card);
@@ -141,7 +134,6 @@ test("a read of the turn with no user message row yet still shows the person's t
   const card = await waitFor(() => { const found = document.querySelector("section[aria-label='Chat panel'] article[data-turn]"); if (found === null) throw new Error("no card"); return found; }, { timeout: 8000 });
   expect(card.textContent).toContain(MESSAGE);
   expect(document.querySelectorAll("article[data-turn]")).toHaveLength(1);
-  // the stored turn is the card (not a second one beside the drawn text), and the drawn text is kept until a read holds the message
   expect(card.getAttribute("data-turn")).not.toMatch(/^first:/);
   expect(pendingOf(id).kind).toBe("settling");
 }, 60000);

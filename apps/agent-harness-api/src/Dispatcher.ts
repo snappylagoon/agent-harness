@@ -15,22 +15,13 @@ import { ApiError, describeError } from "./Errors";
 import type { StreamItem } from "./Streams";
 import { SERVER_VERSION, buildId } from "./Version";
 
-// The in-process entry of the protocol: both transports (REST and the WebSocket) and an SDK's local client call it. A call is
-// `{ method, params, caller }`; the params are the wire's (snake_case, what the method's schema says), the answer is the wire's too.
-// It checks the caller's scope, validates the params, runs the host call of `HOST_BINDINGS`, checks and spells the result, and maps any
-// failure to the protocol's coded error. It never throws for a call: a refusal is a value.
 
 export type DispatchInput = {
-  /** The dotted name, `sessions.create`. */
   readonly method: string;
-  /** In wire spelling. Absent: `{}`. */
   readonly params?: unknown;
-  /** Who is calling; null for a call with no token (only a public method answers it). */
   readonly caller: ApiCaller | null;
-  /** `files.attach`: the raw bytes, and their media type. */
   readonly body?: Uint8Array | ReadableStream<Uint8Array>;
   readonly contentType?: string;
-  /** `files.read`: the range asked for. */
   readonly range?: ByteRange;
   readonly signal?: AbortSignal;
 };
@@ -41,30 +32,23 @@ export type DispatchOutput =
 
 export type SubscribeInput = Pick<DispatchInput, "method" | "params" | "caller" | "signal">;
 
-/** A started subscription: where it begins, and its notifications. The generator ends with the stream (after an `end` item) or on `signal`. */
 export type Subscription = { readonly cursor: string; readonly events: AsyncGenerator<StreamItem, void, undefined> };
 
 export type DispatcherOptions = {
-  /** The most a non-stream call may take, in seconds (default 120): `request_timeout`, 408. The host call is not cancelled. */
   readonly requestTimeoutSeconds?: number;
-  /** How long a started subscription may take to find its first event before it is answered (default 400 ms). */
   readonly primeMilliseconds?: number;
-  /** Whether the server is stopping: `meta.health` says so. */
   readonly closing?: () => boolean;
   readonly admission?: (method: string) => boolean;
 };
 
 export interface Dispatcher {
   (input: DispatchInput): Promise<DispatchOutput>;
-  /** Start a subscription (`turns.follow`, `host.events`); throws an `ApiError` for a refusal before it starts. */
   subscribe(input: SubscribeInput): Promise<Subscription>;
-  /** The methods that answer `not_implemented`: no row in `HOST_BINDINGS` (or `HOST_STREAMS`). */
   unbound(): string[];
 }
 
 const ANONYMOUS: ApiCaller = { caller: AiCallerSchema.parse({ id: "anonymous", kind: AiCallerKind.User }), tenant: "", scopes: [] };
 
-/** The method, looked up by its dotted name; `method_not_found` when the catalogue has none. */
 function methodOf(name: string): MethodDef {
   const method = Object.hasOwn(METHODS, name) ? (METHODS as unknown as Record<string, MethodDef>)[name] : undefined;
   if (method === undefined) {
@@ -73,7 +57,6 @@ function methodOf(name: string): MethodDef {
   return method;
 }
 
-/** The caller of a call, after the scope the method declares has been checked against the token's. */
 function admit(host: IHost, method: MethodDef, caller: ApiCaller | null): ApiCaller {
   if (method.scope === Scope.Public) {
     return caller ?? ANONYMOUS;
@@ -97,7 +80,6 @@ function parseParams(method: MethodDef, params: unknown): { readonly parsed: Rec
   return { parsed: fromWire(method.params, parsed) as Record<string, unknown>, sent: new Set(Object.keys(raw)) };
 }
 
-/** A host value as the method's wire result; a result the schema refuses is a bug of the binding, not of the client. */
 function encodeResult(method: MethodDef, value: unknown): unknown {
   const wire = toWire(method.result, jsonable(value));
   const checked = method.result.safeParse(wire);
@@ -108,7 +90,6 @@ function encodeResult(method: MethodDef, value: unknown): unknown {
   return checked.data;
 }
 
-/** The dispatcher of a host. The host is the only thing it calls: never a service. */
 export function createDispatcher(host: IHost, options: DispatcherOptions = {}): Dispatcher {
   const timeout = options.requestTimeoutSeconds ?? 120;
   const prime = options.primeMilliseconds ?? 400;
@@ -171,7 +152,6 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
       }
       const { parsed, sent } = parseParams(method, input.params);
       const call = context(caller, sent, input);
-      // a log stream with no `after` starts live from the head, and the head is its starting cursor (a client that sees no event can still resume)
       const head = HEAD_STREAMS.has(method.method) && (parsed["after"] === undefined || parsed["after"] === "") ? await (await call.host.bus()).head() : 0;
       const params = head > 0 ? { ...parsed, after: String(head) } : parsed;
       const events = binding(call, params);
@@ -192,10 +172,6 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
   });
 }
 
-/**
- * Read a subscription's first event for up to `ms`, so a refusal that comes before it (no such session) is an error of the request and
- * not a first notification; a feed with nothing yet is answered anyway and read on.
- */
 async function primed(events: AsyncGenerator<StreamItem, void, undefined>, ms: number, admitDelivery: () => void): Promise<AsyncGenerator<StreamItem, void, undefined>> {
   const first = events.next();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -218,7 +194,6 @@ async function primed(events: AsyncGenerator<StreamItem, void, undefined>, ms: n
       if (head.done === true) {
         return;
       }
-      // Priming may have buffered this item before a tenant remount. Admission belongs at delivery, including the cached head.
       admitDelivery();
       yield head.value;
       for await (const item of events) {

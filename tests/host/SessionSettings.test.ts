@@ -11,14 +11,12 @@ import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 import { quietChat } from "./QuietChat";
 import { FILES } from "../support/FileTools";
 
-// The session layer of the settings ladder (docs/CONFIGURATION.md): a session inherits its type's settings and overrides some.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const root = AiCallerSchema.parse({ id: "root" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** `root` and the quiet-chat helper are operators; everyone else is owner-only. */
 const policy: IAccessPolicy = (() => {
   const owner = new OwnerOnly();
   return {
@@ -33,7 +31,6 @@ const policy: IAccessPolicy = (() => {
   };
 })();
 
-/** A host on the seeded `chat` type whose scripted model asks for `current_time` 12 times, then answers. */
 async function open(): Promise<IHost> {
   const dir = mkdtempSync(join(tmpdir(), "host-sessionsettings-"));
   dirs.push(dir);
@@ -62,7 +59,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
@@ -122,7 +118,6 @@ describe("a session inherits its type's settings and overrides some", () => {
     const sessionId = await sessionOf(host);
     expect(await runTurn(host, sessionId)).toMatchObject({ state: "exhausted", tools: 5 });
     await set(host, sessionId, { agent: { budget: { maxSteps: 20 } } });
-    // the scripted model goes on where it stopped: 5 of its 12 tool calls were used, so this turn makes the other 7
     expect(await runTurn(host, sessionId)).toMatchObject({ state: "final_answer", tools: 7 });
     await set(host, sessionId, { agent: { budget: { maxSteps: null } } });
     expect((await host.getSessionSettings({ caller: ann, sessionId })).effective).toMatchObject({ agent: { budget: { maxSteps: null } } });
@@ -144,7 +139,6 @@ describe("a session inherits its type's settings and overrides some", () => {
 describe("a session may not widen what its type allows, unless the caller is an operator", () => {
   const type = { agent: { approvals: { autoApprove: "read" }, permissions: { mode: "manual" }, tools: { enabled: ["current_time", "file_read"] } }, limits: { maxTurns: 10 } };
 
-  // [what the session asks for, refused for a plain caller]
   const asked: [string, object, boolean][] = [
     ["a higher auto-approve level", { agent: { approvals: { autoApprove: "write" } } }, true],
     ["the same auto-approve level", { agent: { approvals: { autoApprove: "read" } } }, false],
@@ -173,7 +167,6 @@ describe("a session may not widen what its type allows, unless the caller is an 
     const sessionId = (await host.createSession({ caller: root })).session.id;
     const wider = await host.updateSessionSettings({ caller: root, sessionId, config: { agent: { approvals: { autoApprove: "write" } } } as never });
     expect([wider.changed, wider.settings.canWiden]).toEqual([true, true]);
-    // and a plain caller keeps what the operator set when it changes something else
     expect((await host.getSessionSettings({ caller: root, sessionId })).sources["agent.approvals.autoApprove"]).toBe("session");
   });
 });

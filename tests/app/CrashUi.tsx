@@ -6,8 +6,6 @@ import { ErrorBoundary } from "@agent-harness/app/lib/ErrorBoundary";
 
 import { cleanup, render, waitFor, within } from "./Dom";
 
-// What a person sees when the app cannot draw: never a blank window. The error boundary (a render error) and the crash guard (a page that
-// failed before React drew anything). One DOM per process: registered by Ui.test.tsx, which owns that file.
 
 const GUARD = readFileSync(join(import.meta.dir, "../../apps/agent-harness-app/public/crash-guard.js"), "utf8");
 

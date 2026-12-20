@@ -7,8 +7,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import type { ModelsFiles } from "@agent-harness/plugin-models/ModelsFiles";
 
-// The model files through the `modelsFiles` service: the user layer over the shipped files, a write that shows at once with no watcher,
-// a followed hand edit, a refused edit that leaves the last good set serving, and the provider plugins that follow the files.
 
 const ROOT = resolve(import.meta.dir, "..", "..");
 const LABS = join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_labs.yaml");
@@ -24,11 +22,9 @@ type Opened = { readonly kernel: IKernel; readonly user: string; readonly refuse
 async function open(userText?: string, options: Record<string, unknown> = {}): Promise<Opened> {
   const dir = mkdtempSync(join(tmpdir(), "models-files-"));
   dirs.push(dir);
-  // the app data folder is there (the app makes it); the user file is not, until a write
   mkdirSync(join(dir, "app"));
   const user = join(dir, "app", "models.user.yaml");
   if (userText !== undefined) {
-    // an existing user file: the plugin reads it, and never makes one
     writeFileSync(join(dir, "seed.yaml"), userText);
   }
   const kernel = await bootHarness({ plugins: [] });
@@ -121,7 +117,6 @@ describe("a hand edit", () => {
   test("is followed with watch: true", async () => {
     const { kernel } = await open(undefined, { watch: true });
     expect(has(kernel, "models", LINK)).toBe(true);
-    // a file written straight to the path, as an editor does
     files(kernel).write("");
     writeFileSync(files(kernel).userPath!, `links:\n  - { id: "${LINK}", hidden: true }\n`);
     await until(() => !has(kernel, "models", LINK), "the hand edit was not followed");

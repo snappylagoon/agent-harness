@@ -1,8 +1,3 @@
-// A streamed answer is parsed again on every delta, so the cost grows with the square of its length. Cutting the text into its top-level blocks lets
-// each finished block be parsed ONCE (a memoised component per block), and only the block still being written is parsed on each delta.
-// The cut is made only where it cannot change what the whole text parses to: at a blank line, outside a code fence, before a line that starts a plain
-// paragraph or a heading (never a list item, a quote, a table, an indented line or HTML, which may continue the block above), and never in a text that
-// has a link reference or footnote definition, or a line that starts with HTML (those reach across blank lines). `blocks.join("") === text` always.
 
 const FENCE = /^ {0,3}(```|~~~)/;
 const STARTS_PLAIN = /^(#{1,6}[ \t]|[^\s#\-*+>|<[\d`~_=!:\\])/;

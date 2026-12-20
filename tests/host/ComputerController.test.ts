@@ -9,12 +9,10 @@ import { ANN, cleanup, startServer } from "../api/Support";
 
 setDefaultTimeout(30_000);
 afterEach(cleanup);
-/** The receipt as the SDK takes it (the camelCase wire type, not the readonly core type). */
 type WireReceipt = Parameters<ReturnType<typeof createClient>["computer"]["actions"]["receipt"]>[0]["receipt"];
 const REFERENCE = { controllerInstanceId: "app_controller", controllerEpoch: 1 };
 const WINDOW = { windowId: "w1", processId: 7, processCreationTime: 100 };
 
-/** A host behind a real server, one session and one queued attach action; the app side is the SDK client. */
 async function world() {
   const { host, url } = await startServer({}, { ownHost: false });
   const client = createClient({ baseUrl: url, token: "agha_ann_secret" });
@@ -91,7 +89,6 @@ test("the screenshot consent of the person is off by default, set by the method,
   expect(relay.screenshotsToModel).toBe(false);
 });
 
-/** Valid 1x1 RGBA PNG for screenshot upload verification. */
 const ONE_PX_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==", "base64");
 
 test("apps does not retain a target slot and populates the relay window directory until unbind", async () => {
@@ -110,7 +107,6 @@ test("apps does not retain a target slot and populates the relay window director
   expect(relay.resolveWindow(WINDOW.windowId)).toEqual(WINDOW);
   expect(relay.describeWindow(WINDOW.windowId)).toEqual({ title: "Notepad", processName: "notepad.exe" });
 
-  // a second apps and an attach using the relay-resolved window both claim cleanly
   const apps2 = await host.withEnv(env => prepareComputerAction(env, { caller: serviceCaller, sessionId: session.id, requestId: "apps2", action: { kind: ComputerActionKind.Apps } }, relay.authority()));
   expect(await client.computer.actions.claim({ actionId: apps2.id, ...REFERENCE })).not.toBeNull();
   const attach = await host.withEnv(env => prepareComputerAction(env, { caller: serviceCaller, sessionId: session.id, requestId: "att1", action: { kind: ComputerActionKind.Attach, windowId: WINDOW.windowId, mode: ComputerGrantMode.Observe }, implicitConsent: true, window: relay.resolveWindow(WINDOW.windowId) }, relay.authority()));
@@ -129,7 +125,6 @@ test("a refused attach receipt and a revoked grant both release the retained tar
   await w.client.computer.actions.receipt({ actionId: w.queued.id, receipt: { kind: "refused", identity: w.queued.request.identity, actionId: w.queued.id, code: "elevated_window" } });
   expect(relay.cleanupStatus().retainedNativeTargets).toBe(0);
 
-  // attach again on the same live grant, then revoke: reconcile releases the target slot
   const again = await w.host.withEnv(env => prepareComputerAction(env, { caller: { ...ANN, kind: AiCallerKind.Service }, sessionId: w.session.id, requestId: "r2", action: { kind: ComputerActionKind.Attach, windowId: WINDOW.windowId, mode: ComputerGrantMode.Observe }, implicitConsent: true, window: WINDOW }, relay.authority()));
   await w.client.computer.actions.claim({ actionId: again.id, ...REFERENCE });
   await w.client.computer.actions.receipt({ actionId: again.id, receipt: { kind: "attached", identity: again.request.identity, actionId: again.id, targetEpoch: 1, window: WINDOW, title: "Notepad" } });

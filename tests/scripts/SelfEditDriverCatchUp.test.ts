@@ -11,7 +11,6 @@ import { trustedSecretFiles } from "@agent-harness/sessions/selfedit";
 import { swapDigest } from "../../scripts/selfedit/SwapFiles";
 
 const job = advance(9), process = { pid: 7, createdAt: "12345" }, ref = { path: "C:/private/manifest.json", digest: "a".repeat(64) };
-// Metadata validation only: these are not native desktop ACKs or native process attestations.
 const offer: ManagedDesktopOffer = { version: 1, clientTier: "desktop", owner: process, sourceGeneration: 1, leaseGeneration: 1,
   connectionRef: "connection", generation: 1, process, artifactDigest: "a".repeat(64), buildId: "build",
   context: { kind: "job", jobId: job.jobId, attempt: job.attempt, sessionId: job.sessionId, supervisorReceiptId: "supervisor", cursor: 1, turnIds: [], approvalIds: [] } };

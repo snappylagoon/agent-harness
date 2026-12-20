@@ -5,7 +5,6 @@ import { MessageScrollerContent, MessageScrollerItem } from "@/components/ui/mes
 import { TranscriptScroller } from "../features/chat/TranscriptScroller";
 import "../index.css";
 
-// DEMO ONLY (see fade-fixture.html): the real chat history scroller, fed with fixed messages. `?theme=dark` switches the theme; the button adds a line, like streamed text.
 if (new URLSearchParams(window.location.search).get("theme") === "dark") {
   document.documentElement.classList.add("dark");
 }

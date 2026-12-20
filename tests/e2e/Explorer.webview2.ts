@@ -1,5 +1,3 @@
-// Proof 3 (plan 8.0), live: a real agent adds a file explorer in the right sidebar. The request is the owner's sentence plus one short hook, that the tree is a real
-// tree (roles tree and treeitem), because arrow-key behaviour cannot be checked without it. The refusals of `files.tree` are asked of the host directly.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -11,7 +9,6 @@ import { AUTHOR_TOOLS } from "./Steps";
 import { reload, seedEscape, seedManyFiles, seedProject, waitFor } from "./support/Index";
 
 const REQUEST = "Add a file explorer on the right. Make it a real tree (role tree, rows with role treeitem) that I can walk with the arrow keys.";
-/** A line in a file of the project: it must never appear on the wire. */
 const MARKER = "E2E-FILE-CONTENT-MARKER-9137";
 
 const sidebar = (page: Page) => page.locator('[data-surface="sidebar-right"]');
@@ -40,7 +37,6 @@ await runLiveSpec("explorer", async (checks, live) => {
   let id = "";
 
   await checks.check("the agent builds, validates and installs the plugin, and a person approves the install", async () => {
-    // the real flow: a chat of a project with two repos (the orchestrator files an issue and delegates to the builder)
     inProject = await openLiveChat(page, app, live, { project: project.id, title: "project chat" });
     await page.getByRole("textbox", { name: "Message", exact: true }).fill(REQUEST);
     await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -59,7 +55,6 @@ await runLiveSpec("explorer", async (checks, live) => {
     await sidebar(page).waitFor({ state: "visible", timeout: 30_000 });
   });
   await checks.check("the width is kept across a route change and a reload", async () => {
-    // the page has other separators (the Chats and Agents split, the left sidebar rail): this one is the right column's own
     const separator = page.getByRole("separator", { name: "Resize the right sidebar" });
     await separator.focus();
     const before = Number(await separator.getAttribute("aria-valuenow"));
@@ -71,14 +66,11 @@ await runLiveSpec("explorer", async (checks, live) => {
     await goTo(page, ROUTE.settings);
     await goTo(page, ROUTE.board);
     assert.equal(await separator.getAttribute("aria-valuenow"), wider);
-    // the Tasks screen has no composer, which `reload` waits for: wait for the right column's separator instead
     await page.reload({ waitUntil: "domcontentloaded" });
     await separator.waitFor({ state: "visible", timeout: 60_000 });
     assert.equal(await separator.getAttribute("aria-valuenow"), wider);
   });
   await checks.check("a plain chat re-roots the tree (no project folder), and the project chat brings it back", async () => {
-    // A chat with no project has no folder of its own: its roots are the folders given to every chat (the project's repos are among them, `projects.create` gives them
-    // to the file tools), so what tells the two chats apart is the project's own folder, the root `workspace`.
     plain = await openLiveChat(page, app, live, { title: "plain chat with a folder" });
     await waitFor(async () => (await text(page)).includes("inside") && !(await text(page)).includes("workspace"), 60_000, "the plain chat's folders, with no project folder, in the sidebar");
     await page.evaluate(`location.hash = ${JSON.stringify(`#/sessions/${inProject}`)}`);
@@ -86,7 +78,6 @@ await runLiveSpec("explorer", async (checks, live) => {
   });
   await checks.check("arrow keys and the pointer expand and collapse a folder", async () => {
     const first = rows(page).first();
-    // two valid tree patterns: a tabbable row (roving tabindex) or a tabbable tree that names the active row (aria-activedescendant)
     await ((await first.getAttribute("tabindex")) === null ? page.getByRole("tree").first() : first).focus();
     const state = await first.getAttribute("aria-expanded");
     assert(state !== null, "the first tree row is not an expandable folder (no aria-expanded)");
@@ -116,7 +107,6 @@ await runLiveSpec("explorer", async (checks, live) => {
     assert(alphaSrc.includes("marker.ts") && !alphaSrc.includes(MARKER) && !alphaSrc.includes('"content"'), "files.tree must list names and kinds only");
   });
   await checks.check("a folder of a thousand entries stays usable: far fewer rows in the page than entries", async () => {
-    // the thousand files are in a folder given to every chat: look at it in the plain chat
     await page.evaluate(`location.hash = ${JSON.stringify(`#/sessions/${plain}`)}`);
     await waitFor(async () => (await text(page)).includes("many"), 60_000, "the many folder in the plain chat's sidebar");
     const folder = rows(page).filter({ hasText: "many" }).first();

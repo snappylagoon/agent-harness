@@ -8,9 +8,6 @@ import { keys } from "../../client/Query";
 import { conflictMessage } from "./Changes";
 import type { TurnChanges } from "./Changes";
 
-// The turns of a session and what each changed in its working folder (`sessions.turn_changes.list`), read once per session: the pane and every turn card
-// share the query cache entry. The host's `turn_changes.recorded` event
-// (the bus map, `CHANGES_RECORDED`) reads it and the branch view again, so a snapshot taken after the turn shows at once; this hook holds no feed.
 
 export type ChangesState = "loading" | "off" | "ready";
 export type DiffAnswer = MethodResult<"sessions.turn_changes.diff">;
@@ -18,13 +15,10 @@ export type UndoAnswer = { readonly ok: true; readonly files: number } | { reado
 
 export type TurnChangesView = {
   readonly state: ChangesState;
-  /** Newest first. */
   readonly turns: readonly TurnChanges[];
-  /** Why there is nothing: the host's `off` reason, or "unavailable" when the read failed. */
   readonly off: { readonly reason: string; readonly detail?: string } | null;
   readonly refresh: () => Promise<void>;
   readonly diff: (turnId: string, path?: string) => Promise<DiffAnswer>;
-  /** Put the files of a turn back (and of every later turn with `after`). A refusal is a message, not a throw. */
   readonly undo: (turnId: string, after: boolean) => Promise<UndoAnswer>;
 };
 
@@ -40,7 +34,6 @@ export function useTurnChanges(sessionId: string | null): TurnChangesView {
     enabled: sessionId !== null && sessionId !== "",
     retry: false,
   });
-  // the branch view (`useBranchChanges`) reads again with the turns: two keys
   const refresh = useCallback(async () => {
     await Promise.all([queries.invalidateQueries({ queryKey: keys.sessions.turnChanges(id) }), queries.invalidateQueries({ queryKey: keys.sessions.branchChanges(id) })]);
   }, [queries, id]);
@@ -52,7 +45,6 @@ export function useTurnChanges(sessionId: string | null): TurnChangesView {
         await refresh();
         return "off" in done ? { ok: false, message: "Nothing was undone: changes are not tracked here." } : { ok: true, files: done.undone.length };
       } catch (error) {
-        // a refusal changed nothing; any other failure is shown as it is
         return { ok: false, message: conflictMessage(error) ?? (error instanceof Error ? error.message : "The undo failed.") };
       }
     },

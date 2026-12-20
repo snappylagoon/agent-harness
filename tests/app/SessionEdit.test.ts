@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { MAX_TITLE, isArchived, limitText, titleProblem } from "@agent-harness/app/features/sessions/Edit";
 
-// What a person may do to a session, as data: the title check, what "archived" is, how a limit reads.
 
 describe("titleProblem", () => {
   test.each([

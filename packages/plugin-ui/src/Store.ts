@@ -14,23 +14,17 @@ import { type FSWatcher, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, 
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-// The plugin folders of docs/specs/UI_PLUGINS_PLAN.md (4.1, 6.4, 6.5): `<root>/<plugin_id>/{ui.plugin.json, CHANGELOG.md, .status}`.
-// A pure file library: it knows folders, manifests and hashes, not the kernel (only the `Context` type, for `followAlways`).
 
-/** The folder of the installed plugins (the desktop app sets it to `<app data>/ui-plugins`). */
 export const UI_PLUGINS_DIR_ENV = "AGENT_HARNESS_UI_PLUGINS_DIR";
-/** `1`: the sidecar mounts no user-installed UI (safe mode, docs/specs/UI_PLUGINS_PLAN.md 6.5). */
 export { SAFE_MODE_ENV };
 export const STATUS_FILE = ".status";
 
 export const safeMode = (): boolean => process.env[SAFE_MODE_ENV] === "1";
 
-/** What a plugin folder may hold. */
 export const PLUGIN_LIMITS = { files: 200, fileBytes: 1_000_000, totalBytes: 5_000_000 } as const;
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Call `onChange` (debounced) when anything under one of `directories` changes, for the life of the plugin, whether or not the kernel watches. */
 export function followAlways(ctx: Context, directories: readonly string[], onChange: () => void, debounceMs = 150): void {
   const watchers: FSWatcher[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,7 +39,6 @@ export function followAlways(ctx: Context, directories: readonly string[], onCha
       try {
         watchers.push(watch(directory, fire));
       } catch {
-        // a folder that is not there is not followed
       }
     }
   }
@@ -57,7 +50,6 @@ export function followAlways(ctx: Context, directories: readonly string[], onCha
   });
 }
 
-// ── what the host is, the status file ───────────────────────────────────────────────────────────────────────────────
 
 export interface IHostFacts {
   readonly hostContract: number;
@@ -80,7 +72,6 @@ export function readStatus(folder: string): IStatusFile {
       lastError: parsed.last_error ?? null,
     };
   } catch {
-    // no readable status file: a folder that was dropped in by hand is as good as active, its integrity decides
     return { status: UiPluginStatus.Active, lastError: null };
   }
 }
@@ -90,7 +81,6 @@ function writeStatus(folder: string, file: IStatusFile): void {
   writeFileSync(join(folder, STATUS_FILE), `${JSON.stringify(body, null, 2)}\n`);
 }
 
-/** Change a plugin's status (and its last error); the other fields of the file stay. */
 export function setStatus(root: string, id: string, status: UiPluginStatus, lastError: string | null = null): void {
   const folder = join(resolve(root), id);
   if (!existsSync(join(folder, UI_PLUGIN_MANIFEST_FILE))) {
@@ -99,9 +89,7 @@ export function setStatus(root: string, id: string, status: UiPluginStatus, last
   writeStatus(folder, { ...readStatus(folder), status, lastError });
 }
 
-// ── reading a folder ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The files of a plugin folder as relative `/` paths to text, `.status` left out. Throws on a symlink, a file too big or too many files. */
 export function readFolderFiles(folder: string): Record<string, string> {
   const base = resolve(folder);
   const files: Record<string, string> = {};
@@ -132,7 +120,6 @@ export function readFolderFiles(folder: string): Record<string, string> {
   return files;
 }
 
-/** sha256 of the sorted files; the manifest counts without its own `integrity` field. */
 export function integrityOf(files: Readonly<Record<string, string>>): string {
   const hash = createHash("sha256");
   for (const name of Object.keys(files).sort()) {
@@ -142,7 +129,6 @@ export function integrityOf(files: Readonly<Record<string, string>>): string {
         const { integrity: _ignored, ...rest } = JSON.parse(text) as Record<string, unknown>;
         text = JSON.stringify(rest);
       } catch {
-        // an unreadable manifest hashes as written; the manifest check refuses it anyway
       }
     }
     hash.update(`${name}\0${text}\0`);
@@ -163,10 +149,8 @@ const parseManifest = (files: Readonly<Record<string, string>>): { manifest?: Re
   }
 };
 
-/** A file name a plugin may hold: relative, inside the folder, no `..`. */
 const safeName = (name: string): boolean => name !== "" && !isAbsolute(name) && !name.includes("\\") && !name.split("/").some((part) => part === ".." || part === "" || part === ".") && name !== STATUS_FILE;
 
-/** The module entries of a manifest: the entry id and the files each names (`entry`, and `css` when it has one). */
 export function moduleFilesOf(manifest: Readonly<Record<string, unknown>>): { readonly id: string; readonly files: readonly string[] }[] {
   const entries = Array.isArray(manifest["entries"]) ? (manifest["entries"] as Record<string, unknown>[]) : [];
   return entries
@@ -174,7 +158,6 @@ export function moduleFilesOf(manifest: Readonly<Record<string, unknown>>): { re
     .map((entry) => ({ id: String(entry["id"]), files: [entry["entry"], entry["css"]].filter((file): file is string => typeof file === "string") }));
 }
 
-/** A module entry names files that are in the folder and small enough; one that is missing is refused by name. */
 function moduleFileProblems(manifest: Readonly<Record<string, unknown>>, files: Readonly<Record<string, string>>): string[] {
   return moduleFilesOf(manifest).flatMap(({ id, files: named }) =>
     named.flatMap((file) => {
@@ -187,27 +170,21 @@ function moduleFileProblems(manifest: Readonly<Record<string, unknown>>, files: 
   );
 }
 
-/** The first 16 hex characters of the sha256 of a file: what the app puts in the module URL. */
 export const moduleHashOf = (path: string): string => createHash("sha256").update(readFileSync(path)).digest("hex").slice(0, 16);
 
 export interface IFolderCheck {
   readonly ok: boolean;
-  /** Every reason apart from the compatibility gate. */
   readonly problems: readonly string[];
-  /** What the host does not give; the plugin may still be installed with `accept_risk`. */
   readonly unmet: UiPluginUnmet | null;
   readonly manifest?: Record<string, unknown>;
   readonly files: Readonly<Record<string, string>>;
 }
 
 export interface IValidateOptions extends IHostFacts {
-  /** The name the folder must carry (default: the folder's own name). */
   readonly folderName?: string;
-  /** Check the `integrity` field against the files (at load and for the copy at install). */
   readonly integrity?: boolean;
 }
 
-/** Check a plugin folder: layout, paths, manifest, entries, and (as `unmet`) the compatibility gate. Writes nothing. */
 export function validateFolder(folder: string, options: IValidateOptions): IFolderCheck {
   let files: Record<string, string>;
   try {
@@ -221,7 +198,6 @@ export function validateFolder(folder: string, options: IValidateOptions): IFold
   return validateFiles(files, { ...options, folderName: options.folderName ?? basename(resolve(folder)) });
 }
 
-/** The same check on files that are in memory. */
 export function validateFiles(files: Readonly<Record<string, string>>, options: IValidateOptions & { readonly folderName: string }): IFolderCheck {
   const problems: string[] = [];
   for (const name of Object.keys(files)) {
@@ -247,7 +223,6 @@ export function validateFiles(files: Readonly<Record<string, string>>, options: 
   return { ok: problems.length === 0 && unmet === null, problems, unmet, manifest, files };
 }
 
-/** Whether the files still hold what the installer hashed. */
 export function integrityOk(folder: string): { readonly ok: boolean; readonly message?: string } {
   try {
     const files = readFolderFiles(folder);
@@ -264,7 +239,6 @@ export function integrityOk(folder: string): { readonly ok: boolean; readonly me
   }
 }
 
-// ── listing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface IPluginRead {
   readonly id: string;
@@ -272,11 +246,9 @@ export interface IPluginRead {
   readonly status: UiPluginStatus;
   readonly lastError: string | null;
   readonly manifest?: Record<string, unknown>;
-  /** Every reason the plugin is not served (empty when it is good). Compatibility included. */
   readonly problems: readonly string[];
 }
 
-/** Read one installed plugin: its status and whether it is good for this host (structure, integrity, compatibility). */
 export function readPlugin(root: string, id: string, host: IHostFacts): IPluginRead {
   const folder = join(resolve(root), id);
   const status = readStatus(folder);
@@ -284,13 +256,11 @@ export function readPlugin(root: string, id: string, host: IHostFacts): IPluginR
   const problems = [...check.problems, ...(check.unmet === null ? [] : uiPluginUnmetMessages(check.unmet))];
   const accepted = status.acceptedRisk;
   const version = check.manifest?.["version"];
-  // an accepted risk covers the compatibility gate only for the exact plugin, version and host it was given for
   const covered = check.unmet !== null && typeof version === "string" && acceptsRisk(accepted, id, version, host.hostVersion);
   const left = covered ? check.problems : problems;
   return { id, folder, status: left.length > 0 && status.status !== UiPluginStatus.Disabled ? UiPluginStatus.Failed : status.status, lastError: left.length > 0 ? left.join("; ") : (status.lastError ?? null), ...(check.manifest === undefined ? {} : { manifest: check.manifest }), problems: left };
 }
 
-/** Every plugin folder under `root` (folders whose name starts with `.` are installer scratch and are skipped), by id. */
 export function listPlugins(root: string, host: IHostFacts): IPluginRead[] {
   if (!existsSync(root)) {
     return [];
@@ -301,7 +271,6 @@ export function listPlugins(root: string, host: IHostFacts): IPluginRead[] {
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-// ── install ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type InstallSource = { readonly folder: string } | { readonly files: Readonly<Record<string, string>> };
 
@@ -323,11 +292,6 @@ function writeFiles(folder: string, files: Readonly<Record<string, string>>): vo
   }
 }
 
-/**
- * Install a plugin into `<root>/<id>/`. It validates the source first and refuses before it writes anything: a manifest problem lists them, an
- * incompatible plugin gives `{ code: "incompatible", unmet }` unless `acceptRisk` names exactly this plugin, version and host. It then copies to a scratch
- * folder, validates the copy again with its integrity written, and swaps it in; on any failure the previous version stays.
- */
 export function installPlugin(root: string, source: InstallSource, options: IInstallOptions): InstallResult {
   const scratch = mkdtempSync(join(tmpdir(), "ui-plugin-stage-"));
   try {
@@ -339,7 +303,6 @@ export function installPlugin(root: string, source: InstallSource, options: IIns
     }
     const first = parseManifest(files);
     const id = typeof first.manifest?.["id"] === "string" ? first.manifest["id"] : "plugin";
-    // a source folder must carry the plugin's id as its name; inline files are checked under the id they declare
     const folderName = "folder" in source ? basename(resolve(source.folder)) : id;
     const check = validateFiles(files, { ...options.host, folderName });
     if (check.problems.length > 0 || check.manifest === undefined) {
@@ -353,7 +316,6 @@ export function installPlugin(root: string, source: InstallSource, options: IIns
       }
       acceptedRisk = options.acceptRisk;
     }
-    // copy: the manifest gains its integrity, nothing else of it changes
     const staged = join(scratch, id);
     mkdirSync(staged, { recursive: true });
     const { integrity: _old, ...manifest } = check.manifest;
@@ -373,7 +335,6 @@ export function installPlugin(root: string, source: InstallSource, options: IIns
   }
 }
 
-/** Move a validated folder to `<root>/<id>`, keeping the old one until the new one is in place. */
 function swapIn(root: string, id: string, staged: string): { folder: string } {
   const base = resolve(root);
   mkdirSync(base, { recursive: true });
@@ -399,9 +360,7 @@ function swapIn(root: string, id: string, staged: string): { folder: string } {
   return { folder: target };
 }
 
-// ── versions ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** What a `ui_plugin` version holds (`document_versions` content): the manifest, every file's text, the status and the risk accepted for it. */
 export interface IPluginSnapshot {
   readonly manifest: Record<string, unknown>;
   readonly files: Record<string, string>;
@@ -409,10 +368,6 @@ export interface IPluginSnapshot {
   readonly accepted_risk?: UiPluginAcceptRisk;
 }
 
-/**
- * The folder as a version records it. The `integrity` hash is left out of the manifest: a hash looks like a secret to the history's scrub (the version
- * would be marked redacted and could not be restored), and the install path writes a new one anyway.
- */
 export function snapshotOf(folder: string): IPluginSnapshot {
   const read = readFolderFiles(folder);
   const { manifest: sealed, problem } = parseManifest(read);
@@ -433,7 +388,6 @@ const asSnapshot = (content: Readonly<Record<string, unknown>>): IPluginSnapshot
   return content as unknown as IPluginSnapshot;
 };
 
-/** Put a recorded version back through the install path (every check runs again, the compatibility gate included). */
 export function restoreSnapshot(root: string, content: Readonly<Record<string, unknown>>, host: IHostFacts, status: typeof UiPluginStatus.Preview | typeof UiPluginStatus.Active = UiPluginStatus.Active): InstallResult {
   const snapshot = asSnapshot(content);
   return installPlugin(root, { files: snapshot.files }, { status, acceptRisk: snapshot.accepted_risk, host });

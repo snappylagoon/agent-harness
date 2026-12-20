@@ -1,18 +1,3 @@
-/**
- * Snapshot: the page as an indented text tree the model reads, in the format after agent-browser:
- *   `- role "name" [ref=f0e3] [states] value="..." href="..."`
- * Text is `- text "..."`, an iframe is `- iframe [ref=..] src="..." stub=<nonce>` (the host matches the stub to the child frame), an unnamed control carries a
- * hint (`(unnamed button, hint: ...)`), a scroll container is marked `[scrollable]`. Open shadow roots and slots are walked (flat tree).
- *
- * Pipeline (pure steps, no state but the per-context last snapshot):
- *   collect (live DOM -> Item tree) -> prune (`interactiveOnly`: interactive items and the ancestors that give them context) -> flatten (preorder)
- *   -> take (`maxNodes`, `maxTextChars`; the rest is counted) -> lines (refs minted here, so only a shown element gets one) -> fence.
- * The root is the `scopeRef` element (a stale ref is refused with its code), else the topmost open modal (and the output says so), else the body.
- * The whole output is wrapped by `fenceUntrusted` with the page origin: page text is data, never instructions.
- *
- * Exports: `SnapshotResult`, `SnapshotFailure`, `SnapshotOutcome`, `INTERACTIVE_ROLES`, `refusal`, `pageOrigin`, `isInteractive`, `isHidden`, `snapshot`,
- * `snapshotAndDiff`, `previousSnapshot`, `snapshotDiff`, `SnapshotDiff`, `MODAL_NOTE`.
- */
 import { BrowserDriverResultCode, BrowserDriverStatus } from "@agent-harness/protocol/BrowserDriverCodes";
 import type { BrowserDriverResult, BrowserDriverSnapshotRequest } from "@agent-harness/protocol/BrowserDriverScript";
 import type { DriverContext } from "./Bootstrap";
@@ -29,19 +14,15 @@ export type SnapshotOutcome = SnapshotResult | SnapshotFailure;
 
 export const MODAL_NOTE = "[modal dialog open: only the dialog is shown, the rest of the page is behind it]";
 
-/** A refused result with no effect on the page. */
 export const refusal = (code: BrowserDriverResultCode): SnapshotFailure => ({ status: BrowserDriverStatus.Refused, code, mutated: false });
 
-/** The page origin the fence names; "null" for an opaque origin. */
 export const pageOrigin = (): string => globalThis.location?.origin ?? "null";
 
 export const INTERACTIVE_ROLES: ReadonlySet<string> = new Set([
   "button", "link", "checkbox", "radio", "textbox", "searchbox", "combobox", "listbox", "option", "slider", "spinbutton", "switch", "tab", "menuitem",
   "menuitemcheckbox", "menuitemradio", "treeitem",
 ]);
-/** Roles that get no line of their own: their children are shown in their place. */
 const TRANSPARENT_ROLES = new Set(["presentation", "none", "generic", "paragraph", "emphasis", "strong", "subscript", "superscript", "deletion", "insertion", "code", "math"]);
-/** Roles whose own text is the name or the value, so their text children are not repeated. `row` is not here: its cells show the text. */
 const TEXT_SUPPRESSING_ROLES = new Set([...NAME_FROM_CONTENT_ROLES].filter((role) => role !== "row").concat(["textbox", "searchbox", "spinbutton"]));
 const VALUE_ROLES = new Set(["textbox", "searchbox", "spinbutton", "combobox", "slider", "listbox"]);
 const SKIPPED_TAGS = new Set(["script", "style", "noscript", "template", "head", "title", "meta", "link", "base"]);
@@ -165,7 +146,6 @@ function resolvedHref(element: Element): string | null {
   }
 }
 
-/** What tells an unnamed control apart: an icon's title or symbol, an id, a test id, its box position. */
 function hintFor(element: Element): string {
   const hints: string[] = [];
   const title = element.querySelector("svg title")?.textContent ?? "";
@@ -234,7 +214,6 @@ function topmostModal(): Element | null {
 
 const lastLines = new WeakMap<DriverContext, string>();
 
-/** The last snapshot of this context as plain lines (no fence); null before the first one. */
 export const previousSnapshot = (ctx: DriverContext): string | null => lastLines.get(ctx) ?? null;
 
 export function snapshot(request: BrowserDriverSnapshotRequest, ctx: DriverContext): SnapshotOutcome {
@@ -280,7 +259,6 @@ const REF = /\[ref=([^\]\s]+)\]/;
 const isFenceLine = (line: string): boolean => line.startsWith(`[${FENCE_OPEN} `) || line.startsWith(`[${FENCE_CLOSE} `);
 const linesOf = (tree: string): string[] => tree.split("\n").filter((line) => line.trim() !== "" && !isFenceLine(line));
 
-/** What changed between two trees (fenced or not): a line is identified by its ref, a line without one by its text. Indentation is ignored. */
 export function snapshotDiff(previous: string, next: string): SnapshotDiff {
   const index = (tree: string): Map<string, string[]> => {
     const map = new Map<string, string[]>();
@@ -309,7 +287,6 @@ export function snapshotDiff(previous: string, next: string): SnapshotDiff {
   return diff;
 }
 
-/** A snapshot and, when this context had one before, what changed since it. */
 export function snapshotAndDiff(request: BrowserDriverSnapshotRequest, ctx: DriverContext): { outcome: SnapshotOutcome; diff: SnapshotDiff | null } {
   const before = previousSnapshot(ctx);
   const outcome = snapshot(request, ctx);

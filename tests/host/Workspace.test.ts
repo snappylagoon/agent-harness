@@ -12,7 +12,6 @@ import type { HostOptions, IHost } from "@agent-harness/host";
 import { workspaceSkill } from "@agent-harness/host/Workspace";
 import { quietChat } from "./QuietChat";
 
-// The working folder of a session: one per session under the base, told to the model while a file tool is enabled, shown to its owner.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -48,7 +47,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -83,7 +81,6 @@ test("the model is told the absolute folder as its own named part, `workspace`, 
   const part = measured.components.find((component) => component.name === "workspace");
   expect(part?.kind).toBe("skill");
   expect(part?.tokens).toBeGreaterThan(0);
-  // what it says: the absolute folder, and the rule; a dollar sign in a path is not read as a placeholder
   const folder = join(base, sessionId);
   expect(aiSkillRender(workspaceSkill(folder))).toContain(`Your working folder for this session is ${folder}. File tools take paths relative to it.`);
   expect(aiSkillRender(workspaceSkill("/home/a$b"))).toContain("/home/a$b.");

@@ -1,16 +1,13 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
 import { cleanup, fireEvent, releaseDom, render } from "./Dom";
 
 import { CollectionCard } from "@agent-harness/app/features/settings/CollectionGrid";
 import { rowActivates } from "@agent-harness/app/features/settings/RowActivation";
 import { Table, TableBody, TableCell, TableRow } from "@agent-harness/app/components/ui/table";
 
-// When a click on a row or card opens it (docs/APP.md, "Settings collections"): the guard, then the two components that use it.
 
 releaseDom();
-// stage() writes into document.body: clear it, or the next file of the process finds these nodes.
 afterEach(() => {
   cleanup();
   document.body.innerHTML = "";

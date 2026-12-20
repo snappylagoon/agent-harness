@@ -5,11 +5,9 @@ import { action, callerOf, choice, client, domain, done, hostOf, refused, text }
 import { ClientAction } from "./ClientActions";
 import { given } from "./Sessions";
 
-/** The session labels the chat keeps its model choice in (the app reads and writes the same two). */
 export const MODEL_LABEL = "model";
 export const REASONING_LABEL = "reasoning";
 
-/** The approval modes a person may name: `ask` is the strictest (nothing runs unasked), the others let the tools of that class run. */
 export const APPROVAL_MODES = ["ask", "read", "write", "delete"] as const;
 
 const APPROVAL_SAYS: Readonly<Record<(typeof APPROVAL_MODES)[number], string>> = {
@@ -26,7 +24,6 @@ async function labelled(context: ICommandContext, key: string, value: string): P
   await host.updateSession({ caller, sessionId: context.sessionId, labels: { ...session.labels, [key]: value } });
 }
 
-/** Plugin `commands-models`: /model /reasoning /limits /approvals (the settings layer of the session; the engine refuses a widening), and the client command /settings. */
 export default domain("commands-models", {
   model: action(CommandAccess.Write, { description: "Choose the model of this conversation", arguments: [text("name", "The model address", true)], requires: CommandRequires.Admin }, async (values, context) => {
     const name = given(values, "name");

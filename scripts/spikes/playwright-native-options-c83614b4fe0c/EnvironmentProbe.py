@@ -14,7 +14,7 @@ def main():
     kernel.GetProcAddress.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
     kernel.GetProcAddress.restype = ctypes.c_void_p
     kernel.FreeLibrary.argtypes = [ctypes.c_void_p]
-    module = kernel.LoadLibraryExW('processmodel.dll', None, 0x800)  # System32 only
+    module = kernel.LoadLibraryExW('processmodel.dll', None, 0x800)
     load_error = ctypes.get_last_error()
     try:
         version = sys.getwindowsversion()

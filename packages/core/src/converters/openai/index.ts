@@ -1,4 +1,3 @@
-/** The OpenAI-shaped converters: OpenAI Chat Completions and the servers that copy it, and OpenRouter itself. */
 
 import type { ProviderConverter } from "../Converter";
 import { openAiCapabilities } from "./Capabilities";
@@ -20,7 +19,6 @@ export * from "./OpenAiWire";
 
 export type OpenAiConverter = ProviderConverter<OpenAiChatBody, OpenAiWire, OpenAiWire, OpenAiFailure>;
 
-/** The converter for one OpenAI-shaped provider; its id is its flavour. */
 export function createOpenAiConverter(
   options: { readonly flavour?: OpenAiFlavour; readonly factsOf?: OpenAiFactsOf; readonly maxTokensField?: "max_tokens" | "max_completion_tokens"; readonly dialect?: OpenAiDialect } = {},
 ): OpenAiConverter {
@@ -38,7 +36,6 @@ export function createOpenAiConverter(
   };
 }
 
-/** The same compatible-server options for catalogue inspection and the HTTP binding. */
 export function openAiOptionsOf(connection: Readonly<Record<string, unknown>>) {
   const field = connection["max_tokens_field"];
   return {

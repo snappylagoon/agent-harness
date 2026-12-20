@@ -13,15 +13,12 @@ import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { fresh, seedSession } from "../db/support";
 import { ann, sourceOf } from "./ServicesCSupport";
 
-// A session may choose its harness in its own layer (docs/CONFIGURATION.md, "A session inherits its type's settings").
-// Precedence: session > type runtime > agent definition > internal. The session graph stays the type's alone.
 
 const cfg = (config: object): SessionConfig => SessionConfigSchema.parse(config);
 const typeRuntime = (harness: string | null): SessionRuntime => ({ graph: "chat", harness });
 const layerOf = (harness?: string) => ({ config: cfg(harness === undefined ? {} : { harness }) });
 const typeOf = (runtime: SessionRuntime | null) => newSessionTypeSettings({ sessionType: "chat", version: 1, config: cfg({}), runtime, createdAt: new Date(0).toISOString() as never });
 
-/** A registry with `claude_code` and `codex` beside `internal`: each builds nothing but records that it was asked. */
 function registry(built: string[]): AiHarnessRegistry {
   const entry = (name: string) => ({ name, description: name, capabilities: INTERNAL_HARNESS_CAPABILITIES, build: () => (built.push(name), null) });
   return AiHarnessRegistry.default().register(entry("claude_code")).register(entry("codex"));

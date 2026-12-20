@@ -1,14 +1,14 @@
-//! Windows window identity and listing. The decisions are pure functions; the Win32 calls under `os` only read facts.
-//! Reading the facts of a window needs no UI Automation; the tree is read by `uia_win.rs`.
+
+
 #![allow(dead_code)]
 use super::engine::*;
 
-/// Window id on the wire: `w` and the window handle in hexadecimal.
+
 pub(crate) fn format_window_id(hwnd: isize) -> String {
     format!("w{:x}", hwnd)
 }
 
-/// The window handle behind a window id, or None when the text is not one.
+
 pub(crate) fn parse_window_id(window_id: &str) -> Option<isize> {
     let digits = window_id.strip_prefix('w')?;
     if digits.is_empty() || digits.len() > 16 {
@@ -17,38 +17,38 @@ pub(crate) fn parse_window_id(window_id: &str) -> Option<isize> {
     isize::from_str_radix(digits, 16).ok()
 }
 
-/// Same process id with another creation time: the OS gave the id to a new process.
+
 pub(crate) fn is_reused_pid(granted: &WindowIdentity, live: &WindowIdentity) -> bool {
     granted.process_id == live.process_id && granted.process_creation_time != live.process_creation_time
 }
 
-/// True when the live window is the one that was granted.
+
 pub(crate) fn identity_matches(granted: &WindowIdentity, live: &WindowIdentity) -> bool {
     same_window(granted, live) && !is_reused_pid(granted, live)
 }
 
-/// A window of an elevated process is out of reach when we are not elevated too.
+
 pub(crate) fn blocks_as_elevated(window_elevated: bool, own_elevated: bool) -> bool {
     window_elevated && !own_elevated
 }
 
-/// The elevation of a process from its token probe. A process whose token cannot be read counts as elevated.
+
 pub(crate) fn elevated_from_probe(probe: Option<bool>) -> bool {
     probe.unwrap_or(true)
 }
 
-/// Windows FILETIME (100 ns ticks since 1601) to epoch milliseconds. At least 1: the wire has no zero time.
+
 pub(crate) fn filetime_to_epoch_ms(ticks: u64) -> u64 {
     const EPOCH_DIFFERENCE_MS: u64 = 11_644_473_600_000;
     (ticks / 10_000).saturating_sub(EPOCH_DIFFERENCE_MS).max(1)
 }
 
-/// File name of an image path (either separator).
+
 pub(crate) fn file_name_of(path: &str) -> String {
     path.rsplit(['\\', '/']).next().unwrap_or("").to_string()
 }
 
-/// The window list the model may see: visible, titled, not ours, at most `MAX_APPS_LISTED`.
+
 pub(crate) fn listable(windows: Vec<WindowInfo>, own_process_id: u32) -> Vec<WindowInfo> {
     filter_windows(windows.into_iter().filter(|w| !w.title.trim().is_empty()).collect(), own_process_id)
 }
@@ -82,7 +82,7 @@ mod engine_win {
         SM_YVIRTUALSCREEN, SW_RESTORE,
     };
 
-    /// Process facts that the identity and the elevation check need.
+
     struct ProcessFacts {
         creation_time: u64,
         elevated: bool,
@@ -174,7 +174,7 @@ mod engine_win {
         sort_displays(displays)
     }
 
-    /// The facts of one window, or None when its process cannot be read.
+
     fn probe(hwnd: HWND, own_elevated: bool, displays: &[DisplayInfo]) -> Option<WindowInfo> {
         let pid = window_pid(hwnd);
         let facts = process_facts(pid)?;
@@ -189,8 +189,8 @@ mod engine_win {
         })
     }
 
-    /// True when the foreground window belongs to an elevated process and we are not elevated (the same check as `probe`).
-    /// No foreground window (a secure desktop) or an unreadable process is not reported here.
+
+
     pub(crate) fn foreground_blocks_us() -> bool {
         let hwnd = unsafe { GetForegroundWindow() };
         if hwnd.0.is_null() {
@@ -213,10 +213,10 @@ mod engine_win {
         handles
     }
 
-    /// Time the OS gets to move the foreground after `SetForegroundWindow`.
+
     const FOREGROUND_SETTLE_MS: u64 = 50;
 
-    /// One `SendInput` call with one event. Every event carries `OWN_INPUT_TAG`. True when the OS took it.
+
     fn send(input: INPUT) -> bool {
         unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32) == 1 }
     }
@@ -256,7 +256,7 @@ mod engine_win {
         foreground_state(foreground.0 as isize, target.0 as isize, foreground_pid, window_pid(target))
     }
 
-    /// Bring the granted window to the front only when it is not there. Input never goes out before this says `Done`.
+
     fn ensure_foreground(target: HWND) -> StepResult {
         match foreground_now(target) {
             ForegroundState::Ready => StepResult::Done,
@@ -283,7 +283,7 @@ mod engine_win {
         sent(send(mouse_event(nx, ny, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)))
     }
 
-    /// The real engine: reads windows and their UI Automation tree. It lives on one thread (COM apartment).
+
     pub(crate) struct WindowsEngine {
         automation: uia_win::Automation,
         own_process_id: u32,
@@ -295,10 +295,9 @@ mod engine_win {
     }
 
     impl WindowsEngine {
-        /// Initialise COM on the calling thread and create the automation client. Call it on the engine thread.
+
         pub(crate) fn new() -> EngineResult<Self> {
             unsafe {
-                // S_FALSE (already initialised) is fine; a changed-mode error means COM is up with another model, also fine for UIA.
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             }
             let automation = uia_win::Automation::new().map_err(|_| EngineError::NativeUnavailable)?;
@@ -319,21 +318,21 @@ mod engine_win {
             Ok((live, handle))
         }
 
-        /// The live element of a ref of the latest snapshot. A foreign or older ref is `StaleElement`.
+
         fn element(&self, element_ref: &str) -> EngineResult<IUIAutomationElement> {
             let (_, handle) = self.attached.as_ref().ok_or(EngineError::StaleTarget)?;
             let id = self.refs.resolve(element_ref)?;
             self.automation.find(HWND(*handle as *mut _), id).ok_or(EngineError::StaleElement)
         }
 
-        /// The window must still be the granted one and not elevated before any input; returns its handle.
+
         fn drive_window(&self) -> EngineResult<HWND> {
             let (identity, _) = self.attached.clone().ok_or(EngineError::StaleTarget)?;
             let (_, handle) = self.live_window(&identity)?;
             Ok(HWND(handle as *mut _))
         }
 
-        /// Perform one step. Thin: the decision of which step and what follows is `run_plan`'s.
+
         fn exec(&self, step: &Step) -> StepResult {
             let hwnd = self.attached.as_ref().map(|(_, handle)| HWND(*handle as *mut _));
             let on_element = |element_ref: &str, act: &dyn Fn(&IUIAutomationElement) -> StepResult| match self.element(element_ref) {
@@ -398,7 +397,6 @@ mod engine_win {
 
         fn snapshot(&mut self) -> EngineResult<Snapshot> {
             let (identity, _) = self.attached.clone().ok_or(EngineError::StaleTarget)?;
-            // The window may have closed or changed owner since the attach.
             let (_, handle) = self.live_window(&identity)?;
             let root = self.automation.read_window(HWND(handle as *mut _)).map_err(|_| EngineError::StaleTarget)?;
             let epoch = self.refs.begin();
@@ -409,7 +407,6 @@ mod engine_win {
 
         fn screenshot(&mut self) -> EngineResult<Frame> {
             let (identity, _) = self.attached.clone().ok_or(EngineError::StaleTarget)?;
-            // Only the granted window: it must still be that window and not elevated.
             let (_, handle) = self.live_window(&identity)?;
             super::super::capture_win::capture_window(HWND(handle as *mut _))
         }
@@ -445,7 +442,6 @@ mod engine_win {
             for step in self.held.release_all() {
                 let _ = self.exec(&step);
             }
-            // The hooks exist only while a window is attached: reset, close and drop all end here.
             self.watch.disarm();
             Ok(())
         }
@@ -460,14 +456,14 @@ mod engine_win {
     }
 
     impl Drop for WindowsEngine {
-        /// Nothing stays pressed when the engine goes away.
+
         fn drop(&mut self) {
             let _ = self.release_input();
         }
     }
 
-    /// Manual proof (needs a desktop session): list the real windows and snapshot the first one that is not elevated.
-    /// Run with `cargo test real_window_snapshot -- --ignored --nocapture`.
+
+
     #[cfg(test)]
     mod real {
         use super::*;
@@ -554,7 +550,6 @@ mod tests {
 
     #[test]
     fn filetime_converts_to_epoch_milliseconds() {
-        // 2020-01-01T00:00:00Z is 1577836800000 ms since 1970 and 132223104000000000 ticks since 1601.
         assert_eq!(filetime_to_epoch_ms(132_223_104_000_000_000), 1_577_836_800_000);
         assert_eq!(filetime_to_epoch_ms(0), 1);
     }

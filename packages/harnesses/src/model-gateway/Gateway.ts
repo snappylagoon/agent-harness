@@ -19,55 +19,13 @@ import { GatewayRequestError, withContent } from "./Codec";
 import type { EncodeOptions, GatewayRequest, IGatewayCodec } from "./Codec";
 import { anthropicCodec, openAiChatCodec, openAiResponsesCodec } from "./codecs";
 
-/**
- * A model behind a local gateway, for a CLI that speaks only one vendor's API: Claude Code (Anthropic Messages) or Codex
- * (OpenAI Responses), run on any model reached through our own client.
- *
- * `startModelGateway(generator, address, options)` serves, on `127.0.0.1` and a port the system picks (`Bun.serve`, port 0),
- * behind a per-turn token, for as long as the turn lasts:
- *
- * | Path | Codec | Spoken by |
- * |---|---|---|
- * | `POST /v1/messages`, `POST /v1/messages/count_tokens` | `anthropic` | Claude Code |
- * | `POST /v1/chat/completions` | `openai-chat` | OpenAI-compatible clients |
- * | `POST /v1/responses` | `openai-responses` | Codex |
- *
- * Each request is decoded by its path's codec to the canonical form (the transcript's parts, built into a `ChatRequest`), bound to the model it names
- * (`options.routes` maps a name the CLI sends to a `<provider>:<model>` address; any other name is `address`, the turn's
- * own model) through the agent's client, and the answer is encoded back in the same format. So the call is the client's:
- * its region, retries, cache points and reasoning rules, the same as the internal loop on that model. The CLI cannot
- * name a model that is not in `routes`: it can never spend on one nobody chose.
- *
- * What the model's capabilities decide, per request:
- *
- * - `maxTokens` is capped at the model's output ceiling (left to the model's default when the format sets none);
- *   `temperature` and `topP` are sent only to a model that takes them (Claude 5.5, Kimi K3 and Grok 4.7 reject them); a
- *   forced tool choice only with tools declared.
- * - Cache points go where Claude Code marked `cache_control`, at most `MAX_CACHE_POINTS` (the last ones), never on tool
- *   results for a model that refuses one there (`cacheAfterToolResults`: GLM 5.3), and none for a model without them. The
- *   OpenAI formats mark none.
- *
- * A failure before the stream begins is an HTTP error in the format's own shape (Claude Code retries 429 and 529 and
- * compacts on "prompt is too long"; OpenAI clients retry 429 and 5xx); one after it began is the format's own error event.
- * A client that goes away stops the model: the stream is closed, which cancels the call.
- *
- * The gateway is not the agent's turn: nothing here is recorded or spent. What the CLI ran is reported by the CLI itself
- * (its stream and its usage), as on any route.
- */
 
-/** Converse takes four per request; the CLI's own marks on the system prompt cannot be placed here. */
 export const MAX_CACHE_POINTS = 2;
 
 const TOKEN_BYTES = 32;
 
-/** Every codec, in the order they are tried by path. */
 export const CODECS: readonly IGatewayCodec[] = [anthropicCodec, openAiChatCodec, openAiResponsesCodec];
 
-/**
- * One request the gateway served, as it is reported at debug level: which codec, which model it asked for and which address
- * served it, and the names of the tools the CLI offered the model (what a CLI that never calls one of ours is diagnosed from).
- * Never the prompt, the tool arguments or the token.
- */
 export type GatewayRequestLog = {
   readonly codec: string;
   readonly model: string;
@@ -78,20 +36,12 @@ export type GatewayRequestLog = {
   readonly toolNames: readonly string[];
 };
 
-/** What a gateway is started with besides the model it serves. */
 export type GatewayOptions = {
-  /**
-   * Told of each request that was decoded (debug level, nothing by default). With `MODEL_GATEWAY_DEBUG` set and no `log`, the same
-   * report goes to `console.debug`, so a host or a person can see what was offered without a code change.
-   */
   readonly log?: (request: GatewayRequestLog) => void;
-  /** A model name the CLI sends -> the `<provider>:<model>` address it is served by. Any other name is the turn's own. */
   readonly routes?: Readonly<Record<string, string>>;
-  /** The codecs to serve (all by default). */
   readonly codecs?: readonly IGatewayCodec[];
 };
 
-/** A running gateway: where it is, the token a request must carry, and how to stop it. */
 export class AiModelGateway {
   readonly url: string;
   readonly #token: string;
@@ -103,7 +53,6 @@ export class AiModelGateway {
     this.#stop = stop;
   }
 
-  /** The per-turn secret: never printed (`toJSON` leaves it out). */
   get token(): string {
     return this.#token;
   }
@@ -117,10 +66,6 @@ export class AiModelGateway {
   }
 }
 
-/**
- * The gateway for `address` (a `<provider>:<model>` the generator resolves), running until `stop()`. It listens on the
- * loopback interface only.
- */
 export async function startModelGateway(
   generator: IAiGenerator,
   address: string,
@@ -130,19 +75,16 @@ export async function startModelGateway(
   const app = new App(generator, address, options.codecs ?? CODECS, options.routes ?? {}, options.log ?? debugSink());
   const server = Bun.serve({
     hostname: "127.0.0.1",
-    // a model that is slow to its first byte (a long prompt on a local model) must not be cut at Bun's default of 10 s idle
     idleTimeout: 255,
     port: 0,
     fetch: (request: Request): Promise<Response> => guarded(request, token, app),
   });
   const url = `http://127.0.0.1:${server.port}`;
   return new AiModelGateway(url, token, async () => {
-    // A stream still open when the turn ends must not hold its teardown.
     await server.stop(true);
   });
 }
 
-/** The default sink: `console.debug`, and only when `MODEL_GATEWAY_DEBUG` (or the older `MESSAGES_ENDPOINT_DEBUG`) is set. */
 function debugSink(): ((request: GatewayRequestLog) => void) | null {
   if (!(process.env["MODEL_GATEWAY_DEBUG"] ?? process.env["MESSAGES_ENDPOINT_DEBUG"])) {
     return null;
@@ -157,15 +99,10 @@ function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
 }
 
-/** Whether `given` is `wanted`, compared in constant time (both are hashed to one length first). */
 function same(given: string, wanted: string): boolean {
   return timingSafeEqual(digest(given), digest(wanted));
 }
 
-/**
- * `app` behind the token, as the CLIs send it: `Authorization: Bearer` (Claude Code's `ANTHROPIC_AUTH_TOKEN`, Codex's
- * `env_key`, an OpenAI client's API key) or `x-api-key` (Anthropic's SDK).
- */
 async function guarded(request: Request, token: string, app: App): Promise<Response> {
   const bearer = same(request.headers.get("authorization") ?? "", `Bearer ${token}`);
   const key = same(request.headers.get("x-api-key") ?? "", token);
@@ -179,7 +116,6 @@ function respond(status: number, body: Readonly<Record<string, unknown>>): Respo
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-/** Stops the call behind a stream or a generation, when it is one that can be stopped (`AiCall`; a fake has nothing). */
 function canceller(call: unknown): (reason: string) => void {
   const cancel = (call as { cancel?: unknown }).cancel;
   return typeof cancel === "function" ? (reason: string): void => void cancel.call(call, reason) : (): void => undefined;
@@ -204,7 +140,6 @@ class App {
     return this.codecs.find((codec) => codec.paths.includes(path) || codec.countPath === path);
   }
 
-  /** A `401` or `404` in the format of the path asked for (the first codec's when the path is unknown). */
   refuse(request: Request, status: 401 | 404, message: string): Response {
     const codec = this.codecFor(pathOf(request)) ?? this.codecs[0];
     return respond(status, codec === undefined ? { error: message } : codec.statusBody(status, message));
@@ -274,7 +209,6 @@ class App {
     return respond(status, body);
   }
 
-  /** The address a request is served by: the one `routes` gives its model name, else the turn's own. */
   private addressFor(body: unknown): string {
     const name = typeof body === "object" && body !== null ? (body as { model?: unknown }).model : undefined;
     return typeof name === "string" && Object.hasOwn(this.routes, name) ? (this.routes[name] as string) : this.address;
@@ -312,7 +246,6 @@ class App {
     request.signal.addEventListener("abort", ended, { once: true });
     const first = await iterator.next();
     if (!first.done && isAiCallError(first.value)) {
-      // Refused before anything was said: an HTTP error the CLI can retry.
       ended();
       return this.failed(codec, first.value);
     }
@@ -329,7 +262,6 @@ class App {
           yield next.value;
         }
       } finally {
-        // Closed early (the client went away, the turn ended), the call is canceled, so the model stops.
         ended();
       }
     }
@@ -344,7 +276,6 @@ class App {
         }
       },
       async cancel(): Promise<void> {
-        // A generator cannot be closed while it awaits: stop the model first so the wait ends.
         ended();
         await out.return();
       },
@@ -372,7 +303,6 @@ function knobs(request: GatewayRequest, capabilities: AiModelCapabilities): Reco
   return values;
 }
 
-/** The messages, with a cache point after each Claude Code marked, as the model allows. */
 function cached(request: GatewayRequest, capabilities: AiModelCapabilities): readonly AiMessage[] {
   if (!capabilities.input.cachePoints) {
     return request.messages;

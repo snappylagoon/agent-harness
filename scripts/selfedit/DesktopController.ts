@@ -1,4 +1,3 @@
-/** Private installed bootstrap controller. Job promotion is composed separately through Source and the canonical job owner. */
 import { z } from "zod";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { statSync } from "node:fs";
@@ -46,14 +45,12 @@ function artifactPaths(record: DesktopControllerRecord): readonly { path: string
   }
   return paths;
 }
-/** Hash after native PIN as well: mutation between our read and the retained kernel handle cannot pass. */
 export async function attachDesktopController(input: unknown, signal: AbortSignal): Promise<{ record: DesktopControllerRecord; owner: NativeManagedOwner; process: { pid: number; createdAt: string } }> {
   const record = desktopControllerRecordSchema.parse(input);
   if (record.stage.kind !== "prepared" || canonicalSelfEditPath(process.execPath) !== canonicalSelfEditPath(record.driver.program) || canonicalSelfEditPath(process.argv[1]!) !== canonicalSelfEditPath(record.driver.script)) throw new Error("desktop_driver_identity_invalid");
   const cwd = canonicalSelfEditPath(process.cwd()), deployment = canonicalSelfEditPath(record.resource.deploymentRoot), inside = relative(deployment, cwd);
   if (inside.startsWith("..") || isAbsolute(inside)) throw new Error("desktop_driver_directory_invalid");
   const artifacts = artifactPaths(record);
-  // The trusted native installer already retains these inputs. Refuse a damaged registration before invoking its helper.
   for (const artifact of artifacts) if (artifact.bytes !== undefined && statSync(artifact.path).size !== artifact.bytes || swapDigest(artifact.path) !== artifact.digest) throw new Error("desktop_artifact_digest_invalid");
   const owner = new NativeManagedOwner({ binary: record.helper.program, pipeName: record.resource.pipeName, privateWorkingDirectory: cwd,
     lease: { owner: record.resource.owner, sourceGeneration: record.resource.sourceGeneration, generation: record.resource.generation },
@@ -85,7 +82,6 @@ export async function verifyDesktopBootstrap(attached: Awaited<ReturnType<typeof
   return { record: record as DesktopControllerRecord & { stage: Extract<DesktopControllerRecord["stage"], { kind: "bootstrapped" }> }, offer };
 }
 
-/** Bootstrap has no job/session to complete. Its actual desktop transport ACK is its admission prerequisite. */
 export async function releaseDesktopBootstrap(owner: NativeManagedOwner, bootstrapped: Awaited<ReturnType<typeof verifyDesktopBootstrap>>, signal: AbortSignal): Promise<void> {
   await owner.assertDesktopAck(bootstrapped.offer, signal);
   const previous = bootstrapped.record.stage.previous;

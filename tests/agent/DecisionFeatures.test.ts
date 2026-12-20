@@ -24,7 +24,6 @@ type Answers = DecisionsOutcome["answers"];
 const YES: Answers = { answer: { type: "noul", noul: 0.9, confidence: 0.9 } };
 const NO_CONFIDENCE: Answers = { answer: { type: "choice", choice: "bug" } };
 
-/** A decider that answers `answers` with `how` (none: a native answer) and keeps the options it was given. */
 function decider(answers: Answers, how?: DecisionHow) {
   const options: (DecisionCallOptions | undefined)[] = [];
   return {

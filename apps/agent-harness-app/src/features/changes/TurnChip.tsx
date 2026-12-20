@@ -12,11 +12,8 @@ const Expansion = { Collapsed: "collapsed", Expanded: "expanded" } as const;
 type Expansion = (typeof Expansion)[keyof typeof Expansion];
 const toggleExpansion = (current: Expansion): Expansion => current === Expansion.Collapsed ? Expansion.Expanded : Expansion.Collapsed;
 
-// The summary on a turn card ("3 files +12 -4"): what the turn changed in the working folder. The list is the session's one (every card reads the same query entry, not one call each);
-// a turn with no changed file, a folder with no snapshots and a failed read show nothing. A press expands the list; each file opens its historical diff tab.
 
 export function TurnChip({ sessionId, turnId }: { sessionId: string; turnId: string }) {
-  // Collapsed <-> expanded are local synchronous transitions; file review leaves expansion unchanged.
   const [expansion, setExpansion] = useState<Expansion>(Expansion.Collapsed);
   const { turns } = useTurnChanges(sessionId);
   const turn = turns.find((one) => one.turnId === turnId);

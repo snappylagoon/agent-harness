@@ -24,14 +24,8 @@ import { openAgentHost } from "./AgentHost";
 import { GOLDEN_TIMEOUT_MS, ask, configureSessionType, liveDescribe, liveTest, logUsage, settleRuns, verify } from "./Support";
 import type { GoldenHost } from "./Support";
 
-// G07 (plan section 2): catalogue.select on Bedrock over a lazy catalogue: five on-demand skills and the tools of two on-demand servers, none loaded.
-// The check runs first in each turn (a CatalogCheck node before the default graph), on the chain decision then chat. The tools are local functions
-// behind the agent's catalog (the stdio fixture of tests/mcp has three generic tools: too little to tell a pick from a guess). The turn's own model
-// calls are recorded through a wrapper of the real client, to see which tools the next model call is offered. Structure only, never wording.
 const SELECT = OPERATIONS["catalogue.select"].id;
 const { Rerank, Decision, Chat } = ENDPOINT_KINDS;
-// the decision endpoint does not run catalogue.select (a decision model answers typed questions), so the chain is the chat model alone; `max_picks` caps
-// a reranker's picks only (docs/DECISION_MODELS.md), and no Bedrock model of the catalogue reranks, so the cap is not a live case
 const SELECT_CHAIN = [{ endpoint: Chat, model: BEDROCK_MODELS.Haiku55 }];
 const CHAIN_ORDER: readonly string[] = [Rerank, Decision, Chat];
 
@@ -70,7 +64,6 @@ function runtimeOf(tools: readonly (readonly [string, string])[]): LocalRuntime 
 type Case = {
   readonly name: string;
   readonly message: string;
-  /** What the run must hold: the skills and the tools (`server___name`) picked. */
   readonly expect: { readonly skills?: readonly string[]; readonly tools?: readonly string[]; readonly none?: boolean };
 };
 
@@ -99,7 +92,6 @@ afterAll(async () => {
   await world?.golden.dispose();
 });
 
-/** The real client, with the tool names of every chat request that offers tools (the turn's own calls) kept. */
 function recording(client: AiClient, requests: Requests): AiClient {
   const keep = (request: { readonly tools?: readonly unknown[] | null }): void => {
     if ((request.tools?.length ?? 0) > 0) {
@@ -142,7 +134,6 @@ async function open(): Promise<World> {
   return world;
 }
 
-/** The attempts of the chain are in its order (rerank, decision, chat): each endpoint's place never goes down. */
 function inChainOrder(endpoints: readonly string[]): boolean {
   const places = endpoints.map((endpoint) => CHAIN_ORDER.indexOf(endpoint));
   return places.every((place, at) => place >= 0 && (at === 0 || place >= (places[at - 1] ?? 0)));
@@ -172,7 +163,6 @@ liveDescribe(goldenLabel("G07"), () => {
         if (one.expect.none === true) {
           expect([...result.skills, ...tools]).toEqual([]);
         }
-        // the picked tools are in the next model call: the turn's last own call is offered them
         const offered = w.requests.tools.slice(before).at(-1) ?? [];
         for (const name of one.expect.tools ?? []) {
           expect(tools).toContain(name);

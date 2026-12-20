@@ -1,8 +1,3 @@
-# One person action on the real desktop window for the composer pills proof (scripts/ComposerPillsLive.ts), by Windows UI Automation and real keystrokes:
-#   powershell -File Drive.ps1 -AppPid <pid> -Action Prepare|Type|Key|WaitFor|Dump|Shot|Send [-Text ...] [-Model "*Claude Haiku 5.5*"] [-Seconds 20]
-# Prepare: new chat on the model, Full access (nothing is typed or sent). Type: real keystrokes into the composer box. Key: one SendKeys key such as {ENTER}.
-# WaitFor: an element whose name matches -Text (wildcards) shows within -Seconds; prints its control type. Shot: a PNG of the app window to the path in -Text.
-# Every wait is bounded; a missing control prints `STALE: <what>` and exits 1. Uia.ps1 of the browser-live run is used as it is.
 param([int]$AppPid, [string]$Action, [string]$Text = "", [string]$Model = "*Claude Haiku 5.5*", [int]$Seconds = 20)
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "..\browser-live\Uia.ps1")

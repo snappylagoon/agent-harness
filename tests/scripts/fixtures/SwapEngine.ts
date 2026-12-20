@@ -1,4 +1,3 @@
-/** Compiled disposable SQLite/HTTP engine. The constant is synthetic, never an actual account credential. */
 import { Database } from "bun:sqlite";
 import { DeploymentAdmission } from "@agent-harness/api/DeploymentAdmission";
 import { PREFLIGHT_EVENT } from "@agent-harness/api/PreflightContract";

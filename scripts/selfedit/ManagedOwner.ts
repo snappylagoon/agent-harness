@@ -1,4 +1,3 @@
-/** Private native owner client. Production registration/activation remains separately gated. */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { z } from "zod";
@@ -15,7 +14,6 @@ const processSchema = z.object({ pid: z.number().int().positive().safe(), create
 const leaseSchema = z.object({ sourceGeneration: z.number().int().positive().safe(), generation: z.number().int().positive().safe(), owner: processSchema }).strict();
 export type ManagedOwnerLease = z.infer<typeof leaseSchema>;
 export type ManagedRegisteredDirectories = { readonly sourceRoot:string;readonly deploymentRoot:string;readonly sourceDirectoryFileId:string;readonly deploymentDirectoryFileId:string;readonly deploymentId:string };
-/** Shape decoding is not attestation: installed callers must use registeredDirectories over verified native IPC. */
 export function parseManagedDirectories(frame:string):ManagedRegisteredDirectories{
   const reply=frame.split(" ");
   if(reply.length!==6||reply[0]!=="DIRECTORIES"||!reply.slice(3,5).every(value=>/^[a-f0-9]{48}$/.test(value))||reply[5]!==selfEditDeploymentId(reply[4]!))throw new Error("managed_owner_directories_unknown");
@@ -30,7 +28,6 @@ export type ManagedControllerLaunch = { launchId: string; program: string; args:
 const hex = (value: string): string => Buffer.from(value, "utf8").toString("hex");
 const key = (value: string): string => createHash("sha256").update(value).digest("hex");
 const listening = z.object({ event: z.literal("listening"), port: z.number().int().min(1).max(65535), url: z.string().optional(), build_id: z.string().optional(), pid: z.number().optional() });
-/** Tokens are resolved only into private stdin; never arguments, receipts, journal or errors. */
 export class NativeManagedOwner {
   private lease: ManagedOwnerLease;
   private readonly options: {binary:string;pipeName:string;privateWorkingDirectory:string;credential:(reference:string)=>Promise<string>};
@@ -146,7 +143,6 @@ export class NativeManagedOwner {
     const decode = (part: string) => Buffer.from(part, "hex").toString("utf8").replace(/^\\\\\?\\/, "");
     return { sourceRoot: decode(reply[1]!), deploymentRoot: decode(reply[2]!), sourceFileId: reply[3]!, deploymentFileId: reply[4]! };
   }
-  /** Actual held directory identities, separate from ROOTS generation-file fences. This observation alone installs no job authority. */
   async registeredDirectories(signal:AbortSignal):Promise<ManagedRegisteredDirectories>{
     return parseManagedDirectories(await this.request(["DIRECTORIES"],signal));
   }
@@ -165,7 +161,6 @@ export class NativeManagedOwner {
   async beginJob(jobId: string, attempt: number, deploymentId: string, signal: AbortSignal): Promise<ManagedOwnerLease> {
     return this.jobGeneration("BEGIN", jobId, attempt, deploymentId, signal);
   }
-  /** Reconcile a lost BEGIN reply by reading its sealed result; never increments either counter. */
   async queryJob(jobId: string, attempt: number, deploymentId: string, signal: AbortSignal): Promise<ManagedOwnerLease> {
     return this.jobGeneration("BEGIN_RESULT", jobId, attempt, deploymentId, signal);
   }

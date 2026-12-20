@@ -1,24 +1,3 @@
-/**
- * Bridge: the one door into the page. A command comes in as `{ nonce, requestId, frameId, command, payload }` and a reply goes out as
- * `{ nonce, requestId, frameId, ok: true, result }` or `{ nonce, requestId, frameId, ok: false, fault: { code, message } }`, all JSON-serialisable
- * (payloads and results use snake_case, like the rest of the wire). The host calls `window[Symbol.for("agent-harness.driver")].handle(command)`
- * through the engine's evaluate and reads one JSON string (`handleJson`).
- *
- * Nonce: the host's init script sets `window.__driverInit = { nonce }` before the page runs; `installDriver` reads it once and deletes it, so the page
- * never sees it. There is no trust-on-first-use: a window with no init value installs inert (every message is dropped). A command with a missing
- * or wrong nonce is dropped silently (`handle` answers `null`, a message gets no reply). The nonce is never the fence nonce.
- *
- * Frames (cross-origin safe): a child frame posts `frame_hello` (no secret) to its parent. The top frame accepts it only from a window whose `parent` is
- * itself, creates a `MessageChannel` and posts `hello` with the nonce and one port to that child; the child accepts it only from its own parent and
- * a matching nonce. From then on commands and replies travel over the private port, so the embedding page (possibly another origin) can neither
- * read a child's content nor forge a command. A command for another `frameId` is forwarded over its port; an unknown frame is `invalid_request`.
- *
- * Navigation: `pagehide` invalidates every ref (Bootstrap) and closes the ports. Page messages are untrusted: event data is read through own
- * data properties only, validated by hand, and a malformed request is `invalid_request`.
- *
- * Exports: `BridgeCommandEnvelope`, `BridgeReply`, `BridgeFault`, `DriverHandle`, `installDriver`, `validateSnapshotPayload`, `validateActPayload`,
- * `validateReadPayload`, `validateGrepPayload`, `validateSettlePayload`.
- */
 import {
   BROWSER_DRIVER_BRIDGE_VERSION, BROWSER_DRIVER_GLOBAL_KEY, BROWSER_DRIVER_INIT_GLOBAL, BROWSER_DRIVER_LIMITS, BROWSER_DRIVER_TEXT_KINDS, BROWSER_DRIVER_TEXT_MAX_CHARS,
   BrowserDriverActionKind, BrowserDriverCommand, BrowserDriverResultCode, BrowserDriverStatus,
@@ -36,9 +15,7 @@ export type BridgeReply =
   | { readonly nonce: string; readonly requestId: string; readonly frameId: string; readonly ok: true; readonly result: unknown }
   | { readonly nonce: string; readonly requestId: string; readonly frameId: string; readonly ok: false; readonly fault: BridgeFault };
 export interface DriverHandle {
-  /** The reply, or `null` when the nonce is missing or wrong (the command is dropped silently). */
   handle(command: unknown): Promise<BridgeReply | null>;
-  /** `handle` for a JSON string in and out (`"null"` for a dropped command): the one string the host reads. */
   handleJson(text: string): Promise<string>;
 }
 
@@ -53,7 +30,6 @@ const FILE_LIMIT = 16;
 
 type Rec = Record<string, unknown>;
 const isRecord = (value: unknown): value is Rec => typeof value === "object" && value !== null && !Array.isArray(value);
-/** An own data property only: an accessor or an inherited value on a page-built object is ignored, never invoked. */
 function own(source: Rec, key: string): unknown {
   const found = Object.getOwnPropertyDescriptor(source, key);
   return found !== undefined && "value" in found ? found.value : undefined;
@@ -93,7 +69,6 @@ function validateFiles(value: unknown): Checked<UploadFile[]> {
   return good(files);
 }
 
-/** The act request and the optional upload bytes (`files`: `{ name, type, bytes_base64 }`). */
 export function validateActPayload(payload: unknown): Checked<{ request: BrowserDriverActRequest; files: UploadFile[] | undefined }> {
   if (!isRecord(payload)) return bad;
   const kind = own(payload, "kind");
@@ -162,7 +137,6 @@ const sameText = (a: string, b: string): boolean => {
   return diff === 0;
 };
 
-/** The reply fields of `result` in snake_case; a refusal or uncertain outcome (`status`) passes unchanged, without the script-only `detail`. */
 function wireResult(result: unknown): unknown {
   if (!isRecord(result)) return result;
   if ("status" in result) return { status: result.status, ...(result.status === BrowserDriverStatus.Ok ? {} : { code: result.code }), mutated: result.mutated };
@@ -175,7 +149,6 @@ function installed(win: Window): DriverHandle | undefined {
   return (win as unknown as Record<symbol, DriverHandle | undefined>)[Symbol.for(BROWSER_DRIVER_GLOBAL_KEY)];
 }
 
-/** Install the bridge on `win` (once: a second call returns the first handle). `options.nonce` is for tests; the host uses `window.__driverInit`. */
 export function installDriver(win: Window = window, options: { readonly nonce?: string } = {}): DriverHandle {
   const existing = installed(win);
   if (existing !== undefined) return existing;
@@ -225,7 +198,6 @@ export function installDriver(win: Window = window, options: { readonly nonce?: 
     }
   }
 
-  /** `value` as an authenticated envelope, or null (dropped). The envelope is read through own data properties only. */
   function authenticate(value: unknown): { requestId: string; frameId: string; command: string; payload: unknown } | null {
     if (nonce === "" || !isRecord(value)) return null;
     const given = own(value, "nonce");
@@ -272,7 +244,6 @@ export function installDriver(win: Window = window, options: { readonly nonce?: 
   const handleObject: DriverHandle = Object.freeze({ handle, handleJson });
   Object.defineProperty(win, Symbol.for(BROWSER_DRIVER_GLOBAL_KEY), { value: handleObject, enumerable: false, configurable: false, writable: false });
 
-  /** The top frame: a child announces itself; it gets a private channel. A child accepts the channel only from its own parent. */
   function onMessage(event: MessageEvent): void {
     const data: unknown = event.data;
     if (!isRecord(data)) return;

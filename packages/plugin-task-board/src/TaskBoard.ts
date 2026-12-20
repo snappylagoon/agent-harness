@@ -15,15 +15,9 @@ import { TaskBoardService } from "./Service";
 import { registerTaskBoardSkills } from "./Skills";
 import { registerTaskBoardUi } from "./Ui";
 
-/**
- * Options for the bundled `task-board` core plugin.
- */
 export const TaskBoardOptionsSchema = z.strictObject({
-  /** The tenant whose tasks the plugin works on; omitted uses the `tenant` seam. */
   tenant: z.string().min(1).optional(),
-  /** How long a tool waits for its answer, in seconds (10 by default). */
   timeoutSeconds: z.number().gt(0).optional(),
-  /** Optional prefix placed before each tool's registry id (`issue_read` ...). */
   prefix: z.string().optional(),
 });
 export type TaskBoardOptions = z.input<typeof TaskBoardOptionsSchema>;
@@ -40,11 +34,6 @@ function storageOf(ctx: Context): IStorageSeam {
   return seam as IStorageSeam;
 }
 
-/**
- * Bundled Core Plugin `task-board`: owns the Task Board service (`ctx.taskBoard`),
- * issue tools (`issue_read`, `issue_write`, `issue_review`), delegation gate & delegate options,
- * and task workflow skills.
- */
 export default definePlugin<TaskBoardOptions>({
   name: "task-board",
   inject: ["tools", "skills", "hooks", "delegates", "ui"],
@@ -121,7 +110,6 @@ export default definePlugin<TaskBoardOptions>({
         try {
           dispose();
         } catch {
-          // ignore already-removed entries
         }
       }
     };

@@ -8,7 +8,6 @@ import { cleanup, fireEvent, render } from "./Dom";
 
 afterEach(cleanup);
 
-// The toggle icon is one square with ONE inner bar: closed it is a thin line on its side, open it widens to both sides into a thick bar.
 test.each([
   [SidebarSide.Left, true, "6.5", true],
   [SidebarSide.Left, false, "6.5", false],

@@ -7,7 +7,6 @@ import { HostLogKind, HostLogThresholdMs, configureHostLog, flushHostLog, resetH
 import { RequestTracker } from "@agent-harness/api/Requests";
 import { installCrashHandlers, startVitals } from "@agent-harness/api/Vitals";
 
-// the vital signs and the crash handlers write to the host log (docs/LOGGING.md)
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -32,7 +31,6 @@ test("a blocked event loop logs loop_lag with the requests in flight", async () 
   await Bun.sleep(30);
   const until = performance.now() + 400;
   while (performance.now() < until) {
-    // block the loop
   }
   await Bun.sleep(50);
   stop();

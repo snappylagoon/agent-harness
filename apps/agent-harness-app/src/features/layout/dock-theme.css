@@ -1,7 +1,3 @@
-/* The dock library's variables mapped to the app's shadcn tokens. `.dock-theme` is the class of the custom theme given to the library (`DOCK_THEME`), so
-   it replaces the library's default dark theme instead of sitting under it: the dock follows the light and the dark theme of the app (the `.dark` class on
-   the root changes the tokens, this file has no colour of its own). The geometry of tabs and bars is in `components/ui/tab-look.css`, shared with the
-   right and settings sidebars. */
 .dock-theme {
   --dv-group-view-background-color: var(--background);
   --dv-tabs-and-actions-container-background-color: var(--tab-strip-background);
@@ -27,26 +23,20 @@
   --dv-tabs-and-actions-container-font-size: 0.875rem;
   --dv-tabs-and-actions-container-height: var(--chrome-height);
   --dv-tab-font-size: 0.875rem;
-  /* Adjacent tab boxes must meet: a margin creates a dead drop zone at the separator. */
   --dv-tab-margin: 0;
   --dv-tab-border-radius: var(--radius-md);
   --dv-border-radius: var(--radius-md);
   --dv-active-sash-transition-delay: 0s;
-  /* The library paints its popovers (the overflow list of the tab strip) at this level; unset, the list sat under the tab strip and was invisible. The dock root isolates, so it never competes with the app's dialogs. */
   --dv-overlay-z-index: 999;
   color: var(--foreground);
 }
 
-/* Dockview's line indicator follows its actual left/right insertion boundary;
-   pane-body split previews keep their existing fill. */
 .dock-theme .dv-drop-target-container .dv-drop-target-anchor.dv-drop-target-anchor-line,
 .dock-theme .dv-drop-target > .dv-drop-target-dropzone > .dv-drop-target-selection.dv-drop-target-selection-line {
   background-color: var(--dv-drag-over-border-color);
   border-radius: 9999px;
 }
 
-/* A.right and B.left mean the same insertion index. Paint B's separator for
-   either hit target, instead of drawing two inset lines inside the tabs. */
 .dock-theme .dv-tabs-container .dv-tab > .dv-drop-target-dropzone > .dv-drop-target-selection,
 .dock-theme .dv-void-container > .dv-drop-target-dropzone > .dv-drop-target-selection {
   background: transparent !important;
@@ -69,7 +59,6 @@
 .dock-theme .dv-tabs-container .dv-tab:first-child:has(> .dv-drop-target-dropzone .dv-drop-target-left)::before {
   left: 0;
 }
-/* The end boundary also handles a tab dropped over the empty header space. */
 .dock-theme .dv-tabs-container .dv-tab:last-child:has(> .dv-drop-target-dropzone .dv-drop-target-right)::after,
 .dock-theme .dv-tabs-and-actions-container:has(.dv-void-container .dv-drop-target-center) .dv-tabs-container .dv-tab:last-child::after {
   content: "";
@@ -88,13 +77,8 @@
 }
 .dock-theme .dv-void-container.dv-draggable { cursor: default; }
 
-/* Dockview clones the tab and copies computed styles inline for its live
-   pointer ghost. Override only that clone: a compact opaque icon/title pill, no close
-   control, tab separator or transparent background. */
 .dv-tab-ghost-drag {
   opacity: 1 !important;
-  /* Reset copied relative-tab insets/alignment; the backend positions this
-     fixed element with its pointer transform, independent of body flex layout. */
   inset: 0 auto auto 0 !important;
   align-self: start !important;
   justify-self: start !important;
@@ -127,8 +111,6 @@
   display: none !important;
 }
 
-/* The library still allocates the full group minus its real tab header. The
-   pane renderer owns the inset body, including overlay-rendered chat panes. */
 
 .dock-theme {
   --dv-group-view-background-color: var(--sidebar);
@@ -138,12 +120,9 @@
 
 .dock-theme .dv-tabs-and-actions-container {
   border-bottom: 0;
-  /* Match the pane body's side inset without opening gaps between tab targets. */
   padding-inline: 4px;
 }
 
-/* The feather of the tab strip: when the tabs scroll sideways, the edge that has more tabs behind it fades out (the left edge once scrolled, the right edge until the
-   end). A scroll-driven animation moves the two edge sizes, so a strip that does not scroll has no fade and nothing runs in script. */
 @property --tab-fade-start {
   syntax: "<length>";
   inherits: false;
@@ -172,7 +151,6 @@
   }
 }
 
-/* The same feather for the horizontal `.app-tabs` rows (the right sidebar's Files / Workspaces / plugin tabs): they scroll with no scrollbar and fade at the edge that hides tabs. */
 .dock-theme .dv-tabs-container,
 .app-tabs:not([aria-orientation="vertical"]) {
   mask-image: linear-gradient(to right, transparent, #000 var(--tab-fade-start), #000 calc(100% - var(--tab-fade-end)), transparent);
@@ -187,8 +165,6 @@
   }
 }
 
-/* While a sidebar edge is dragged (`data-resizing` on the left wrapper or on the right frame) the feather is off: the scroll-driven animation and the mask would repaint
-   every strip on every frame. Both return when the attribute goes, at the end of the drag. */
 [data-resizing] .dock-theme .dv-tabs-container,
 [data-resizing] .app-tabs:not([aria-orientation="vertical"]),
 [data-slot="right-sidebar-frame"][data-resizing] .app-tabs:not([aria-orientation="vertical"]) {
@@ -196,9 +172,6 @@
   mask-image: none;
 }
 
-/* One geometry for every group's tab strip, in every scope (chats and projects draw the same dock): each part of the strip is one chrome row high and centres its
-   content on the row's middle line, so a tab, the "+" and the overflow count share one baseline whatever the tabs hold (an icon, a long title, a count). Heights are the
-   shared tokens only. The "+" after the last tab and the one at the far end are the same control (`DockPlusMenu`). */
 .dock-theme .dv-tabs-and-actions-container {
   height: var(--chrome-height);
   align-items: center;

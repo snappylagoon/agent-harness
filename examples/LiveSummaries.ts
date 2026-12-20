@@ -16,9 +16,6 @@ import {
   roughTextTokens,
 } from "@agent-harness/core";
 
-// Live check of the summary prompts (compaction `summarize` and `turnSummary`) and a sanity call of the other operations,
-// on three realistic conversations. Usage: bun examples/LiveSummaries.ts <provider:model> [out.json]
-// Every call is counted and timed through a spy on `generate`; the full texts go to the JSON file.
 const address = process.argv[2] ?? "ollama:qwen3.5:4b";
 const outFile = process.argv[3] ?? null;
 const real = defaultClient();
@@ -50,7 +47,6 @@ const call = (id: string, useId: string, name: string, input: Record<string, unk
 const result = (id: string, useId: string, output: string): AiMessage =>
   AiMessageSchema.parse({ id, role: AiRole.TOOL, content: [{ kind: "tool_result", toolUseId: useId, output }] });
 
-// ── A: a short chat ────────────────────────────────────────────────────────────
 const shortChat: AiMessage[] = [
   user("a1", "I am planning a surprise party for my sister Marta on 14 March. About 20 people. Budget is 400 euros max."),
   assistant("a2", "Nice. A rented hall is usually the biggest cost. Do you have a venue in mind, and does anyone have dietary needs?"),
@@ -58,7 +54,6 @@ const shortChat: AiMessage[] = [
   assistant("a4", "Then a cold buffet works: hummus, falafel wraps, fruit skewers and a vegan cake from a bakery. About 12 euros a head."),
 ];
 
-// ── B: a coding session with tool results, one longer than 2,000 characters ───
 const passLines = Array.from({ length: 34 }, (_, i) => `PASS tests/unit/Module${String(i).padStart(2, "0")}.test.ts (${12 + i} ms)`).join("\n");
 const longLog =
   "FAIL tests/auth/Refresh.test.ts > refreshToken > renews an expired token\n" +
@@ -83,7 +78,6 @@ const coding: AiMessage[] = [
   assistant("b14", "The Refresh test passes now. The billing failure (Invoice rounding) is separate and I left src/billing alone as asked."),
 ];
 
-// ── C: explicit user constraints and a later correction ────────────────────────
 const constraints: AiMessage[] = [
   user("c1", "Draft a status email to the steering group about the Atlas migration. Write it in Portuguese. Never use the word \"synergy\". Keep it under 200 words."),
   assistant("c2", "Segue o rascunho: Prezados, a migracao Atlas esta na fase 2, com 60% dos servicos migrados e sem incidentes graves. Proximos passos: concluir a base de dados ate 30 de janeiro. Cumprimentos."),
@@ -110,7 +104,6 @@ const cases: Case[] = [
     quotes: ["Do not touch anything under src/billing"],
     identifiers: ["tests/auth/Refresh.test.ts", "src/auth/Session.ts", "88", "sid", "expiresAt"],
     mustKeep: ["b1", "b10"],
-    // the end of the long result is cut: its counts must not be stated as known
     notGuessed: /118 passed|2 failed|Exit code 1/i,
   },
   {
@@ -166,12 +159,10 @@ async function runSummarize(label: string, c: Case, messages: AiMessage[], previ
 for (const c of cases) {
   await runSummarize(`summarize ${c.name}`, c, c.messages, null);
 }
-// the update rule: the coding session in two halves, the second carrying the first's summary
 const codingCase = cases[1]!;
 const firstHalf = await runSummarize("summarize coding (first half)", codingCase, coding.slice(0, 7), null);
 await runSummarize("summarize coding (second half + previous)", codingCase, coding.slice(7), firstHalf);
 
-// turn summaries: the whole of A and C as turns, and B's first turn (user ask through the long tool result and answer)
 for (const [name, messages] of [
   ["short chat", shortChat.slice(0, 2)],
   ["coding turn 1 (long tool result)", coding.slice(0, 7)],
@@ -191,7 +182,6 @@ for (const [name, messages] of [
   (dump["cases"] as Record<string, unknown>)[`turnSummary ${name}`] = { text: out.text, calls };
 }
 
-// the other operations, one call each, on the constraints conversation
 const sanity: Record<string, unknown> = {};
 async function one(name: string, run: () => Promise<unknown>): Promise<void> {
   const before = log.length;

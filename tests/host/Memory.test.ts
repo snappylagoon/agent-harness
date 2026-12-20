@@ -15,7 +15,6 @@ const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
 const root = AiCallerSchema.parse({ id: "root" });
 
-/** The default policy, with `root` seeing every session of the tenant (a tenant administrator). */
 class WithAdmin extends OwnerOnly {
   override visibility(caller: AiCaller): Visibility {
     return caller.id === "root" ? createVisibility({ everything: true, tenant: "default" }) : super.visibility(caller);
@@ -42,7 +41,6 @@ async function open(): Promise<IHost> {
   return host;
 }
 
-/** A host whose chat sessions keep their facts for their owner (`owner` visibility), with one session of ann's and one fact in it. */
 async function withFact(): Promise<{ host: IHost; sessionId: string; memoryId: string }> {
   const host = await open();
   const latest = await host.withEnv((env) => env.uow.sessionTypes.latestSettings("chat"));
@@ -63,7 +61,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds: left for it
     }
   }
 });

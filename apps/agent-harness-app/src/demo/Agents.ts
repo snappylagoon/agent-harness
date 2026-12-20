@@ -4,10 +4,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 import { parseYaml, toYaml } from "../lib/Yaml";
 import type { DemoVersions } from "./Versions";
 
-// The agents of the demo world (docs/AGENTS.md): the catalogue `agents.list` and `agents.get` answer, and `agents.save`, `agents.delete`, `agents.import`
-// and `agents.export`, with no host behind it. Two shipped examples, one of the user's that names a skill the demo has and a server it does not (so
-// `missing` has something to show), and one of a bundle. The catalogue lives in memory, so a save or a delete shows in the next list. The checks are a small
-// copy of the engine's (the same keys, the same refusals by key) over the YAML subset of `lib/Yaml.ts`.
 
 type Json = Record<string, unknown>;
 type Requires = { skills: { name: string; hash: string | null }[]; mcp: string[]; tools: string[] };
@@ -15,7 +11,6 @@ type Missing = { skills: string[]; mcp: string[]; tools: string[] };
 type Stored = { id: string; origin: string; canEdit: boolean; definition: Json };
 type Problem = { path: string; message: string };
 
-/** What this demo host has: the others are missing. */
 const HAS: Missing = {
   skills: ["house-style"],
   mcp: ["docs"],
@@ -98,7 +93,6 @@ const asRecord = (value: unknown): Json | null => (typeof value === "object" && 
 const text = (value: unknown): string => (typeof value === "string" ? value.replaceAll("\r\n", "\n").trim() : "");
 const unique = (items: readonly unknown[]): string[] => [...new Set(items.filter((item): item is string => typeof item === "string"))].sort();
 
-/** The checks of the engine's loader that matter to the demo: the keys, what a file never carries, and the shapes. */
 function problemsOf(raw: unknown): Problem[] {
   const file = asRecord(raw);
   if (file === null) {
@@ -148,7 +142,6 @@ function problemsOf(raw: unknown): Problem[] {
   return out;
 }
 
-/** The one spelling of a definition (skills as `{ name }`, sets sorted, text trimmed, empty groups dropped). */
 function normalise(file: Json): Json {
   const seen = new Set<string>();
   const skills = ((file["skills"] as unknown[] | undefined) ?? [])
@@ -177,7 +170,6 @@ function normalise(file: Json): Json {
   return Object.fromEntries(Object.entries(out).filter(([, value]) => value !== undefined));
 }
 
-/** Twelve hex digits of the normalised definition: the demo's revision. */
 function revisionOf(definition: Json): string {
   const sorted = (value: unknown): unknown => (Array.isArray(value) ? value.map(sorted) : asRecord(value) === null ? value : Object.fromEntries(Object.keys(value as Json).sort().map((key) => [key, sorted((value as Json)[key])])));
   const source = JSON.stringify(sorted(definition));
@@ -210,7 +202,6 @@ const listedOf = (one: Stored, versions: DemoVersions): Json => {
     origin: one.origin,
     canEdit: one.canEdit,
     revision: revisionOf(one.definition),
-    // only an agent of the user's or the project's folder has a history
     version: one.canEdit ? versions.latest("agent", `${one.origin}:${one.id}`) : null,
     model: (one.definition["model"] as string | undefined) ?? null,
     requires,
@@ -230,7 +221,6 @@ export function createAgents(versions: DemoVersions): Script {
     return found;
   };
 
-  /** The definition a call gave (text or object, one of the two), read and checked: the normalised definition, or the problems. */
   const read = (params: Record<string, unknown>): { definition: Json } | { problems: Problem[] } => {
     const yaml = params["yaml"];
     const given = params["definition"];
@@ -284,7 +274,6 @@ export function createAgents(versions: DemoVersions): Script {
       if (!found.canEdit) {
         throw fail("agent_read_only", `'${found.id}' is a ${found.origin} agent and cannot be removed`);
       }
-      // the tombstone, recorded before the agent goes: a deleted agent stays restorable
       const version = versions.record("agent", `${found.origin}:${found.id}`, null);
       agents.splice(agents.indexOf(found), 1);
       return { version };

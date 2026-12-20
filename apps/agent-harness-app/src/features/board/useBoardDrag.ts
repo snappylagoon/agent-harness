@@ -6,19 +6,15 @@ import type { BoardColumn, BoardIssue } from "./Board";
 import { DRAG_IDLE, DragEffectKind, DragEventKind, DragPhase, dragStep, edgeSpeed, slotIndexAt } from "./BoardDrag";
 import type { DragEffect, DragEvent, DragState, Point } from "./BoardDrag";
 
-// The DOM side of the drag (the rules are in BoardDrag.ts): window pointer and key listeners while a card is held, the hit test of the columns, and the
-// short flight of the lifted card to its place after a drop or an Escape.
 
 const SETTLE_MS = 200;
 const SLOT_GAP_PX = 8;
-/** Pointer targets that keep their own behaviour: a press on them never starts a drag. */
 const OWN_CONTROLS = "select, input, textarea, a, [data-no-drag]";
 
 export type Settle = { readonly cardId: string; readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly flying: boolean };
 
 export type DropHandler = (cardId: string, to: BoardColumn, index: number) => void;
 
-/** Where a pointer is: the column (null outside all of them) and the place among its cards. The cards below the slot are moved down by it: their middles are put back first. */
 export function hitTest(root: HTMLElement, point: Point, cardId: string): { column: BoardColumn | null; index: number } {
   for (const section of root.querySelectorAll<HTMLElement>("[data-column]")) {
     const box = section.getBoundingClientRect();
@@ -42,13 +38,11 @@ export function hitTest(root: HTMLElement, point: Point, cardId: string): { colu
   return { column: null, index: 0 };
 }
 
-/** Pointer drag of the cards of a board. `root` holds the columns; `onDrop` gets a drop that changes the place. */
 export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLElement | null>; enabled: boolean; onDrop: DropHandler }) {
   const [drag, setDrag] = useState<DragState>(DRAG_IDLE);
   const [settle, setSettle] = useState<Settle | null>(null);
   const dragRef = useRef<DragState>(DRAG_IDLE);
   const size = useRef({ width: 0, height: 0 });
-  // The pointer while a card is lifted lives here, not in state: a move paints the lifted card with one transform and costs no render.
   const pointer = useRef<Point>({ x: 0, y: 0 });
   const overlay = useRef<HTMLElement | null>(null);
   const paint = useCallback(() => {
@@ -57,7 +51,6 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
       overlay.current.style.transform = `translate3d(${pointer.current.x - held.offset.x}px, ${pointer.current.y - held.offset.y}px, 0) rotate(2.5deg) scale(1.03)`;
     }
   }, []);
-  /** `ref` of the lifted card: it is painted at once, then on each move. */
   const overlayRef = useCallback((element: HTMLElement | null) => {
     overlay.current = element;
     paint();
@@ -103,7 +96,6 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
       send({ kind: DragEventKind.Move, pointer: point });
       hover(point);
     };
-    // One frame loop: the slot is worked out once per frame (not once per pointer event), and near an edge the board scrolls: the columns sideways, the column under the pointer up and down. The slot is worked out again after a scroll, because the cards moved under the pointer.
     let frame = 0;
     const tick = () => {
       frame = requestAnimationFrame(tick);
@@ -171,7 +163,6 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
     };
   }, [active, root, send, paint]);
 
-  // The flight: the overlay is drawn where it was released, then moves to the card that now sits in its place.
   useLayoutEffect(() => {
     if (settle === null || settle.flying) {
       return undefined;
@@ -194,7 +185,6 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
     return () => clearTimeout(timer);
   }, [flying]);
 
-  /** `onPointerDown` of a card. */
   const press = useCallback(
     (event: ReactPointerEvent<HTMLElement>, issue: BoardIssue, column: BoardColumn, index: number) => {
       if (!enabled || event.button !== 0 || (event.target as HTMLElement).closest(OWN_CONTROLS) !== null) {

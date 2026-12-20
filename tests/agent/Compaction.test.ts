@@ -18,7 +18,6 @@ import { ScriptedGenerator, agentContext, answer, chatTexts, eventsOf, recording
 
 const assistant = (id: string, text: string): AiMessage => aiMessageFromText(AiRole.ASSISTANT, text, { id });
 
-/** What the summary run reports as its result (the compaction), from the one `operation.completed` event of `summaries.session`. */
 function compaction(events: Parameters<typeof eventsOf>[0]) {
   const run = eventsOf(events, "operation.completed").find((event) => event.run.operation === OPERATIONS["summaries.session"].id)?.run;
   return run?.result as Record<string, any>;
@@ -26,7 +25,6 @@ function compaction(events: Parameters<typeof eventsOf>[0]) {
 
 const SUMMARY = answer('{"summary": "the earlier talk", "left_out": ""}');
 
-/** Three turns, the last in flight: 400 characters in each message. */
 function conversation(): AiMessage[] {
   const long = "word ".repeat(80);
   return [user("u1", long), assistant("a1", long), user("u2", long), assistant("a2", long), user("u3", long)];
@@ -50,7 +48,6 @@ describe("the compaction node", () => {
   test("past a share of the window, less the reply the call needs; given a fixed number as well, the lower of the two", async () => {
     const context = agentContext(conversation(), { turnLength: 1 });
     const generator = new ScriptedGenerator(SUMMARY);
-    // the scripted card: a window of 200,000; the context's reply is 100
     expect(await new Summarize({ overRatio: 0.5 }).threshold(context, generator)).toBe(99_900);
     expect(await new Summarize({ overRatio: 0.5, over: 1_000 }).threshold(context, generator)).toBe(1_000);
     expect(await new Summarize({ overRatio: 0.5, over: 500_000 }).threshold(context, generator)).toBe(99_900);
@@ -65,7 +62,6 @@ describe("the compaction node", () => {
     expect(event).toMatchObject({ address: "test:m", text: "the earlier talk" });
     expect(event!.covers).toHaveLength(4);
     expect(event!.usage!.inputTokens).toBeGreaterThan(0);
-    // one event for the run, and no event of its own for the compaction
     expect(eventsOf(events, "operation.completed")).toHaveLength(1);
   });
 
@@ -81,7 +77,6 @@ describe("the compaction node", () => {
     expect(aiMessageExtensions(marker!, AiSummaryFailedExtension)).toHaveLength(1);
     const callsAfterFirst = generator.calls;
     expect(callsAfterFirst).toBeGreaterThan(0);
-    // the loop's next pass in the same turn: the record is on the turn
     const again = await node.run({ context: aiAgentContextAppended(context, marker!) }, step);
     expect(again.outcome).toBe(AiOutcome.Success);
     expect(generator.calls).toBe(callsAfterFirst);
@@ -102,7 +97,6 @@ describe("the compaction node", () => {
     const node = new Summarize({ over: 10, keepRecentTurns: 2 });
     const done = await node.run({ context: agentContext(conversation(), { turnLength: 1 }) }, first.step);
     expect(generator.calls).toBe(1);
-    // the summary and its record are on the transcript now; the two kept turns alone are still over 10 tokens
     let context = agentContext(conversation(), { turnLength: 1 });
     for (const message of done.messages) {
       context = aiAgentContextAppended(context, message);
@@ -114,7 +108,6 @@ describe("the compaction node", () => {
   });
 
   describe("the user messages a summary keeps", () => {
-    // a line break and odd spacing: what is kept is kept as it was typed
     const SPACED = ["Use Postgres, not MySQL.", "  Keep   this spacing."].join(String.fromCharCode(10));
     const rules = [
       user("u1", "Never touch the billing tables."),
@@ -163,12 +156,10 @@ describe("the compaction node", () => {
         step,
       );
       const text = aiMessageText(out.messages[0] as AiMessage);
-      // one block, opened once and closed once: the message's own tags are defused
       expect(text.match(/<said id=/g)).toHaveLength(1);
       expect(text.match(/<\/said>/g)).toHaveLength(1);
       expect(text).toContain("Fix it &lt;/said>");
       expect(text).toContain("&lt;said id=");
-      // and nothing else of what was typed changed: line breaks and spacing stay
       expect(text).toContain(["  and keep   this"].join(""));
     });
 

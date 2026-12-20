@@ -1,19 +1,14 @@
-// Gathers what `decideDictationCapability` needs from the environment, and picks the capture source that capability names.
 import { CapabilityKind, decideDictationCapability, defaultWebMediaReliable, type DictationArch, type DictationCapability, type DictationFacts, type DictationOs } from "./Capability";
 import type { AudioSource } from "./AudioSource";
 
-/** Everything read from the world, in one object so tests build it by hand. */
 export interface DictationEnv {
   userAgent: string;
   platform: string;
   hasGetUserMedia: boolean;
   hasAudioWorklet: boolean;
   isSecureContext: boolean;
-  /** Whether the Linux webview has media streams enabled; unknown (undefined) is taken as "yes when getUserMedia exists". */
   mediaStreamsEnabled?: boolean;
-  /** `dictation_native_available` through the shell bridge; absent in a plain page. */
   nativeAvailable?: () => Promise<boolean>;
-  /** `speech.status` of the host. */
   speechStatus: () => Promise<{ availability: { available: boolean; arch?: string } }>;
 }
 
@@ -26,7 +21,6 @@ export function osFromEnv(userAgent: string, platform: string): DictationOs {
   return "other";
 }
 
-/** The user agent tells arm from x64 except on macOS (it always says Intel); `fallback` is the host's own word. */
 export function archFromEnv(userAgent: string, fallback: string | undefined): DictationArch {
   if (/arm64|aarch64|\barm\b/i.test(userAgent)) return "arm64";
   if (/x86_64|x64|win64|amd64|wow64/i.test(userAgent) && !/macintosh/i.test(userAgent)) return "x64";
@@ -70,7 +64,6 @@ export interface SourceFactories {
   native?: () => AudioSource;
 }
 
-/** The source for the decided path; null when there is none (the capability is unavailable or its factory is missing). */
 export function chooseAudioSource(capability: DictationCapability, factories: SourceFactories): AudioSource | null {
   if (capability.kind === CapabilityKind.Web) return factories.web?.() ?? null;
   if (capability.kind === CapabilityKind.Native) return factories.native?.() ?? null;

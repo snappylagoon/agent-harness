@@ -7,7 +7,6 @@ import { releaseDom } from "./Dom";
 
 afterAll(() => releaseDom());
 
-// A fake clock and frame source: every `frame(ms)` advances the clock and runs the pending frame callback.
 function fakeEnv() {
   let clock = 0;
   let pending: ((time: number) => void) | undefined;
@@ -122,7 +121,7 @@ describe("run", () => {
     const report = await runDrag(createResizeProbe(), { target: ResizeTarget.Left, distancePx: 40, steps: 4, stepDelayMs: 1 });
     expect(seen.map((event) => event.type)).toEqual(["pointerdown", "pointermove", "pointermove", "pointermove", "pointermove", "pointerup"]);
     expect(seen.filter((event) => event.type === "pointermove").map((event) => event.x)).toEqual([20, 40, 20, 0]);
-    expect(report.frames).toBeGreaterThanOrEqual(0); // no budget is asserted: a test DOM cannot measure speed
+    expect(report.frames).toBeGreaterThanOrEqual(0);
   });
 
   test("the right handle is dragged the other way", async () => {

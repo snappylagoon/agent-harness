@@ -19,7 +19,6 @@ import { updateLayout, useLayout } from "./LayoutStore";
 import { StripMode, useStripMode } from "./TabStripFit";
 import { runDockCommand } from "./useDockKeys";
 
-// The group menu creates chats through resolved navigation; layout commands remain local.
 
 export const PLUS_MENU_TEXT = {
   trigger: "Open a pane",
@@ -31,7 +30,6 @@ export const PLUS_MENU_TEXT = {
   plugins: "Plugin panes",
 } as const;
 
-/** The entries of the "Layout" submenu, in order: the five presets, equalise, rotate and flip. */
 export const LAYOUT_MENU_COMMANDS: readonly LayoutCommand[] = [
   LayoutCommand.PresetEvenHorizontal,
   LayoutCommand.PresetEvenVertical,
@@ -43,7 +41,6 @@ export const LAYOUT_MENU_COMMANDS: readonly LayoutCommand[] = [
   LayoutCommand.FlipSplit,
 ];
 
-/** The label of a layout command inside the submenu: the table's label without its "Layout: " or "Pane: " prefix. */
 const menuLabel = (id: LayoutCommand): string => layoutLabel(id).replace(/^(?:Layout|Pane): /, "");
 
 function PlusMenu({ scope, group, align }: { scope: LayoutScope; group: IDockviewHeaderActionsProps["group"]; align: "start" | "end" }) {
@@ -123,11 +120,9 @@ function PlusMenu({ scope, group, align }: { scope: LayoutScope; group: IDockvie
 }
 
 
-/** The two places a group's "+" can be drawn: right after the last tab (the library's left actions), or at the strip's far right (its right actions, beside the overflow count). */
 export const DockPlusSlot = { AfterTabs: "after_tabs", End: "end" } as const;
 export type DockPlusSlot = (typeof DockPlusSlot)[keyof typeof DockPlusSlot];
 
-/** The "+" of a group, drawn in `slot` only while the strip's mode says it belongs there (`TabStripFit.ts`: after the tabs while they fit, at the end once they overflow). Both slots render this; one shows the button. */
 export function DockPlusMenu({ scope, group, slot }: { scope: LayoutScope; group: IDockviewHeaderActionsProps["group"]; slot: DockPlusSlot }) {
   const { ref, mode } = useStripMode();
   const here = slot === DockPlusSlot.End ? mode === StripMode.Overflow : mode === StripMode.Fit;

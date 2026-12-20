@@ -2,7 +2,6 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import { scopedClient } from "@agent-harness/app/modules/ScopedClient";
 
-// The narrowed client of a code module: a call is let through when its scope is declared (or open), and is a teaching error otherwise.
 
 const real = {
   token: "secret",

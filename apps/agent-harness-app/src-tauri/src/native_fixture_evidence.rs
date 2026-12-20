@@ -1,4 +1,4 @@
-//! Bounded diagnostic facts from an actual native owner. This is absent in release builds.
+
 use crate::{browser::{AutomationEvidence,install_automation_observer},supervisor::windows_owner::{self_identity,verify_private_file,verify_restricted_root}};
 use std::{fs::OpenOptions,io::{self,Write},os::windows::fs::OpenOptionsExt,path::Path,sync::{Arc,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{sync_channel,SyncSender}}};
 pub(super) struct Sink{send:SyncSender<AutomationEvidence>,cancelled:Arc<AtomicBool>,count:AtomicUsize}
@@ -7,7 +7,6 @@ fn failure()->io::Error{io::Error::other("fixture_automation_evidence_unconfirme
 fn packet(root:&Path,event:AutomationEvidence)->io::Result<Vec<u8>>{
  let (instance,process,value)=match event{
   AutomationEvidence::ProfileVerified{instance_id,user_data_folder,process}=>{
-   // The native helper already attested this path. Never follow or open a returned profile.
    if !user_data_folder.is_absolute()||!user_data_folder.starts_with(root)||user_data_folder==root||user_data_folder.as_os_str().len()>32768||user_data_folder.components().any(|part|matches!(part,std::path::Component::ParentDir|std::path::Component::CurDir)){return Err(failure())}
    (instance_id,process,serde_json::json!({"kind":"profile_verified","userDataFolder":user_data_folder}))
   },

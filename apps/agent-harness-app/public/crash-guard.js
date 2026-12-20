@@ -1,9 +1,4 @@
-// Runs before the app (a classic script in index.html, allowed by the CSP: script-src 'self'): if the page fails before React shows anything
-// (a module that does not load, an error while the app starts), the window would stay blank white. This keeps the errors it sees and, when
-// #root is still empty after a short wait, writes them into the page as plain text with a reload button. Nothing here runs once the app has
-// drawn something. `window.__crashGuardDelayMs` is the wait in milliseconds (the tests shorten it).
 (function () {
-  // installed once per page; evaluating the file again (the tests do) only clears what was seen
   if (window.__crashGuard) {
     window.__crashGuard.seen.length = 0;
     return;

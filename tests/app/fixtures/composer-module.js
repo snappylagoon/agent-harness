@@ -1,4 +1,3 @@
-// A composer replacement as a module: it reads api.composer on every render (the host keeps it current).
 const { react: React } = globalThis.__AGENT_HARNESS_UI__;
 const h = React.createElement;
 

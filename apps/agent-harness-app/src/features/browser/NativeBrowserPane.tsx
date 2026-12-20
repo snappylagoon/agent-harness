@@ -40,7 +40,6 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
   const measureCurrent = useRef<() => void>(() => undefined);
   useEffect(() => {
     if(!props.visible){measureCurrent.current();return;}
-    // Dock visibility events precede its cached panel DOM placement; measure the settled layout before showing.
     const frame=requestAnimationFrame(()=>measureCurrent.current());
     return ()=>cancelAnimationFrame(frame);
   }, [props.visible,props.layoutRevision]);
@@ -88,7 +87,6 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
     const surface=registerBrowserSurface(props.adapter,identity,error=>{if(lifecycle==="active"){lifecycle="failed";shellCommands.stop();setRequest({phase:"none"});setState({phase:"failed",instanceId:generation,seq:0,error:String(error)});}},error=>{if(lifecycle==="active")setNotice(String(error));});
     allocation.current=surface;
     const measureNow=():void=>{ probeCount(ProbeCounter.NativeMeasure);const element=content.current;if(!element)return;const rect=element.getBoundingClientRect();const shown=element.isConnected&&element.checkVisibility()&&current.current.visible&&document.visibilityState!=="hidden"&&rect.width>0&&rect.height>0;surface.measure({x:rect.x,y:rect.y,width:rect.width,height:rect.height,scale:window.devicePixelRatio,visible:shown,clip:browserClip(element)}); };
-    // While a panel drag holds (lib/ResizeHold.ts) nothing is measured: the surface hides the native view once, and calls `settle` after the drag. The observers below only schedule one measure per frame.
     const measure=():void=>{if(!isResizeHolding())measureNow();};
     const frame=frameCoalescer(measure);
     const schedule=():void=>{if(!isResizeHolding())frame.schedule();};

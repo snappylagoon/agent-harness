@@ -1,6 +1,3 @@
-// Writes apps/agent-harness-app/src/theme/easing.css: the easing curves and springs of easing.dev (curated by Lochie Axon) as CSS custom properties.
-// A curve is `--ease-<name>: cubic-bezier(...)`. A spring (stiffness, damping, mass, as in easing.dev) is sampled into a CSS `linear()` function
-// with `--spring-<name>-duration`, the time the spring needs to settle. Run: bun scripts/GenerateEasing.ts
 
 import { writeFileSync } from "node:fs";
 
@@ -48,7 +45,6 @@ const SPRINGS: Record<string, { stiffness: number; damping: number; mass: number
   boingoingoing: { stiffness: 1000, damping: 1.5, mass: 0.1 },
 };
 
-/** Position of a damped spring released from 0 towards 1 at rest, at time t seconds (analytic solution). */
 export function springAt({ stiffness: k, damping: c, mass: m }: { stiffness: number; damping: number; mass: number }, t: number): number {
   const w0 = Math.sqrt(k / m);
   const zeta = c / (2 * Math.sqrt(k * m));
@@ -63,7 +59,6 @@ export function springAt({ stiffness: k, damping: c, mass: m }: { stiffness: num
   return 1 - (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r2 - r1);
 }
 
-/** The first time after which the spring stays within 0.1% of its target (stepped at 5 ms, capped at 4 s). */
 export function settleSeconds(spring: { stiffness: number; damping: number; mass: number }): number {
   let last = 0;
   for (let t = 0; t <= 4; t += 0.005) {

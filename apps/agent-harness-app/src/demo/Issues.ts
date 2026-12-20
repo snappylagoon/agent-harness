@@ -5,17 +5,11 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 import type { DemoContext } from "./Context";
 import type { DemoProjects } from "./Projects";
 
-// The issues (the app's tasks) of the demo world: in memory, with the host's rules (the transition table, `closed` with a reason, a stale write is a
-// conflict, a number per project, the log appended). The project of an issue given a session is the session's project.
 
 type Issue = MethodResult<"issues.get">;
 type Event = MethodResult<"issues.comment">;
 type State = Issue["state"];
 
-/**
- * The transition table of `ISSUE_TRANSITIONS` (`@agent-harness/core`), spelled here because the core barrel pulls Node's crypto into the browser
- * build; tests/app/DemoIssues.test.ts holds the two equal.
- */
 export const DEMO_ISSUE_TRANSITIONS: Readonly<Record<State, readonly State[]>> = {
   open: ["in_progress", "in_review", "closed"],
   in_progress: ["open", "in_review", "closed"],
@@ -26,10 +20,8 @@ export const DEMO_ISSUE_TRANSITIONS: Readonly<Record<State, readonly State[]>> =
 const ACTOR = { kind: "person", ref: "demo-user" } as const;
 type Actor = { kind: Issue["createdByKind"]; ref: string };
 
-/** An issue link as the wire view has it. */
 export type DemoIssueLink = Issue["links"][number];
 
-/** The scripted methods and `link`: a hook for tests to record a link, as the host does when a turn creates or delegates an issue (the wire has no write for it). */
 export type DemoIssues = { readonly script: Script; readonly link: (issueId: string, link: Omit<DemoIssueLink, "createdAt">) => void };
 
 export function createIssues(context: DemoContext, projects: DemoProjects): DemoIssues {
@@ -47,7 +39,6 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Demo
     if (bound === undefined && projectId === undefined) {
       throw fail("issue_invalid", "Give a project or a chat");
     }
-    // resolves an id or a slug, and refuses an unknown project
     const found = (projects.script["projects.get"] as (params: unknown) => { id: string })({ projectId: bound ?? projectId });
     if (bound !== undefined && projectId !== undefined && projectId !== bound && projectId !== found.id) {
       throw fail("issue_invalid", "The project is not the chat's project");

@@ -7,8 +7,6 @@ import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { separatorLabel } from "./SeparatorText";
 import type { TurnSeparator } from "../../feed/Reducer";
 
-// The dividers above a turn: a centred muted label with a rule on both sides, one per separator the engine stored for the turn. They are
-// drawn from stored data (the transcript's `separators`) and from the feed alike, and are not messages: nothing here is sent to a model.
 
 function Divider({ kind, children }: { readonly kind: string; readonly children: React.ReactNode }) {
   return (
@@ -20,7 +18,6 @@ function Divider({ kind, children }: { readonly kind: string; readonly children:
   );
 }
 
-/** The branch: the title of the source session as a link while it exists, else a plain line. */
 function BranchedDivider({ sessionId, timelineId }: { readonly sessionId: string; readonly timelineId: string }) {
   const client = useClient();
   const source = useQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }), retry: false });

@@ -5,7 +5,6 @@ import { METHODS } from "@agent-harness/protocol";
 import { ANN, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// webhooks.*: one call per method through the dispatcher, and the scopes webhooks:read and webhooks:write.
 
 let running: Running;
 let receiver: ReturnType<typeof Bun.serve>;

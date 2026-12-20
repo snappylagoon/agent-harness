@@ -1,4 +1,4 @@
-//! Disposable Windows owner for S6; imports reviewed kernel handle primitives without production registration.
+
 #[allow(dead_code)]
 #[path = "../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
 mod supervisor;

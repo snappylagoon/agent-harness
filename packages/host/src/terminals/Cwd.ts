@@ -4,39 +4,20 @@ import { AiErrorCode, TerminalCwdSource } from "@agent-harness/core";
 
 import { TerminalError } from "./Errors";
 
-/**
- * The working folder of a terminal, decided in ONE function (docs/specs/DOCK_WORKSPACE_PLAN.md, 5.8). The page may name a session, a project or an
- * explicit folder; an explicit folder is accepted only when it is a granted root or inside one. Otherwise, in this order:
- *
- * 1. the chat's working folder (`sessionWorkspace`), source `session`;
- * 2. the project's folder (of the session, else the `project_id` given), source `project`;
- * 3. the "target root": the first folder the session reaches (none without a session), else the workspaces base (`Documents/Agent Harness` unless the host is
- *    told another), source `default`.
- *
- * The granted roots are the chat's folder, the project's folder, the folders the session reaches and the workspaces base. A project session reaches its
- * own repos only, so it does not accept a folder of a chat's list. The folder is made when it is
- * missing; what is there and is not a folder is `terminal_cwd_invalid`.
- */
 
 export type CwdInput = { readonly cwd?: string; readonly sessionId?: string; readonly projectId?: string };
 
-/** What the decision reads of the host. */
 export type CwdDeps = {
   readonly platform: NodeJS.Platform;
-  /** The folder of the chat, or null when it has none. */
   readonly sessionFolder: (sessionId: string) => Promise<string | null>;
-  /** The folder of the project (of the chat when `sessionId` is given, else the project itself), or null. */
   readonly projectFolder: (input: { readonly sessionId?: string; readonly projectId?: string }) => Promise<string | null>;
-  /** The folders the session reaches (a chat's list, a project session's repos); none without a session: the library is never a fallback. */
   readonly sessionFolders: (sessionId: string | undefined) => Promise<readonly string[]>;
   readonly workspacesBase: string;
-  /** Make the folder (and its parents) when it is missing; throws when something that is not a folder is there. */
   readonly ensureFolder: (path: string) => void;
 };
 
 export type TerminalCwd = { readonly cwd: string; readonly source: TerminalCwdSource };
 
-/** A path as it is compared: separators, `\\?\` long-path prefixes, dots and the trailing separator removed; case folded on Windows. */
 export function comparablePath(path: string, platform: NodeJS.Platform): string {
   if (platform !== "win32") {
     return posix.resolve(path);
@@ -46,7 +27,6 @@ export function comparablePath(path: string, platform: NodeJS.Platform): string 
   return (resolved.length > 3 ? resolved.replace(/\\+$/, "") : resolved).toLowerCase();
 }
 
-/** Whether `path` is `root` or inside it. */
 export function isInside(path: string, root: string, platform: NodeJS.Platform): boolean {
   const a = comparablePath(path, platform);
   const b = comparablePath(root, platform);

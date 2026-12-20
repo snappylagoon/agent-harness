@@ -4,10 +4,7 @@ import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 
-// The client log (docs/LOGGING.md): the app reports slow and failed things it saw (a long task, an error, a slow or failed call) to the host log.
-// An event holds a kind, a short name, numbers and a short error message: never a body, a prompt or a token.
 
-/** What a client event is. One home: the app and the host both import it. */
 export const ClientEventKind = {
   LongTask: "longtask",
   Error: "error",
@@ -18,7 +15,6 @@ export const ClientEventKind = {
 } as const;
 export type ClientEventKind = (typeof ClientEventKind)[keyof typeof ClientEventKind];
 
-/** The most events one `client.log` call carries, and the most characters of a name or message. */
 export const CLIENT_LOG_MAX_EVENTS = 20;
 export const CLIENT_LOG_MAX_TEXT = 200;
 

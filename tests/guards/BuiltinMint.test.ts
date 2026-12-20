@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { matchesOutside } from "./SourceScan";
 
-// Only the host mints a built-in hook (`builtinHook`, packages/agent/src/hooks/Dispatcher.ts). Outside `packages/host/src` and
-// `packages/agent/src/hooks` no source claims `builtin: true` or spells a `builtin:` hook id. Strict zero: no ratchet exceptions.
 
 const HOMES = ["packages/host/src/", "packages/agent/src/hooks/"];
 

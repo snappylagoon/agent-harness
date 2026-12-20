@@ -17,54 +17,25 @@ import type { SessionConfig } from "./records/Settings";
 import { cappedOutput } from "./SettingsLadder";
 import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/harness/Internal";
 
-/**
- * `SessionAgentSource`: the agent of a turn, built from the agent definition and the type runtime.
- *
- * A session type says how its sessions run an agent (`SessionRuntime`: the session graph and the harness). The platform
- * says what the agent is (its identity, model, tools, instructions, its own harness): that is an `AgentDefinition`, a
- * function of the session. The source puts them together:
- *
- *     const parts = await definition(session, config);              // what the agent is: the client's definition
- *     const harness = runtime.harness ?? parts.harness ?? "internal";
- *     const graph = kind.graphFor(config.graph);                     // only when the harness runs our graph
- *     const agent = new AiAgent(parts.identity, { client: parts.client, ...parts.agent, harness, graph, commit });
- *
- * A harness is built through the registry the deployment gives (`AiHarnessRegistry`): `internal` builds nothing, and the
- * agent runs its own graph; any other runs its own loop, and then no graph is given, because it would have none to run.
- * What the graph would have done around the loop (a title, the facts to keep) is then done after the turn, as runs (`services/SessionSideCalls.ts`).
- */
 
 export const INTERNAL = INTERNAL_HARNESS_NAME;
-/** What the source decides: a definition does not give them. */
 const OURS = ["graph", "harness", "commit"] as const;
 
-/**
- * The agent's own instructions, then the session type's or the session's text (a session's replaces its type's: it is one
- * setting, and the ladder gives the nearest). A turn's own `instructions` replaces all of it.
- */
 export function layered(own: string | null | undefined, text: string | null | undefined): string | null {
   const joined = [own, text].filter((part): part is string => part !== null && part !== undefined && part !== "").join("\n\n");
   return joined === "" ? null : joined;
 }
 
-/** What an agent definition gives for one session: the agent as the platform defines it. */
 export type AgentParts = {
   readonly identity: AiAgentIdentity | string;
-  /** The client the agent generates with (`IAiGenerator`). */
   readonly client: unknown;
-  /** The rest of the `AiAgent` options: model, tools, settings, approver. */
   readonly agent: Readonly<Record<string, unknown>>;
-  /** The definition's own harness, used when the type names none. */
   readonly harness: string | null;
-  /** A CLI's `cwd` and `model`, Strands' `scrubPii` ... */
   readonly harnessOptions: Readonly<Record<string, unknown>>;
-  /** The client's revision of the agent (opaque): kept on the turn. */
   readonly revision: string | null;
-  /** What can be edited later (instructions, a template revision). */
   readonly definition: Readonly<Record<string, unknown>>;
 };
 
-/** `AgentParts` with its defaults (the Python dataclass's constructor). */
 export function agentParts(
   init: Pick<AgentParts, "identity" | "client"> & Partial<Omit<AgentParts, "identity" | "client">>,
 ): AgentParts {
@@ -73,7 +44,6 @@ export function agentParts(
 
 export type AgentDefinition = (session: Session | null, config: SessionConfig) => AgentParts | Promise<AgentParts>;
 
-/** Builds the agent: `AiAgent`, or one whose loop runs elsewhere. */
 export type MakeAgent = (identity: AiAgentIdentity | string, options: AiAgentOptions) => AiAgent;
 
 const makeAiAgent: MakeAgent = (identity, options) => new AiAgent(identity, options);
@@ -82,11 +52,6 @@ function configOf(own: unknown): AiAgentConfig {
   return AiAgentConfigSchema.parse(own ?? {});
 }
 
-/**
- * The agent's own settings with the session type's limits (`config.agent.budget`) laid over them, so a type can raise a limit
- * or switch it off (`maxSteps: null`). A turn's request is narrowed against the result (`aiAgentConfigNarrowedBy`), so a call
- * can only go lower. Without this the agent's own limit (10 steps by default) would cap whatever the type says.
- */
 export function withTypeLimits(own: unknown, config: SessionConfig): AiAgentConfig {
   const base = configOf(own);
   return config.agent?.budget === undefined
@@ -96,12 +61,6 @@ export function withTypeLimits(own: unknown, config: SessionConfig): AiAgentConf
 
 const union = (a: readonly string[] | undefined, b: readonly string[] | undefined): string[] | undefined => (a === undefined && b === undefined ? undefined : [...new Set([...(a ?? []), ...(b ?? [])])]);
 
-/**
- * The agent's own settings with the permissions of the session's settings (its type's layer with its own over it) laid over them: the mode and the allow rules are
- * the layer's when it sets them, so a person who chose Full access or Auto decide for a session (an operator's right: `widenings`) really widens what the agent asks,
- * while the deny rules, the ask rules and the denied commands of the agent and of the layer are both kept. A turn's request is then narrowed against the result, so a
- * call can only go stricter. Without this the agent's own mode is a ceiling the session can never leave, and its choice fails the turn (`permissions_not_allowed`).
- */
 export function withLayerPermissions(own: unknown, config: SessionConfig): AiAgentConfig {
   const base = configOf(own);
   const layer = config.agent?.permissions;
@@ -118,7 +77,6 @@ export function withLayerPermissions(own: unknown, config: SessionConfig): AiAge
     ...(union(held.deny, layer.deny) === undefined ? {} : { deny: union(held.deny, layer.deny) }),
     ...(union(held.denyCommands, layer.denyCommands) === undefined ? {} : { denyCommands: union(held.denyCommands, layer.denyCommands) }),
   };
-  // read_only is kept from either side: a layer may set it, never clear it
   const shellProfile = held.shellProfile === AiShellProfile.ReadOnly || layer.shellProfile === AiShellProfile.ReadOnly ? AiShellProfile.ReadOnly : (layer.shellProfile ?? held.shellProfile);
   return AiAgentConfigSchema.parse({ ...base, permissions: { ...merged, ...(shellProfile === undefined ? {} : { shellProfile }) } });
 }
@@ -140,7 +98,6 @@ export class SessionAgentSource implements IAgentSource {
     if (taken.length > 0) {
       throw new Error(`an agent definition does not give ${taken.join(", ")}: the session type decides them`);
     }
-    // session > type runtime > agent definition > internal (config.harness is the session's: all there is when the type has no runtime)
     const name = config.harness ?? options.runtime?.harness ?? parts.harness ?? INTERNAL;
     if (!this.harnesses.has(name)) {
       throw new Error(`no harness '${name}': this deployment has ${this.harnesses.names().join(", ")}`);
@@ -154,14 +111,12 @@ export class SessionAgentSource implements IAgentSource {
       ...parts.agent,
       instructions: layered(parts.agent["instructions"] as string | null | undefined, config.instructions?.text),
     };
-    // a type may let its sessions suspend: a request cannot widen the agent
     if (config.agent?.wait !== undefined) {
       given["settings"] = aiAgentConfigOverriddenBy(
         configOf(given["settings"]),
         AiAgentConfigSchema.parse({ wait: config.agent.wait }),
       );
     }
-    // a turn a reaction woke asks for the binding's access: the agent's own default is that access, so the request is not above it (nothing is asked: the turn is autonomous)
     if (options.wake !== undefined) {
       given["settings"] = aiAgentConfigOverriddenBy(
         configOf(given["settings"]),
@@ -169,7 +124,6 @@ export class SessionAgentSource implements IAgentSource {
       );
     }
     given["settings"] = withLayerPermissions(withTypeLimits(given["settings"], config), config);
-    // the type's: an agent asking more runs at it
     const ceiling = config.limits?.maxOutputTokens;
     if (ceiling !== undefined && ceiling !== null) {
       given["settings"] = cappedOutput(configOf(given["settings"]), ceiling, { own: true });

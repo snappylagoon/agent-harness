@@ -6,8 +6,6 @@ import { join } from "node:path";
 import { APP_FOLDER, clearViteCache, viteCacheFolders } from "../../scripts/ClearViteCache";
 import { ROOT } from "./SourceScan";
 
-// The app commands clear Vite's cache before they start (`app:prepare`, docs/APP.md): a stale cache after a merge is a blank window. The script
-// must never fail for a cache that is not there.
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -63,7 +61,6 @@ describe("the commands that start the app prepare it first", () => {
     expect(scripts["preapp:dev"]).toBe("bun run app:prepare");
   });
 
-  // the desktop commands also stop what an earlier run of the checkout left (a running sidecar blocks the Tauri build), after the same preparation
   test.each(["app:desktop", "app:desktop:watch", "app:desktop:build", "app:desktop:local:build"])("%s prepares the app, then stops what an earlier run left", (name) => {
     expect(scripts[`pre${name}`]).toBe("bun run app:prepare:desktop");
     expect(scripts["app:prepare:desktop"]).toBe("bun run app:prepare && bun scripts/StopStaleDesktop.ts");

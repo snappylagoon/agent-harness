@@ -1,17 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
-// The grouped rows of the settings pages (docs/specs/SETTINGS_PAGE_PLAN.md, 3.2): a category title with a lighter description, then the settings of that category
-// joined in one box, each row a label at the left and its inputs at the right. Only the tokens the app already has.
-//
-//   <SettingsCategory title="Limits" description="What one turn may spend.">
-//     <SettingsGroup>
-//       <SettingsRow label="Steps" description="…">…inputs…</SettingsRow>
-//       <SettingsRow label="Time">…inputs…</SettingsRow>
-//     </SettingsGroup>
-//   </SettingsCategory>
 
-/** A category: its title, what it is for in a lighter text, then its group (or groups). The region is named by the title. */
 export function SettingsCategory({ title, description, children, className }: { title: string; description?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section aria-label={title} className={cn("flex flex-col gap-2", className)} data-slot="settings-category">
@@ -24,7 +14,6 @@ export function SettingsCategory({ title, description, children, className }: { 
   );
 }
 
-/** The joined box of a category's rows: one border, a line between rows. */
 export function SettingsGroup({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
   return (
     <div role="group" aria-label={label} className={cn("overflow-hidden rounded-xl border bg-card text-card-foreground divide-y", className)} data-slot="settings-group">
@@ -33,10 +22,6 @@ export function SettingsGroup({ children, className, label }: { children: ReactN
   );
 }
 
-/**
- * One row of a group. `label` (and `description`, and `source`: where the value comes from) at the left, the control at the right (`children`); `below` is what
- * needs the row's whole width (a list of choices, an error). Under a narrow width the control wraps beneath the label.
- */
 export function SettingsRow({
   label,
   description,
@@ -50,7 +35,6 @@ export function SettingsRow({
   label: ReactNode;
   description?: ReactNode;
   source?: ReactNode;
-  /** The id of the control the label names. */
   htmlFor?: string;
   children?: ReactNode;
   below?: ReactNode;
@@ -72,7 +56,6 @@ export function SettingsRow({
   );
 }
 
-/** A row that only states a fact: the label at the left, the value at the right. */
 export function SettingsFact({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <SettingsRow label={label}>

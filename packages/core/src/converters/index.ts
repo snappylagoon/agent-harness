@@ -1,5 +1,3 @@
-// The converter barrel. Each provider's converter exports through its own directory index; the registry picks one by a
-// provider's `protocol`.
 export * from "./Boundary";
 export * from "./Chat";
 export * from "./ChunkAssembler";

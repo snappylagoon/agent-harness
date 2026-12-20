@@ -11,15 +11,12 @@ import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 import { quietChat } from "./QuietChat";
 import { FILES } from "../support/FileTools";
 
-// The host methods of the settings history (docs/PROTOCOL.md, "Settings history"): versions, get with a version, diff and restore for a
-// session and for a type. The guards of the update path run again on a restore: the sessions tests prove each one, this proves the host's.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const root = AiCallerSchema.parse({ id: "root" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** `root` and the quiet-chat helper are operators; everyone else is owner-only. */
 const policy: IAccessPolicy = (() => {
   const owner = new OwnerOnly();
   return {
@@ -61,7 +58,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
@@ -116,7 +112,6 @@ describe("a session's settings history over the host", () => {
     expect((await host.getSessionSettings({ caller: ann, sessionId })).version).toBe(2);
   });
 
-  // [the call, the code]
   const refusals: [string, (host: IHost, sessionId: string) => Promise<unknown>, string][] = [
     ["restore of a missing version", (host, sessionId) => host.restoreSessionSettings({ caller: ann, sessionId, version: 9 }), "settings_version_not_found"],
     ["get of a missing version", (host, sessionId) => host.getSessionSettings({ caller: ann, sessionId, version: 9 }), "settings_version_not_found"],

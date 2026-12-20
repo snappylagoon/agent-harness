@@ -7,10 +7,6 @@ import { ModelCatalogue, ModelCatalogueKind, ModelCatalogueOp, ModelCatalogueRow
 
 const id = z.string().min(1);
 
-/**
- * The model catalogue's three lists (models, providers, links) and the labs, read and edited through the user layer
- * (`models.user.yaml`, docs/MODELS.md). Apart from `models.*`, which lists what can be called now.
- */
 export const modelCatalogue = methodsOf([
   defineMethod({
     method: "model_catalogue.read",

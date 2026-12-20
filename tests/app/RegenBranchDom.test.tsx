@@ -5,8 +5,6 @@ import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { cleanup, fireEvent, render, releaseDom, setOnScreen, waitFor, within } from "./Dom";
 
-// Regenerate drawn at once, in the DOM on the demo world: between the press and the server's answer the thread keeps its cards (the same DOM nodes),
-// shows a pending card and never the skeleton; a refusal puts the old thread back.
 
 releaseDom();
 afterEach(() => {
@@ -16,7 +14,6 @@ afterEach(() => {
 
 const DELAY_MS = 300;
 
-/** The demo client with `sessions.regenerate` slowed down, and made to refuse when `refuse` is set. */
 function slowed(client: object, refuse: boolean): object {
   const wrap = (target: object, path: string): object =>
     new Proxy(target, {
@@ -60,7 +57,6 @@ test("regenerate keeps the thread mounted, shows a pending card, and confirms in
   const watcher = new window.MutationObserver(() => seen.push(`${articles().map((a) => a.dataset["turn"]).join(",")}${skeleton() ? " skeleton" : ""}`));
   watcher.observe(view.container, { childList: true, subtree: true });
   fireEvent.click(within(before[2]!).getByRole("button", { name: "Regenerate" }));
-  // the same frame: the target card is replaced by the pending one, the cards before it are the very same nodes
   const during = articles();
   expect(during.length).toBe(3);
   expect(during[0] === before[0]).toBe(true);
@@ -68,12 +64,10 @@ test("regenerate keeps the thread mounted, shows a pending card, and confirms in
   expect(during[2]!.dataset["turn"]).toStartWith("pending:");
   expect(during[2]!.textContent).toContain("three");
   expect(skeleton()).toBe(false);
-  // the server answers: the last card is the same node with the real turn
   await waitFor(() => expect(articles()[2]!.dataset["turn"]).not.toStartWith("pending:"), { timeout: 5000 });
   expect(articles()[2] === during[2]).toBe(true);
   expect(articles()[0] === before[0]).toBe(true);
   expect(articles()[1] === before[1]).toBe(true);
-  // in no commit between the press and the end was a card missing or the skeleton shown
   expect(seen.filter((state) => state.split(" ")[0]!.split(",").length !== 3 || state.includes("skeleton"))).toEqual([]);
   watcher.disconnect();
 });

@@ -7,11 +7,7 @@ import { BUNDLED_SIDECAR_PROGRAM as SIDECAR_PROGRAM } from "@agent-harness/app/s
 import { ico, png } from "@agent-harness/app-scripts/MakeIcons";
 import { sidecarFileName, targetTriple } from "@agent-harness/app-scripts/Triple";
 
-// The Rust shell and its configuration cannot be compiled on every machine (this one has no Rust), so what can be checked is checked here:
-// the three places that must agree on the sidecar's name, the permission it is spawned under, and the content security policy that lets
-// the page reach it. The facts come from docs/specs/COMPILE_SPIKE.md, section 5.
 
-// the shell folder, found through the package name (a test does not spell the project's name: tests/bdd/GuardSteps.ts)
 const TAURI = join(dirname(dirname(Bun.resolveSync("@agent-harness/app/App", import.meta.dir))), "src-tauri");
 const json = (file: string) => JSON.parse(readFileSync(join(TAURI, file), "utf8")) as Record<string, any>;
 const config = json("tauri.conf.json");
@@ -92,9 +88,6 @@ describe("the shell's static files", () => {
 });
 
 describe("the speech engine folder is bundled only where the prepare step writes it", () => {
-  // Windows packs the engine into the managed stage (resources/managed/, mapped by tauri.windows.conf.json); macOS and Linux write
-  // src-tauri/resources/speech-engine/ (bun run sidecar). A base entry for that folder made every Windows build fail in Tauri's build script:
-  // "resource path resources\speech-engine doesn't exist". One table: which config names the folder.
   const SPEECH = "resources/speech-engine/";
   test.each([
     { file: "tauri.conf.json", names: false },

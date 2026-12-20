@@ -91,7 +91,6 @@ describe("AiAgent: one request", () => {
     const sent = generator.requests[1];
     expect(sent && chatSystemText(sent)).toBe("be brief");
     expect(sent && chatSaid(sent).map((m) => m.role)).toEqual(["user", "assistant", "user"]);
-    // a response is the history it ended with
     const third = await agent.request("three", { context: second });
     expect(third.previousId).toBe(second.id);
   });
@@ -288,7 +287,6 @@ describe("AiAgent: listening", () => {
       throw new Error("handler bug");
     });
     const log = console.error;
-    // the emitter logs a handler that throws: that line is not this test's output
     console.error = (): void => undefined;
     try {
       expect((await agent.request("hi")).status).toBe("completed");

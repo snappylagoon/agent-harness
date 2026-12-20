@@ -5,7 +5,6 @@ import type { Command } from "./Command";
 export const SHELLS = ["bash", "zsh", "fish", "pwsh"] as const;
 export type Shell = (typeof SHELLS)[number];
 
-/** For each prefix of a command path, what may come next: sub-words, and at a command its flags. Longest prefix first. */
 export function completionEntries(table: readonly Command[]): { readonly key: string; readonly words: readonly string[] }[] {
   const global = GLOBAL_FLAGS.map((f) => `--${f.name}`);
   const keys = new Set<string>([""]);

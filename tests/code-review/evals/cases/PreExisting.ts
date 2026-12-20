@@ -17,7 +17,6 @@ const rows = (rounding: string): string[] => [
 const flag = hunk(1, 1, rows("floor"));
 const clean = hunk(1, 1, rows("ceil"));
 
-/** The bug sits in unchanged context lines next to the change. It anchors on the new side by its context lines. */
 export const PRE_EXISTING_CASES: readonly EvalCase[] = [
   {
     id: "context_bug_flag", group: EvalGroup.PreExisting, pairId: "context_bug", kind: EvalKind.Flag, file: modified("src/paging.ts", flag), diff: flag,

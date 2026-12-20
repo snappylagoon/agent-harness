@@ -7,7 +7,6 @@ import type { ConfigFile } from "./Settings";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** The config file: `AGENT_HARNESS_CONFIG`, else the OS config folder (`%APPDATA%`, `~/Library/Application Support`, `$XDG_CONFIG_HOME` or `~/.config`). */
 export function configPath(env: Env, platform: string): string {
   const explicit = env["AGENT_HARNESS_CONFIG"];
   if (explicit !== undefined && explicit !== "") {
@@ -23,7 +22,6 @@ export function configPath(env: Env, platform: string): string {
   return join(env["XDG_CONFIG_HOME"] ?? join(home, ".config"), "agent-harness", "config.json");
 }
 
-/** The file's content; no file is an empty config, a broken one a usage error that names the file. */
 export function readConfig(path: string): ConfigFile {
   if (!existsSync(path)) {
     return {};

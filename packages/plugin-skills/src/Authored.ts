@@ -9,31 +9,16 @@ import { Service } from "@deepseek-ai/cordis";
 import { SKILL_FILE_LIMITS, joinUserSkills, parseSkillMarkdown, noteOwnSkillWrite, readSkillFiles, readSkillFolder, recordSkillReloads, registerSkill, skillFolderSnapshot, skillFolders, skillToolsOf } from "./Directory";
 import type { ISkillRead } from "./Directory";
 
-/**
- * Plugin `skills-authored`: the skills the model writes for the person, and the tool that writes them.
- *
- * `directory` is the person's own skills folder (made if missing). Each skill folder in it is registered when the plugin starts, like `skills-directory`, and the
- * `skill_write` tool adds one **live**: it writes `<directory>/<name>/SKILL.md`, reads it back through the same loader as every skill (a file that does not load
- * is removed again and the reason is the error), and registers it, so the next turn lists it and `$name` and `/name` reach it, with no restart. It asks a person
- * before every call (it is a write tool, never unasked), and it never replaces a skill: a name already taken, by a folder or by another source, is refused.
- *
- * The folder is the person's own: `skills.put` of the host writes it through the same writer (`writeSkillFolder`), and every skill written or edited here is
- * kept in the version history (kind `skill`, key the skill name).
- */
 
 export interface ISkillsAuthoredOptions {
-  /** The folder the model's skills live in. */
   readonly directory: string;
-  /** A fixed project root for every session (default: the working folder of the session of the call). Plain data. */
   readonly projectRoot?: string | null;
 }
 
 export const SKILL_WRITE_TOOL = "skill_write";
 export const SKILL_READ_TOOL = "skill_read";
-/** The ops of `skill_read`: `list` (default) and `get`. */
 export const SkillReadOp = { List: "list", Get: "get" } as const;
 export type SkillReadOp = (typeof SkillReadOp)[keyof typeof SkillReadOp];
-/** The name of a skill the model or `skills.put` writes: lowercase words joined by single hyphens. */
 export const SKILL_NAME_RULE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const LOADING = new Set(["on_demand", "inline"]);
 
@@ -41,7 +26,6 @@ const str = (input: Readonly<Record<string, unknown>>, key: string): string => (
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** A front-matter value on one line, quoted so a colon or a quote in the text cannot change the document. */
 const quoted = (text: string): string => JSON.stringify(text.replace(/\s+/g, " ").trim());
 
 export function skillMarkdown(input: { readonly name: string; readonly description: string; readonly whenToUse: string; readonly loading: string; readonly body: string; readonly modelInvocable?: boolean; readonly userInvocable?: boolean; readonly tools?: readonly string[] }): string {
@@ -59,7 +43,6 @@ export function skillMarkdown(input: { readonly name: string; readonly descripti
   ].join("\n");
 }
 
-/** A path inside a skill folder, with `/` in it and no way out: the refusal, or null. */
 function pathRefusal(path: string): string | null {
   const clean = normalize(path).replaceAll("\\", "/");
   if (path === "" || isAbsolute(path) || clean.startsWith("../") || clean === ".." || clean.split("/").includes("..")) {
@@ -71,7 +54,6 @@ function pathRefusal(path: string): string | null {
   return null;
 }
 
-/** Why the files cannot be attached (the same caps the loader applies, but refused here instead of left out), or null. */
 function filesRefusal(files: Readonly<Record<string, string>>): string | null {
   const names = Object.keys(files);
   if (names.length > SKILL_FILE_LIMITS.files) {
@@ -94,11 +76,6 @@ function filesRefusal(files: Readonly<Record<string, string>>): string | null {
 
 const posix = (path: string): string => normalize(path).replaceAll("\\", "/");
 
-/**
- * The one writer of a skill folder, shared by `skill_write` and `skills.put`: writes `SKILL.md` and `files` (path to text) into `<directory>/<name>`, removes
- * the text files it had that `files` does not name, and reads the folder back through the loader of every skill. A folder that does not load (or whose
- * front matter names another skill) is put back as it was (or removed when it is new) and the reason is thrown. It writes only; registering is the caller's.
- */
 export function writeSkillFolder(directory: string, name: string, skillMd: string, files: Readonly<Record<string, string>>): ISkillRead {
   const refusal = filesRefusal(files);
   if (refusal !== null) {
@@ -148,7 +125,6 @@ export function writeSkillFolder(directory: string, name: string, skillMd: strin
 type SkillEntry = Parameters<typeof registerSkill>[1];
 type Input = Readonly<Record<string, unknown>>;
 
-/** What `skill_write` and the `skill-writer` service both ask of the one writer (`write` below). */
 interface IWriteRequest {
   readonly op: "create" | "edit";
   readonly scope: SkillWriterScope;
@@ -176,7 +152,6 @@ export const PROJECT_SKILLS_SUBDIR = [".agent-harness", "skills"] as const;
 
 const SCOPES: readonly string[] = ["user", "project"];
 
-/** A SKILL.md from front matter data and a body (the edit path keeps every key it does not change). */
 const markdownOf = (data: Record<string, unknown>, body: string): string => `---\n${Bun.YAML.stringify(data, null, 2).trimEnd()}\n---\n${body.endsWith("\n") ? body : `${body}\n`}`;
 
 class SkillWriterService extends Service implements ISkillWriterService {
@@ -221,7 +196,6 @@ export default definePlugin<ISkillsAuthoredOptions>({
       registered.get(name)?.();
       registered.delete(name);
     };
-    // every folder of one skills directory read again: an edited skill replaces its registration, so a write shows at once (this plugin is not watched)
     const loadDir = (dir: string, announce: boolean): { folder: string; skill: SkillEntry }[] => {
       const loaded: { folder: string; skill: SkillEntry }[] = [];
       for (const folder of skillFolders(dir)) {
@@ -241,7 +215,6 @@ export default definePlugin<ISkillsAuthoredOptions>({
     joinUserSkills(ctx, [directory], () => void loadDir(directory, false));
     recordSkillReloads(ctx, loadDir(directory, true));
 
-    /** The working folder of a conversation (what the file tools report as theirs), as the script tools plugin finds it. Null when no tool says. */
     const sessionFolder = (conversationId: string | null): string | null => {
       if (conversationId === null) {
         return null;
@@ -252,7 +225,6 @@ export default definePlugin<ISkillsAuthoredOptions>({
           try {
             return workspace({ conversationId });
           } catch {
-            // a tool that cannot say its folder: ask the next
           }
         }
       }
@@ -274,7 +246,6 @@ export default definePlugin<ISkillsAuthoredOptions>({
       }
       return join(resolve(root), ...PROJECT_SKILLS_SUBDIR);
     };
-    // a project's skills are registered the first time a call names its root (a project is not known when the plugin starts)
     const projectsLoaded = new Set<string>();
     const ready = (scope: SkillWriterScope, root: string | null): string => {
       const dir = dirOf(scope, root);
@@ -300,7 +271,6 @@ export default definePlugin<ISkillsAuthoredOptions>({
     const taken = (name: string, root: string | null): boolean =>
       ctx.skills.has(name) || existsSync(join(directory, name)) || (root !== null && existsSync(join(dirOf("project", root), name)));
 
-    /** Check a request and build what is written; nothing is touched. Throws the reason. */
     const plan = (req: IWriteRequest): IPlan => {
       if (!SKILL_NAME_RULE.test(req.name)) {
         throw new Error(`"${req.name}" is not a skill name: lowercase words joined by single hyphens`);
@@ -350,11 +320,9 @@ export default definePlugin<ISkillsAuthoredOptions>({
       if (body === "" || (typeof next["description"] === "string" && next["description"] === "")) {
         throw new Error("a skill needs a description and a body");
       }
-      // files given are added or replaced; the others stay
       return { dir, folder, skillMd: markdownOf(next, body), files: { ...readSkillFiles(folder).files, ...req.files } };
     };
 
-    /** Write a planned skill, register it, record it and refresh the list. */
     const commit = async (planned: IPlan, name: string, scope: SkillWriterScope, author: string | null): Promise<SkillEntry> => {
       const { skill } = writeSkillFolder(planned.dir, name, planned.skillMd, planned.files);
       register(skill);
@@ -443,7 +411,6 @@ export default definePlugin<ISkillsAuthoredOptions>({
       }
       return [given as SkillWriterScope];
     };
-    /** The skill folders of one scope, read by the loader every skill goes through (the registry `skills.list` and `skills.get` answer from holds the same skills). */
     const ownOf = (scope: SkillWriterScope, root: string | null): { name: string; scope: SkillWriterScope; folder: string; skill: SkillEntry }[] =>
       skillFolders(ready(scope, root)).flatMap((folder) => {
         try {

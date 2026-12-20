@@ -1,4 +1,3 @@
-// A Converse answer -> ChatResult. Pure.
 import type { ChatResult } from "@agent-harness/openrouter";
 
 import { AiCacheTtl } from "../../Messages";
@@ -11,7 +10,6 @@ import { asRecord } from "../WireHelpers";
 import { base64Text } from "./Wire";
 import type { Wire } from "./Wire";
 
-/** Converse `stopReason` -> `finish_reason`. A reason of the model failing (`malformed_*`) is an error, not a finish. */
 export const BEDROCK_FINISH: Readonly<Record<string, ChatFinishReason>> = {
   end_turn: ChatFinishReason.Stop,
   stop_sequence: ChatFinishReason.Stop,
@@ -24,17 +22,14 @@ export const BEDROCK_FINISH: Readonly<Record<string, ChatFinishReason>> = {
 
 export const MALFORMED_STOP_REASONS: ReadonlySet<string> = new Set(["malformed_tool_use", "malformed_model_output"]);
 
-/** An unmapped value ends the turn: Converse reports no refusal of its own, so none is guessed. */
 export function bedrockFinish(stopReason: string | null | undefined): ChatFinishReason {
   return BEDROCK_FINISH[stopReason ?? ""] ?? ChatFinishReason.Stop;
 }
 
-/** A turn Converse stopped on malformed output: a fresh sample may parse, so another attempt can help. */
 export function malformedError(stopReason: string): ChatError {
   return chatError({ status: 502, message: `Converse stopped the turn on ${stopReason}`, error_type: ChatErrorType.ProviderUnavailable, provider_code: stopReason, retryable: true });
 }
 
-/** `inputTokens` leaves out what was read from or written to the cache (both are added back) and `outputTokens` holds the reasoning. */
 export function bedrockUsage(raw: Wire | null | undefined): NonNullable<ChatResult["usage"]> | null {
   if (raw === null || raw === undefined || !("inputTokens" in raw) || !("outputTokens" in raw)) {
     return null;
@@ -52,7 +47,6 @@ export function bedrockUsage(raw: Wire | null | undefined): NonNullable<ChatResu
 type Message = ChatResult["choices"][number]["message"];
 type Detail = NonNullable<Message["reasoning_details"]>[number];
 
-/** The `format` a reasoning detail carries for the family of this model (Claude signs, so the origin must travel). */
 export function reasoningFormat(modelId: string): string | undefined {
   return REASONING_FORMATS[adapterFor({ modelId }).family];
 }
@@ -111,12 +105,6 @@ export function fromBedrockResponse(res: Wire, ctx: ResponseContext): Result<Cha
   });
 }
 
-/**
- * Of the tokens a call wrote to the cache, those written with the 1-hour lifetime: `TokenUsage.cacheDetails` is a list of
- * `{inputTokens, ttl: "5m" | "1h"}` (https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_CacheDetail.html).
- * `null` when the answer carries no details (a model without 1-hour caching), so nothing is claimed. The chat usage has no
- * slot for it, so a binding reads it off the raw usage and sets it on the `AiUsage`.
- */
 export function bedrockCacheWrite1hTokens(rawUsage: Wire | null | undefined): number | null {
   const details = rawUsage?.["cacheDetails"];
   if (!Array.isArray(details)) {

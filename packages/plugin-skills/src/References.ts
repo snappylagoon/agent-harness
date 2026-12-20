@@ -1,15 +1,12 @@
 import { fnmatchCase } from "@agent-harness/agent";
 import { SkillReferenceSource, SkillReferenceStatus } from "@agent-harness/core";
 
-/** The part of a skill the resolver reads. */
 export interface ISkillReferenceInput {
   readonly allowedTools: readonly string[] | null;
   readonly body: string;
-  /** The skill's own script tools. */
   readonly tools: readonly { readonly name: string }[];
 }
 
-/** One tool of the live registry (an MCP tool's name is `server___tool`). */
 export interface IRegistryTool {
   readonly name: string;
   readonly server: string | null;
@@ -17,18 +14,15 @@ export interface IRegistryTool {
   readonly enabled: boolean;
 }
 
-/** One MCP server of the host. */
 export interface IReferenceServer {
   readonly id: string;
   readonly enabled: boolean;
 }
 
-/** Optional scope: with `enabledTools`, a tool is `found` only when the session has it on. */
 export interface ISkillReferenceScope {
   readonly enabledTools?: ReadonlySet<string>;
 }
 
-/** Who provides a registry tool: an MCP server, a plugin, or neither. */
 interface IToolOwner {
   readonly server: string | null;
   readonly plugin: string | null;
@@ -38,7 +32,6 @@ interface ISkillToolReferenceState {
   readonly name: string;
   readonly source: SkillReferenceSource;
   readonly status: SkillReferenceStatus;
-  /** The registry ids a bare name fits, when it is `ambiguous`. */
   readonly candidates: readonly string[];
 }
 
@@ -57,20 +50,12 @@ export interface ISkillReferences {
 
 const MCP_SEPARATOR = "___";
 const PATTERN_CHARS = /[*?[]/;
-/** A word is a run of letters, digits, `_` and `-`: a token inside a longer word is not a match. */
 const WORD = /[A-Za-z0-9_-]+/g;
 
-/** The words of a skill's body, de-duplicated, in order (backtick spans and code fences included). */
 export function skillBodyWords(body: string): string[] {
   return [...new Set(body.match(WORD) ?? [])];
 }
 
-/**
- * What a skill refers to, against the live registry (no I/O).
- * Declared: each `allowed-tools` entry (an exact id, a bare MCP tool name or a pattern).
- * Detected: a registry tool id or MCP server id written as a whole word in the body, when not already declared.
- * Own: the skill's own script tools, not resolved against the registry.
- */
 export function resolveSkillReferences(
   skill: ISkillReferenceInput,
   registry: readonly IRegistryTool[],
@@ -145,7 +130,6 @@ export function resolveSkillReferences(
   return { tools, mcp_servers: mcpServers };
 }
 
-/** How many references are broken (disabled, missing or ambiguous), for the skills list. */
 export function countBroken(references: ISkillReferences): number {
   const broken = (status: SkillReferenceStatus): boolean => status !== SkillReferenceStatus.Found;
   return references.tools.filter((tool) => broken(tool.status)).length + references.mcp_servers.filter((server) => broken(server.status)).length;

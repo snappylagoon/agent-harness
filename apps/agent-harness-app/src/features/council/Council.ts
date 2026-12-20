@@ -1,7 +1,6 @@
 import { MemberKind, RunPhase } from "@agent-harness/plugin-council/Ui";
 import type { Member, RunState } from "@agent-harness/plugin-council/Ui";
 
-/** Local choices only decorate the command; the persisted run remains the lifecycle owner. */
 export function councilArguments(focus: string, preset: string, count: number): string {
   const quote = (value: string) => `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   return `preset=${quote(preset)} members=${count} focus=${quote(focus)}`;

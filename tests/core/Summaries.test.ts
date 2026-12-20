@@ -38,7 +38,6 @@ const ADDRESS = "test:m";
 const say = (id: string, text: string): AiMessage => aiMessageFromText(AiRole.USER, text, { id });
 const heard = (id: string, text: string): AiMessage => aiMessageFromText(AiRole.ASSISTANT, text, { id });
 const reply = (summary: string): ReturnType<typeof answer> => answer(JSON.stringify({ summary, left_out: "" }));
-/** About `tokens` tokens of plain words (a word and its space are 1.5 tokens by the rough count). */
 const prose = (tokens: number): string => "word ".repeat(Math.ceil(tokens / 1.25)).trim();
 const lastUser = (generator: ScriptedGenerator, at = -1): string => {
   const request = generator.requests.at(at);
@@ -62,7 +61,6 @@ describe("the summary budget", () => {
   });
 
   test("a target never exceeds its source: the floor applies only to a source larger than it", () => {
-    // seen live: the 157 token chat was told to write 273 tokens (the floor was 300)
     expect(summaryBudget({ sourceTokens: 157, ...COMPACTION_BUDGET })).toBe(157);
     expect(summaryBudget({ sourceTokens: 295, ...COMPACTION_BUDGET })).toBe(295);
     expect(summaryBudget({ sourceTokens: 301, ...COMPACTION_BUDGET })).toBe(300);
@@ -113,7 +111,6 @@ describe("the prompts", () => {
     expect(TURN_SUMMARY_PROMPT.description).toStartWith("v4");
   });
 
-  // A ceiling per prompt, in rough tokens: an edit cannot quietly double one. The unchanged prompts are today's size rounded up.
   const ceilings: readonly (readonly [string, string, number])[] = [
     ["summarize", SUMMARIZE_PROMPT.template, 700],
     ["summarize update rule", SUMMARIZE_UPDATE_RULE, 60],
@@ -142,7 +139,6 @@ describe("the prompts", () => {
     expect(SUMMARIZE_PROMPT.template).toContain("`keep_messages`");
   });
 
-  // the live check (docs/specs/reports/LIVE_SEARCH_CHECK.md, 2): 0 of 9 small-model summaries had sections, rules were paraphrased, ids were echoed as lines
   test("the summarise prompt shows the Markdown shape, asks for rules copied in quotation marks, and for bare ids", () => {
     expect(SUMMARIZE_PROMPT.template).toContain("`summary` is Markdown");
     expect(SUMMARIZE_PROMPT.template).toContain("between quotation marks");
@@ -235,7 +231,6 @@ describe("summarize", () => {
       expect(result.code).toBe("invalid_output");
       expect(result.message).toContain("ran out of output tokens");
     }
-    // one retry with the cap raised (tests/core/OutputCapRetry.test.ts), then the error
     expect(generator.calls).toBe(2);
   });
 
@@ -255,7 +250,6 @@ describe("summarize", () => {
     const sent = lastUser(generator);
     expect(sent).toStartWith("<previous_summary>\n");
     expect(sent).toContain("earlier we chose Postgres");
-    // the data cannot close its own block
     expect(sent.match(/<\/previous_summary>/g)).toHaveLength(1);
     expect(sent).toContain("<conversation>");
     expect(systemOf(generator)).toContain(SUMMARIZE_UPDATE_RULE);

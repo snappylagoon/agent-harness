@@ -26,8 +26,6 @@ import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { DetailDialog } from "../inspect/DetailDialog";
 import { useDetail } from "../inspect/useDetail";
 
-// The Projects tab of the settings screen (docs/APP.md, "Projects"): the projects, each with a folder of its own and one or many repos. A repo is a folder
-// the project links (it stays where it is: the app never moves, copies or deletes it) and shows what git found there: branch, remotes and the forge each remote is on.
 
 function PathField({ id, label, value, onChange, hint }: { id: string; label: string; value: string; onChange: (value: string) => void; hint: string }) {
   const browse = async (): Promise<void> => {
@@ -53,7 +51,6 @@ function PathField({ id, label, value, onChange, hint }: { id: string; label: st
   );
 }
 
-/** The one-call form: a folder becomes a project named after it (`projects.add`). */
 export function AddProjectForm({ onAdded }: { onAdded: () => void }) {
   const client = useClient();
   const queries = useQueryClient();
@@ -243,7 +240,6 @@ export function ProjectRepos({ projectId }: { projectId: string }) {
 type Show = (project: ProjectView) => void;
 type Act = { readonly show: Show; readonly remove: (project: ProjectView) => void; readonly busy: boolean; readonly repoCount: (project: ProjectView) => string };
 
-/** The name as the one tab stop of its row or card: Enter opens the detail (with the repos), as a click on the rest of the row does. */
 function NameButton({ project, onShow }: { project: ProjectView; onShow: Show }) {
   return (
     <button type="button" className="min-w-0 text-left text-sm font-medium break-words hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => onShow(project)}>
@@ -319,14 +315,12 @@ export function ProjectsTab() {
   const [adding, setAdding] = useState(false);
   const detail = useDetail<ProjectView>();
   const list = useQuery({ queryKey: keys.projects.list, queryFn: async () => (await client.projects.list({})).items, retry: false });
-  // the same raw key as the Projects page: the repos count of each project
   const summaries = useQuery({ queryKey: keys.projects.summaries, queryFn: async () => (await client.projects.summaries({})).items, retry: false });
   const refresh = (): Promise<void> => queries.invalidateQueries({ queryKey: keys.projects.all });
   const remove = useMutation({
     mutationFn: (project: ProjectView) => client.projects.remove({ projectId: project.id }),
     onSettled: () => void refresh(),
   });
-  // `?tab=projects&project=<id>` (the sidebar's project settings button) opens that project's detail, with its repos, once the list is read.
   const wanted = hashParam("project");
   const [wantedShown, setWantedShown] = useState(false);
   useEffect(() => {

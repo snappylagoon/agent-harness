@@ -54,7 +54,6 @@ describe("Presence", () => {
     expect(presence.osClientFor("s1")).toBeNull();
   });
 
-  // The lifecycle table of Presence.ts: [state before, event, state after] read through the viewer of "s1".
   type Step = { event: "report" | "report_typing" | "report_not_typing" | "wait" | "close"; ms?: number };
   const table: [string, Step[], PresenceViewer[]][] = [
     ["Absent, report: Idle", [{ event: "report" }], [viewer("a", true, false)]],

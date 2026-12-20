@@ -10,9 +10,6 @@ import { Mark, countLabel, labelOf, markOf, subAgentNoun } from "./States";
 import type { AgentView } from "./States";
 import { useSubAgents } from "./useSubAgents";
 
-// The chip at the right of the status row under the composer card: "2 sub-agents" with the mark of how the group stands (a turning one while any runs, a shield while one
-// waits for an approval, a cross when one failed), shown only when the session has sub-agents. Archived ones are not shown here (Settings > Sessions > Archived lists them). It opens the tree (SubAgentMenu, loaded on the
-// first open). Its open state is the store's (OpenStore.ts), so the `/delegates` command can open it.
 
 const SubAgentMenu = lazy(() => import("./SubAgentMenu"));
 
@@ -36,9 +33,7 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
   const found = useSubAgents(sessionId);
   const open = useSubAgentMenuOpen();
   const count = found.children.length;
-  // A row or a badge that navigates closes the menu: the page it opens owns the focus (a pane the chip is not in), so the popover must not give it back to the chip, which would refocus this pane and take the tab over.
   const navigated = useRef(false);
-  // With none, the chip is not there: forget a request to open it, so the first sub-agent does not arrive with the menu open.
   useEffect(() => {
     if (found.loaded && count === 0) {
       closeSubAgentMenu();
@@ -47,7 +42,6 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
   if (found.state === null) {
     return null;
   }
-  // the tip says the whole text; the sr-only part keeps how the group stands in the accessible name
   const name = `${countLabel(count)}, ${labelOf(found.state)}`;
   return (
     <Popover open={open} onOpenChange={(next) => { navigated.current = false; if (next) openSubAgentMenu(); else closeSubAgentMenu(); }}>

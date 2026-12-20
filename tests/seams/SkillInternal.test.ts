@@ -6,7 +6,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { INTERNAL_SKILLS } from "@agent-harness/plugin-skills/Internal";
 
-// The `skills-internal` plugin: the skills that explain how to configure the harness, embedded in the program.
 
 const kernels: IKernel[] = [];
 

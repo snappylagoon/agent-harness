@@ -1,11 +1,3 @@
-/**
- * `MikroSessionSearchRepository`: `ISessionSearchRepository` over MikroORM.
- *
- * Every scan joins the owning session and puts the caller's `Visibility` in the `WHERE` (`visibilityClause`: tenant, owner ids,
- * labels), with the tenant as a column of the row itself too: what the caller may not view is never read, and no page is
- * filtered after reading. The filters (type, labels, time, timeline, edge) are in the same statement. An edge's message is
- * then read as a document, by the ids the statement returned, so its text is found in process and never stored twice.
- */
 
 import type { AiMessage } from "@agent-harness/core";
 import type { SessionMessage, TurnEdgeKind } from "@agent-harness/sessions";
@@ -22,13 +14,8 @@ import type { MikroUnit } from "../Unit";
 import { allOf, inList, jsonKey, select, visibilityClause } from "./Support";
 import type { Sql } from "./Support";
 
-/** The most ids in one `IN` list. */
 const CHUNK = 400;
 
-/**
- * The filters of a scan that are about the session and the time, as SQL over the alias `s` (session) and the column that says when
- * (`t.started_at` for a turn; a file's `f.created_at`).
- */
 function filtersOf(unit: MikroUnit, scan: HistoryCandidates, when: string = "t.started_at"): Sql[] {
   const parts: Sql[] = [];
   if (scan.sessionTypes !== null) {
@@ -49,13 +36,11 @@ function filtersOf(unit: MikroUnit, scan: HistoryCandidates, when: string = "t.s
   return parts;
 }
 
-/** The turn is on the session's active timeline (alias `t` the turn, `s` the session). */
 export const ON_ACTIVE_TIMELINE: Sql = {
   text: "exists (select 1 from session_timeline_turns m where m.turn_id = t.id and m.timeline_id = s.active_timeline_id)",
   params: [],
 };
 
-/** The filters of a scan over the turn edges (aliases `e` the edge, `t` the turn, `s` the session), beyond tenant and visibility. */
 export function edgeFilters(unit: MikroUnit, scan: HistoryCandidates): Sql[] {
   return [
     ...(scan.edge === null ? [] : [{ text: "e.edge = ?", params: [scan.edge] }]),
@@ -64,12 +49,10 @@ export function edgeFilters(unit: MikroUnit, scan: HistoryCandidates): Sql[] {
   ];
 }
 
-/** The filters of a scan over the turn summaries (aliases `u` the summary, `t` the turn, `s` the session). */
 export function summaryFilters(unit: MikroUnit, scan: HistoryCandidates): Sql[] {
   return [...(scan.timeline === "active" ? [{ text: "u.timeline_id = s.active_timeline_id", params: [] }] : []), ...filtersOf(unit, scan)];
 }
 
-/** The filters of a scan over file units (aliases `u` the unit, `f` its file, `s` the session), beyond tenant and visibility: the turn filters (edge, timeline) do not apply, the time is when the file was attached. */
 export function fileUnitFilters(unit: MikroUnit, scan: HistoryCandidates): Sql[] {
   return filtersOf(unit, scan, "f.created_at");
 }
@@ -199,10 +182,6 @@ export class MikroSessionSearchRepository implements ISessionSearchRepository {
     }));
   }
 
-  /**
-   * The message documents these (turn, id) pairs name, by `turn_id` and id. A message id is only unique within its turn, so the
-   * read is by turn as well: by id alone it would read every turn's message of that id, of every tenant, to throw most away.
-   */
   private async documents(pairs: readonly { readonly turnId: string; readonly messageId: string }[]): Promise<Map<string, AiMessage>> {
     const found = new Map<string, AiMessage>();
     const wanted = new Set(pairs.map((pair) => `${pair.turnId}\u0000${pair.messageId}`));

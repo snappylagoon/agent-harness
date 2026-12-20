@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 import { PluginTrust, SAFE_MODE_ENV, bootHarness, safeModeFromEnv } from "@agent-harness/kernel";
 import type { IGrantSource } from "@agent-harness/kernel";
 
-// Safe mode (docs/PLUGIN_CAPABILITIES.md): only bundled rows mount; every other row is recorded as failed with the reason.
 
 const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
 const plugin = { name: "idle", apply(): void {} };

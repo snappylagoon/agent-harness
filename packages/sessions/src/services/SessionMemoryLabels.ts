@@ -1,17 +1,3 @@
-/**
- * The memory label registry: seeding, the labels methods and the rules a write follows (`docs/MEMORY.md`, "Labels").
- *
- * One registry per tenant (`memory_labels`). The platform seeds today's four kinds as `system` labels, lazily and idempotently
- * (`memoryLabelsOf` seeds a tenant that has none; the host seeds at start): they cannot be removed or renamed, and only their
- * description may change. Anyone may list; creating, editing and removing a label needs the right to administer the tenant's
- * memory or to configure types (`memory_admin_forbidden`). What a fact may carry is decided here:
- *
- * - **kind**: one name, a `category` label of the registry (or one of the type's own `operations.memory.options.kinds` when it names any).
- * - **tags**: names of the registry, any purpose. A workspace's `repo:` tags are the platform's and never labels.
- * - **mode** (`operations.memory.options.labels.mode`): `create` also lets a new name become a label (`origin` `model` for the extraction
- *   model, `user` for a person's write); `existing` and `off` refuse a name that is not in the registry (a person's write is
- *   refused, the model's is dropped); `off` also gives the model no tags.
- */
 
 import type { AiCaller } from "@agent-harness/core";
 import type { FactLabels } from "@agent-harness/core";
@@ -34,17 +20,12 @@ import type { SessionEnv } from "./Support";
 
 const MAX_DESCRIPTION = 300;
 
-/**
- * Who may change the registry: whoever administers the tenant's memory (`canAdminTenant`, as `memory.admin.*`) or an operator, who also writes
- * the settings of the types that name the labels (`canConfigureTypes`: the desktop app's own token). Anyone else is `memory_admin_forbidden`.
- */
 function requireLabelAdmin(env: SessionEnv, caller: AiCaller, tenant: string): void {
   if (!canAdminTenant(env.access, caller, tenant) && !canConfigureTypes(env.access, caller)) {
     throw new SessionForbidden("memory_admin_forbidden", "you may not change this tenant's memory labels");
   }
 }
 
-/** Seed the system labels of the tenant: each that is missing is added, the rest left as they are (idempotent). */
 export async function seedMemoryLabels(uow: ISessionUnitOfWork, tenant: string): Promise<void> {
   for (const seed of SYSTEM_MEMORY_LABELS) {
     await uow.memoryLabels.ensure(
@@ -53,7 +34,6 @@ export async function seedMemoryLabels(uow: ISessionUnitOfWork, tenant: string):
   }
 }
 
-/** The tenant's labels by name, seeding the system labels the tenant lacks (a new tenant has none). */
 export async function memoryLabelsOf(uow: ISessionUnitOfWork, tenant: string): Promise<ReadonlyMap<string, SessionMemoryLabel>> {
   let labels = await uow.memoryLabels.list(tenant);
   if (SYSTEM_MEMORY_LABELS.some((seed) => !labels.some((label) => label.name === seed.name))) {
@@ -63,7 +43,6 @@ export async function memoryLabelsOf(uow: ISessionUnitOfWork, tenant: string): P
   return new Map(labels.map((label) => [label.name, label] as const));
 }
 
-/** Add a label a write brought (idempotent: a name already there is left as it is). */
 export async function registerMemoryLabel(
   uow: ISessionUnitOfWork,
   tenant: string,
@@ -75,7 +54,6 @@ export async function registerMemoryLabel(
   await uow.memoryLabels.ensure(newSessionMemoryLabel({ tenant, name, purpose, origin, createdBy: by }));
 }
 
-/** A label name as it is kept, or `memory_label_invalid`. */
 export function labelNameOf(name: string): string {
   const normal = normalTag(name);
   if (normal === null || normal.startsWith(REPO_PREFIX)) {
@@ -95,10 +73,8 @@ function descriptionOf(text: string | undefined): string {
   return value;
 }
 
-// ── the methods ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type ListMemoryLabelsInput = { readonly tenant: string; readonly caller: AiCaller };
-/** A label and how many standing facts carry it. */
 export type MemoryLabelUsage = SessionMemoryLabel & { readonly usage: number };
 export type ListMemoryLabelsOutput = { readonly items: readonly MemoryLabelUsage[] };
 
@@ -152,11 +128,6 @@ export type UpdateMemoryLabelInput = {
   readonly description?: string;
 };
 
-/**
- * Rename, change the purpose, or describe a label. A system label's description only: its name and purpose are fixed
- * (`memory_label_system`). A rename rewrites the facts that carry the name (their kind, their tags). A `category` made a
- * `tag` while facts use it as their kind is refused (`memory_label_in_use`).
- */
 export async function updateMemoryLabel(
   env: SessionEnv,
   input: UpdateMemoryLabelInput,
@@ -205,17 +176,10 @@ export type DeleteMemoryLabelInput = {
   readonly tenant: string;
   readonly caller: AiCaller;
   readonly labelId: string;
-  /** Another label the facts that carry this one take instead. */
   readonly reassignTo?: string;
-  /** Take the label off the facts' tags (a fact that has it as its kind needs `reassignTo`). */
   readonly strip?: boolean;
 };
 
-/**
- * Remove a label. A system label is never removed (`memory_label_system`). While facts carry it, the call is refused
- * (`memory_label_in_use`, naming how many) unless `reassignTo` names another label of the tenant, which the facts take, or
- * `strip` takes it off their tags.
- */
 export async function deleteMemoryLabel(
   env: SessionEnv,
   input: DeleteMemoryLabelInput,
@@ -257,9 +221,7 @@ export async function deleteMemoryLabel(
   return { removed: true, rewritten: carrying.length };
 }
 
-// ── the rules a write follows ─────────────────────────────────────────────────────────────────────────────────────
 
-/** What the session's settings say about labels: the mode, and the type's own closed list of kinds when it names one. */
 export async function labelRulesOf(
   env: SessionEnv,
   session: Session,
@@ -268,10 +230,6 @@ export async function labelRulesOf(
   return { mode: memoryLabelsMode(config), kinds: memoryKindList(config) };
 }
 
-/**
- * What the extraction operation is told about labels for a turn: the mode, and the labels it may choose from (the tenant's
- * registry). Mode `off` lists the categories only. The type's closed list of kinds, when it names one, is the operation's `kinds`.
- */
 export async function extractionLabelsOf(uow: ISessionUnitOfWork, tenant: string, mode: MemoryLabelsMode): Promise<FactLabels> {
   const labels = [...(await memoryLabelsOf(uow, tenant)).values()];
   const named = (label: SessionMemoryLabel): { name: string; description: string } => ({ name: label.name, description: label.description });
@@ -282,11 +240,6 @@ export async function extractionLabelsOf(uow: ISessionUnitOfWork, tenant: string
   };
 }
 
-/**
- * The kind a person's write may use, as it is kept. The type's `operations.memory.options.kinds`, when it names any, is the closed list.
- * Otherwise a `category` label of the registry; in mode `create` a new name becomes one (origin `user`). Anything else is
- * `memory_kind_not_allowed`.
- */
 export async function checkedKind(env: SessionEnv, session: Session, kind: string, by: AiCaller): Promise<string> {
   const rules = await labelRulesOf(env, session);
   if (rules.kinds !== null) {
@@ -309,11 +262,6 @@ export async function checkedKind(env: SessionEnv, session: Session, kind: strin
   throw new SessionRefused("memory_kind_not_allowed", `'${kind}' is not one of this session's kinds: ${categories.join(", ")}`);
 }
 
-/**
- * The tags a person's write may use (already normalised by `tagsChecked`). A name of the registry is kept; a new one becomes
- * a label in mode `create` (origin `user`) and is refused otherwise (`memory_label_not_found`). `repo:` tags are the
- * platform's and pass.
- */
 export async function checkedLabelTags(env: SessionEnv, session: Session, tags: readonly string[], by: AiCaller): Promise<readonly string[]> {
   const own = tags.filter((tag) => !tag.startsWith(REPO_PREFIX));
   if (own.length === 0) {

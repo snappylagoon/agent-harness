@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// A row with a disclosure toggles from its whole width, not only from its text: the trigger of a trace row and the header of an agent message are full-width
-// buttons (the chevron stays next to the text). Class strings are read from the sources (happy-dom has no layout).
 
 const APP = ["agent", "harness", "app"].join("-");
 const SRC = join(import.meta.dir, "..", "..", "apps", APP, "src");

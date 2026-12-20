@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLAMP_LINES, ClampEvent, ClampState, EXPANDED_MAX_HEIGHT, MAX_EXPANDED_CHARS, boxTakesWheel, cappedText, clampReducer, clampStateOf, overflowsBox, overflowsLines, resetClamps, sendClamp } from "@agent-harness/app/lib/Clamp";
 
-// "Show full message": the reducer, the line rule and the store (pure), and the sources of the places that used to scroll (happy-dom has no layout).
 
 const LINE = 24;
 
@@ -76,7 +75,6 @@ describe("the scroll box of an expanded message", () => {
     expect(EXPANDED_MAX_HEIGHT).toBe("32rem");
   });
 
-  // 1000px of content in a 500px box
   test.each([
     ["down from the top", 100, 0, true],
     ["down in the middle", 100, 250, true],

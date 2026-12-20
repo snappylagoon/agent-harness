@@ -8,9 +8,6 @@ import type { CallContext } from "./Context";
 import { canSee, changeItem, changeStream, parseAfter, snapshotItem } from "./Streams";
 import type { StreamItem } from "./Streams";
 
-// The five `*.watch` subscriptions as views over the host's bus (`host.changes`). Each item's cursor is the seq of its event, `after`
-// resumes after one, and a gap marker tells a subscriber that fell below the retention floor. Each subscriber's own caller is checked
-// per event: the bus tells everybody everything.
 
 type Change<K extends DomainChange["kind"]> = Extract<DomainChange, { kind: K }>;
 
@@ -33,14 +30,12 @@ export function watchSessions(c: CallContext, p: Params): AsyncGenerator<StreamI
     },
     async (change) => {
       if (change.kind === "turn_changes" && (sessionId === undefined || change.sessionId === sessionId)) {
-        // a turn's file changes: told to whoever may view the session
         return (await canSee(c.host, caller, change.sessionId)) ? changeItem("sessions.watch", { change: "turn_changes", sessionId: change.sessionId, turnId: change.turnId, files: change.files }, change) : null;
       }
       if (change.kind !== "session" || (sessionId !== undefined && change.sessionId !== sessionId)) {
         return null;
       }
       if (change.change === "deleted") {
-        // the owner is told, and so is a member of the project the session was bound to (the tombstone names it)
         const told = change.tenant === c.host.tenant && (change.ownerId === caller.id || (change.projectId != null && (await c.host.withEnv(async (env) => isProjectMember(env, caller, change.projectId as string)))));
         return told ? changeItem("sessions.watch", { change: "deleted", session: { id: change.sessionId } }, change) : null;
       }
@@ -49,7 +44,6 @@ export function watchSessions(c: CallContext, p: Params): AsyncGenerator<StreamI
   );
 }
 
-/** The turn-level item of a waiting turn (the shape `listWaiting` gives), as `approvals.watch` spells it. */
 const turnEvent = (entry: { readonly sessionId: string; readonly turnId: string; readonly kind: string; readonly askId: string; readonly tool: string; readonly input: unknown; readonly title: string; readonly deadline: unknown }) => ({
   change: "raised",
   turn: { sessionId: entry.sessionId, turnId: entry.turnId, kind: entry.kind, askId: entry.askId, tool: entry.tool, input: entry.input, title: entry.title, deadline: entry.deadline },
@@ -78,7 +72,6 @@ export function watchApprovals(c: CallContext, p: Params): AsyncGenerator<Stream
         if (sessionId !== undefined && change.sessionId !== sessionId) {
           return null;
         }
-        // the waiting list is the caller's own view: a turn of a session the caller may not see is not in it
         const waiting = await c.host.listWaiting({ caller });
         const entry = waiting.items.find((candidate) => candidate.turnId === change.turnId && (change.askId === null || candidate.askId === change.askId));
         return entry === undefined ? null : changeItem("approvals.watch", turnEvent(entry), change);
@@ -105,7 +98,6 @@ export function watchJobs(c: CallContext, p: Params): AsyncGenerator<StreamItem,
   );
 }
 
-/** `ui.watch`: the served UI set may have changed. No snapshot and no check per subscriber: the event carries a revision only, the list does the scope check. */
 export function watchUi(c: CallContext, p: Params = {}): AsyncGenerator<StreamItem, void, undefined> {
   return changeStream(
     c.host,

@@ -1,9 +1,3 @@
-/**
- * What a model behind an OpenAI-shaped endpoint passes. Chat Completions never returns reasoning text, only
- * `reasoning_tokens`: replayable or summarised reasoning comes through the Responses API, a separate converter. So a model
- * declares `reasoning` here only when the server takes `reasoning_effort` (the effort is honoured, the text is not returned).
- * OpenRouter takes the whole chat shape, so its capabilities are the whole `Parameter` set minus what the model lacks.
- */
 
 import { ChatPartType, StructuredOutputs } from "../Converter";
 import type { ConverterCapabilities, ModelRef } from "../Converter";
@@ -11,12 +5,10 @@ import { Param } from "../Policy";
 import { OpenAiFlavour } from "./OpenAiWire";
 
 export type OpenAiModelFacts = {
-  /** The `reasoning_effort` values the model takes; none when it does not reason. */
   readonly reasoningEfforts?: ReadonlySet<string>;
   readonly vision?: boolean;
   readonly audio?: boolean;
   readonly tools?: boolean;
-  /** `developer` is the role of o-series and gpt-5 models; older ones take `system`. */
   readonly developerRole?: boolean;
 };
 
@@ -38,10 +30,8 @@ const OPENAI_PARAMETERS: readonly string[] = [
   Param.StructuredOutputs,
 ];
 
-/** What only OpenRouter takes, on top of the OpenAI set. */
 const OPENROUTER_EXTRAS: readonly string[] = [Param.TopK, Param.MinP, Param.TopA, Param.RepetitionPenalty];
 
-/** The `service_tier` values OpenAI takes; `ultrafast` has no equivalent. */
 export const OPENAI_SERVICE_TIERS: ReadonlySet<string> = new Set(["auto", "default", "flex", "priority", "scale"]);
 
 export function openAiCapabilities(model: ModelRef, flavour: OpenAiFlavour, factsOf: OpenAiFactsOf = () => undefined): ConverterCapabilities {

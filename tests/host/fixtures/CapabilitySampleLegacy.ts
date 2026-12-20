@@ -1,8 +1,5 @@
 import { definePlugin, registerTurnTools } from "@agent-harness/kernel";
 
-// A bundled plugin with the `capabilities` field ABSENT (the legacy rule): it gets the six contribute_* names and nothing else. Its apply tries
-// `registerTurnTools` (refused) and registers one entry in each of the six contribute_* registries. What each try did is kept in
-// `globalThis.capSampleLegacy` as { turnTools: <error code or "allowed">, contribute: { <registry>: <"ok" or error code> } }.
 const g = globalThis as Record<string, unknown>;
 
 const outcome = (work: () => unknown): string => {

@@ -7,8 +7,6 @@ import { METHOD_LIST, PLUGIN_DATA_API_BATCH_MAX } from "@agent-harness/protocol/
 import { PLUGIN_REACTION_ACCESS_LEVELS, PLUGIN_REACTION_ACTION_KINDS, PluginDataRecord } from "@agent-harness/protocol/methods/PluginData";
 import { Scope } from "@agent-harness/protocol/Scopes";
 
-// The catalogue of `plugin_data.*` (docs/PLUGIN_DATA.md, "Public API"): the shape of the fixed method set, and the case guard that
-// leaves the plugin's own field names alone.
 
 const methods = METHOD_LIST.filter((method) => method.method.startsWith("plugin_data."));
 

@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { Service, bootHarness } from "@agent-harness/kernel";
 import type { IKernel, IVersionRecordOptions } from "@agent-harness/kernel";
 
-// `skills-authored`: the skills the model writes (`skill_write`), live at once and back after a restart.
 
 const kernels: IKernel[] = [];
 const dirs: string[] = [];
@@ -28,7 +27,6 @@ async function boot(directory: string): Promise<IKernel> {
   return kernel;
 }
 const create = async (kernel: IKernel, input: Record<string, unknown>): Promise<unknown> => await kernel.root.tools.get("skill_write")!.handler(input, {} as never);
-/** A `versions` seam that keeps what it is given, or throws when `failing`. */
 class StubVersions extends Service {
   readonly recorded: { readonly key: string; readonly content: Record<string, unknown> | null; readonly options: IVersionRecordOptions }[] = [];
   failing = false;

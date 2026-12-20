@@ -9,8 +9,6 @@ import { listJobs } from "@agent-harness/sessions/services/SessionJobs";
 import type { ITaskFolderMaker } from "@agent-harness/sessions/services/TaskFolderMaker";
 import { ScriptedGenerator, ann, answer, childrenOfLead, delegateAgent, subAgentWorld, toolCall, until } from "./SubAgentSupport";
 
-// A delegate with `taskFolder: optional` may be called with `task_folder`: the host's seam makes the folder before the child exists,
-// and the child works in it. A folder that cannot be made starts nothing.
 
 const PROJECT = "project-1";
 
@@ -24,7 +22,6 @@ const builder = (background: boolean): AiDelegate => ({
 
 type Made = { readonly projectId: string; readonly name: string; readonly parent: string };
 
-/** A world whose lead chat is in `PROJECT`, in the folder `lead-folder`, and whose seam records what it was asked. */
 async function world(background: boolean, input: Record<string, unknown>, maker: (made: Made[]) => ITaskFolderMaker | null) {
   const lead = new ScriptedGenerator(toolCall("builder", { id: "t1", input: { task: "build", ...input } }), answer("asked"));
   const w = await subAgentWorld([], () => [builder(background)], { lead });
@@ -94,7 +91,6 @@ describe("a delegate's task_folder", () => {
     const w = await subAgentWorld([], () => [builder(true)], { lead });
     await w.uow.sessionProjects.bind(newSessionProject({ sessionId: w.session.id, projectId: PROJECT, workspace: "lead-folder" }));
     await w.uow.commit();
-    // Simulate SQLite single-connection lease tracking: any read on `sessionProjects` holds the lease until `commit()`/`rollback()`.
     let leaseHeld = false;
     const origGet = w.uow.sessionProjects.get.bind(w.uow.sessionProjects);
     const origCommit = w.uow.commit.bind(w.uow);

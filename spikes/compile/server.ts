@@ -1,5 +1,3 @@
-// Spike 3: the standalone server. The token comes from SPIKE_TOKEN. It emits 5 events at start, 200 ms apart, then waits.
-//   SPIKE_TOKEN=secret bun server.ts
 const token = process.env.SPIKE_TOKEN;
 if (!token) throw new Error("SPIKE_TOKEN is required");
 import { startServer } from "./serve";

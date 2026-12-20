@@ -4,7 +4,6 @@ import { DRAFT, PendingEventKind as E, PendingSessionKind as K, dispatchPending,
 import type { PendingEvent, PendingState } from "@agent-harness/app/features/chat/PendingSession";
 import { SendStep } from "@agent-harness/app/features/chat/SendSteps";
 
-// The transition table of the optimistic first message (PendingSession.ts): draft -> creating -> live | failed.
 
 afterEach(resetPending);
 
@@ -48,7 +47,6 @@ describe("the pending session machine", () => {
     expect(isPending("s1")).toBe(true);
     dispatchPending({ kind: E.Retry, sessionId: "s1" });
     dispatchPending({ kind: E.Started, sessionId: "s1" });
-    // settling: the host has the session, so it is no longer a guess of the client
     expect(isPending("s1")).toBe(false);
     expect(pendingOf("s1").kind).toBe(K.Settling);
     dispatchPending({ kind: E.Confirmed, sessionId: "s1", externalRef: "r1" });

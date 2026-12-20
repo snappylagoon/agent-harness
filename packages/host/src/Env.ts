@@ -18,7 +18,6 @@ import type { MemoryEmbedding, SessionEnv } from "@agent-harness/sessions/servic
 import type { MemorySearchHost } from "@agent-harness/sessions/MemoryQuery";
 import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
 
-/** What the host fixes for every env it builds: values, not seams. */
 export type EnvFixed = {
   readonly worker: string;
   readonly agents: IAgentSource | null;
@@ -29,31 +28,21 @@ export type EnvFixed = {
   readonly onRequestExpired: SessionEnv["onRequestExpired"];
   readonly onQueueEvent: SessionEnv["onQueueEvent"];
   readonly onTurnPending: SessionEnv["onTurnPending"];
-  /** What looks a `/name` up for a message that expands commands (the `commands` registry); null: none. */
   readonly commands: ICommandGate | null;
-  /** The deployment's hooks, one dispatcher for the host's life (`createHost({ hooks })`); null: none. */
   readonly hooks: HookDispatcher | null;
   readonly searchTimeoutSeconds: number | null;
-  /** Makes the task folder a delegate asks for (`task_folder`); null: none. */
   readonly taskFolders?: SessionEnv["taskFolders"];
-  /** Reads the git folders of a session and their branches at a turn's start (the separators `folder_added`, `branch_changed`); null: none. */
   readonly workspaceProbe?: SessionEnv["workspaceProbe"];
   readonly client: AiClient;
-  /** The way to open a unit of its own, as the storage allows it now (null: units are shared). Asked at each use. */
   readonly openUnitNow: () => (() => ISessionUnitOfWork) | null;
 };
 
 const identity = (text: string): string => text;
 
-/** `text` with the secrets seam's redactor applied, read at the call (a remounted seam is followed). */
 function scrubbed(ctx: Context, text: string): string {
   return liveRedactor(ctx)?.scrub(text) ?? text;
 }
 
-/**
- * The harnesses of the kernel's `harnesses` registry, asked at each use through the router: a harness a plugin mounts (a CLI)
- * is known to `requireHarness`, and one unmounted is not. With no router mounted, our own loop alone.
- */
 class MountedHarnesses extends AiHarnessRegistry {
   constructor(private readonly ctx: Context) {
     super();
@@ -91,11 +80,6 @@ class MountedHarnesses extends AiHarnessRegistry {
   }
 }
 
-/**
- * A `SessionEnv` over `uow` whose members that come from the registries and seams are getters: read at each use, so a plugin
- * reload (a swapped clock, a new access policy, another embedding, a CLI harness mounted late) is followed, never frozen. Do
- * not spread it to keep it: `{ ...env }` reads every getter once. `overrides` win, as plain values.
- */
 export function liveSessionEnv(
   ctx: Context,
   uow: ISessionUnitOfWork,
@@ -136,7 +120,6 @@ export function liveSessionEnv(
     },
     get trace() {
       const trace = liveTrace(ctx);
-      // every line the trace writes goes through the secrets redactor first (one place: the write path's own `redact`)
       return trace === null || liveRedactor(ctx) === null ? trace : { ...trace, redact: (line: string) => (trace.redact ?? identity)(scrubbed(ctx, line)) };
     },
     get secrets() {
@@ -153,7 +136,6 @@ export function liveSessionEnv(
     },
     get screen() {
       const screen = liveScreen(ctx);
-      // the configured screen, after the secrets redactor: stored free text never holds a value the store resolved
       return screen === null || liveRedactor(ctx) === null ? screen : (text: string) => screen(scrubbed(ctx, text));
     },
     get hooks() {
@@ -172,6 +154,5 @@ export function liveSessionEnv(
       };
     },
   };
-  // an override replaces its member as a plain value; the other members stay live
   return Object.defineProperties(env, Object.fromEntries(Object.entries(overrides).map(([key, value]) => [key, { value, enumerable: true, configurable: true }]))) as SessionEnv;
 }

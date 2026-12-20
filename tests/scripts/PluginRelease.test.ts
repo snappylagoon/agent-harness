@@ -14,7 +14,6 @@ afterAll(() => {
 
 type Shape = { readonly manifest: boolean; readonly styles: "none" | "root" | "src" };
 
-/** A temp plugin folder: package.json, src/index.ts and the optional files. */
 function makeFolder(shape: Shape): string {
   const dir = mkdtempSync(join(tmpdir(), "plugin-release-"));
   temps.push(dir);

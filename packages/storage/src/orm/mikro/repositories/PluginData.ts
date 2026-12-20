@@ -1,4 +1,3 @@
-/** `MikroPluginDataRepository`: `IPluginDataRepository` over MikroORM. Every record statement carries the whole key. `writeRecord` is the ONE writer of a record and its change event (tests/guards/PluginWritePath.test.ts). */
 
 import { AiErrorCode, PLUGIN_EVENT_REDACTED, PLUGIN_EVENT_RETENTION, PluginChangeOp, decodePluginCursor, encodePluginCursor, newId } from "@agent-harness/core";
 import type { PluginDataFilter, PluginDataScalar } from "@agent-harness/core";
@@ -260,7 +259,6 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     let removed = await this.unit.delete(PluginEventEntity, { occurredAt: { $lt: new Date(now.getTime() - PLUGIN_EVENT_RETENTION.days * 86_400_000) } });
     const tenants = await select<{ tenant: string }>(this.unit, "select distinct tenant from plugin_events");
     for (const { tenant } of tenants) {
-      // the oldest seq of the newest `rows`: everything below it goes
       const oldest = await select<{ seq: number | string }>(
         this.unit,
         "select seq from plugin_events where tenant = ? order by seq desc limit 1 offset ?",
@@ -273,11 +271,6 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     return removed;
   }
 
-  /**
-   * THE write path of a record: `write` changes the row and says whether it won; a winner gets its change event in the same unit,
-   * and the wake goes out after the commit (the transactional bus path). A loser writes nothing. On PostgreSQL the advisory lock
-   * makes seq order equal commit order; on SQLite and libSQL the single writer transaction does.
-   */
   async writeRecord(op: PluginChangeOp, before: PluginRecord | null, after: PluginRecord, meta: PluginWriteMeta, write: () => Promise<boolean>): Promise<boolean> {
     if (!(await write())) {
       return false;
@@ -308,7 +301,6 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
       correlationId: meta.correlationId ?? null,
       depth: meta.depth ?? 0,
     };
-    // not `unit.insert`: the new seq is wanted back
     const seq = Number(await this.unit.use(async (em) => await em.insert(PluginEventEntity, row as never)));
     await emitEvent(this.unit, pluginDataEventType(row.plugin, row.collection, op) as EventTypeName, `${row.plugin}/${row.collection}`, {
       tenant: row.tenant,
@@ -322,15 +314,12 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
   }
 }
 
-/** One named constant for the PostgreSQL advisory lock that orders the plugin events. */
 const PLUGIN_EVENTS_LOCK = 7_300_301;
 
-/** A change event with a payload over this many bytes keeps its ids and `changed`, not the values. */
 const PAYLOAD_CAP_BYTES = 64 * 1024;
 
 const byteSize = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
 
-/** The data with each secret top-level field replaced by the marker (a field that is absent stays absent). */
 function redact(data: Record<string, unknown>, secrets: readonly string[]): Record<string, unknown> {
   const copy = { ...data };
   for (const name of secrets) {
@@ -341,7 +330,6 @@ function redact(data: Record<string, unknown>, secrets: readonly string[]): Reco
   return copy;
 }
 
-/** The field names a write touched: all the fields of a create or delete, the ones that differ for an update (secret names included). */
 function changedFields(op: PluginChangeOp, before: Record<string, unknown> | null, after: Record<string, unknown>): string[] {
   if (op === PluginChangeOp.Create) {
     return Object.keys(after).sort();
@@ -357,7 +345,6 @@ function changedFields(op: PluginChangeOp, before: Record<string, unknown> | nul
 const TABLE = "plugin_records";
 const FILES = "plugin_files";
 
-/** The key of a record's file rows. */
 const fileWhere = (key: PluginDataKey, recordId: string) => ({
   tenant: key.tenant,
   plugin: key.plugin,
@@ -391,17 +378,12 @@ export function recordOf(row: RawRow): PluginRecord {
   };
 }
 
-/** A row's value for a sort field, as the cursor keeps it (null when the field is absent or not a scalar). */
 function sortValue(row: PluginRecord, field: string): PluginDataScalar | null {
   const value: unknown =
     field === "id" ? row.id : field === "version" ? row.version : field === "created_at" ? row.createdAt?.getTime() : field === "updated_at" ? row.updatedAt?.getTime() : row.data[field];
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? value : null;
 }
 
-/**
- * The live rows of the given scopes; an id live in a later scope hides the rows of the earlier ones. Every statement carries the
- * keys itself, so no filter can widen it.
- */
 function visible(keys: readonly PluginDataKey[]): Sql {
   const scopes = keys.map((key, index) => {
     const own: Sql = { text: "r.tenant = ? and r.plugin = ? and r.collection = ? and r.scope_kind = ? and r.scope_id = ?", params: [key.tenant, key.plugin, key.collection, key.scopeKind, key.scopeId] };

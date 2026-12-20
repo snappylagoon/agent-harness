@@ -15,7 +15,6 @@ const bob = AiCallerSchema.parse({ id: "bob" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** An owner-only policy whose operators are the callers named here (none by default). */
 class Operators extends OwnerOnly {
   constructor(private readonly names: readonly string[]) {
     super();
@@ -56,12 +55,10 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
 
-/** A session of ann's with one finished turn. */
 async function withTurn(host: IHost): Promise<{ sessionId: string; turnId: string }> {
   const { session } = await host.createSession({ caller: ann });
   const { turn } = await host.generate({ caller: ann, sessionId: session.id, message: "hi" });

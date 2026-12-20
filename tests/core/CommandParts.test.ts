@@ -7,8 +7,6 @@ import { transcript } from "@agent-harness/core/operations/Inputs";
 import { partTokens, roughMessageTokens } from "@agent-harness/core/Tokens";
 import { TEXT_SOURCE_KINDS } from "@agent-harness/protocol/TextSourceKind";
 
-// A prompt command is stored as two text parts: the line typed for it (`command_line`: shown, never sent) and its expansion (`command`: sent,
-// never shown). One message, read five ways: as a person, as an operation, as the model, as the skill list, as a search index.
 
 const line = { kind: "text", text: "/review src/a.ts", source: { kind: "command_line", name: "review" } };
 const expansion = { kind: "text", text: "Review the changes. src/a.ts", source: { kind: "command", name: "review" } };

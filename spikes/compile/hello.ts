@@ -1,5 +1,3 @@
-// Spike 1: the smallest host: a libSQL file store in a temp folder, the fake provider, one scripted turn.
-//   bun spikes/compile/hello.ts
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

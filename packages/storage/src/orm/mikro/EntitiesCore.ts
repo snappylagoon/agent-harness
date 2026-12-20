@@ -1,18 +1,3 @@
-/**
- * The mikro adapter's schema: one `EntitySchema` per table, no decorators and no entity classes.
- *
- * One entity per table, property for property the record's fields: this is the schema, the only one. An entity here is only a description: the repositories never hold one. Records stay plain
- * objects, written with `em.insert` / `em.nativeUpdate` and read with `disableIdentityMap`, copied to plain objects (`Unit.ts`).
- *
- * This file: the core tables (session types and their settings, sessions, timelines, turns, jobs). The other groups are
- * `EntitiesRecords.ts` (messages, tool calls, feedback, events, summaries, traces, usage), `EntitiesMemory.ts` and
- * `EntitiesAsks.ts` (settings, requests, approval asks); `Entities.ts` puts them together. The composite foreign keys onto
- * `prompts` are not declared: there is no `prompts` table (docs/STORAGE.md, "Composite foreign keys").
- *
- * The check that a record and its table agree is a runtime one
- * (`ENTITY_OF_RECORD`, and the mikro feature's "every field of a record is a property of its entity"), because an
- * `EntitySchema` is a runtime value.
- */
 
 import { hotIndexesFor } from "./Indexes";
 import type { EntitySchema } from "@mikro-orm/core";
@@ -44,8 +29,6 @@ export const SessionTypeSettingsEntity: EntitySchema<any> = table("SessionTypeSe
   ...layer(),
 });
 
-// A session's own layer over its type's. A table of its own, not a column of `sessions`: `createSchema` adds missing tables to an
-// existing store and never columns. No foreign key, like the usage ledger: deleting a session deletes its rows (`SessionRepository.delete`).
 export const SessionSettingsEntity: EntitySchema<any> = table("SessionSettings", "session_settings", {
   sessionId: text("session_id", { primary: true }),
   version: integer("version", { primary: true }),
@@ -60,7 +43,6 @@ export const SessionEntity: EntitySchema<any> = table(
     tenant: text("tenant"),
     agentRef: text("agent_ref"),
     sessionType: reference(() => SessionTypeEntity, "session_type"),
-    // sessions, timelines and turns point at one another
     activeTimelineId: reference(() => SessionTimelineEntity, "active_timeline_id", { nullable: true }),
     ownerId: text("owner_id"),
     title: nullableText("title"),
@@ -70,7 +52,6 @@ export const SessionEntity: EntitySchema<any> = table(
     forkedFromTurnId: reference(() => SessionTurnEntity, "forked_from_turn_id", { nullable: true }),
     trigger: text("trigger"),
     source: nullableText("source"),
-    // lineage, not integrity: no foreign key
     parentSessionId: nullableText("parent_session_id"),
     parentTurnId: nullableText("parent_turn_id"),
     parentCallId: nullableText("parent_call_id"),
@@ -211,7 +192,6 @@ export const SessionJobEntity: EntitySchema<any> = table(
   },
 );
 
-/** The core entities, in the order `createSchema` may make them. */
 export const CORE_ENTITIES: readonly EntitySchema<any>[] = [
   SessionTypeEntity,
   SessionTypeSettingsEntity,
@@ -223,7 +203,6 @@ export const CORE_ENTITIES: readonly EntitySchema<any>[] = [
   SessionJobEntity,
 ];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it: what the mapping check compares. */
 export const CORE_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   SessionType: { entity: SessionTypeEntity, fields: Object.keys(newSessionType({ code: "c", name: "n" })) },
   SessionTypeSettings: {

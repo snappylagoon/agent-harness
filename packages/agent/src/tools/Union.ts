@@ -13,27 +13,10 @@ import {
 import { AiLifetimes, enterAll } from "./Lifetime";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
-/**
- * Several tool runtimes as one, each tool under the name its runtime lists it by; and a runtime narrowed to a grant.
- *
- *     union(sourcesRuntime, new McpRuntime("tools", http(url)))   // what a spec's sources and its MCP servers serve
- *     new AiGrantedTools(runtime, ["jira___get_issue"])            // only these, whatever the runtime serves
- *
- * - **`AiToolUnion`**: lists what each runtime lists for the run's enabled tools, and sends a call to the runtime that
- *   listed it. A name two runtimes both list is refused when listed (`Error`), never resolved by order. Unlike
- *   `AiToolRouter`, no runtime's names are prefixed: a spec-named MCP server's tools keep the names it serves (a client's
- *   bundle already serves `target___tool`). Unlike `withOwnTools`, nothing is offered past the enabled list: these are
- *   tools the agent was given, so its grant, access, approvals and screen apply to them.
- * - **`AiGrantedTools`**: a runtime that lists and invokes only the granted names. A call to any other is refused
- *   (`not_granted`) and never reaches the runtime: the grant is checked here as well as by whoever serves the tools.
- *
- * Every runtime's lifetime is passed on: opened for the run, closed after it.
- */
 function refused(code: string, message: string): AiToolFailed {
   return aiToolFailedWith(AiToolErrorKind.Denied, code, message, false);
 }
 
-/** What the wrappers share: they hold runtimes, open them for a run and close them after it. */
 abstract class Lifetimes {
   private stack: AiLifetimes | null = null;
   private opening: Promise<AiLifetimes> | null = null;
@@ -41,7 +24,6 @@ abstract class Lifetimes {
   protected constructor(private readonly held: readonly IAiToolRuntime[]) {}
 
   async open(): Promise<this> {
-    // a second open reuses the stack held or being entered: the first is never replaced, so it is never leaked
     if (this.stack !== null) {
       return this;
     }
@@ -105,13 +87,11 @@ export class AiToolUnion extends Lifetimes implements IAiToolRuntime {
     return owner.invoke(call);
   }
 
-  /** Whether the source that serves the tool says the call needs no asking. */
   unasked(call: AiUnaskedCall): boolean {
     return this.owner.get(call.tool)?.unasked?.(call) === true;
   }
 }
 
-/** The given runtimes as one; the one itself when there is one; `null` for none. */
 export function union(...runtimes: (IAiToolRuntime | null | undefined)[]): IAiToolRuntime | null {
   const given = runtimes.filter((runtime): runtime is IAiToolRuntime => runtime !== null && runtime !== undefined);
   if (given.length === 0) {
@@ -142,7 +122,6 @@ export class AiGrantedTools extends Lifetimes implements IAiToolRuntime {
     return this.runtime.invoke(call);
   }
 
-  /** Whether the runtime says this call needs no asking (see `IAiToolRuntime.unasked`). */
   unasked(call: AiUnaskedCall): boolean {
     return this.runtime.unasked?.(call) === true;
   }

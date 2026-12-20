@@ -15,7 +15,6 @@ import { asTenantAdmin } from "../db/support";
 import { ann, bob, freshEnv } from "./ServicesCSupport";
 
 
-/** The same environment under a policy where only `operator` configures types. */
 class Operators extends OwnerOnly {
   override canConfigureTypes(caller: { id: string }): boolean {
     return caller.id === "operator";

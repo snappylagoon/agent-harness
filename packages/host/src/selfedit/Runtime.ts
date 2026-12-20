@@ -5,7 +5,6 @@ import { createHost } from "../Host";
 import type { HostOptions, IHost } from "../Host";
 import { PLUGIN_OVERRIDES_ENV } from "../methods/PluginOverrides";
 
-/** Already resolved installed configuration; not a public job input or authority override. */
 export type SelfEditRuntimeOptions = Omit<HostOptions, "kernel" | "plugins" | "modules" | "previousWorker" | "loops"> & {
   readonly plugins: readonly IPluginRowInput[];
   readonly modules: Readonly<Record<string, object>>;
@@ -16,14 +15,9 @@ export interface SelfEditRuntime {
   readonly validationStorage: IStorage;
   readonly observerStorage: IStorage;
   readonly bus: StoredBus;
-  /** Caller first closes its observation subscription; closing never proves native process exit. */
   close(): Promise<void>;
 }
 
-/** Serverless boot over the existing installed Host, registry/session-agent and stored-bus owners.
- * No Host.start: this process runs only the explicitly claimed Source invocation.
- * Each long-lived reader has a different connection from the parent journal and bus.
- */
 export async function createSelfEditRuntime(input: SelfEditRuntimeOptions): Promise<SelfEditRuntime> {
   const { modules, ...captured } = input;
   let options: SelfEditRuntimeOptions;
@@ -37,7 +31,6 @@ export async function createSelfEditRuntime(input: SelfEditRuntimeOptions): Prom
   let host: IHost | undefined, validation: IStorage | undefined, events: IStorage | undefined, observer: IStorage | undefined, bus: StoredBus | undefined;
   let closing: Promise<void> | undefined;
   const close = () => closing ??= (async () => {
-    // Attempt every owner even if one disposal fails; no forgotten native/database consumer.
     let failed = false;
     for (const dispose of [() => bus?.close(), () => host?.dispose(), () => observer?.close(), () => validation?.close(), () => events?.close()]) {
       try { await dispose(); } catch { failed = true; }

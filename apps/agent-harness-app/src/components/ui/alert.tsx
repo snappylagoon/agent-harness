@@ -23,10 +23,6 @@ const alertVariants = cva(
 
 const INTERACTIVE = "a, button, input, select, textarea, summary, [role=button], [role=link]"
 
-/**
- * With `onDismiss` the alert can be closed: by its close button, or by pressing the alert itself (a press on a link, button or field inside
- * it does not count). Without it the alert states a condition that is still true and stays.
- */
 function Alert({
   className,
   variant,

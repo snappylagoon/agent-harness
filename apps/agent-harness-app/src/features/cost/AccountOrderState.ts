@@ -10,7 +10,6 @@ function savedOrder(): AccountOrder {
   return { kind: OrderPhase.Idle, order: Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === "string"))] : [] };
 }
 
-/** One feature-owned reducer shared through the existing query cache. Only settled orders reach storage. */
 export function useAccountOrder(accounts: readonly { id: string }[] | undefined) {
   const queries = useQueryClient();
   const { data: state } = useQuery({ queryKey: keys.usage.accountOrder, queryFn: savedOrder, initialData: savedOrder, enabled: false, staleTime: Infinity, gcTime: Infinity });

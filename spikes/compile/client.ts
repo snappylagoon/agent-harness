@@ -1,6 +1,3 @@
-// Spike 3 client: starts the server program, checks the token, REST, the WebSocket with a cursor, a sleeping-client reconnect that
-// resumes from its cursor, and the three ways to stop it.
-//   bun client.ts <exe, or "bun server.ts"> [--shutdown-modes]
 const command = (process.argv[2] ?? "").split(" ");
 const TOKEN = "spike-token-" + crypto.randomUUID();
 const deadline = setTimeout(() => { console.log("STALE: client check ran over 90 s"); process.exit(3); }, 90_000);
@@ -24,7 +21,6 @@ async function start(): Promise<{ proc: ReturnType<typeof Bun.spawn>; base: stri
     for (const line of buffer.split("\n").slice(0, -1)) { lines.push(line); try { const j = JSON.parse(line); if (j.event === "listening") base = j.url; if (j.event === "ready") ready = j; } catch {} }
     buffer = buffer.slice(buffer.lastIndexOf("\n") + 1);
   }
-  // keep draining stdout so the child never blocks on a full pipe
   void (async () => { for (;;) { const { value, done } = await reader.read(); if (done) return; for (const l of decoder.decode(value).split("\n")) if (l) lines.push(l); } })();
   if (base === "") throw new Error("STALE: server did not print its URL in 20 s; " + lines.join("|"));
   return { proc, base, lines, startMs: Math.round(performance.now() - t), ready };
@@ -54,7 +50,6 @@ check("info with a wrong token (same length) is 401", (await fetch(s.base + "/ap
 check("info with the token", (await fetch(s.base + "/api/v1/harness/info", { headers: auth })).status === 200);
 check("ws with a wrong token is refused", await socket(s.base, 0, "nope").then(() => false, () => true));
 
-// stream, then the client "sleeps": close the socket, let the server emit more, reconnect with the cursor
 const a = await socket(s.base, 0);
 await waitFor("3 events", () => a.events.length >= 3);
 const cursor = a.events[2].seq;
@@ -72,17 +67,14 @@ check("a live event arrives after the replay", true);
 b.ws.close();
 
 if (process.argv.includes("--shutdown-modes")) {
-  // 1. stdin close
   s.proc.stdin.end();
   const t1 = performance.now();
   await Promise.race([s.proc.exited, Bun.sleep(8000)]);
   check("stdin close stops the server", s.proc.exitCode === 0, `exit ${s.proc.exitCode} in ${Math.round(performance.now() - t1)}ms, said ${s.lines.filter((l) => l.includes("shutdown")).join("")}`);
-  // 2. REST
   const r = await start();
   await fetch(r.base + "/api/v1/harness/shutdown", { method: "POST", headers: auth });
   await Promise.race([r.proc.exited, Bun.sleep(8000)]);
   check("POST /api/v1/harness/shutdown stops the server", r.proc.exitCode === 0, `exit ${r.proc.exitCode}, said ${r.lines.filter((l) => l.includes("shutdown")).join("")}`);
-  // 3. signals
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
     const g = await start();
     g.proc.kill(sig);

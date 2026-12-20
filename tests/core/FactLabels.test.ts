@@ -5,7 +5,6 @@ import type { AiMessage } from "@agent-harness/core/Messages";
 import { factExtraction } from "@agent-harness/core/operations/Facts";
 import { ScriptedGenerator, answer, chatSaid, chatSystemText } from "../agent/EngineSupport";
 
-// What the extraction operation is told about labels (`labels` option) and keeps of what the model answers.
 
 const conversation: AiMessage[] = [aiMessageFromText(AiRole.USER, "we use bun and the deploy runs on friday", { id: "a" })];
 const labels = (mode: "off" | "existing" | "create") => ({

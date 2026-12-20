@@ -1,11 +1,3 @@
-/**
- * MikroORM over libSQL: `@mikro-orm/libsql` (the `libsql` package, libSQL's embedded engine). The default store of the harness.
- *
- *     libsql:./data/agent.db    file:./agent.db    libsql::memory:
- *
- * A file store opens one writer and one query-only reader. WAL lets them work concurrently, and the writer leases
- * its connection to one transaction at a time. Driver.ts configures both handles when they open or are replaced.
- */
 
 import { MikroORM } from "@mikro-orm/libsql";
 import { existsSync, mkdirSync } from "node:fs";
@@ -23,7 +15,6 @@ const CAPABILITIES: StorageCapabilities = {
   multiProcess: true,
 };
 
-/** `libsql:./a.db`, `file:./a.db` and `sqlite:./a.db` are a path; `libsql::memory:` is memory. */
 export function pathOf(url: string): string {
   const rest = url.replace(/^(libsql|file|sqlite):/i, "");
   return rest === "" ? ":memory:" : rest.replace(/^\/\//, "");
@@ -39,7 +30,6 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
   const path = pathOf(url);
   if (path !== ":memory:") {
     const folder = dirname(path);
-    // `libsql:./x.db` has the working directory as its folder: it exists, and Bun on Windows throws EEXIST for it
     if (!existsSync(folder)) {
       mkdirSync(folder, { recursive: true });
     }

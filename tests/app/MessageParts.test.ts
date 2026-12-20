@@ -38,8 +38,6 @@ describe("reading a stored message", () => {
   });
 });
 
-// The same messages after the wire schemas (`Message` of sessions.transcript and turns.get, `AiMessage` of a queued request): the demo
-// backend skips the wire, so only this proves the `source` tag is not stripped on its way to the app.
 describe("a message after the wire schema", () => {
   const stored = (content: unknown[]) => ({ id: "m1", turn_id: "t1", sequence: 1, created_at: "2031-05-06T07:08:09Z", message: { role: "user", content } });
 

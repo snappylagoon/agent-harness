@@ -21,7 +21,6 @@ const geometry = EditorView.theme({
   ".cm-fold-marker": { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "14px", height: "14px" },
   ".cm-content": { padding: "8px 0" },
 });
-/** Lucide's per-icon entrypoints export SVG data; their declarations currently describe only the React component. */
 function foldMarker(open: boolean): HTMLElement {
   const marker = document.createElement("span");
   marker.className = "cm-fold-marker";
@@ -38,7 +37,6 @@ function foldMarker(open: boolean): HTMLElement {
   marker.append(svg);
   return marker;
 }
-/** One read-only editor per fence. Appends preserve existing folds; language loads cannot overwrite a newer selection. */
 export function MarkdownCodeMirror({ text, language }: CodeFenceProps) {
   const root = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);

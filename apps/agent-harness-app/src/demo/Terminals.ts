@@ -5,9 +5,6 @@ import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 import { decodeBase64, encodeBase64 } from "../features/terminal/Base64";
 import type { DemoContext } from "./Context";
 
-// The terminals of the demo world: in memory, with a scripted fake shell, so the demo and the UI tests can open a terminal with no host and no pty. The shell
-// prints a banner and a `$ ` prompt, echoes what is typed, answers `echo <text>` with the text and `pwd` with its folder, says "command not found" for
-// anything else, and ends on `exit` (exit code 0). Output is kept whole (no ring), so an attach from any offset replays exactly the bytes after it.
 
 type Terminal = MethodResult<"terminals.get">;
 const PROMPT = "$ ";
@@ -137,7 +134,6 @@ export function createTerminals(context: DemoContext): DemoTerminals {
       const entry = find(String(params.id));
       entry.terminal = {
         ...entry.terminal,
-        // an agent-opened terminal is the agent's own and ignores `shared`
         ...(typeof params.shared === "boolean" && entry.terminal.opener === "user" ? { shared: params.shared } : {}),
         ...(typeof params.title === "string" ? { title: params.title } : {}),
       };

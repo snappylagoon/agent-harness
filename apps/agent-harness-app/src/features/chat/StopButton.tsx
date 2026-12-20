@@ -3,8 +3,6 @@ import { Button } from "@/components/ui/button";
 import { InputGroupButton } from "@/components/ui/input-group";
 import { Tip } from "../sidebar/Tip";
 
-// Stop: a round red button with a filled square. One look for the composer's Stop and the small one on the streaming message; both call
-// `turns.cancel` through `onStop`.
 
 const classes = "rounded-full bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/40";
 
@@ -16,7 +14,6 @@ function Square({ className }: { className: string }) {
   );
 }
 
-/** In the composer's footer, beside Send and Queue. */
 export function ComposerStop({ onStop }: { onStop: () => void }) {
   const { engine } = useLocalization();
   return (
@@ -28,7 +25,6 @@ export function ComposerStop({ onStop }: { onStop: () => void }) {
   );
 }
 
-/** On the message that is streaming. */
 export function MessageStop({ onStop }: { onStop: () => void }) {
   const { engine } = useLocalization();
   return (

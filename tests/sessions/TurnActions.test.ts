@@ -24,7 +24,6 @@ async function eventsOf(type: string, turnId: string): Promise<Record<string, un
   }
 }
 
-/** A session owned by ann with one turn in `state`, and the services' environment over the store. */
 async function seeded(state: SessionTurnState): Promise<{ env: SessionEnv; sessionId: string; turnId: string }> {
   const uow = await store.storage.unitOfWork();
   const clock = new ManualClock(START);

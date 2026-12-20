@@ -1,4 +1,3 @@
-// The rows of config/plugins.consumer.yaml with the database in a data folder: what the sidecar runs when no plugins file is named.
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -6,7 +5,6 @@ import { BuiltinTool, DEFAULT_BUILTIN_TOOLS } from "@agent-harness/agent";
 
 const slash = (path: string): string => path.replaceAll("\\", "/");
 
-/** The rows of config/plugins.consumer.yaml with the database in the data folder. A test keeps the two in step. */
 export function consumerRows(dataDir: string | undefined): readonly Record<string, unknown>[] {
   const data = resolve(dataDir ?? "data");
   mkdirSync(data, { recursive: true });

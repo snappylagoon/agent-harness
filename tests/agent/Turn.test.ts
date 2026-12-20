@@ -63,7 +63,6 @@ async function refusalOf(
   const events = options.events ?? [];
   const started = await start({ defaults: defaultsOf, request, at: AT, step: stepFor({ ...options, events }) });
   expect(isAiRefused(started)).toBe(true);
-  // a refusal emits nothing: no turn exists to carry the events
   expect(events).toEqual([]);
   return started as AiRefused;
 }

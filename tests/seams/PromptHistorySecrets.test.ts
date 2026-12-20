@@ -7,7 +7,6 @@ import { OPERATIONS } from "@agent-harness/core/operations/Names";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 
-// A prompt that holds a secret value keeps no secret in its history: the default scrub redacts it, and a redacted version is not restorable.
 
 const TITLE = OPERATIONS["title.generate"].promptId;
 const dirs: string[] = [];
@@ -18,7 +17,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

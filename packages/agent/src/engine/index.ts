@@ -1,9 +1,3 @@
-/**
- * The engine: a graph that runs itself. Nodes, transitions, conditions, the move a condition reads, the budget, and the
- * graph that walks them. Builds on `records` and `events`.
- *
- * Python's `engine/__init__.py` re-exports nothing; this barrel gathers what a graph author reaches for.
- */
 
 export { elapsedSeconds, exhaustedBy } from "./Budget";
 export { AiCondition, AiConditionError, condition } from "./Conditions";

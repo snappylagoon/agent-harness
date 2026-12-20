@@ -1,12 +1,6 @@
-/**
- * Standard Webhooks v1 signing (https://www.standardwebhooks.com): `signedContent = "<id>.<timestamp>.<body>"`,
- * `signature = "v1," + base64(HMAC-SHA256(key, signedContent))`. The secret is `whsec_` + base64 of 32 random
- * bytes; the HMAC key is the decoded part after the prefix.
- */
 
 export const SECRET_PREFIX = "whsec_";
 export const SIGNATURE_VERSION = "v1";
-/** How far a timestamp may be from the clock when verifying, in seconds. */
 export const DEFAULT_TOLERANCE_SECONDS = 300;
 
 function toBase64(bytes: Uint8Array): string {
@@ -41,7 +35,6 @@ export async function sign(secret: string, id: string, timestampSeconds: number,
   return `${SIGNATURE_VERSION},${await hmac(secret, `${id}.${timestampSeconds}.${body}`)}`;
 }
 
-/** Compares in time that does not depend on where the strings differ. */
 export function timingSafeEqual(a: string, b: string): boolean {
   const left = new TextEncoder().encode(a);
   const right = new TextEncoder().encode(b);
@@ -55,17 +48,13 @@ export function timingSafeEqual(a: string, b: string): boolean {
 export type VerifyInput = {
   secret: string;
   id: string;
-  /** The `webhook-timestamp` header. */
   timestamp: string;
   body: string;
-  /** The `webhook-signature` header: space separated `v1,<base64>` entries. */
   signature: string;
-  /** Unix seconds now; default the clock. */
   nowSeconds?: number;
   toleranceSeconds?: number;
 };
 
-/** True when the timestamp is inside the tolerance window and one `v1` entry matches. */
 export async function verify(input: VerifyInput): Promise<boolean> {
   const timestamp = Number(input.timestamp);
   const now = input.nowSeconds ?? Math.floor(Date.now() / 1000);

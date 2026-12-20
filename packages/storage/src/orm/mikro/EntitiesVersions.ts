@@ -1,7 +1,3 @@
-/**
- * The mikro adapter's schema, part: the history of the file-backed documents (agents, prompts, skills, MCP servers) and the texts
- * it holds once by hash. Host-wide: no tenant column (the files and plugins are host-wide). `createSchema` adds the tables.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -40,10 +36,8 @@ export const DocumentBlobEntity: EntitySchema<any> = table("DocumentBlob", "docu
   createdAt: epoch("created_at"),
 });
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const VERSIONS_ENTITIES: readonly EntitySchema<any>[] = [DocumentVersionEntity, DocumentBlobEntity];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const VERSIONS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   DocumentVersion: { entity: DocumentVersionEntity, fields: Object.keys(newDocumentVersion({ kind: "agent", key: "k", contentHash: "h", source: "app" })) },
   DocumentBlob: { entity: DocumentBlobEntity, fields: Object.keys(newDocumentBlob({ hash: "h", text: "t" })) },

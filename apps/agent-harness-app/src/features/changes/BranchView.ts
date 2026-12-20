@@ -2,15 +2,6 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 
 import { countsText, offMessage, statusLabel } from "./Changes";
 
-// The pure parts of the Branch view of the Changes pane (docs/APP.md, "Changes pane"): what the branch of each repo of the task folder changed since its base.
-// One reducer owns the four states; the hook feeds it events and the view reads the state.
-//
-//   Loading   --Loaded(answer)--> Ready | Truncated | Error (an `off` answer)
-//   Loading   --Failed----------> Error
-//   Ready / Truncated --Refreshed--> same state, newer request (the data stays on screen)
-//   Loading / Error   --Refreshed--> Loading
-//   any       --Requested-------> Loading (the data is dropped)
-//   a Loaded or Failed that is not for the newest request is ignored.
 
 type ListResult = MethodResult<"sessions.branch_changes.list">;
 export type BranchRepo = Exclude<ListResult, { off: string }>["repos"][number];
@@ -49,7 +40,6 @@ const BRANCH_OFF_TEXT: Readonly<Record<string, string>> = {
   no_folder: "This session has no workspace, so there is no branch to compare.",
 };
 
-/** Why there is no branch list: the text for the `off` reason of the host. */
 export const branchOffMessage = (reason: string, detail?: string): string => BRANCH_OFF_TEXT[reason] ?? offMessage(reason, detail);
 
 const failureMessage = (error: unknown): string => (error instanceof Error && error.message !== "" ? error.message : "The branch changes could not be read.");
@@ -66,7 +56,6 @@ function loaded(requestId: number, answer: ListResult): BranchViewModel {
     : { state: BranchViewState.Ready, requestId, repos: answer.repos };
 }
 
-/** The one place the view changes state. A Loaded or Failed for an older request than the newest one is ignored. */
 export function branchViewReducer(state: BranchViewModel, event: BranchEvent): BranchViewModel {
   switch (event.kind) {
     case BranchEventKind.Requested:
@@ -84,14 +73,12 @@ export function branchViewReducer(state: BranchViewModel, event: BranchEvent): B
   }
 }
 
-/** One row of a repo's list: path, status word and counts. */
 export type BranchRow = { readonly path: string; readonly status: string; readonly counts: string };
 
 export const branchRows = (repo: Pick<BranchRepo, "files">): BranchRow[] => repo.files.map((file) => ({ path: file.path, status: statusLabel(file), counts: countsText(file) }));
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-/** "12 files +300 -40" (a repo with only binary files: "2 files binary"); a truncated repo says "500 of 742 files" and names that the list is cut. */
 export function branchSummary(repo: Pick<BranchRepo, "files" | "truncated" | "omitted">): string {
   const counted = repo.files.some((file) => file.added !== null);
   const added = repo.files.reduce((sum, file) => sum + (file.added ?? 0), 0);
@@ -105,10 +92,8 @@ export function branchSummary(repo: Pick<BranchRepo, "files" | "truncated" | "om
   return `${plural(repo.files.length, "file")} ${counted ? `+${added} -${removed}` : "binary"}`;
 }
 
-/** The marker above a cut list: how many files the host left out. */
 export const truncatedMarker = (omitted: number): string => `${plural(omitted, "file")} not shown: the list is cut.`;
 
-/** The two views of the Changes pane; Turns is the default. */
 export const ChangesMode = {
   Turns: "turns",
   Branch: "branch",

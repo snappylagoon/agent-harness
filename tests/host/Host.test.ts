@@ -18,7 +18,6 @@ const caller = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** A host on its own file: the manual clock, the fake provider, our loop and the router, plus what the test adds. */
 async function open(options: HostOptions = {}, extra: Record<string, unknown>[] = []): Promise<IHost> {
   const dir = mkdtempSync(join(tmpdir(), "host-"));
   dirs.push(dir);
@@ -45,7 +44,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -61,7 +59,6 @@ describe("the host", () => {
     expect(env.worker).toBe(host.worker);
     const created = await host.withEnv((inside) => createSession(inside, { caller, agentRef: "agent", sessionType: "chat" }));
     expect(created.session.sessionType).toBe("chat");
-    // withEnv committed: another unit sees it
     expect(await host.withEnv(async (inside) => (await inside.uow.sessions.get(created.session.id))?.id)).toBe(created.session.id);
   });
 
@@ -237,7 +234,6 @@ describe("doctor", () => {
   });
 });
 
-/** A store that is only an object: the host never calls it here. */
 const fakeStore = { kind: "fake", put: async () => ({}) } as unknown as IFileStore;
 
 describe("files", () => {

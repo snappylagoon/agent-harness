@@ -15,11 +15,9 @@ import { CATALOG_DELEGATE_PREFIX } from "../../packages/host/src/BoundAgent";
 import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
 import { mountPluginHooks } from "../../packages/host/src/PluginHooks";
 
-// The issue-first guard as a bundled plugin (docs/ISSUES.md; it replaced the former core guard): the table of its decision.
 
 const states: Record<number, IssueState> = { 1: IssueState.Open, 2: IssueState.InProgress, 3: IssueState.Closed };
 
-/** The board of one project chat: issue 1 is open, 2 in progress, 3 closed. Session "plain" has no project, "broken" throws. */
 const lookupsOf = (sessionId: string): IHookLookups => ({
   getIssue: async (number) => {
     if (sessionId === "broken") {

@@ -20,7 +20,6 @@ import { embedPending, requeueMemories } from "@agent-harness/sessions/services/
 import { leaseOf } from "../db/support";
 import { EMBEDDING, boundaryOf, embedded, embedderEnv, factWorld, fakeModel } from "./MemorySupport";
 
-// the embedder reports a model that is down on the console: said once, not in every test
 beforeAll(() => {
   spyOn(console, "warn").mockImplementation(() => undefined);
 });
@@ -85,7 +84,6 @@ describe("a stale copy never overwrites a concurrent change", () => {
     const world = await factWorld();
     const fact = await world.fact("likes tea");
     const stale = await world.uow.memories.get(fact.id);
-    // another unit supersedes it after the read
     expect(await world.uow.memories.setSupersededBy(fact.id, "winner", null)).toBe(1);
     await world.uow.memories.setTags(stale!.id, ["kept"]);
     await world.uow.memories.setCluster(stale!.id, "cluster");
@@ -119,7 +117,6 @@ describe("a billed call is recorded whatever becomes of the pass", () => {
     const model = fakeModel();
     model.usage = { inputTokens: 5, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, units: [] };
     const turnIds: string[] = [];
-    // a store that fails when the pass writes its vectors, and remembers what usage was recorded
     const failing = new Proxy(world.uow, {
       get: (target, property) => {
         const part = (target as never)[property as never] as object;
@@ -148,7 +145,6 @@ describe("a fact's vector is of the current model", () => {
     while (model.calls === 0) {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
-    // the host changed its model while the old one's call was in flight: nothing is embedded yet, so nothing is requeued
     await requeueMemories(embedderEnv(world, fakeModel()), EMBEDDING.model);
     release();
     await pass;

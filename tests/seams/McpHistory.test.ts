@@ -15,8 +15,6 @@ import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "../host/QuietChat";
 import { httpFixture } from "../mcp/Support";
 
-// The version history of the MCP servers a person connected (docs/MCP.md, "History"): what each service method records, that no secret value reaches the
-// store, that a remove records first, and what a restore applies.
 
 const STDIO_SCRIPT = resolve("tests/mcp/fixtures/StdioServer.ts");
 const KIND = "mcp_server";
@@ -33,7 +31,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds
     }
   }
   delete process.env["MCP_HIST_REF"];

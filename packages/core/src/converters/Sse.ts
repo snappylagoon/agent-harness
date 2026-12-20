@@ -1,12 +1,8 @@
-// Server-sent events framing, shared by the streaming converters. Bytes or text in, one `{event, data}` per complete event out;
-// a chunk may end anywhere, even inside a line or a multi-byte character, and the rest arrives with the next chunk.
 
 export type SseEvent = { readonly event: string | undefined; readonly data: string };
 
 export type SseDecoder = {
-  /** Feed the next chunk; returns the events it completed. */
   push(chunk: string | Uint8Array): SseEvent[];
-  /** The stream ended: an event whose blank line never came is still delivered. */
   end(): SseEvent[];
 };
 
@@ -30,7 +26,7 @@ export function createSseDecoder(): SseDecoder {
       return;
     }
     if (raw.startsWith(":")) {
-      return; // a comment, such as a keep-alive
+      return;
     }
     const colon = raw.indexOf(":");
     const field = colon === -1 ? raw : raw.slice(0, colon);
@@ -47,10 +43,8 @@ export function createSseDecoder(): SseDecoder {
 
   const split = (final: boolean): SseEvent[] => {
     const out: SseEvent[] = [];
-    // A trailing `\r` may be half of `\r\n`: it waits for the next chunk, with the piece before it.
     const held = !final && pending.endsWith("\r") ? "\r" : "";
     const lines = pending.slice(0, pending.length - held.length).split(/\r\n|\n|\r/);
-    // The last piece has no line ending yet; it waits too.
     const rest = final ? "" : (lines.pop() as string);
     pending = rest + held;
     lines.forEach((raw) => line(raw, out));
@@ -72,7 +66,6 @@ export function createSseDecoder(): SseDecoder {
   };
 }
 
-/** Parse the `data` of an event as JSON; `null` when it is not (a `[DONE]` sentinel, a truncated payload). */
 export function parseEventData(data: string): unknown {
   try {
     return JSON.parse(data);

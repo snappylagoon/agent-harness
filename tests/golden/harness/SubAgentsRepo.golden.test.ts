@@ -12,12 +12,6 @@ import { defineManifest } from "../support/Manifest";
 import { LIVE_TEST_MS, bounded, kindOf, liveSuite, settleDelegations, waitDelegationsSettled, waitFor, withHarness } from "./HarnessHost";
 import type { Harness, HarnessOptions, TraceEvent } from "./HarnessHost";
 
-/**
- * G20b: three sub-agent profiles (explorer, builder, reviewer) work on a real open repository (lukeed/mri, MIT) pinned to one commit and
- * cloned once per run into a temp folder, which is the session's working folder. Asserts structure only: the child sessions and their
- * parent link, the tools each profile called, the files git says changed, and the journal verifier over every session. The model's
- * wording is not asserted, except a named file and symbol of the explorer (checked against the real file) and the reviewer's VERDICT line.
- */
 
 export const G20B_MANIFEST = defineManifest({
   id: "G20b",
@@ -32,14 +26,12 @@ export const G20B_MANIFEST = defineManifest({
 });
 
 const REPO = "https://github.com/lukeed/mri";
-/** The commit every run works on (the HEAD of the repository when the test was written). */
 export const MRI_COMMIT = "62b9ce4f25e1f7b476c99858c20882d86c010085";
 const SOURCE = "src/index.js";
 const TURN_MS = 180_000;
 const PROGRESS_MS = 20_000;
 const READ_ONLY = new Set(["file_read"]);
 const WRITES = new Set(["file_write"]);
-/** Added lines of the builder's change: a comment of a few lines. */
 const MAX_ADDED_LINES = 8;
 
 const EXPLORER =
@@ -53,7 +45,6 @@ const LEAD_INSTRUCTIONS =
   "You are a lead. You never read, search or write files yourself: you hand each task to the sub-agent tools named agent_* (agent_explorer, agent_builder, agent_reviewer), call exactly the one asked for with a full brief, never ask the user a question (the task is complete as given: pick the sensible reading and go), then end your turn: a delegation runs in the background and its result arrives later.";
 const LEAD = `version: 1\nagent: lead\ndescription: Hands each task to a sub-agent\ninstructions: ${JSON.stringify(LEAD_INSTRUCTIONS)}\ntools: { enabled: [] }\ndelegates: [explorer, builder, reviewer]\n`;
 
-// ── the clone: once per run ─────────────────────────────────────────────────────
 
 type Git = { readonly ok: boolean; readonly out: string };
 
@@ -88,7 +79,6 @@ afterAll(() => {
   }
 });
 
-/** Back to the pinned commit with a clean tree (no network). */
 function resetClone(): void {
   git(clone, "reset", "--hard", "--quiet", MRI_COMMIT);
   git(clone, "clean", "-fdq");
@@ -101,23 +91,19 @@ const options = (): HarnessOptions => ({
   builtinTools: ["file_read", "file_write"],
 });
 
-/** A session of the chat type with its background aspects (title, memory, ...) off: they are other tests' subject, and a model that returns an invalid extract must not fail this one. */
 async function newQuietSession(h: Harness): Promise<string> {
   const operations = Object.fromEntries(ASPECT_IDS.map((id) => [id, { enabled: false }]));
   await h.host.updateSessionTypeSettings({ caller: h.caller, code: "chat", config: { operations } as never });
   return (await h.host.createSession({ caller: h.caller, agent: "lead" })).session.id;
 }
 
-// ── helpers ─────────────────────────────────────────────────────────────────────
 
 type Call = { name?: string; input?: unknown; result?: unknown };
 const callOf = (event: TraceEvent): Call | undefined => event.e["call"] as Call | undefined;
 
-/** The names of the tools a session called, in order. */
 const toolsCalled = (events: readonly TraceEvent[]): string[] =>
   events.filter((event) => kindOf(event) === AiAgentEventKind.ToolResult).map((event) => callOf(event)?.name ?? "");
 
-/** What a sub-agent answered: the text of its last model reply. */
 function finalText(events: readonly TraceEvent[]): string {
   const generated = events.filter((event) => kindOf(event) === AiAgentEventKind.ModelGenerated).at(-1);
   const content = ((generated?.e["generation"] as { message?: { content?: { kind?: string; text?: string }[] } } | undefined)?.message?.content ?? []) as { kind?: string; text?: string }[];
@@ -126,9 +112,7 @@ function finalText(events: readonly TraceEvent[]): string {
 
 type Delegated = { readonly kidId: string; readonly kidEvents: readonly TraceEvent[]; readonly text: string };
 
-/** One lead turn that delegates to `profile`: checks the new child session hangs from that turn and returns it with what it returned. */
 async function delegate(h: Harness, sessionId: string, profile: string, message: string, known: Set<string>): Promise<Delegated> {
-  // the answerer runs until the child has ended: its approvals (the builder's write) are raised after the lead's turn is over
   const stop = h.autoAnswer(sessionId);
   try {
     return await delegateOnce(h, sessionId, profile, message, known);
@@ -144,7 +128,6 @@ async function delegateOnce(h: Harness, sessionId: string, profile: string, mess
   const tick = setInterval(() => console.log(`G20b lead turn ${profile} ${Math.round((Date.now() - started) / 1000)}s: ${state}`), PROGRESS_MS);
   try {
     const turnId = (await bounded(`G20b lead turn ${profile}`, TURN_MS, h.host.startTurn({ caller: h.caller, sessionId, message: `${message} I am away and cannot answer questions: do not use ask_user_question, just call the sub-agent.` }))).turn?.id ?? "";
-    // the turn is detached: the child session appears while it runs
     state = "waiting for the child session";
     const fresh = await waitFor(`G20b ${profile} child session`, async () => {
       const kids = (await h.host.listSubAgentSessions({ caller: h.caller, sessionId })).filter((kid) => !known.has(kid.id));
@@ -155,14 +138,12 @@ async function delegateOnce(h: Harness, sessionId: string, profile: string, mess
     const kid = fresh[0]!;
     known.add(kid.id);
     expect(kid).toMatchObject({ parentSessionId: sessionId, parentTurnId: turnId });
-    // the delegation runs in the background: wait for the child's turn to end
     state = "waiting for the child turn to end";
     const kidEvents = await waitFor(`G20b ${profile} child turn`, async () => {
       const events = await h.events(kid.id);
       return events.some((event) => kindOf(event) === AiAgentEventKind.TurnEnded) ? events : undefined;
     }, TURN_MS, 1_000);
     expect((kidEvents.find((event) => kindOf(event) === SessionEventKind.SessionCreated)?.e ?? {})).toMatchObject({ parentSessionId: sessionId, parentTurnId: turnId });
-    // the result is delivered to the lead as a continuation turn (started detached, so the host runs it): let it end before the next message
     await waitDelegationsSettled(h, sessionId, known.size, `G20b ${profile}`, TURN_MS, (text) => {
       state = text;
     });
@@ -173,7 +154,6 @@ async function delegateOnce(h: Harness, sessionId: string, profile: string, mess
   }
 }
 
-/** The reply's VERDICT lines: exactly one is the contract; its value is the model's judgement. */
 const verdictLines = (text: string): string[] => text.split("\n").filter((line) => /VERDICT:\s*(approve|changes)/i.test(line));
 
 const REVIEW_ASK = (what: string): string =>
@@ -192,7 +172,6 @@ liveSuite("G20b sub-agents on a real repository (mri)", () => {
         const sessionId = await newQuietSession(h);
         const known = new Set<string>();
 
-        // 1. explorer: read-only, leaves the clone untouched, names a real file and a symbol that is in it
         const explorer = await delegate(h, sessionId, "explorer", "Use agent_explorer to find where the parser handles negated flags such as --no-flag (and boolean flags). Report the file and the code it named.", known);
         const explored = toolsCalled(explorer.kidEvents);
         expect(explored.length).toBeGreaterThan(0);
@@ -204,7 +183,6 @@ liveSuite("G20b sub-agents on a real repository (mri)", () => {
         const symbols = ["no-", "toVal", "opts.boolean", "out[name] = false"].filter((symbol) => explorer.text.includes(symbol) && source.includes(symbol));
         expect(symbols.length).toBeGreaterThan(0);
 
-        // 2. builder: one bounded change, only the intended file, only comment lines, still valid JavaScript
         const builder = await delegate(h, sessionId, "builder", `Use agent_builder to add a short comment (one to three lines starting with //) above the function toArr in ${SOURCE}, saying what it does. Nothing else may change.`, known);
         const writes = toolsCalled(builder.kidEvents).filter((name) => WRITES.has(name));
         expect(writes).toHaveLength(1);
@@ -219,7 +197,6 @@ liveSuite("G20b sub-agents on a real repository (mri)", () => {
         expect(git(clone, "status", "--porcelain").out.split(/\r?\n/)).toEqual([` M ${SOURCE}`]);
         expect(() => new Bun.Transpiler({ loader: "js" }).transformSync(readFileSync(join(clone, SOURCE), "utf8"))).not.toThrow();
 
-        // 3. reviewer: read-only, one VERDICT line, names the changed file
         const reviewer = await delegate(h, sessionId, "reviewer", REVIEW_ASK("a comment was added above the function toArr; check the comment is accurate and that no code changed."), known);
         expect(toolsCalled(reviewer.kidEvents).length).toBeGreaterThan(0);
         expect(toolsCalled(reviewer.kidEvents).every((name) => READ_ONLY.has(name))).toBe(true);
@@ -234,7 +211,6 @@ liveSuite("G20b sub-agents on a real repository (mri)", () => {
   );
 
   test.each([
-    // the planted bug turns `== null` into `!= null` in toArr: null becomes [null] and a value becomes []
     ["toArr inverted", "any == null ? []", "any != null ? []"],
   ] as const)(
     "reviewer of a planted bug (%s) answers with a VERDICT line",
@@ -254,8 +230,6 @@ liveSuite("G20b sub-agents on a real repository (mri)", () => {
         expect(toolsCalled(reviewer.kidEvents).every((name) => READ_ONLY.has(name))).toBe(true);
         const verdicts = verdictLines(reviewer.text);
         expect(verdicts).toHaveLength(1);
-        // Loose on purpose: only the VERDICT value is the model's judgement (an inverted null test is obvious, so it should say changes), nothing
-        // is asserted on the bullet wording (not even the file name); the single VERDICT line and the read-only tools are the contract.
         expect(verdicts[0]).toMatch(/changes/i);
         expect(git(clone, "status", "--porcelain").out.split(/\r?\n/)).toEqual([` M ${SOURCE}`]);
         await settleDelegations(h, [sessionId, reviewer.kidId], G20B_MANIFEST);

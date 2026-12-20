@@ -1,14 +1,3 @@
-/**
- * A graph in words and in a diagram, written from its own definition, so neither can drift from it.
- *
- * `graph.describe()` is the reading order: each node and its ways out in the order they are asked, with each one's label
- * and condition. `graph.toMermaid()` is the same graph as a flowchart. What a definition leaves implicit is written out
- * here: the kit's cancel route that comes first for every node, the budget check before a model call, and the turn
- * `canceled` and `failed` outcomes end by themselves.
- *
- * The default graphs' own copies are in `default/graphs/index.ts` (the port of `graphs.md`), and a test fails when one
- * stops matching what its graph says.
- */
 
 import { repr } from "@agent-harness/core/Base";
 import { assertNever } from "@agent-harness/core";
@@ -25,7 +14,6 @@ function target(edge: AiEdge): string {
   return goal instanceof AiBack ? "back to the node that asked" : goal.name;
 }
 
-/** The nodes in reading order: the entry first, then each as it is first reached. */
 function order(graph: AiGraph): string[] {
   const seen = new Set<string>([graph.entry.name]);
   const queue: string[] = [graph.entry.name];
@@ -45,7 +33,6 @@ function order(graph: AiGraph): string[] {
   return [...reading, ...rest];
 }
 
-/** A node's own edges, in the order they are asked: not the any-node routes in front of them. */
 function own(graph: AiGraph, name: string): AiEdge[] {
   return graph.edgesFrom(name).slice(graph.anyEdges.length);
 }
@@ -86,7 +73,6 @@ export function describe(graph: AiGraph): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** One way out, as it reads: its label, why, what an assistant is told of it, and where it leads. */
 function line(edge: AiEdge, listed: readonly AiEdge[]): string {
   const when = edge.route.when;
   const guard = when !== null ? when.describe() : "";
@@ -123,10 +109,6 @@ function nodeId(name: string): string {
   return name.replace(/\W+/g, "_").replace(/^_+|_+$/g, "") || "node";
 }
 
-/**
- * The graph as a flowchart. The kit's cancel route and the `canceled` and `failed` auto-ends are left out: every node has
- * them, and they would bury the flow.
- */
 export function toMermaid(graph: AiGraph): string {
   const lines: string[] = ["flowchart TD"];
   const ends = new Set<string>();

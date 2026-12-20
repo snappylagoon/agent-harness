@@ -6,7 +6,6 @@ import {
 } from "@agent-harness/plugin-code-review";
 import type { ItemMachine, ItemTally, ReviewMachine } from "@agent-harness/plugin-code-review";
 
-// The three machines of a review (docs/specs/2026-12-17-code-review-plugin-plan.md): every row is one transition or one refusal.
 
 const tally = (selected: number, completed: number, reused: number, failed: number, firstFailure: FailureClass = FailureClass.Timeout): ItemTally => ({
   selected, completed, reused, failed, firstFailure,

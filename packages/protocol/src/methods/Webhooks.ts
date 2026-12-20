@@ -6,12 +6,10 @@ import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Id, Timestamp } from "../wire/Primitives";
 import { TopicPattern } from "./Events";
 
-// Outbound webhooks (docs/EVENT_BUS.md): a subscription is a URL and the topic patterns it wants; each matching event is POSTed signed with the subscription's secret.
 
 const str = z.string();
 const int = z.number().int();
 
-/** The state of one delivery attempt row, as the wire spells it. */
 export const WebhookDeliveryStatus = { Pending: "pending", Delivered: "delivered", Failed: "failed", Dead: "dead" } as const;
 export type WebhookDeliveryStatusName = (typeof WebhookDeliveryStatus)[keyof typeof WebhookDeliveryStatus];
 

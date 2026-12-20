@@ -1,53 +1,53 @@
-//! Engine 2: the in-page driver script (`driver_script.js`) behind the `BrowserEngine` trait.
-//!
-//! The engine owns no DOM handle: refs live in the page (bundle ref table keyed by snapshot id).
-//! A call sends one bridge command through `ScriptHost::dispatch` and then reads replies from the
-//! host's IPC channel until the reply for that request id arrives, the deadline passes, the
-//! document navigates or the call is interrupted. Every reply passes the `NonceGuard` first.
-//!
-//! | event while a call waits | result                                                              |
-//! |--------------------------|---------------------------------------------------------------------|
-//! | authenticated reply      | mapped outcome (driver code table in `engine.rs`)                   |
-//! | rejected message         | counted, ignored, keep waiting                                      |
-//! | deadline                 | `EngineFault::Timeout`; pending ids dropped                         |
-//! | interrupt                | `EngineFault::Interrupted`; pending ids dropped (late reply unknown)|
-//! | navigation               | refused `stale_page` (act: uncertain, it may have run)              |
-//! | host dispatch failure    | that fault; nothing is replayed                                     |
-//!
-//! `interrupt()` before the next call cancels it before dispatch (`Interrupted`, no script sent).
-//! Capabilities: only `screenshot` (through the host capture path).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 use super::engine::*;
 use super::nonce::{random_bytes, NonceGuard};
 use serde_json::{json, Value};
 use std::time::Instant;
 
-/// Frame id of the top frame (`Bootstrap.ts`: `f0`).
+
 const TOP_FRAME: &str = "f0";
-/// `Symbol.for` key of the object the bridge installs on `window`.
+
 const DRIVER_KEY: &str = "agent-harness.driver";
-/// `Symbol.for` key under which the init script keeps a pre-page reference to the host IPC post function.
+
 const IPC_KEY: &str = "agent-harness.ipc";
-/// The bridge command whose reply may follow a mutation.
+
 const ACT_COMMAND: &str = "act";
 
-/// What a host reports while a call waits.
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum HostEvent {
-    /// An IPC message and who sent it.
+
     Message { view_id: String, origin: String, text: String },
-    /// The document navigated.
+
     Navigated,
-    /// The deadline passed with no event.
+
     TimedOut,
-    /// `interrupt()` ran from another path.
+
     Interrupted,
 }
 
-/// The wry (or fake) side of one view.
+
 pub(crate) trait ScriptHost {
-    /// Run `script` in the top frame; the reply arrives later through `recv`.
+
     fn dispatch(&mut self, script: &str) -> Result<(), EngineFault>;
-    /// Block (or poll) for the next event until `deadline`.
+
     fn recv(&mut self, deadline: Instant) -> HostEvent;
     fn document(&self) -> DocumentFact;
     fn capture(&mut self, limits: CaptureLimits) -> Result<CapturedPng, EngineFault>;
@@ -69,7 +69,7 @@ impl<H: ScriptHost> InPageEngine<H> {
         let view_id = view_id.into();
         Self { host, guard: NonceGuard::new(random_bytes(), view_id.clone()), view_id, next_request: 0, interrupted: false, closed: false }
     }
-    /// Initialization script for every frame: IPC capture, nonce bootstrap, then the bundle.
+
     pub fn init_script(&self, bundle: &str) -> String {
         let capture = format!(
             "(()=>{{const p=window.ipc.postMessage.bind(window.ipc);Object.defineProperty(window,Symbol.for({}),{{value:p}});}})();\n",
@@ -77,7 +77,7 @@ impl<H: ScriptHost> InPageEngine<H> {
         );
         self.guard.init_script(&format!("{capture}{bundle}"))
     }
-    /// The origins replies may come from (the current document's origin).
+
     pub fn allow_origins(&mut self, origins: Vec<String>) {
         self.guard.allow_origins(origins);
     }
@@ -103,7 +103,7 @@ impl<H: ScriptHost> InPageEngine<H> {
         ScriptOutcome { status, code: Some(code.into()), mutated: act, value: Value::Null, observation: None }
     }
 
-    /// Refuse `stale_page` before dispatch when the document is not the one the caller saw.
+
     pub fn evaluate_at_epoch(&mut self, expected_epoch: u64, call: ScriptCall) -> Result<ScriptOutcome, EngineFault> {
         if self.host.document().epoch != expected_epoch {
             return Ok(ScriptOutcome { status: ScriptStatus::Refused, code: Some(code::STALE_PAGE.into()), mutated: false, value: Value::Null, observation: None });
@@ -112,7 +112,7 @@ impl<H: ScriptHost> InPageEngine<H> {
     }
 }
 
-/// Map a verified bridge outcome to a script outcome.
+
 fn outcome_of(result: Result<Value, super::nonce::DriverFault>) -> ScriptOutcome {
     match result {
         Err(fault) => {
@@ -215,7 +215,7 @@ impl<H: ScriptHost> BrowserEngine for InPageEngine<H> {
     }
 }
 
-/// Used by `view_id` checks in the Windows host; kept here so the engine and host agree on one id.
+
 impl<H: ScriptHost> InPageEngine<H> {
     pub fn view_id(&self) -> &str {
         &self.view_id
@@ -223,9 +223,9 @@ impl<H: ScriptHost> InPageEngine<H> {
 }
 
 
-/// A `ScriptHost` built from closures and a channel, so the UI-thread owner of a view supplies the
-/// thread-bound parts: `post` runs the script on the view, the IPC handler and navigation handler
-/// send `HostEvent`s through `HostSender`. Engine calls must run off the UI thread (they block in `recv`).
+
+
+
 pub(crate) struct ChannelHost {
     post: Box<dyn FnMut(&str) -> Result<(), EngineFault>>,
     capture: Box<dyn FnMut(CaptureLimits) -> Result<CapturedPng, EngineFault>>,
@@ -246,14 +246,13 @@ impl ChannelHost {
         let (tx, rx) = std::sync::mpsc::channel();
         Self { post, capture, document, close, rx, tx }
     }
-    /// Handle for the IPC handler (messages), the navigation handler (`Navigated`) and cancellation.
+
     pub fn sender(&self) -> HostSender {
         self.tx.clone()
     }
 }
 impl ScriptHost for ChannelHost {
     fn dispatch(&mut self, script: &str) -> Result<(), EngineFault> {
-        // everything queued so far belongs to an earlier call: it is stale by construction
         while self.rx.try_recv().is_ok() {}
         (self.post)(script)
     }
@@ -448,7 +447,6 @@ mod tests {
         assert!(s.borrow().sent.is_empty() && s.borrow().interrupted);
         let (_, outcome) = step(OperationState::reserved(false), OperationEvent::Cancel);
         assert_eq!(outcome, Outcome::Refused(code::CANCELLED_BEFORE_DISPATCH));
-        // the cancel is consumed: the next call goes out
         let m = ok_result(&e, "r1", "{}");
         s.borrow_mut().events.push_back(m);
         assert!(e.evaluate_script(call("snapshot")).is_ok());
@@ -471,7 +469,6 @@ mod tests {
         let (mut e, s) = engine();
         s.borrow_mut().events.push_back(HostEvent::Interrupted);
         assert!(e.evaluate_script(call("act")).is_err());
-        // the late reply to r1 arrives during the next call r2, followed by the real r2 reply
         let late = ok_result(&e, "r1", r#"{"status":"ok","mutated":true}"#);
         let real = ok_result(&e, "r2", r#"{"n":2}"#);
         s.borrow_mut().events.extend([late, real]);

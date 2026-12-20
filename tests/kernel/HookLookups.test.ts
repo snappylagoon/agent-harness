@@ -4,7 +4,6 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { HostLookup, PluginCapability, scopeLookups } from "@agent-harness/kernel";
 import type { IHookLookupSource, IHookLookups, PluginCapabilityName } from "@agent-harness/kernel";
 
-// scopeLookups: every lookup needs hooks_observe or hooks_gate at call time; the wrapper offers read methods only.
 
 const source: IHookLookupSource = () => ({
   getIssue: async (number) => ({ id: "i", number, title: "t", status: "open" }),

@@ -1,7 +1,3 @@
-/**
- * Operations: one `runOperation` for every side call. It resolves the settings, walks the executor chain, records the run and
- * its attempts, and reports them as one `operation.*` event.
- */
 export { emitOperationRunEvent } from "./Emit";
 export type { OperationRunEvent } from "./Emit";
 export type { ExecutorAnswer, ExecutorCall, ExecutorMap, IOperationExecutor, ResolvedPrompt } from "./Executor";

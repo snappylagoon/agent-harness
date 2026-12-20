@@ -5,7 +5,6 @@ import { ClientAction } from "@agent-harness/plugin-commands";
 import { ClientActionId, HANDLERS, MANIFEST_ACTIONS } from "@agent-harness/app/features/chat/ClientActions";
 import type { ActionEnv, ClientActionId as AppId } from "@agent-harness/app/features/chat/ClientActions";
 
-// The parity of the engine's client actions and the app's: a new id in packages/plugin-commands/src/ClientActions.ts with no handler here fails.
 
 describe("the app's client actions", () => {
   test.each(Object.values(ClientAction))("the engine's %s has a handler", (id) => {

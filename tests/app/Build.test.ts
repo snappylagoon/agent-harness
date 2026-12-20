@@ -3,10 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-// The web UI builds with Vite. Opt in with APP_BUILD=1 (it takes 5 to 20 s and writes a folder): the build is what Tauri loads, so a
-// source that type-checks but does not bundle (a Node-only import in the browser code) fails here. `bun run build` in the app does the same.
 
-// the app folder, found through the package name (a test does not spell the project's name: tests/bdd/GuardSteps.ts)
 const APP = dirname(dirname(Bun.resolveSync("@agent-harness/app/App", import.meta.dir)));
 
 describe.skipIf(process.env["APP_BUILD"] !== "1")("vite build", () => {

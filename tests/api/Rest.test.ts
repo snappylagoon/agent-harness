@@ -6,8 +6,6 @@ import { SHUTDOWN_PATH, SERVER_VERSION, buildId } from "@agent-harness/api";
 import { bearer, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// The REST surface over a real `Bun.serve` on a free port: routes from the catalogue, the envelope, auth at the door, files as raw
-// bodies and ranged downloads, limits.
 
 let running: Running;
 beforeAll(async () => {

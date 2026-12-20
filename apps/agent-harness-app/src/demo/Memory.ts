@@ -8,8 +8,6 @@ import { compile } from "./Match";
 import type { Query } from "./Match";
 import { SearchMode, isSemanticMode } from "../lib/Wire";
 
-// Memory in the demo world: a message that says "remember ..." leaves an extracted fact; the person can add, edit (a new fact takes the
-// old one's place and the old one is kept as history), remove, and read the history of a fact. Search runs the five modes over statements.
 
 const SYSTEM_LABELS: readonly { name: string; description: string }[] = [
   { name: "decision", description: "something that was decided, and usually why" },
@@ -43,13 +41,11 @@ type Fact = {
 
 export type DemoMemory = {
   readonly script: Script;
-  /** What a turn that says "remember ..." leaves behind (called when the turn starts). */
   extract(session: DemoSession, turn: DemoTurn): void;
 };
 
 export function createMemory(context: DemoContext): DemoMemory {
   const facts = new Map<string, Fact>();
-  // the label registry: the system labels are seeded, the rest are the person's or the model's (docs/MEMORY.md, "Labels")
   const labels = new Map<string, Label>(
     SYSTEM_LABELS.map((seed) => [seed.name, { id: context.nextId("label"), name: seed.name, purpose: "category", system: true, description: seed.description, origin: "seed", createdBy: null, createdAt: null }]),
   );
@@ -80,7 +76,6 @@ export function createMemory(context: DemoContext): DemoMemory {
       labels.set(name, { id: context.nextId("label"), name, purpose, system: false, description: "", origin, createdBy: by, createdAt: context.now() });
     }
   };
-  /** The kind a person's write may use (an existing category; a new one only where the session lets labels in). */
   const kindOf = (sessionId: string, kind: string): string => {
     const name = kind.trim().toLowerCase();
     const held = labels.get(name);
@@ -137,7 +132,6 @@ export function createMemory(context: DemoContext): DemoMemory {
   };
 
   const previousOf = (fact: Fact): Fact | undefined => [...facts.values()].find((candidate) => candidate.supersededBy === fact.id);
-  /** The line of versions behind a fact, newest first. */
   const chainOf = (fact: Fact): Fact[] => {
     const chain: Fact[] = [];
     for (let at = previousOf(fact); at !== undefined; at = previousOf(at)) {

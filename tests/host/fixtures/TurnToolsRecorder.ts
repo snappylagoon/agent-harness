@@ -1,7 +1,5 @@
 import { definePlugin, registerTurnTools } from "@agent-harness/kernel";
 
-// A plugin that declares turn_tools and registers one factory. What it offers per plugin id is read from `globalThis.ttConfig` at each turn:
-// { names, throws, delayMs, hangCleanup, rows, listThrows }. Each factory call, cleanup, close and abort is kept in `globalThis.ttLog`; each query a `list` receives in `globalThis.ttQueries`.
 const g = globalThis as Record<string, unknown>;
 const log = (g["ttLog"] ??= []) as string[];
 const queries = (g["ttQueries"] ??= []) as unknown[];

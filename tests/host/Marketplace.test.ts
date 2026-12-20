@@ -9,8 +9,6 @@ import type { IHost } from "@agent-harness/host";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 
-// The marketplace methods of the host (docs/MARKETPLACE.md, "The app") with the `marketplace` and `bundles` rows mounted: what the Skills tab calls,
-// and that what it installs shows up in `skills.list`. Without the rows the methods answer `marketplace_not_configured`.
 
 const dirs: string[] = [];
 const hosts: IHost[] = [];
@@ -20,7 +18,6 @@ const put = (root: string, path: string, content: string): void => {
   writeFileSync(join(root, path), content);
 };
 
-/** A folder marketplace `team` with the plugin `tools` (one skill, `lint`). */
 function marketplaceFolder(): string {
   const root = mkdtempSync(join(tmpdir(), "host-mk-market-"));
   dirs.push(root);
@@ -63,7 +60,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
@@ -104,7 +100,6 @@ describe("a host without the marketplace rows", () => {
   });
 });
 
-/** Wait until `done` holds; the plugin re-applies on a change, so the skill list follows a moment later. */
 async function until(done: () => boolean | Promise<boolean>, what: string): Promise<void> {
   const stop = Date.now() + 10_000;
   while (!(await done())) {

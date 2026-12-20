@@ -1,8 +1,3 @@
-/**
- * The reviewer agent `pr-reviewer` (docs/CODE_REVIEW.md, "Reviewer agent"): its instructions are built from a review depth, and the plugin registers
- * the default-depth agent. Pure: no I/O, no model call. The wording follows keep-list K8 to K11 and was not measured on a model
- * (docs/specs/reports/2026-12-17-pr-reviewer-agent.md). Op names come from the enums, never from a literal.
- */
 import { AgentAccess, AgentScope, assertNever, checkAgent } from "@agent-harness/core";
 import type { IAgentEntry } from "@agent-harness/kernel";
 
@@ -12,10 +7,8 @@ import type { PriorFinding } from "./Memory";
 import { CODE_REVIEW_PLUGIN, DEFAULT_REVIEW_DEPTH, DoneState, FindingCategory, FindingSeverity, REVIEW_TOOL, ReviewDepth, ReviewOp } from "./Names";
 import { GateOp } from "./Tool";
 
-/** The registry id of the agent. */
 export const REVIEWER_AGENT_ID = "pr-reviewer";
 
-/** The read-only tool a depth with tools gives the reviewer besides the tool `review`. */
 const READ_TOOL = "bash";
 
 const op = (name: string): string => `\`${name}\``;
@@ -34,7 +27,6 @@ function toolsText(tools: ReviewTools): string {
   }
 }
 
-/** The instructions of the reviewer for one depth. `prior` (earlier findings of the same pull request) is added as a block only when it is not empty. */
 export function reviewerInstructions(depth: ReviewDepth, options: { readonly prior?: readonly PriorFinding[] } = {}): string {
   const settings = DEPTH_SETTINGS[depth];
   const angles = settings.angles.map((a) => `- ${a.id}: ${a.focus}`).join("\n");
@@ -77,7 +69,6 @@ export function reviewerInstructions(depth: ReviewDepth, options: { readonly pri
   return lines.join("\n");
 }
 
-/** The registry entry of the reviewer agent for a depth (the default depth when absent). */
 export function reviewerAgentEntry(depth: ReviewDepth = DEFAULT_REVIEW_DEPTH): IAgentEntry {
   const tools = DEPTH_SETTINGS[depth].tools;
   const parsed = checkAgent(

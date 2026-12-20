@@ -3,10 +3,6 @@ import { Inflate } from "fflate";
 import { FileExtractionCode, FileExtractionError } from "@agent-harness/sessions/files/Extractor";
 import type { IFileLimits } from "@agent-harness/sessions/files/Extractor";
 
-// A small, safe zip reader for Office files (docs/EXTRACTION.md, Safety). It reads the central directory itself, checks what
-// every entry declares BEFORE inflating anything, and inflates only the entries the caller asks for, in memory, counting the
-// bytes that really come out so a header that lies cannot get past. Nothing is written to disk and an entry name is only ever
-// a lookup key.
 
 const EOCD = 0x06054b50;
 const CENTRAL = 0x02014b50;
@@ -20,7 +16,6 @@ function corrupt(message: string): FileExtractionError {
   return new FileExtractionError(FileExtractionCode.Corrupt, message);
 }
 
-/** A name that points outside the archive or is not a plain path: such an entry is never read. */
 function isPlainName(name: string): boolean {
   return !(name.startsWith("/") || name.includes("\\") || name.includes("\0") || /(^|\/)\.\.(\/|$)/.test(name) || /^[a-z]:/i.test(name));
 }
@@ -29,7 +24,6 @@ export class SafeZip {
   private readonly view: DataView;
   private readonly entries = new Map<string, Entry>();
   private inflated = 0;
-  /** Entry names that were skipped because they were not plain paths. */
   readonly ignored: string[] = [];
 
   constructor(
@@ -40,17 +34,14 @@ export class SafeZip {
     this.readDirectory();
   }
 
-  /** Whether the archive has an entry of exactly this name. */
   has(name: string): boolean {
     return this.entries.has(name);
   }
 
-  /** The names of the entries, in the archive order, that start with a prefix. */
   names(prefix = ""): string[] {
     return [...this.entries.keys()].filter((name) => name.startsWith(prefix));
   }
 
-  /** The entry inflated in memory, or undefined when the archive has none of that name. */
   read(name: string): Uint8Array | undefined {
     const entry = this.entries.get(name);
     return entry === undefined ? undefined : this.inflate(entry);
@@ -153,7 +144,6 @@ export class SafeZip {
     if (entry.method !== 8) {
       throw corrupt(`zip entry '${entry.name}' uses compression method ${entry.method}`);
     }
-    // The header's size is a claim: what comes out is counted, and the first byte past the claim or past the budget stops it.
     const allowed = Math.min(entry.size, limits.maxUnzippedBytes - this.inflated);
     const parts: Uint8Array[] = [];
     let total = 0;

@@ -1,4 +1,3 @@
-/** `searchSessionMemory`, `lookUpSessionMemory`, and the embedding of a query. */
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { AiEmbeddingPurpose } from "@agent-harness/core/generation/Settings";
 import { isAiCallError } from "@agent-harness/core/generation/Result";
@@ -19,55 +18,30 @@ import { DEFAULT_MEANING_FLOOR, meaningFloorOf } from "../search/RelevanceFloors
 import type { SessionEnv } from "./Support";
 import { invalid, requireText } from "./SessionMemoryShared";
 
-/** The fewest facts one search reads, to collapse them into its `limit` hits and count their sources. */
 export const MIN_FETCHED = 100;
-/** The most facts one search reads to fill its `limit` with collapsed hits. */
 export const MAX_FETCHED = 400;
 
 
-// ── search ─────────────────────────────────────────────────────────────────────
 
 export type SearchSessionMemoryInput = {
-  /** The host's: its connection's, its session's; never a query's. */
   readonly tenant: string;
   readonly caller: AiCaller;
   readonly audience?: MemoryAudience;
   readonly query?: MemoryQuery;
-  /** The host's model; none: full text only. */
   readonly embedding?: MemoryEmbedding | null;
-  /** Seconds, on Postgres. */
   readonly timeout?: number;
-  /**
-   * The host's, never a client's: the session a turn recalls for, whose own facts are found whatever their visibility and
-   * whatever the scope; a scope and visibility still bound every other session's.
-   */
   readonly ownSessionId?: string | null;
-  /** `grep` mode's rows and time (`search/Grep.ts`); the defaults are the scan bound and two seconds. */
   readonly scanBudget?: Partial<ScanBudget>;
-  /**
-   * The least relevance a hit of the words and meaning modes must have (`relevanceOf`: the larger of the share of the query's
-   * distinctive words it holds and the cosine). A number; `"auto"`: `DEFAULT_MIN_RELEVANCE` (what the `memory` (op `search`) tool uses);
-   * none: no floor (recall has its own gate).
-   */
   readonly minRelevance?: number | "auto" | null;
 };
 
-/**
- * The floors `"auto"` means, from the live check (docs/specs/reports/LIVE_SEARCH_CHECK.md, 1): the right facts came back at 0.53 to 0.61 on
- * nomic-embed-text and 0.56 to 0.77 on qwen3-embedding, the unrelated ones at 0.32 to 0.40, and a word hit on one of six words at
- * 0.167. So the words alone floor at 0.4 (two of five of the query's distinctive words; one of three is not enough), and a query that was embedded at 0.42,
- * above every unrelated fact seen and below every right one. That meaning floor is the default for a model not measured; the models
- * that were have their own (`search/RelevanceFloors.ts`), since scores differ by model (the right fact: 0.19 on Titan v2, 0.53 on nomic).
- */
 export const DEFAULT_MIN_RELEVANCE = { words: 0.4, meaning: DEFAULT_MEANING_FLOOR } as const;
 
-/** Said when facts were left out under the floor. */
 function floorNotice(count: number, floor: number): string {
   const [noun, verb, pronoun] = count === 1 ? ["fact", "was", "it"] : ["facts", "were", "them"];
   return `${count} ${noun} below the relevance floor ${floor} ${verb} left out: ask with a lower min_relevance to see ${pronoun}`;
 }
 
-/** The model client's embedding surface this module uses (an `AiClient`, or a fake in tests). */
 export type EmbeddingClient = {
   capabilities(modelId: string): PromiseLike<unknown>;
   embed(address: string, inputs: string | readonly string[], settings?: Record<string, unknown>): PromiseLike<unknown>;
@@ -78,10 +52,6 @@ type EmbedCapabilities = {
   readonly output: { readonly dimensions: ReadonlySet<number> };
 };
 
-/**
- * The settings an embedding call to the host's model takes: `purpose` only when the model takes one (Titan refuses it),
- * `dimensions` only when it offers that size. An `AiCallError` when the model does not resolve.
- */
 export async function embeddingSettings(
   client: EmbeddingClient,
   embedding: MemoryEmbedding,
@@ -102,10 +72,6 @@ export async function embeddingSettings(
   return settings;
 }
 
-/**
- * The query's text embedded for the semantic channel, or null: no text, no model, no client, or the model failed. A
- * failure is logged, never raised: the search goes on by full text.
- */
 export async function queryVector(
   env: SessionEnv,
   embedding: MemoryEmbedding | null | undefined,
@@ -125,7 +91,6 @@ export async function queryVector(
     }
     result = await client.embed(embedding.model, [text], settings);
   } catch (error) {
-    // the model's failure, whatever it is, costs the semantic channel and never the search
     console.warn(`${label}: the query could not be embedded; full text only`, error);
     return null;
   }
@@ -144,10 +109,6 @@ export async function queryVector(
   return [...only];
 }
 
-/**
- * The tenant's facts the query matches, within each type's `memory.visibility` for the audience; best first (newest first
- * with no text). Refuses `bad_pattern` and `search_timeout`; never fails on the embedding model.
- */
 export async function searchSessionMemory(
   env: SessionEnv,
   input: SearchSessionMemoryInput,
@@ -170,10 +131,8 @@ export async function searchSessionMemory(
   const audience = input.audience ?? MemoryAudienceSchema.parse({});
   const query = input.query ?? MemoryQuerySchema.parse({});
   const embedding = input.embedding ?? null;
-  // a mode is checked against what the host embeds, and what it needs is there, before anything is read
   const mode = query.match.mode === null ? null : checkedSearchMode(query.match.mode, embedding);
   const wanted = modeNeeds(mode, query.match);
-  // the query is embedded before the first statement: no transaction is open across the model call
   const vector =
     mode === SearchMode.Keyword || mode === SearchMode.Grep || mode === SearchMode.Glob
       ? null
@@ -183,12 +142,10 @@ export async function searchSessionMemory(
     return await scanSessionMemory(env, input, query, mode, visible, wanted, timeout);
   }
   const limit = query.limit;
-  // read well past `limit`, so a statement's copies further down are counted in its `sources`, not only its first
   let fetch = Math.min(MAX_FETCHED, Math.max(MIN_FETCHED, 4 * limit));
   let hits: MemoryHit[];
   let scanCut = false;
   for (;;) {
-    // `limit` counts hits after collapsing: fetch more until it is filled, or nothing more is found
     const page = await env.uow.memories.search(
       input.tenant,
       { ...query, limit: fetch },
@@ -216,13 +173,11 @@ export async function searchSessionMemory(
         ? meaningFloorOf(embedding?.model)
         : DEFAULT_MIN_RELEVANCE.words
       : (input.minRelevance ?? null);
-  // a search by meaning or words that read the bound's worth of facts says so: the oldest were not looked at
   const cut = text !== null && scanCut ? { truncated: true, bound: { reason: "scan_bound", limit: SCAN_BOUND } as SearchBound } : {};
   if (text === null || floor === null) {
     return { hits: hits.slice(0, limit), semantic, ...cut };
   }
   if (!semantic && terms.length === 0) {
-    // nothing a word search can use (only short or very common words): nothing is matched, and it says why
     return { hits: [], semantic, notice: NO_DISTINCTIVE_WORDS, ...cut };
   }
   const kept = hits.filter((hit) => (hit.relevance ?? 0) >= floor);
@@ -230,7 +185,6 @@ export async function searchSessionMemory(
   return { hits: kept.slice(0, limit), semantic, ...(dropped > 0 ? { notice: floorNotice(dropped, floor) } : {}), ...cut };
 }
 
-/** What a mode needs of the query, as the pattern or glob compiled; `SessionRefused` (`invalid_input`, `bad_pattern`, `pattern_too_long`) when it is not there. */
 function modeNeeds(mode: SearchMode | null, match: MemoryMatch): RegExp | null {
   switch (mode) {
     case SearchMode.Grep:
@@ -249,11 +203,6 @@ function modeNeeds(mode: SearchMode | null, match: MemoryMatch): RegExp | null {
   }
 }
 
-/**
- * `grep` and `glob` over the facts: the newest `SCAN_BOUND` the scope, visibility and filters reach are read, then tested in
- * code against the statement (grep, bounded by the budget and the time) or the path `memory/facts/<id>` (glob). What was
- * not looked at is said (`truncated`, `bound`).
- */
 async function scanSessionMemory(
   env: SessionEnv,
   input: SearchSessionMemoryInput,
@@ -301,35 +250,23 @@ async function scanSessionMemory(
   return { hits: collapse(hits).slice(0, query.limit), semantic: false, truncated: stopped !== null, bound: stopped };
 }
 
-/**
- * A turn's own search (the `memory` (op `search`) tool): the session's tenant and owner are the host's, from the session the turn
- * is of; `access` is the agent's (its spec's), and what the model asked is narrowed to it.
- */
 export type LookUpSessionMemoryInput = {
   readonly tenant: string;
-  /** The session's: whom the search is for. */
   readonly ownerId: string;
   readonly caller: AiCaller;
   readonly access: MemoryAccessSpec;
-  /** What the model asked to narrow to. */
   readonly scope?: MemoryScope;
   readonly match?: MemoryMatch;
   readonly kinds?: readonly string[] | null;
   readonly since?: Date | null;
-  /** Filters only (`MemoryQuery.tags`): never widens the scope. */
   readonly tags?: readonly string[];
   readonly tagsMode?: "any" | "all";
   readonly limit?: number;
   readonly embedding?: MemoryEmbedding | null;
   readonly timeout?: number;
-  /** `searchSessionMemory`'s `minRelevance`. */
   readonly minRelevance?: number | "auto" | null;
 };
 
-/**
- * `searchSessionMemory` for an agent's turn: the model's scope narrowed to the agent's (`narrow`; nothing found when they
- * do not meet), on behalf of the session's owner and never privileged, as the session's tenant.
- */
 export async function lookUpSessionMemory(
   env: SessionEnv,
   input: LookUpSessionMemoryInput,
@@ -359,7 +296,6 @@ export async function lookUpSessionMemory(
   });
 }
 
-/** A hit as a model reads it: the fact, where it is from, when, and how relevant; nothing of the session's people. */
 export function hitFact(hit: MemoryHit): Record<string, unknown> {
   const memory = hit.memory;
   const fact: Record<string, unknown> = {

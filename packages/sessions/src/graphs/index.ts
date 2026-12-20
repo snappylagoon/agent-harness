@@ -12,17 +12,6 @@ import { chatGraph } from "./Chat";
 import { compactedGraph, operationGraph } from "./Compaction";
 import { registerGraphKind, sessionGraphKind } from "./Kinds";
 
-/**
- * The session graph kinds: what a session type's sessions are, and what each reads of their settings.
- *
- *     const kind = graphKind("chat");
- *     sessionGraphKindProblems(kind, config);   // what the operations settings set that the kind does not allow
- *
- * `chat` is a conversation a person has: history, a title and memory. `evaluation` replays a conversation for a judge, so
- * its history is a window and nothing else is kept. `operation` is an agent run, like the runs the platform makes today:
- * it reads no history strategy, so a follow-up is handed every earlier turn, untrimmed, and it keeps facts as its `memory`
- * settings say. Every kind reads `summaries.session` (the cut inside a long turn).
- */
 
 export const CHAT = registerGraphKind(
   sessionGraphKind({

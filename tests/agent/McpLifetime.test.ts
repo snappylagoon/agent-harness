@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { McpRuntime } from "@agent-harness/agent/tools/Mcp";
 import type { IAiMcpSession, IAiMcpTransport } from "@agent-harness/agent/tools/Transports";
 
-/** A transport whose opens are gated by the test: `release()` lets the oldest unsettled open come up, `fail()` fails it. */
 class GatedTransport implements IAiMcpTransport {
   readonly gates: { resolve: (session: IAiMcpSession) => void; reject: (error: Error) => void }[] = [];
   readonly sessions: { closed: number }[] = [];
@@ -44,9 +43,7 @@ type Step = "open" | "close" | "release" | "fail";
 type Sequence = {
   readonly name: string;
   readonly steps: readonly Step[];
-  /** How many connections the transport was asked for. */
   readonly opens: number;
-  /** The close count of the last session that came up (`null`: none came up). */
   readonly lastClosed: number | null;
 };
 

@@ -1,7 +1,3 @@
-/**
- * `notifications list | seen | dismiss | settings`: the inbox of the host and its preferences (docs/EVENT_BUS.md, "Notifications"). A row is a kind, a fixed
- * title and a session id, never content. Needs the scopes notifications:read (list, settings) and notifications:write (seen, dismiss, settings --set).
- */
 import { UsageError } from "../Args";
 import { flag } from "../Command";
 import type { Command } from "../Command";

@@ -8,11 +8,7 @@ import { zChatRequest } from "@agent-harness/openrouter";
 import { CASES } from "./bedrock/Cases";
 import { FixtureFile, expectValidChunk, expectValidError, expectValidRequest, expectValidResult, fixtureCases, hasFixture, readFixture } from "./Support";
 
-// One file iterates every converter's golden fixtures. Each file of a case is checked against what it must be: the OpenRouter
-// side against the generated schemas, the provider side against the provider's field table (docs/CONVERTERS.md), the report
-// against its shape. A converter's own test says WHAT the converter makes; this one says that what it makes is well formed.
 
-/** The top-level fields of each provider's request: a field that is not here is one the converter invented. */
 const PROVIDER_FIELDS: Readonly<Record<string, readonly string[]>> = {
   anthropic: [
     "model", "max_tokens", "messages", "system", "temperature", "top_p", "top_k", "stop_sequences", "stream", "cache_control", "thinking",
@@ -38,7 +34,6 @@ describe("every fixture case of every converter", () => {
     }
     if (hasFixture(provider, name, FixtureFile.ResultOpenRouter)) {
       const result = readFixture<{ error?: { body: unknown } }>(provider, name, FixtureFile.ResultOpenRouter);
-      // a call that failed is a `{ error: { body } }` whose body is the OpenRouter error shape
       if (result.error === undefined) {
         expectValidResult(result);
       } else {

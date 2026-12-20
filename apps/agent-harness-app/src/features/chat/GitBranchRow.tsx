@@ -9,8 +9,6 @@ import { notifyInfo } from "../../lib/Toast";
 import { Tip } from "../sidebar/Tip";
 import type { GitBranchRowView } from "./GitBranchChipState";
 
-// One branch of the picker: the name (cut with an ellipsis), a tick on the current one, a copy-name button that shows on hover or focus, and, for a branch another worktree
-// holds, the reason under the name. A row that cannot be picked is `disabled` (cmdk sets aria-disabled and never selects it).
 
 export const COPY_BRANCH_LABEL = "Copy branch name";
 export const COPIED_BRANCH_LABEL = "Copied";
@@ -18,7 +16,6 @@ export const COPIED_BRANCH_TOAST = "Branch name copied";
 
 export function GitBranchRow({ repo, row, onPick }: { repo: string; row: GitBranchRowView; onPick: (repo: string, branch: string) => void }) {
   const { copied, copy: writeName } = useCopied();
-  // The tick (a short CSS pop), the tooltip ("Copied") and a toast say the name is on the clipboard; a failed write is the hook's error toast.
   const copy = (event: MouseEvent): void => {
     event.stopPropagation();
     void writeName(row.name).then(() => notifyInfo(COPIED_BRANCH_TOAST, row.name));

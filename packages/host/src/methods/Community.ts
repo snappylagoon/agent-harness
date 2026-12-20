@@ -1,21 +1,3 @@
-/**
- * Community plugins on the host (docs/PLUGINS.md, "Community plugins"): the catalogue, the install state machine, the gate and the mount of the
- * enabled ones. The engine installer (`plugin-marketplace`, `EngineInstaller`) fetches and records; the reducer (`reduceCommunity`) owns every state
- * change; this file connects them to the kernel. A community plugin mounts as a row with `source: "marketplace"`, so the kernel gives it trust
- * `marketplace` and kind `community`. The row is never written to the plugins file or the overrides file: the install state owns `enabled`.
- *
- * | Trigger                                  | Reducer events                      | Effect on the kernel                         |
- * |------------------------------------------|-------------------------------------|----------------------------------------------|
- * | install, trusted false                   | install, downloaded, declined       | none: the answer says what to approve        |
- * | install, trusted true                    | install, downloaded, approved       | none: a new install is off                   |
- * | update_check finds a new release         | update_found                        | none                                         |
- * | update, trusted true                     | update, downloaded, approved        | remount when it is on                        |
- * | enable, disable                          | enable, disable                     | mount, unmount                               |
- * | uninstall                                | remove, removed                     | unmount                                      |
- * | gate set, boot                           | (none)                              | mount the enabled ones, or unmount them all  |
- *
- * Safe mode and the global kill always win: nothing mounts while either is on, whatever the gate says.
- */
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
@@ -44,21 +26,17 @@ import { MARKETPLACE_NOT_CONFIGURED, MarketplaceRefused, spellRefusal } from "./
 
 export { CommunityGate };
 
-/** How long a read catalogue is kept before it is read again. */
 const CATALOGUE_TTL_MS = 5 * 60 * 1000;
 
 const COMMUNITY_SUFFIX = `@${COMMUNITY_MARKETPLACE}`;
 
-/** What the host keeps for community plugins that is not in the install state: the gate, the states that are only in flight, the catalogue read last. */
 export class CommunityRuntime {
   readonly gate: CommunityGateStore;
-  /** In-flight and derived states: downloading, removing, failed and update_available. Installed and available are read from the install state. */
   readonly states = new Map<string, CommunityStateValue>();
   private cached: { readonly source: string; readonly at: number; readonly entries: readonly ICommunityEntry[] } | undefined;
 
   constructor(
     overridesPath: string | undefined,
-    /** The community catalogue: a folder, `owner/repo` or a git URL (`community-plugins.json` at its root). Left out, the catalogue is empty. */
     readonly catalogueSource?: string,
   ) {
     this.gate = new CommunityGateStore(communityGatePath(overridesPath));
@@ -112,18 +90,11 @@ function storeOf(host: Pick<CommunityHost, "kernel">, required = true): Marketpl
 
 const installerOf = (store: MarketplaceStore): IEngineInstaller => new EngineInstaller(store);
 
-// ── rows ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The plugin row of an installed community plugin. The source `marketplace` makes the kernel give it trust `marketplace`; the plugin names none. */
 const rowOf = (one: IInstalled): IPluginRowInput => ({ id: idOfRef(one.spec), module: one.entry ?? "", source: RowSource.Marketplace, options: {}, enabled: true });
 
-/** Whether community plugins may mount at all: the gate allows it, and neither safe mode nor the global kill is on. */
 const mayMount = (host: CommunityHost): boolean => host.community.gate.get() === CommunityGate.Allowed && !host.kernel.safeMode() && !host.kernel.globalKill();
 
-/**
- * The rows to mount at boot: the enabled engine installs found in the install state of the `marketplace` row, when the gate is `allowed` and safe mode is off.
- * It reads the files only: the kernel is not up yet.
- */
 export function marketplaceRows(shipped: readonly IPluginRowInput[], gate: CommunityGateStore, safeMode: boolean): readonly IPluginRowInput[] {
   if (safeMode || gate.get() !== CommunityGate.Allowed) {
     return [];
@@ -143,10 +114,6 @@ export function marketplaceRows(shipped: readonly IPluginRowInput[], gate: Commu
   }
 }
 
-/**
- * Make the mounted community plugins match the install state and the gate: mount the enabled ones, unmount the others. `remount` names plugins whose files
- * changed (an update). A mounted plugin that is not a community one (another trust) is never touched.
- */
 export async function syncCommunity(host: CommunityHost, remount: readonly string[] = []): Promise<void> {
   const store = storeOf(host, false);
   if (store === undefined) {
@@ -171,7 +138,6 @@ export async function syncCommunity(host: CommunityHost, remount: readonly strin
   }
 }
 
-// ── the gate ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ICommunityGateSet {
   readonly gate: CommunityGate;
@@ -179,7 +145,6 @@ export interface ICommunityGateSet {
 
 export const getCommunityGate = (host: Pick<CommunityHost, "community">): ICommunityGateSet => ({ gate: host.community.gate.get() });
 
-/** Set the gate, write an audit fact, and mount or unmount the community plugins now. */
 export async function setCommunityGate(host: CommunityHost, gate: CommunityGate, actor: string): Promise<ICommunityGateSet> {
   host.community.gate.set(gate);
   host.pluginAudit.record({ plugin: "", capability: "", tier: "", codeHash: "", actor, kind: PluginAuditKind.CommunityGate });
@@ -193,11 +158,9 @@ function requireAllowed(host: CommunityHost): void {
   }
 }
 
-// ── the state of one plugin ─────────────────────────────────────────────────────────────────────────────────────────
 
 const recordOf = (store: MarketplaceStore, id: string): IInstalled | undefined => store.listEngine().find((one) => one.spec === communitySpec(id));
 
-/** The state now: the install state says installed, on or off; the runtime adds what is in flight. */
 function stateOf(host: CommunityHost, store: MarketplaceStore, id: string): CommunityStateValue {
   const held = host.community.states.get(id);
   const record = recordOf(store, id);
@@ -213,7 +176,6 @@ function stateOf(host: CommunityHost, store: MarketplaceStore, id: string): Comm
   return record.enabled ? { state: CommunityState.Enabled } : { state: CommunityState.InstalledDisabled };
 }
 
-/** Keep a state the install state cannot show; drop the rest. */
 function keep(host: CommunityHost, id: string, value: CommunityStateValue): CommunityStateValue {
   if (value.state === CommunityState.Available || value.state === CommunityState.Enabled || value.state === CommunityState.InstalledDisabled) {
     host.community.states.delete(id);
@@ -225,7 +187,6 @@ function keep(host: CommunityHost, id: string, value: CommunityStateValue): Comm
 
 type Plain = Exclude<CommunityEvent, typeof CommunityEvent.Fail>;
 
-/** Apply events one after the other. */
 const run = (value: CommunityStateValue, ...events: readonly Plain[]): CommunityStateValue => events.reduce<CommunityStateValue>((now, event) => reduceCommunity(now, { event }), value);
 
 export interface INeedsTrust {
@@ -237,7 +198,6 @@ export interface INeedsTrust {
   readonly capabilitiesChanged: boolean;
 }
 
-/** What every action answers: the new state, the buttons it allows, whether anything changed, and (when the person must approve) what they approve. */
 export interface ICommunityDone {
   readonly id: string;
   readonly state: CommunityState;
@@ -260,7 +220,6 @@ const needsTrustOf = (inspected: IEngineInspected, change: IEngineChange): INeed
   capabilitiesChanged: change.capabilitiesChanged,
 });
 
-// ── the catalogue ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ICommunityListed {
   readonly id: string;
@@ -271,7 +230,6 @@ export interface ICommunityListed {
   readonly category: string;
   readonly installed: boolean;
   readonly updateAvailable: boolean;
-  /** The installed version, or null. */
   readonly version: string | null;
   readonly enabled: boolean;
   readonly state: CommunityState;
@@ -299,7 +257,6 @@ function entryOf(host: CommunityHost, store: MarketplaceStore, id: string): ICom
   return entry;
 }
 
-/** `plugins.catalogue.list`: the catalogue, with what is installed, whether an update is known, the state and its buttons. Read only: it works while the gate is restricted. */
 export function listCommunity(host: CommunityHost, input: { readonly query?: string } = {}): ICommunityCatalogue {
   const store = storeOf(host);
   const needle = (input.query ?? "").trim().toLowerCase();
@@ -330,7 +287,6 @@ export interface ICommunityInspected extends IEngineInspected {
   readonly state: CommunityState;
 }
 
-/** `marketplace.community.inspect`: what the release brings, without bringing it in. */
 export async function inspectCommunity(host: CommunityHost, input: { readonly id: string; readonly version?: string }): Promise<ICommunityInspected> {
   const store = storeOf(host);
   const entry = entryOf(host, store, input.id);
@@ -342,7 +298,6 @@ export async function inspectCommunity(host: CommunityHost, input: { readonly id
   }
 }
 
-/** The id of a plugin that a bundled or own plugin already uses: a community plugin may not take it. */
 function requireFreeId(host: CommunityHost, id: string): void {
   const taken = host.kernel.snapshot().plugins.find((plugin) => plugin.id === id);
   if (taken !== undefined && taken.trust !== PluginTrust.Marketplace) {
@@ -350,7 +305,6 @@ function requireFreeId(host: CommunityHost, id: string): void {
   }
 }
 
-/** Settle the answer of the installer into the state machine. */
 async function settle(host: CommunityHost, store: MarketplaceStore, id: string, started: CommunityStateValue, flow: CommunityFlow, outcome: EngineOutcome): Promise<ICommunityDone> {
   if (outcome.status === EngineStatus.NeedsApproval) {
     const back = keep(host, id, run(started, CommunityEvent.Downloaded, CommunityEvent.Declined));
@@ -367,7 +321,6 @@ async function settle(host: CommunityHost, store: MarketplaceStore, id: string, 
   return doneOf(id, now, `${flow === CommunityFlow.Update ? "Updated" : "Installed"} ${id} ${outcome.inspected.version}`, true);
 }
 
-/** Run one download step: the reducer starts it, the installer does it, a failure is a `failed` state. */
 async function download(host: CommunityHost, store: MarketplaceStore, id: string, started: CommunityStateValue, flow: CommunityFlow, work: () => Promise<EngineOutcome>): Promise<ICommunityDone> {
   keep(host, id, started);
   let outcome: EngineOutcome;
@@ -380,10 +333,8 @@ async function download(host: CommunityHost, store: MarketplaceStore, id: string
   return await settle(host, store, id, started, flow, outcome);
 }
 
-/** Start a step: a failed plugin goes back to the step that failed (`retry`); any other state takes `event`. A state that cannot take it comes back unchanged. */
 const begin = (held: CommunityStateValue, event: Plain): CommunityStateValue => (held.state === CommunityState.Failed ? reduceCommunity(held, { event: CommunityEvent.Retry }) : reduceCommunity(held, { event }));
 
-/** `marketplace.community.install`: without `trusted` the answer says what to approve and nothing is downloaded to keep; with it the plugin is installed, off. */
 export async function installCommunity(host: CommunityHost, input: { readonly id: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }): Promise<ICommunityDone> {
   const store = storeOf(host);
   requireAllowed(host);
@@ -400,7 +351,6 @@ export async function installCommunity(host: CommunityHost, input: { readonly id
   );
 }
 
-/** `https://github.com/owner/repo` (with an optional `.git`, slash or `www.`), `github:owner/repo` or `owner/repo` to `github:owner/repo`. Anything else is `invalid_input`. */
 export function parseGithubUrl(url: string): string {
   const text = url.trim();
   const slug = /^(?:https:\/\/(?:www\.)?github\.com\/|github:)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(text);
@@ -412,11 +362,6 @@ export function parseGithubUrl(url: string): string {
   return `github:${owner}/${name}`;
 }
 
-/**
- * `marketplace.community.add_url`: install from a GitHub repository that the catalogue does not list. The id comes from the release `plugin.json`
- * (inspect first, then the same install flow and reducer as `install`). The install record keeps the repo as its source. The plugin still gets trust
- * `marketplace`; there is no catalogue review.
- */
 export async function addCommunityUrl(host: CommunityHost, input: { readonly url: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }): Promise<ICommunityDone> {
   const repo = parseGithubUrl(input.url);
   const store = storeOf(host);
@@ -446,11 +391,9 @@ export async function addCommunityUrl(host: CommunityHost, input: { readonly url
 }
 
 export interface ICommunityUpdateChecked extends ICommunityDone {
-  /** The newest release, when an update is known. */
   readonly latest: { readonly version: string; readonly sha256: string; readonly capabilities: readonly string[] } | null;
 }
 
-/** `marketplace.community.update_check`: look at the newest release. A new version, entry file or capability set makes the state `update_available`. */
 export async function checkCommunityUpdate(host: CommunityHost, input: { readonly id: string }): Promise<ICommunityUpdateChecked> {
   const store = storeOf(host);
   const current = stateOf(host, store, input.id);
@@ -468,7 +411,6 @@ export async function checkCommunityUpdate(host: CommunityHost, input: { readonl
   return { ...doneOf(input.id, next, checked.updateAvailable ? `${input.id} ${checked.inspected.version} is available` : `${input.id} is up to date`, next !== current), latest };
 }
 
-/** `marketplace.community.update`: move to the newest release. Without `trusted` the answer says what changed; a new entry file or capability set needs a new approval. */
 export async function updateCommunity(host: CommunityHost, input: { readonly id: string; readonly trusted?: boolean }): Promise<ICommunityDone> {
   const store = storeOf(host);
   requireAllowed(host);
@@ -485,7 +427,6 @@ export async function updateCommunity(host: CommunityHost, input: { readonly id:
   return await download(host, store, input.id, started, CommunityFlow.Update, () => installer.update(input.id, input.trusted === true ? { trusted: true } : {}));
 }
 
-/** `marketplace.community.uninstall`: unmount, then delete the files and the install record. Allowed while the gate is restricted. */
 export async function uninstallCommunity(host: CommunityHost, input: { readonly id: string }): Promise<ICommunityDone> {
   const store = storeOf(host);
   const current = stateOf(host, store, input.id);
@@ -507,7 +448,6 @@ export async function uninstallCommunity(host: CommunityHost, input: { readonly 
   return doneOf(input.id, gone, `Removed ${input.id}`, true);
 }
 
-/** Turn an installed community plugin on or off: the install state keeps the choice, the kernel mounts or unmounts it now. Enabling needs the gate `allowed`. */
 export async function setCommunityEnabled(host: CommunityHost, ref: string, enabled: boolean): Promise<IMarketplaceDone> {
   const store = storeOf(host);
   const id = idOfRef(ref);

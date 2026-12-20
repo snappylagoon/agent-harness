@@ -60,7 +60,6 @@ describe("plugin deferred disposal (Draining)", () => {
     expect(disposed).toBe(false);
 
     release2();
-    // Wait for the lane to finish deferred stop/start
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(kernel.activeRuns("sample")).toBe(0);
     expect(disposed).toBe(true);

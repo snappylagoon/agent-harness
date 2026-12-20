@@ -7,13 +7,11 @@ import { inUnit, race, storeOf } from "./StorageSteps";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// The conformance steps of the document history (`document_versions`, `document_blobs`): what every database must do the same.
 
 const KIND = DOCUMENT_KINDS[0];
 const SOURCE = VERSION_SOURCES[0];
 const DAY = 86_400_000;
 
-/** A version whose content and hash are its label (`null` content is a tombstone). */
 const versionOf = (key: string, label: string, extra: Partial<DocumentVersion> = {}): DocumentVersion =>
   newDocumentVersion({ kind: KIND, key, contentHash: label, source: SOURCE, content: { label }, ...extra });
 
@@ -64,7 +62,6 @@ steps.step("{string} is appended to the history of document {string} after a sta
     const repository = uow.documentVersions;
     const real = repository.latest.bind(repository);
     let reads = 0;
-    // the first read sees nothing, as one made before another writer committed version 1
     repository.latest = async (kind, one) => (reads++ === 0 ? null : await real(kind, one));
     const stored = await repository.append(versionOf(key, label));
     store.results = [stored?.version, reads];
@@ -93,7 +90,6 @@ steps.step("old histories are seeded and pruned to keep {int} versions of up to 
   const old = new Date(now.getTime() - 10 * DAY);
   await inUnit(storeOf(world), async (uow) => {
     const port = uow.documentVersions;
-    // "old": five old versions, each with a blob of its own; version 4 restored version 2
     for (let number = 1; number <= 5; number += 1) {
       await port.append(
         versionOf("old", `h${number}`, { content: { blob: `b${number}` }, createdAt: old, ...(number === 4 ? { restoredFrom: 2 } : {}) }),
@@ -101,7 +97,6 @@ steps.step("old histories are seeded and pruned to keep {int} versions of up to 
       );
     }
     await port.putBlob("orphan", "no version holds it");
-    // "gone": deleted long ago; "fresh": deleted just now
     await port.append(versionOf("gone", "g1", { createdAt: old }));
     await port.append(versionOf("gone", "g2", { content: null, createdAt: old }));
     await port.append(versionOf("fresh", "f1", { createdAt: old }));

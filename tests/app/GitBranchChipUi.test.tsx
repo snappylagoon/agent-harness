@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
 import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
@@ -11,7 +10,6 @@ import { COPIED_BRANCH_LABEL, COPY_BRANCH_LABEL } from "@agent-harness/app/featu
 import { NO_BRANCHES_TEXT, SEARCH_BRANCHES_TEXT, WAIT_FOR_AGENT_TEXT } from "@agent-harness/app/features/chat/GitBranchChipState";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 
-// The git branch chip of the composer status row on the demo host. happy-dom has no layout: the geometry is proven in a real browser run, not here.
 
 releaseDom();
 setDefaultTimeout(30_000);
@@ -24,7 +22,6 @@ beforeAll(async () => {
   ]);
 }, 60_000);
 const WAIT = { timeout: 10_000 };
-// a demo path that ends with "repo" is a git repo
 const REPO = String.raw`C:\Work\shop-repo`;
 
 beforeEach(() => {
@@ -39,7 +36,6 @@ afterEach(() => {
 });
 
 type Demo = ReturnType<typeof createDemoBackend>;
-// the chat route mounts more than one composer (the project's other session too): the chip of the session under test
 let current = "";
 const chipOf = (container: HTMLElement): HTMLElement | null => container.querySelector<HTMLElement>(`[data-slot=git-branch-chip][data-session-id="${current}"]`);
 const press = (element: HTMLElement): void => {
@@ -49,7 +45,6 @@ const press = (element: HTMLElement): void => {
 const rowOf = (name: string): HTMLElement => document.body.querySelector<HTMLElement>(`[data-slot=git-branch-row][data-branch="${name}"]`)!;
 const rowNames = (): string[] => [...document.body.querySelectorAll<HTMLElement>("[data-slot=git-branch-row]")].map((row) => row.dataset["branch"]!);
 
-/** A chat in a project whose repo is a git repo; `workspace` binds it to a task folder, `message` starts a turn (the demo's "approve it" keeps it running). */
 async function open(options: { workspace?: string; message?: string } = {}) {
   const demo: Demo = createDemoBackend({ validate: true });
   const project = await demo.client.projects.create({ name: "Shop", repos: [REPO] });
@@ -128,7 +123,6 @@ describe("the git branch chip", () => {
     window.location.hash = `#/sessions/${session.id}`;
     current = session.id;
     const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
-    // the composer status row is there once the composer mounted; the pause lets the branch query answer `unsupported`
     await waitFor(() => expect(view.container.querySelector("[data-slot=composer-status-row]")).not.toBeNull(), WAIT);
     await new Promise((done) => setTimeout(done, 600));
     expect(chipOf(view.container)).toBeNull();
@@ -209,7 +203,6 @@ describe("the git branch chip", () => {
     expect([...document.body.querySelectorAll("[data-slot=git-branch-row]")].every((row) => row.getAttribute("aria-disabled") === "true")).toBe(true);
   });
 
-  // not validated: the protocol's transcript schema does not list the new separator kinds yet
   test("after a switch the next turn starts with a divider that says the branch changed", async () => {
     const demo = createDemoBackend();
     const project = await demo.client.projects.create({ name: "Shop", repos: [REPO] });

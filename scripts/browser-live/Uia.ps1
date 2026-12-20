@@ -1,5 +1,3 @@
-# Windows UI Automation helpers for the live browser-skill run (docs/BROWSER.md, "Live run in the native pane").
-# Dot-source it, then: Use-App <pid>; Show-Ui; Click-Ui "New session"; Set-Ui "Message" "text".
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 Add-Type @"
 using System; using System.Runtime.InteropServices;

@@ -4,9 +4,6 @@ import { join, relative } from "node:path";
 
 import { WORK_PREFIX } from "../bdd/WorkDirs";
 
-// The capability vocabulary is the model-card standard's. These are the identifiers it replaced; none may come back.
-// Each pattern names a capability use precisely, so an unrelated `input.media` or `kinds` (a fact's kinds, an event's)
-// is not caught.
 
 const ROOT = join(import.meta.dir, "..", "..");
 const SELF = join("tests", "core", "ModelVocabularyGuard.test.ts");
@@ -51,6 +48,5 @@ describe("the capability vocabulary", () => {
       }
     }
     expect(offenders).toEqual([]);
-    // the scan reads every source file of the repository: more than the default five seconds on a cold disk
   }, 60_000);
 });

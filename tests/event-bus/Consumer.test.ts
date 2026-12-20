@@ -16,13 +16,11 @@ import { event } from "./BusContract";
 export type ConsumerWorld = {
   bus: Bus;
   store: ConsumerStore;
-  /** Forces the retention like `BusHarness.trimTo`. */
   trimTo?(floor: number): Promise<void> | void;
 };
 
 const noSleep = async (): Promise<void> => {};
 
-/** The cases every durable consumer must pass; E1 calls it with a table-backed store. */
 export function consumerContract(name: string, makeWorld: () => Promise<ConsumerWorld> | ConsumerWorld): void {
   describe(`${name} durable consumer`, () => {
     const start = async (
@@ -216,7 +214,6 @@ describe("runConsumer with a lease", () => {
     }, { startAt: "start", renewMs: 10 });
     await Bun.sleep(150);
     await handle.stop();
-    // the save of seq 2 reported the lease lost; the consumer re-acquired (acquire wins from the 2nd call on) and resumed
     expect(acquires).toBeGreaterThan(1);
     expect(seen.slice(0, 2)).toEqual([1, 2]);
     expect(released).toEqual(["c"]);

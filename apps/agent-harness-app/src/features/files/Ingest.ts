@@ -1,8 +1,6 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
 import { assertNever } from "@agent-harness/client-sdk";
 
-// The ingest state of a file, one row per wire value (`FileIngestState` of the protocol): the label, the Badge tone, whether it will
-// change by itself and the sentence the file page shows. The table is typed by the wire union, so a seventh value fails to compile.
 
 export type IngestState = MethodResult<"files.get">["ingestState"];
 
@@ -21,7 +19,6 @@ const ROWS: Readonly<Record<IngestState, IngestRow>> = {
 
 export const ingestOf = (state: IngestState): IngestRow => ROWS[state];
 
-/** What the file page says under the header; empty for a file that is ready (its parts are shown instead). */
 export function ingestSentence(state: IngestState, error: string | null): string {
   switch (state) {
     case "pending":

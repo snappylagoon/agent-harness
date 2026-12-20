@@ -1,5 +1,3 @@
-// Proof 2 (plan 8.0), live: the person asks a real agent for a draggable pomodoro; the specs then check the page, the host's list and the disk, never the agent's words.
-// The request is the owner's sentence as it is. The widget is found by what the host owns (the floating layer, its `Move <title>` handle) and by roles and text.
 import type { Page } from "playwright-core";
 
 import { activePlugin, assertLoop, connect, installed, manifestOnDisk, openProjectChat, runLiveSpec, trail, waitActive } from "./Live";
@@ -20,10 +18,6 @@ const boxOf = async (page: Page): Promise<Box> => {
 const shown = async (page: Page): Promise<string> => (await widgetOf(page).innerText()).match(CLOCK)?.[0] ?? "";
 type Reading = { at: number; text: string };
 const describe = (readings: readonly Reading[]): string => readings.map((one) => `${one.at - readings[0]!.at}ms=${one.text || "(none)"}`).join(" ");
-/**
- * Read the display every 250 ms until `done(readings)`, or for the whole `ms` when `whole`; past the limit without `done` it throws `STALE: <what>` with every reading
- * (its time since the first and its text), so a failure says what the widget showed rather than that a wait ended.
- */
 async function readUntil(page: Page, ms: number, done: (readings: readonly Reading[]) => boolean, what: string, whole = false): Promise<Reading[]> {
   const readings: Reading[] = [];
   const begin = Date.now();
@@ -83,13 +77,10 @@ await runLiveSpec("pomodoro", async (checks, live) => {
     const before = await shown(page);
     assert(before !== "", `no clock reading before start: ${await widgetOf(page).innerText()}`);
     await button(page, /start|play|resume/i).click();
-    // The widget's own tick, read for real seconds: the display must take two new values (two ticks), a real second or more apart (the clock ticks once a second), within 20 s. A widget the
-    // agent wrote may take a moment to mount its timer, so the poll is long; it is never a single wait on one change.
     const seen = await readUntil(page, 20_000, (readings) => new Set(readings.map((one) => one.text).filter((text) => text !== before)).size >= 2, "the display takes two new values after start");
     const first = seen.find((one) => one.text !== before);
     assert(first !== undefined && seen[seen.length - 1]!.at - first.at >= 900, `the two new values came only ${seen[seen.length - 1]!.at - (first?.at ?? 0)} ms: ${describe(seen)}`);
     await button(page, /pause|stop/i).click();
-    // a tick already in flight when the button was pressed lands first; from then on the display must stay put for 2.5 s (at least two ticks of a running clock)
     await new Promise((resolve) => setTimeout(resolve, 1_200));
     const frozen = await shown(page);
     const during = await readUntil(page, 2_500, () => false, "", true);
@@ -100,7 +91,7 @@ await runLiveSpec("pomodoro", async (checks, live) => {
   await checks.check("a pointer drag moves the widget and the place survives a reload", async () => {
     await goTo(page, ROUTE.board);
     await widgetOf(page).waitFor({ state: "visible", timeout: 30_000 });
-    await page.waitForTimeout(1_000); // the layer settles after a route change before it takes a pointer
+    await page.waitForTimeout(1_000);
     const before = await boxOf(page);
     await dragBy(page, 120, 90);
     const handle = await widgetOf(page).getByRole("button", { name: /^Move\b/i }).first().boundingBox();

@@ -13,8 +13,6 @@ import { HARNESS_PREFIX, METHODS } from "@agent-harness/protocol";
 import { Frames, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// The speech methods over a real server with a fake engine port and no network: the REST routes, the socket-only audio, the follow stream,
-// a whole session and the consent refusal. The service, the cutter and the consent store have their own tests in tests/host/Speech*.test.ts.
 
 const S = `${HARNESS_PREFIX}/speech`;
 const CONFIG = join(import.meta.dir, "..", "..", "config");
@@ -23,11 +21,9 @@ const noFetch = (async () => {
   throw new Error("no network in this test");
 }) as unknown as typeof fetch;
 
-/** A tiny pinned model whose file is already in place, so the model is ready with no download. */
 const READY = { ...PARAKEET_TDT_V3, fileName: "ready.gguf", revision: "r1", sizeBytes: 4 };
 const frame = (level: number): string => bytesToBase64(new Uint8Array(new Int16Array(SPEECH_FRAME_BYTES / 2).fill(level).buffer));
 
-/** The engine port as the real one reports: not available while the model is missing, and when the device has no engine. */
 const engine = (available: boolean, models: ModelLibrary): LocalTranscriber => ({
   availability: () => (!available ? { available: false, reason: "no engine for this device" } : models.modelPath(READY.id) === null ? { available: false, reason: "the model is not downloaded" } : { available: true }),
   transcribe: async () => "hello",
@@ -68,7 +64,6 @@ afterAll(async () => {
   try {
     rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a database file the OS still holds is a temp file: left for it
   }
 });
 

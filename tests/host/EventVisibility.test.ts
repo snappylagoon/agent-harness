@@ -42,7 +42,6 @@ test.each([EventType.TaskFolderCreated, EventType.TaskFolderRemoved, EventType.T
   expect(await mayReceive(host, { id: "ann" } as never, { ...fact, data: { ...fact.data, tenant: "foreign" } })).toBe(false);
 });
 
-// a plugin change wake: the scope of the record decides who is told (tenant provenance is checked first)
 const scopeHost = (viewer: string) => {
   const project = newProject({ id: "p1", ownerId: "ann", tenant: "default", name: "Synthetic", slug: "synthetic", rootPath: "/synthetic" });
   const session = { id: "s1", tenant: "default", ownerId: "ann" };

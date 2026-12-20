@@ -31,8 +31,6 @@ import { ProjectSettingsDialog } from "../sidebar/ProjectSettingsDialog";
 import { DialogKind, EventKind, FILTER_OPTIONS, ListRead, PROJECTS_VIEW_KEY, PageStateKind, SortKey, ariaSortOf, initialState, pageStateOf, reduce, rowsOf, visibleRows } from "./ProjectsView";
 import type { ProjectRow, ProjectsViewEvent, Sort } from "./ProjectsView";
 
-// The Projects page (route `/projects`, docs/APP.md, "Projects page"): every project the person may view as a table or a grid, with what a project holds (its linked
-// folders) and how its chats stand, and Open, Settings and Remove on each. It reads two lists, `projects.list` and `projects.summaries` (one call for all the counts).
 
 const ABOUT = "Every project you can open: its folders, its chats and when it was last used. Open one, change its settings, or remove it.";
 const NOUN = "projects";

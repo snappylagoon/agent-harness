@@ -17,18 +17,14 @@ import type { McpPolicy, McpServerSpec, McpServerView } from "./Manager";
 
 declare module "@deepseek-ai/cordis" {
   interface Context {
-    /** The MCP servers: declared, connected, their tools in the `tools` registry (docs/MCP.md). */
     mcp: McpService;
   }
   interface Events {
-    /** What is declared or connected changed. */
     "mcp/changed"(): void;
-    /** A server could not connect when the plugin started: its id and why (never a secret). */
     "mcp/warned"(warning: { readonly id: string; readonly message: string }): void;
   }
 }
 
-/** One server as the plugins file or a bundle's `.mcp.json` writes it: a URL with headers, or a command with arguments and environment. */
 export const McpServerOptionSchema = z.looseObject({
   url: z.string().optional(),
   headers: z.record(z.string(), z.string()).optional(),
@@ -39,12 +35,10 @@ export const McpServerOptionSchema = z.looseObject({
   enabled: z.boolean().optional(),
   trustAnnotations: z.boolean().optional(),
   timeoutSeconds: z.number().positive().optional(),
-  /** `always` or `on_demand` (default): see `McpServerSpec.loading`. */
   loading: z.enum([MCP_LOADING.Always, MCP_LOADING.OnDemand]).optional(),
 });
 export type McpServerOption = z.infer<typeof McpServerOptionSchema>;
 
-/** A server's options as a spec. Throws `mcp_server_invalid` when it is neither a URL nor a command. */
 export function specOf(id: string, option: McpServerOption, origin: string): McpServerSpec {
   const common = { id, enabled: option.enabled ?? true, trustAnnotations: option.trustAnnotations ?? false, origin, ...(option.timeoutSeconds === undefined ? {} : { timeoutSeconds: option.timeoutSeconds }), ...(option.loading === undefined ? {} : { loading: option.loading }) };
   if (option.url !== undefined) {
@@ -57,7 +51,6 @@ export function specOf(id: string, option: McpServerOption, origin: string): Mcp
   throw new McpServerError(McpErrorCode.Invalid, `${id} has neither a url nor a command`);
 }
 
-/** `${NAME}` standing alone (or after `Bearer `) is how a bundle names an environment variable for a secret: here it is the reference `secret:env:NAME`. */
 const WHOLE_VARIABLE = /^(Bearer\s+)?\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/;
 
 const fillIn = (value: string, folder: string): string => {
@@ -68,10 +61,6 @@ const fillIn = (value: string, folder: string): string => {
 const fillAll = (values: Readonly<Record<string, string>> | undefined, folder: string): Record<string, string> | undefined =>
   values === undefined ? undefined : Object.fromEntries(Object.entries(values).map(([name, value]) => [name, fillIn(value, folder)]));
 
-/**
- * A server of a bundle (`.mcp.json`, `mcpServers` of its manifest), as a spec that is off until a person connects it. `${CLAUDE_PLUGIN_ROOT}` is the bundle's folder,
- * and a value that is only `${NAME}` is a reference to that environment variable, never read here. The id is `<bundle>-<server>`. Throws `mcp_server_invalid`.
- */
 export function bundleServerSpec(bundle: string, name: string, raw: unknown, folder: string): McpServerSpec {
   const parsed = McpServerOptionSchema.safeParse(raw);
   if (!parsed.success) {
@@ -104,20 +93,14 @@ export function bundleServerSpec(bundle: string, name: string, raw: unknown, fol
 }
 
 export interface IMcpServersOptions {
-  /** Servers declared here: `{ github: { url, headers: { Authorization: "secret:env:GITHUB_TOKEN" } }, files: { command: "npx", args: [...] } }`. */
   readonly servers?: Readonly<Record<string, McpServerOption>>;
-  /** Where the servers a person connects are kept (`mcp-servers.json`). Left out, those last until the host stops. */
   readonly stateDir?: string;
   readonly policy?: McpPolicy;
-  /** Connect the enabled servers when the plugin starts (default true). */
   readonly autoConnect?: boolean;
-  /** Give the model the `mcp_install` tool (default true): it connects a server by URL or by command, and asks a person before every call (`Install.ts`). */
   readonly installTool?: boolean;
 }
 
-/** One server a client gives for its own session: a URL with headers, or a command with arguments and environment (exactly one of the two). */
 export interface IMcpSessionServer {
-  /** The client's name for it; the id is `acp-<short session id>-<name>`. */
   readonly name: string;
   readonly url?: string;
   readonly headers?: Readonly<Record<string, string>>;
@@ -127,11 +110,9 @@ export interface IMcpSessionServer {
   readonly cwd?: string;
 }
 
-/** The id prefix of a session's servers: it names the client kind that gives them, so none clashes with a configured or a person's server. */
 const SESSION_SERVER_PREFIX = "acp";
 const SESSION_NAME_MAX = 32;
 
-/** The id of a session's server: `acp-<last 8 letters or digits of the session id>-<name, lowercased and hyphenated>`. Throws `mcp_server_invalid` for a name with nothing to map. */
 export function sessionServerId(sessionId: string, name: string): string {
   const short = sessionId.toLowerCase().replace(/[^a-z0-9]/g, "").slice(-8);
   const mapped = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -141,26 +122,20 @@ export function sessionServerId(sessionId: string, name: string): string {
   return `${SESSION_SERVER_PREFIX}-${short}-${mapped}`;
 }
 
-/** What a person gives to connect a server. */
 export interface IMcpConnectInput {
   readonly id: string;
-  /** Needed for a server that is not declared yet; a declared one is connected as it is. */
   readonly url?: string;
-  /** Header name to value; a secret-bearing one is a reference (`secret:env:NAME`). */
   readonly headers?: Readonly<Record<string, string>>;
   readonly trustAnnotations?: boolean;
 }
 
 const UserFile = z.object({
   version: z.literal(1),
-  /** Whether a server that is not a person's (the plugins file, a bundle) is on, once a person has said so: it stays so after a restart. */
   overrides: z.record(z.string(), z.boolean()).default({}),
-  /** A person's choice of how a server's tools load, by server id (any origin): it stays so after a restart. */
   loadings: z.record(z.string(), z.enum([MCP_LOADING.Always, MCP_LOADING.OnDemand])).default({}),
   servers: z.array(
     z.object({
       id: z.string(),
-      /** An http server has a url; a command server (added by the model through `mcp_install`, with a person's approval) has a command. */
       url: z.string().optional(),
       headers: z.record(z.string(), z.string()).default({}),
       command: z.array(z.string()).optional(),
@@ -172,12 +147,9 @@ const UserFile = z.object({
   ),
 });
 
-/** The service: the manager, the policy, and what a person may do. */
 export class McpService extends Service {
-  /** A person's choice to connect or disconnect a server declared elsewhere (the plugins file, a bundle). */
   private readonly overrides = new Map<string, boolean>();
 
-  /** A person's choice of how a server's tools load, by id (any origin). */
   private readonly loadings = new Map<string, McpLoading>();
 
   constructor(
@@ -206,7 +178,6 @@ export class McpService extends Service {
     writeFileSync(this.stateFile, `${JSON.stringify({ version: 1, overrides: Object.fromEntries(this.overrides), loadings: Object.fromEntries(this.loadings), servers: users }, null, 2)}\n`, "utf8");
   }
 
-  /** Load what people connected before (`stateDir`). Never connects; a file that cannot be read is skipped. */
   restore(): void {
     if (this.stateFile === null || !existsSync(this.stateFile)) {
       return;
@@ -231,15 +202,12 @@ export class McpService extends Service {
     }
   }
 
-  /** True once the plugin has connected what it started with: a server declared after that (by a bundle) is connected as soon as it is declared, when it is on. */
   private live = false;
 
-  /** The plugin has started: from now `declareExternal` connects a server that is on. */
   markLive(): void {
     this.live = true;
   }
 
-  /** Declare a server that is not a person's (the plugins file, a bundle): as it says, unless a person has since connected or disconnected it. */
   declareExternal(spec: McpServerSpec): void {
     const chosen = this.overrides.get(spec.id);
     const declared = { ...(chosen === undefined ? spec : { ...spec, enabled: chosen }), ...this.loadingOf(spec.id) };
@@ -251,13 +219,11 @@ export class McpService extends Service {
     }
   }
 
-  /** The person's saved `loading` of a server as a spec fragment: nothing when they never chose. */
   private loadingOf(id: string): { loading?: McpLoading } {
     const chosen = this.loadings.get(id);
     return chosen === undefined ? {} : { loading: chosen };
   }
 
-  /** A person changes how a server's tools reach the model (`always` or `on_demand`); kept across restarts. Takes effect at the next turn. */
   async setLoading(id: string, loading: McpLoading, actor: McpActor = {}): Promise<McpServerView> {
     const view = this.servers.setLoading(id, loading);
     this.loadings.set(id, loading);
@@ -266,10 +232,6 @@ export class McpService extends Service {
     return view;
   }
 
-  /**
-   * Record the spec of a server a person connected as the next version of its history (a server of the plugins file or a bundle has none). Best effort: a
-   * store that fails is logged and the change stands. Nothing is written when the content is the latest (the history dedupes by hash).
-   */
   private async recordSpec(id: string, actor: McpActor): Promise<void> {
     const seam = this.ctx.get("versions");
     if (seam === undefined || actor.record === false || !this.servers.has(id)) {
@@ -286,11 +248,6 @@ export class McpService extends Service {
     }
   }
 
-  /**
-   * Declare and connect the servers a client gives for one session (docs/MCP.md "Session servers"). Not kept (`mcp-servers.json` holds a person's only), no history, no
-   * policy of URLs (the client runs its own machine). All specs are checked first, so one that is invalid declares nothing; a server that does not connect stays
-   * `failed` for the session and is returned as such, the others still run. A name already attached for the session is `mcp_server_exists`.
-   */
   async attachSession(sessionId: string, specs: readonly IMcpSessionServer[]): Promise<readonly McpServerView[]> {
     const made = specs.map((one): McpServerSpec => {
       const id = sessionServerId(sessionId, one.name);
@@ -319,7 +276,6 @@ export class McpService extends Service {
     return this.servers.list().filter((view) => seen.has(view.id));
   }
 
-  /** Disconnect and forget every server of one session; the ids removed (none when it had none). */
   async detachSession(sessionId: string): Promise<readonly string[]> {
     const origin = sessionOrigin(sessionId);
     const ids = this.servers.list().filter((view) => view.origin === origin).map((view) => view.id);
@@ -327,7 +283,6 @@ export class McpService extends Service {
     return ids;
   }
 
-  /** Remember that a person turned a server on or off, when it is one they did not add (a server they added keeps its own flag). */
   private choose(id: string, enabled: boolean): void {
     const origin = this.servers.specOf(id).origin;
     if (origin !== McpOrigin.User && !isSessionOrigin(origin)) {
@@ -336,10 +291,8 @@ export class McpService extends Service {
     }
   }
 
-  /** A person connects an http server: checked against the policy, declared, kept, connected. A server that does not connect stays declared as `failed`, and the error is thrown. */
   async connect(input: IMcpConnectInput, actor: McpActor = {}): Promise<McpServerView> {
     if (this.servers.has(input.id)) {
-      // a declared server (the plugins file, a bundle, one connected before) is connected again, not replaced
       this.choose(input.id, true);
       try {
         return await this.servers.setEnabled(input.id, true);
@@ -359,10 +312,6 @@ export class McpService extends Service {
     return await this.servers.connect(spec.id);
   }
 
-  /**
-   * A server started by a command, connected on a person's approval of the exact command (the model's `mcp_install` asks every call; Settings and `/mcp:connect` never take a
-   * command). Declared as the person's, kept, connected; a server that does not connect stays declared as `failed` and the error is thrown.
-   */
   async connectCommand(input: { readonly id: string; readonly command: readonly string[]; readonly env?: Readonly<Record<string, string>>; readonly cwd?: string; readonly trustAnnotations?: boolean }, actor: McpActor = {}): Promise<McpServerView> {
     if (this.servers.has(input.id)) {
       throw new McpServerError(McpErrorCode.Exists, `${input.id} is already declared: remove it first, or connect it by its id`);
@@ -391,13 +340,11 @@ export class McpService extends Service {
     }
   }
 
-  /** Forget a server a person connected. A server of the plugins file or a bundle is not theirs to remove: it is disconnected, not forgotten. */
   async remove(id: string, actor: McpActor = {}): Promise<{ readonly version: number | null }> {
     const spec = this.servers.specOf(id);
     if (spec.origin !== McpOrigin.User) {
       throw new McpServerError(McpErrorCode.Refused, `${id} is declared in the plugins file or a bundle, not connected by a person: disconnect it, or remove it there`);
     }
-    // the history records first (the current content when it is not recorded yet, then a tombstone): a store that is kept and fails refuses the remove
     const seam = this.ctx.get("versions");
     let version: number | null = null;
     if (seam !== undefined) {
@@ -410,14 +357,12 @@ export class McpService extends Service {
       }
     }
     await this.servers.remove(id);
-    // a server added again under the same id starts from the default, not from the choice made for the old one
     this.loadings.delete(id);
     this.persist();
     return { version };
   }
 }
 
-/** The value a secret reference names: the `secrets` seam when it is mounted, else the process environment (`secret:env:NAME`), as every plugin that reads one does. */
 function secretResolver(ctx: Context): (reference: string) => Promise<string> {
   return async (reference) => {
     const seam = ctx.get("secrets")?.store as { resolve(ref: string, scope: { tenant: string; callerId: null }): Promise<string> } | undefined;
@@ -438,12 +383,6 @@ const text = (name: string, description: string, required: boolean): ICommandArg
 const line = (view: McpServerView): string =>
   `${view.id} [${view.status}] ${view.transport} ${view.target}${view.status === McpStatus.Connected ? `, ${view.tools.length} tool(s)` : ""}${"error" in view ? `: ${view.error}` : ""}${view.origin === McpOrigin.Config ? "" : ` (${view.origin})`}`;
 
-/**
- * Plugin `mcp-servers` (docs/MCP.md): declares the MCP servers of its options (and those a person connected before, from `stateDir`), connects them in
- * the background, and puts each one's tools in the `tools` registry as `<server>___<tool>`. The `mcp` service lets a person connect a server and
- * disconnect it, the commands `/mcp:list`, `/mcp:tools`, `/mcp:connect`, `/mcp:disconnect` and `/mcp:remove` do the same from a message, and the host's
- * `mcp.servers.*` methods do it from the settings screen. A server that cannot connect is `failed` with the reason (and `mcp/warned`); the others still run.
- */
 export default definePlugin<IMcpServersOptions>({
   name: "mcp-servers",
   inject: ["tools", "commands"],

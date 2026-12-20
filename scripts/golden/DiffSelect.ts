@@ -1,12 +1,3 @@
-/**
- * `--from-diff`: the golden ids a change touches (docs/GOLDEN.md, "Running only what a diff touches").
- *
- * The map is data (scripts/golden/path-map.json): ordered rules `{ pattern, ids }` over repo-relative
- * posix paths. A path takes the ids of the FIRST rule it matches (specific rules go first); a rule with no ids marks a
- * path as covered by no golden test (docs). A path no rule matches adds the map's small fixed
- * `fallback`. The result is never the whole suite: when it would cover every known id, the fallback
- * is returned instead and `capped` is set. Pure: git is injected, so tests need no repository.
- */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -16,7 +7,6 @@ export type SelectReason = "mapped" | "none" | "fallback" | "capped" | "empty";
 export type DiffSelection = { ids: string[]; unmapped: string[]; reason: SelectReason; capped: boolean };
 export type RunGit = (args: string[]) => Promise<string>;
 
-/** The full-suite step: never selectable from a diff. */
 export const FULL_STEP_ID = "G00-full";
 const MAP_FILE = join(import.meta.dir, "path-map.json");
 
@@ -25,7 +15,6 @@ function stringList(value: unknown, what: string): string[] {
   return value as string[];
 }
 
-/** Reads and validates the map; a malformed file throws, it is never guessed at. */
 export function loadPathMap(path: string = MAP_FILE): PathMap {
   const raw = JSON.parse(readFileSync(path, "utf-8")) as { fallback?: unknown; rules?: unknown };
   const fallback = stringList(raw.fallback, "fallback");
@@ -44,10 +33,6 @@ function sortedUnique(ids: Iterable<string>): string[] {
   return [...new Set(ids)].sort();
 }
 
-/**
- * The ids for `paths`. With `known` (every selectable id), unknown ids are dropped and a selection that
- * would cover all of them falls back to the fixed set.
- */
 export function goldenIdsForPaths(paths: readonly string[], map: PathMap, known?: readonly string[]): DiffSelection {
   const ids = new Set<string>();
   const unmapped: string[] = [];
@@ -67,7 +52,6 @@ export function goldenIdsForPaths(paths: readonly string[], map: PathMap, known?
   return { ids: picked, unmapped: unmapped.sort(), reason, capped: false };
 }
 
-/** The repo-relative posix paths changed between `base` and HEAD (`git diff --name-only <base>...HEAD`). */
 export async function changedPaths(base: string, runGit: RunGit): Promise<string[]> {
   if (base === "" || base.startsWith("-")) throw new Error(`--from-diff needs a git ref, got "${base}"`);
   const out = await runGit(["diff", "--name-only", `${base}...HEAD`]);

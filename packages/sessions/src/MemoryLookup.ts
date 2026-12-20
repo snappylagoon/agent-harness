@@ -17,24 +17,9 @@ import { hitFact, lookUpSessionMemory } from "./services/SessionMemory";
 import type { LookUpSessionMemoryInput } from "./services/SessionMemory";
 import { createSessionEnv } from "./services/Support";
 
-/**
- * The session side's answer to a turn's `memory` (op `search`) (specs/session-memory-search, A8): one function, for both paths.
- *
- *     const lookup = memoryLookup(uow, session, spec.memoryAccess, host, { guard: journal.reading });
- *     new MemoryTool(lookup);              // in process (`SpecAgentSource`): the tool calls it directly
- *     new RemoteAgent(..., { lookup });          // on a runtime: `RemoteAgent` calls it for each `turn.lookup`
- *
- * The lookup rule (`lookUpSessionMemory`): the session's tenant, its owner as the audience (never privileged), the
- * model's scope narrowed to the agent's. The host gives only the unit of work and the search's model and timeout
- * (`MemorySearchHost`). `guard` runs the read in turn with the journal's writes, because the loop's events and this share
- * one unit of work while the turn runs. A refusal (`bad_pattern`, `search_timeout`) is the call's error, in words the model
- * can act on; anything else is a `lookup_failed` error, logged, and the turn goes on.
- */
 
-/** Runs `read` in turn with the journal's writes (the journal's `reading`). */
 export type Guard = (read: (uow: ISessionUnitOfWork) => Promise<unknown>) => Promise<unknown>;
 
-/** The model can ask again, narrower. */
 const INPUT_REFUSALS: ReadonlySet<string> = new Set([
   "bad_pattern",
   "search_timeout",
@@ -46,10 +31,8 @@ const INPUT_REFUSALS: ReadonlySet<string> = new Set([
 
 type Read = (unit: ISessionUnitOfWork) => Promise<Awaited<ReturnType<typeof lookUpSessionMemory>>>;
 
-/** How a read gets its unit of work, and gives it back. */
 type RunRead = (read: Read) => Promise<Awaited<ReturnType<typeof lookUpSessionMemory>>>;
 
-/** The one lookup both paths build: `who` says whose tenant and which person a search is for, `run` gives the read its unit. */
 function lookupFor(
   who: { readonly tenant: string; readonly id: string; ownerOf(caller: AiCaller | null): string | null },
   access: MemoryAccessSpec,
@@ -58,7 +41,6 @@ function lookupFor(
   policy: IAccessPolicy = OWNER_ONLY,
 ): MemoryLookup {
   return async (asked: AiMemorySearchInput, caller: AiCaller | null): Promise<MemoryAnswer | AiToolError> => {
-    // read at each search: a host whose embedding or client changes (a getter) is followed
     const given = memorySearchHost(host ?? {});
     const ownerId = who.ownerOf(caller);
     if (ownerId === null) {
@@ -119,11 +101,6 @@ function lookupFor(
   };
 }
 
-/**
- * The mode a search runs: the one asked, checked against what the host embeds (`SessionRefused` `mode_unavailable`, naming the
- * allowed ones); none asked: `grep` or `glob` when only a pattern or a glob is given, the host's default with a query, and none
- * (the filters alone, newest first) when nothing to match is given.
- */
 export function searchModeOf(asked: { mode: string | null; query: string | null; pattern: string | null; glob: string | null }, embedding: object | null): SearchMode | null {
   if (asked.mode !== null) {
     return checkedSearchMode(asked.mode, embedding);
@@ -134,10 +111,6 @@ export function searchModeOf(asked: { mode: string | null; query: string | null;
   return checkedSearchMode(null, embedding);
 }
 
-/**
- * The lookup a turn of `session` answers its `memory` (op `search`) with: `{ facts: [...], semantic: boolean }`, or the call's
- * error. `guard` (the journal's `reading`) runs it in turn with the turn's own writes.
- */
 export function memoryLookup(
   uow: ISessionUnitOfWork,
   session: Session,
@@ -154,15 +127,8 @@ export function memoryLookup(
   );
 }
 
-/** A unit of work a lookup reads in, and how it is given back. */
 export type LookupUnit = { readonly uow: ISessionUnitOfWork; release(): Promise<void> };
 
-/**
- * The lookup of a deployment with no session to read it from (the registry's `memory` (op `search`), configured in a plugins file):
- * `tenant` and `access` are the deployment's, and the person a search is for is the caller of the tool call, never anything
- * the model said. `open` gives the unit of work a search reads in, and `release` ends it (a store that gives a unit a
- * connection of its own needs it back; one that shares a unit leaves it be).
- */
 export function tenantMemoryLookup(
   open: () => Promise<LookupUnit>,
   tenant: string | (() => string),

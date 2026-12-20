@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
 import { cleanup, render, releaseDom } from "./Dom";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
@@ -15,7 +14,6 @@ import { SlotsProvider } from "@agent-harness/app/slots/Slot";
 import { createSlotRegistry } from "@agent-harness/app/slots/Slots";
 import { registerBuiltins } from "@agent-harness/app/slots/Builtins";
 
-// A flip of `busy` (send, stop, answer) draws the last card and no older one; the older cards still show their buttons off while a turn runs.
 
 releaseDom();
 

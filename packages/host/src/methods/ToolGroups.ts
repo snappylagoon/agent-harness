@@ -1,9 +1,3 @@
-/**
- * The host's tool group methods (docs/TOOL_GROUPS.md): `tool_groups.list`, `put` and `delete`. A group is a name, a description and
- * members (tool names or fnmatch patterns), resolved against the live registry on every call and never copied. The derived groups
- * (one per topic a tool is for, one per MCP server) are built here from the registry and are not stored; the
- * custom ones are rows of `tool_groups`, host-wide. `deriveToolGroups` and `resolveGroupMembers` are pure.
- */
 
 import { ToolGroupErrorCode, ToolGroupKind, isDerivedToolGroupId, toolGroupSlug } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
@@ -17,7 +11,6 @@ import type { ToolListed } from "./Commands";
 import { deriveToolGroups, resolveGroupMembers } from "./ToolGroupResolve";
 import type { ToolGroupDefinition } from "./ToolGroupResolve";
 
-/** Most members a custom group holds, and the longest member (a name or a pattern). */
 export const TOOL_GROUP_MAX_MEMBERS = 500;
 export const TOOL_GROUP_MAX_MEMBER_LENGTH = 200;
 const MAX_NAME = 80;
@@ -27,17 +20,12 @@ export { deriveToolGroups, resolveGroupMembers } from "./ToolGroupResolve";
 export type { GroupedTool, ToolGroupDefinition } from "./ToolGroupResolve";
 
 export type ToolGroupListed = ToolGroupDefinition & {
-  /** How many tools the members resolve to now (a name that is not mounted, or a pattern that matches nothing, adds none). */
   readonly memberCount: number;
-  /** How many of them are enabled (in the session when one is named, else all of them). */
   readonly enabledCount: number;
-  /** The tokens the resolved tools' definitions add to every request. */
   readonly tokens: number;
-  /** The resolved tool names, in the registry's order. */
   readonly tools: readonly string[];
 };
 
-/** A definition resolved against the tools: counts, tokens and names. */
 export function resolveToolGroup(group: ToolGroupDefinition, tools: readonly ToolListed[]): ToolGroupListed {
   const names = new Set(resolveGroupMembers(group.members, tools.map((tool) => tool.name)));
   const resolved = tools.filter((tool) => names.has(tool.name));
@@ -52,7 +40,6 @@ export function resolveToolGroup(group: ToolGroupDefinition, tools: readonly Too
 
 const customOf = (row: ToolGroupRecord): ToolGroupDefinition => ({ id: row.id, name: row.name, description: row.description, kind: ToolGroupKind.Custom, members: row.members });
 
-/** `tool_groups.list`: the derived groups, then the custom ones by name; each resolved now. */
 export async function listToolGroups(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolGroupListed[] }> {
   const { items: tools } = await listTools(host, input);
   const rows = await host.withEnv((env) => env.uow.toolGroups.list());
@@ -61,14 +48,12 @@ export async function listToolGroups(host: IHost, input: { readonly caller: AiCa
 
 export type PutToolGroupInput = {
   readonly caller: AiCaller;
-  /** The group to replace (its id); left out, the id is the slug of the name. A derived id is refused. */
   readonly groupId?: string;
   readonly name: string;
   readonly description?: string;
   readonly members: readonly string[];
 };
 
-/** `tool_groups.put`: create or replace one custom group. */
 export async function putToolGroup(host: IHost, input: PutToolGroupInput): Promise<{ readonly group: ToolGroupListed }> {
   const name = input.name.trim();
   const id = input.groupId ?? toolGroupSlug(name);
@@ -97,7 +82,6 @@ export async function putToolGroup(host: IHost, input: PutToolGroupInput): Promi
   return { group: resolveToolGroup(customOf(row), tools) };
 }
 
-/** `tool_groups.delete`: remove a custom group. A derived one cannot be; one that is not there is `tool_group_not_found`. */
 export async function deleteToolGroup(host: IHost, groupId: string): Promise<{ readonly removed: boolean }> {
   if (isDerivedToolGroupId(groupId)) {
     throw new SessionRefused(ToolGroupErrorCode.Derived, `'${groupId}' is a group the host derives from the registry; it cannot be removed`);

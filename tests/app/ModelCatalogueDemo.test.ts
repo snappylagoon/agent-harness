@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
-// The demo's model catalogue through the real client, every answer checked against the protocol's schema (validate: true). No model is ever called.
 
 const setup = () => {
   const { client } = createDemoBackend({ validate: true });

@@ -1,12 +1,3 @@
-/**
- * G51, the desktop clean start (docs/specs/GOLDEN_TESTS_PLAN.md, section 4): `bun run app:desktop` starts in an isolated instance
- * (its own TAURI_CONFIG identifier, Vite port and WebView2 debugging port, its own data dir and sidecar.log), the engine comes up,
- * and neither the sidecar log nor the webview console has an error. It must run from a separate worktree: `preapp:desktop` stops this
- * checkout's own app. The runner stops only the pid it spawned (tree kill by pid, never by image name) and touches no other process.
- *
- * The pure parts (scans, readiness, overlay) are unit tested in tests/scripts/DesktopCheck.test.ts. `runDesktopCheck` is app-lane only
- * and is never run by the tests.
- */
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -28,7 +19,6 @@ export const WARM_TIMEOUT_MS = 240_000;
 export const SETTLE_MS = 5_000;
 
 export const SIDECAR_ERROR_PATTERN = /error|warn|panic|ECONNREFUSED|Access is denied|EADDRINUSE/i;
-/** The known SQLITE_BUSY race: only this text is allowed in the sidecar log. */
 export const SIDECAR_ALLOW: readonly string[] = ["busy"];
 const SIDECAR_PREFIX = "api:";
 const SIDECAR_LEVELS: readonly string[] = ["warn", "error"];
@@ -42,7 +32,6 @@ function levelOf(line: string): string | undefined {
   }
 }
 
-/** The sidecar lines (the `api:` prefix, or a JSON line with a warn or error level) that are errors and not allow-listed. Other lines are not the sidecar's. */
 export function scanSidecarLog(lines: readonly string[], allow: readonly (RegExp | string)[] = SIDECAR_ALLOW): string[] {
   const failing = lines.filter((line) => {
     const level = levelOf(line);
@@ -56,7 +45,6 @@ export const TERMINAL_FAILURES: readonly RegExp[] = [/Access is denied \(os erro
 
 export type TerminalScan = { failures: string[]; cargoWarnings: number; viteLines: number };
 
-/** The `tauri dev` terminal log: fails only on a locked exe, a panic or a failed cargo build; cargo warnings and Vite lines are counted. */
 export function scanTerminalLog(lines: readonly string[]): TerminalScan {
   const failures = lines.filter((line) => TERMINAL_FAILURES.some((pattern) => pattern.test(line)));
   return {
@@ -68,7 +56,6 @@ export function scanTerminalLog(lines: readonly string[]): TerminalScan {
 
 export type Readiness = { finished: boolean; listening: Listening | undefined };
 
-/** Whether cargo printed `Finished` and the sidecar its `listening` line. */
 export function parseReadiness(lines: readonly string[]): Readiness {
   let listening: Listening | undefined;
   for (const line of lines) listening ??= parseListening(line.trim());
@@ -79,12 +66,10 @@ export function identifierOf(id: string): string {
   return `com.agentharness.desktop.gate${id.toLowerCase()}`;
 }
 
-/** The TAURI_CONFIG overlay (a JSON merge patch): its own identifier (data dir, WebView2 profile) and the dev port in `devUrl` and `devCsp`. */
 export function buildOverlay(id: string, port: number): { identifier: string; build: { devUrl: string }; app: { security: { devCsp: string } } } {
   return { identifier: identifierOf(id), ...tauriDevOverlay(port) };
 }
 
-/** A port nobody listens on now. */
 export async function freePort(): Promise<number> {
   return new Promise((resolvePort, reject) => {
     const server = createServer();
@@ -97,9 +82,6 @@ export async function freePort(): Promise<number> {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// The impure runner (app lane, never run by the tests)
-// ---------------------------------------------------------------------------------------------
 
 const ROOT = resolve(import.meta.dir, "..", "..");
 const APP_DIR = join(ROOT, "apps", `${HARNESS_NAME}-app`);
@@ -108,7 +90,6 @@ const SIDECAR_EXE = `${HARNESS_NAME}-api.exe`;
 const POLL_MS = 2_000;
 
 function killTree(pid: number): void {
-  // by pid only: never by image name
   if (process.platform === "win32") Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" });
   else process.kill(pid, "SIGKILL");
 }
@@ -131,7 +112,6 @@ function tool(command: string[]): boolean {
 
 type Running = Parameters<typeof stalePidsOf>[0][number];
 
-/** This checkout's sidecar exe still running (Windows: by path in this build folder). */
 function sidecarStillRunning(): boolean {
   if (process.platform !== "win32") return false;
   const script = "Get-CimInstance Win32_Process | Select-Object @{n='id';e={[int]$_.ProcessId}},@{n='name';e={$_.Name}},@{n='path';e={$_.ExecutablePath}},@{n='command';e={$_.CommandLine}} | ConvertTo-Json -Compress";
@@ -145,7 +125,6 @@ function sidecarStillRunning(): boolean {
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
-/** Page text of the app once it shows the engine is up: not empty, and not the failed screen. */
 const BOOT_EXPRESSION = "document.body ? document.body.innerText : ''";
 function bootReady(text: unknown): boolean {
   return typeof text === "string" && text.trim() !== "" && !/Try again|failed/i.test(text);
@@ -184,8 +163,6 @@ export async function runDesktopCheck(log: (line: string) => void = console.log,
     terminalFd = openSync(terminalLog, "a");
     const started = Date.now();
     log(`${name}: starting bun run app:desktop (${cold ? "cold" : "warm"}, timeout ${timeoutMs / 1000} s, vite ${vitePort}, cdp ${debugPort}); logs in ${workDir}`);
-    // The overlay goes in as `--config`: the Tauri CLI decides where to wait for the dev server from its own config and `--config`, and never reads
-    // `TAURI_CONFIG` (that variable only reaches the Rust build), so with the variable alone it waited for 1420 for ever while Vite listened on `vitePort`.
     const overlayFile = join(workDir, "tauri-overlay.json");
     writeFileSync(overlayFile, JSON.stringify(buildOverlay(DESKTOP_ID, vitePort)));
     const child = Bun.spawn(["bun", "run", "app:desktop", "--config", overlayFile], {
@@ -244,7 +221,7 @@ export async function runDesktopCheck(log: (line: string) => void = console.log,
     if (failures.length === 0 && listening !== undefined) {
       const health = await fetch(`${listening.url}/healthz`).catch(() => undefined);
       if (health?.status !== 200) failures.push(`/healthz answered ${health?.status ?? "nothing"}`);
-      await sleep(SETTLE_MS); // late console output; the webview is never reloaded
+      await sleep(SETTLE_MS);
     }
     if (cdp !== undefined) failures.push(...cdp.findings.map((finding) => `console ${finding.source} ${finding.level}: ${finding.text}`));
     failures.push(...scanSidecarLog(readLines(sidecarLog)).map((line) => `sidecar: ${line}`));

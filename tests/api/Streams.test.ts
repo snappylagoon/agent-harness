@@ -5,7 +5,6 @@ import type { CallContext } from "@agent-harness/api/Context";
 
 import { ANN } from "./Support";
 
-// An unsubscribe is answered at once, even while the feed waits for the next line of a turn that says nothing.
 
 test("turns.follow ends as soon as the signal aborts, and lets the host's follow go", async () => {
   let released = false;

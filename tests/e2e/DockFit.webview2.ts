@@ -1,9 +1,3 @@
-// The panes of the dock fit their group box (the screen where two chat panes sat side by side, the second wider than the window and the first with its composer toolbar cut). The left
-// sidebar is at its widest (480 px); chats are opened as 2 and 3 panes at 1365 px, then the window is made 720 px (its minimum) and a pane is closed. For every pane, in the page itself:
-// every visible descendant of its group lies inside the group's box and inside every clipping ancestor (text, buttons, the composer, the thread's scrollbar, the scroll-down button; a tab strip, a code block and a table
-// are scrollers of their own), the pane and the thread have no horizontal scroll, the groups lie inside the window and clear of the sidebar, and the page has no horizontal scroll.
-// Each chat first has a turn with a long unbroken word in the person's message (the reply is the host's default model's, scripted without `AGH_E2E_MODEL`, Haiku with it, an error notice when its login has expired: all
-// make a long thread with a scrollbar), so no live model is needed.
 import type { Page } from "playwright-core";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
@@ -15,13 +9,12 @@ import { connectClient } from "./Client";
 import { assert, goTo, launch, newRun, runSpec } from "./Steps";
 import { dropRightOf, paneOf, palette, panes, waitFor } from "./support/Index";
 
-const SIDEBAR_WIDTH_KEY = `${HARNESS_NAME}-sidebar-width`; // components/ui/lib/sidebar-width.ts
-const SIDEBAR_WIDEST = 480; // its maximum
+const SIDEBAR_WIDTH_KEY = `${HARNESS_NAME}-sidebar-width`;
+const SIDEBAR_WIDEST = 480;
 const HEIGHT = 800;
 const LONG_WORD = `https://example.com/${"a".repeat(240)}`;
 const ASK = `Fit check ${LONG_WORD} Reply with one fenced code block holding a single line of 200 characters, then the numbers one to thirty, one per line.`;
 
-/** Runs in the page: what in each pane is outside its group's box (the library draws a pane in an overlay that follows the group), clipped, scrolls sideways, or is outside the window. */
 const PROBE = `(() => {
   const bad = [];
   const W = innerWidth, H = innerHeight, T = 1.5;
@@ -64,13 +57,11 @@ const PROBE = `(() => {
   return bad;
 })()`;
 
-/** The thread of every pane scrolled to its top (so the scroll-down button shows), then the probe's findings. */
 async function misfits(page: Page): Promise<string[]> {
   await page.evaluate(`document.querySelectorAll("[data-slot=message-scroller-viewport]").forEach((one) => { one.scrollTop = 0; })`);
   return page.evaluate<string[]>(PROBE);
 }
 
-/** Wait (the library measures on a frame) until the panes fit, or fail with every misfit. */
 async function fits(page: Page, count: number, label: string): Promise<void> {
   await waitFor(async () => (await panes(page).count()) === count, 30_000, `${count} panes (${label})`);
   const chrome = await page.evaluate<ChromeMeasurement[]>(inspectChatChrome);

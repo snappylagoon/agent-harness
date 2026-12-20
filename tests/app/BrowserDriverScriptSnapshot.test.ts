@@ -2,7 +2,6 @@ import { boxes } from "./DriverLayout";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { BrowserDriverResultCode, BrowserDriverStatus } from "@agent-harness/protocol/BrowserDriverScript";
 
-// The layout stubs are installed (shared) before the driver is imported.
 const { createRefTable } = await import("@/features/browser/script/Refs");
 const { grep, read } = await import("@/features/browser/script/Extract");
 const { snapshot, snapshotAndDiff, snapshotDiff } = await import("@/features/browser/script/Snapshot");
@@ -20,7 +19,6 @@ const shot = (ctx: DriverContext, over: Partial<typeof REQUEST> = {}): SnapshotR
   if ("status" in out) throw new Error(`refused: ${out.code}`);
   return out;
 };
-/** The lines between the fence markers. */
 const lines = (fenced: string): string[] => fenced.split("\n").slice(1, -1);
 const treeOf = (markup: string, over: Partial<typeof REQUEST> = {}): string[] => {
   html(markup);
@@ -29,7 +27,6 @@ const treeOf = (markup: string, over: Partial<typeof REQUEST> = {}): string[] =>
 
 beforeEach(() => {
   document.body.innerHTML = "";
-  // React sets a no-op onclick on the body when a portal child has a click handler (Safari workaround); an earlier file leaves it and the body reads as clickable.
   document.body.onclick = null;
 });
 
@@ -85,7 +82,6 @@ describe("snapshot lines", () => {
   });
 
   test("an iframe is a stub with a nonce", () => {
-    // happy-dom loads no frame unless told to, and a src would fetch: the stub is read from a blank one.
     const { settings } = (window as unknown as { happyDOM: { settings: Record<string, boolean> } }).happyDOM;
     settings.disableIframePageLoading = false;
     settings.enableIframePageLoading = true;

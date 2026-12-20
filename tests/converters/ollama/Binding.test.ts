@@ -12,7 +12,6 @@ import { chatGenerate, chatStream, embeddingContext, textContext } from "../../c
 
 const PROTOCOL = "ollama";
 
-// The binding is transport and the converter: a stand-in `fetch` records what was sent and answers with captured frames.
 
 const final = { done: true, done_reason: "stop", prompt_eval_count: 12, eval_count: 3 };
 const ndjson = (...frames: unknown[]): string => frames.map((frame) => JSON.stringify(frame)).join("\n") + "\n";

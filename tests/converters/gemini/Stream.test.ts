@@ -12,7 +12,6 @@ const DIR = import.meta.dir;
 const STREAM_FILE = "stream.provider.sse";
 const ctx = (singleToolCall = false) => ({ model: { provider: "google", id: "gemini-x" }, id: "gen-1", created: 1_700_000_000, ids: sequentialIds(), singleToolCall });
 
-/** The stream's bytes, cut every `size` bytes, through the SSE decoder and the translator. */
 function run(bytes: Uint8Array, size: number, singleToolCall = false): ChatStreamChunk[] {
   const decoder = createGeminiSseDecoder();
   const translator = geminiConverter.fromProviderStream(ctx(singleToolCall));

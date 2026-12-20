@@ -1,30 +1,30 @@
-//! Observation primitives: a pure line diff and the network ledger reducer.
-//! Compiled on every platform. Page-derived strings are untrusted: they are bounded here and
-//! fenced by the caller.
-//!
-//! Ledger transitions (`NetworkLedger::apply`):
-//!
-//! | event                        | condition                    | effect                                   |
-//! |------------------------------|------------------------------|------------------------------------------|
-//! | `RequestStarted{id,..}`      | id unknown                   | add to pending                           |
-//! | `RequestStarted{id,..}`      | id pending or already done   | ignored (duplicate delivery)             |
-//! | `RequestFinished{id}`        | id pending                   | remove from pending, remember as done    |
-//! | `RequestFinished{id}`        | id unknown or done           | ignored (stale / duplicate)              |
-//! | `RequestFailed{id,reason}`   | id pending                   | remove from pending, record failure      |
-//! | `RequestFailed{id,reason}`   | id unknown or done           | ignored (stale / duplicate)              |
-//! | `PageError{message}`         | message not yet recorded     | record page error                        |
-//! | `PageError{message}`         | message already recorded     | ignored (duplicate delivery)             |
-//! | `Navigated`                  | any                          | clear pending and done ids; keep failed  |
-//! |                              |                              | requests and page errors recorded so far |
-//!
-//! Events that arrive after `Navigated` belong to the new document. Reported lists are capped at
-//! `MAX_OBSERVE_LIST_LEN` entries and every string at `MAX_OBSERVE_STRING_CHARS` UTF-16 units.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 use super::engine::*;
 use std::collections::{HashMap, HashSet};
 
-/// Lines of `after` that are not matched by a line of `before` (multiset semantics: a line that
-/// occurs twice in `after` and once in `before` is reported once). Order of `after` is preserved.
-/// The flag is true when more than `max_lines` lines changed.
+
+
+
 pub(crate) fn diff_lines(before: &str, after: &str, max_lines: usize) -> (Vec<String>, bool) {
     let mut available: HashMap<&str, usize> = HashMap::new();
     for line in before.lines() {
@@ -48,7 +48,7 @@ pub(crate) fn diff_lines(before: &str, after: &str, max_lines: usize) -> (Vec<St
     (changed, truncated)
 }
 
-/// Truncate to `MAX_OBSERVE_STRING_CHARS` UTF-16 units without splitting a character.
+
 pub(crate) fn bound_string(s: &str) -> String {
     let mut units = 0usize;
     let mut out = String::new();
@@ -119,8 +119,8 @@ impl NetworkLedger {
         Some(self.pending.remove(at).1)
     }
 
-    /// `settled_quiet` is true when the caller saw no network event for the settle window.
-    /// The report is settled only when quiet and nothing is pending.
+
+
     pub fn report(&self, settled_quiet: bool) -> NetworkSettleReport {
         NetworkSettleReport {
             settled: settled_quiet && self.pending.is_empty(),
@@ -184,7 +184,6 @@ mod tests {
 
     #[test]
     fn observe_ledger_transition_table() {
-        // (name, events, quiet, pending, failed, page_errors, settled)
         let cases: Vec<(&str, Vec<NetworkEvent>, bool, usize, usize, usize, bool)> = vec![
             ("start_pending", vec![start("1")], true, 1, 0, 0, false),
             ("start_finish", vec![start("1"), fin("1")], true, 0, 0, 0, true),

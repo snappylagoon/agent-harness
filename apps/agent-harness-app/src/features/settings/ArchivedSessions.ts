@@ -3,26 +3,12 @@ import { assertNever } from "@agent-harness/client-sdk";
 import { MODEL_LABEL } from "../chat/Settings";
 import { matchesSearch } from "./Collection";
 
-// Settings > Sessions > Archived, as plain data: the rows (every archived session: a chat, a project session or a sub-agent under its lead), the search
-// and filters, and the selection and bulk flow as one reducer. The component only draws it and runs the calls.
-//
-//   phase       what it is                                    events that leave it
-//   idle        nothing selected                              toggle, select_many, range -> selecting; request_delete -> confirming; request_restore -> restoring
-//   selecting   one or more rows ticked                       toggle (the last off -> idle), select_many, range, clear, request_* as above
-//   confirming  the dialog that states the count is open      cancel -> where it came from; confirm -> deleting
-//   deleting    sessions.delete runs one by one               result (the last one ends it), stop
-//   restoring   sessions.update (active) runs one by one      result (the last one ends it), stop
-//   done_with_errors  some calls failed, the rest went through  dismiss -> selecting (the failed ones ticked)
-//
-// A run that ends with no failure goes to idle (a toast says how many); a stopped run leaves what it did not reach (and what failed) ticked.
-// An event that does not fit the phase (a result after a stop, a toggle while confirming) leaves the state as it is.
 
 export const ArchivedKind = { Chat: "chat", ProjectSession: "project_session", SubAgent: "sub_agent" } as const;
 export type ArchivedKind = (typeof ArchivedKind)[keyof typeof ArchivedKind];
 
 export const KIND_LABEL: Readonly<Record<ArchivedKind, string>> = { [ArchivedKind.Chat]: "Chat", [ArchivedKind.ProjectSession]: "Project session", [ArchivedKind.SubAgent]: "Sub-agent" };
 
-/** What `sessions.list` gives of a session, as far as this page reads it. */
 export type ArchivedSession = {
   readonly id: string;
   readonly title: string | null;
@@ -40,7 +26,6 @@ export type ArchivedRow = {
   readonly projectName: string | null;
   readonly model: string | null;
   readonly agentRef: string;
-  /** Closing a session is a change of it, so its last update is when it was archived. */
   readonly archivedAt: string;
   readonly parentSessionId: string | null;
 };
@@ -48,7 +33,6 @@ export type ArchivedRow = {
 export const kindOf = (session: Pick<ArchivedSession, "parentSessionId">, projectId: string | null): ArchivedKind =>
   session.parentSessionId !== null ? ArchivedKind.SubAgent : projectId !== null ? ArchivedKind.ProjectSession : ArchivedKind.Chat;
 
-/** The rows, newest archived first. `projectOf` says which project a session is bound to (and its name). */
 export function archivedRows(sessions: readonly ArchivedSession[], projectOf: ReadonlyMap<string, { readonly id: string; readonly name: string }>): ArchivedRow[] {
   return sessions
     .map((session): ArchivedRow => {
@@ -74,7 +58,6 @@ export const NO_PROJECT = "none";
 export type ArchivedFilters = { readonly search: string; readonly kind: ArchivedKind | typeof ALL; readonly project: string };
 export const NO_FILTERS: ArchivedFilters = { search: "", kind: ALL, project: ALL };
 
-/** The rows that fit the search (title, project, model, agent, id) and the filters. */
 export function filterArchived(rows: readonly ArchivedRow[], filters: ArchivedFilters): ArchivedRow[] {
   return rows.filter(
     (row) =>
@@ -84,7 +67,6 @@ export function filterArchived(rows: readonly ArchivedRow[], filters: ArchivedFi
   );
 }
 
-/** The projects the rows belong to, by name, for the project filter. */
 export function projectsOf(rows: readonly ArchivedRow[]): { readonly id: string; readonly name: string }[] {
   const found = new Map<string, string>();
   for (const row of rows) {
@@ -95,7 +77,6 @@ export function projectsOf(rows: readonly ArchivedRow[]): { readonly id: string;
   return [...found].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** A delete order in which a sub-agent goes before its lead: deleting a lead removes its sub-agents too, and a call for one that is gone would fail. */
 export function deleteOrder(rows: readonly ArchivedRow[], ids: readonly string[]): string[] {
   const chosen = new Set(ids);
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -109,7 +90,6 @@ export function deleteOrder(rows: readonly ArchivedRow[], ids: readonly string[]
   return ids.filter((id) => chosen.has(id)).sort((a, b) => depth(b) - depth(a));
 }
 
-// ---- the selection and bulk flow ----
 
 export const FlowPhase = { Idle: "idle", Selecting: "selecting", Confirming: "confirming", Deleting: "deleting", Restoring: "restoring", DoneWithErrors: "done_with_errors" } as const;
 export type FlowPhase = (typeof FlowPhase)[keyof typeof FlowPhase];
@@ -122,7 +102,6 @@ export type Failure = { readonly id: string; readonly message: string };
 export type Flow =
   | { readonly phase: typeof FlowPhase.Idle }
   | { readonly phase: typeof FlowPhase.Selecting; readonly selected: readonly string[]; readonly anchor: string | null }
-  /** `ids` are what will be deleted (`all`: the Delete all archived action); `selection` is what was ticked before (kept for Cancel). */
   | { readonly phase: typeof FlowPhase.Confirming; readonly ids: readonly string[]; readonly all: boolean; readonly selection: readonly string[] }
   | { readonly phase: typeof FlowPhase.Deleting | typeof FlowPhase.Restoring; readonly total: number; readonly remaining: readonly string[]; readonly succeeded: number; readonly failures: readonly Failure[] }
   | { readonly phase: typeof FlowPhase.DoneWithErrors; readonly action: FlowAction; readonly total: number; readonly succeeded: number; readonly failures: readonly Failure[] };
@@ -146,7 +125,6 @@ export const FlowEventType = {
 export type FlowEvent =
   | { readonly type: typeof FlowEventType.Toggle; readonly id: string }
   | { readonly type: typeof FlowEventType.SelectMany; readonly ids: readonly string[] }
-  /** Shift-click: tick every row between the last ticked one and `id`, in the order shown (`order`). */
   | { readonly type: typeof FlowEventType.Range; readonly id: string; readonly order: readonly string[] }
   | { readonly type: typeof FlowEventType.Clear }
   | { readonly type: typeof FlowEventType.RequestDelete; readonly ids: readonly string[]; readonly all?: boolean }
@@ -161,7 +139,6 @@ const selectingOf = (selected: readonly string[], anchor: string | null = null):
 const ticked = (flow: Flow): readonly string[] => (flow.phase === FlowPhase.Selecting ? flow.selected : []);
 const running = (action: FlowAction, ids: readonly string[]): Flow => ({ phase: action === FlowAction.Delete ? FlowPhase.Deleting : FlowPhase.Restoring, total: ids.length, remaining: ids, succeeded: 0, failures: [] });
 
-/** What a run that has no row left to do, or was stopped, becomes. */
 function finished(flow: Extract<Flow, { phase: typeof FlowPhase.Deleting | typeof FlowPhase.Restoring }>, stopped: boolean): Flow {
   if (!stopped && flow.failures.length === 0) {
     return IDLE;
@@ -229,13 +206,10 @@ export function reduceFlow(flow: Flow, event: FlowEvent): Flow {
   }
 }
 
-/** The ids ticked now (only while selecting). */
 export const selectedOf = (flow: Flow): readonly string[] => ticked(flow);
 
-/** Whether the rows can be ticked or acted on: not while a dialog is open or a run goes on. */
 export const interactive = (flow: Flow): boolean => flow.phase === FlowPhase.Idle || flow.phase === FlowPhase.Selecting || flow.phase === FlowPhase.DoneWithErrors;
 
-/** The title and text of the confirmation: it says how many, and that it cannot be undone. */
 export function confirmText(ids: readonly string[], titleOfOne: string | null, all: boolean): { readonly title: string; readonly body: string; readonly confirm: string } {
   const withSubAgents = "Their sub-agent sessions, turns, facts and files go with them. This cannot be undone.";
   if (all) {

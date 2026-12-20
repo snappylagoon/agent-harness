@@ -1,10 +1,3 @@
-/**
- * The history a model is sent, with its reasoning filtered by the model's adapter (`Adapter.ts`).
- *
- * One function, called by the client before any binding (so the fake model, Ollama, Bedrock and the model gateway all get
- * it). It reads the reasoning the chat shape carries (`reasoning_details`, which keeps the signature and the family that wrote
- * it) and is idempotent.
- */
 
 import { requestError } from "../bindings/Errors";
 import type { AiCallError } from "../Errors";
@@ -28,14 +21,12 @@ function replayableDetail(adapter: AiReasoningAdapter, detail: Details[number]):
   return part !== null && replayable(adapter, part);
 }
 
-/** Whether an assistant message says anything besides its reasoning. */
 function speaks(message: Message): boolean {
   const content = "content" in message ? message.content : undefined;
   const text = typeof content === "string" ? content !== "" : Array.isArray(content) && content.length > 0;
   return text || ((message as { tool_calls?: unknown[] }).tool_calls?.length ?? 0) > 0;
 }
 
-/** The request with the reasoning blocks `keep` refuses dropped, and an assistant message left empty by it with them. */
 function filterReasoning(request: ChatRequest, keep: (detail: Details[number]) => boolean): ChatRequest {
   if (!request.messages.some((message) => detailsOf(message).some((detail) => !keep(detail)))) {
     return request;
@@ -57,20 +48,10 @@ function filterReasoning(request: ChatRequest, keep: (detail: Details[number]) =
   return { ...request, messages };
 }
 
-/** The request with every reasoning block dropped: what a model that fails on replayed reasoning is sent (`reasoningReplay`). */
 export function chatWithoutReasoning(request: ChatRequest): ChatRequest {
   return filterReasoning(request, () => false);
 }
 
-/**
- * The request with every earlier reasoning block the adapter will not take dropped, or the refusal when the call cannot
- * continue without one.
- *
- * A family that signs (`own_signed`, Claude) asks that, while it thinks, the assistant messages of the turn in progress
- * (the tool loop after the person's last message) keep their thinking blocks next to the tool calls. If a block of that
- * turn was written by another family it cannot be sent and cannot be made up, so the call is refused with a way out
- * (turn reasoning off) instead of failing on the provider's side. Earlier turns' blocks may always be dropped.
- */
 export function replayableRequest(request: ChatRequest, adapter: AiReasoningAdapter): ChatRequest | AiCallError {
   const kept = filterReasoning(request, (detail) => replayableDetail(adapter, detail));
   const settings = { reasoning: chatReasoningEffort(request), modelId: request.model ?? "" } as unknown as AiResolvedTextSettings;
@@ -91,7 +72,6 @@ export function replayableRequest(request: ChatRequest, adapter: AiReasoningAdap
   return kept;
 }
 
-/** The assistant messages after the person's last message: the tool loop a model is still in. */
 function turnInProgress(messages: readonly Message[]): readonly Message[] {
   let from = messages.length;
   while (from > 0 && messages[from - 1]!.role !== "user") {

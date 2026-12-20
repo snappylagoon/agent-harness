@@ -9,8 +9,6 @@ import { chat, press, type } from "./ComposerUi";
 import { counting, sleep } from "./CountingClient";
 import { cleanup, render, waitFor, waitUntilGone } from "./Dom";
 
-// The desktop app on the bus: an open chat with sub-agents asks the host nothing while nothing happens (no poll left), and a turn feed that
-// fails does not leave a finished turn drawn as running. Registered by `Ui.test.tsx`.
 
 const POLLED = ["sessions.children", "sessions.delegates", "approvals.waiting", "turns.queue.list"];
 
@@ -36,7 +34,7 @@ export function busRestTests(): void {
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(<App connection={connection} />);
       await waitFor(() => view.getByRole("button", { name: /4 sub-agents/ }));
-      await sleep(10 * busTiming.debounceMs); // the first look at everything has gone out
+      await sleep(10 * busTiming.debounceMs);
       const before = POLLED.map((name) => counts.get(name) ?? 0);
       expect(before.every((count) => count > 0)).toBe(true);
       await sleep(30 * busTiming.debounceMs);

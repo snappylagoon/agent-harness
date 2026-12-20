@@ -1,13 +1,3 @@
-/**
- * The host side of `ctx.pluginEvents` (docs/PLUGIN_CAPABILITIES.md, Events). It implements the kernel's `IEventsService` over the host's
- * transactional bus. A plugin never receives the bus: `publish` calls `Bus.publish` (so a rolled-back unit of work leaves nothing and a
- * commit publishes once) and `subscribe` hands out frozen copies of the events that `mayPluginReceive` lets through.
- *
- * Subscription states: running (loop reads the bus) -> ended (abort signal, the returned unsubscribe, host dispose, or the plugin
- * unmounted). A bus that ends by itself (storage replaced) is reopened up to `MAX_RESUBSCRIBES` times, from the last seen seq.
- * A thrown or slow handler never blocks the loop: it is not awaited, a failure is counted in `stats().handlerErrors` and dropped.
- * A gap (the cursor is older than the bus keeps) is skipped and counted in `stats().gaps`: the plugin view has no gap shape.
- */
 
 import { Service } from "@agent-harness/kernel";
 import type { Context, IEventsService, IPluginEventView } from "@agent-harness/kernel";
@@ -15,22 +5,16 @@ import { checkPluginEventType, isBusGap, pluginEventSource } from "@agent-harnes
 import type { Bus, BusEvent } from "@agent-harness/event-bus";
 import { mayPluginReceive } from "./PluginEventAccess";
 
-/** The most bytes of the JSON of a published `data` (ids and small state only). */
 export const MAX_PLUGIN_EVENT_BYTES = 8192;
-/** The `data` keys the host stamps or owns: a plugin may not set them. */
 export const HOST_STAMPED_DATA_KEYS: readonly string[] = ["tenant", "source", "actor_id", "actor_kind"];
-/** How often a subscription reopens a bus that ended by itself. */
 export const MAX_RESUBSCRIBES = 5;
 const RESUBSCRIBE_DELAY_MS = 100;
-/** How often subscriptions of unmounted plugins are ended. */
 const SWEEP_MS = 2000;
 
 export interface IPluginEventsDeps {
   readonly bus: () => Promise<Bus>;
   readonly tenant: () => string;
-  /** The `events_subscribe:<topic>` topics the plugin holds now, read for each event (a revoke takes effect at once). */
   readonly grantedTopics: (plugin: string) => readonly string[];
-  /** Whether the plugin is still mounted, read for each event. */
   readonly isMounted: (plugin: string) => boolean;
 }
 
@@ -89,7 +73,6 @@ export class PluginEventsCore implements IEventsService {
     return { ...this.counts };
   }
 
-  /** How many subscriptions of the plugin run now. */
   activeOf(plugin: string): number {
     return [...this.live.values()].filter((id) => id === plugin).length;
   }
@@ -134,7 +117,6 @@ export class PluginEventsCore implements IEventsService {
     return stop;
   }
 
-  /** Ends every subscription (host dispose). */
   close(): void {
     this.closed = true;
     for (const control of [...this.live.keys()]) {
@@ -143,7 +125,6 @@ export class PluginEventsCore implements IEventsService {
     this.live.clear();
   }
 
-  /** Ends the subscriptions of one plugin (it unmounted). */
   endPlugin(plugin: string): void {
     for (const [control, id] of [...this.live]) {
       if (id === plugin) {
@@ -153,7 +134,6 @@ export class PluginEventsCore implements IEventsService {
     }
   }
 
-  /** Ends the subscriptions of the plugins that are no longer mounted (a quiet plugin sees no event to notice it). */
   sweep(): void {
     for (const plugin of new Set(this.live.values())) {
       if (!this.deps.isMounted(plugin)) {
@@ -195,14 +175,12 @@ export class PluginEventsCore implements IEventsService {
           this.deliver(plugin, item, onEvent);
         }
       } catch {
-        // the bus closed under the loop (storage replaced or host closing): try the reopen below
       }
       await wait(RESUBSCRIBE_DELAY_MS, control.signal);
     }
   }
 }
 
-/** The `events` service: a kernel `Service` over the core, ended with the context. Provide it on the root context once. */
 export class PluginEventsService extends Service implements IEventsService {
   readonly core: PluginEventsCore;
 

@@ -10,7 +10,6 @@ import type { IKernel } from "@agent-harness/kernel";
 import { claudeSkillRoots, externalSkillRoots, shadowSkills, skillHash } from "@agent-harness/plugin-skills/Directory";
 import type { INamedSkillRead } from "@agent-harness/plugin-skills/Directory";
 
-// Skill roots, precedence, the listing budget and the hash (docs/specs/SKILLS_AND_MARKETPLACE_PLAN.md, S3).
 
 const dirs: string[] = [];
 const kernels: IKernel[] = [];
@@ -59,7 +58,6 @@ describe("Claude Code's skill folders", () => {
 
 describe("the skill folders of other harnesses", () => {
   const sub = (base: string, path: string): string => join(base, ...path.split("/"));
-  // each row: the folders that exist (under project or home), what is asked for, and the origin each skill of the listing has (first wins)
   const rows: { name: string; project?: string[]; home?: string[]; codexHome?: boolean; sources?: ("dsh" | "claude")[]; expected: Record<string, string>; shadowed?: number }[] = [
     { name: "dsh alone", project: [".dsh/skills"], expected: { s: "dsh" } },
     { name: "agents alone", home: [".agents/skills"], expected: { s: "agents" } },

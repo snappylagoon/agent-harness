@@ -20,8 +20,6 @@ import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { asTenantAdmin } from "../db/support";
 import { factWorld } from "./MemorySupport";
 
-// The label registry (docs/MEMORY.md, "Labels"): seeding, the labels methods, what a person's write may use. The model's side
-// (what extraction keeps) is in JournalPins.test.ts.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const cfg = (config: object): SessionConfig => SessionConfigSchema.parse(config);
@@ -30,7 +28,6 @@ async function world() {
   const made = await factWorld();
   const env = createSessionEnv({ uow: made.uow, clock: made.clock, agents: null, heartbeatSeconds: 0 });
   const admin = asTenantAdmin(env);
-  // a session type that says which session graph it runs: settings that name `graph` need it
   await applySessionTypeSettings(env, { caller: ann, code: made.session.sessionType, config: {}, runtime: { graph: "chat", harness: null } });
   await seedMemoryLabels(made.uow, "acme");
   const names = async () => (await made.uow.memoryLabels.list("acme")).map((label) => label.name);
@@ -87,7 +84,6 @@ describe("the registry", () => {
 
   test("a tenant administrator or an operator changes the registry, nobody else", async () => {
     const w = await world();
-    // the default policy lets every caller configure types, so a policy that keeps it to the operator
     const operators = { ...w.env, access: new (class extends OwnerOnly { override canConfigureTypes = (caller: { id: string }) => caller.id === "operator"; })() };
     await expect(createMemoryLabel(operators, { tenant: "acme", caller: ann, name: "x" })).rejects.toMatchObject({ code: "memory_admin_forbidden" });
     const operator = AiCallerSchema.parse({ id: "operator" });

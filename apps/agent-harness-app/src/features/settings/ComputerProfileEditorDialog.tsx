@@ -18,8 +18,6 @@ import {
 import type { ComputerProfileEditorState, ComputerProfileEvent, ProfileDraft } from "./ComputerProfileEditor";
 import { usePutComputerProfile } from "./ComputerProfiles";
 
-// The dialog that makes or changes one computer access profile (docs/COMPUTER.md): a name, a description, a mode and the window patterns, one per line, with a live check of a sample
-// window against the draft. The state is the reducer's (ComputerProfileEditor.ts), held by the tab; what is drawn and whether Save is offered is read from it.
 
 const MODE_LABEL: Readonly<Record<ComputerAccessProfileMode, string>> = {
   [ComputerAccessProfileMode.AllowList]: "Allow list: only these windows",
@@ -43,7 +41,6 @@ function Preview({ draft }: { readonly draft: ProfileDraft }) {
   );
 }
 
-/** The editor of the tab: shown while the state holds a draft; the tab marks the draft outdated. */
 export function ComputerProfileEditorDialog({ state, dispatch }: { readonly state: ComputerProfileEditorState; readonly dispatch: Dispatch<ComputerProfileEvent> }) {
   const save = usePutComputerProfile(
     () => dispatch({ kind: ComputerProfileEventKind.Saved }),

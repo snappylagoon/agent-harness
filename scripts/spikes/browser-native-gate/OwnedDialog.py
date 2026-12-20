@@ -55,7 +55,6 @@ while time.monotonic()<deadline:
   if kind.value=='Edit':edits.append(control)
   return True
  user.EnumChildWindows(hwnd,child,0)
- # Modern common dialogs use the file-name Edit within control1148; use it, never search/user text.
  filename=user.GetDlgItem(hwnd,1148)
  if filename:
   preferred=[]

@@ -27,7 +27,6 @@ const answer = (id: string | null, ...toolUseIds: string[]): AiMessage =>
   });
 const tool = (name: string) => AiToolSchema.parse({ name, description: "d", inputSchema: { type: "object" } });
 
-/** The first rule a conversation of these messages breaks (`extra` may add a system message or tools), or null. */
 const issue = (messages: readonly AiMessage[], extra: { system?: AiMessage; tools?: ReturnType<typeof tool>[] } = {}): string | null =>
   aiConversationIssue({ system: extra.system ?? null, messages, ...(extra.tools === undefined ? {} : { tools: extra.tools }) });
 
@@ -92,7 +91,6 @@ describe("open tool calls", () => {
       ["t1", true],
       ["t3", true],
     ]);
-    // the assistant message is never rebuilt: same content, same ids
     expect(closed[1]).toEqual(messages[1]!);
   });
 
@@ -107,7 +105,6 @@ describe("unsent roles", () => {
   const recorded = (id: string): AiMessage => aiMessageFromText(step, "note", { id });
 
   test("the rules hold over the sent messages only", () => {
-    // an unsent message first, and between a call and its result, is fine
     const messages = [recorded("n0"), user("u1"), call("a1", "t1"), recorded("n1"), answer("r1", "t1")];
     expect(issue(messages)).toBeNull();
     expect(aiMessagesOpenToolUseIds(messages)).toEqual([]);

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { bundleContents, readBundle } from "@agent-harness/plugin-marketplace";
 import { bundle, cleanTemp, temp } from "./Support";
 
-// A bundle's agents (docs/MARKETPLACE.md, docs/AGENTS.md): `agents/*.agent.yaml` and the files the manifest lists load under the `bundle` scope.
 
 afterEach(cleanTemp);
 

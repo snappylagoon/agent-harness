@@ -3,10 +3,6 @@ import { join } from "node:path";
 
 import { enabledProviderModels, loadModelFiles } from "@agent-harness/core";
 
-// Write tests/bdd/features/live/models.feature from the catalogue files: one row per harness x chat model, so adding or removing
-// an offering in config/model_providers.yaml (or the files AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS name) is the
-// whole change. An offering needs a `key`; an embedding model is left out (the scenarios are chat).
-//   bun run gen:models-feature
 const files = loadModelFiles();
 const cards = new Map(files.labModels.map((card) => [card.id, card]));
 const chat = enabledProviderModels(files).filter((model) => {

@@ -46,7 +46,6 @@ import { serve } from "./commands/Serve";
 import { SESSION_COMMANDS } from "./commands/Sessions";
 import { COMPLETION_COMMANDS } from "./Completion";
 
-/** The command table: the one list the dispatch, `--help`, the completion scripts and the docs read. */
 export const COMMANDS: readonly Command[] = [
   serve,
   acp,
@@ -95,7 +94,6 @@ export const COMMANDS: readonly Command[] = [
   ...COMPLETION_COMMANDS,
 ];
 
-/** The words of the command line up to the first flag-looking word (a flag's value is skipped when the flag is known to take one). */
 function leadingWords(argv: readonly string[], valueFlags: ReadonlySet<string>): string[] {
   const words: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
@@ -114,7 +112,6 @@ function leadingWords(argv: readonly string[], valueFlags: ReadonlySet<string>):
   return words;
 }
 
-/** The command a command line names: the longest path in the table that its leading words start with. */
 export function findCommand(argv: readonly string[], valueFlags: ReadonlySet<string> = new Set(), table: readonly Command[] = COMMANDS): Command | null {
   const words = leadingWords(argv, valueFlags);
   let best: Command | null = null;
@@ -126,12 +123,10 @@ export function findCommand(argv: readonly string[], valueFlags: ReadonlySet<str
   return best;
 }
 
-/** Words that stand for another word of a command path (shown in help; they are not rows of the table). */
 export const PATH_ALIASES: Readonly<Record<string, string>> = { list: "ls", delete: "rm", get: "show" };
 
 const startsWith = (path: readonly string[], prefix: readonly string[]): boolean => prefix.every((word, i) => path[i] === word);
 
-/** `argv` with the aliases of the command words replaced (`sessions list` is `sessions ls`); a word that is itself a command word stays. */
 export function resolveAliases(argv: readonly string[], valueFlags: ReadonlySet<string> = new Set(), table: readonly Command[] = COMMANDS): string[] {
   const out = [...argv];
   const prefix: string[] = [];
@@ -159,14 +154,12 @@ export function resolveAliases(argv: readonly string[], valueFlags: ReadonlySet<
   return out;
 }
 
-/** The commands under a path prefix that is no command itself (`sessions`, `sessions settings`); null when there are none. */
 export function findGroup(argv: readonly string[], valueFlags: ReadonlySet<string> = new Set(), table: readonly Command[] = COMMANDS): { readonly name: string; readonly commands: readonly Command[] } | null {
   const words = leadingWords(resolveAliases(argv, valueFlags, table), valueFlags);
   const commands = words.length === 0 ? [] : table.filter((c) => c.path.length > words.length && startsWith(c.path, words));
   return commands.length === 0 || table.some((c) => c.path.length === words.length && startsWith(c.path, words)) ? null : { name: words.join(" "), commands };
 }
 
-/** A near miss for an unknown first word, for the error message. */
 export function suggest(word: string, table: readonly Command[] = COMMANDS): string | null {
   const first = [...new Set(table.map((command) => command.path[0]!))];
   return first.find((name) => name.startsWith(word) || word.startsWith(name)) ?? null;

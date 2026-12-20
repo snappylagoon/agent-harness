@@ -14,7 +14,6 @@ export { PptxExtractor, pptxExtractor, PPTX } from "./Pptx";
 export { TextExtractor, textExtractor, decodeText, htmlToText, isTextLike } from "./Text";
 export { XlsxExtractor, xlsxExtractor, XLSX, SHEET_MAX_COLUMNS, SHEET_MAX_ROWS } from "./Xlsx";
 
-/** The extractors this package ships, to register on a `FileExtractors`: text-like, docx, pptx, xlsx, legacy Office (refused), PDF. */
 export function defaultExtractors(): IFileExtractor[] {
   return [textExtractor, docxExtractor, pptxExtractor, xlsxExtractor, legacyOfficeExtractor, pdfExtractor];
 }

@@ -1,24 +1,3 @@
-/**
- * The life of a task folder as one pure reducer (docs/PROJECTS.md, "Lifecycle"). No I/O. The state is a `TaskFolderPhase`, or
- * `null` when the folder has no phase (nothing in flight and nothing to track).
- *
- * | From        | Event                        | To          |
- * |-------------|------------------------------|-------------|
- * | none        | CreateRequested              | Creating    |
- * | Creating    | RepoReady                    | Creating    |
- * | Creating    | AllReady                     | Ready       |
- * | Creating    | RepoFailed                   | RollingBack |
- * | RollingBack | RolledBack                   | none        |
- * | Ready       | RemoveRequested              | Removing    |
- * | Removing    | Removed                      | none        |
- * | Removing    | RemoveFailed                 | Ready       |
- * | Ready       | FolderVanished               | Missing     |
- * | Missing     | Recreate                     | Creating    |
- * | Missing     | Forget                       | none        |
- *
- * Stale events are dropped: RepoReady, RepoFailed and AllReady when the state is not Creating, and RolledBack or Removed when
- * the state is none. Every other pair throws `TaskFolderTransitionError`.
- */
 
 import { assertNever, TaskFolderPhase } from "@agent-harness/protocol";
 
@@ -50,10 +29,8 @@ export type TaskFolderEvent =
   | { readonly kind: typeof TaskFolderEventKind.Recreate }
   | { readonly kind: typeof TaskFolderEventKind.Forget };
 
-/** `phase: null` is the state without a phase. */
 export type TaskFolderTransition = { readonly kind: "moved"; readonly phase: TaskFolderPhase | null } | { readonly kind: "dropped" };
 
-/** A legal event in a state that does not allow it. Internal: it does not cross the wire. */
 export class TaskFolderTransitionError extends Error {
   constructor(
     readonly from: TaskFolderPhase | null,
@@ -64,7 +41,6 @@ export class TaskFolderTransitionError extends Error {
   }
 }
 
-/** The phases a running task holds: they come from the in-flight map, not from disk. */
 export function isInFlight(phase: TaskFolderPhase | null): boolean {
   return phase === TaskFolderPhase.Creating || phase === TaskFolderPhase.RollingBack || phase === TaskFolderPhase.Removing;
 }

@@ -109,7 +109,6 @@ describe("mapSpan", () => {
   });
 });
 
-// The owner of the draft, as the app does it: the first phrase goes at the caret, the next ones at the end of the span, the rest of the final after it.
 function runLive(draft: string, caret: number, phrases: string[], finalText: string): string {
   let state: DictationState = live();
   let text = draft;

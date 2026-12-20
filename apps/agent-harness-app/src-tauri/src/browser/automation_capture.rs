@@ -1,4 +1,4 @@
-//! Native PNG ownership and exact cleanup debt, independent of page disposal.
+
 use super::{automation_contract::Request, automation_relay::BrowserRelay};
 use serde_json::{json, Value};
 use std::{
@@ -104,8 +104,6 @@ impl Custody {
                 _ => return Err("Native PNG buffer still retained".into()),
             }
         };
-        // Reserve one transport owner. Unknown completion can retry only this
-        // idempotent native release, never PNG upload or browser effects.
         let result = relay.release(&receipt, deadline);
         let mut state = self
             .state
@@ -155,7 +153,6 @@ impl Custody {
             if Instant::now() >= deadline {
                 return state.entries.len();
             }
-            // A buffer may have dropped between the preceding scan and lock.
             if state
                 .entries
                 .iter()
@@ -200,8 +197,6 @@ impl CaptureBytes {
         if !matches!(entry.phase, Phase::HeldPrivate) {
             return Err("Native capture already published".into());
         }
-        // A failed receipt transport can have committed remotely, so retain
-        // cleanup debt before starting that transport, not after its response.
         entry.phase = Phase::HeldPublishing;
         Ok(())
     }
@@ -219,7 +214,6 @@ impl CaptureBytes {
 }
 impl Drop for CaptureBytes {
     fn drop(&mut self) {
-        // Free the actual allocation before making release eligible.
         drop(std::mem::take(&mut self.bytes));
         if let Ok(mut state) = self.owner.state.lock() {
             match state.entries.get_mut(&self.id) {

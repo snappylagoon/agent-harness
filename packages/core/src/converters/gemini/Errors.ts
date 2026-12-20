@@ -1,10 +1,7 @@
-// A Gemini failure -> the OpenRouter error. Google spells the same failure two ways: the gRPC status (`INVALID_ARGUMENT`) in the
-// classic body `{error:{code:400,message,status}}`, and a snake_case code (`invalid_request`) on the AI Studio errors page. Both are read.
 import { ChatErrorType } from "../Converter";
 import type { ApiErrorType, ChatError } from "../Converter";
 import { OPENROUTER_STATUSES, asRecord, statusError } from "../WireHelpers";
 
-/** What goes wrong at the wire: an HTTP status with its JSON body, or an `error` payload from inside a stream (no status). */
 export type GeminiFailure = { readonly status?: number; readonly body?: unknown };
 
 type Row = { readonly status: number; readonly errorType: ApiErrorType; readonly retryable?: boolean };
@@ -15,7 +12,6 @@ const PRECONDITION: Row = { status: 400, errorType: PRECONDITION_FAILED };
 const THROTTLED: Row = { status: 429, errorType: ChatErrorType.RateLimitExceeded };
 const TIMEOUT: Row = { status: 524, errorType: ChatErrorType.Timeout };
 
-/** gRPC status or snake_case code -> OpenRouter status and `error_type`. */
 const BY_NAME: Readonly<Record<string, Row>> = {
   INVALID_ARGUMENT: INVALID,
   invalid_request: INVALID,
@@ -52,7 +48,6 @@ const BY_NAME: Readonly<Record<string, Row>> = {
   deadline_exceeded: TIMEOUT,
 };
 
-/** The same, from the HTTP status (or the numeric `code`) alone. */
 const BY_STATUS: Readonly<Record<number, Row>> = {
   400: INVALID,
   401: BY_NAME["UNAUTHENTICATED"] as Row,
@@ -69,7 +64,6 @@ const BY_STATUS: Readonly<Record<number, Row>> = {
   504: TIMEOUT,
 };
 
-/** A 400 about the size of the prompt has its own `error_type`. [U: exact wording] */
 function refinedType(message: string, row: Row): ApiErrorType {
   if (row.errorType === ChatErrorType.InvalidRequest && /token count|exceeds the maximum number of tokens|input token(s)? (count|limit)/i.test(message)) {
     return ChatErrorType.ContextLengthExceeded;
@@ -92,7 +86,6 @@ export function geminiError(failure: GeminiFailure): ChatError {
   return statusError(row.status, message, refinedType(message, row), providerCode, row.retryable);
 }
 
-/** The prompt itself was blocked (`promptFeedback.blockReason`, no candidate): the caller's input is the cause. */
 export function blockedPromptError(reason: string, message?: string): ChatError {
   return statusError(400, message ?? `the prompt was blocked: ${reason}`, ChatErrorType.ContentPolicyViolation, reason);
 }

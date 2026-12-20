@@ -1,6 +1,5 @@
 import type { Init } from "./Init";
 
-/** A label on an issue (`issue_labels`): one row per issue and label. */
 export type IssueLabel = {
   issueId: string;
   label: string;

@@ -14,7 +14,6 @@ import { HistoryNote, Request, TokenCountMethodWire, Turn, WaitingOn } from "../
 
 const str = z.string();
 
-/** The kinds of command (`CommandKind` in `packages/kernel`): the engine spells them, the contract mirrors them. */
 const CommandKindWire = z.enum(["prompt", "action", "client"]);
 
 const CommandArgument = z.object({
@@ -25,7 +24,6 @@ const CommandArgument = z.object({
   choices: z.array(str).optional(),
 });
 
-/** One command of the list: what a client needs to show it, filter it and run it. */
 export const CommandView = z.object({
   id: str.meta({ description: "The registry id (unique); `name` is what a person types" }),
   name: str.meta({ description: "With its namespace (`git:status`)" }),
@@ -50,7 +48,6 @@ export const CommandView = z.object({
   allowed_tools: z.array(str).nullable(),
 });
 
-/** One command in full: the list view, its template and the text of its file. */
 export const CommandDetail = CommandView.extend({
   template: str.meta({ description: "The body of a prompt command: placeholders `$ARGUMENTS`, `$1` to `$9`, `$name`, `$$`. Empty for an action or a client command" }),
   file_text: str.meta({ description: "The whole file as written (front matter and body) for a command with `can_edit`; for any other prompt command the file it would be saved as (what to copy into a new command); empty for an action or a client command" }),
@@ -177,7 +174,6 @@ const PluginGrantApproveParams = PluginGrantParams.extend({
   expiry: z.enum(["none", "once", "session", "30_days"]).optional().meta({ description: "How long the grant lasts; default by capability and trust (high risk: once)" }),
 });
 const PluginAuditParams = z.strictObject({ limit: limitParam(1, 200, 50).meta({ description: "The most rows to return (default 50, at most 200)" }) });
-/** One fact of the audit trail as the wire shows it: who acted, the code hash and the grant hashes stay in the host. `kind` mirrors `PluginAuditKind` (packages/event-bus; the protocol has no workspace imports). */
 const PluginAuditRow = z.strictObject({
   plugin: str.meta({ description: "The plugin id; empty for a fact about the host (safe mode, the global kill flag)" }),
   capability: str.meta({ description: "The capability wire string; empty for a fact about the whole plugin" }),

@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { problemsOf } from "../../scripts/TaskFolderGeometry";
 import type { BoxMeasure, ChipMeasure, ExternalMeasure } from "../../scripts/TaskFolderGeometry";
 
-// The rules of the task folder geometry proof (`scripts/TaskFolderGeometry.ts`), on measures made by hand: no browser here.
 
 const box = (over: Partial<BoxMeasure> = {}): BoxMeasure => ({ kind: "box", name: "row", height: 40, want: 40, overflow: 0, ...over });
 const chip = (over: Partial<ChipMeasure> = {}): ChipMeasure => ({ kind: "chip", name: "chip", state: "folder", rowOverflow: 0, rowSpread: 4, chipOutside: 0, chipHeight: 24, labelHeight: 20, labelLine: 20, ...over });

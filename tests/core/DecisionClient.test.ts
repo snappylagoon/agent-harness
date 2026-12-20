@@ -38,7 +38,6 @@ const answerOf = (model: string): DecisionsResult => ({
 const failing = (retryable: boolean): AiCallError =>
   aiCallError({ kind: AiCallErrorKind.Transport, code: "boom", message: "down", retryable });
 
-/** A binding that records the requests it gets and answers per provider: its own result, or an error it is told to give. */
 class FakeDecider implements IAiBinding {
   readonly shape = BINDING_SHAPE_CHAT;
   readonly sent: { provider: string; model: string }[] = [];

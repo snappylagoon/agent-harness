@@ -1,7 +1,3 @@
-/**
- * The rules table: which bus events notify a person, and as what. A rule is an event type pattern, a condition on the
- * payload, a kind and a recipient resolver; the title is the kind's fixed one. A match carries ids only, never content.
- */
 
 import { AiTurnOutcome, NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
 import { type BusEvent, EventType, matchTopic } from "@agent-harness/event-bus";
@@ -11,16 +7,12 @@ export type NotificationMatch = {
   kind: NotificationKind;
   title: string;
   sessionId: string | null;
-  /** The recipients rule resolver of the matched rule. */
   recipients: Recipients | RecipientResolver;
-  /** The de-duplication key: the ask id for a waiting kind, the session id for a turn kind, the issue id for an issue kind. */
   subject: string;
 };
 
-/** The person id of a single-person host (the desktop app): the owner of everything when no recipient context knows better. */
 export const LOCAL_PERSON_ID = "local";
 
-/** Named recipient resolvers of a rule. */
 export const Recipients = {
   Owner: "owner",
   EligibleApprovers: "eligible_approvers",
@@ -31,11 +23,8 @@ export type Recipients = (typeof Recipients)[keyof typeof Recipients];
 
 export type RecipientIssue = { assigneeKind: string | null; assigneeRef: string | null; createdBy: string | null };
 
-/** What the host injects so the package stays storage-free. Every member is optional: a missing one resolves to the local person. */
 export type RecipientContext = {
-  /** The owner of a session, or null when unknown or ownerless. */
   ownerOf?: (sessionId: string) => Promise<string | null>;
-  /** The people who may answer the approval of this event (a `turn.waiting` of reason approval). */
   eligibleApproversOf?: (event: BusEvent, sessionId: string | null) => Promise<readonly string[]>;
   issueOf?: (issueId: string) => Promise<RecipientIssue | null>;
 };
@@ -43,15 +32,11 @@ export type RecipientContext = {
 export type RecipientResolver = (event: BusEvent, ctx: RecipientContext) => Promise<readonly string[]>;
 
 export type NotificationRule = {
-  /** A topic pattern of the event type. */
   pattern: string;
   when: (data: Record<string, unknown>) => boolean;
   kind: NotificationKind;
-  /** Who is notified: a named resolver or a function. Default: the owner. */
   recipients?: Recipients | RecipientResolver;
-  /** The event is not about a session (an issue event): the match has no session. */
   sessionless?: boolean;
-  /** The de-duplication key of an event that matched. */
   subjectOf: (event: BusEvent, sessionId: string | null) => string;
 };
 
@@ -83,13 +68,10 @@ export const NOTIFICATION_RULES: readonly NotificationRule[] = [
   { pattern: EventType.IssueCommented, when: always, kind: NotificationKind.IssueCommented, recipients: Recipients.IssueParticipants, sessionless: true, subjectOf: issueSubject },
 ];
 
-/** Every pattern the rules listen to: the filter of the service's consumer. */
 export const NOTIFICATION_TOPICS: readonly string[] = [...new Set(NOTIFICATION_RULES.map((rule) => rule.pattern))];
 
-/** Kinds whose burst inside the coalescing window becomes one notification (a person needs each approval, not each finished delegate). */
 export const COALESCED_KINDS: ReadonlySet<NotificationKind> = new Set([NotificationKind.TurnFinished, NotificationKind.TurnFailed]);
 
-/** The notification `event` asks for, or null when no rule matches. The first matching rule wins. */
 export function matchRules(event: BusEvent, rules: readonly NotificationRule[] = NOTIFICATION_RULES): NotificationMatch | null {
   const eventSession = text(event.data["session_id"]) ?? event.subject;
   for (const rule of rules) {
@@ -113,12 +95,10 @@ const RESOLVERS: Record<Recipients, RecipientResolver> = {
     const sessionId = text(event.data["session_id"]) ?? event.subject;
     return ctx.eligibleApproversOf === undefined ? RESOLVERS[Recipients.Owner](event, ctx) : await ctx.eligibleApproversOf(event, sessionId);
   },
-  /** The person the issue was assigned to, minus the actor. */
   [Recipients.IssueAssignee]: async (event) => {
     const actor = text(event.data["actor_id"]);
     return event.data["assignee_kind"] === ASSIGNEE_PERSON ? without([text(event.data["assignee_ref"]) ?? ""].filter((ref) => ref !== ""), actor) : [];
   },
-  /** The assignee (when a person) and the creator, minus the actor. */
   [Recipients.IssueParticipants]: async (event, ctx) => {
     const issueId = text(event.data["issue_id"]);
     const issue = issueId === null || ctx.issueOf === undefined ? null : await ctx.issueOf(issueId);
@@ -130,7 +110,6 @@ const RESOLVERS: Record<Recipients, RecipientResolver> = {
   },
 };
 
-/** The people a match notifies: its resolver run over the event and the host's context. Pure apart from the context's reads. */
 export async function resolveRecipients(match: Pick<NotificationMatch, "recipients">, event: BusEvent, ctx: RecipientContext = {}): Promise<readonly string[]> {
   const resolver = typeof match.recipients === "function" ? match.recipients : RESOLVERS[match.recipients];
   return [...new Set(await resolver(event, ctx))];

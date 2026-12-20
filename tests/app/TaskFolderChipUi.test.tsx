@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
 import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
@@ -12,13 +11,10 @@ import { TaskFolderPickEventKind } from "@agent-harness/app/features/chat/TaskFo
 
 import { type } from "./ComposerUi";
 
-// The task folder chip of the composer footer on the demo host. happy-dom has no layout: the compact rule is checked as the class only; the geometry
-// (icon only under the container threshold, one footer row) is proven in a real browser run (wt6e).
 
 releaseDom();
 setDefaultTimeout(30_000);
 
-// The lazy chunks of the chat load once up front, as Ui.test.tsx does: a cold chunk is slower than a wait.
 beforeAll(async () => {
   await Promise.all([
     import("@agent-harness/app/screens/chat/ChatScreen"),
@@ -42,10 +38,8 @@ afterEach(() => {
   dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.Started });
 });
 
-// The chat route can mount a second composer (another session): a test looks for the chip in the state it expects.
 const chipOf = (container: HTMLElement, state?: string): HTMLElement | null => container.querySelector<HTMLElement>(`[data-slot=task-folder-chip]${state === undefined ? "" : `[data-state=${state}]`}`);
 
-/** base-ui opens the menu of a focused trigger on the click (the same as ComposerUi.tsx). */
 const press = (element: HTMLElement): void => {
   element.focus();
   fireEvent.click(element);
@@ -131,7 +125,6 @@ describe("the task folder chip", () => {
       (_id, sessionId) => `#/sessions/${sessionId}`,
       async (demo, projectId) => {
         await bound(demo, projectId);
-        // the demo breaks a tie of the creation time by the id text ("session-10" before "session-9"), so the second session is made a tick later
         await new Promise((resolve) => setTimeout(resolve, 20));
         return (await demo.client.sessions.create({ project: projectId, workspace: "fix-1" })).session.id;
       },

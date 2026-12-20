@@ -58,7 +58,7 @@ function Fixture(){const[status,setStatus]=useState("Preparing owned behavior pr
   const streaming=prompt();if(streaming?.kind!=="prompt")throw Error("Missing streaming prompt");
   button("Choose file…")!.click();await until("native streaming download is running",()=>button("Cancel download")?.checkVisibility()===true);
   await delay(350);button("Cancel download")!.click();await until("native cancel interrupts the active operation",()=>facts.some(fact=>fact.kind==="download"&&fact.requestId===streaming.prompt.requestId&&fact.phase==="interrupted"));
-  await delay(3500); // Keep the owned native surface available for the independent HWND capture.
+  await delay(3500);
   await invoke("fixture_finish",{evidence:{profilePhase:"behavior",steps:evidence,facts,rows:await invoke("fixture_observe")}});
  })().catch(async error=>{setStatus(String(error));await invoke("fixture_finish",{evidence:{profilePhase:"behavior",error:String(error),steps:evidence,facts}});});
  return()=>{disposed=true;};

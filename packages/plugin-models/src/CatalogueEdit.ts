@@ -19,11 +19,6 @@ import { existsSync, readFileSync } from "node:fs";
 
 import type { ModelsFiles } from "./ModelsFiles";
 
-/**
- * Reading and editing the model catalogue's user layer (`models.user.yaml`, docs/MODELS.md, docs/specs/MODELS_EDITING_PLAN.md): the one place the host's
- * `model_catalogue.read` and `model_catalogue.apply` and the agent's `model_catalogue` and `model_edit` tools share. An edit is built in memory (the user
- * file's rows with the ops applied, laid over the shipped files) and run through the real parser before anything is written, so a refused row writes nothing.
- */
 
 export type CatalogueKind = "lab" | "model" | "provider" | "link";
 export type CatalogueOpKind = "upsert" | "unset" | "hide" | "reset";
@@ -33,14 +28,11 @@ export type CatalogueLayer = "model" | "provider_default" | "link" | "user";
 export type CatalogueRow = {
   readonly kind: CatalogueKind;
   readonly id: string;
-  /** The merged fields, snake_case as in the files (the id is the row's own field). */
   readonly fields: Readonly<Record<string, unknown>>;
   readonly origin: CatalogueOrigin;
   readonly hidden: boolean;
   readonly enabled: boolean;
-  /** Why the row cannot be used (it stays listed), or null. */
   readonly refused: string | null;
-  /** Links only: the layer each field path's value comes from. */
   readonly inherited?: Readonly<Record<string, CatalogueLayer>>;
 };
 
@@ -55,7 +47,6 @@ export type CatalogueOp = {
 
 export type CatalogueFilter = { readonly kind?: CatalogueKind | undefined; readonly id?: string | undefined };
 
-/** A refusal of the catalogue's read, edit or test: `code` is a `ModelCatalogueErrorCode`; the message names each row. */
 export class CatalogueError extends Error {
   constructor(
     readonly code: (typeof ModelCatalogueErrorCode)[keyof typeof ModelCatalogueErrorCode],
@@ -84,7 +75,6 @@ function yamlOf(text: string, source: string): unknown {
   }
 }
 
-/** The texts of the files as they are on disk now (`userText` stands in for the user file when an edit is being checked). */
 function textsOf(files: ModelsFiles, userText?: string): Texts {
   const current = files.current();
   const userPath = files.userPath ?? unavailable();
@@ -96,7 +86,6 @@ function textsOf(files: ModelsFiles, userText?: string): Texts {
   };
 }
 
-// ── key-looking values ─────────────────────────────────────────────────────────
 
 const KEY_SHAPES: readonly RegExp[] = [
   /^sk-[A-Za-z0-9_-]{16,}/,
@@ -107,7 +96,6 @@ const KEY_SHAPES: readonly RegExp[] = [
   /^[0-9a-f]{32,}$/i,
 ];
 
-/** Whether a string looks like an API key or token (a prefix such as `sk-` or `AKIA`, a long hex string, a long base64 token that mixes letters and digits). */
 export function looksLikeKey(value: string): boolean {
   if (KEY_SHAPES.some((shape) => shape.test(value))) {
     return true;
@@ -129,7 +117,6 @@ function keysIn(value: unknown, path: string, found: string[]): void {
   }
 }
 
-/** The ops' patches that hold a key-looking value, one message per field (the value is never echoed). */
 export function keyRefusals(ops: readonly CatalogueOp[]): string[] {
   const refusals: string[] = [];
   for (const op of ops) {
@@ -142,11 +129,9 @@ export function keyRefusals(ops: readonly CatalogueOp[]): string[] {
   return refusals;
 }
 
-// ── reading ────────────────────────────────────────────────────────────────────
 
 type Analysis = {
   readonly rows: CatalogueRows;
-  /** The text of the user layer the rows come from. */
   readonly parsed: ModelFiles | null;
 };
 
@@ -193,7 +178,6 @@ function analyse(texts: Texts): Analysis {
   return { rows, parsed };
 }
 
-/** Resolve one link (also a disabled one) to learn why it is refused, and where each of its fields comes from. */
 function linkProvenance(
   files: ModelFiles,
   address: string,
@@ -218,10 +202,6 @@ function linkProvenance(
   }
 }
 
-/**
- * The catalogue's rows with the merged fields, where each comes from, and why a row is refused: disabled, hidden and broken rows included, unlike `models.list`.
- * `filter.kind` and `filter.id` narrow them. Throws `models_not_configured` when the host keeps no user file.
- */
 export function readRows(files: ModelsFiles, filter: CatalogueFilter = {}): CatalogueRows {
   const { rows } = analyse(textsOf(files));
   return filtered(rows, filter);
@@ -233,7 +213,6 @@ function filtered(rows: CatalogueRows, filter: CatalogueFilter): CatalogueRows {
   return { labs: keep("labs"), models: keep("models"), providers: keep("providers"), links: keep("links") };
 }
 
-// ── editing ────────────────────────────────────────────────────────────────────
 
 const isPlain = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -248,7 +227,6 @@ function mergeInto(base: unknown, patch: unknown): unknown {
   return merged;
 }
 
-/** The user file's rows with `ops` applied. A `model_invalid` for an op that names nothing it could act on. */
 function withOps(rows: Record<FlatList, FlatRow[]>, shipped: FlatCatalogue, ops: readonly CatalogueOp[]): void {
   const problems: string[] = [];
   for (const op of ops) {
@@ -309,12 +287,6 @@ function withOps(rows: Record<FlatList, FlatRow[]>, shipped: FlatCatalogue, ops:
   }
 }
 
-/**
- * Apply `ops` to the user layer, all or none. The user file's rows with the ops applied go through the real parser together with the shipped files; a row that
- * does not parse, does not resolve, or holds a key-looking value throws `model_invalid` (one message per row) and writes nothing. Otherwise the file is written
- * atomically, the files are read again (so `models.list` shows it at once), and the touched rows are returned as `readRows` gives them (a row that is gone, a
- * deleted user row, is not).
- */
 export function applyOps(files: ModelsFiles, ops: readonly CatalogueOp[]): CatalogueRows {
   const keys = keyRefusals(ops);
   if (keys.length > 0) {
@@ -337,7 +309,6 @@ export function applyOps(files: ModelsFiles, ops: readonly CatalogueOp[]): Catal
   const touched = (row: CatalogueRow): boolean => ops.some((op) => op.kind === row.kind && op.id === row.id);
   const all = [...result.rows.labs, ...result.rows.models, ...result.rows.providers, ...result.rows.links];
   if (result.parsed === null) {
-    // the whole set does not parse: the parser's message names the file and the row
     const failure = (() => {
       try {
         parseModelFiles(after.labs, after.providers, after.user);
@@ -361,7 +332,6 @@ function filteredBy(rows: CatalogueRows, keep: (row: CatalogueRow) => boolean): 
   return { labs: rows.labs.filter(keep), models: rows.models.filter(keep), providers: rows.providers.filter(keep), links: rows.links.filter(keep) };
 }
 
-/** The rows as one list, labs first. */
 export function flatRows(rows: CatalogueRows): CatalogueRow[] {
   return [...rows.labs, ...rows.models, ...rows.providers, ...rows.links];
 }

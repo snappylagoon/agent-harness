@@ -6,13 +6,10 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// Settings > Sessions > Archived in the DOM, on the demo world: the list, search and filters, Restore, Delete with its confirmation, ticking (all, a range),
-// bulk Restore and Delete, Delete all archived, and a partial failure. Registered by `Ui.test.tsx`.
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const ADDRESS = "#/settings?tab=types&view=archived";
 
-/** `Live` and the archived `Old 1` to `Old 4`, oldest archived first (so the list shows Old 4 first). */
 async function seed(): Promise<{ connection: Connection; ids: Record<string, string> }> {
   const demo = createDemoBackend({ validate: true });
   const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };

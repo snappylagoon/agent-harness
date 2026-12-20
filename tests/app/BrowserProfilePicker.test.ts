@@ -22,7 +22,6 @@ describe("the browser profile picker row", () => {
 
 describe("a profile name the list lacks", () => {
   const rows = [{ name: "News" }, { name: "Work" }];
-  // [name, rows, missing name]
   const cases: [string, readonly { name: string }[] | undefined, string | null][] = [
     ["News", rows, null],
     ["Gone", rows, "Gone"],

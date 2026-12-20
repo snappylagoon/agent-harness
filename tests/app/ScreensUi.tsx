@@ -13,9 +13,6 @@ import { setNative } from "@agent-harness/app/native/Native";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// Screens 4 to 9 in the DOM on the demo world: what a person does on each, and that hostile text from a document, a model or a tool reaches
-// the page as text. The logic is in ScreensLogic.test.ts and the demo world in DemoScreens.test.ts. One DOM per process: happy-dom can be
-// registered once and removed once (Dom.ts), so these tests are registered by `Ui.test.tsx`, which owns that file.
 
 const HOSTILE = `<script>window.pwned=1</script><img src=x onerror="window.pwned=2"> [click](javascript:alert(1)) <iframe src="https://evil.example"></iframe>`;
 
@@ -43,7 +40,6 @@ async function say(client: AgentClient, sessionId: string, text: string): Promis
   return turnId;
 }
 
-/** Nothing the text could have made active: no script, frame or image element, no event attribute, no javascript link. */
 function expectInert(root: HTMLElement): void {
   expect(root.querySelector("script, iframe, img, object, embed")).toBeNull();
   expect([...root.querySelectorAll("*")].flatMap((element) => element.getAttributeNames()).filter((name) => name.startsWith("on"))).toEqual([]);
@@ -51,7 +47,6 @@ function expectInert(root: HTMLElement): void {
   expect((window as unknown as { pwned?: number }).pwned).toBeUndefined();
 }
 
-/** Pick an option of a Base UI Select the way a pointer does (it ignores a bare click): open it, then press, release and click the option. */
 async function choose(view: ReturnType<typeof render>, trigger: HTMLElement, name: string): Promise<void> {
   fireEvent.click(trigger);
   const option = await waitFor(() => view.getByRole("option", { name }));
@@ -68,7 +63,6 @@ export function screenTests(): void {
       try {
         window.localStorage.clear();
       } catch {
-        // no storage: the defaults apply
       }
       resetFlags();
     });
@@ -87,7 +81,6 @@ export function screenTests(): void {
         expect(ui.view.getByRole("progressbar", { name: "Upload progress" }).getAttribute("aria-valuenow")).toBe("100");
         await waitFor(() => ui.view.getByText(/ready, 2 parts/), { timeout: 3000 });
 
-        // a citation opens the file at the page it names
         window.location.hash = `#/files/${(await ui.client.files.list({ sessionId: session.id })).items[0]!.id}?unit=1`;
         await waitFor(() => ui.view.getByRole("article", { name: "Page 2" }));
         expect(within(ui.view.getByRole("article", { name: "Page 2" })).getByText("second page")).toBeTruthy();
@@ -163,7 +156,7 @@ export function screenTests(): void {
       test("a history hit cites the file and page and links to it; the mode changes what the box means", async () => {
         const { connection, file } = await seeded();
         const ui = open("#/search", connection);
-        expect(await ui.view.findByLabelText("Query")).toBeTruthy(); // the screen is a lazy chunk: it is there a tick after the render
+        expect(await ui.view.findByLabelText("Query")).toBeTruthy();
         fireEvent.click(ui.view.getByRole("tab", { name: "grep" }));
         expect(ui.view.getByLabelText("Pattern")).toBeTruthy();
         fireEvent.click(ui.view.getByRole("tab", { name: "keyword" }));
@@ -303,7 +296,6 @@ export function screenTests(): void {
         const branches = dialog.getByRole("region", { name: "Branches" });
         expect(within(branches).getAllByRole("listitem")).toHaveLength(2);
         expect(within(branches).getByText("regenerate 1")).toBeTruthy();
-        // the regenerated timeline is the active one and has one turn, so no summary yet; show the original one
         fireEvent.click(within(branches).getAllByText("Show")[0]!);
         await waitFor(() => expect(within(dialog.getByRole("region", { name: "Branches" })).getAllByRole("button", { name: "Show" })[0]!.hasAttribute("disabled")).toBe(true));
 
@@ -320,7 +312,6 @@ export function screenTests(): void {
         await say(connection.client, session.id, "delegate it");
         const ui = open(`#/sessions/${session.id}`, connection);
         fireEvent.click(await waitFor(() => ui.view.getByRole("button", { name: "Session settings" })));
-        // the child session is also a row of the sidebar: the link under test is the one in the settings dialog
         const child = await waitFor(() => within(within(document.body).getByRole("dialog")).getByText(/Sub-agent: delegate it/));
         const childId = (await connection.client.sessions.children({ sessionId: session.id })).items[0]!.id;
         expect(child.closest("a")?.getAttribute("href")).toBe(`#/sessions/${childId}?placement=right`);
@@ -328,7 +319,6 @@ export function screenTests(): void {
     });
 
     describe("models and usage (screen 7)", () => {
-      // the chart library is a lazy chunk: its first load (a cold transform of Recharts) is paid here, not inside the first test that draws it
       beforeAll(async () => {
         await import("@agent-harness/app/features/cost/UsageChart");
       }, 120_000);
@@ -501,7 +491,6 @@ export function screenTests(): void {
       test("operator settings include both plugin pages and plugin contributions", async () => {
         const ui = open("#/settings");
         await waitFor(() => ui.view.getByRole("tab", { name: "Skills" }));
-        // the demo plugin's tab comes after the built-in ones, once the host's list has arrived
         await waitFor(() => expect(ui.view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Skills", "Prompts", "Tools", "Browser profiles", "MCP servers", "Agents", "Projects", "Core Plugins", "Community Plugins", "Folders", "Files and embedding", "Webhooks", "Harnesses", "Voice", "Computer", "Experimental", "Demo plugin"]));
       });
 
@@ -525,8 +514,8 @@ export function screenTests(): void {
         const ui = open("#/settings?tab=tools");
         const region = await waitFor(() => ui.view.getByRole("region", { name: "Tool catalogue" }));
         const toolbar = within(region).getByRole("toolbar", { name: "Tools for the tools" });
-        expect([...toolbar.querySelectorAll("input, button")].map((one) => one.getAttribute("aria-label"))).toEqual(["Search tools", "List view", "Grid view", "Refresh tools", null]); // the last is the New group button, which has no aria-label
-        expect(within(toolbar).queryByRole("heading")).toBeNull(); // the page's own header names the option
+        expect([...toolbar.querySelectorAll("input, button")].map((one) => one.getAttribute("aria-label"))).toEqual(["Search tools", "List view", "Grid view", "Refresh tools", null]);
+        expect(within(toolbar).queryByRole("heading")).toBeNull();
         expect(toolbar.querySelector("[aria-label=\"Add tools\"]")).toBeNull();
         expect(within(region).getByRole("group", { name: "Filters for the tools" })).toBeTruthy();
         const row = await waitFor(() => region.querySelector<HTMLElement>("[data-tool=current_time]")!);
@@ -543,7 +532,6 @@ export function screenTests(): void {
       });
 
       test("a long collection adds its next page when the box is scrolled near the bottom", async () => {
-        // a layout for the box: 50px per drawn item, 400px tall, scrolled as far as `top` says
         let top = 0;
         const layout = (name: string, value: (box: HTMLElement) => number) => Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return value(this); } });
         layout("scrollHeight", (box) => Number(box.dataset.shown ?? 0) * 50);
@@ -556,7 +544,6 @@ export function screenTests(): void {
           top = PAGE_SIZE * 50 - 400;
           fireEvent.scroll(box);
           await waitFor(() => within(box).getByText(`${PAGE_SIZE * 2} drawn`));
-          // a new search starts again from the first page (the box is back at the top)
           top = 0;
           view.rerender(<ScrollPages items={Array.from({ length: PAGE_SIZE * 2 + 5 }, (_, index) => index)} resetKey="b">{(visible) => <p>{visible.length} drawn</p>}</ScrollPages>);
           await waitFor(() => within(box).getByText(`${PAGE_SIZE} drawn`));
@@ -573,15 +560,12 @@ export function screenTests(): void {
         await waitFor(() => within(list).getByRole("tab", { name: "Folders" }));
         expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Skills", "Prompts", "Tools", "Browser profiles", "MCP servers", "Agents", "Projects", "Core Plugins", "Community Plugins", "Folders", "Files and embedding", "Webhooks", "Harnesses", "Voice", "Computer", "Experimental", "Demo plugin"]);
         expect(["General", "Capabilities", "Plugins", "Data", "This app", "Extensions"].every((group) => list.textContent!.includes(group))).toBe(true);
-        // no session list and no icon bar: the page has its own sidebar
         expect(ui.view.queryByLabelText("Search session list")).toBeNull();
         expect(within(list).getByRole("tab", { name: "Tools" }).getAttribute("aria-selected")).toBe("true");
-        // the page: the option's title and what it is for, then its content in the panel
         const panel = await ui.view.findByRole("tabpanel");
         expect(panel.getAttribute("aria-labelledby")).toBe("settings-tab-tools");
         expect(ui.view.getByRole("heading", { name: "Tools", level: 2 })).toBeTruthy();
         await waitFor(() => within(panel).getByRole("region", { name: "Tool catalogue" }));
-        // choosing an option is the address
         fireEvent.click(within(list).getByRole("tab", { name: "Folders" }));
         await waitFor(() => expect(window.location.hash).toBe("#/settings?tab=folders"));
         await waitFor(() => within(ui.view.getByRole("tabpanel")).getByRole("region", { name: "Folders for the model" }));
@@ -602,7 +586,6 @@ export function screenTests(): void {
         const connection = demoConnection();
         const { session } = await connection.client.sessions.create({});
         const ui = open(`#/sessions/${session.id}`, connection);
-        // the route resolves the session through the client, then the chat chunk renders: a cold chunk takes longer than the 1 s default under load
         await waitFor(() => ui.view.getByLabelText("Message"));
         window.location.hash = "#/settings?tab=tools";
         const back = await waitFor(() => ui.view.getByRole("link", { name: "Back to sessions" }));
@@ -622,7 +605,6 @@ export function screenTests(): void {
         expect(within(region).getByRole("group", { name: "Filters for the folders" })).toBeTruthy();
         const demo = await waitFor(() => region.querySelector<HTMLElement>("[data-folder]")!);
         expect(demo.getAttribute("data-access")).toBe("ask");
-        // add one by its path (a plain page has no folder dialog), and the refusals of the host are shown
         fireEvent.click(within(region).getByRole("button", { name: "Add folder" }));
         const dialog = await waitFor(() => ui.view.getByRole("dialog", { name: "Add a folder for the model" }));
         expect(within(dialog).queryByRole("button", { name: "Browse" })).toBeNull();
@@ -633,7 +615,6 @@ export function screenTests(): void {
         fireEvent.change(within(dialog).getByLabelText("What the model may do there"), { target: { value: "full" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Add folder" }));
         await waitFor(() => expect(row()?.getAttribute("data-access")).toBe("full"));
-        // change its access, filter by it, remove it
         fireEvent.change(within(row()!).getByLabelText(/^Access of /), { target: { value: "ask" } });
         await waitFor(() => expect(row()?.getAttribute("data-access")).toBe("ask"));
         fireEvent.click(within(region).getByRole("button", { name: "Full" }));
@@ -672,7 +653,6 @@ export function screenTests(): void {
           return found!;
         });
         expect(entry.getAttribute("data-kind")).toBe("coding");
-        // the repos are in the project's detail: a click on a plain cell of its row opens it
         fireEvent.click(entry.querySelector("[data-cell=repos]")!);
         const card = await waitFor(() => ui.view.getByRole("dialog", { name: "Platform" }));
         const row = async (name: string): Promise<HTMLElement> =>
@@ -681,7 +661,6 @@ export function screenTests(): void {
             expect(found).not.toBeNull();
             return found!;
           });
-        // a second repo by its path, a repeat is refused by the host
         fireEvent.change(await waitFor(() => within(card).getByLabelText("Repo folder")), { target: { value: GIT } });
         fireEvent.click(within(card).getByRole("button", { name: "Add repo" }));
         await waitFor(() => within(card).getByText(/holds .* already/));
@@ -717,7 +696,6 @@ export function screenTests(): void {
         expect(region.querySelector("[data-slot=scroll-pages]")!.className).toContain("[&_[data-slot=table-header]_th]:sticky");
         expect(region.querySelector("table") !== null).toBe(view === "List view");
         expect(region.querySelector("[data-slot=collection-grid]") !== null).toBe(view === "Grid view");
-        // the same project in both views, its repos counted
         expect(entry.querySelector("[data-cell=repos]")!.textContent).toContain("1");
         fireEvent.click(within(entry).getByRole("button", { name: "Remove project Platform" }));
         expect(ui.view.queryByRole("dialog", { name: "Platform" })).toBeNull();
@@ -801,7 +779,7 @@ export function screenTests(): void {
         const ui = open("#/settings");
         fireEvent.click(await waitFor(() => ui.view.getByRole("tab", { name: "Skills" })));
         await waitFor(() => ui.view.getByRole("region", { name: "Skills in use" }));
-        expect(ui.view.queryByLabelText("Source")).toBeNull(); // the sources are behind the button
+        expect(ui.view.queryByLabelText("Source")).toBeNull();
         fireEvent.click(ui.view.getByRole("button", { name: "Add skills" }));
         await choose(ui.view, await waitFor(() => ui.view.getByRole("combobox", { name: "What to add" })), "Repository, folder or zip");
         fireEvent.change(ui.view.getByLabelText("Source"), { target: { value: "acme/hermes-skills" } });
@@ -812,12 +790,10 @@ export function screenTests(): void {
         expect(ui.view.queryByRole("region", { name: "Skill repositories" })).toBeNull();
         fireEvent.click(within(question).getByRole("button", { name: /I trust it/ }));
         await waitFor(() => ui.view.getByRole("region", { name: "Skill repositories" }));
-        // the skills in use sit behind the open dialog: read them as the page has them
         const used = (): string => ui.view.getByRole("region", { name: "Skills in use", hidden: true }).textContent ?? "";
         await waitFor(() => expect(used()).toContain("hermes-skills:deploy"));
       });
 
-      /** The skills dialog open on the repository, folder or zip option, with the two file inputs that choosing a zip or a folder uses. */
       async function openSkillsSources() {
         const ui = open("#/settings");
         fireEvent.click(await waitFor(() => ui.view.getByRole("tab", { name: "Skills" })));

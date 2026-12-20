@@ -16,18 +16,7 @@ import {
 import type { AiAnswered, AiApproval, AiToolClosed, AiToolDispatched, AiToolErrored } from "./Messages";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
-/**
- * `callsOf`: the state of every call of the latest batch, read from the transcript.
- *
- * **A call is a view, never written.** `callsOf(messages)` computes each call of the latest batch from the transcript: the
- * assistant's `tool_use`s, the `tool` results, and the `step` messages that record approvals, dispatches, failures and
- * closings (`records/Messages.ts`). The call, its states and the rule for moving between them are `tools/Call.ts`'s.
- */
 
-/**
- * Every call of the latest batch (the last assistant message that asked for tools), in block order, each in the state the
- * messages after it put it in. Nothing to compute when no assistant message asked for tools.
- */
 export function callsOf(messages: readonly AiMessage[], options: { readonly step?: number } = {}): readonly AiToolCall[] {
   const step = options.step ?? 0;
   let at = -1;
@@ -74,7 +63,7 @@ export function callsOf(messages: readonly AiMessage[], options: { readonly step
       }
     }
   }
-  const sourceId = source.id as string; // asks()
+  const sourceId = source.id as string;
   const calls: AiToolCall[] = [];
   source.content.forEach((use, index) => {
     if (use.kind !== "tool_use") {
@@ -112,7 +101,6 @@ export function callsOf(messages: readonly AiMessage[], options: { readonly step
   return calls;
 }
 
-/** The answers a person gave to `ask_user_question` calls, by the call they answer. */
 export function answersOf(messages: readonly AiMessage[]): Map<string, AiAnswered> {
   const found = new Map<string, AiAnswered>();
   for (const message of messages) {

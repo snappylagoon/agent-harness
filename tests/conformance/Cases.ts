@@ -5,28 +5,20 @@ import { recordVersion } from "@agent-harness/sessions/services/DocumentVersions
 import { settle } from "./World";
 import type { Who, World } from "./World";
 
-// One case per method of the catalogue: the params a person would send (the SDK's spelling), who sends them, and what comes back:
-// a result that fits the method's schema, or the coded refusal the case names (a method whose success needs a state the fake host cannot
-// make, such as a job or an ask, is proven by its refusal: the binding, the host method and the error code are all on that path).
 
 export type Case = {
   readonly method: string;
   readonly as?: Who;
-  /** `client` is the caller's own, for a case that needs a session of its own to change. */
   readonly params: (world: World, client: AgentClient) => Promise<Record<string, unknown>> | Record<string, unknown>;
-  /** The code the refusal carries; absent: the call succeeds. */
   readonly error?: string;
-  /** `files.attach`: the bytes. */
   readonly body?: Uint8Array;
 };
 
 const FAKE = "00000000-0000-4000-8000-000000000000";
-/** A collection no plugin declared. */
 const PD = { plugin: "no-such-plugin", collection: "notes" };
 
 const freshSession = async (client: AgentClient): Promise<string> => (await client.sessions.create({ title: "fresh" })).session.id;
 
-/** A session with one turn that has ended. */
 async function freshTurn(client: AgentClient): Promise<{ sessionId: string; turnId: string }> {
   const sessionId = await freshSession(client);
   const started = await client.turns.start({ sessionId, message: "Hi again" });
@@ -35,12 +27,7 @@ async function freshTurn(client: AgentClient): Promise<{ sessionId: string; turn
 }
 
 const freshLabel = (): string => `conformance-${crypto.randomUUID().slice(0, 8)}`;
-/** A good command file: only the missing folder refuses it. */
 const MADE = "---\nname: made\n---\nDo it.";
-/**
- * An agent with two recorded versions, under a key of its own (a case runs over REST and in process: the same content again writes nothing).
- * The world mounts no agents folder, so the history is written by the service itself, into the real store.
- */
 async function recordedAgent(world: World, name: string): Promise<{ kind: "agent"; key: string }> {
   const key = `user:conf-${name}`;
   for (const instructions of ["First.", "Second."]) {
@@ -53,7 +40,6 @@ instructions: ${instructions}
   }
   return { kind: "agent", key };
 }
-/** A fresh session whose own settings layer has two versions (the second sets more than the first). */
 async function settingsHistory(client: AgentClient): Promise<string> {
   const sessionId = await freshSession(client);
   await client.sessions.settings.update({ sessionId, config: { agent: { budget: { maxSteps: 25 } } } });
@@ -77,7 +63,6 @@ export const CASES: readonly Case[] = [
   { method: "sessions.settings.diff", params: async (_w, c) => ({ sessionId: await settingsHistory(c), from: 1, to: 2 }) },
   { method: "sessions.settings.restore", params: async (_w, c) => ({ sessionId: await settingsHistory(c), version: 1 }) },
   { method: "sessions.settings.update", params: (w) => ({ ...sid(w), config: { agent: { budget: { maxSteps: 25 } } } }) },
-  // no agents plugin in these worlds: nothing is bound, and a bind names an agent that is not in the catalogue
   { method: "sessions.agent.get", params: sid },
   { method: "sessions.agent.history", params: sid },
   { method: "sessions.agent.unbind", params: sid },
@@ -110,7 +95,6 @@ export const CASES: readonly Case[] = [
   { method: "sessions.project.get", params: sid },
   { method: "sessions.project.unbind", params: sid },
   { method: "sessions.usage", params: sid },
-  // the on-demand actions are proven by the refusal a new session (no turn yet, no file tool in this world) gives: the binding, the host method and the code are on that path
   { method: "sessions.export", params: sid, error: "no_workspace" },
   { method: "sessions.operations.list", params: sid },
   { method: "sessions.operations.get", params: (w) => ({ ...sid(w), runId: FAKE }), error: "operation_run_not_found" },
@@ -150,11 +134,8 @@ export const CASES: readonly Case[] = [
   { method: "versions.list", params: async (w) => await recordedAgent(w, "list") },
   { method: "versions.get", params: async (w) => ({ ...(await recordedAgent(w, "get")), version: "1" }) },
   { method: "versions.diff", params: async (w) => ({ ...(await recordedAgent(w, "diff")), from: "1", to: "2" }) },
-  // the world has no agents folder, so the applier refuses at its first step: the binding, the service, the applier and the code are on that path (tests/host/Versions.test.ts restores for real)
   { method: "versions.restore", params: async (w) => ({ ...(await recordedAgent(w, "restore")), version: "1" }), error: "agents_not_configured" },
   { method: "versions.purge", params: async (w) => ({ ...(await recordedAgent(w, "purge")), version: "1" }) },
-  // plugin data: the world installs no plugin, so no collection is on the API; the catalogue answers empty and every other method is proven by its coded refusal
-  // (tests/api/PluginData.test.ts has the real records)
   { method: "tokens.count", params: () => ({ texts: ["one two three", "four"] }) },
   { method: "plugin_data.openapi", params: () => ({}) },
   { method: "plugin_data.collections", params: () => ({}) },
@@ -177,7 +158,6 @@ export const CASES: readonly Case[] = [
   { method: "plugins.list", params: () => ({}) },
   { method: "ui.contributions.list", params: () => ({}) },
   { method: "ui.slots.list", params: () => ({}) },
-  // the world sets no UI plugins folder: list is empty, validate checks inline files, the three that write are refused at the folder (tests/host/UiPlugins* prove the rest)
   { method: "ui.plugins.list", params: () => ({}) },
   { method: "ui.plugins.validate", params: () => ({ files: { "ui.plugin.json": "{}" } }) },
   { method: "ui.plugins.install", params: () => ({ files: { "ui.plugin.json": "{}" } }), error: "invalid_input" },
@@ -193,22 +173,18 @@ export const CASES: readonly Case[] = [
   { method: "plugins.kill", params: () => ({ id: "none" }), error: "invalid_input" },
   { method: "plugins.kill_all.set", params: () => ({ enabled: false }) },
   { method: "plugins.safe_mode.set", params: () => ({ enabled: false }) },
-  // no such project: the binding, the host method and the code are on that path (tests/host/FilesTree.test.ts proves the rest)
   { method: "files.tree", params: () => ({ project_id: "none" }), error: "project_not_found" },
   { method: "files.view", params: () => ({ project_id: "none", path: "/none/a.txt" }), error: "project_not_found" },
   { method: "files.find", params: () => ({ project_id: "none", query: "a" }), error: "project_not_found" },
-  // the world keeps no snapshots (no `snapshotsDir`): the list answers `{ off }`, and the others are refused at their first check, the session (tests/host/TurnChanges.test.ts proves the rest)
   { method: "sessions.turn_changes.list", params: sid },
   { method: "sessions.turn_changes.diff", params: () => ({ sessionId: FAKE, turnId: FAKE }), error: "session_not_found" },
   { method: "sessions.turn_changes.undo", params: () => ({ sessionId: FAKE, turnId: FAKE }), error: "session_not_found" },
   { method: "sessions.branch_changes.list", params: sid },
   { method: "sessions.branch_changes.diff", params: () => ({ sessionId: FAKE, path: "a.txt" }), error: "session_not_found" },
-  // a session with no folders has no repos; a switch of a folder it does not have is refused `invalid_input` (tests/host/Branches.test.ts proves the rest)
   { method: "sessions.branches.list", params: sid },
   { method: "sessions.branches.switch", params: () => ({ sessionId: FAKE, repo: "none", branch: "main" }), error: "session_not_found" },
   { method: "projects.branches.list", params: () => ({ projectId: FAKE }), error: "project_not_found" },
   { method: "projects.branches.switch", params: () => ({ projectId: FAKE, repo: "none", branch: "main" }), error: "project_not_found" },
-  // the world mounts no marketplace row: the binding, the host method, the scope and the code are on that path (the tests of tests/marketplace and tests/host prove the rest)
   { method: "marketplace.list", params: () => ({}), error: "marketplace_not_configured" },
   { method: "marketplace.inspect", params: () => ({ kind: "plugin", ref: "a@b" }), error: "marketplace_not_configured" },
   { method: "marketplace.add", params: () => ({ kind: "marketplace", ref: "acme/none" }), error: "marketplace_not_configured" },
@@ -216,7 +192,6 @@ export const CASES: readonly Case[] = [
   { method: "marketplace.remove", params: () => ({ kind: "marketplace", ref: "none" }), error: "marketplace_not_configured" },
   { method: "marketplace.upload", params: () => ({ name: "kit.zip" }), body: new TextEncoder().encode("PK"), error: "marketplace_not_configured" },
   { method: "marketplace.set_enabled", params: () => ({ ref: "a@b", enabled: false }), error: "marketplace_not_configured" },
-  // community plugins: the world mounts no marketplace row, so the list and the actions answer the same code; the gate needs no marketplace
   { method: "plugins.catalogue.list", params: () => ({}), error: "marketplace_not_configured" },
   { method: "marketplace.community.inspect", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
   { method: "marketplace.community.install", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
@@ -226,7 +201,6 @@ export const CASES: readonly Case[] = [
   { method: "marketplace.community.uninstall", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
   { method: "plugins.community_gate.get", params: () => ({}) },
   { method: "plugins.community_gate.set", params: () => ({ gate: "restricted" }) },
-  // the fake host mounts no `mcp-servers` plugin: each is proven by its refusal (the binding, the host method and the code are all on that path)
   { method: "mcp.servers.list", params: () => ({}), error: "mcp_not_configured" },
   { method: "mcp.servers.connect", params: () => ({ serverId: "docs", url: "https://mcp.example.com/mcp" }), error: "mcp_not_configured" },
   { method: "mcp.servers.disconnect", params: () => ({ serverId: "docs" }), error: "mcp_not_configured" },
@@ -234,20 +208,16 @@ export const CASES: readonly Case[] = [
   { method: "mcp.servers.remove", params: () => ({ serverId: "docs" }), error: "mcp_not_configured" },
   { method: "mcp.session_servers.attach", params: () => ({ sessionId: "s1", servers: [{ name: "docs", url: "https://mcp.example.com/mcp" }] }), error: "mcp_not_configured" },
   { method: "mcp.session_servers.detach", params: () => ({ sessionId: "s1" }), error: "mcp_not_configured" },
-  // the fake host keeps no list of folders: each is proven by its refusal
   { method: "workspace.folders.list", params: () => ({}), error: "workspace_folders_not_configured" },
   { method: "workspace.folders.add", params: () => ({ path: "/tmp/x", access: "ask" }), error: "workspace_folders_not_configured" },
   { method: "workspace.folders.remove", params: () => ({ path: "/tmp/x" }), error: "workspace_folders_not_configured" },
-  // the fake host keeps no folder of prompt overrides: each is proven by its refusal (tests/host/Prompts.test.ts proves the rest)
   { method: "prompts.list", params: () => ({}), error: "prompts_not_configured" },
   { method: "prompts.get", params: () => ({ id: "op_title_generate" }), error: "prompts_not_configured" },
   { method: "prompts.set", params: () => ({ id: "op_title_generate", text: "Title it." }), error: "prompts_not_configured" },
   { method: "prompts.reset", params: () => ({ id: "op_title_generate" }), error: "prompts_not_configured" },
-  // the fake host keeps no user layer of the model catalogue: each is proven by its refusal (tests/host/ModelCatalogue.test.ts proves the rest)
   { method: "model_catalogue.read", params: () => ({}), error: "models_not_configured" },
   { method: "model_catalogue.apply", params: () => ({ ops: [{ kind: "model", op: "hide", id: "acme/none" }] }), error: "models_not_configured" },
   { method: "model_catalogue.test", params: () => ({ provider: "none" }), error: "models_not_configured" },
-  // the fake host keeps no folder of user commands: the writes are proven by their refusal (tests/host/CommandFiles.test.ts proves the rest)
   { method: "commands.get", params: () => ({ commandId: "no-such-command" }), error: "command_not_found" },
   { method: "commands.export", params: () => ({ commandId: "no-such-command" }), error: "command_not_found" },
   { method: "commands.save", params: () => ({ text: MADE }), error: "commands_not_configured" },
@@ -334,7 +304,6 @@ export const CASES: readonly Case[] = [
       return { code: "chat", config: { operations: { memory: { options: { visibility: "owner" } } } }, ...(settings?.runtime === null || settings?.runtime === undefined ? {} : { runtime: settings.runtime }) };
     },
   },
-  // the latest version put back: nothing is written, and the guards of an update (the runtime among them) have run on that path
   {
     method: "session_types.settings.restore",
     params: async (_w, c) => {
@@ -351,7 +320,6 @@ export const CASES: readonly Case[] = [
   { method: "jobs.get", params: () => ({ jobId: "j_000000000000" }), error: "job_not_found" },
   { method: "jobs.cancel", params: () => ({ jobId: "j_000000000000" }), error: "job_not_found" },
 
-  // the world has no projects base to fill: a project is proven by its refusals (tests/host/Projects.test.ts proves the rest), and the list by its empty answer
   { method: "projects.create", params: () => ({ name: "p", repos: ["not/absolute"] }), error: "project_path_invalid" },
   { method: "projects.add", params: () => ({ path: "not/absolute" }), error: "project_path_invalid" },
   { method: "projects.get", params: () => ({ projectId: "nope" }), error: "project_not_found" },
@@ -375,14 +343,12 @@ export const CASES: readonly Case[] = [
   { method: "projects.workspaces.status", params: () => ({ projectId: "nope" }), error: "project_not_found" },
   { method: "projects.workspaces.remove", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
 
-  // an issue needs a project: proven by its refusals (tests/host/Issues.test.ts proves the rest), and the board by the refusal of a project nobody has
   { method: "issues.create", params: () => ({ title: "t", projectId: "nope" }), error: "project_not_found" },
   { method: "issues.get", params: () => ({ issueId: "nope" }), error: "issue_not_found" },
   { method: "issues.list", params: () => ({ projectId: "nope" }), error: "project_not_found" },
   { method: "issues.update", params: () => ({ issueId: "nope", title: "x" }), error: "issue_not_found" },
   { method: "issues.comment", params: () => ({ issueId: "nope", text: "x" }), error: "issue_not_found" },
   { method: "issues.events", params: () => ({ issueId: "nope" }), error: "issue_not_found" },
-  // terminals: the conformance host runs none (`terminals.enabled` is off), so each answers the gate; the real thing is tests/api/Terminals.test.ts
   { method: "terminals.create", params: () => ({ cols: 80, rows: 24 }), error: "terminals_not_configured" },
   { method: "terminals.list", params: () => ({}), error: "terminals_not_configured" },
   { method: "terminals.get", params: () => ({ id: "nope" }), error: "terminals_not_configured" },
@@ -393,10 +359,7 @@ export const CASES: readonly Case[] = [
   { method: "terminals.update", params: () => ({ id: "nope", shared: true }), error: "terminals_not_configured" },
   { method: "terminals.shells", params: () => ({}), error: "terminals_not_configured" },
 
-  // speech (dictation): the world has a fake engine and no network; the model is not downloaded, so a local start is refused and no session exists
-  // harnesses: the status of the four vendor CLIs; none is installed in the world, so every row is missing
   { method: "harnesses.status", params: () => ({}) },
-  // sign in opens a terminal: the conformance host runs none, so it answers the gate; the real thing is tests/api/HarnessSignIn.test.ts
   { method: "harnesses.sign_in", params: () => ({ harnessId: "codex" }), error: "terminals_not_configured" },
   { method: "harnesses.models", params: () => ({}) },
   { method: "speech.status", params: () => ({}) },
@@ -408,15 +371,12 @@ export const CASES: readonly Case[] = [
   { method: "speech.stop", params: () => ({ sessionId: "nope", run: 1 }), error: "speech_session_not_found" },
   { method: "speech.consent", params: () => ({ model: "openai:whisper-1", granted: true }) },
 
-  // events, notifications and webhooks: the answers that need no state (an unknown id is proven by its coded refusal)
   { method: "events.read", params: () => ({ types: ["**"], limit: 5 }) },
   { method: "notifications.list", params: () => ({ limit: 5 }) },
   { method: "notifications.mark_seen", params: () => ({ all: true }) },
   { method: "notifications.dismiss", params: () => ({ ids: [FAKE] }) },
   { method: "notifications.answer_self_edit", params: () => ({ approvalId: FAKE, decision: "reject" }), error: "self_edit_not_found" },
 
-  // self-edit jobs, browser grants and captures, automation and the orchestrator: each is proven by the refusal of an id nobody has
-  // (the real behaviour is in the tests of its own feature)
   { method: "self_edit.status", params: () => ({ jobId: FAKE }), error: "self_edit_not_found" },
   { method: "self_edit.cancel", params: () => ({ jobId: FAKE, commandId: "c1", expectedRevision: 1 }), error: "self_edit_not_found" },
   { method: "self_edit.retry", params: () => ({ jobId: FAKE, commandId: "c1", expectedRevision: 1 }), error: "self_edit_not_found" },
@@ -435,7 +395,6 @@ export const CASES: readonly Case[] = [
   { method: "browser.grants.create", params: () => ({ sessionId: FAKE, requestId: "r1", origins: ["https://example.com"], expiresAt: 4_000_000_000_000 }), error: "session_not_found" },
   { method: "browser.grants.revoke", params: () => ({ grantId: FAKE, expectedRevision: 1 }), error: "browser_resource_not_found" },
   { method: "browser.actions.pending", params: () => ({ sessionId: FAKE }), error: "session_not_found" },
-  // the computer controller: bind then unbind leaves the host unbound, so the claim and the receipt of an unknown action refuse `version_conflict`
   { method: "computer.controller.bind", params: () => ({ controllerInstanceId: "conformance", controllerEpoch: 1 }) },
   { method: "computer.controller.unbind", params: () => ({ controllerInstanceId: "conformance" }) },
   { method: "computer.actions.pending", params: () => ({ sessionId: FAKE }), error: "session_not_found" },
@@ -508,9 +467,7 @@ export const CASES: readonly Case[] = [
 
   { method: "admin.files.collect", params: () => ({}) },
   { method: "admin.drain", params: () => ({}) },
-  // driven last, apart from the loops (Conformance.test.ts): a drained host refuses new turns
   { method: "host.drain", params: () => ({ timeoutSeconds: 1 }) },
 ];
 
-/** The subscriptions: driven apart (they have no request, only events). */
 export const SUBSCRIPTIONS = ["turns.follow", "sessions.watch", "approvals.watch", "jobs.watch", "memory.watch", "host.events", "presence.watch"] as const;

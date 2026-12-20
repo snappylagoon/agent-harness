@@ -8,7 +8,6 @@ import type { IKernel } from "@agent-harness/kernel";
 import { ForgeId, RepoKind } from "@agent-harness/core/Projects";
 import { runGit } from "@agent-harness/plugin-projects/Git";
 
-// The built-in project types (plugin `projects`) through the kernel's registry, on temporary repositories removed afterwards (docs/PROJECTS.md).
 
 const MODULE = "@agent-harness/plugin-projects/Detect";
 let base = "";
@@ -37,7 +36,6 @@ afterAll(() => {
   try {
     git(at("repo"), "worktree", "prune");
   } catch {
-    // the folder is removed next
   }
   rmSync(base, { recursive: true, force: true });
 });

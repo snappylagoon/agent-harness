@@ -28,8 +28,6 @@ import { useTheme } from "../theme/ThemeProvider";
 import { placesOf, sessionSearchText } from "./Palette";
 import {nativeShellCommands,NativeShellCommandKind} from "../browser/ShellCommands";
 
-// The command palette (Ctrl or Cmd + K): go to any screen of the route table, start a session, open a session found by title, switch the
-// theme. The actions are the `app.palette.item` slot: the built-ins (slots/Builtins.tsx) and any plugin's item. The sessions are the same query as the sessions screen, so they cost no extra call when that screen has been open.
 
 export function CommandPalette({ routes }: { routes: readonly RouteDef[] }) {
   const client = useClient();
@@ -43,13 +41,11 @@ export function CommandPalette({ routes }: { routes: readonly RouteDef[] }) {
   const keymap = useActiveKeymap();
   const { count: blocked } = useAttention();
   const terminals = useTerminalsAvailable();
-  // an entry that replaces a built-in kind is that kind, not a pane of its own to open
   const pluginPanes = usePaneEntries().filter((entry) => entry.replaces === undefined);
   const sessions = useQuery({ queryKey: keys.sessions.list(), queryFn: () => listAllSessions(client, {}), enabled: open });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      // Ctrl+Shift+K is the composer's skills picker, not the palette
       if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey) && !event.shiftKey) {
         event.preventDefault();
         setOpen((value) => !value);

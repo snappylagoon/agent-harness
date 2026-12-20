@@ -1,4 +1,3 @@
-/** Account snapshots are separate from this app's session usage ledger. */
 export const AccountUsageKind = { Limits: "limits", Balance: "balance", Unavailable: "unavailable" } as const;
 export const UsageAccountId = { Codex: "codex", DeepSeek: "deepseek", OpenRouter: "openrouter", ClaudeCode: "claude_code", Grok: "grok", Antigravity: "antigravity" } as const;
 export type UsageAccountId = (typeof UsageAccountId)[keyof typeof UsageAccountId];

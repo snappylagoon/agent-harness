@@ -16,8 +16,6 @@ import { updateSessionTypeSettings } from "@agent-harness/sessions/services/Sess
 import { DOCX, PPTX, bytesOf, docx, para, pdf, pdfText, pptx } from "../extractors/Fixtures";
 import { requests, toolCalls } from "../support/ToolCallProvider";
 
-// Attached documents found and read through the host only: attach, drain, then `session` (ops `search` and `read`) and `attachment_read` (the
-// host's methods and, for the tools, a model that calls them) cite the page or the slide.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -60,7 +58,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -69,7 +66,6 @@ const report = () =>
   docx(para("Revenue", "Heading1") + para("Revenue grew to 42 million in the third quarter.") + para("Risks", "Heading1") + para("Supply chain delays threaten the plan."));
 const deck = () => pptx([{ title: "Intro", body: ["welcome everyone"] }, { title: "Numbers", body: ["churn fell to two percent"] }]);
 
-/** A world: a session of ann's in `acme` with the report and the deck attached and ingested. */
 async function world(options: HostOptions = {}) {
   const host = await open(options);
   const sessionId = (await host.createSession({ caller: ann, tenant: "acme" })).session.id;
@@ -79,7 +75,6 @@ async function world(options: HostOptions = {}) {
   return { host, sessionId, doc, slides };
 }
 
-/** The model calls `name` once in a turn of the session; what the tool answered, as JSON. */
 async function viaTool(host: IHost, sessionId: string, name: string, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   requests.length = 0;
   toolCalls.push({ name, input });
@@ -136,7 +131,6 @@ describe("session op search finds attached documents and cites the unit", () => 
   test("another tenant, and another person, see nothing", async () => {
     const { host } = await world();
     const elsewhere = (await host.createSession({ caller: bob, tenant: "other" })).session.id;
-    // the host's own policy (rightly) refuses a session of another tenant, so the other tenant's file is seeded under the unbound policy
     await host.withEnv((env) =>
       attachFile({ ...env, access: new OwnerOnly() }, { caller: bob, sessionId: elsewhere, name: "n.txt", mediaType: "text/plain", data: bytesOf("churn is secret") }),
     );
@@ -238,7 +232,6 @@ describe("a model that cannot take documents gets their text", () => {
         "## report.docx, section Revenue\nRevenue\nRevenue grew to 42 million in the third quarter.\n\n" +
         "## report.docx, section Risks\nRisks\nSupply chain delays threaten the plan.\n</file>",
     );
-    // and what was extracted now is stored: the file is ready and found by search
     expect((await host.listFiles({ caller: ann, sessionId }))[0]).toMatchObject({ ingestState: "ready", unitCount: 2 });
     expect((await host.searchHistory({ caller: ann, mode: "keyword", query: "supply chain" })).hits).toHaveLength(1);
   });

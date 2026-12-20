@@ -1,5 +1,4 @@
 import { newId } from "@agent-harness/core";
-/** `MikroWebhookStore`: `IWebhookStore` over MikroORM, on one `MikroUnit`. */
 
 import type {
   InboundHookPatch,
@@ -100,7 +99,6 @@ export class MikroWebhookStore implements IWebhookStore {
   async markSeen(hook: string, webhookId: string, expiresAt: string, now: string): Promise<boolean> {
     await this.unit.delete(WebhookSeenIdEntity, { hook, webhookId, expiresAt: { $lte: now } });
     const row = { id: newId(), hook, webhookId, seenAt: now, expiresAt };
-    // a lost race inserts nothing (no error, so a PostgreSQL transaction stays usable); the row read back says who won
     await this.unit.use(async (em) => {
       await em.createQueryBuilder(WebhookSeenIdEntity).insert(row as never).onConflict(["hook", "webhookId"]).ignore().execute();
     });

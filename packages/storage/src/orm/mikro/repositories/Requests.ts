@@ -1,7 +1,3 @@
-/**
- * `MikroSessionRequestRepository`: `ISessionRequestRepository` over MikroORM (all methods). There is no row lock to hold on SQLite
- * (one writer), so `locked` is `get` there; over PostgreSQL a lock is `FOR UPDATE`, `SKIP LOCKED` for the scans.
- */
 
 import {
   RequestEventKind,
@@ -18,19 +14,16 @@ import type { MikroUnit } from "../Unit";
 import { emitEvent } from "./Emit";
 import { without } from "./Support";
 
-/** What happened to a queued request, as told by `turn_queue.changed` (`change`). */
 export const TurnQueueChange = {
   Queued: "queued",
   Withdrawn: "withdrawn",
   Promoted: "promoted",
   Edited: "edited",
   Dropped: "dropped",
-  /** Applied into a turn already running (a steer or an answer), not a turn of its own. */
   Taken: "taken",
 } as const;
 export type TurnQueueChange = (typeof TurnQueueChange)[keyof typeof TurnQueueChange];
 
-/** One row per request event: `apply` is `promoted`, or `taken` when it was applied into a running turn (`appliedToTurnId`, see `move`). */
 const MOVE_CHANGE = {
   [RequestEventKind.Apply]: TurnQueueChange.Promoted,
   [RequestEventKind.Coalesce]: TurnQueueChange.Dropped,
@@ -83,7 +76,6 @@ export class MikroSessionRequestRepository implements ISessionRequestRepository 
     return true;
   }
 
-  /** `FOR UPDATE` over PostgreSQL; over SQLite (one writer) it is `get`. */
   async locked(requestId: string): Promise<SessionRequest | null> {
     return await this.unit.one<SessionRequest>(SessionRequestEntity, { id: requestId }, "update");
   }
@@ -117,7 +109,6 @@ export class MikroSessionRequestRepository implements ISessionRequestRepository 
     return await this.unit.rows<SessionRequest>(
       SessionRequestEntity,
       { sessionId, state: SessionRequestState.Queued, kind },
-      // one being withdrawn is left for this time
       { orderBy: { seq: "asc" }, lock: "skip" },
     );
   }

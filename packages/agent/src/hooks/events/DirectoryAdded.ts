@@ -5,11 +5,6 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/**
- * A directory was added to the workspace. Reserved: never fires here.
- *
- * RESERVED: this name is accepted in configuration and never fires in this harness.
- */
 export const DirectoryAddedPayloadSchema = hookPayload(HookEvent.DirectoryAdded, {
   directory: z.string(),
 });

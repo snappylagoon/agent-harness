@@ -1,9 +1,3 @@
-/**
- * `files.view` (docs/specs/2026-12-15-codemirror-file-viewer-plan.md): the text of one file inside a folder granted to a session or a project, for the file viewer.
- * (`files.read` is the attachment byte download, so this one is `view`.) Roots and refusals are those of `files.tree`: a path is served only when its real location
- * is inside a real root, so `..`, a link out, a folder and a missing path are refused `path_not_granted`. A NUL byte in the first bytes is refused `binary_file`, a file
- * over the cap `file_too_large`, never with content. The text is UTF-8 with a BOM stripped (`bom`) and is otherwise unchanged.
- */
 
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { resolve } from "node:path";

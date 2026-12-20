@@ -9,7 +9,6 @@ import { GOLDEN_TITLES, goldenLabel, goldenTitle, stepTitles, titlesTable } from
 const root = resolve(import.meta.dir, "../../..");
 const words = (text: string): number => text.trim().split(/\s+/).length;
 
-/** Every id the gate knows: the manifests and comment ids of the golden files, the G00 steps and the desktop check. */
 const scheduled = (): string[] => [
   ...discoverGolden(root).golden.flatMap((file) => classifyGoldenFile(file).ids),
   ...STATIC_COMMANDS.map((c) => c.id),

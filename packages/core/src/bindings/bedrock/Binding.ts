@@ -1,13 +1,3 @@
-/**
- * `BedrockConverseBinding`: text through Bedrock Converse, the path the platform runs on today, and embeddings through
- * `InvokeModel`, one family map each in `Embeddings.ts`.
- *
- * Built from a provider's `connection`: `{"region": "eu-west-1", "profile": null, "connect_timeout": 10,
- * "read_timeout": 900, "reasoning_display": "summarized"}`. `reasoning_display` is how Claude's adaptive thinking comes
- * back: `summarized` shows it, `omitted` returns it signed and empty. Credentials are the ambient AWS chain (task role,
- * SSO profile), so a Bedrock provider carries no `credentialRef`. The model id is the provider-relative wire id, an
- * inference profile such as `eu.anthropic.claude-sonnet-4-6`, which is region-coupled by nature.
- */
 
 import {
   BedrockRuntimeClient,
@@ -38,16 +28,13 @@ import { pump } from "./Stream";
 import { AiErrorCode } from "../../ErrorCodes";
 
 
-/** The part of `BedrockRuntimeClient` the binding uses, so a fake can stand in for it. */
 export interface IBedrockRuntime {
   send(command: unknown, options?: { abortSignal?: AbortSignal }): Promise<unknown>;
 }
 
 export type BedrockConverseOptions = {
   readonly profile?: string | null;
-  /** Seconds. */
   readonly connectTimeout?: number;
-  /** Seconds. */
   readonly readTimeout?: number;
   readonly attempts?: number;
   readonly reasoningDisplay?: string;
@@ -57,26 +44,17 @@ export type BedrockConverseOptions = {
 
 type InvokeAnswer = { readonly response: Wire; readonly headers: Readonly<Record<string, string>> };
 
-/** What `bedrockRuntimeClient` takes beside the binding's own options: a test points it at a local server. */
 export type BedrockClientOptions = Pick<BedrockConverseOptions, "profile" | "connectTimeout" | "readTimeout"> & {
   readonly endpoint?: string;
   readonly credentials?: { readonly accessKeyId: string; readonly secretAccessKey: string };
 };
 
-/**
- * The SDK client of a region. Its request handler is HTTP/2, and giving it our timeouts replaces the handler's defaults, among
- * them `disableConcurrentStreams: true` (a session of its own per request). Without it every call shares one session, and each
- * stream leaves a `timeout` listener on it that is never removed: after about 60 embed calls Node warned
- * `MaxListenersExceededWarning: 11 timeout listeners added to [ClientHttp2Session]` (docs/specs/reports/LIVE_BEDROCK_CHECK.md, defect 11;
- * 200 listeners after 200 calls, 2 after the fix). So the default is kept.
- */
 export function bedrockRuntimeClient(region: string, options: BedrockClientOptions = {}): BedrockRuntimeClient {
   return new BedrockRuntimeClient({
     region,
     ...(options.profile ? { profile: options.profile } : {}),
     ...(options.endpoint === undefined ? {} : { endpoint: options.endpoint }),
     ...(options.credentials === undefined ? {} : { credentials: options.credentials }),
-    // Retry is ours, through the Clock: one attempt from the SDK.
     maxAttempts: 1,
     requestHandler: {
       connectionTimeout: (options.connectTimeout ?? 10) * 1000,
@@ -92,7 +70,6 @@ export class BedrockConverseBinding implements IAiBinding {
   private readonly attempts: number;
   private readonly reasoningDisplay: string;
   private readonly clock: Clock;
-  /** The provider's wire shapes, translated to and from the chat shape: this binding is transport, signing and retry. */
   private readonly converter: BedrockConverter;
 
   constructor(region: string, options: BedrockConverseOptions = {}) {
@@ -122,13 +99,10 @@ export class BedrockConverseBinding implements IAiBinding {
     });
   }
 
-  /** Embeddings go through `InvokeModel`: not a chat call, so not the chat interface. */
   async embed(request: EmbedRequest): Promise<AiTurn | AiCallError> {
     return this.embedAll(request, request.settings.modelId);
   }
 
-  /** One vector per input, in order, whatever the family takes per call: a batch is chunked, each chunk is one
-   * `InvokeModel` retried on its own, and the usage is summed. */
   private async embedAll(request: EmbedRequest, modelId: string): Promise<AiTurn | AiCallError> {
     const settings = request.settings;
     const family = embed.familyOf(modelId);
@@ -185,7 +159,6 @@ export class BedrockConverseBinding implements IAiBinding {
         contentType: "application/json",
         accept: "application/json",
       });
-      // The SDK does not surface response headers; the token count of an embedding is one, so read it off the wire.
       let headers: Record<string, string> = {};
       command.middlewareStack.add(
         (next) => async (args) => {
@@ -210,10 +183,6 @@ export class BedrockConverseBinding implements IAiBinding {
     }
   }
 
-  /**
-   * Text is always streamed on the wire (a request that is not streamed cannot be stopped, a stream can be closed, which stops the
-   * model); the client folds it into one value. A refusal of the converter is a request error under the code it gave it.
-   */
   async *stream(request: ChatRequest, route: ChatRoute, signal?: AbortSignal): AsyncGenerator<ChatStreamItem> {
     const converted = this.converter.toProviderRequest(request, {
       model: route.model,
@@ -253,7 +222,6 @@ export class BedrockConverseBinding implements IAiBinding {
       }
       const frame = event as Wire;
       const stop = (frame["messageStop"] as { stopReason?: string } | undefined)?.stopReason;
-      // the chat usage has no slot for the 1-hour cache writes: the raw frame's count rides beside the chunk
       const written1h = bedrockCacheWrite1hTokens((frame["metadata"] as { usage?: Wire } | undefined)?.usage);
       for (const item of chatPieces(translator.push(frame), { providerStop: stop, cacheWrite1hTokens: written1h })) {
         yield item;
@@ -262,7 +230,6 @@ export class BedrockConverseBinding implements IAiBinding {
         }
       }
     }
-    // the connection ended before the usage arrived: the translator says so, an incomplete answer is never a quiet success
     for (const item of chatPieces(translator.end())) {
       if (isAiCallError(item)) {
         yield item;
@@ -275,7 +242,6 @@ export class BedrockConverseBinding implements IAiBinding {
 
 const UNREACHABLE = new Set(["ECONNREFUSED", "ENOTFOUND", "ECONNRESET", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"]);
 
-/** A failure from the SDK as one of our errors: a service error by its code, a network error by what it says. */
 export function errorOf(exc: unknown): AiCallError {
   const error = exc instanceof Error ? exc : new Error(String(exc));
   const code = (error as { code?: unknown }).code;

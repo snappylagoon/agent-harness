@@ -1,9 +1,3 @@
-/**
- * The host's part of plugin hooks (`docs/HOOKS.md`, `docs/PLUGIN_CAPABILITIES.md`): the kernel's `hooks` registry holds what plugins
- * register with `registerHook`; this keeps the host's one dispatcher in step with it. An entry added becomes a plugin hook of its
- * owner (it runs after the built-ins); an entry removed (an unmount, a disable, a reload) leaves the dispatcher, and when the plugin has
- * no entry left its budget and breaker go with it. Install order is the registry's order.
- */
 
 import { HookKind, HookFailure } from "@agent-harness/agent";
 import type { HookDispatcher, HookHandler, HookInput } from "@agent-harness/agent";
@@ -12,7 +6,6 @@ import type { IHookEntry, IHookLookupSource, IKernel, IRegistryChange } from "@a
 
 const REGISTRY = "hooks";
 
-/** The input a plugin's registry entry makes on the dispatcher. `builtin` is never set: only the host mints that. */
 export function hookInputOf(id: string, entry: IHookEntry, lookups?: { source: IHookLookupSource; kernel: IKernel; owner: string }): HookInput {
   return {
     id,
@@ -25,7 +18,6 @@ export function hookInputOf(id: string, entry: IHookEntry, lookups?: { source: I
   };
 }
 
-/** The entry handler with `call.lookups`: read-only, pinned to the payload's tenant and session, and checked against the owner's grant at each call. */
 function withLookups(entry: IHookEntry, { source, kernel, owner }: { source: IHookLookupSource; kernel: IKernel; owner: string }): IHookEntry["handler"] {
   return (payload, call) => {
     const lookups = scopeLookups(source, kernel.lookupGuard(owner), { tenant: String(payload["tenant"] ?? ""), sessionId: String(payload["session_id"] ?? "") });
@@ -33,10 +25,6 @@ function withLookups(entry: IHookEntry, { source, kernel, owner }: { source: IHo
   };
 }
 
-/**
- * Follow the `hooks` registry of `kernel` with `dispatcher`; returns what stops it. With `enabled()` false (the global kill, option
- * `pluginHooks: false`) no hook of a plugin that is not bundled is registered, now or later.
- */
 export function mountPluginHooks(kernel: IKernel, dispatcher: HookDispatcher, enabled: () => boolean, lookups?: IHookLookupSource): () => void {
   const trusted = (owner: string): boolean => kernel.snapshot().plugins.find((row) => row.id === owner)?.trust === PluginTrust.Bundled;
   const live = new Map<string, string>();
@@ -60,7 +48,6 @@ export function mountPluginHooks(kernel: IKernel, dispatcher: HookDispatcher, en
         dispatcher.registerPlugin(owner, hookInputOf(id, entry, lookups === undefined ? undefined : { source: lookups, kernel, owner }));
         live.set(id, owner);
       } catch {
-        // a hook the dispatcher refuses (an id off its prefix) never runs
       }
     }
   };

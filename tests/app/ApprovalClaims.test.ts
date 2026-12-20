@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { ClaimKind, claimState } from "@agent-harness/app/features/approvals/Approvals";
 
-// An approval claim is advisory: the state shows who holds the ask, it never blocks the answer.
 test.each([
   [null, "me", { kind: ClaimKind.Unclaimed }],
   [undefined, "me", { kind: ClaimKind.Unclaimed }],

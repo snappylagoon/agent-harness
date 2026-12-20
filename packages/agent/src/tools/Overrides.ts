@@ -24,30 +24,7 @@ import {
 import { NOT_SHOWN } from "@agent-harness/core/Truncate";
 import { fnmatchCase } from "./Fnmatch";
 
-/**
- * Three wrappers over an `IAiToolRuntime` that a client's agent definition asks for (`AgentSpec`).
- *
- *     withAccess(runtime, access, reasons)   the client's classification of a tool's access (`read`, `write` ...),
- *                                   where the runtime has none worth trusting, and why, where it said (`reasons`: told to the person asked)
- *     RedactToolRuntime(runtime, fields)   live calls with named JSON keys blanked (set to null) at any depth before the
- *                                   model reads the result, e.g. a Rootly incident's `resolution_message` for an agent
- *                                   scored on resolved incidents. Tool names may be glob patterns (`rootlyo11___*`).
- *                                   A result that is not JSON (cut at the 100k-character limit, or several text
- *                                   blocks) has the keys' string values blanked in place. Fails closed: a key left with
- *                                   a value it could not blank fails the call (`redact_failed`), and only `read` tools
- *                                   may be redacted: any other is refused before it is called (`redact_not_read`)
- *     MockToolRuntime(runtime, mocks)   canned answers, in order: call N of a tool gets its Nth entry, the last repeats;
- *                                   an entry is an output, or an error result (`isError`), with an optional name. The
- *                                   inner runtime still lists the tools (the model needs their schemas) but is never
- *                                   invoked, and a mocked tool is offered as `read` with no approval, as nothing it
- *                                   does reaches the world. A tool with no mocks fails (`no_mock`) instead of reaching
- *                                   anything live. Each answer says which mock it was (`provenance`), for the loop's
- *                                   `tool.mock_applied`; it is outside any screen, so it reaches the model as written
- *
- * All keep the runtime's enabled-list check: a call to a tool never enabled is refused as before.
- */
 
-/** `runtime`'s tools, each with the access the client gave it where it gave one, and its reason where it gave one. */
 export class AccessOverride implements IAiToolRuntime {
   private readonly access: ReadonlyMap<string, AiToolAccess>;
 
@@ -67,11 +44,6 @@ export class AccessOverride implements IAiToolRuntime {
     return listed.map((spec) => (this.access.has(spec.tool.name) ? this.given(spec) : spec));
   }
 
-  /**
-   * The approval follows the client's access, as it does for every spec: a copy that kept the runtime's would still ask
-   * about a tool the client says only reads (the runtime lists it `unknown`, so `call`). A stricter approval
-   * the runtime gave on purpose (`call` on a read) is kept.
-   */
   private given(spec: AiToolSpec): AiToolSpec {
     const access = this.access.get(spec.tool.name) ?? spec.access;
     const stricter = spec.approval !== aiToolAccessDefaultApproval(spec.access) ? spec.approval : null;
@@ -86,7 +58,6 @@ export class AccessOverride implements IAiToolRuntime {
     return this.runtime.invoke(call);
   }
 
-  /** Whether the runtime says this call needs no asking (see `IAiToolRuntime.unasked`). */
   unasked(call: AiUnaskedCall): boolean {
     return this.runtime.unasked?.(call) === true;
   }
@@ -108,17 +79,12 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// what `content.resultText` appends past its limit
 const TRUNCATED = /\n\[truncated: \d+ more characters\]$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/**
- * `value` with every key in `fields` set to null at any depth; a string that is itself a JSON object or array (an MCP
- * text block wrapping the API's answer) is blanked inside and written back as JSON.
- */
 function blank(value: unknown, fields: ReadonlySet<string>, counts: Map<string, number>): unknown {
   if (isRecord(value)) {
     return Object.fromEntries(
@@ -146,14 +112,6 @@ function blank(value: unknown, fields: ReadonlySet<string>, counts: Map<string, 
   return value;
 }
 
-/**
- * `text` with every value of a key in `fields` set to null, or `null` when one could not be removed.
- *
- * A JSON answer is blanked structurally (`blank`). An answer that is not JSON (cut at `content.MAX_OUTPUT_CHARS`, or
- * several text blocks joined) has each key's string value blanked in place, a value the cut ends inside included, and
- * keeps the cut's note. Either way, a key left with anything but null (an object, a number, an escaped nested form)
- * fails it: the model never reads a value it was not meant to.
- */
 export function redact(text: string, fields: ReadonlySet<string>, counts: Map<string, number>): string | null {
   let out: string;
   let parsed: unknown;
@@ -183,13 +141,11 @@ export function redact(text: string, fields: ReadonlySet<string>, counts: Map<st
     out = body + note;
   }
   for (const field of fields) {
-    // plain, or escaped inside a JSON string: anything but null left is a leak
     for (const key of [JSON.stringify(field), JSON.stringify(JSON.stringify(field)).slice(1, -1)]) {
       if (new RegExp(`${escapeRegExp(key)}\\s*:(?!\\s*null\\b)`).test(out)) {
         return null;
       }
     }
-    // named outside a JSON key: unknowable
     if (new RegExp(`(?<!")\\b${escapeRegExp(field)}\\b(?!\\\\?")`).test(out)) {
       return null;
     }
@@ -197,7 +153,6 @@ export function redact(text: string, fields: ReadonlySet<string>, counts: Map<st
   return out;
 }
 
-/** `runtime`'s live answers with the named JSON keys set to null, per tool name or glob pattern. */
 export class RedactToolRuntime implements IAiToolRuntime {
   private readonly fields: ReadonlyMap<string, ReadonlySet<string>>;
 
@@ -234,7 +189,6 @@ export class RedactToolRuntime implements IAiToolRuntime {
     return listed;
   }
 
-  /** Whether the runtime it wraps says this call needs no asking (see `IAiToolRuntime.unasked`). */
   unasked(call: AiUnaskedCall): boolean {
     return this.runtime.unasked?.(call) === true;
   }
@@ -245,7 +199,6 @@ export class RedactToolRuntime implements IAiToolRuntime {
       return this.runtime.invoke(call);
     }
     if (!this.access.has(call.tool)) {
-      // listing is what tells the access: ask for it rather than guess
       await this.tools(call.enabled);
     }
     if (this.access.get(call.tool) !== AiToolAccess.Read) {
@@ -277,7 +230,6 @@ export class RedactToolRuntime implements IAiToolRuntime {
   }
 }
 
-/** One canned answer: what the model reads, whether it reads it as the tool's error, and a name to report. */
 export const AiMockEntrySchema = z
   .strictObject({
     output: z.string(),
@@ -287,7 +239,6 @@ export const AiMockEntrySchema = z
   .readonly();
 export type AiMockEntry = z.infer<typeof AiMockEntrySchema>;
 
-/** Ordered replay of canned answers, per tool. One per turn: the cursor is the turn's. */
 export class MockToolRuntime implements IAiToolRuntime {
   private readonly mocks: ReadonlyMap<string, readonly AiMockEntry[]>;
 

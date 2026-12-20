@@ -6,7 +6,6 @@ import type { CallContext } from "@agent-harness/api/Context";
 import { ANN, BOB, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// presence.watch: a snapshot, then the whole viewer list after each change; a session the caller may not view is refused.
 
 let running: Running;
 beforeAll(async () => {

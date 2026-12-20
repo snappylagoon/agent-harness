@@ -8,7 +8,6 @@ import { SupervisorJournal } from "../../scripts/selfedit/SupervisorJournal";
 import { SupervisorPhase } from "../../scripts/selfedit/SupervisorContract";
 import { HARNESS_NAME } from "../../packages/core/src/Identity";
 
-/** Real Windows acceptance uses only fresh fixture roots/executables. No application or user DB. */
 describe.skipIf(process.platform !== "win32")("Windows external supervisor primitives", () => {
   let binary: string;
   let buildRoot: string;
@@ -49,8 +48,7 @@ describe.skipIf(process.platform !== "win32")("Windows external supervisor primi
       catch (error) { console.error(readFileSync(join(root, "ready"), "utf8")); throw error; }
     } finally {
       if (owner.length === 2) {
-        try { await send("SHUTDOWN"); } catch { /* It may already have stopped or crashed. */ }
-        // Exact process creation identity cleanup. Never stop an unrelated process with a recycled PID.
+        try { await send("SHUTDOWN"); } catch {  }
         spawnSync(binary, ["--stop-fixture", ...owner], { timeout: 3000, windowsHide: true });
       }
       if (parent.exitCode === null) { parent.kill(); await parent.exited; }
@@ -81,7 +79,6 @@ describe.skipIf(process.platform !== "win32")("Windows external supervisor primi
     expect(await send("CANCEL")).toBe("STOPPED");
     expect(await send("CANCEL")).toBe("STOPPED");
     expect(await send("STATUS")).toBe("IDLE");
-    // Replayed acceptance after cancellation cannot resurrect the writer.
     expect(await send("ACCEPT handoff")).toBe("ACCEPTED");
     expect(await send("STATUS")).toBe("IDLE");
   }), 15_000);

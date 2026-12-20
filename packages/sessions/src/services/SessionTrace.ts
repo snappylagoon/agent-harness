@@ -1,14 +1,3 @@
-/**
- * Reading a turn's trace: `getTurnTrace` (what there is and whether it is complete) and `streamTurnTrace` (the lines).
- *
- * The trace is the full event log of a turn, kept in a trace store outside the database (`Trace.ts`); the database holds
- * only its manifest, one `SessionTurnTrace` row for each span. Reading checks the session is the caller's, as every read
- * does, and that the turn is in it. With no store configured there is no trace to read.
- *
- * `complete` says whether the span was closed by the process that wrote it. A span still open after its turn ended is a
- * process that did not get to say so (it was killed): the parts it flushed are all there, and the events of its last
- * `flushSeconds` are not.
- */
 
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { SessionAction } from "../Access";
@@ -29,9 +18,7 @@ export type GetTurnTraceInput = {
 
 export type TraceSpan = {
   readonly span: SessionTurnTrace;
-  /** The keys, in the order a reader takes them. */
   readonly parts: readonly string[];
-  /** The writer closed the span. */
   readonly complete: boolean;
 };
 
@@ -66,20 +53,15 @@ export type StreamTurnTraceInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;
   readonly turnId: string;
-  /** One span; every span of the turn when left out. */
   readonly attempt?: number | null;
-  /** The model's stream, delta by delta: the voluminous part. */
   readonly includeDeltas?: boolean;
-  /** `summary` leaves out the prompt, the effective settings and the context bodies (`summarizeFeedLine`); `full` when left out. */
   readonly detail?: FeedDetail;
 };
 
-/** The lines of the turn's trace in `seq` order: `{ v: 1, c: "commit" | "observe" | "marker", e: event }`. */
 export async function* streamTurnTrace(env: SessionEnv, input: StreamTurnTraceInput): AsyncGenerator<TraceLine, void, undefined> {
   yield* await openTurnTrace(env, input);
 }
 
-/** Resolve access and span rows now; the returned iterator reads only blobs, so its caller can settle the database first. */
 export async function openTurnTrace(env: SessionEnv, input: StreamTurnTraceInput): Promise<AsyncGenerator<TraceLine, void, undefined>> {
   const trace = await turnIn(env, input.sessionId, input.turnId, input.caller);
   const attempt = input.attempt ?? null;

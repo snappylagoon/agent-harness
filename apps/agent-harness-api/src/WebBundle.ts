@@ -3,9 +3,6 @@ import { extname, join, resolve, sep } from "node:path";
 
 import { WEB_BUNDLE_PATH_PREFIX, WEB_BUNDLE_VERSION_PATH } from "@agent-harness/protocol";
 
-// The versioned web bundle of the app (docs/SELF_EDIT.md): `<root>/web-active.json` names the active folder `<root>/<version>/` (and the
-// previous one); the server serves its files so the app can load a newer UI than the one it shipped with. Read on every request: a
-// pointer change is live without a restart.
 
 export const WEB_ACTIVE_FILE = "web-active.json";
 const INDEX = "index.html";
@@ -14,7 +11,6 @@ const VERSION_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 export type WebPointer = { readonly version: string; readonly prev: string | null };
 export type WebBundle = { readonly source: "versioned"; readonly version: string; readonly dir: string } | { readonly source: "bundled" };
 
-/** The file reads of this module, injectable. */
 export type WebIo = { readonly readText: (path: string) => string | null; readonly isFile: (path: string) => boolean };
 
 export const nodeWebIo: WebIo = {
@@ -38,7 +34,6 @@ function validVersion(value: unknown): value is string {
   return typeof value === "string" && VERSION_PATTERN.test(value) && value !== "." && value !== "..";
 }
 
-/** Tolerant: null on anything that is not a pointer with a safe version name; a bad `prev` is dropped. */
 export function parseWebPointer(text: string): WebPointer | null {
   try {
     const value = JSON.parse(text) as { version?: unknown; prev?: unknown } | null;
@@ -51,7 +46,6 @@ export function parseWebPointer(text: string): WebPointer | null {
   }
 }
 
-/** The active folder: the pointer's version when it has an index.html, else the previous one, else the bundle the app shipped with. */
 export function resolveWebBundle(root: string, io: WebIo = nodeWebIo): WebBundle {
   const text = io.readText(join(root, WEB_ACTIVE_FILE));
   const pointer = text === null ? null : parseWebPointer(text);
@@ -82,7 +76,6 @@ function plain(status: number, text: string): Response {
   return new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 }
 
-/** `GET|HEAD /app-bundle/version` and `/app-bundle/<file>`, from the folder the pointer names now. `root` undefined: only the bundled answer. */
 export function serveWebBundle(request: Request, root: string | undefined, io: WebIo = nodeWebIo): Response {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return plain(405, "method not allowed");

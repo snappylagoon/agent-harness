@@ -5,7 +5,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { cleanup, releaseDom, render, setOnScreen, waitFor } from "./Dom";
 
-// While the editor chunk (CodeMirror) loads, the composer shows a plain message box, never an empty one. This file loads no editor before the test.
 
 releaseDom();
 afterEach(() => { cleanup(); setOnScreen(() => true); });

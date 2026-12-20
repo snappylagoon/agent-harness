@@ -1,7 +1,3 @@
-// Written, not run: the CDP route this spec launches through is blocked on this build (docs/WEBVIEW2_TESTS.md, "Which build, which route"; the first start exited with code 2). It needs a UI Automation port before it can run.
-// Subscription harnesses, live on the real desktop app (plan 2026-12-17-subscription-harnesses-plan.md, steps h1, h3, h7), with no model call:
-// the host probes the four CLIs on THIS machine (`harnesses.status`), Settings > Harnesses shows the same states, and the composer's harness selector offers the
-// ready ones and disables the rest. What each state is depends on which CLIs the person has installed, so the checks compare the screen with the host's answer.
 import { HarnessAvailability } from "@agent-harness/core/Harnesses";
 
 import { connectClient } from "./Client";

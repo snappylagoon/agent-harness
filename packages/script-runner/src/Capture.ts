@@ -3,10 +3,6 @@ import { dirname } from "node:path";
 
 const SPILL_MAX_BYTES = 50 * 1024 * 1024;
 
-/**
- * Output kept to `max` bytes (the first and the last half, a marker for the cut). When it is cut, the whole output is also written to `spillPath`
- * (up to 50 MB); a short output leaves no file. A minimal mirror of `OutputCap` in `packages/agent`, which this package may not import.
- */
 export class Capture {
   private readonly head: Buffer[] = [];
   private headBytes = 0;
@@ -74,17 +70,14 @@ export class Capture {
       writeSync(this.fd, part);
       this.written += part.length;
     } catch {
-      // the file is incomplete; the text is still right
     }
   }
 
-  /** Close the file and return the text, the bytes cut and the spill path when a file holds the output. */
   finish(): { readonly text: string; readonly cut: number; readonly spillPath?: string } {
     if (this.fd !== null) {
       try {
         closeSync(this.fd);
       } catch {
-        // closed already
       }
     }
     const spilled = this.fd !== null;

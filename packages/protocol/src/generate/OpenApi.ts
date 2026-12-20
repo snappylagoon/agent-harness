@@ -7,10 +7,6 @@ import { SHUTDOWN_PATH } from "../wire/Prefixes";
 import { Scope } from "../Scopes";
 import { convert, mergeDefs, type JsonSchema } from "./JsonSchema";
 
-// The OpenAPI 3.1 document of the REST routes, from the catalogue: an operation per route of every method that has one (`rest` and
-// `rest+ws`), its params as path, query, header and body, the envelope as the response, the error responses by status, the bearer
-// scheme, `/healthz` and `/api/v1/harness/meta`. OpenAPI 3.1 is JSON Schema 2020-12, which is what zod writes, so the schemas are used as they
-// come: named views under `components.schemas`.
 
 const BASE = "#/components/schemas/";
 const ref = (name: string): JsonSchema => ({ $ref: `${BASE}${name}` });
@@ -20,7 +16,6 @@ type Operation = Record<string, unknown>;
 const tagOf = (method: string): string => method.split(".")[0]!;
 const operationIdOf = (method: string, position: number): string => `${method.replaceAll(".", "_")}${position === 0 ? "" : `_${position + 1}`}`;
 
-/** The members of a params schema as JSON Schema (`properties`, `required`), made from the whole object. */
 function paramMembers(method: MethodDef): { properties: Record<string, JsonSchema>; required: string[]; defs: Record<string, JsonSchema> } {
   const { schema, defs } = convert(method.params, "input", BASE);
   return {
@@ -50,7 +45,6 @@ const successResponse = (method: MethodDef, result: JsonSchema, status: number):
   };
 };
 
-/** The error responses of a method: the statuses of its codes and of the protocol's own, with the codes in `x-error-codes`. */
 function errorResponses(method: MethodDef, authenticated: boolean): Record<string, unknown> {
   const byStatus = new Map<number, Set<string>>();
   const put = (code: string): void => {
@@ -153,7 +147,6 @@ function operation(method: MethodDef, route: RestRoute, position: number, defs: 
   return op;
 }
 
-/** `POST /api/v1/harness/shutdown`: an operator route of the server, outside the method catalogue (no method, no WebSocket form). */
 function shutdownOperation(): Operation {
   const described = (description: string): JsonSchema => ({ description, content: { "application/json": { schema: ref("ErrorEnvelope") } } });
   return {
@@ -174,7 +167,6 @@ function shutdownOperation(): Operation {
   };
 }
 
-/** The OpenAPI 3.1 document of the REST routes. */
 export function toOpenApi(): Record<string, unknown> {
   const defs: Record<string, JsonSchema> = {};
   const paths: Record<string, Record<string, Operation>> = {};

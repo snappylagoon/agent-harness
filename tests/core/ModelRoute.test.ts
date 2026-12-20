@@ -7,7 +7,6 @@ import type { RouteRequest } from "@agent-harness/core/models/Catalogue";
 import { SEED } from "@agent-harness/core/models/CatalogueContract";
 import { AiLabModelSchema, AiProviderModelSchema } from "@agent-harness/core/models/Cards";
 
-// SEED: the card `sonnet` is offered by cloud-a (a.sonnet-v1:0) and cloud-b (sonnet); its other offerings are disabled or do not resolve
 const labModels = [...(SEED.labModels ?? []), AiLabModelSchema.parse({ ...(SEED.labModels ?? [])[0], id: "haiku", name: "Haiku" })];
 const providerModels = [...(SEED.providerModels ?? []), AiProviderModelSchema.parse({ providerId: "cloud-b", id: "haiku-b", labModelId: "haiku" })];
 const catalogue = new InMemoryCatalogue({ ...SEED, labModels, providerModels });

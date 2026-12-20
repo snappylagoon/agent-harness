@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { AgentScope, parseAgentYaml } from "@agent-harness/core";
 import { AgentWriteError, AgentWriteFailure, writeAgent } from "@agent-harness/plugin-agents";
 
-// The write helper `agents.save` will use: a file the loader accepts, a taken slug refused unless it is the file being updated.
 
 const dirs: string[] = [];
 afterEach(() => {

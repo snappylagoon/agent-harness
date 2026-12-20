@@ -1,6 +1,5 @@
 import { ComputerStatusReason, ComputerTargetReason } from "@agent-harness/protocol/ComputerAutomation";
 
-/** Why the window waits for the person. */
 export function reasonText(reason: string): string {
   switch (reason) {
     case ComputerTargetReason.UserTakeover: return "You took over the input. Resume to give the window back.";
@@ -10,7 +9,6 @@ export function reasonText(reason: string): string {
   }
 }
 
-/** Why computer use is unavailable, and what is missing. */
 export function unavailableText(reason: string | undefined): string {
   switch (reason) {
     case ComputerStatusReason.Os: return "This computer is not running Windows. Computer use needs Windows.";

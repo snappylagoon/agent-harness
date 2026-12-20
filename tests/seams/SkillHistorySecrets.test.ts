@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 
-// A skill that holds a secret value keeps no secret in its history: the default scrub redacts it (the SKILL.md and an attached file), and a redacted version is not restorable.
 
 const dirs: string[] = [];
 const hosts: IHost[] = [];
@@ -16,7 +15,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

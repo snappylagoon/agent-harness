@@ -5,15 +5,10 @@ import type { ErrorInfo, ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
-// The last net under the whole app: an error thrown while rendering unmounts the tree, and React would leave the window blank. This shows
-// what happened (the message and the component stack) and a way to try again, instead.
 
-// With a `fallback` it is a small net instead: it shows what the fallback returns for the error and logs under `label` (a slot entry that
-// throws leaves a gap, never a blank window; slots/Slot.tsx).
 type Props = { readonly children: ReactNode; readonly fallback?: (error: Error) => ReactNode; readonly label?: string };
 type State = { readonly error: Error | null; readonly componentStack: string };
 
-/** Reopen the app in safe mode (`?safe=1`: the host serves no user-installed plugin UI), the way out of a plugin that breaks the app. */
 function startWithoutPlugins(): void {
   const url = new URL(window.location.href);
   url.searchParams.set("safe", "1");

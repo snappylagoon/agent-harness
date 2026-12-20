@@ -15,7 +15,6 @@ import { approverSaying } from "./harnessSupport";
 
 const caller = { id: "ana", name: null, kind: "user" as const };
 
-/** A runtime whose `lookup` needs a string `q`, so a hook's new input can fail its schema. */
 class Strict extends FakeRuntime {
   override async tools(): Promise<AiToolSpec[]> {
     const lookup = AiToolSpecSchema.parse({
@@ -28,7 +27,6 @@ class Strict extends FakeRuntime {
 
 const runtime = (output = "found"): Strict => new Strict(() => aiToolCompleted(output));
 
-/** A model answer asking for several `lookup`s at once: one per id and `q`. */
 const lookups = (...queries: readonly (readonly [string, string])[]) =>
   AiTurnSchema.parse({
     message: {
@@ -42,7 +40,6 @@ const lookups = (...queries: readonly (readonly [string, string])[]) =>
 
 type Script = ConstructorParameters<typeof ScriptedGenerator>;
 
-/** A turn of the default graph with hooks registered by `register`: what the turn recorded, and the tool message. */
 async function turn(
   ran: FakeRuntime,
   script: Script,

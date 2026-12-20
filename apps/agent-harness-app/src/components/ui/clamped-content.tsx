@@ -5,10 +5,8 @@ import { cn } from "cn"
 import { CLAMP_LINES, ClampEvent, ClampState, EXPANDED_MAX_HEIGHT, cappedText, overflowsBox, overflowsLines, sendClamp, useClampState } from "../../lib/Clamp"
 import { useFadeScroll } from "../../lib/useFadeScroll"
 
-/** The layout read: the content height, the line height and the height the box shows (its client height), in px. */
 export type ClampMeasure = (element: HTMLElement) => { readonly contentHeight: number; readonly lineHeight: number; readonly boxHeight: number }
 
-/** The real layout. A line height of `normal` counts as 1.5 times the font size, so a box never reads as empty. */
 export const measureLayout: ClampMeasure = (element) => {
   const style = getComputedStyle(element)
   const line = parseFloat(style.lineHeight)
@@ -16,33 +14,19 @@ export const measureLayout: ClampMeasure = (element) => {
 }
 
 type ClampedContentProps = {
-  /** Where the person's choice is kept while the app is open; the same message must always give the same key. */
   messageKey: string
   maxLines?: number
-  /** A string to draw (cut at `MAX_EXPANDED_CHARS`, with a note); use it instead of `children` for tool text. */
   text?: string
   children?: ReactNode
-  /** Classes of the box that holds the content: its font and its line height decide what "a line" is. */
   bodyClassName?: string
   className?: string
-  /** `pre` keeps the whitespace of a tool's text. */
   as?: "div" | "pre"
-  /** Which side the button is on: `end` (right) for the person's message, `start` (left) for an agent message and for tool text. */
   toggleSide?: "start" | "end"
-  /**
-   * Tool text and agent / sub-agent blocks: while Expanded, the box is at most `EXPANDED_MAX_HEIGHT` tall and scrolls inside it (thin scrollbar, feathered edges, clipped by the rounded frame).
-   * Off for the person's bubble: expanded, it is as tall as its text.
-   */
   expandedScroll?: boolean
-  /** With `expandedScroll`: a CSS length by which the scroll box reaches past the container's padding on the right, so its scrollbar sits at the container's edge, under its rounded corners (the content keeps its place). */
   bleed?: string
-  /** For a test: a layout read that does not need a browser. */
   measure?: ClampMeasure
 }
 
-// A long message is cut after `maxLines` lines with a feather at its end and a "Show full message" button, never a scrollbar (docs/APP.md, "Long messages").
-// The cut is CSS (`max-height` in `lh` units), so the very first paint is already cut. The feather is a mask: it fades whatever is behind the text, so it has no colour
-// of its own and matches the bubble, the card and the tool row in both themes. The text stays in the page, so it can be selected and copied while it is cut.
 function ClampedContent({ messageKey, maxLines = CLAMP_LINES, text, children, bodyClassName, className, as = "div", toggleSide = "end", expandedScroll = false, bleed, measure = measureLayout }: ClampedContentProps) {
   const state = useClampState(messageKey)
   const [measured, setMeasured] = useState({ overflowing: false, boxOverflowing: false })
@@ -50,7 +34,6 @@ function ClampedContent({ messageKey, maxLines = CLAMP_LINES, text, children, bo
   const bodyId = useId()
   const expanded = state === ClampState.Expanded
   const capped = text === undefined ? null : cappedText(text)
-  // Expanded + `expandedScroll` is the one scrolling mode; the collapsed mask and the feather of the scroll box are never on together.
   const scrolling = expanded && expandedScroll
   const fade = useFadeScroll<HTMLElement>({ enabled: scrolling, gutter: "auto", ref: body })
 
@@ -68,7 +51,7 @@ function ClampedContent({ messageKey, maxLines = CLAMP_LINES, text, children, bo
     const observer = new ResizeObserver(read)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [read, text, expanded]) // not `children`: a fresh element every render would re-create the observer; the observer re-reads when the size changes
+  }, [read, text, expanded])
 
   const { overflowing, boxOverflowing } = measured
   const cut = !expanded
@@ -80,7 +63,7 @@ function ClampedContent({ messageKey, maxLines = CLAMP_LINES, text, children, bo
       : undefined
   return (
     <div data-slot="clamped-content" data-state={state} data-overflowing={overflowing || undefined} className={cn("flex min-w-0 flex-col", className)}>
-      {/* The frame clips the scroll box and its scrollbar to the container's rounded corners (`rounded-md` plus `overflow-hidden`, inside the container that is itself rounded and clipped); without a scroll box it changes nothing. */}
+      { }
       <div data-slot="clamped-frame" style={scrolling && bleed !== undefined ? { marginRight: `calc(-1 * ${bleed})` } : undefined} className="min-w-0 overflow-hidden rounded-md">
         <Body
           id={bodyId}

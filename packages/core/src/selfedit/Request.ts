@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { SelfEditExecutionMode, SelfEditCommandPurpose } from "@agent-harness/protocol";
 import type { SelfEditAuthorization } from "./State";
-/** Fixed fields only: no env values, tokens, arbitrary metadata or commands cross the durable request boundary. */
 const text = z.string().trim().min(1).max(2048).regex(/^[^\x00-\x1f\x7f]+$/);
 const argument = z.string().max(2048).regex(/^[^\x00-\x1f\x7f]*$/);
 export const SelfEditCreateSchema = z.strictObject({

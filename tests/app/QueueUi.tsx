@@ -9,16 +9,12 @@ import { body, chat, paste, press, type } from "./ComposerUi";
 import { readBox } from "@agent-harness/app/modules/ComposerApi";
 import { cleanup, fireEvent, waitFor, waitUntilGone, within } from "./Dom";
 
-// The inline queue card and the edit of a queued message: the groups, the three buttons of an item, Steer, Delete and Edit, the composer's Editing mode
-// (Save, Cancel, Enter, Esc, the stashed draft, the lease that is renewed and may be lost), and the lock a second window sees. The pure
-// machines are proved in QueueMachines.test.ts and ComposerState.test.ts. Registered by `Ui.test.tsx`.
 
 const demoConnection = (clock?: () => Date): { connection: Connection; client: ReturnType<typeof createDemoBackend>["client"] } => {
   const demo = createDemoBackend({ validate: true, ...(clock === undefined ? {} : { clock }) });
   return { connection: { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() }, client: demo.client };
 };
 
-/** A chat whose turn waits for approval (so it runs) with the messages already queued behind it. */
 async function queued(...texts: string[]) {
   const ui = await chat(true);
   for (const text of texts) {
@@ -143,19 +139,17 @@ export function queueTests(): void {
     test("Steer when the turn already ended says the message will be the next turn", async () => {
       const ui = await queued("first", "second");
       const waiting = await waitingTexts(ui);
-      // the second is being edited elsewhere, so the queue is held when the turn ends
       await ui.client.turns.queue.edit.begin({ sessionId: ui.sessionId, requestId: waiting[1]!.id });
       await ui.client.turns.cancel({ sessionId: ui.sessionId, turnId: ui.turn!.id });
       await waitUntilGone(() => ui.form.queryByRole("button", { name: "Stop" }));
       const menu = await openMenu(ui);
       await waitFor(() => within(menu).getByText("Queue paused: a message is being edited elsewhere"));
-      await ui.client.turns.queue.edit.cancel({ sessionId: ui.sessionId, requestId: waiting[1]!.id, leaseId: "any" }); // not the holder: nothing changes
+      await ui.client.turns.queue.edit.cancel({ sessionId: ui.sessionId, requestId: waiting[1]!.id, leaseId: "any" });
       expect(within(rowOf(menu, "first")).getByRole("button", { name: "Steer message" }).hasAttribute("disabled")).toBe(true);
     });
   });
 
   describe("editing a queued message", () => {
-    /** Press Edit on `text`; resolves with the composer once it is in Editing mode. */
     const startEdit = async (ui: Awaited<ReturnType<typeof queued>>, text: string) => {
       const menu = await openMenu(ui);
       fireEvent.click(within(rowOf(menu, text)).getByRole("button", { name: "Edit message" }));
@@ -263,7 +257,7 @@ export function queueTests(): void {
       fireEvent.click(within(rowOf(menu, "first")).getByRole("button", { name: "Edit message" }));
       await waitFor(() => ui.form.getByRole("button", { name: "Save edit" }));
       type(ui.box, "first, edited");
-      now += 10 * 60 * 1000; // the lease ran out
+      now += 10 * 60 * 1000;
       await waitFor(() => body().getByText(/nothing was saved/), { timeout: 2000 });
       expect(ui.box.value).toBe("first, edited\n\nmy draft");
       expect(ui.form.queryByRole("button", { name: "Save edit" })).toBeNull();
@@ -272,7 +266,6 @@ export function queueTests(): void {
 
     type BeginParams = { sessionId: string; requestId: string; leaseId?: string };
     type Begin = (params: BeginParams) => Promise<{ leaseId: string; request: never }>;
-    /** Replace `edit.begin` with `wrap(original)`; returns the calls it saw. */
     const wrapBegin = (ui: Awaited<ReturnType<typeof queued>>, wrap: (original: Begin, params: BeginParams, seen: BeginParams[]) => Promise<{ leaseId: string; request: never }>) => {
       const edit = (ui.client as unknown as { turns: { queue: { edit: { begin: Begin } } } }).turns.queue.edit;
       const original = edit.begin.bind(edit);

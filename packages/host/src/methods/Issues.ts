@@ -7,10 +7,6 @@ import type { CreateIssueInput, IssueView, ListIssuesInput, UpdateIssueInput } f
 
 import type { IHost } from "../Host";
 
-/**
- * The host's methods of issues (docs/specs/PROJECT_WORKSPACE_PLAN.md, 3.5): the board of a project and of each chat.
- * Routes through the bundled `taskBoard` service when mounted; refuses when the `task-board` plugin row is disabled.
- */
 
 type IssuesHost = Pick<IHost, "kernel" | "tenant" | "withEnv">;
 

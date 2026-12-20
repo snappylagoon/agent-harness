@@ -1,15 +1,3 @@
-/**
- * Reactions (docs/PLUGIN_DATA.md, "Reactions"): a user binds a change of a plugin collection to an action. This file holds the
- * wire types, the pure validator of a binding, the filter evaluator and the delivery state machine. Nothing here touches storage.
- *
- * Delivery lifecycle (one owner: `reduceDelivery`):
- *
- * | state     | attempt_succeeded | attempt_failed                                   | retry_requested        |
- * |-----------|-------------------|--------------------------------------------------|------------------------|
- * | pending   | delivered         | pending (attempts + 1, next_attempt_at) or dead  | pending (stale: kept)  |
- * | delivered | delivered (stale) | delivered (stale)                                | delivered (stale)      |
- * | dead      | dead (stale)      | dead (stale)                                     | pending, attempts 0    |
- */
 
 import { assertNever } from "@agent-harness/protocol/Never";
 import type { PluginChangeEvent } from "./Events";
@@ -23,17 +11,13 @@ export type PluginReactionActionKind = (typeof PluginReactionActionKind)[keyof t
 export const PluginReactionDeliveryState = { Pending: "pending", Delivered: "delivered", Dead: "dead" } as const;
 export type PluginReactionDeliveryState = (typeof PluginReactionDeliveryState)[keyof typeof PluginReactionDeliveryState];
 
-/** The most a woken agent may do: the same words as the tool access levels of the agent package. */
 export const PluginReactionAccess = { Read: "read", Write: "write", Delete: "delete" } as const;
 export type PluginReactionAccess = (typeof PluginReactionAccess)[keyof typeof PluginReactionAccess];
 
-/** How many reactions deep a write may be: a write made by a reaction has `depth + 1`, and an event at this depth wakes nothing. */
 export const MAX_REACTION_DEPTH = 4;
 export const DEFAULT_REACTION_MAX_ATTEMPTS = 5;
-/** Seconds to wait after the 1st, 2nd, ... failed attempt; the last step repeats. */
 export const DEFAULT_REACTION_BACKOFF_SECONDS: readonly number[] = [10, 60, 300, 1800];
 
-/** The action. The binding is the approval: an `agent_wake` turn never asks for a permission, it gets exactly `tools` up to `access`. */
 export type PluginReactionAction =
   | { readonly kind: typeof PluginReactionActionKind.Automation; readonly grant_id: string; readonly script_id?: string }
   | { readonly kind: typeof PluginReactionActionKind.Webhook; readonly url: string; readonly secret_ref: string }
@@ -41,12 +25,10 @@ export type PluginReactionAction =
       readonly kind: typeof PluginReactionActionKind.AgentWake;
       readonly session_id: string;
       readonly template: string;
-      /** Exact tool names; the empty list is a wake with no tools. */
       readonly tools: readonly string[];
       readonly access: PluginReactionAccess;
     };
 
-/** A leaf of a reaction filter: the leaf ops of the collection filter, over the event (no declared types: the value decides). */
 export type PluginReactionFilter =
   | { readonly field: string; readonly op: PluginDataFilterOp; readonly value?: PluginDataScalar | readonly PluginDataScalar[] }
   | { readonly and: readonly PluginReactionFilter[] }
@@ -58,7 +40,6 @@ export type PluginReactionBinding = {
   tenant: string;
   plugin: string;
   collection: string;
-  /** Both null: every scope of the collection. */
   scope_kind: string | null;
   scope_id: string | null;
   ops: readonly PluginChangeOp[];
@@ -69,11 +50,9 @@ export type PluginReactionBinding = {
   backoff_seconds: readonly number[];
   created_by: string;
   created_at: string;
-  /** The seq of the last event the dispatcher looked at. */
   cursor_seq: number;
 };
 
-/** What a user sends to bind; the rest is set by the host. */
 export type PluginReactionInput = Pick<PluginReactionBinding, "plugin" | "collection" | "ops" | "action"> &
   Partial<Pick<PluginReactionBinding, "scope_kind" | "scope_id" | "filter" | "enabled" | "max_attempts" | "backoff_seconds">>;
 
@@ -150,7 +129,6 @@ function parseAction(raw: unknown, errors: PluginReactionError[]): PluginReactio
   }
 }
 
-/** Validate a binding request. It never throws: it returns the normalized input (defaults filled) or every error. */
 export function parseReactionBinding(raw: unknown): PluginReactionParse {
   const errors: PluginReactionError[] = [];
   if (!isRecord(raw)) return { ok: false, errors: [{ path: "", message: "must be an object" }] };
@@ -193,7 +171,6 @@ export function parseReactionBinding(raw: unknown): PluginReactionParse {
   };
 }
 
-/** The value a filter field names in an event: `before.x`, `after.x`, or `x` (the after image, else the before image on a delete). */
 function eventValue(event: Pick<PluginChangeEvent, "before" | "after">, field: string): unknown {
   if (field.startsWith("before.")) return event.before?.[field.slice(7)];
   if (field.startsWith("after.")) return event.after?.[field.slice(6)];
@@ -203,7 +180,6 @@ function eventValue(event: Pick<PluginChangeEvent, "before" | "after">, field: s
 
 function leaf(event: Pick<PluginChangeEvent, "before" | "after" | "changed">, node: Extract<PluginReactionFilter, { field: string }>): boolean {
   const { field, op, value } = node;
-  // `changed` names the fields that differ: eq and in test membership
   if (field === "changed") {
     const changed = event.changed ?? [];
     if (op === PluginDataFilterOp.In) return Array.isArray(value) && value.some((name) => changed.includes(String(name)));
@@ -234,10 +210,6 @@ function leaf(event: Pick<PluginChangeEvent, "before" | "after" | "changed">, no
   }
 }
 
-/**
- * Whether the event matches the filter. A null filter matches. It runs in the dispatcher over the event's `before`, `after` and
- * `changed`, never in SQL (an event is not a row); the leaf ops are those of the collection filter (`PluginDataFilterOp`).
- */
 export function evaluateReactionFilter(filter: PluginReactionFilter | null, event: Pick<PluginChangeEvent, "before" | "after" | "changed">): boolean {
   if (filter === null) return true;
   if ("and" in filter) return filter.and.every((node) => evaluateReactionFilter(node, event));
@@ -246,23 +218,19 @@ export function evaluateReactionFilter(filter: PluginReactionFilter | null, even
   return leaf(event, filter);
 }
 
-/** Loop guard: the depth of a write made by a reaction that handled `event`. */
 export function nextDepth(event: Pick<PluginChangeEvent, "depth">): number {
   return event.depth + 1;
 }
 
-/** Whether a reaction may handle the event: an event at `MAX_REACTION_DEPTH` or deeper is a loop and wakes nothing. */
 export function canReact(event: Pick<PluginChangeEvent, "depth">): boolean {
   return event.depth < MAX_REACTION_DEPTH;
 }
 
-/** The retry bookkeeping of a delivery: `next_attempt_at` is epoch milliseconds, set while the delivery is pending; `last_error` is why the last attempt failed. */
 export type PluginReactionRetry = {
   readonly next_attempt_at: number | null;
   readonly last_error: string | null;
 };
 
-/** One delivery of one event to one reaction. */
 export type PluginReactionDelivery = PluginReactionRetry & {
   readonly state: PluginReactionDeliveryState;
   readonly attempts: number;
@@ -278,7 +246,6 @@ export type PluginReactionDeliveryEvent =
 
 export type PluginReactionPolicy = { readonly max_attempts: number; readonly backoff_seconds: readonly number[] };
 
-/** The delivery after the event. An event that does not apply in the state (stale) returns the delivery unchanged. */
 export function reduceDelivery(delivery: PluginReactionDelivery, event: PluginReactionDeliveryEvent, policy: PluginReactionPolicy): PluginReactionDelivery {
   const K = PluginReactionDeliveryEventKind;
   switch (event.kind) {

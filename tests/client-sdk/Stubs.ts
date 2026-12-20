@@ -2,8 +2,6 @@ import { METHOD_LIST } from "@agent-harness/protocol";
 import type { MethodDef } from "@agent-harness/protocol";
 import type { WebSocketLike } from "@agent-harness/client-sdk/index";
 
-// Stubs for the SDK tests: a `fetch` that records requests, a stub server that routes a request to a logical method through the
-// registry (so REST and in-process calls can be compared), and a fake WebSocket whose server side the test scripts.
 
 export type Seen = { url: URL; method: string; headers: Headers; body: string | Uint8Array | null; signal: AbortSignal | null };
 
@@ -11,7 +9,6 @@ export const envelope = (data: unknown, status = 200): Response => Response.json
 export const errorEnvelope = (status: number, code: string, message = code, details: Record<string, unknown> | null = null): Response =>
   Response.json({ ok: false, error: { code, message, details } }, { status, headers: { "X-Request-Id": "req-1" } });
 
-/** A fetch that answers with `answer` and keeps what it was asked. */
 export function stubFetch(answer: (seen: Seen) => Response | Promise<Response>): { fetch: (input: string, init?: RequestInit) => Promise<Response>; seen: Seen[] } {
   const seen: Seen[] = [];
   const fetch = async (input: string, init: RequestInit = {}): Promise<Response> => {
@@ -41,7 +38,6 @@ const routes = METHOD_LIST.flatMap((def) =>
       })),
 );
 
-/** The logical method and the wire params of a request, read back through the registry's routes. */
 export function routeOf(seen: Seen): { def: MethodDef; params: Record<string, unknown> } {
   for (const route of routes) {
     const match = route.pattern.exec(seen.url.pathname);
@@ -59,14 +55,11 @@ export function routeOf(seen: Seen): { def: MethodDef; params: Record<string, un
   throw new Error(`no route for ${seen.method} ${seen.url.pathname}`);
 }
 
-// ── a fake WebSocket ────────────────────────────────────────────────────────────
 
 export type Frame = Record<string, unknown>;
 
-/** The server side of one connection, handed to the test's script. */
 export type ServerSocket = { readonly index: number; send(frame: Frame): void; drop(code?: number): void; readonly received: Frame[] };
 
-/** A `WebSocket` constructor whose connections are answered by `onFrame`; `sockets` is every connection made, with its URL and protocols. */
 export function fakeWebSocket(onFrame: (socket: ServerSocket, frame: Frame) => void): {
   WebSocket: new (url: string, protocols?: string | string[]) => WebSocketLike;
   sockets: { url: string; protocols: string | string[] | undefined; server: ServerSocket }[];
@@ -121,7 +114,6 @@ export function fakeWebSocket(onFrame: (socket: ServerSocket, frame: Frame) => v
   return { WebSocket: FakeSocket, sockets };
 }
 
-/** `auth.ok` for an `auth.hello`. */
 export const authOk = (heartbeatSeconds = 0): Frame => ({
   ctl: "auth.ok",
   protocol: 1,

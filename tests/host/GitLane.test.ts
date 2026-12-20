@@ -14,7 +14,6 @@ afterEach(() => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
 });
 
-/** A fake git: `sleep` args wait that many ms, then it prints the first argument. */
 function fakeGit(): string {
   const dir = mkdtempSync(join(tmpdir(), "gitlane-"));
   roots.push(dir);

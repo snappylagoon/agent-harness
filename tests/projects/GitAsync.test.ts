@@ -47,7 +47,6 @@ test("an abort signal stops the call", async () => {
 
 test("a slow git is killed at the timeout", async () => {
   const dir = repo();
-  // a stand-in git that ignores its arguments and never ends
   const slow = join(dir, "..", "slow.ts");
   writeFileSync(slow, "setTimeout(() => undefined, 60000);");
   const win = process.platform === "win32";

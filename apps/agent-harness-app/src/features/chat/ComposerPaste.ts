@@ -14,10 +14,9 @@ export type PasteDecision =
 const pastedTexts = new WeakMap<File, string>();
 export const pastedTextOf = (file: File): string | undefined => pastedTexts.get(file);
 
-/** Each gesture gets its own stable File identity, even when a test/platform reuses a Blob. */
 export function stageFile(file: File): File {
   let type = file.type;
-  if (type === "") { try { type = mediaTypeForPath(file.name).mediaType; } catch { /* Server remains authoritative for unknown types. */ } }
+  if (type === "") { try { type = mediaTypeForPath(file.name).mediaType; } catch {  } }
   let name = file.name;
   if (name === "") { try { name = `pasted-image-${newId()}.${mediaTypeFor(type).extensions[0]?.slice(1) ?? "bin"}`; } catch { name = "pasted-file.bin"; } }
   const copy = new File([file], name, { type, lastModified: file.lastModified });
@@ -26,7 +25,6 @@ export function stageFile(file: File): File {
   return copy;
 }
 
-/** Advisory known limits only; session/store policy is still validated by the server on Send. */
 export function fileBlockReason(file: File, capabilities: Readonly<Record<string, unknown>> | undefined, batch: readonly File[] = [file]): string | null {
   if (file.size > PASTE_FILE_BYTES) return `${file.name} exceeds the 32 MiB file limit.`;
   let medium: string;
@@ -43,7 +41,6 @@ export function fileBlockReason(file: File, capabilities: Readonly<Record<string
   return null;
 }
 
-/** Read both overlapping DataTransfer views once, synchronously inside the user's paste. */
 export function snapshotPaste(data: Pick<DataTransfer, "items" | "files" | "getData" | "types">): PasteSnapshot {
   const items = Array.from(data.items ?? []).filter((item) => item.kind === "file").map((item) => item.getAsFile()).filter((file): file is File => file !== null);
   return { text: data.getData("text/plain"), files: items.length > 0 ? items : Array.from(data.files ?? []), hasOtherContent: Array.from(data.types ?? []).some((type) => type !== "text/plain" && type.toLowerCase() !== "files") };

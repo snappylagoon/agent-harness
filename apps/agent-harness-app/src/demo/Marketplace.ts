@@ -8,9 +8,6 @@ import type { DemoContext } from "./Context";
 import { countsOf, skillTokensOf } from "./Commands";
 import { readBytes } from "./Files";
 
-// The marketplace in the demo world (docs/MARKETPLACE.md, "The app"): any `owner/repo` is a marketplace of two plugins, a plugin installs only when trusted,
-// and a repository of skills imports as a bundle. Nothing is fetched: the answers are fixed, but the order of the engine is kept (not configured for a plain
-// token, needs trust before anything is kept, in use, already). What is installed or imported is what `skills.list` then shows.
 
 type Dict = Record<string, unknown>;
 
@@ -25,13 +22,11 @@ type Marketplace = { name: string; source: string; kind: "directory" | "git" };
 type Installed = { spec: string; scope: string; version: string; commit: string | null; enabled: boolean };
 type Import = { name: string; source: string; id: string; commit: string | null; addedAt: string; skills: string[] };
 
-/** A zip the person sent, waiting to be inspected and imported: the skills and script files read from it. */
 type Upload = { file: string; name: string; skills: string[]; scripts: string[] };
 
 const nameOf = (source: string): string =>
   (source.replace(/[\\/]+$/, "").replace(/\.(git|zip)$/i, "").split(/[\\/:]/).pop() ?? "source").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "source";
 
-/** The demo's skills (the static ones come from the commands part), plus what the marketplace installed and the imports brought. */
 export function createMarketplace(context: DemoContext, baseSkills: readonly Dict[]): { readonly script: Script } {
   const marketplaces: Marketplace[] = [];
   const installed: Installed[] = [];
@@ -59,7 +54,6 @@ export function createMarketplace(context: DemoContext, baseSkills: readonly Dic
   const needsTrust = (ref: string, source: string, contents: Dict): never => {
     throw fail(WireErrorCode.MarketplaceNeedsTrust, `${ref} must be trusted before it is installed: it ships ${String(contents["skills"])} skill(s) and ${(contents["scripts"] as string[]).length} script file(s)`, { spec: ref, source, commit: null, contents });
   };
-  /** What the engine reads from a zip: a folder with a SKILL.md is a skill, and a file that is not prose or data could run (the wrapper folder of a download is taken off). */
   const readZip = (file: string, bytes: Uint8Array): Upload => {
     let entries: string[];
     try {

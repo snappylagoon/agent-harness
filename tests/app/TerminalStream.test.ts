@@ -7,7 +7,6 @@ import { encodeBase64 } from "@agent-harness/app/features/terminal/Base64";
 import { startTerminalStream } from "@agent-harness/app/features/terminal/TerminalStream";
 import type { TerminalSink } from "@agent-harness/app/features/terminal/TerminalStream";
 
-// The stream of one terminal into a screen: offsets across a re-attach, the ack cadence, a gap, the end.
 
 type Event = Record<string, unknown>;
 type Attach = { readonly events: readonly Event[]; readonly then: "end" | "fail" | "wait" };

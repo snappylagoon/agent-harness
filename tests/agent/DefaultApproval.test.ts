@@ -146,11 +146,9 @@ describe("the permission check is a side call under the turn's allowance", () =>
       { context: { ...context, tools: [] } as never },
     );
 
-    // never an automatic approval: the person said yes
     expect(eventsOf(events, "tool.approval_accepted").map((event) => [event.decidedBy, event.automatic])).toEqual([["ana", false]]);
     expect(eventsOf(events, "tool.approval_denied")).toEqual([]);
     expect(eventsOf(events, "operation.skipped").map((event) => [event.run.operation, event.run.skipReason])).toEqual([[OPERATIONS["permission.check"].id, OperationSkipReason.BudgetSpent]]);
-    // the first call is the model's own turn; no second call asked the check
     expect(generator.calls).toBe(2);
   });
 });
@@ -187,11 +185,9 @@ describe("the permission check's allowance counts what the batch has spent", () 
       { context: { ...context, tools: [] } as never },
     );
 
-    // the model, the first call's check, then the model again: the second call's check is not made
     expect(generator.calls).toBe(3);
     expect(eventsOf(events, "operation.completed").map((event) => event.run.operation)).toEqual([OPERATIONS["permission.check"].id]);
     expect(eventsOf(events, "operation.skipped").map((event) => [event.run.operation, event.run.skipReason])).toEqual([[OPERATIONS["permission.check"].id, OperationSkipReason.BudgetSpent]]);
-    // neither call was approved by the check: both went to the person
     expect(eventsOf(events, "tool.approval_accepted").map((event) => [event.decidedBy, event.automatic])).toEqual([["ana", false], ["ana", false]]);
     expect(eventsOf(events, "tool.approval_denied")).toEqual([]);
   });
@@ -255,7 +251,6 @@ describe("a person's no, or no answer", () => {
   test("a call that needs approval and was never approved is not sent, whatever graph led here", async () => {
     const ran = runtime();
     const { step } = await runDefault(ran, new ScriptedGenerator(answer("ok")), {}, true);
-    // a graph with no approval node: generate -> run tools
     const graph = new AiGraph("custom.nogate", {
       entry: GENERATE,
       closer: CLOSE,
@@ -326,7 +321,6 @@ describe("every failure kind reaches the model as text", () => {
     const block = ran.result.context.turn.messages.find((m) => m.role === AiRole.TOOL)?.content[0];
     expect(block).toMatchObject({ isError: true });
     const text = (block as { output: string }).output;
-    // "<kind> error (<code>): <message>", the form the model reads
     expect(text).toMatch(new RegExp(`^${row.kind} error \\(\\w+\\): .+`));
     expect(JSON.stringify(generator.requests[1])).toContain(JSON.stringify(text.slice(text.indexOf(": ") + 2)).slice(1, -1));
   });

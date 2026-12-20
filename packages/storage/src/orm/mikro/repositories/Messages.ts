@@ -1,4 +1,3 @@
-/** `MikroSessionMessageRepository`: `ISessionMessageRepository` over MikroORM (all five methods). */
 
 import type { SessionMessage } from "@agent-harness/sessions";
 import type { ISessionMessageRepository } from "@agent-harness/sessions/repositories/Messages";
@@ -23,7 +22,6 @@ export class MikroSessionMessageRepository implements ISessionMessageRepository 
     }
     const rows = await this.unit.rows<SessionMessage>(SessionMessageEntity, { turnId: { $in: [...turnIds] } }, { orderBy: { sequence: "asc" } });
     const place = new Map(turnIds.map((turnId, index) => [turnId, index] as const));
-    // turn by the order given and message by `sequence`
     return rows.sort((a, b) => (place.get(a.turnId) ?? 0) - (place.get(b.turnId) ?? 0) || a.sequence - b.sequence);
   }
 

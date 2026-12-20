@@ -6,10 +6,6 @@ import { reconcileUrls } from "./AttachmentPreviewState";
 
 type Chip = { readonly id: string; readonly file: File };
 
-/**
- * The object URLs of the image attachments of the composer. A URL is made when an image joins the row and revoked when it leaves
- * it or when the composer unmounts (AttachmentPreviewState `reconcileUrls`).
- */
 export function useAttachmentUrls(chips: readonly Chip[]): ReadonlyMap<string, string> {
   const owned = useRef<ReadonlyMap<string, string>>(new Map());
   const [urls, setUrls] = useState<ReadonlyMap<string, string>>(owned.current);
@@ -24,7 +20,6 @@ export function useAttachmentUrls(chips: readonly Chip[]): ReadonlyMap<string, s
   return urls;
 }
 
-/** A 60 px square preview of an image attachment: the number in the message at the bottom left, a round remove button on the top right corner. */
 export function AttachmentThumbnail({ name, url, index, onRemove }: { readonly name: string; readonly url: string; readonly index: number; readonly onRemove: () => void }) {
   const { engine } = useLocalization();
   return (

@@ -153,7 +153,6 @@ describe("registered on a dispatcher", () => {
   test("only the shell tools invoke the guard", async () => {
     const shell = await dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "bash", tool_input: { command: "cat .env" } } as never);
     expect(shell.decision).toBe(HookDecisionKind.Ask);
-    // the secret guard and both protected-paths guards match a shell tool
     expect(shell.ran).toBe(3);
     const other = await dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "file_read", tool_input: { command: "cat .env" } } as never);
     expect(other.ran).toBe(0);

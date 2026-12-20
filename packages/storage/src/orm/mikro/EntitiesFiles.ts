@@ -1,7 +1,3 @@
-/**
- * The mikro adapter's schema, part: the metadata of attachments. Same rules as `EntitiesCore.ts`: one `EntitySchema` per
- * table (`Columns.ts`), property for property the record's fields.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -16,7 +12,6 @@ export const SessionFileEntity: EntitySchema<any> = table(
     id: text("id", { primary: true }),
     tenant: text("tenant"),
     sessionId: reference(() => SessionEntity, "session_id"),
-    // lineage, not integrity: a message is addressed within its turn, and a file may be attached before one references it
     messageId: nullableText("message_id"),
     name: text("name"),
     mediaType: text("media_type"),
@@ -41,7 +36,6 @@ export const SessionFileEntity: EntitySchema<any> = table(
       { name: "ix_session_files_session", properties: ["sessionId"] },
       { name: "ix_session_files_hash", properties: ["tenant", "sha256"] },
       { name: "ix_session_files_key", properties: ["tenant", "storeKey"] },
-      // the extraction job's claim: the oldest files waiting
       { name: "ix_session_files_ingest", properties: ["ingestState", "createdAt"] },
     ],
   },
@@ -73,10 +67,8 @@ export const SessionFileUnitEntity: EntitySchema<any> = table(
   },
 );
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const FILES_ENTITIES: readonly EntitySchema<any>[] = [SessionFileEntity, SessionFileUnitEntity];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const FILES_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   SessionFile: {
     entity: SessionFileEntity,

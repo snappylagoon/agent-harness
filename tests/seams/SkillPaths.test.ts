@@ -7,7 +7,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { registrySkills } from "@agent-harness/plugin-agent/Host";
 
-// A skill with `paths` is offered only in a session whose working folder holds a matching file (docs/specs/SKILLS_AND_MARKETPLACE_PLAN.md, S4).
 
 const dirs: string[] = [];
 const kernels: IKernel[] = [];

@@ -10,7 +10,6 @@ export const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessin
 
 const HEADING_STYLE = /^(?:heading\s*\d|title|subtitle)$/i;
 
-/** The text of a paragraph or any run container: runs, tabs, breaks and hyperlinks; deleted text and fallbacks are left out. */
 function textOf(node: XNode, counts: { images: number }): string {
   const own = textOfNode(node);
   if (own !== undefined) {
@@ -45,7 +44,6 @@ function styleOf(paragraph: XNode): string {
   return style === undefined ? "" : (attrOf(style, "val") ?? "");
 }
 
-/** A table as tab-separated rows; a cell is the text of its paragraphs on one line. */
 function tableText(table: XNode, counts: { images: number }): string[] {
   const rows: string[] = [];
   for (const row of descendants(childrenOf(table), "tr")) {
@@ -62,7 +60,6 @@ function tableText(table: XNode, counts: { images: number }): string[] {
   return rows;
 }
 
-/** Word documents: one section unit per heading-delimited block, else per chunk of paragraphs. */
 export class DocxExtractor implements IFileExtractor {
   readonly name = "docx";
   readonly version = "1";

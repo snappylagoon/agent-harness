@@ -7,7 +7,6 @@ const LEGACY: Record<string, string> = {
   "application/vnd.ms-excel": "Excel .xls",
 };
 
-/** The binary Office formats (doc, ppt, xls): named so the refusal is clear, never parsed. */
 export class LegacyOfficeExtractor implements IFileExtractor {
   readonly name = "legacy-office";
   readonly version = "1";

@@ -1,4 +1,3 @@
-/** Fixed loopback transport for the Driver's metadata-only discovery ports. The capability is sent only in its fixed header and never echoed. */
 import { SELF_EDIT_DISCOVERY_CAPABILITY_HEADER, SelfEditDiscoveryPrivatePath } from "@agent-harness/api";
 import { selfEditDiscoveryEventSchema, selfEditDiscoveryPageSchema } from "@agent-harness/core";
 import { isBusGap } from "@agent-harness/event-bus";
@@ -6,7 +5,6 @@ import { z } from "zod";
 import type { SelfEditDriverDiscoveryPorts } from "./DriverDiscovery";
 
 export const SELF_EDIT_TRANSPORT_SCAN_MAX_BYTES = 128 * 1024, SELF_EDIT_TRANSPORT_FRAME_MAX_BYTES = 4096, SELF_EDIT_TRANSPORT_TIMEOUT_MS = 10000;
-/** Fixed, capability-free failure codes: nothing from a response or the capability reaches a message. */
 export const SelfEditTransportFailure = { Endpoint: "driver_transport_endpoint_refused", Capability: "driver_transport_capability_invalid", Refused: "driver_transport_refused", Bounds: "driver_transport_bound",
   Malformed: "driver_transport_malformed", Unavailable: "driver_transport_unavailable" } as const;
 const fail = (code: (typeof SelfEditTransportFailure)[keyof typeof SelfEditTransportFailure]) => new Error(code);
@@ -16,7 +14,6 @@ const pageWire = z.strictObject({ jobs: z.array(hintWire), next_job_id: id.nulla
 const eventWire = z.strictObject({ cursor: count, job: hintWire });
 const hintOf = (w: z.infer<typeof hintWire>) => ({ jobId: w.job_id, sessionId: w.session_id, attempt: w.attempt, revision: w.revision, phase: w.phase });
 
-/** Only 127.0.0.1 and ::1 over http, no credentials, path, query or fragment. Returns the origin. */
 export function loopbackOrigin(endpoint: string): string {
   let url: URL;
   try { url = new URL(endpoint); } catch { throw fail(SelfEditTransportFailure.Endpoint); }

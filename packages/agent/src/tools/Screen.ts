@@ -13,28 +13,15 @@ import {
   type AiUnaskedCall,
 } from "./Contract";
 
-/**
- * Screening tool results before the model reads them (`AgentSpec.redactToolResults`).
- *
- *     new ScreenedRuntime(runtime, redactor)   every completed result passes through `redactor`; what it took out is the
- *                                              outcome's `provenance.redacted`, which the loop announces as `tool.redacted`
- *
- * The host gives the screen (`IAiRedactor`: a PII scrubber, a secrets filter). **Fail-closed**: a screen that throws
- * fails the call (`screen_failed`), so the model never reads text the screen could not check. A failed call's error is
- * the runtime's own words and is not screened; neither is a mocked answer (`MockToolRuntime` wraps this, outside it).
- */
 export const AiRedactionSchema = z
   .strictObject({
-    /** What the model may read. */
     text: z.string(),
-    /** What was taken out, counted by kind. */
     findings: z.record(z.string(), z.number().int()).default(() => ({})),
   })
   .readonly();
 export type AiRedaction = z.infer<typeof AiRedactionSchema>;
 
 export interface IAiRedactor {
-  /** `text` with what must not reach the model taken out, and what that was. */
   redact(text: string): Promise<AiRedaction>;
 }
 
@@ -48,7 +35,6 @@ export class ScreenedRuntime implements IAiToolRuntime {
     return this.runtime.tools(enabled);
   }
 
-  /** Whether the runtime it wraps says this call needs no asking (see `IAiToolRuntime.unasked`). */
   unasked(call: AiUnaskedCall): boolean {
     return this.runtime.unasked?.(call) === true;
   }

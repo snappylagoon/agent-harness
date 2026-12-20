@@ -7,13 +7,6 @@ import { HookEvent } from "../Names";
 import { hookPayload, isoOrNull } from "../Payload";
 import { HookApprovalVia, HookApprovalViaSchema, OPTIONAL_TOOL_CALL_SHAPE, optionalToolCallFields } from "../Projections";
 
-/**
- * A call, or a capability beyond one call, needs a permission and the loop would ask a person. `via: permission` is read from `permission.requested`
- * (`capability`, `scope` and `duration` are the ask's), `via: tool_approval` is a call held for approval (`access` and `access_reason` are the tool's). The approver is the decision point: a gate here answers
- * instead of the person (`approval` asks it first, `default/nodes/ToolHooks.ts`): `allow` approves, recorded `auto:hook`; `block` denies;
- * `ask` and `defer` go on to the person. A call's ask is gated by the node (which fires the event once), so the bridge reads
- * `permission.requested` only.
- */
 export const PermissionRequestPayloadSchema = hookPayload(HookEvent.PermissionRequest, {
   via: HookApprovalViaSchema,
   ask_id: z.string().nullable(),

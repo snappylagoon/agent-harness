@@ -1,5 +1,3 @@
-// A stand-in for the engine child (EngineWorker.ts) that speaks the same line protocol without any native library: it answers `transcribe` with
-// the number of samples (and the spelling hints when there are some; the process id when SPEECH_STUB=pid), says on load which backend it got (gpu when asked, an error when SPEECH_STUB=gpufail), hangs on a request when SPEECH_STUB=hang, and dies on one when SPEECH_STUB=crash.
 import { EngineOp, LineSplitter, encodeLine, pcmFromB64 } from "@agent-harness/host/speech/EngineProtocol";
 import type { EngineRequest } from "@agent-harness/host/speech/EngineProtocol";
 

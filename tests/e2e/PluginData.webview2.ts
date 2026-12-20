@@ -1,11 +1,3 @@
-// Plugin data (docs/PLUGIN_DATA.md) in the real managed desktop app, driven through Windows UI Automation (scripts/browser-live/Drive.ps1, as scripts/BrowserLive.ts does).
-//   bun run app:desktop:local:build ; aws sso login --profile root-dev (the person, never this spec) ; bun scripts/RunWebview2.ts PluginData
-// The shell refuses the CDP attach (WEBVIEW2_* overrides) in every normal build, and the managed app keeps its engine address and token private; the agent's shell has an
-// environment without secrets. So the spec has no REST, SDK or CDP route into the app and the agent has none either: the checks that call the routes (a note over REST, the
-// file routes, the vector search, a reaction that wakes an agent) cannot run here and are printed as SKIP with that reason; they run in scripts/PluginDataLive.ts (a host of its own).
-// What this spec proves is what the database of the real app shows (opened read only): the app started with config/plugins.desktop.yaml registered notes-data/notes and the
-// plugin data tables, the catalogue serves the routes the other checks need, and a real Haiku turn through the window ran. PENDING (exit 0) off Windows, without the managed
-// build, or without a valid AWS login of root-dev. A step over 10 minutes prints `STALE`; the app is stopped by pid at the end in every case.
 import { join } from "node:path";
 
 import { NOTES_COLLECTION, NOTES_PLUGIN } from "@agent-harness/plugin-notes-data";
@@ -17,7 +9,6 @@ import { AWS_PROFILE, ROOT, awsLoginValid, log, person, query, sleep, startManag
 
 const HAIKU_BUTTON = "Claude Haiku 5.5";
 const LIMIT_MS = 10 * 60_000;
-/** The routes the SKIPped checks need: the catalogue names them, the spec never writes a path. */
 const ROUTES = ["plugin_data.create", "plugin_data.files.put", "plugin_data.files.get", "plugin_data.files.delete", "plugin_data.vector_search", "plugin_data.reactions.create"] as const;
 const TABLES = ["plugin_records", "plugin_files", "plugin_vectors", "plugin_reactions", "plugin_reaction_deliveries"] as const;
 

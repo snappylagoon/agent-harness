@@ -118,7 +118,6 @@ describe("followSize", () => {
   const box = (width: number, height = 100): Box => ({ width, height });
   const start = (): (() => void) =>
     followSize({ clientWidth: 300, clientHeight: 100 } as HTMLElement, { layout: (w: number, h: number) => layouts.push([w, h]) } as never);
-  /** Run the frame callbacks that are scheduled now (a callback may schedule the next one). */
   const tick = (): void => {
     const now = [...frames.values()];
     frames.clear();

@@ -1,4 +1,3 @@
-// A small argument parser: `--name value`, `--name=value`, `-n value`, bundled nothing, `--` ends the flags. No dependency.
 
 export type FlagKind = "boolean" | "string" | "number" | "list";
 
@@ -7,11 +6,9 @@ export type FlagSpec = {
   readonly short?: string;
   readonly kind: FlagKind;
   readonly description: string;
-  /** The value's name in help (`<id>`). */
   readonly value?: string;
 };
 
-/** A wrong command line: the program prints it with a hint and exits 2. */
 export class UsageError extends Error {
   constructor(message: string) {
     super(message);
@@ -47,7 +44,6 @@ export class Flags {
     return Array.isArray(value) ? value : [];
   }
 
-  /** What was given, by flag name (for tests). */
   toObject(): Record<string, FlagValue> {
     return Object.fromEntries(this.values);
   }
@@ -55,7 +51,6 @@ export class Flags {
 
 export type Parsed = { readonly positionals: string[]; readonly flags: Flags };
 
-/** Parses `argv` against the flags a command accepts; an unknown flag, a missing value or a bad number is a `UsageError`. */
 export function parseArgs(argv: readonly string[], specs: readonly FlagSpec[]): Parsed {
   const byName = new Map(specs.map((spec) => [spec.name, spec]));
   const byShort = new Map(specs.flatMap((spec) => (spec.short === undefined ? [] : [[spec.short, spec] as const])));

@@ -1,4 +1,3 @@
-// Explicit opt-in, bounded verification of the shipped three-model catalogue. Never prints headers or credentials.
 import { AiMessageSchema, AiRole, AiToolSchema, aiMessageFromText, aiMessageText, defaultClient, isAiCallError } from "@agent-harness/core";
 import type { AiMessage, AiTurn, AiReasoningEffort } from "@agent-harness/core";
 
@@ -30,7 +29,6 @@ async function call(address: string, effort: AiReasoningEffort, messages: AiMess
   try {
     const result = await work;
     if (isAiCallError(result)) {
-      // Error messages can contain echoed requests; redact known credential values before reporting the provider refusal.
       let message = result.message;
       for (const name of ["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"]) {
         const key = process.env[name];
@@ -62,7 +60,6 @@ try {
   const result = AiMessageSchema.parse({ role: AiRole.TOOL, content: [{ kind: "tool_result", toolUseId: tool.toolUseId, output: word, isError: false }] });
   const second = await call(model, "high", [prompt, first.message, result], true);
   if (!aiMessageText(second.message).includes("OK")) throw new Error("Luna continuation did not return OK");
-  // Remaining distinct Luna wire levels; Off was also verified in the prior defaults report.
   for (const effort of process.argv.includes("--continuation-only") ? [] : ["low", "medium", "xhigh"] as const) {
     await call(model, effort, [aiMessageFromText(AiRole.USER, "What is 17 times 23? Reply with just the number.")]);
   }

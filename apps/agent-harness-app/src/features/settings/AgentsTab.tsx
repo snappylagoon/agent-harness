@@ -39,12 +39,7 @@ import { settingsAddress } from "./SettingsNav";
 import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
 
-// The Agents tab of the settings screen (docs/AGENTS.md, "In the app"): <search> <list or grid> <Import> <New agent>, then the agents of the catalogue with
-// their origin as a badge. An agent of the user's or a project's folder opens in the editor (a form next to the YAML of the same document); a shipped or a
-// bundle's opens read-only, with "Duplicate to edit". Export gives the YAML to copy or download, with the skills inlined when asked; Import reads YAML from a
-// text box or a file and says what the agent needs that this machine lacks before anything is written. An agent never carries a command, an address or a path.
 
-/** What this machine lacks for an agent, as a panel (nothing when it lacks nothing). */
 export function MissingPanel({ missing }: { missing: AgentMissing }) {
   const lines = missingLines(missing);
   if (lines.length === 0) {
@@ -118,7 +113,6 @@ function Actions({ agent, act, busy }: { agent: AgentRow; act: Act; busy: boolea
   );
 }
 
-/** The name as the one tab stop of its row or card: Enter opens the same editor or view as the Edit or View button, as a click on the rest of the row does. */
 function NameButton({ agent, act }: { agent: AgentRow; act: Act }) {
   return (
     <button type="button" className="text-left font-medium hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => act.open(agent)}>
@@ -171,14 +165,12 @@ function AgentsGrid({ agents, act, acting }: { agents: readonly AgentRow[]; act:
   );
 }
 
-/** The fields that name entities of this machine, chosen from a list: the form keeps them as comma strings, the picker reads and writes the names. */
 const ENTITY_FIELDS: readonly { readonly key: "skills" | "mcp" | "tools"; readonly kind: "skills" | "mcp" | "tools"; readonly label: string; readonly hint: string; readonly placeholder: string }[] = [
   { key: "skills", kind: "skills", label: "Skills", hint: "Skills this machine has. A name it lacks stays, marked. A skill that travels inside the file is kept as it is.", placeholder: "Choose skills" },
   { key: "mcp", kind: "mcp", label: "MCP servers", hint: "Servers connected in the MCP tab. The agent never creates a server.", placeholder: "Choose MCP servers" },
   { key: "tools", kind: "tools", label: "Tools", hint: "Only these tools are offered. Left empty, the session's tools are not narrowed.", placeholder: "Choose tools" },
 ];
 
-/** The history of one user-owned agent, inline in its editor: a restore reads the agent's list and detail again, then closes the editor. */
 function AgentHistory({ agent, onRestored }: { agent: AgentRow; onRestored: () => void }) {
   const source = useDocumentSource("agent", `${agent.origin}:${agent.id}`);
   return (
@@ -188,7 +180,6 @@ function AgentHistory({ agent, onRestored }: { agent: AgentRow; onRestored: () =
   );
 }
 
-/** The editor: a form and the YAML of the same document, one shown at a time; switching asks the engine to read the side being left, so the two always say the same. */
 function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | null; start: Definition; taken: readonly string[]; onClose: () => void; onSaved: () => void }) {
   const client = useClient();
   const readOnly = agent !== null && !agent.canEdit;
@@ -350,7 +341,6 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
   );
 }
 
-/** Opens the editor on the definition the engine holds (a shipped or a bundle's too: read-only). */
 function EditorOf({ agent, taken, onClose, onSaved }: { agent: AgentRow; taken: readonly string[]; onClose: () => void; onSaved: () => void }) {
   const client = useClient();
   const detail = useQuery({ queryKey: ["agents", "get", agent.id], queryFn: async () => (await client.agents.get({ agentId: agent.id })).agent, retry: false });
@@ -422,12 +412,10 @@ function ExportDialog({ agent, onClose }: { agent: AgentRow; onClose: () => void
   );
 }
 
-/** Import: YAML from a text box or a file; checked by the engine, shown with what is missing here, written only when asked. */
 export function ImportDialog({ onClose, onSaved, initial = "" }: { onClose: () => void; onSaved: () => void; initial?: string }) {
   const client = useClient();
   const [text, setText] = useState(initial);
   const check = useMutation({ mutationFn: async () => await client.agents.import({ yaml: text, save: false, scope: "user" }) });
-  // a file handed over from the Skills tab is checked at once
   useEffect(() => {
     if (initial.trim() !== "") {
       check.mutate();
@@ -507,7 +495,6 @@ export function ImportDialog({ onClose, onSaved, initial = "" }: { onClose: () =
   );
 }
 
-/** The agents that have a history and are gone (`versions.keys`, deleted ones): one can be opened and restored from its history. */
 function DeletedAgents({ onRestored }: { onRestored: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -530,7 +517,6 @@ function DeletedAgents({ onRestored }: { onRestored: () => void }) {
   );
 }
 
-/** A host with no `agents-directory` plugin has no catalogue: the tab says what to add, not that something failed. */
 const notConfigured = (error: unknown): boolean => isAgentError(error) && (error.status === 501 || error.code === "method_not_found");
 
 type Dialogs = { readonly kind: "none" } | { readonly kind: "new" } | { readonly kind: "import" } | { readonly kind: "edit"; readonly agent: AgentRow } | { readonly kind: "export"; readonly agent: AgentRow };

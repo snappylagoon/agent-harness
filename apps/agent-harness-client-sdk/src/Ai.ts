@@ -30,17 +30,12 @@ import { resolveEndpoint } from "./Endpoint";
 import type { EndpointRef } from "./Endpoint";
 import type { FetchLike } from "./Rest";
 
-/** The header every model API answer carries: the id the generation record is read back by. */
 export const HEADER_GENERATION_ID = "X-Generation-Id";
 
 export type AiClientOptions = {
-  /** The server's origin, such as `http://127.0.0.1:8787`; a path prefix is kept. Not needed when `endpoint` is given. */
   readonly baseUrl: string;
-  /** The bearer token, or a function that returns the current one (called for every request). Not needed when `endpoint` is given. */
   readonly token: string | (() => string | Promise<string>);
-  /** A swappable endpoint: it takes precedence over `baseUrl` and `token` and is read for every request. */
   readonly endpoint?: EndpointRef;
-  /** The `fetch` to use (default: the global one). */
   readonly fetch?: FetchLike;
 };
 
@@ -49,40 +44,32 @@ export type AiCallOptions = {
   readonly headers?: Readonly<Record<string, string>>;
 };
 
-/** What every call returns: the parsed body and the ids of the answer. `generationId` is the `X-Generation-Id` header (null when absent). */
 export type AiResponse<T> = {
   readonly data: T;
   readonly generationId: string | null;
   readonly requestId: string | null;
 };
 
-/** A streamed answer: iterate it for the parsed chunks (the `[DONE]` frame ends it); the ids are known once it is returned. */
 export type AiStream<T> = AsyncIterable<T> & {
   readonly generationId: string | null;
   readonly requestId: string | null;
 };
 
-/** Bytes of an answer (speech, video content) with their media type. */
 export type AiBytes = { readonly bytes: Uint8Array; readonly contentType: string | null };
 
-// The kinds that OpenRouter defines and the generated package has no schema for: loose shapes with the fields every one has.
 export type ImagesRequest = { readonly model: string; readonly prompt: string; readonly [field: string]: unknown };
 export type VideosRequest = { readonly model: string; readonly prompt: string; readonly [field: string]: unknown };
 export type SpeechRequest = { readonly model: string; readonly input: string; readonly voice?: string; readonly [field: string]: unknown };
 export type TranscriptionRequest = { readonly model: string; readonly [field: string]: unknown };
-/** An upload: the audio goes as a multipart `file` part; every other field is a text part (arrays as `name[]`, objects as JSON). */
 export type TranscriptionUpload = {
   readonly model: string;
   readonly file: Blob | Uint8Array | ArrayBuffer;
-  /** The file name of the part (default `audio`). */
   readonly filename?: string;
-  /** The media type of the bytes (a Blob keeps its own when this is absent). */
   readonly contentType?: string;
   readonly [field: string]: unknown;
 };
 export type TranscriptionResult = { readonly text?: string; readonly [field: string]: unknown };
 export type ImagesResult = { readonly data?: readonly Record<string, unknown>[]; readonly [field: string]: unknown };
-/** A job (image or video): `status` tells when to stop polling. */
 export type AiJob = { readonly id: string; readonly status?: string; readonly [field: string]: unknown };
 export type AiCapability = {
   readonly id: string;
@@ -100,13 +87,10 @@ export type AiCapabilities = { readonly kinds: readonly AiCapability[] };
 export type ModelsListQuery = { readonly outputModalities?: string | readonly string[] };
 
 export type WaitOptions = AiCallOptions & {
-  /** Milliseconds between two polls (default 2000). */
   readonly intervalMs?: number;
-  /** Give up after this long with `poll_timeout` (default 600000). */
   readonly timeoutMs?: number;
 };
 
-/** The statuses after which a job does not change any more. */
 export const TERMINAL_JOB_STATUSES: readonly string[] = ["completed", "succeeded", "failed", "cancelled", "canceled", "expired", "error"];
 
 export type AiClient = {
@@ -141,7 +125,6 @@ export type AiClient = {
     readonly jobs: {
       create(request: ImagesRequest, options?: AiCallOptions): Promise<AiResponse<AiJob>>;
       get(id: string, options?: AiCallOptions): Promise<AiResponse<AiJob>>;
-      /** Poll until the job is terminal (completed, failed, ...); the caller reads `status`. */
       wait(id: string, options?: WaitOptions): Promise<AiResponse<AiJob>>;
     };
   };
@@ -174,7 +157,6 @@ export type AiClient = {
 const isAbort = (error: unknown, signal: AbortSignal | undefined): boolean => signal?.aborted === true || (error instanceof Error && error.name === "AbortError");
 const abortedError = (cause: unknown): AgentError => new AgentError({ code: CLIENT_ERROR_CODES.aborted, message: "The call was aborted", cause });
 
-/** The OpenRouter envelope `{ error: { code, message, metadata? } }` as an AgentError: the code is `metadata.reason` (such as `kind_not_implemented`), else `metadata.error_type`, else the status. */
 function failureOf(parsed: unknown, status: number, requestId: string | null): AgentError {
   const error = typeof parsed === "object" && parsed !== null ? (parsed as { error?: unknown }).error : undefined;
   if (typeof error !== "object" || error === null || typeof (error as { message?: unknown }).message !== "string") {
@@ -186,7 +168,6 @@ function failureOf(parsed: unknown, status: number, requestId: string | null): A
   return new AgentError({ code: named ?? String(body.code ?? status), message: body.message, status, details: metadata, requestId });
 }
 
-/** The parsed `data:` frames of a Server-Sent Events body; `[DONE]` ends it. */
 async function* frames(response: Response, signal: AbortSignal | undefined): AsyncIterable<unknown> {
   if (response.body === null) {
     return;
@@ -242,7 +223,6 @@ const UPLOAD_PART_KEYS = new Set(["file", "filename", "contentType"]);
 
 const isUpload = (request: TranscriptionRequest | TranscriptionUpload): request is TranscriptionUpload => "file" in request;
 
-/** The multipart form of an upload: `file` with its name, then every other field as text (the shape the server's form reader expects). */
 function uploadForm(upload: TranscriptionUpload): FormData {
   const form = new FormData();
   const { file, filename, contentType } = upload;
@@ -281,11 +261,6 @@ const sleep = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 
-/**
- * The client of the model API (`/api/v1/ai`): typed methods over the OpenRouter-shaped routes, with the same options, bearer token and
- * request id as `createClient`. A call returns `{ data, generationId, requestId }`; a non-2xx answer throws an `AgentError` built from the
- * error envelope (a reserved kind answers `kind_not_implemented`). No call is retried behind your back.
- */
 export function createAiClient(options: AiClientOptions | (Omit<AiClientOptions, "baseUrl" | "token"> & { readonly endpoint: EndpointRef })): AiClient {
   const fetchImpl = options.fetch ?? globalThis.fetch?.bind(globalThis);
   const target = resolveEndpoint(options);
@@ -301,7 +276,7 @@ export function createAiClient(options: AiClientOptions | (Omit<AiClientOptions,
       init.signal = call.signal;
     }
     if (body instanceof FormData) {
-      init.body = body; // fetch adds the multipart Content-Type with its boundary
+      init.body = body;
     } else if (body !== undefined) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(body);

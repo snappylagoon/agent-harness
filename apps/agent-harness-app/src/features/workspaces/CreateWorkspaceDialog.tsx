@@ -24,9 +24,6 @@ import type { WorkspaceDialogError } from "./WorkspaceDialogState";
 import { workspaceErrorMessage } from "./WorkspaceMessages";
 import { setupResultLine, setupRuns } from "./WorkspaceSetup";
 
-// The New workspace dialog (docs/APP.md, "Right sidebar"). One reducer (`WorkspaceDialogState`) owns Idle, Submitting, Done and Failed. A submit calls
-// `projects.workspaces.create`, then, for each repo the plan (`setupRuns`) allows, approves the command (only when the person ticked Approve) and types it
-// once in a terminal pane. A setup that is not approved never runs.
 
 interface CreateResult {
   readonly name: string;
@@ -48,7 +45,6 @@ export function CreateWorkspaceDialog({ projectId, taken, onClose }: { readonly 
   const [form, setForm] = useState<CreateWorkspaceForm | null>(null);
   const [shared, setShared] = useState("");
   const [state, dispatch] = useReducer(reduceWorkspaceDialog<CreateResult>, undefined, initialWorkspaceDialog<CreateResult>);
-  // The form starts when the project answers: every repo ticked.
   const current = form ?? initialCreateForm(repoNames);
   const change = (patch: Partial<CreateWorkspaceForm>): void => setForm({ ...current, ...patch });
   const nameMessage = current.name === "" ? null : validateWorkspaceName(current.name, taken);
@@ -86,7 +82,6 @@ export function CreateWorkspaceDialog({ projectId, taken, onClose }: { readonly 
         }
       }
       for (const run of plan.run) {
-        // A command that needed approval runs only after the host approved it.
         if (run.hash === null && !hashes.has(run.repo)) continue;
         const result = await runSetupInTerminal(client, projectId, run);
         if (result.kind === RunSetupKind.Ran) started.push(run.repo);

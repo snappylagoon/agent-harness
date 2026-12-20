@@ -8,7 +8,6 @@ import { CLOSED_REASONS, FeedNotification, ServerControl, WsFrame, frameKind } f
 
 import { ROOT } from "../guards/SourceScan";
 
-// The JSON of section 2.2.2 of the catalogue, read from the document: every frame it shows is a frame of the schema.
 
 const section = (): string => {
   const text = readFileSync(join(ROOT, "docs/specs/PROTOCOL_CATALOGUE.md"), "utf8").replaceAll("\r\n", "\n");
@@ -16,7 +15,6 @@ const section = (): string => {
   return text.slice(start, text.indexOf("#### 2.2.3"));
 };
 
-/** The top-level JSON objects of a text, in order (a line may hold two). */
 function jsonObjects(text: string): unknown[] {
   const found: unknown[] = [];
   let depth = 0;
@@ -123,8 +121,6 @@ describe("versions", () => {
   });
 });
 
-// Every closed reason is one the server sends (Ws.ts: the stream ended, the client lagged, the token lapsed, the stream failed);
-// a subscription the client ends gets the `unsubscribed` control, not a `closed`.
 describe("control reasons", () => {
   test("the closed reasons are the four the server sends", () => {
     expect([...CLOSED_REASONS]).toEqual(["ended", "lagged", "access_lost", "error"]);

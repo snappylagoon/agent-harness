@@ -14,15 +14,13 @@ import type { IHost } from "@agent-harness/host";
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 import { quietChat } from "./QuietChat";
 
-// The offer table of the browser tools after the flip (docs/specs/2026-12-18-migrate-browser-tools-plan.md): the host no longer offers them itself;
-// the `browser-tools` plugin does, through the `turnTools` registry. The same agents see the same eight tools; the plugin rows follow.
 
 setDefaultTimeout(60_000);
 const ann = AiCallerSchema.parse({ id: "ann" });
 const ROOT = join(import.meta.dir, "../..");
 const dirs: string[] = [];
 const scratch = (): string => { const dir = mkdtempSync(join(tmpdir(), "host-bt-offer-")); dirs.push(dir); return dir; };
-afterAll(() => { for (const dir of dirs.splice(0)) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* held */ } });
+afterAll(() => { for (const dir of dirs.splice(0)) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {  } });
 
 const EIGHT = [...BROWSER_TOOL_NAMES] as string[];
 const agentYaml = (name: string, body: string): string => `version: 1\nagent: ${name}\ndescription: ${name}\ninstructions: |\n  Work.\n${body}`;
@@ -47,7 +45,6 @@ describe("who is offered the browser tools (a real host)", () => {
   });
   afterAll(async () => { await host?.dispose(); });
 
-  /** The tool names the model was sent for one turn of the session. */
   async function offered(sessionId: string): Promise<string[]> {
     const binding = (host.kernel.root.providers.get("fake") as unknown as { factory(): { requests: { tools?: { name?: string; function?: { name: string } }[] }[] } }).factory();
     const before = binding.requests.length;
@@ -63,7 +60,6 @@ describe("who is offered the browser tools (a real host)", () => {
   }
   const browserOf = (names: string[]): string[] => names.filter((name) => EIGHT.includes(name)).sort();
 
-  // (a) the visible set per agent. Rows: [what it is, the agent (undefined: none bound), the browser tools it sees]. The mcp row differs from the core offer, which filtered by the registry ids of an mcp agent (the report of bt3 says so).
   test.each([
     ["an unbound host agent", undefined, [...EIGHT].sort()],
     ["a bound agent with a narrow list and the skill", "narrow-skill", [...EIGHT].sort()],
@@ -82,7 +78,6 @@ describe("who is offered the browser tools (a real host)", () => {
   });
 });
 
-// The plugin rows, on a kernel with the plugin and a stub of the port (the port itself has its own tests).
 const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
 const g = globalThis as Record<string, unknown>;
 const session = { id: "s1" };

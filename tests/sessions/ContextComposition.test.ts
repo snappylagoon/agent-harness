@@ -9,7 +9,6 @@ import type { SessionMessageContext, SessionMessageUsage, SessionUsageItem } fro
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/index";
 import { offeringPricesOf, recordUsage } from "@agent-harness/sessions/Usage";
 
-// A call's composition is stored with its usage: the parts add up to what the provider counted, and their costs plus the output cost to the call's cost.
 
 const LABS = `labs:
   - id: acme

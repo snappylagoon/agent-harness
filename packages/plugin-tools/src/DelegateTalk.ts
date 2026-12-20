@@ -10,24 +10,12 @@ import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 import { delegateTalkTools } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
 
-/**
- * What a plugins file says to mount the three delegate talk tools: `agent_message` (a lead writes to one of its own delegates),
- * `agent_session` (anyone reads a session's state and recent messages, optionally waiting) and `agent_ask_parent` (a delegate asks its lead).
- * The calling session is the one the call runs in and the person is the caller of the call; no call names either. An agent lists
- * the tools in `tools.enabled` to use them. Text that crosses passes the secret scrubber.
- *
- *     - id: delegate-talk
- *       module: ./packages/plugin-tools/src/DelegateTalk.ts
- */
 export const DelegateTalkOptionsSchema = z.strictObject({
-  /** How long a tool waits for its answer, in seconds (10 by default; `agent_session` adds its own wait). */
   timeoutSeconds: z.number().gt(0).optional(),
-  /** Put before each tool's registry id (`agent_message` ...). */
   prefix: z.string().optional(),
 });
 export type DelegateTalkOptions = z.input<typeof DelegateTalkOptionsSchema>;
 
-/** The storage seam as this plugin uses it: a unit of work, and whether each unit has a connection of its own. */
 interface IStorageSeam {
   unitOfWork(): Promise<ISessionUnitOfWork>;
 }
@@ -40,7 +28,6 @@ function storageOf(ctx: Context): IStorageSeam {
   return seam as IStorageSeam;
 }
 
-/** Plugin `delegate-talk`: the three delegate talk tools, registered once. It reads the storage seam as it is at each call. */
 export default definePlugin<DelegateTalkOptions>({
   name: "delegate-talk",
   inject: ["tools"],

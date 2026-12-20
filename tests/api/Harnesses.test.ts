@@ -7,7 +7,6 @@ import { HARNESS_PREFIX, METHODS } from "@agent-harness/protocol";
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// `harnesses.status` over a real server with a probe that has no real executables: claude_code is ready, codex is signed out, the rest are missing.
 
 const H = `${HARNESS_PREFIX}/harnesses`;
 const spawned: string[][] = [];

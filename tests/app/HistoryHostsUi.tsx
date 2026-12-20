@@ -10,9 +10,6 @@ import { DEMO_PROMPT_ID } from "@agent-harness/app/lib/Wire";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// The history of the settings hosts in the DOM, on the demo world: an agent (the `v N` badge, a restore that reads the list again, the deleted filter), the
-// global prompt (what Reset says about getting the file back), the skills (history for the person's own, a copy for the rest) and an MCP server (a restore the
-// host's reason disables). Registered by `Ui.test.tsx`.
 
 type Demo = ReturnType<typeof createDemoBackend>;
 

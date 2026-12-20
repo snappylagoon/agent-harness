@@ -1,4 +1,3 @@
-/** Fixed task-only same-Host acceptance entry. Never a production command or public fixture/grant endpoint. */
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { AiCallerKind, withTimeout } from "@agent-harness/core";
@@ -29,7 +28,6 @@ let directory: string | null = null;
 try {
   const fixed = (() => { try { return browserAcceptanceArguments(process.argv.slice(2)); } catch { throw new AcceptanceFailure(AcceptanceFailureCode.ActivationRefused); } })(), argv = fixed.argv;
   if (argv.includes("--check") || argv.includes("--help")) {
-    // Preserve the actual managed engine preflight contract without seeding a fixture or reading provider secrets.
     await serve(browserAcceptanceServeArguments(fixed), process.env, line => console.log(line), { ...bundledOptions(), defaultAgentModel: model, defaultPlugins: dir => consumerRows(dir) as never });
     clearInterval(heartbeat); process.exit(0);
   }
@@ -53,7 +51,7 @@ try {
   progress(AcceptanceStage.Authenticating);
   const authenticated = await host.authenticate({ kind: "bearer", token: launchToken });
   if (!authenticated.ok || authenticated.tenant !== host.tenant || authenticated.caller.kind !== AiCallerKind.User) throw new Error("task_native_app_caller_unconfirmed");
-  const caller = authenticated.caller; // same authenticated task person as the app, never a caller/tenant supplied by the model
+  const caller = authenticated.caller;
   let modelCalls = 0; const wireIds: string[] = [];
   if (mode === "model") {
     progress(AcceptanceStage.ModelSetup);
@@ -68,9 +66,7 @@ try {
   progress(AcceptanceStage.SessionSetup);
   await host.withEnv(env => updateSessionTypeSettings(env, { caller, code: "chat", config: { operations: { title: { enabled: false }, memory: { enabled: false, operations: { recall: { enabled: false } } } } } }));
   const { session } = await host.createSession({ caller, title: "DeepSeek visible browser acceptance" });
-  // Explicit person-owned grant and narrow session allow rules are the normal permission path for this authorized fixture.
   await host.updateSessionSettings({ caller, sessionId: session.id, config: { agent: { permissions: { mode: "manual", allow: names }, tools: { enabled: names, maxConcurrent: 1, maxAttempts: 1 }, budget: { maxSteps: 24, maxSeconds: 240, maxTotalTokens: 60000 }, generation: { text: { kind: "text", maxOutputTokens: 2048 } } } } });
-  // Probation release rotates native authority. Publish only session readiness before that boundary.
   await Bun.write(resolve(directory, "ready.json"), JSON.stringify(acceptanceReady(session.id, mode, names)));
   const fixture = await postReleaseFixture(host, { caller, sessionId: session.id, html }, () => withTimeout(120, async signal => {
     while (!(await Bun.file(resolve(directory!, "start.once")).exists())) { signal.throwIfAborted(); await new Promise<void>(resolve => setTimeout(resolve, 200)); }
@@ -140,7 +136,6 @@ try {
   if (running !== null) await withTimeout(5, () => running!.host.browserAutomationRelay.closeInputs()).catch(() => { console.log(JSON.stringify({ event: "browser_acceptance_cleanup_pending" })); });
   process.exitCode = 1;
 } finally {
-  // Keep the private cleanup relay alive for the retained parent. Never force-kill unknown native custody.
   if (running !== null) { progress(AcceptanceStage.WaitingParent); await running.server.closed; }
   clearInterval(heartbeat);
 }

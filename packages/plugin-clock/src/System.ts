@@ -3,7 +3,6 @@ import type { Context, IClockService } from "@agent-harness/kernel";
 
 import { SystemClock } from "@agent-harness/core/Clock";
 
-/** The `clock` seam over the wall clock and a real timer (`SystemClock`). */
 export class SystemClockService extends Service implements IClockService {
   private readonly clock = new SystemClock();
 
@@ -20,7 +19,6 @@ export class SystemClockService extends Service implements IClockService {
   }
 }
 
-/** Plugin `clock-system`: provides `clock` from the system clock. */
 export default definePlugin({
   name: "clock-system",
   capabilities: [],

@@ -5,7 +5,6 @@ import { createViewerEditor, type ViewerEditor } from "./ViewerCodeMirror";
 
 export type CodeViewerProps = { readonly path: string; readonly content: string; readonly language: LanguageId };
 
-/** A read-only code view that fills its parent. One editor lives as long as the component; new content replaces the document in place. */
 export default function CodeViewer({ path, content, language }: CodeViewerProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<ViewerEditor | null>(null);

@@ -3,7 +3,6 @@ import { Badge } from "@/components/ui/badge";
 import type { DetailField } from "../inspect/DetailDialog";
 import { branchLine, forgeName, REPO_KIND_LABEL, remoteLine, type RepoView } from "./Projects";
 
-// What the detail of a linked repo or folder says (the Folders modal of a project and the repos of a project): name, path, kind, branch, remotes with their forge.
 
 export function RemoteList({ repo }: { repo: RepoView }) {
   if (repo.detected === null || repo.detected.remotes.length === 0) {

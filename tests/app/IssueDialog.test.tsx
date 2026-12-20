@@ -10,7 +10,6 @@ import { IssueDialog, ISSUE_BODY_GRID } from "@agent-harness/app/features/board/
 import { IssueMode, headerChipsOf, nextMode, participantsOf } from "@agent-harness/app/features/board/IssueDialogModel";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
-// The task dialog's layout in the DOM (the three parts, what scrolls, which sidebar sections show) and its editing state. happy-dom has no layout: these assert classes and markup, not pixels.
 
 releaseDom();
 afterEach(() => cleanup());

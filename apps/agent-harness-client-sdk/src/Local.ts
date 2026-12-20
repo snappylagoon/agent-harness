@@ -6,24 +6,16 @@ import { buildClient, makeDownload, rawStreamOf } from "./Client";
 import type { DownloadParts, RawStream, Transport } from "./Client";
 import type { AgentClient, CallOptions, LocalCaller, RawNotification, UploadBody, UploadOptions } from "./Types";
 
-/** What the client hands the injected `dispatch`: the logical method and its params in wire spelling (as the REST body would carry them). */
 export type DispatchRequest = {
   readonly method: string;
   readonly params: Record<string, unknown>;
   readonly caller?: LocalCaller;
-  /** `files.attach`: the bytes, as the caller gave them. */
   readonly body?: UploadBody;
   readonly contentType?: string;
-  /** `files.read`: a `Range` such as `bytes=0-99`. */
   readonly range?: string;
   readonly signal?: AbortSignal;
 };
 
-/**
- * Answers one request: the method's `data` in wire spelling, or the error envelope `{ ok: false, error }`; `{ ok: true, data }` is
- * accepted too. A binary method (`files.read`) answers `{ body, contentType?, status?, ... }` (`DownloadParts`), an `ndjson` method an
- * array or an async iterable of lines.
- */
 export type Dispatch = (request: DispatchRequest) => Promise<unknown>;
 
 export type LocalSubscribeRequest = {
@@ -33,19 +25,15 @@ export type LocalSubscribeRequest = {
   readonly signal?: AbortSignal;
 };
 
-/** Opens a subscription: the notifications in order, from `params.after` when the method takes one. It may end by itself (after `feed.end`) or throw an error body. */
 export type LocalSubscribe = (request: LocalSubscribeRequest) => AsyncIterable<RawNotification>;
 
 export type LocalClientOptions = {
-  /** The streams (`turns.follow`, the `*.watch` methods and `host.events`). Without it a subscription is an `unsupported` error. */
   readonly subscribe?: LocalSubscribe;
-  /** The caller of every call, unless a call names its own. */
   readonly caller?: LocalCaller;
 };
 
 const hasIdempotencyParam = (def: MethodDef): boolean => "idempotency_key" in ((def.params as unknown as { shape?: Record<string, unknown> }).shape ?? {});
 
-/** `{ ok: false, error }` is an error, `{ ok: true, data }` is its data, anything else is the data itself. */
 function unwrap(outcome: unknown): unknown {
   const failed = ErrorEnvelope.safeParse(outcome);
   if (failed.success) {
@@ -116,7 +104,6 @@ class LocalTransport implements Transport {
   async close(): Promise<void> {}
 }
 
-/** The same `AgentClient` as `createClient`, over an injected `dispatch` (and `subscribe` for streams): no network, no server code. */
 export function createLocalClient(dispatch: Dispatch, options: LocalClientOptions = {}): AgentClient {
   return buildClient(new LocalTransport(dispatch, options));
 }

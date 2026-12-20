@@ -14,7 +14,6 @@ const { Rerank } = ENDPOINT_KINDS;
 const CATALOGUE = OPERATIONS["catalogue.select"].id;
 const RECALL = OPERATIONS["memory.recall"].id;
 
-/** A reranker that scores the documents in order by `scores` (a missing score leaves the document out). */
 function client(scores: readonly (number | undefined)[]) {
   const requests: RerankRequest[] = [];
   return {
@@ -98,12 +97,10 @@ describe("rerankExecutor: catalogue.select", () => {
     expect(out.value.tools).toEqual([{ server: "gh", name: "open_pr" }]);
     expect(out.value.skills).toEqual([]);
     expect(out.value.uncertain).toEqual({ skills: ["review"], tools: [{ server: "fs", name: "read" }] });
-    // two of four are uncertain: below the floor, so the chain hands over
     expect(out.confidence).toBeLessThan(0.9);
     const handed = out.handover?.input as { tools: unknown[]; skills: unknown[] };
     expect(handed.tools).toHaveLength(1);
     expect(handed.skills).toHaveLength(1);
-    // what the LLM leg picks of the band is added to the reranker's picks
     const merged = out.handover?.merge?.({ skills: ["review"], tools: [], reason: "x" } as never) as unknown as Selection;
     expect(merged.skills).toEqual(["review"]);
     expect(merged.tools).toEqual([{ server: "gh", name: "open_pr" }]);

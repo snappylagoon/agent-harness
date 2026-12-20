@@ -20,12 +20,9 @@ import { WorkspaceFolderRefused, WorkspaceFolderStore, inFullFolder, samePlace, 
 import { WorkspaceAccess, sessionWorkspaces } from "@agent-harness/agent/tools/Workspaces";
 import type { ToolCallContext, WorkspaceFolder } from "@agent-harness/agent/tools/Workspaces";
 
-// The folders a person gave the file tools besides the session's own: the same guard (links, `..`, secrets) holds in them, a write in one given with
-// full access is not asked about, and the list is kept in a file shared by every store of it.
 
 const SESSION = "11111111-1111-4111-8111-111111111111";
 
-// the tables below are built when the file loads, so the folders exist from then on and each test starts them over
 const base = mkdtempSync(join(tmpdir(), "ah-folders-"));
 const work = join(base, "work");
 const given = join(base, "given");
@@ -92,7 +89,7 @@ describe("file tools in a given folder", () => {
     try {
       symlinkSync(join(base, "outside"), join(given, "link"), "junction");
     } catch {
-      return; // links are not allowed here: nothing to prove
+      return;
     }
     expect(textOf(await call(open(), "file_read", { op: "read", path: join(given, "link", "x.txt") }))).toContain("outside_root");
   });
@@ -183,7 +180,6 @@ describe("the list of folders", () => {
     const real = store.add(given, access).path;
     expect(store.cleanup((path) => held && samePlace(path, real))).toEqual(removed ? [real] : []);
     expect(store.list()).toHaveLength(removed ? 0 : 1);
-    // the marker is set: a second run removes nothing
     store.add(given, access);
     expect(store.cleanup(() => true)).toEqual([]);
     expect(store.list()).toHaveLength(1);
@@ -196,8 +192,6 @@ describe("the list of folders", () => {
   });
 });
 
-// The loop asks the runtime it holds, and that is its tools wrapped in other runtimes (access overrides, a screen, the agent's own tools, a router ...): every wrapper
-// must pass the question on, or a write in a full-access folder is asked about in the app though the list says full.
 describe("the question reaches the tool through every wrapper", () => {
   class Source extends LocalRuntime {
     unasked(call: { readonly tool: string; readonly input: Readonly<Record<string, unknown>> }): boolean {

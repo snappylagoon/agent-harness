@@ -22,7 +22,6 @@ const schemas = {
   [ComputerTool.Close]: z.strictObject(target),
 };
 type DescribedTool = keyof typeof schemas;
-/** One computer action as the port takes it (checked by `command` first). */
 type ComputerAction = { kind: string; [field: string]: unknown };
 function command(name: DescribedTool, raw: Record<string, unknown>, port?: ComputerPort): { targetId?: string; action: ComputerAction } {
   switch (name) {
@@ -37,7 +36,6 @@ function command(name: DescribedTool, raw: Record<string, unknown>, port?: Compu
   }
 }
 
-/** What the model reads for each reason computer control is unavailable (a tool result, not a tool description). */
 const UNAVAILABLE_TEXT: Readonly<Record<string, string>> = {
   [ComputerUnavailableReason.NoTurn]: "no active turn for this call",
   [ComputerUnavailableReason.NoController]: "the desktop app has not connected its computer controller yet",
@@ -46,7 +44,6 @@ const UNAVAILABLE_TEXT: Readonly<Record<string, string>> = {
 };
 export const computerUnavailableText = (reason: string): string => UNAVAILABLE_TEXT[reason] ?? "computer control is not available";
 
-/** What a refused or stopped computer call says: the rule that refused (the error's own message, which never carries input or secrets) and what the person can do. No successful action is implied. */
 export function computerRefusalText(error: unknown): string {
   let rule = error instanceof Error && error.message !== "" ? error.message : "unknown rule";
   const issues = error !== null && typeof error === "object" && "issues" in error && Array.isArray(error.issues) ? (error.issues as { path?: unknown[]; message?: string }[]) : null;
@@ -55,21 +52,13 @@ export function computerRefusalText(error: unknown): string {
   const hint = new RegExp(ComputerRule.Unavailable).test(rule) ? "computer control is not available for this turn (see the reason); do not retry or switch to another route silently" : rule.includes(ComputerRule.DriveUnavailable) ? "drive mode is not available yet: tell the person, and use observe (read only) instead" : rule.includes(ComputerRule.GateDenied) ? "name the rule that refused this action to the person; they can do it themselves, or change the request to one the rules allow. Do not retry the same action or look for a way around the rule" : /grant|consent|window/i.test(rule) ? "ask the person to grant this window" : "take a fresh snapshot, or tell the person what was refused";
   return `Computer request refused or stopped: ${rule}. To continue: ${hint}. No successful action is implied.`;
 }
-/** The access of a computer tool: reading and capturing are `read`, every other action `write`. */
 export const computerToolAccess = (name: string): "read" | "write" => name === ComputerTool.Apps || name === ComputerTool.Snapshot || name === ComputerTool.Screenshot ? "read" : "write";
-/** The computer tools as the catalogue lists them (`tools.list`): turn tools, built per turn, never in the registry. The same rows for every query variant. */
 export const computerToolCatalogue = (_query?: TurnToolsQuery): readonly TurnToolRow[] =>
   Object.entries(computerToolDescriptions).map(([name, description]) => ({ name, description, access: computerToolAccess(name) }));
 
-/** The port as the plugin reads it: `ctx.computerAutomation`, read at each use (the host provides it; a grant check runs at each verb). */
 interface ComputerPort { begin: IComputerAutomationPort["begin"]; beginWhenBound?: IComputerAutomationPort["beginWhenBound"]; redact(text: string): string; checkSecrets(text: string): void }
 
-/**
- * The computer tools of one turn, built on the port. Nothing here waits on the database. Port present but unavailable: the tools are still offered
- * and every call is refused loudly with the reason, never silently absent. The relay, the journal, the bus and the consent stay behind the port.
- */
 export function computerTurnTools(port: ComputerPort, session: { readonly id: string }, turnId: string | undefined, only?: readonly string[]) {
-  /** Only a generation is kept for the turn. A refusal is never kept: a bind that arrives later (the app binds after the turn started) counts at the next call. */
   let started: IComputerGeneration | undefined;
   let pending: Promise<ReturnType<ComputerPort["begin"]>> | undefined;
   const generation = async (signal: AbortSignal): Promise<IComputerGeneration> => {
@@ -98,10 +87,10 @@ export function computerTurnTools(port: ComputerPort, session: { readonly id: st
         const output = JSON.stringify(view);
         if (output.length > ComputerLimit.OutputChars) return aiToolError(AiToolErrorKind.Input, AiErrorCode.InvalidInput, ComputerRule.OutputCeiling, false);
         const captureId = name === ComputerTool.Screenshot && "capture_id" in view ? String(view.capture_id) : undefined;
-        const picture = captureId === undefined ? null : await active.pixels(captureId, caller).catch(() => null); // a failed read of the pixels means the manifest only
+        const picture = captureId === undefined ? null : await active.pixels(captureId, caller).catch(() => null);
         return picture === null ? output : new AiToolFiles(output, [AiFileSchema.parse({ mediaType: picture.mediaType, source: { kind: "bytes", data: picture.data } })]);
       } catch (error) {
-        if (prepared) await live()?.cancelAll().catch(() => undefined); // deadline reconciliation retains any unconfirmed native custody
+        if (prepared) await live()?.cancelAll().catch(() => undefined);
         const code = error !== null && typeof error === "object" && "code" in error ? String(error.code) : AiErrorCode.InvalidInput;
         return aiToolError(AiToolErrorKind.Denied, code, computerRefusalText(error), false);
       }
@@ -110,7 +99,6 @@ export function computerTurnTools(port: ComputerPort, session: { readonly id: st
   return { tools: new AiToolUnion(tools), cleanup: async () => { await live()?.cancelAll(); } };
 }
 
-/** Service provided by `computer-tools` (`ctx.computerUse`) so downstream plugins (e.g. `computer-use-dictation`) can `inject: ["computerUse"]`. */
 class ComputerUseService extends Service implements IComputerUseService {
   constructor(ctx: Context, private readonly active: ReadonlyMap<string, ReadonlySet<() => Promise<void>>>) {
     super(ctx, "computerUse");

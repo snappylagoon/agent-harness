@@ -5,8 +5,6 @@ import { languages } from "@codemirror/language-data";
 const aliases = new Map([["pwsh", "powershell"], ["shellscript", "shell"], ["c_sharp", "csharp"]]);
 const plain = new Set(["", "text", "txt", "plain", "plaintext", "none"]);
 
-/** Name/alias first, then extension or filename. Unknown and explicit text fences remain plain.
- * Description.load caches each grammar; its import is fetched only when that language is detected. */
 export function codeLanguageDescription(label: string): LanguageDescription | null {
   const normalized = label.trim().toLowerCase();
   if (plain.has(normalized)) return null;
@@ -18,8 +16,6 @@ export function codeLanguageDescription(label: string): LanguageDescription | nu
 
 export async function loadCodeLanguage(label: string) {
   const support = await codeLanguageDescription(label)?.load();
-  // Legacy stream grammars provide tokens but no structural fold nodes (notably C#).
-  // Use CodeMirror's token-aware bracket matcher; native grammars retain their own folds.
   return support === undefined ? null : support.language instanceof StreamLanguage
     ? [support, foldService.of(streamFold)] : support;
 }

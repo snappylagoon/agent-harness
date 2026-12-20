@@ -18,25 +18,14 @@ import { detectShells, loadWslDistros, pickShell, processShellProbe } from "../t
 import type { DetectedShell, ShellProbe } from "../terminals/Shells";
 import { isOperator } from "./Admin";
 
-/**
- * The host's methods of terminals (docs/specs/DOCK_WORKSPACE_PLAN.md, 5.3 and 7). A terminal is a shell, so the gate is strict: the host option
- * `terminals.enabled` must be on (else `terminals_not_configured`), the caller must be an operator, and a chat or project named must be one
- * the caller may use. The scope `terminals:run` / `terminals:read` is checked by the transport before the call gets here.
- */
 
-/** The host's `terminals` option. Off (or absent): every method answers `terminals_not_configured`. */
 export type TerminalsOptions = {
-  /** Default false. The desktop sidecar turns it on; a host reachable by others leaves it off. */
   readonly enabled?: boolean;
-  /** The pty driver (default `BunPtyDriver`): a test passes `FakePtyDriver`. */
   readonly driver?: PtyDriver;
-  /** What the shell detection reads of the machine (default the real one). */
   readonly probe?: ShellProbe;
-  /** Registry limits and timings (tests shorten them). */
   readonly registry?: Partial<Omit<TerminalRegistryOptions, "driver">>;
 };
 
-/** The registry and the shells of one host; made when the first terminal method runs and `terminals.enabled` is on. */
 export class TerminalsState {
   readonly registry: TerminalRegistry;
   private found: readonly DetectedShell[] | null = null;
@@ -50,7 +39,6 @@ export class TerminalsState {
 
   async shells(): Promise<readonly DetectedShell[]> {
     if (this.found === null) {
-      // the WSL list is one `wsl.exe` call: it is read once, without blocking the event loop, before the probe is used
       if (this.options.probe === undefined) await loadWslDistros();
       this.found = detectShells(this.options.probe ?? processShellProbe());
     }
@@ -58,7 +46,6 @@ export class TerminalsState {
   }
 }
 
-/** The base folder of the chats' folders, else `Documents/Agent Harness`: the default folder of a terminal that has no chat or project. */
 export function workspacesBaseOf(option: string | undefined): string {
   return resolve(option ?? (process.env[WORKSPACES_ENV] === undefined || process.env[WORKSPACES_ENV] === "" ? join(homedir(), "Documents", "Agent Harness") : (process.env[WORKSPACES_ENV] as string)));
 }
@@ -67,7 +54,6 @@ type TerminalsHost = Pick<IHost, "kernel" | "getSession" | "getProject" | "sessi
 
 export type CallerInput = { readonly caller: AiCaller };
 
-/** The state when the gate is open and the caller may; the refusals otherwise. */
 export function admit(host: Pick<IHost, "kernel">, state: TerminalsState | null, caller: AiCaller): TerminalsState {
   if (state === null) {
     throw new TerminalError(AiErrorCode.TerminalsNotConfigured, "this host does not run terminals: turn terminals.enabled on");
@@ -87,11 +73,9 @@ export type CreateTerminalInput = CallerInput & {
   readonly rows: number;
   readonly title?: string;
   readonly idempotencyKey?: string;
-  /** The agent opens it (`hostAgentTerminals`): `opener: agent`, owned by that chat, with the environment of the agent's shell tool. */
   readonly opener?: TerminalOpener;
   readonly ownerSessionId?: string;
   readonly agentEnv?: boolean;
-  /** Host-owned launch references; not exposed by the terminal wire method. */
   readonly runtimeEnv?: Readonly<Record<string, string>>;
 };
 
@@ -183,7 +167,6 @@ export function hostAttachTerminal(
   input: CallerInput & { readonly id: string; readonly after?: number; readonly restore?: TerminalRestore; readonly signal?: AbortSignal },
 ): AsyncGenerator<TerminalStreamItem, void, undefined> {
   const ready = admit(host, state, input.caller);
-  // the terminal is looked up now, so an unknown id refuses the subscription before it starts
   ready.registry.get(input.id);
   return ready.registry.attach(input.id, { ...(input.after === undefined ? {} : { after: input.after }), ...(input.restore === undefined ? {} : { restore: input.restore }), ...(input.signal === undefined ? {} : { signal: input.signal }) });
 }
@@ -206,7 +189,6 @@ export function hostTerminalShells(host: Pick<IHost, "kernel">, state: Terminals
 }
 
 
-/** What a chat may do with a terminal. `visible`: it is the chat's own agent terminal, or a terminal of the user that is shared. `writable` is the same. */
 export type TerminalAccess = { readonly visible: boolean; readonly writable: boolean };
 
 export function terminalAccess(view: Pick<TerminalView, "opener" | "ownerSessionId" | "shared">, sessionId: string): TerminalAccess {
@@ -214,12 +196,6 @@ export function terminalAccess(view: Pick<TerminalView, "opener" | "ownerSession
   return { visible: allowed, writable: allowed };
 }
 
-/**
- * The agent's terminals of one chat, for the `terminal_*` tools (`AgentTerminalPort`; docs/HOST.md, "Terminals"). The chat sees and acts on
- * its own agent-opened terminals and on the terminals of the user that are shared. What it may not see answers `terminal_not_found`, so
- * another chat's agent terminal does not exist for it. A terminal of the user that is not shared answers `terminal_not_shared` to a write
- * (the user told the agent its id) and `terminal_not_found` to a read.
- */
 export function hostAgentTerminals(host: TerminalsHost, state: TerminalsState | null, who: { readonly caller: AiCaller; readonly sessionId: string }): AgentTerminalPort {
   const { caller, sessionId } = who;
   const registry = (): TerminalRegistry => admit(host, state, caller).registry;
@@ -305,6 +281,5 @@ export function hostAgentTerminals(host: TerminalsHost, state: TerminalsState | 
   };
 }
 
-/** The size of a terminal the agent opens without one. */
 export const AGENT_TERMINAL_COLS = 120;
 export const AGENT_TERMINAL_ROWS = 30;

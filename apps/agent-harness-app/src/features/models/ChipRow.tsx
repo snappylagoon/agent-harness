@@ -11,43 +11,28 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { NONE_HIDDEN, hiddenChips, sameHidden, sidewaysDelta } from "./ChipFit";
 import type { HiddenChips } from "./ChipFit";
 
-// The filter chips of the model picker in ONE row: it never wraps, scrolls sideways with no scrollbar (feathered edges, the wheel moves it), and a count button at its right end
-// (outside the scrolling part) lists every chip once some are cut off. The same component serves the composer's popover and the inline `field` list.
-//
-//   hidden count = the chips not fully inside the row, measured (scroll, resize, chips change); the button shows only while it is above 0.
-//   a chip is revealed (scrolled into view, clear of the feather) when it is focused, when it becomes the selected one, and when it is picked from the list.
 
 export type ChipSpec = {
   readonly id: string;
   readonly label: string;
-  /** The mark in the overflow list, and in the chip when `marks` is set or `iconOnly`. */
   readonly mark: ReactNode;
-  /** A chip that shows its mark alone (the star): its label is the accessible name and the tooltip. */
   readonly iconOnly?: boolean;
-  /** The chip never carries its mark (it has one only in the list). */
   readonly plain?: boolean;
-  /** Shown after the label, in the chip and in the overflow list (for example the soft "D" of a default). */
   readonly trailing?: ReactNode;
-  /** A chip that cannot be picked: it stays in the row, dimmed, and a click does nothing (it is not `disabled`, so its tooltip still shows). */
   readonly disabled?: boolean;
-  /** The tooltip of the chip (a disabled chip says why here). */
   readonly hint?: string;
 };
 
-/** The classes of one filter chip: the model picker's provider chips and the harness chips share them. */
 export const FILTER_CHIP = "rounded-md border border-input px-2.5 transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
 
 export type ChipRowProps = {
   readonly chips: readonly ChipSpec[];
   readonly value: string;
   readonly onSelect: (id: string) => void;
-  /** Chips carry their mark (the composer) or only their name (the form field: the group headings below carry the marks). */
   readonly marks: boolean;
   readonly className?: string;
-  /** The classes of one chip. */
   readonly chipClassName: string;
   readonly label?: string;
-  /** The name of the overflow list and of its count button ("More providers" for the model picker). */
   readonly overflowLabel?: string;
 };
 
@@ -106,7 +91,6 @@ export function ChipRow({ chips, value, onSelect, marks, className, chipClassNam
     };
   }, [schedule]);
 
-  // the wheel moves the row sideways while it overflows (a native listener: React's wheel is passive and could not stop the page from scrolling)
   useEffect(() => {
     const box = scroller.current;
     if (box === null) {
@@ -123,7 +107,6 @@ export function ChipRow({ chips, value, onSelect, marks, className, chipClassNam
     return () => box.removeEventListener("wheel", onWheel);
   }, []);
 
-  // the selected chip is in view when the row opens and when it changes
   const opened = useRef(false);
   useLayoutEffect(() => {
     reveal(scroller.current, value, opened.current ? "smooth" : "auto");
@@ -132,7 +115,6 @@ export function ChipRow({ chips, value, onSelect, marks, className, chipClassNam
 
   const select = (id: string): void => {
     onSelect(id);
-    // after the list has closed and the row has been drawn; a chip that is already the selected one does not change `value`
     requestAnimationFrame(() => reveal(scroller.current, id, "smooth"));
   };
 
@@ -150,7 +132,6 @@ export function ChipRow({ chips, value, onSelect, marks, className, chipClassNam
           spacing={1}
           value={[value]}
           onValueChange={(next) => {
-            // a pressed chip stays pressed: the set has exactly one; a disabled chip is never picked
             if (next[0] !== undefined && chips.find((chip) => chip.id === String(next[0]))?.disabled !== true) {
               select(String(next[0]));
             }

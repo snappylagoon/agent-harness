@@ -1,7 +1,3 @@
-/**
- * The mikro adapter's schema, whole: every entity of every group (`EntitiesCore.ts`, `EntitiesRecords.ts`, `EntitiesMemory.ts`, `EntitiesSearch.ts`,
- * `EntitiesAsks.ts`, `EntitiesFiles.ts`), and the table of record to entity that a scenario checks.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 import { SelfEditJobEntity } from "./EntitiesSelfEdit";
@@ -59,10 +55,8 @@ export * from "./EntitiesToolGroups";
 export * from "./EntitiesVersions";
 export * from "./EntitiesViews";
 
-/** Every entity, in the order `createSchema` may make them. */
 export const ENTITIES: readonly EntitySchema<any>[] = [SelfEditJobEntity, ...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...SESSION_FOLDERS_ENTITIES, ...ISSUES_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES, ...AUTOMATION_ENTITIES, ...TOOL_GROUPS_ENTITIES, ...LINEAGE_ENTITIES, ...BROWSER_PROFILES_ENTITIES, ...COMPUTER_PROFILES_ENTITIES, ...PLUGIN_DATA_ENTITIES, ...PLUGIN_GRANTS_ENTITIES];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it: what the mapping check compares. */
 export const ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   ...AUTOMATION_ENTITY_OF_RECORD,
   SelfEditJobRecord: { entity: SelfEditJobEntity, fields: ["jobId", "tenant", "sessionId", "callerId", "requestId", "revision", "job"] },

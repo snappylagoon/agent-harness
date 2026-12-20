@@ -1,4 +1,3 @@
-/** What the loop of a turn is built and resumed from: the agent definition and the run of a turn that waited. */
 
 import type { HookRunScope } from "@agent-harness/agent";
 import type { AiAgent } from "@agent-harness/agent/Agent";
@@ -25,11 +24,6 @@ export function memoryAccess(built: unknown): MemoryAccessSpec | null {
     : null;
 }
 
-/**
- * The run of a turn that waited: the transcript it stopped with (the history, then its own stored messages, open calls
- * included) and what arrived for it. Where the turn's own messages begin is where the history ends *now*, so a window that
- * moved since does not matter.
- */
 export async function resumption(
   env: SessionEnv,
   agent: AiAgent,
@@ -42,7 +36,6 @@ export async function resumption(
 ): Promise<{ readonly run: AiAgentRun }> {
   const stored = [...(await env.uow.messages.ofTurns([turn.id]))].sort((a, b) => a.sequence - b.sequence);
   const messages = [...history, ...stored.map((each) => each.message)];
-  // after the session layer's lines of this run
   const suspension = { ...AiSuspensionSchema.parse(turn.suspension), turnStart: history.length, seq };
   const resolutions: readonly AiResolution[] = AiResolutionSchema.array().parse(turn.resolutions);
   const resumedRun = agent.resume(messages, suspension, resolutions, {

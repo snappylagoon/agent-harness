@@ -7,14 +7,6 @@ import { hookPayload } from "../Payload";
 import { TOOL_CALL_SHAPE } from "../Projections";
 import { AiPermissionSettingsSchema } from "../../tools/Permissions";
 
-/**
- * Before a tool call runs, after the model requested it. The gate may block, modify the input, or ask.
- *
- * Fired by the `approval` node, the first to see a call, before the approver and before anything runs (`default/nodes/ToolHooks.ts`).
- * `block` ends the call with `hook_blocked` and the reason; `modify` gives the call a new input, checked against the tool's
- * schema (one that does not fit is a block); `ask` forces the approval route; `allow` goes on to the approver, never past it.
- * `access` is the tool's access level.
- */
 export const PreToolUsePayloadSchema = hookPayload(HookEvent.PreToolUse, {
   ...TOOL_CALL_SHAPE,
   step: z.number().int(),

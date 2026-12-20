@@ -6,7 +6,6 @@ import { HarnessId } from "@agent-harness/core";
 import { descriptorOf } from "../availability/Descriptors";
 import { resolveExecutable } from "../availability/Executable";
 
-/** Non-secret local installation references. Credentials remain owned by the selected Antigravity/Gemini home. */
 export type AntigravityRuntime = { readonly command: readonly string[] | null; readonly env: Readonly<Record<string, string>> };
 export const ANTIGRAVITY_RUNTIME_BUILD_ENV = "AGENT_HARNESS_ANTIGRAVITY_RUNTIME";
 const REFERENCE_ENV = [
@@ -31,7 +30,6 @@ const REFERENCE_ENV = [
 ] as const;
 declare const __ANTIGRAVITY_RUNTIME__: AntigravityRuntime | null | undefined;
 
-/** Capture paths, not tokens or API keys, before the managed build clears its environment. */
 export function captureAntigravityRuntime(source: Readonly<Record<string, string | undefined>> = process.env): AntigravityRuntime {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {

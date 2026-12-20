@@ -22,7 +22,6 @@ import {
 } from "@agent-harness/core/models/Catalogue";
 import { parseModelFiles } from "@agent-harness/core/models/File";
 
-// The text modality's second limit: the standard's `max_prompt_length` in characters (`input.limits.text.maxChars`).
 
 const user = (...content: Record<string, unknown>[]) => AiMessageSchema.parse({ id: "m1", role: AiRole.USER, content });
 
@@ -146,7 +145,6 @@ describe("a discovered provider is supplied what its API does not declare", () =
       overrides: { defaults: { max_output_tokens: 2048 } }
 `;
   const files = parseModelFiles({ text: "labs: []", source: "labs.yaml" }, { text: providers, source: "providers.yaml" });
-  // what the server lists: the model's name and what it can see, and nothing about its window or ceiling
   const listed = AiProviderModelSchema.parse({
     providerId: "gpu",
     id: "qwen:9b",

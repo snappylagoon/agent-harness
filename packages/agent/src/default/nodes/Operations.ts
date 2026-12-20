@@ -1,7 +1,3 @@
-/**
- * The operation nodes, one module each (`AspectNode.ts` has the guide to them). This module only re-exports what it held
- * before the split, so every old import path keeps working.
- */
 
 export { AiRead, messagesRead } from "./Read";
 export { Afterwards } from "./Afterwards";

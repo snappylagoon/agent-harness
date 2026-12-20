@@ -1,4 +1,3 @@
-/** `MikroNotificationRepository`: `INotificationRepository` over MikroORM, on one `MikroUnit`. */
 
 import type {
   INotificationRepository,
@@ -11,7 +10,6 @@ import { NotificationEntity, NotificationPreferenceEntity, NotificationRecipient
 import type { MikroUnit } from "../Unit";
 import { select } from "./Support";
 
-/** The recipient row that keeps an old notification (one with no recipient rows) visible to everyone once someone has acted on it. */
 const EVERYONE = "*";
 
 export class MikroNotificationRepository implements INotificationRepository {
@@ -25,7 +23,6 @@ export class MikroNotificationRepository implements INotificationRepository {
       await this.unit.insert(NotificationEntity, record);
       return true;
     } catch (error) {
-      // a concurrent insert of the same id
       if ((await this.get(record.id)) !== null) {
         return false;
       }
@@ -79,7 +76,6 @@ export class MikroNotificationRepository implements INotificationRepository {
       try {
         await this.unit.insert(NotificationRecipientEntity, { notificationId, personId, seenAt: null, dismissedAt: null });
       } catch (error) {
-        // a concurrent insert of the same pair
         if ((await this.unit.one<NotificationRecipientRecord>(NotificationRecipientEntity, where)) === null) {
           throw error;
         }
@@ -146,7 +142,6 @@ export class MikroNotificationRepository implements INotificationRepository {
     }
   }
 
-  /** The person's view of `rows`: a row with recipient rows is kept only for those people, with their state; a row with none is the legacy shared state. */
   private async merged(personId: string, rows: readonly NotificationRecord[]): Promise<NotificationRecord[]> {
     if (rows.length === 0) {
       return [];
@@ -167,7 +162,6 @@ export class MikroNotificationRepository implements INotificationRepository {
     return view;
   }
 
-  /** Newest first, not dismissed (and not seen unless `includeSeen`), read a page at a time until `limit` rows are found. */
   private async visible(personId: string, includeSeen: boolean, limit: number, ids?: readonly string[]): Promise<NotificationRecord[]> {
     const PAGE = 200;
     const found: NotificationRecord[] = [];
@@ -186,10 +180,6 @@ export class MikroNotificationRepository implements INotificationRepository {
     return found.slice(0, limit);
   }
 
-  /**
-   * Writes the person's recipient row: updates it, or creates it. The first row of an old notification (no recipient rows) is
-   * preceded by an `EVERYONE` row carrying the shared state, so the others still see it; the shared row itself stays.
-   */
   private async setState(personId: string, row: NotificationRecord, state: { seenAt: Date; dismissedAt?: Date }): Promise<void> {
     const notificationId = row.id;
     if ((await this.unit.update(NotificationRecipientEntity, { notificationId, personId }, state)) > 0) {

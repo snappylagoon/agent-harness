@@ -15,10 +15,8 @@ import type { AiMessage } from "@agent-harness/core/Messages";
 import { StepRegistry } from "../../Gherkin";
 import { ScriptedModel, scriptedCapabilities, scriptedReply } from "../../../support/ScriptedModel";
 
-/** One scripted reply of the model: the deltas it streams (the generation is assembled from them), or the error it ends in. */
 type Reply = { readonly events: readonly AiDelta[] } | { readonly error: Record<string, unknown> } | { readonly errorAfter: readonly AiDelta[]; readonly error: Record<string, unknown> };
 
-/** A model behind the client: answers from a script, and records the address and the chat request of each call. */
 export class GatewayModel extends ScriptedModel implements IAiGenerator {
   readonly asked: { readonly address: string; readonly request: ChatRequest }[] = [];
 
@@ -26,7 +24,6 @@ export class GatewayModel extends ScriptedModel implements IAiGenerator {
 
   private calls = 0;
 
-  /** What an address means (a harness route asks): a provider and a model with a 200 000 token window. */
   async resolve(address: string): Promise<never> {
     const [providerId = "", ...rest] = address.split(":");
     const capabilities = scriptedCapabilities();
@@ -72,7 +69,6 @@ function errorOf(raw: Record<string, unknown>): Parameters<typeof aiCallError>[0
   return { kind: String(raw["kind"] ?? "request"), code: String(raw["code"] ?? "failed"), message: String(raw["message"] ?? "failed"), retryable: raw["retryable"] === true } as Parameters<typeof aiCallError>[0];
 }
 
-/** The generation a list of deltas adds up to (what a binding's stream ends with). */
 function generationOf(events: readonly AiDelta[]): ReturnType<typeof AiTurnSchema.parse> {
   const assembler = new StreamAssembler();
   for (const event of events) {
@@ -88,10 +84,8 @@ function generationOf(events: readonly AiDelta[]): ReturnType<typeof AiTurnSchem
   return AiTurnSchema.parse(done);
 }
 
-/** The answer of one HTTP request. */
 type Answer = { readonly status: number; readonly type: string; readonly text: string };
 
-/** The world of a model gateway scenario. */
 export class GatewayWorld {
   request: unknown;
 
@@ -142,7 +136,6 @@ function codecNamed(name: string): IGatewayCodec {
 
 const ENCODE = { messageId: "id_test", model: "test-model", created: 1_700_000_000 } as const;
 
-/** A frame of server-sent events: its `event:` name (`data` when it has none) and its `data:` text. */
 type Frame = { readonly event: string; readonly data: string };
 
 function framesOf(text: string): Frame[] {
@@ -152,10 +145,6 @@ function framesOf(text: string): Frame[] {
     .map((frame) => ({ event: /^event: (.*)$/m.exec(frame)?.[1] ?? "data", data: /^data: (.*)$/m.exec(frame)?.[1] ?? "" }));
 }
 
-/**
- * Each wanted line is an event name and, after a space, the JSON its data must contain (a partial match: objects by their
- * keys, lists by position and length); the events and the lines are the same in number.
- */
 function expectFrames(actual: readonly Frame[], expected: string): void {
   const wanted = lines(expected);
   expect(actual.map((frame) => frame.event)).toEqual(wanted.map((line) => line.split(" ")[0] as string));
@@ -172,7 +161,6 @@ function expectFrames(actual: readonly Frame[], expected: string): void {
 
 type ChatMessage = ChatRequest["messages"][number];
 
-/** The text of a chat message's content: a string, or the text parts joined. */
 function textOf(content: unknown): string {
   if (typeof content === "string") {
     return content;
@@ -180,7 +168,6 @@ function textOf(content: unknown): string {
   return Array.isArray(content) ? content.map((part: { type?: string; text?: string }) => (part.type === "text" ? (part.text ?? "") : "")).join("") : "";
 }
 
-/** The messages a decoded request (the transcript's form) holds, as lines: `user: text "hi"`, `assistant: tool_use name {...} (id)`, `tool: tool_result id ok "out"`. */
 function describe(messages: readonly AiMessage[]): string[] {
   return messages.flatMap((message) =>
     message.content.map((part) => {
@@ -202,7 +189,6 @@ function describe(messages: readonly AiMessage[]): string[] {
   );
 }
 
-/** The same lines for what the model was sent: the chat messages after the system one. */
 function describeChat(messages: readonly ChatMessage[]): string[] {
   return messages
     .filter((message) => message.role !== "system")
@@ -235,7 +221,6 @@ function json(docstring: string): unknown {
   return JSON.parse(docstring);
 }
 
-// ── decode ─────────────────────────────────────────────────────────────────────
 
 steps.step("a request in the {string} format:", (world: GatewayWorld, _codec: string, body: string) => {
   world.request = json(body);
@@ -274,7 +259,6 @@ steps.step("the request is refused saying {string}", (world: GatewayWorld, messa
   expect(world.refused ?? "").toContain(message);
 });
 
-// ── encode ─────────────────────────────────────────────────────────────────────
 
 steps.step("the model streams:", (world: GatewayWorld, yaml: string) => {
   world.stream = Bun.YAML.parse(yaml) as AiDelta[];
@@ -332,7 +316,6 @@ steps.step("the failure is the status {int} with the body:", (world: GatewayWorl
   expect(world.failureOut![1]).toEqual(json(expected) as Record<string, unknown>);
 });
 
-// ── the server ─────────────────────────────────────────────────────────────────
 
 steps.step("the model replies:", (world: GatewayWorld, yaml: string) => {
   world.replies = Bun.YAML.parse(yaml) as Reply[];
@@ -428,7 +411,6 @@ steps.step("the model was asked for at most {int} output tokens", (world: Gatewa
   expect(world.model!.asked.at(-1)!.request).toMatchObject({ max_completion_tokens: limit });
 });
 
-// ── the CLIs' own endpoints ────────────────────────────────────────────────────
 
 steps.step("the Claude Code binding starts its endpoint on {string}", async (world: GatewayWorld, address: string) => {
   world.model = new GatewayModel(world.replies);
@@ -483,9 +465,7 @@ steps.step("stopping the endpoint removes the Codex home", async (world: Gateway
 });
 
 
-// ── a real CLI through the gateway ─────────────────────────────────────────────
 
-/** What a scenario that runs a real CLI keeps of the turn. */
 export type CliTurn = { answer: string; outcome: string; route: string | null; version: string | null };
 
 steps.step("the real codex CLI runs a turn on {string}: {string}", async (world: GatewayWorld, address: string, prompt: string) => {

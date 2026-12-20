@@ -1,10 +1,3 @@
-// Opt-in live proof of dictation in a browser engine with a FAKE microphone (docs/DICTATION.md, "Live proof in the UI"). Not run by any test or golden tier.
-//
-//   bun scripts/DictationLive.ts --app <url of the app> --api <url of a running host> --token <token> --wav <16 kHz mono PCM16 wav> [--shots <dir>] [--expect "<words>"] [--browser msedge|chromium] [--scenario success|failure] [--cause <text the failure toast must hold>]
-//
-// It opens the app on that host (`?api=...&token=...`), starts Chromium with a fake audio device that plays the wav (--use-file-for-fake-audio-capture), checks the composer's mic button
-// and Settings > Voice, presses the mic, waits for the transcript in the composer and saves a screenshot per step. It starts and stops nothing but its own browser (by pid).
-// The host (a compiled sidecar on a temp data dir with the model copied in) and the dev server of the app are started by the caller; see the doc for the exact commands.
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -26,7 +19,6 @@ const shots = resolve(arg("shots", "dictation-live-shots"));
 const plain = (text: string): string => text.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const expectWords = plain(arg("expect", "ask not what your country can do for you"));
 const channel = arg("browser", "msedge");
-/** success: the host has engine, catalogue and model, the transcript must land. failure: the host cannot transcribe (for example no model catalogue), the toast must name the cause. */
 const Scenario = { Success: "success", Failure: "failure" } as const;
 const scenario = arg("scenario", Scenario.Success);
 const failureCause = arg("cause", "no provider");
@@ -83,7 +75,6 @@ try {
   await mic.first().click();
   await mic.first().and(page.locator('[data-phase="listening"]')).waitFor({ timeout: 60_000 }).catch(() => log("never reached listening"));
   await shot(page, "listening");
-  // the fake device loops the file with no silence, so the phrase is cut when recording stops: record the whole clip (11 s), then stop
   await page.waitForTimeout(scenario === Scenario.Success ? 12_000 : 4_000);
   const toastsNow = await page.locator("[data-sonner-toast]").allInnerTexts();
   if ((await mic.first().getAttribute("data-phase")) === "listening") {
@@ -111,7 +102,6 @@ try {
     check("no transcript was inserted", text === "");
     check("the toast names the cause and the log", toasts.some((line) => line.includes(failureCause) && line.includes("speech/host.log")), toasts.join(" | "));
   }
-  // Settings > Voice: Parakeet TDT v3 is the default and can be picked (another model is picked and the default is chosen back)
   await page.getByRole("link", { name: "Settings" }).or(page.getByRole("button", { name: "Settings" })).first().click({ timeout: 15_000 });
   await shot(page, "settings-opened");
   await page.getByText("Voice", { exact: true }).first().click({ timeout: 15_000 });

@@ -1,18 +1,5 @@
 import { SpeechDownloadFailure, SpeechModelState } from "@agent-harness/core";
 
-/**
- * The download machine of the speech model on the host. It mirrors the app's (`features/dictation/ModelDownloadState.ts`): same phases
- * (the wire spellings of `SpeechModelState`), same failure reasons, same events, plus `Found` (the verified file is already on disk at start).
- *
- * | state \ event | Download | Retry | Cancel | Remove | Found | Progress | Completed | Failed |
- * |---|---|---|---|---|---|---|---|---|
- * | NotDownloaded | Downloading(0) | . | . | . | Ready | . | . | . |
- * | Downloading | . | . | NotDownloaded | . | . | raise percent | Ready | Failed |
- * | Ready | . | . | . | NotDownloaded | . | . | . | . |
- * | Failed | . | Downloading(0) | . | NotDownloaded | . | . | . | . |
- *
- * `attempt` counts started downloads; Progress, Completed and Failed of an older attempt change nothing. Unlisted pairs return the same object.
- */
 export const DownloadFailure = SpeechDownloadFailure;
 export type DownloadFailure = SpeechDownloadFailure;
 

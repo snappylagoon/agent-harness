@@ -7,21 +7,16 @@ import { dockChatSessionIds } from "./Sessions";
 import { createConsentSync } from "./ConsentSync";
 import type { ComputerShellPort } from "./Shell";
 
-/** The Tauri shell as the drain sees it. A computer target has no pane: the shell holds the one attached window. */
 export interface ComputerAutomationPort {
-  /** Open the native channel once. Called before the controller is bound on the host. */
   bind(): Promise<void>;
   perform(request: ComputerControllerRequest): Promise<ComputerActionReceipt>;
   cancel(actionId: string): Promise<void>;
   reset(): Promise<void>;
-  /** The PNG a screenshot receipt describes, base64, or null when the shell holds none. Reading does not release it. */
   capture?(actionId: string): Promise<string | null>;
-  /** The app is done with the capture of this action (uploaded, failed or cancelled): the shell overwrites and drops it. */
   releaseCapture?(actionId: string): Promise<void>;
 }
-export interface ComputerAdapter { readonly automation: ComputerAutomationPort; /** The person's controls: the shell's facts and commands. */ readonly shell?: ComputerShellPort }
+export interface ComputerAdapter { readonly automation: ComputerAutomationPort;  readonly shell?: ComputerShellPort }
 
-/** The life of one action in this app. Reported and Dropped are final. */
 export const ComputerActionState = { Queued: "queued", Claimed: "claimed", Performing: "performing", Reported: "reported", Dropped: "dropped" } as const;
 export type ComputerActionState = (typeof ComputerActionState)[keyof typeof ComputerActionState];
 export const ComputerActionEvent = { Claimed: "claimed", ClaimEmpty: "claim_empty", Dispatched: "dispatched", ReceiptPosted: "receipt_posted", Aborted: "aborted", Failed: "failed" } as const;
@@ -36,20 +31,16 @@ const TRANSITIONS: Readonly<Record<ComputerActionState, Readonly<Partial<Record<
   [S.Reported]: {},
   [S.Dropped]: {},
 };
-/** The one transition function. An event that is not legal in a state leaves the state as it is (a stale event). */
 export const nextComputerActionState = (state: ComputerActionState, event: ComputerActionEvent): ComputerActionState => TRANSITIONS[state][event] ?? state;
 
 const MAX_ACTION_MS = 30_000;
 const MAX_CONSUMED = 256;
 
-/** A receipt the shell could not give: refused, never a guess. Nothing was dispatched in the observe slice. */
 export const refusedReceipt = (request: ComputerControllerRequest, code: typeof ComputerRefusalCode[keyof typeof ComputerRefusalCode]): ComputerActionReceipt =>
   ({ kind: ComputerReceiptKind.Refused, identity: request.identity, actionId: request.actionId, code });
 
-/** The instance id of the consumer that bound last: a late unbind of an older consumer must not remove the controller of a newer one.. */
 let currentOwner: string | null = null;
 
-/** One consumer owned by the existing app bus subscription. Events carry IDs only. A claimed action is consumed once and never replayed on reconnect. */
 export function createComputerActionConsumer(client: AgentClient, port: ComputerAutomationPort) {
   const consumed = new Set<string>();
   const active = new Map<string, AbortController>();
@@ -72,7 +63,6 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
     return bound;
   };
   const post = async (receipt: ComputerActionReceipt): Promise<boolean> => client.computer.actions.receipt({ actionId: receipt.actionId, receipt }).then(() => true, () => false);
-  /** The bytes of a posted screenshot receipt go to the host (it made the capture record from the receipt), then the shell buffer is released. A failure or an abort uploads nothing more: the host ends an unfinished capture at its deadline. */
   const upload = async (receipt: ComputerActionReceipt, reference: { controllerInstanceId: string; controllerEpoch: number }, abort: AbortController): Promise<void> => {
     if (receipt.kind !== ComputerReceiptKind.Screenshot) return;
     try {
@@ -80,7 +70,7 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
       const dataBase64 = await port.capture(receipt.actionId);
       if (dataBase64 === null || abort.signal.aborted || stopped) return;
       await client.computer.captures.upload({ actionId: receipt.actionId, ...reference, artifactId: receipt.capture.artifactId, dataBase64 });
-    } catch { /* not uploaded: nothing false is posted */ }
+    } catch {  }
     finally { await port.releaseCapture?.(receipt.actionId).catch(() => undefined); }
   };
   const cancel = (actionId: string): void => { if (!consumed.has(actionId)) return; active.get(actionId)?.abort(); void port.cancel(actionId).catch(() => undefined); };
@@ -124,7 +114,6 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
     queue = queue.then(() => (stopped || abort.signal.aborted || generation !== started ? undefined : run(actionId, abort, started)));
   };
   const reset = (): void => { generation++; bound = null; consent.unbound(); for (const id of active.keys()) cancel(id); void port.reset().catch(() => undefined); };
-  /** Unbind this consumer's own controller (skipped when a newer consumer bound meanwhile). The consumer can bind again after it. Never rejects. */
   const unbind = async (): Promise<void> => {
     if (currentOwner !== null && currentOwner !== instanceId) return;
     if (currentOwner === instanceId) currentOwner = null;
@@ -134,7 +123,6 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
   };
   return {
     enqueue, cancel, reset,
-    /** Bind the controller now, so the host reports computer use as available before any action exists. Rejects when the bind fails (the native half registry records it). */
     async bind(): Promise<void> { if (!stopped) await ensureBound(); },
     unbind,
     async stop(): Promise<void> { stopped = true; reset(); await unbind(); consent.stop(); },
@@ -142,16 +130,13 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
 }
 
 export interface ComputerActionFeed {
-  /** The native half: bind the controller with no action pending (features/native/Halves.ts). */
   bind(): Promise<void>;
-  /** Unbind this feed's own controller; never rejects. */
   unbind(): Promise<void>;
   fact(item: { readonly type?: unknown; readonly data?: unknown }): void;
   reconcile(): void;
   disconnect(): void;
   stop(): Promise<void>;
 }
-/** Host facts wake private claims; they never carry command authority. The existing single bus owner supplies initial, reconnect, gap and disconnect signals. */
 export function connectComputerActions(client: AgentClient, port: ComputerAutomationPort): ComputerActionFeed {
   const consumer = createComputerActionConsumer(client, port);
   const revisions = new Map<string, number>();

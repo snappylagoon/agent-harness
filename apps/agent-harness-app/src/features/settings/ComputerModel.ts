@@ -1,7 +1,6 @@
 import { ComputerConsentState } from "@agent-harness/protocol/ComputerAutomation";
 import { unavailableText } from "../computer/Texts";
 
-/** What the Computer page shows about availability. */
 export const ComputerAvailabilityKind = { Checking: "checking", NoSession: "no_session", Available: "available", Unavailable: "unavailable", Failed: "failed" } as const;
 export type ComputerAvailabilityKind = (typeof ComputerAvailabilityKind)[keyof typeof ComputerAvailabilityKind];
 
@@ -17,7 +16,6 @@ export type ComputerPageView =
   | { readonly kind: typeof ComputerAvailabilityKind.Available; readonly mode: string | null }
   | { readonly kind: typeof ComputerAvailabilityKind.Unavailable; readonly text: string };
 
-/** The page's view from the status reads of the sessions on screen. The first session with an approved grant decides the mode; the host answers the availability the same for all. */
 export function computerPageView(readings: readonly ComputerReading[]): ComputerPageView {
   if (readings.length === 0) return { kind: ComputerAvailabilityKind.NoSession };
   const answered = readings.flatMap((r) => (r.data ? [r.data] : []));

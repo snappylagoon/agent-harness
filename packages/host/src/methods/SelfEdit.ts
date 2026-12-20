@@ -22,7 +22,6 @@ export function hostCancelSelfEditJob(host: SelfEditHost, input: SelfEditCallerI
 export function hostRetrySelfEditJob(host: SelfEditHost, input: SelfEditCallerInput & SelfEditCommandInput): Promise<SelfEditJob> {
   return run(host, s => s.retry(input.caller, input));
 }
-/** Public projection: no paths, internal receipts, credential references, or arbitrary lifecycle payloads. */
 export function selfEditJobStatus(job: SelfEditJob) {
   return { jobId: job.jobId, requestId: job.requestId, sessionId: job.sessionId, issueId: job.issueId,
     phase: job.phase, attempt: job.attempt, revision: job.revision, deadline: job.deadline,

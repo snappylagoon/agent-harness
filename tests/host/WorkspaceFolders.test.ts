@@ -13,15 +13,12 @@ import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 import { foldersNote, workspaceNote } from "@agent-harness/host/Workspace";
 import { quietChat } from "./QuietChat";
 
-// The folders a person gave the file tools: kept for every session in one file, told to the model, reachable by its tools, and a write in one given
-// with full access runs without asking (the loop's approval, end to end) while one given with ask access waits for a person.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const root = AiCallerSchema.parse({ id: "root" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** `root` is the operator; `ann` owns sessions and is not. */
 const policy: IAccessPolicy = (() => {
   const owner = new OwnerOnly();
   return {
@@ -72,7 +69,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -105,7 +101,6 @@ describe("the list", () => {
     const { host, given } = await open([], { access: policy });
     await expect(host.addWorkspaceFolder({ caller: ann, path: given, access: "full" })).rejects.toMatchObject({ code: "workspace_folder_forbidden" });
     expect((await host.addWorkspaceFolder({ caller: ann, path: given, access: "ask" })).access).toBe("ask");
-    // making it more permissive is still the operator's; taking it away is anyone's
     await expect(host.addWorkspaceFolder({ caller: ann, path: given, access: "full" })).rejects.toMatchObject({ code: "workspace_folder_forbidden" });
     expect((await host.addWorkspaceFolder({ caller: root, path: given, access: "full" })).access).toBe("full");
     expect(host.removeWorkspaceFolder({ caller: ann, path: given })).toEqual({});
@@ -120,10 +115,6 @@ describe("the list", () => {
 describe("what the model can do in a given folder", () => {
   const call = (tool: string, input: (given: string) => Record<string, unknown>) => (given: string) => [{ tools: [{ name: tool, input: input(given) }] }, { text: "Done." }];
 
-  /**
-   * Run one turn; `ended` is false when it holds a call for a person (`awaiting_approval`). A held turn is cancelled and let settle, so the
-   * host's dispose has nothing left to wait for (its 10 s grace) and no heartbeat beats on a store whose folder the cleanup removes.
-   */
   async function ask(opened: Opened, message: string): Promise<{ readonly sessionId: string; readonly ended: boolean }> {
     const { host } = opened;
     const { session } = await host.createSession({ caller: root });
@@ -165,7 +156,6 @@ describe("what the model can do in a given folder", () => {
     expect(note).toContain(`${opened.given} (folder access: full)`);
     expect(note).toContain(`${other} (folder access: ask)`);
     expect(note).toContain("You cannot access anything outside your working folder and these folders");
-    // the system text carries none of the list: a folder another session gave does not move it
     expect(workspaceNote("/work/s1")).not.toContain(opened.given);
   });
 

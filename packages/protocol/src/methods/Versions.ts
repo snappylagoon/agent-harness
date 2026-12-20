@@ -7,20 +7,15 @@ import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { cursorParam, limitParam, page } from "../wire/Pagination";
 import { VersionDiff, VersionDocument, VersionKeySummary, VersionSummary } from "../wire/Views";
 
-// Version history of the file-backed documents (docs/specs/VERSION_HISTORY_AND_PICKERS_PLAN.md, 2.3). Every method is a
-// tenant admin's: the stored content carries instructions, skill bodies and MCP specs.
 
 const str = z.string();
 
 const kind = z.enum(CONFIG_DOCUMENT_KINDS);
 const key = str.min(1).meta({ description: "The document's key, as `versions.keys` gives it" });
 const versionNumber = z.number().int().min(1);
-/** A version in a path: a number or `latest`. The host reads the text. */
 const versionRef = str.min(1).meta({ description: "A version number, or `latest` (the host reads the text)" });
-/** A version to compare: a number, `latest`, or (a prompt only) `builtin`, the shipped text. */
 const compareRef = str.min(1).meta({ description: "A version number, `latest` or, for a prompt, `builtin`" });
 
-/** The version to purge: a number (never `latest`, which is refused anyway). */
 const purgeRef = str.min(1).meta({ description: "A version number" });
 
 const errors = ["version_not_found", "version_kind_unsupported", "versions_not_configured"] as const;

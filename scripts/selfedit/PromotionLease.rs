@@ -1,5 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-//! Narrow stdio bridge over the existing protected Windows kernel lease and process-birth owner.
+
 #[cfg(windows)]
 #[path = "ManagedBrowser.rs"]
 mod managed_browser;
@@ -22,8 +22,6 @@ fn main() -> std::io::Result<()> {
         if native::normal_provider::run_publisher(&args).is_err(){eprintln!("normal_provider_publisher_refused");std::process::exit(1)}return Ok(());
     }
     if args.first().map(String::as_str)==Some("--acceptance-publisher"){
-        // The task publisher has a closed anonymous-input/private-output ABI. Refusals
-        // never include parser input, OS error text or credential bytes on stderr.
         if native::acceptance_credential::run_publisher(&args).is_err(){
             eprintln!("acceptance_publisher_refused");std::process::exit(1);
         }
@@ -113,7 +111,6 @@ fn main() -> std::io::Result<()> {
             .map_err(|_| io::Error::other("unsupported_or_torn_counter"))?;
         Ok((file, next))
     }
-    // Fixed source -> deployment ordering; never steal or unlink another owner's handle.
     let _source = root(Path::new(&args[0]))?;
     let _deployment = root(Path::new(&args[1]))?;
     let (mut source_generation, sg) = generation(&Path::new(&args[0]).join("generation"))?;

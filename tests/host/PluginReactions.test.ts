@@ -12,7 +12,6 @@ import { trustedWakeOf, withTrustedWake } from "../../packages/sessions/src/serv
 import { SessionAgentSource } from "../../packages/sessions/src/Runtime";
 import { verify } from "@agent-harness/webhooks";
 
-// The reaction host methods over the dispatcher: a webhook reaction posts one signed change event per record write; a wake binding maps to autonomous permissions.
 
 const KEY = "ab".repeat(32);
 const dir = mkdtempSync(join(tmpdir(), "host-reactions-"));
@@ -22,7 +21,6 @@ afterAll(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds
   }
 });
 

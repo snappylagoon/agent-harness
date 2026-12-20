@@ -7,7 +7,6 @@ import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli, feed } from "./Support";
 
-// The watch and wait commands over the fake client: what they subscribe to (wire params), what a person and a script read, and how they end.
 
 const TIMEOUT = 124;
 const never = async function* (): AsyncGenerator<{ cursor: string; event: unknown }> {
@@ -17,7 +16,6 @@ const down = () => new AgentError({ code: "network_error", message: "socket clos
 
 type Seen = { params: Record<string, unknown> | null };
 
-/** A stream that records the params it was opened with and sends one event. */
 const once = (seen: Seen, event: Record<string, unknown>) => (_: unknown, request: { params: Record<string, unknown> }) => {
   seen.params = request.params;
   return (async function* () {

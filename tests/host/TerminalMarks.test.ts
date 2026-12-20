@@ -7,7 +7,6 @@ import { TerminalRegistry } from "@agent-harness/host/terminals/Registry";
 import { shellIntegration } from "@agent-harness/host/terminals/Shells";
 import type { DetectedShell } from "@agent-harness/host/terminals/Shells";
 
-// OSC 633 marks: the scanner over a byte stream (chunks, terminators, noise), the tracker's transitions, and the registry's slice of the last command.
 
 const BEL = "\x07";
 const ST = "\x1b\\";

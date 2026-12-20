@@ -8,7 +8,6 @@ import { LEAD_OWNER, SessionStore } from "./SessionStore";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// ── sub-agents that have sessions: the lead runs in a session store, so its delegates leave sessions behind ──────────────
 
 function storeOf(world: World): SessionStore {
   if (world.sessionStore === null) {
@@ -17,7 +16,6 @@ function storeOf(world: World): SessionStore {
   return world.sessionStore;
 }
 
-/** The lead's turn the last ask ran. */
 async function leadTurn(world: World): Promise<SessionTurn> {
   const store = storeOf(world);
   if (store.leadTurnId === null) {
@@ -46,7 +44,6 @@ async function turnsOf(world: World, child: Session): Promise<readonly SessionTu
   return turns;
 }
 
-/** Slow the sub-agent's scripted model down by what the scenario asked. */
 function applyDelays(world: World, store: SessionStore): void {
   for (const [name, delayMs] of store.delays) {
     const model = world.subGenerators.get(name);

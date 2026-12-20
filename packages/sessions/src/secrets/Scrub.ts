@@ -1,6 +1,5 @@
 import type { ISecretRedactor } from "./SecretStore";
 
-/** `value` with every string in it (at any depth, object keys excepted) passed through `redactor.scrub`. A value with no secret in it comes back as the same object. */
 export function scrubDeep<T>(value: T, redactor: ISecretRedactor): T {
   if (typeof value === "string") {
     return redactor.scrub(value) as T;

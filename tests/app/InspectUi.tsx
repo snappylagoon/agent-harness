@@ -8,7 +8,6 @@ import { closeInspect } from "@agent-harness/app/features/inspect/Inspect";
 import { chat } from "./ComposerUi";
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// Inspecting what the lists show: a skill's instructions, a tool's schemas, an MCP server's state and tools, in one dialog that any list opens.
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });
@@ -38,7 +37,6 @@ export function inspectTests(): void {
       expect(one.getByRole("heading", { name: "pdf-report" })).toBeTruthy();
       expect(within(one.getByRole("region", { name: "How it is called" })).getByText("$pdf-report")).toBeTruthy();
       expect(one.getByLabelText("The instructions").textContent).toContain("PDF");
-      // the input it takes and the tool it names
       expect(one.getByText("title")).toBeTruthy();
       expect(one.getAllByText("file_write").length).toBeGreaterThan(0);
     });
@@ -65,7 +63,6 @@ export function inspectTests(): void {
       fireEvent.click(one.getByRole("button", { name: "docs___search" }));
       await waitFor(() => within(document.body).getByRole("heading", { name: "docs___search" }));
       one = within(await dialog());
-      // the tool's schemas, the server it belongs to, and the result this demo server declares
       await waitFor(() => one.getByRole("table", { name: "Input properties" }));
       expect(one.getByRole("button", { name: "MCP server docs" })).toBeTruthy();
       expect(one.getByRole("table", { name: "Result properties" })).toBeTruthy();
@@ -91,12 +88,10 @@ export function inspectTests(): void {
       fireEvent.click(trigger);
       const menu = await waitFor(() => within(document.body).getByRole("menu"));
       fireEvent.click(within(menu).getByRole("menuitem", { name: /^Skills/ }));
-      // the skills are a group inside the menu, loaded when it opens
       fireEvent.click(await waitFor(() => within(document.body).getByRole("button", { name: "Inspect release-notes" })));
       const one = within(await dialog());
       await waitFor(() => one.getByLabelText("The instructions"));
       expect(one.getByRole("heading", { name: "release-notes" })).toBeTruthy();
-      // nothing was put in the message box, and the menu is closed
       expect((ui.box as HTMLTextAreaElement).value).toBe("");
       await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
     });

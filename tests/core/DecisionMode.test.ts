@@ -41,7 +41,6 @@ function chatResult(content: string): ChatResult {
   } as ChatResult;
 }
 
-/** A chat binding that records every chat request and replies with the given texts in order. */
 function chatBinding(replies: string[]): { binding: IAiBinding; seen: ChatRequest[] } {
   const seen: ChatRequest[] = [];
   const binding: IAiBinding = {
@@ -140,7 +139,6 @@ describe("decisionEligibility", () => {
 });
 
 describe("a binding that only streams (Bedrock)", () => {
-  /** A binding with no `generate`: the reply arrives as chunks, a reasoning chunk first, the usage last. */
   function streamOnly(parts: string[]): { binding: IAiBinding; seen: ChatRequest[] } {
     const seen: ChatRequest[] = [];
     const binding: IAiBinding = {

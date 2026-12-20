@@ -8,67 +8,44 @@ import type { ICommandFile } from "./Markdown";
 
 declare module "@deepseek-ai/cordis" {
   interface Context {
-    /** The folder the user's command files are written to (what `commands.save` needs) and a way to read the folders again at once. */
     commandsFiles: CommandsFiles;
   }
   interface Events {
-    /** A command file was refused: the last good version of it (or none) keeps serving. */
     "commands/refused"(refusal: ICommandRefusal): void;
   }
 }
 
-/** What `commands/refused` carries: the file and why, named. */
 export interface ICommandRefusal {
   readonly path: string;
   readonly message: string;
 }
 
 export interface ICommandsDirectoryOptions {
-  /** A folder of command markdown files (a subfolder is a namespace). A folder that is not there has no commands, and is not an error. */
   readonly directory?: string;
-  /** More of the same. */
   readonly directories?: readonly string[];
-  /** Prefix for the names (`team-` makes `/team-review`). */
   readonly prefix?: string;
-  /**
-   * Follow the folder even when the kernel does not watch (`kernel.watch()`): the desktop app's engine never does, and a person who drops a file
-   * into their commands folder expects `/name` without a restart. Default false: the kernel decides.
-   */
   readonly watch?: boolean;
-  /** Create the folder when it is not there (the desktop's user folder is made on first use). Default false. */
   readonly create?: boolean;
-  /**
-   * Also read `<working folder>/.commands` of a session, when the session's settings turn it on (`commands.workspace`). The content of a
-   * working folder is not trusted: its commands are marked `workspace`. Default false.
-   */
   readonly workspace?: boolean;
 }
 
-/** The environment variable that names the user's command folder (`agha serve --commands`; the desktop app sets it to `<app data>/commands`). */
 export const COMMANDS_DIR_ENV = "AGENT_HARNESS_COMMANDS_DIR";
 
-/**
- * The user's command folder, and a re-read that makes a write show in the `commands` registry at once (without waiting for a watcher). With more than one
- * commands directory row the first row's folder is `directory` and `refresh()` reads every row's folders again.
- */
 export class CommandsFiles extends Service {
   private readonly rereads = new Set<() => void>();
 
   constructor(
     ctx: Context,
-    /** The first folder of the first commands directory row, or null when it has none. */
     readonly directory: string | null,
   ) {
     super(ctx, "commandsFiles");
   }
 
-  /** Add a row's re-read; the returned function removes it. */
   join(reread: () => void): () => void {
     this.rereads.add(reread);
     return () => void this.rereads.delete(reread);
   }
 
-  /** Read the folders again now. */
   refresh(): void {
     for (const reread of this.rereads) {
       reread();
@@ -76,14 +53,12 @@ export class CommandsFiles extends Service {
   }
 }
 
-/** The folder of a working folder that holds its commands. */
 export const WORKSPACE_COMMANDS_FOLDER = ".commands";
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Read every file of a folder as `origin`: the commands, and the files refused (named). */
 function readFolder(directory: string, prefix: string, origin: CommandOrigin): { commands: Map<string, { text: string; file: ICommandFile }>; refused: ICommandRefusal[] } {
   const commands = new Map<string, { text: string; file: ICommandFile }>();
   const refused: ICommandRefusal[] = [];
@@ -99,7 +74,6 @@ function readFolder(directory: string, prefix: string, origin: CommandOrigin): {
   return { commands, refused };
 }
 
-/** Call `onChange` (debounced) when anything under one of `directories` changes, for the life of the plugin, whether or not the kernel watches. */
 function followAlways(ctx: Context, directories: readonly string[], onChange: () => void, debounceMs = 150): void {
   const watchers: FSWatcher[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -114,7 +88,6 @@ function followAlways(ctx: Context, directories: readonly string[], onChange: ()
       try {
         watchers.push(watch(directory, fire));
       } catch {
-        // a folder that is not there (yet) is not followed
       }
     }
   }
@@ -140,12 +113,6 @@ class WorkspaceCommands extends Service implements ICommandsWorkspaceService {
   }
 }
 
-/**
- * Plugin `commands-directory`: reads command markdown files and registers each in `commands` (docs/COMMANDS.md). Mount it again under
- * another row id for another folder. While the kernel watches (`kernel.watch()`) an edit, addition or removal is followed in place; a file
- * that cannot be read is refused by name (`commands/refused`, and the console) and the last good version of it keeps serving. A file
- * whose name a built-in has is listed beside it and answers only with `override: true`. Unmounting removes its commands.
- */
 export default definePlugin<ICommandsDirectoryOptions>({
   name: "commands-directory",
   inject: ["commands"],
@@ -162,7 +129,6 @@ export default definePlugin<ICommandsDirectoryOptions>({
       new WorkspaceCommands(ctx);
     }
 
-    // the last good command of each file (kept while the file is refused), and what is registered for it
     const registered = new Map<string, { entry: ICommandEntry; remove: () => void }>();
     const files = new LastGoodSet<string, { text: string; file: ICommandFile }, ICommandRefusal>({
       same: (held, next) => held.text === next.text,
@@ -190,7 +156,6 @@ export default definePlugin<ICommandsDirectoryOptions>({
       }
     };
 
-    // one pass over every folder: what read, and what was refused (named); a file that is gone is gone, one that is only refused keeps its last good version
     const read = (): void => {
       const good = new Map<string, { text: string; file: ICommandFile }>();
       const refused = new Map<string, ICommandRefusal>();
@@ -207,7 +172,6 @@ export default definePlugin<ICommandsDirectoryOptions>({
       settle();
     };
 
-    // a file that is refused at the first read has no last good version: the plugin mounts with the others
     const reread = (directory: string) => (): void => {
       try {
         read();
@@ -217,7 +181,6 @@ export default definePlugin<ICommandsDirectoryOptions>({
     };
     const service = ctx.get("commandsFiles") ?? new CommandsFiles(ctx, directories[0] === undefined ? null : resolve(directories[0]));
     ctx.effect(() => service.join(reread(directories.join(", "))));
-    // `watch` is the plugin's own choice, made from its options: the kernel's `unwatch()` does not stop a folder that asked to be followed always
     if (options.watch === true) {
       followAlways(ctx, directories, reread(directories.join(", ")));
     } else {

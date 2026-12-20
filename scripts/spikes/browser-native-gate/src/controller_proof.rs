@@ -1,5 +1,5 @@
-//! Disposable fixed fixture of the PRODUCT controller owner. No model loop,
-//! private parent impersonation or production admission is claimed here.
+
+
 use crate::product_browser;
 use serde_json::{json, Value};
 use tauri::{Manager, WebviewWindow};

@@ -5,7 +5,6 @@ import { inUnit, storeOf } from "./StorageSteps";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// The conformance steps of the API tokens (`api_tokens`): what every database must do the same. No session is needed.
 
 const BASE = Date.UTC(2026, 0, 1);
 const minute = (n: number): Date => new Date(BASE + n * 60_000);

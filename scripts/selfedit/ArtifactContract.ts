@@ -1,4 +1,3 @@
-/** Serializable artifact contracts; native registration can consume them without loading workflow implementation. */
 import { z } from "zod";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);

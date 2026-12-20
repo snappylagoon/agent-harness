@@ -3,8 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { ToolGroupPrefix, ToolTopic } from "@agent-harness/core";
 
-// The demo's commands and lists through the real client, every answer checked against the protocol (validate: true): what the composer's
-// pickers and menus will read (docs/COMMANDS.md, "The demo backend"). The engine's own behaviour is tested in tests/host/Commands.test.ts.
 
 const setup = async () => {
   const { client } = createDemoBackend({ validate: true });
@@ -105,7 +103,6 @@ describe("running a demo command", () => {
   });
 });
 
-// The on-demand commands and the skill mentions of phase 7 (docs/COMMANDS.md): the demo refuses as the engine does and answers in the engine's words.
 describe("the demo's /compact, /export, /rename and $skill mentions", () => {
   type Client = Awaited<ReturnType<typeof setup>>["client"];
   const ended = async (client: Client, sessionId: string, text: string): Promise<string> => {

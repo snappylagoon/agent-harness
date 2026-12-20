@@ -4,7 +4,6 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { COMPUTER_CONTROLLER_LIMITS, ComputerActionPhase, ComputerActionReceiptWireSchema, ComputerConsentState, ComputerControllerRequestWireSchema, ComputerGrantMode, ComputerStatusReason, ComputerTakeoverReport, ComputerTargetPhase, ComputerTargetReason } from "../ComputerAutomation";
 
-/** The routes of the app's computer controller: the one home of the route words (docs/COMPUTER.md). The app drains queued actions through them; there is no native bridge. */
 export const COMPUTER_ROUTES = {
   controller: `${HARNESS_PREFIX}/computer/controller`,
   controllerUnbind: `${HARNESS_PREFIX}/computer/controller/unbind`,
@@ -22,7 +21,6 @@ export const COMPUTER_ROUTES = {
 const id = z.string().min(1).max(256);
 const reference = { controller_instance_id: id, controller_epoch: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) };
 const empty = z.strictObject({});
-/** The PNG of a screenshot action travels as base64 in a JSON body (the REST layer has no binary request type for this method): the ceiling is the base64 length of the byte ceiling. */
 const captureBase64Chars = Math.ceil(COMPUTER_CONTROLLER_LIMITS.captureBytes / 3) * 4;
 const grant = z.strictObject({ id, session_id: id, revision: z.number().int().positive(), mode: z.enum(ComputerGrantMode), window_id: id, screenshots: z.boolean(), expires_at: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), state: z.enum(ComputerConsentState) });
 const target = z.strictObject({ id, phase: z.enum(ComputerTargetPhase), reason: z.enum(ComputerTargetReason).optional() });

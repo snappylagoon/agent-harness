@@ -11,7 +11,6 @@ import { serve } from "@agent-harness/api/Serve";
 import { SCHEMA_VERSION } from "@agent-harness/storage";
 import { openStorage } from "@agent-harness/storage/Storage";
 
-// `--check` runs the startup migration on a copy and reports it; the real database is never written (docs/API_SERVER.md "Lifecycle").
 
 setDefaultTimeout(60_000);
 const dir = mkdtempSync(join(tmpdir(), "agh-preflight-test-"));
@@ -19,7 +18,6 @@ afterAll(() => {
   try {
     rmSync(dir, { recursive: true, force: true });
   } catch {
-    // a temp folder: left for the OS
   }
 });
 afterEach(() => {
@@ -31,7 +29,6 @@ test.each([undefined, "postgres://synthetic.invalid/fixture", "libsql://syntheti
 
 const sha = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
 
-/** A store of `scheme` in its own data folder, made by "an older build" (two columns missing) or stamped newer. */
 async function make(scheme: string, kind: "old" | "newer" | "missing"): Promise<{ data: string; file: string; extras: Parameters<typeof serve>[3] }> {
   const data = mkdtempSync(join(dir, `${scheme}-${kind}-`));
   const file = join(data, "agent.db").replaceAll("\\", "/");

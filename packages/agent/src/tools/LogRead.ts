@@ -10,25 +10,10 @@ import type { Workspace } from "./FilePaths";
 import { AiToolFailure } from "./Local";
 import type { AiToolContext, LocalRuntime } from "./Local";
 
-/**
- * `log_read`: read a log file a page at a time, or its tail, filtered by level and by time.
- *
- *     log_read(path, tail=200, level?, since?, until?, offset?, limit?)
- *
- * Without `offset` it answers the last `tail` lines that pass the filters, reading from the end of the file in chunks, so a large log is cheap.
- * With `offset` (a byte offset: the `next_offset` an earlier answer gave) it answers up to `limit` lines from there on. Either way the answer
- * ends with `[next_offset: N]`: pass it back to read what came after.
- *
- * - `level` is a minimum (`debug` < `info` < `warn` < `error`): a line's level is read from a JSON `"level"`, `[ERROR]` or an upper-case word
- *   (`ERROR `); a line with none (a stack trace line) has the level of the line before it, and a log with none at all counts as `info`.
- * - `since` and `until` are ISO times; a line's time is an ISO time at its start or a JSON `time` / `ts`; a line without one has the time of the line before it.
- * - The path is a log file `process_start` made in this runtime, or a file inside the granted folders (`outside_root` otherwise, `secret_path` for keys).
- */
 
 const DEFAULT_TAIL = 200;
 const MAX_LINES = 2_000;
 const CHUNK_BYTES = 256 * 1024;
-/** How much of a file one call scans looking for matching lines. */
 const SCAN_BYTES = 8 * 1024 * 1024;
 const MAX_LINE_CHARS = 4_000;
 
@@ -53,7 +38,6 @@ const WORD_LEVEL = /(?:^|[\s:])(TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL)(?=[\s
 const LINE_TIME = /^\[?(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)/;
 const JSON_TIME = /"(?:time|ts)"\s*:\s*(?:"([^"]+)"|(\d+(?:\.\d+)?))/;
 
-/** The level a line states, or null. */
 export function lineLevel(line: string): LogLevel | null {
   const json = JSON_LEVEL.exec(line);
   if (json !== null) {
@@ -67,7 +51,6 @@ export function lineLevel(line: string): LogLevel | null {
   return word === null ? null : (WORDS[(word[1] as string).toLowerCase()] ?? null);
 }
 
-/** The time (ms since the epoch) a line states, or null. */
 export function lineTime(line: string): number | null {
   const start = LINE_TIME.exec(line);
   const raw = start !== null ? (start[1] as string).replace(",", ".") : null;
@@ -89,7 +72,6 @@ export function lineTime(line: string): number | null {
 
 export type LogFilter = { readonly level?: LogLevel; readonly since?: number; readonly until?: number };
 
-/** The lines of `lines` that pass `filter`; a line with no level or time of its own has the one of the line before it (`carry` is that state at the first line). */
 export function filterLines(lines: readonly string[], filter: LogFilter, carry: { level: LogLevel; time: number | null } = { level: LogLevel.Info, time: null }): string[] {
   const kept: string[] = [];
   let level = carry.level;
@@ -128,7 +110,6 @@ function splitLines(buffer: Buffer): string[] {
   return lines;
 }
 
-/** The last `count` lines of `file` that pass `filter`, read from the end; and the size read at. */
 export function tailLines(file: string, count: number, filter: LogFilter = {}): { readonly lines: string[]; readonly size: number } {
   const size = statSync(file).size;
   let start = size;
@@ -137,7 +118,6 @@ export function tailLines(file: string, count: number, filter: LogFilter = {}): 
     start = Math.max(0, start - CHUNK_BYTES);
     let chunk = readRange(file, start, size);
     if (start > 0) {
-      // the chunk begins in the middle of a line: it starts after the first line break
       const cut = chunk.indexOf(0x0a);
       if (cut < 0) {
         continue;
@@ -152,7 +132,6 @@ export function tailLines(file: string, count: number, filter: LogFilter = {}): 
   return { lines: lines.slice(-count), size };
 }
 
-/** Up to `limit` lines of `file` from byte `offset` that pass `filter`, and the offset after the last line scanned. */
 export function pageLines(file: string, offset: number, limit: number, filter: LogFilter = {}): { readonly lines: string[]; readonly next: number } {
   const size = statSync(file).size;
   const lines: string[] = [];
@@ -164,13 +143,11 @@ export function pageLines(file: string, offset: number, limit: number, filter: L
     const last = chunk.lastIndexOf(0x0a);
     if (position + chunk.length < size) {
       if (last < 0) {
-        // one line longer than a chunk: take it whole as far as the file goes
         chunk = readRange(file, position, Math.min(size, position + CHUNK_BYTES * 4));
       } else {
         chunk = chunk.subarray(0, last + 1);
       }
     }
-    // each line, with the bytes it took, so the page ends exactly after the last line it returns
     let used = 0;
     const parts = chunk.toString("utf8").split("\n");
     if (chunk[chunk.length - 1] === 0x0a) {
@@ -214,7 +191,6 @@ export type LogQuery = {
   readonly offset?: number;
 };
 
-/** What `log_read` answers for the file `file` (already checked): the lines and the `[next_offset: N]` line. `candidate_logs` reads through the same function. */
 export function readLogText(file: string, query: LogQuery): string {
   const from = instantOf("since", query.since);
   const to = instantOf("until", query.until);
@@ -233,7 +209,6 @@ export const LOG_MAX_LINES = MAX_LINES;
 
 export type LogRegistry = { ownsLog(path: string): boolean };
 
-/** Register `log_read` on `runtime`; `logs` says which files are process logs of this runtime. */
 export function registerLogRead(runtime: LocalRuntime, workspaceOf: (context: AiToolContext) => Workspace, logs: LogRegistry): void {
   runtime.tool({
     name: BuiltinTool.LogRead,

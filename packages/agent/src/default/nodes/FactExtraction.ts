@@ -9,14 +9,6 @@ import { AspectNode } from "./AspectNode";
 import type { AspectInit } from "./AspectNode";
 import { AiRead } from "./Read";
 
-/**
- * List what is worth keeping from this turn (or whatever `of` reads): statements with a kind and their source messages. This is
- * the `memory.extract` operation; the sessions layer writes the memories from its `operation.completed` event.
- *
- * What the conversation's extractions already found, and what the turn was given from memory (its recall and its
- * `memory` (op `search`) results: `givenStatements`), go to the model as known, as data: a turn does not re-learn a fact it was
- * given. The facts known from earlier runs (the history reader's) are added to them.
- */
 export class FactExtraction extends AspectNode<ExtractInput, AiFacts, AiFactsExtracted> {
   protected readonly operationId = OPERATIONS["memory.extract"].id;
   private readonly extra: Record<string, unknown>;
@@ -38,7 +30,6 @@ export class FactExtraction extends AspectNode<ExtractInput, AiFacts, AiFactsExt
     }
     return {
       messages,
-      // said already: not said again; given from memory this turn: known, not learned
       known: [...knownFacts(context.messages), ...givenStatements(context.turn.messages)],
       extra: this.extra,
     };

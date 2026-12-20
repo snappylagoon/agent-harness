@@ -6,7 +6,6 @@ import type { ReactionActionResult } from "@agent-harness/plugin-data";
 import { newPluginReaction } from "@agent-harness/sessions";
 import type { PluginEventRecord, PluginReactionDeliveryRecord, PluginReactionRecord } from "@agent-harness/sessions";
 
-// The dispatcher over fakes: a list of events, an in-memory reaction store, a clock and one scripted action.
 
 const event = (seq: number, over: Partial<PluginEventRecord> = {}): PluginEventRecord => ({
   seq, id: `e${seq}`, tenant: "t", plugin: "p", collection: "c", recordId: "r", op: PluginChangeOp.Create, before: null, after: { s: "x" },
@@ -70,7 +69,7 @@ test("a failure retries after the backoff, then goes dead; retry brings it back"
   await dispatcher.sweep();
   expect(state.deliveries.get("e1")).toMatchObject({ state: "pending", attempts: 1 });
   await dispatcher.sweep();
-  expect(calls.length).toBe(1); // not due yet
+  expect(calls.length).toBe(1);
   tick(1000);
   await dispatcher.sweep();
   expect(state.deliveries.get("e1")).toMatchObject({ state: "dead", attempts: 2, lastError: "boom" });

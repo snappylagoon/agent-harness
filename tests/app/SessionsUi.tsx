@@ -7,7 +7,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// All sessions (the list), boot states. One DOM per process: registered by Ui.test.tsx, which owns that file.
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });
@@ -47,7 +46,6 @@ export function sessionsTests(): void {
 
   describe("boot", () => {
     test("a failed start shows the reason, and Try again starts over", async () => {
-      // A Tauri plan outside Tauri fails to start the engine: the screen says so instead of staying blank.
       const view = render(<Boot plan={{ mode: "tauri" }} />);
       const alert = await waitFor(() => view.getByRole("alert"));
       expect(within(alert).getByText("The engine did not start")).toBeTruthy();

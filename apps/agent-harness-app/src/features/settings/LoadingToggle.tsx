@@ -7,7 +7,6 @@ import { keys } from "../../client/Query";
 import { LOADING, otherLoading } from "./Mcp";
 import type { McpServer } from "./Mcp";
 
-/** The toggle of how an MCP server's tools reach the model (docs/MCP.md, Loading): it shows the current setting and a click changes to the other one. */
 export function LoadingToggle({ server }: { server: Pick<McpServer, "id" | "loading"> }) {
   const client = useClient();
   const queries = useQueryClient();

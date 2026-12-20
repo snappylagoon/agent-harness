@@ -1,17 +1,6 @@
-/**
- * Iterate the AWS SDK's event stream and stop the model when the consumer stops.
- *
- * Closing this iterator or aborting the caller's signal aborts the HTTP
- * request through an `AbortController`, which ends the read and tells Bedrock the client is gone.
- */
 
-/** What an `open` callback receives: a signal that is aborted when the consumer stops early. */
 export type OpenStream = (signal: AbortSignal) => Promise<AsyncIterable<unknown>>;
 
-/**
- * Yield each event of the stream `open` returns. An error from opening or reading is delivered as the last item (an
- * `Error` instance), never thrown, so the caller classifies it the same way as one raised mid-stream.
- */
 export async function* pump(open: OpenStream, outer?: AbortSignal): AsyncGenerator<unknown> {
   const controller = new AbortController();
   const forward = (): void => controller.abort(outer?.reason);

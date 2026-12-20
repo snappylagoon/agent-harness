@@ -1,9 +1,3 @@
-// `bun run protocol:generate`: regenerate the checked-in documents of packages/protocol from its catalogue.
-//
-//   packages/protocol/generated/openapi.json    the OpenAPI 3.1 document of the REST routes
-//   packages/protocol/generated/ws.schema.json  the JSON Schema bundle of the WebSocket messages and the feed events
-//
-// `bun scripts/GenerateProtocol.ts --check` writes nothing and exits non-zero when a file is out of date.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

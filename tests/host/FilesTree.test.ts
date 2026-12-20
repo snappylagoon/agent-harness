@@ -8,7 +8,6 @@ import type { AiCaller } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { filesTree } from "@agent-harness/host/methods/FilesTree";
 
-// `files.tree` (docs/API_SERVER.md): one level of the granted folders, never content, never outside a root. The host is the few members the method reads.
 
 const caller = { id: "ann" } as unknown as AiCaller;
 let base: string;
@@ -21,7 +20,6 @@ let linked = false;
 const hostOf = (workspace: string | null, repos: { name: string; path: string }[] = []): IHost =>
   ({
     sessionWorkspace: async () => ({ path: workspace, exists: workspace !== null }),
-    // the session's reach: here one folder the chat was given (the library is not read)
     sessionReach: async () => [{ path: extra, access: "ask" }],
     listProjectRepos: async () => repos,
   }) as unknown as IHost;

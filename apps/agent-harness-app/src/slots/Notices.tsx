@@ -5,7 +5,6 @@ import { dismissTurnedOff, setSafe, useSession } from "./Session";
 import {useRef} from "react";
 import {useBrowserOverlayBox} from "../features/browser/useBrowserOverlayBox";
 
-// The two bars the plugin UI can show over the app: safe mode (with the way out) and the plugins this window turned off after repeated crashes.
 
 export function SessionNotices() {
   const { safe, turnedOff } = useSession();

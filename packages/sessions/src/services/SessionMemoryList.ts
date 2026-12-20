@@ -1,4 +1,3 @@
-/** `listSessionMemory` and `getSessionMemory`. */
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { tagsMatch } from "@agent-harness/core/MemoryTags";
 import { SessionAction } from "../Access";
@@ -8,22 +7,16 @@ import { loadSession } from "./Support";
 import type { SessionEnv } from "./Support";
 import { tagsChecked, memoryAndSession } from "./SessionMemoryShared";
 
-// ── list ───────────────────────────────────────────────────────────────────────
 
 export type ListSessionMemoryInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;
   readonly includeSuperseded?: boolean;
-  /**
-   * Only the facts with any (`any`) or all (`all`) of these tags; none: every fact. A superseded fact listed for its
-   * history is kept when the fact that replaced it is.
-   */
   readonly tags?: readonly string[];
   readonly tagsMode?: "any" | "all";
 };
 
 export type ListSessionMemoryOutput = {
-  /** Oldest first. */
   readonly items: readonly SessionMemory[];
 };
 
@@ -44,7 +37,6 @@ export async function listSessionMemory(
   return { items: found.map(sessionMemoryBare) };
 }
 
-/** The facts a tag filter keeps, and the earlier versions of each (a listed history goes with the fact that stands). */
 function tagged(facts: readonly SessionMemory[], tags: readonly string[], mode: string): SessionMemory[] {
   const byId = new Map(facts.map((fact) => [fact.id, fact] as const));
   const standing = (start: SessionMemory): SessionMemory => {
@@ -62,11 +54,9 @@ function tagged(facts: readonly SessionMemory[], tags: readonly string[], mode: 
   return facts.filter((fact) => tagsMatch(standing(fact).tags, tags, mode));
 }
 
-// ── get ────────────────────────────────────────────────────────────────────────
 
 export type GetSessionMemoryInput = { readonly caller: AiCaller; readonly memoryId: string };
 
-/** The fact with its scope, so a host can decide who may change it before it asks to. */
 export type GetSessionMemoryOutput = { readonly memory: SessionMemory };
 
 export async function getSessionMemory(env: SessionEnv, input: GetSessionMemoryInput): Promise<GetSessionMemoryOutput> {

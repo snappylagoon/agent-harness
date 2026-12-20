@@ -1,4 +1,3 @@
-// The vocabulary of version history: what kinds of document are versioned and where a version came from. Wire strings, snake_case (AGENTS.md).
 
 import { AUTOMATION_DOCUMENT_KIND } from "./Automation";
 export const CONFIG_DOCUMENT_KINDS = ["agent", "prompt", "skill", "mcp_server", "ui_plugin", "browser_profile", "computer_profile"] as const;

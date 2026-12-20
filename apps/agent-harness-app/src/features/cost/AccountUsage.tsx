@@ -63,7 +63,6 @@ function AccountRows({ accounts }: { accounts: readonly AccountUsageRow[] }) {
       if (state.kind !== OrderPhase.Dragging || event.pointerId !== state.pointerId) return;
       const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-account]');
       if (target !== null && target !== undefined && list.current?.contains(target)) dispatch({ kind: OrderEvent.Over, id: target.dataset.account!, pointerId: event.pointerId });
-      // Continue across rows beyond the scroll viewport while the pointer is near its edge.
       const viewport = list.current?.parentElement;
       if (viewport !== null && viewport !== undefined) {
         const bounds = viewport.getBoundingClientRect();

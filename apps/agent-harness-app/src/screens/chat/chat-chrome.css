@@ -1,6 +1,3 @@
-/* The header slot accepts buttons and badges. Tooltip triggers replace data-slot,
-   so target only direct controls at this chrome boundary. Popup portals and
-   transcript actions keep their own geometry. Extra actions scroll in one row. */
 .chat-header > :is(button, a),
 [data-chat-embedded-header] > :is(button, a),
 .chat-header-actions > :is(button, a) {
@@ -20,13 +17,7 @@
   padding-inline: calc((var(--chrome-height) - var(--chrome-control-height)) / 2);
 }
 
-/* The apron: a decorative fade of the history into the readable composer, never taking input. It belongs to its own chat pane: it is a child of the composer
-   dock, which is absolute (inset-x-0) in the pane's own relative transcript column, so its width is the pane's, in a split pane as on the full page. The
-   switch is the pane's width (the `chat` size container of ChatScreen), not the window's: a window-wide media query put it on a narrow split pane of a wide
-   window and left it off a wide pane of a narrow one. The measured dock and transcript padding stay unchanged. */
 @container chat (min-width: 36rem) {
-  /* The dock is padded by the chat gutters, so the fade hangs on its inner box, which is exactly the composer's width. The box has no padding above the
-     composer card, so the fade (bottom: 100%) starts exactly at the card's top edge, with nothing opaque between them. */
   .chat-transcript-column > [data-slot="composer-dock"] > div {
     position: relative;
   }
@@ -40,11 +31,8 @@
     pointer-events: none;
     opacity: var(--feather-bottom, 0);
   }
-  /* The apron is not static: its opacity is the history's own bottom feather (`--feather-bottom` on the column, 0 to 1, set by `useFadeScroll`). At the very end it is 0, so nothing dims the last message or its action row; scrolling up raises it gradually to full. */
 }
 
-/* The top apron: the same fade at the head of the history, under the header, as wide as the composer (the same gutters as `CHAT_GUTTERS`) and for the same
-   panes (at least 36rem). It is decorative and never takes input; the header (z-20) stays above it. */
 @container chat (min-width: 36rem) {
   .chat-transcript-column::before {
     content: "";
@@ -55,7 +43,6 @@
     z-index: 10;
     background: linear-gradient(to top, transparent, var(--background));
     pointer-events: none;
-    /* the top apron answers to the same rule: none at the very top, gradual below it */
     opacity: var(--feather-top, 0);
   }
 }
@@ -65,8 +52,6 @@
   }
 }
 
-/* While a sidebar edge is dragged (`data-resizing` on the left wrapper) the history has no fade mask: the mask repaints on every frame of the reflow. `!important` is needed
-   because `useFadeScroll` writes the mask inline on the viewport. The mask returns when the attribute goes, at the end of the drag. */
 [data-resizing] [data-slot="message-scroller-viewport"] {
   mask-image: none !important;
   -webkit-mask-image: none !important;

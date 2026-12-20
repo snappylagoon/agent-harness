@@ -37,12 +37,6 @@ import { TaskFolderPickEventKind } from "../../features/chat/TaskFolderChipState
 import { useCreateSession } from "./useCreateSession";
 import { useFadeScroll } from "../../lib/useFadeScroll";
 
-// The new-session landing (the sidebar's "Sessions"): the app's title with its version, the sessions used last as quick picks, and the
-// composer at the bottom. Sending the first message creates the session (the same call as the new-session dialog, with the model chosen in
-// the composer), starts its first turn and opens the chat.
-//
-// It is a tab of the dock (a draft chat pane, `Layout.ts`), so the open tabs stay: the first message binds that tab to the new session. Outside the dock
-// (no pane around it) there is no tab to bind, and the chat opens as a new tab, as before.
 
 type Recent = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
 
@@ -66,8 +60,6 @@ export function NewSessionScreen() {
   const list = useRecentSessions(project);
   const recent: Recent[] = useMemo(() => recentSessions(list.data ?? []), [list.data]);
 
-  // The palette's "New session" (`#/sessions?new=1`) and the chat's New session button land here: the composer is focused on arrival (the
-  // `autoFocus` of the Composer); the query is dropped so a reload does not repeat it.
   const path = useHashPath();
   useEffect(() => {
     if (hashParam(NEW_SESSION_PARAM) === "1") {
@@ -75,11 +67,8 @@ export function NewSessionScreen() {
     }
   }, [path]);
 
-  // The submit is optimistic: the chat opens at once on a session id made here, and the three calls (create, attach, start) run in the background
-  // (OptimisticSend.ts). A failure shows Retry in the chat; a retry resumes at the step that failed, on the session already made (SendSteps.ts).
   const send = async (text: string, files: readonly File[], references?: readonly ContextReference[]): Promise<void> => {
     const sessionId = newId();
-    // the client's id of the first turn: the host stores it on the turn, so the message drawn now and the stored turn are one card (features/chat/FirstTurn.ts)
     const externalRef = newId();
     const store: SendStore = { current: IDLE_SEND };
     let made: { readonly id: string; readonly labels: Readonly<Record<string, string>> } | null = null;
@@ -110,16 +99,13 @@ export function NewSessionScreen() {
         text,
       ),
       onStarted: () => {
-        // the session the caches hold is the client's guess (no model stamp, no head): the next read of it is the host's
         void queries.invalidateQueries({ queryKey: keys.sessions.get(sessionId) });
         dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.Started });
         if (files.length > 0) void queries.invalidateQueries({ queryKey: keys.files.all });
-        // a session made with no model choice records the model it runs on, after its turn started (SessionModel.ts)
         if (made !== null) void recordModel(client, made).catch((error: unknown) => void notifyError(error));
       },
       onFailed: notifyError,
     });
-    // the draft tab becomes the chat of the new session where it stands; the address then finds that tab open
     const { paneId } = pane;
     if (paneId !== null && workspace !== null) updateLayout(workspace.scope, (doc) => bindDraftPane(doc, paneId, sessionId, "Untitled session"));
     navigate(pathFor(SESSION_ROUTE, { id: sessionId }));

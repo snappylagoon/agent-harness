@@ -1,7 +1,5 @@
 import { perMillionToPerToken, perTokenToPerMillion } from "./Price";
 
-// The editable fields of the catalogue's rows, as the user file spells them (snake_case, docs/MODELS.md), and the pure part of the forms: a text per field in,
-// a patch out. A field left as it was is not in the patch; a field emptied that had a value is `null` (the user layer clears it).
 
 export type Dict = Record<string, unknown>;
 
@@ -9,7 +7,6 @@ export const FieldKind = { Text: "text", Int: "int", List: "list", Names: "names
 export type FieldKind = (typeof FieldKind)[keyof typeof FieldKind];
 
 export type FieldSpec = {
-  /** The dotted path of the field in the row; it names the field everywhere (`inherited`, the form). */
   readonly id: string;
   readonly path: readonly string[];
   readonly label: string;
@@ -42,7 +39,6 @@ export const PROVIDER_FIELDS: readonly FieldSpec[] = [
   fieldSpec("enabled", "Enabled", FieldKind.Bool),
 ];
 
-/** The fields a provider model has of its own, besides what it overrides. */
 export const LINK_OWN_FIELDS: readonly FieldSpec[] = [
   fieldSpec("model", "Model", FieldKind.Text, "The model it serves, or none when it is complete on its own."),
   fieldSpec("key", "Key", FieldKind.Key, "1 to 32 letters and digits: the short name that picks this link."),
@@ -60,7 +56,6 @@ export const getAt = (value: unknown, path: readonly string[]): unknown => {
   return at === null ? undefined : at;
 };
 
-/** Sets `value` at `path` in `target` (creating the objects on the way) and returns `target`. */
 export function setAt(target: Dict, path: readonly string[], value: unknown): Dict {
   let at = target;
   for (const step of path.slice(0, -1)) {
@@ -72,15 +67,12 @@ export function setAt(target: Dict, path: readonly string[], value: unknown): Di
   return target;
 }
 
-/** The patch that clears a field: the path with `null` at its end. */
 export const resetPatch = (field: FieldSpec): Dict => setAt({}, field.path, null);
 
-// A credential is a name, never a key.
 
 const CREDENTIAL_REF = /^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$/;
 const KEY_LOOKING = /^(sk-|sk_|AKIA|ASIA|ghp_|xox[abp]-|AIza)/;
 
-/** Why a credential reference is refused, or null: it is a name like `secret:env:NAME`, and anything that looks like a key is not accepted. */
 export function credentialProblem(text: string): string | null {
   const value = text.trim();
   if (KEY_LOOKING.test(value) || (!value.includes(":") && value.length >= 20)) {
@@ -89,7 +81,6 @@ export function credentialProblem(text: string): string | null {
   return CREDENTIAL_REF.test(value) ? null : "A credential reference is a name such as secret:env:NAME.";
 }
 
-// Text in, value out.
 
 export type Parsed = { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: string };
 const good = (value: unknown): Parsed => ({ ok: true, value });
@@ -126,10 +117,8 @@ export function parseField(field: FieldSpec, text: string): Parsed {
   }
 }
 
-/** A typed modality (an object with its own limits) cannot be edited as a name: the field is left to the YAML view. */
 export const isLocked = (field: FieldSpec, value: unknown): boolean => field.kind === FieldKind.Names && Array.isArray(value) && value.some((one) => typeof one !== "string");
 
-/** A stored value as the text of its box (a price per million tokens, a list joined by commas). */
 export function formatField(field: FieldSpec, value: unknown): string {
   if (value === undefined || value === null) {
     return "";
@@ -150,7 +139,6 @@ export const initialDraft = (fields: readonly FieldSpec[], current: Dict | undef
 
 export type PatchResult = { readonly patch: Dict; readonly errors: Readonly<Record<string, string>> };
 
-/** The patch a form makes: only the fields whose text changed; an emptied field that had a value is `null`. */
 export function buildPatch(fields: readonly FieldSpec[], current: Dict | undefined, draft: Readonly<Record<string, string>>): PatchResult {
   const patch: Dict = {};
   const errors: Record<string, string> = {};
@@ -177,7 +165,6 @@ export function buildPatch(fields: readonly FieldSpec[], current: Dict | undefin
   return { patch, errors };
 }
 
-/** A patch split into what to set and what to clear: the leaves that are `null` go to `unset` (the user layer clears them), the others to `set`. Empty objects are left out. */
 export function splitNulls(patch: Dict): { readonly set: Dict; readonly unset: Dict } {
   const set: Dict = {};
   const unset: Dict = {};

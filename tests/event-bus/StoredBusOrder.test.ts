@@ -34,10 +34,10 @@ describe.skipIf(!ON_SERVER)("StoredBus commit order (PostgreSQL)", () => {
     const stop = new AbortController();
     const iterator = bus.subscribe(["**"], { after: 0, signal: stop.signal })[Symbol.asyncIterator]();
     const early = await unitOf(store);
-    await bus.publish(event("a.early"), early); // seq 1, held open
-    await bus.publish(event("a.late")); // seq 2, committed first
+    await bus.publish(event("a.early"), early);
+    await bus.publish(event("a.late"));
     const received = take(iterator, 2);
-    await Bun.sleep(300); // the reader sees seq 2 but must wait for seq 1
+    await Bun.sleep(300);
     await early.commit();
     expect(seqs(await received)).toEqual([1, 2]);
     stop.abort();
@@ -63,7 +63,6 @@ describe.skipIf(!ON_SERVER)("StoredBus commit order (PostgreSQL)", () => {
 });
 
 describe("StoredBus holes", () => {
-  /** Three committed events, then seq `missing` removed: the same shape a rolled-back seq leaves on PostgreSQL. */
   async function withHole(clock: { now: number }, missing = 2): Promise<StoredBus> {
     const { store, bus } = await setup({ now: () => clock.now, holeWaitMs: 3000 });
     for (const name of ["a.one", "a.two", "a.three"]) {
@@ -99,7 +98,7 @@ describe("StoredBus holes", () => {
     const page = await bus.read(["**"], 0, 10);
     expect(seqs(page.events)).toEqual(expected);
     expect(page.head).toBe(head);
-    if (expected.length === 0) expect(page.floor).toBe(1); // a held read reports no gap
+    if (expected.length === 0) expect(page.floor).toBe(1);
   });
 
   it("a subscriber is released by the wait running out, not by a publish", async () => {

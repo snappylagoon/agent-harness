@@ -88,7 +88,6 @@ test.each([
   Object.defineProperties(strip, { clientWidth: { value: 100 }, scrollWidth: { value: 300 } });
   strip.scrollLeft = left;
   const event = new window.WheelEvent("wheel", { deltaY: dy, deltaX: dx, ctrlKey: ctrl, bubbles: true, cancelable: true });
-  // The test DOM WheelEvent constructor omits modifier keys.
   Object.defineProperty(event, "ctrlKey", { value: ctrl });
   fireEvent(strip, event);
   expect(strip.scrollLeft).toBe(next);

@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { CapabilityKind, UnavailableReason, type DictationCapability } from "@agent-harness/app/features/dictation/Capability";
 import { decideDictationButton, DictationButtonKind as K, NO_ENGINE_BUILD_REASON, type DestinationFacts } from "@agent-harness/app/features/dictation/ButtonState";
 
-// The decision table of the composer's microphone button: engine x model x destination x capability x status answered.
 
 const NOT_INSTALLED = "the speech engine @x/engine was not found (looked in nowhere)";
 const NO_BUILD = `${NO_ENGINE_BUILD_REASON} win32 arm64`;
@@ -18,7 +17,6 @@ function facts(engine: Engine, model: string, destination: string, percent: numb
     destination: { state: destination },
   };
 }
-// What the capability check says for these facts: the engine artifact is read from availability, a remote destination counts as present.
 const capabilityOf = (engine: Engine, destination: string): DictationCapability => (engine === "available" || destination === "remote" ? web : noEngine);
 const decide = (engine: Engine, model: string, destination: string, percent: number | null = null) =>
   decideDictationButton(facts(engine, model, destination, percent), capabilityOf(engine, destination));

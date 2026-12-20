@@ -8,9 +8,7 @@ import { SearchMcpWorld, searchMcpSteps } from "../SearchToolsMcp/SearchToolsMcp
 
 const REPO = resolve(import.meta.dir, "../../../..").replaceAll("\\", "/");
 
-/** A deployment on real models and a real CLI: the real providers, the real CLI row, and the real search tools. */
 export class SearchLiveWorld extends SearchMcpWorld {
-  /** The tool calls the turn made, as the events saw them: name and input, then what came back. */
   calls(): { name: string; input: unknown; result: string; error: boolean }[] {
     const found: { name: string; input: unknown; result: string; error: boolean }[] = [];
     for (const event of this.agentEvents as unknown as { kind: string; call?: { name: string; input?: unknown; output?: unknown; state?: string }; result?: unknown }[]) {
@@ -49,7 +47,6 @@ steps.step("the real providers are mounted", (world: SearchLiveWorld) => {
   );
 });
 
-// `registryAgent` now forwards the agent's model to the CLI harness; `defaults.model` on the row is kept as the fallback for a harness asked for with none.
 steps.step("the real {word} CLI is the harness {string} on the model {string}", (world: SearchLiveWorld, cli: string, id: string, model: string) => {
   const module = cli === "codex" ? "Codex.ts" : "ClaudeCode.ts";
   world.extraRows.push({ id, module: `${REPO}/packages/plugin-harnesses/src/${module}`, options: { defaults: { model } } });
@@ -60,7 +57,6 @@ steps.step("the earlier sessions are indexed and embedded", async (world: Search
   if (embedding === null) {
     throw new Error("no embedder: add 'the memory embedder is \"<provider:model>\"'");
   }
-  // the turns ended with the embedding seam set, so their edges were queued: the drain embeds
   const drained = await drainEmbeddings(world.sessionEnv, embedding);
   console.info("live: drain", JSON.stringify({ ...drained, byKind: undefined }));
   expect(drained.givenUp).toBe(0);

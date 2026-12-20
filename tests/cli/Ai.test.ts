@@ -17,7 +17,6 @@ const bytesOf = (text: string, type: string): Response => new Response(new TextE
 
 const PNG = Buffer.from("PNGDATA").toString("base64");
 
-/** The kinds table the fake serves: chat and embedding and speech work, video does not. */
 const KINDS = [
   { id: "chat", category: "text", paths: ["chat/completions"], scope: "ai", implemented: true, stream: true, async: false, backends: [], blocker: null },
   { id: "embedding", category: "vector", paths: ["embeddings"], scope: "ai", implemented: true, stream: false, async: false, backends: [], blocker: null },
@@ -25,7 +24,6 @@ const KINDS = [
   { id: "video", category: "media", paths: ["videos"], scope: "ai", implemented: false, stream: false, async: true, backends: [], blocker: "no provider" },
 ];
 
-/** An AiClient over a fake fetch: the answer is chosen by the route; every call is recorded. `statuses` are the job statuses a poll returns in turn. */
 function fakeAi(seen: Seen[] = [], statuses: string[] = ["queued", "completed"]) {
   const fetch = async (input: string, init?: RequestInit): Promise<Response> => {
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;

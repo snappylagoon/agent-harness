@@ -20,18 +20,14 @@ import { generateSecret } from "./Signature";
 import { assertPublicUrl, type FetchLike, guardedFetch, type Resolver } from "./UrlGuard";
 
 export const WEBHOOK_SOURCE = "plugin:webhooks";
-/** Events of this source are never delivered (the loop guard). */
 export const WEBHOOK_SOURCE_PREFIX = "webhook:";
-/** The type of the signed ping `test()` sends; it is not published on the bus. */
 export const WEBHOOK_TEST_EVENT_TYPE = "webhook.test";
 export const DEFAULT_TENANT = "default";
 export const DELIVERY_LOG_KEEP = 1000;
 export const DISABLED_BY_USER = "disabled_by_user";
 export const DISABLED_AFTER_FAILURES = "failing_for_more_than_a_day";
 
-/** Where the signing secrets live: the host plugs the encrypted secret store, tests a memory one. */
 export type SecretPort = {
-  /** Stores the value and returns its reference (`secret:db:<name>`). */
   set(name: string, value: string): Promise<string>;
   get(ref: string): Promise<string | null>;
   delete(ref: string): Promise<void>;
@@ -40,7 +36,6 @@ export type SecretPort = {
 export type WebhookServiceOptions = {
   store: IWebhookStore;
   bus: Bus;
-  /** `bus.consumer` bound to the bus. */
   consumer: ConsumerFactory;
   secrets: SecretPort;
   allowHttpLoopback?: boolean;
@@ -48,7 +43,6 @@ export type WebhookServiceOptions = {
   resolver?: Resolver;
   now?: () => number;
   random?: Random;
-  /** Passed through to every consumer (tests inject `sleep`). */
   consumerOptions?: Pick<ConsumerOptions, "sleep" | "now" | "leaseMs" | "renewMs" | "onGap">;
 };
 
@@ -76,7 +70,6 @@ export class WebhookService {
     return new Date(this.now()).toISOString();
   }
 
-  /** The secret is returned here once; only its reference is stored. */
   async create(input: CreateWebhook): Promise<{ subscription: WebhookSubscriptionRecord; secret: string }> {
     await assertPublicUrl(input.url, this.guardOptions());
     if (input.eventTypes.length === 0) {
@@ -148,7 +141,6 @@ export class WebhookService {
     return true;
   }
 
-  /** One signed ping, no retry; the attempt is logged like any other. */
   async test(id: string): Promise<WebhookDeliveryRecord | null> {
     const subscription = await this.options.store.getSubscription(id);
     if (!subscription) {
@@ -177,7 +169,6 @@ export class WebhookService {
     return this.options.store.listDeliveries(id, page);
   }
 
-  /** Starts a durable consumer `webhook:<id>` for every enabled subscription. */
   async start(): Promise<void> {
     for (const subscription of await this.options.store.listSubscriptions()) {
       await this.startOne(subscription);
@@ -210,19 +201,17 @@ export class WebhookService {
         maxAttempts: WEBHOOK_MAX_ATTEMPTS,
         onGap: (range) => {
           this.options.consumerOptions?.onGap?.(range);
-          this.gapWork = this.recordGap(subscription.id, range).catch(() => {}); // the hook is synchronous: a failed log write must not stop the consumer
+          this.gapWork = this.recordGap(subscription.id, range).catch(() => {});
         },
       },
     );
     this.consumers.set(subscription.id, handle);
   }
 
-  /** Resolves when the last gap record has been written (tests wait on it). */
   async gapRecorded(): Promise<void> {
     await this.gapWork;
   }
 
-  /** Events were lost to retention: the delivery log of the subscription says which range. */
   private async recordGap(subscriptionId: string, range: GapRange): Promise<void> {
     await this.options.store.addDelivery({
       id: newId(),
@@ -271,7 +260,6 @@ export class WebhookService {
     });
   }
 
-  /** The consumer handler: one attempt per call; throwing makes the bus retry, then park the event as a dead letter. */
   private async handle(id: string, event: BusEvent, attempts: Map<string, number>, delays: number[]): Promise<void> {
     if (event.source.startsWith(WEBHOOK_SOURCE_PREFIX)) {
       return;
@@ -319,7 +307,6 @@ export class WebhookService {
       await store.updateSubscription(id, { enabled: false, disabledReason: DISABLED_AFTER_FAILURES });
       attempts.delete(event.id);
       await this.publishFailed(subscription, event.seq, attempt);
-      // not awaited: stop() waits for the running handler, which is this one
       const handle = this.consumers.get(id);
       this.consumers.delete(id);
       void handle?.stop();

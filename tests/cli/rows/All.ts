@@ -71,5 +71,4 @@ export const GROUPS: Record<string, readonly Row[]> = {
   Versions: VersionsRows,
 };
 
-/** Every command row of every group. */
 export const ROWS: readonly Row[] = Object.values(GROUPS).flat();

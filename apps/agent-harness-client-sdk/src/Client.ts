@@ -5,31 +5,24 @@ import { AgentError, CLIENT_ERROR_CODES, toAgentError } from "./AgentError";
 import type { AgentClient, CallOptions, EventStream, FileDownload, RawNotification, UploadBody, UploadOptions } from "./Types";
 import { pluginCollection } from "./PluginData";
 
-/** A subscription before the case mapping: its notifications as they came. */
 export interface RawStream extends AsyncIterableIterator<RawNotification> {
   readonly cursor: string | null;
   close(): Promise<void>;
 }
 
-/** What a transport does for the client; the typed surface is built over it, so every transport has the same one. */
 export interface Transport {
   readonly kind: "rest" | "local";
-  /** One request and its answer: the wire `data`, or a `FileDownload` for a binary method. Throws an AgentError. */
   request(def: MethodDef, wire: Record<string, unknown>, options: UploadOptions, body?: UploadBody): Promise<unknown>;
-  /** The lines of an `ndjson` answer, in wire spelling. */
   lines(def: MethodDef, wire: Record<string, unknown>, options: CallOptions): AsyncIterable<unknown>;
-  /** A subscription. */
   subscribe(def: MethodDef, wire: Record<string, unknown>, options: CallOptions): RawStream;
   close(): Promise<void>;
 }
 
-/** Whether a feed event is the marker that ends a turn's feed. */
 export function endsFeed(event: unknown): boolean {
   const inner = (event as { e?: { kind?: unknown } } | null)?.e;
   return inner?.kind === "feed.end";
 }
 
-/** A resume cursor: a positive integer string (an event's `seq`) as a number; null for "", "0" or an opaque one, which never move the resume point. */
 export function numericCursor(cursor: string | null | undefined): number | null {
   if (typeof cursor !== "string" || !/^\d+$/.test(cursor)) {
     return null;
@@ -38,10 +31,8 @@ export function numericCursor(cursor: string | null | undefined): number | null 
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
-/** The loss marker of a watch or of a full queue: `{ kind: "gap", floor, head }`. */
 export type GapMarker = { readonly kind: "gap"; readonly floor: number; readonly head: number };
 
-/** The gap marker an event is, or null. A gap is never a duplicate and never has a schema of its own to pass. */
 export function asGap(event: unknown): GapMarker | null {
   const gap = event as { kind?: unknown; floor?: unknown; head?: unknown } | null;
   return gap !== null && typeof gap === "object" && gap.kind === "gap" && typeof gap.floor === "number" && typeof gap.head === "number" ? (gap as GapMarker) : null;
@@ -69,7 +60,6 @@ const toStream = (source: ByteSource): ReadableStream<Uint8Array> => {
   return source instanceof Blob ? (source.stream() as ReadableStream<Uint8Array>) : source;
 };
 
-/** A `FileDownload` over a stream, bytes or a blob. */
 export function makeDownload(parts: DownloadParts): FileDownload {
   const body = toStream(parts.body);
   const buffer = async (): Promise<Uint8Array> => new Uint8Array(await new Response(body).arrayBuffer());
@@ -87,7 +77,6 @@ export function makeDownload(parts: DownloadParts): FileDownload {
   };
 }
 
-/** SDK params to validated wire params; a mismatch is an `invalid_params` error and nothing is sent. */
 export function prepare(def: MethodDef, params: unknown): Record<string, unknown> {
   const wire = toWire(def.params, params ?? {}) as Record<string, unknown>;
   const checked = def.params.safeParse(wire);
@@ -113,7 +102,6 @@ function mapStream(def: MethodDef, raw: RawStream): EventStream<unknown> {
       if (item.done === true) {
         return { done: true, value: undefined };
       }
-      // a gap marker is spelled the same in both cases and `turns.follow` has no schema for it: it passes as it is
       return { done: false, value: asGap(item.value.event) !== null ? item.value.event : fromWire(event, item.value.event) };
     },
     async return() {
@@ -149,7 +137,6 @@ function operation(transport: Transport, def: MethodDef): (...args: unknown[]) =
   };
 }
 
-/** The typed client over a transport: one function per method, nested by its dotted name (`sessions.create`, `turns.queue.list`). */
 export function buildClient(transport: Transport): AgentClient {
   const byName = new Map<string, (...args: unknown[]) => unknown>();
   const client: Record<string, unknown> = {
@@ -186,7 +173,6 @@ export function buildClient(transport: Transport): AgentClient {
   return client as AgentClient;
 }
 
-/** A raw stream over an async iterable of notifications (the in-process subscription). It ends after `feed.end`. */
 export function rawStreamOf(iterable: AsyncIterable<RawNotification>, signal?: AbortSignal): RawStream {
   const iterator = iterable[Symbol.asyncIterator]();
   let cursor: string | null = null;
@@ -212,7 +198,6 @@ export function rawStreamOf(iterable: AsyncIterable<RawNotification>, signal?: A
           done = true;
           return { done: true, value: undefined };
         }
-        // only a positive integer moves the resume point; a gap moves it to its head
         const gap = asGap(item.value.event);
         const next = gap === null ? numericCursor(item.value.cursor) : numericCursor(String(gap.head));
         if (next !== null && next >= (numericCursor(cursor) ?? 0)) {

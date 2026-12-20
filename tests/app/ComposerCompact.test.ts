@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { COMPACT_BELOW, FOOTER_END, FOOTER_ROW, FOOTER_START, LABEL_HIDDEN, LabelTier, METER_COMPACT, STATUS_END, STATUS_FOLDERS_CHIP, STATUS_ROW, STATUS_START, STATUS_WORKSPACE_CHIP } from "@agent-harness/app/features/chat/ComposerCompact";
 
-// The collapse of the composer footer is pure CSS (container queries on `@container/chat`): what is testable here is the class each tier writes and the row that never wraps. Layout itself was measured in a browser (docs/APP.md).
 describe("the compact composer footer", () => {
   test("the footer has one label tier (the model button): the harness is a section of the model popover", () => {
     expect(Object.values(LabelTier)).toEqual(["primary"]);

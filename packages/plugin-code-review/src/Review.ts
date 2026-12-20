@@ -2,32 +2,22 @@ import { assertNever } from "@agent-harness/core";
 
 import { FailureClass, FindingState, ItemState, ReviewState } from "./Names";
 
-/**
- * The three state machines of a review (docs/specs/2026-12-17-code-review-plugin-plan.md, "State machines"). Each is one pure
- * step function over a discriminated union: an event that does not fit the state, or a repeat of a final one, returns the same
- * machine with `applied: false` and a reason. Nothing here reads a clock or a store.
- */
 
 export interface Step<M> {
   readonly machine: M;
   readonly applied: boolean;
-  /** Why the event was not applied; null when it was. */
   readonly reason: string | null;
 }
 
 const applied = <M>(machine: M): Step<M> => ({ machine, applied: true, reason: null });
 const refused = <M>(machine: M, reason: string): Step<M> => ({ machine, applied: false, reason });
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Review
 
-/** What the review knows of its files: the tally the terminal rule reads. */
 export interface ItemTally {
   readonly selected: number;
   readonly completed: number;
   readonly reused: number;
   readonly failed: number;
-  /** The class of the first failed file, for a review whose every file failed. */
   readonly firstFailure: FailureClass;
 }
 
@@ -58,7 +48,6 @@ export const NEW_REVIEW: ReviewMachine = { state: ReviewState.Selecting };
 const FINAL_REVIEW: ReadonlySet<ReviewState> = new Set([ReviewState.Complete, ReviewState.Partial, ReviewState.Failed, ReviewState.Skipped, ReviewState.Cancelled]);
 export const isFinalReview = (state: ReviewState): boolean => FINAL_REVIEW.has(state);
 
-/** The terminal state a tally gives, or null while a file is still open. The rule of ocr's `computeTerminal`. */
 export function terminalOf(tally: ItemTally): ReviewMachine | null {
   if (tally.selected === 0) return { state: ReviewState.Skipped };
   if (tally.completed + tally.reused + tally.failed < tally.selected) return null;
@@ -88,8 +77,6 @@ export function reviewStep(machine: ReviewMachine, event: ReviewEvent): Step<Rev
   }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Item (one file)
 
 export type ItemMachine =
   | { readonly state: typeof ItemState.Excluded }
@@ -109,7 +96,6 @@ export type ItemEvent =
   | { readonly kind: typeof ItemEventKind.Reuse }
   | { readonly kind: typeof ItemEventKind.Fail; readonly failure: FailureClass };
 
-/** A file starts excluded or selected: the gates decide, and no event moves a file out of `excluded`. */
 export function itemStep(machine: ItemMachine, event: ItemEvent): Step<ItemMachine> {
   switch (machine.state) {
     case ItemState.Excluded:
@@ -126,7 +112,6 @@ export function itemStep(machine: ItemMachine, event: ItemEvent): Step<ItemMachi
           return assertNever(event, "item event");
       }
     case ItemState.Completed:
-      // the same final event again is a no-op; any other is a mistake of the caller
       return refused(machine, event.kind === ItemEventKind.Complete ? "already completed" : `${event.kind} after completed`);
     case ItemState.Reused:
       return refused(machine, event.kind === ItemEventKind.Reuse ? "already reused" : `${event.kind} after reused`);
@@ -138,8 +123,6 @@ export function itemStep(machine: ItemMachine, event: ItemEvent): Step<ItemMachi
   }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Finding
 
 export const FindingEventKind = {
   Confirm: "confirm",
@@ -151,10 +134,8 @@ export const FindingEventKind = {
 } as const;
 export type FindingEventKind = (typeof FindingEventKind)[keyof typeof FindingEventKind];
 
-/** A finding's state is a plain value: no state carries data of its own. */
 export type FindingMachine = FindingState;
 
-/** The legal moves, as data: state, event, next state. The step function reads this table. */
 export const FINDING_TRANSITIONS: readonly (readonly [FindingState, FindingEventKind, FindingState])[] = [
   [FindingState.Pending, FindingEventKind.Confirm, FindingState.Confirmed],
   [FindingState.Pending, FindingEventKind.Dismiss, FindingState.Dismissed],
@@ -171,7 +152,6 @@ export function findingStep(machine: FindingMachine, event: FindingEventKind): S
   return row === undefined ? refused(machine, `${event} in ${machine}`) : applied(row[2]);
 }
 
-/** The event that a triage state asks for, from the state the caller names. `pending` is a reopen. */
 export function eventForTriage(target: FindingState): FindingEventKind | null {
   switch (target) {
     case FindingState.Confirmed:
@@ -185,7 +165,6 @@ export function eventForTriage(target: FindingState): FindingEventKind | null {
     case FindingState.Pending:
       return FindingEventKind.Reopen;
     case FindingState.Removed:
-      // only the filter removes a finding, never a person's triage
       return null;
     default:
       return assertNever(target, "finding state");

@@ -4,8 +4,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { MODEL_LABEL } from "@agent-harness/app/features/chat/Settings";
 import { effectiveModelOf, recordModel } from "@agent-harness/app/features/chat/SessionModel";
 
-// A session always records the model it runs on (the label `model`), so the sidebar row, the archived list and the CLI can name it. A session made with no
-// choice gets the model its own settings resolve; a session made with a choice keeps it. The demo's resolved model is `demo:fast`.
 
 const DEMO_MODEL = "demo:fast";
 

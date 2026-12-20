@@ -7,14 +7,11 @@ import type { IAuth, IAuthCredential, IAuthRefusal, IAuthResult } from "@agent-h
 
 import { Frames, cleanup, startServer } from "./Support";
 
-// The connection of one socket is a state machine (Ws.ts): a second hello while authenticating is refused, a subscription slot is
-// reserved before the await, a socket that closes mid-await never registers, and a token that stops being valid ends the subscriptions.
 
 afterEach(cleanup);
 
 const ANN = AiCallerSchema.parse({ id: "ann" });
 
-/** An auth seam of the test: `delayMs` before it answers, and `revoked` tokens are refused. */
 function controllable(delayMs = 0) {
   const state = { calls: 0, revoked: new Set<string>() };
   const auth: IAuth = {

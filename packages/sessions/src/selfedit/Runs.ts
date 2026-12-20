@@ -26,16 +26,12 @@ export interface SelfEditRunFence { readonly jobId: string; readonly attempt: nu
 export interface SelfEditRunPorts {
   readonly tenant: string;
   readonly processIdentity: SelfEditProcessIdentity;
-  /** Canonical effect-owner lease, distinct from the preparation adapter's filesystem lock. Release after binding commits. */
   readonly reserveChild: (jobId: string) => Promise<() => void | Promise<void>>;
   readonly preparation: Pick<SelfEditPreparationAdapter, "prepare" | "cleanup">;
   readonly turns: SubAgentTurns;
   readonly read?: SelfEditRead;
-  /** Trusted binding may retain its verified ephemeral credential owner for later authorized gates. */
   readonly credentials?: (receipt: SelfEditPreparationReceipt) => Promise<SelfEditCredentialPort>;
-  /** Existing committed job event/invalidation owner calls this; replay is checked against canonical storage. */
   readonly watch: (jobId: string, changed: () => void) => () => void;
-  /** Process owner must prove all consumers it authorized stopped; direct parent exit alone is insufficient. */
   readonly confirmConsumersStopped: (binding: SelfEditChildBinding, operations: SelfEditOperationOwner) => Promise<boolean>;
 }
 type DelegateInput = Parameters<SessionDelegateRunner["run"]>[0];
@@ -43,14 +39,12 @@ interface SelfEditChildRunCommon {
   readonly fence: SelfEditRunFence;
   readonly capture: CapturedPreparation;
   readonly parentTurnId: string;
-  /** Effective grant from the existing trusted parent invocation, including turn-only caps. */
   readonly parentPermissions: AiPermissionSettings;
   readonly parentAutoApprove?: AiToolAccess | null;
   readonly delegate: DelegateInput;
 }
 export type SelfEditChildRunInput = SelfEditChildRunCommon & (
   | { readonly role: typeof SelfEditRunRole.Builder; readonly receipt: SelfEditPreparationReceipt;
-      /** Trusted config maps exact authorized commands to permitted credential names, never values. */
       readonly credentialNames: Readonly<Record<string, readonly string[]>> }
   | { readonly role: typeof SelfEditRunRole.Reviewer; readonly workspace: SelfEditWorkspace | SelfEditTrialWorkspace }
 );
@@ -61,7 +55,6 @@ export interface SelfEditChildRunReceipt {
   readonly executionMode: typeof SelfEditExecutionMode.TrustedSameUser;
 }
 
-/** Vertical effect runner, using the canonical job reducer/service and existing session/issue delegate owner. */
 export class SelfEditRuns {
   constructor(private readonly env: SessionEnv, private readonly caller: AiCaller, private readonly ports: SelfEditRunPorts) {}
   private service(env = this.env): SelfEditJobsService { return new SelfEditJobsService({ uow: env.uow, access: env.access, tenant: this.ports.tenant, now: () => env.clock.now() }); }
@@ -151,7 +144,6 @@ export class SelfEditRuns {
       if (builder) {
         credentials = this.ports.credentials ? await this.ports.credentials(input.receipt) : await SelfEditCredentials.open(input.receipt, this.env.redactor);
         await validate();
-        // The copied file is consumed only here. No implicit Bun/Vite/dotenv loader can read it in the child's cwd.
         await this.ports.preparation.cleanup(input.capture, input.receipt);
       }
       if (!credentials.safe(JSON.stringify(job.authorization.commands))) throw new Error("Command argv contains sensitive material");

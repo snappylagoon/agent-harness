@@ -1,16 +1,3 @@
-/**
- * The ACP client: one agent process, one session, driven through the `AcpSession` reducer.
- *
- * `AcpClient.start` spawns the agent (or `AcpClient.over` takes a duplex, for tests), then `open` runs
- * initialize -> authenticate -> session/new (or session/load to resume). `prompt` sends `session/prompt` and
- * resolves with how the turn stopped. `cancel` sends the `session/cancel` NOTIFICATION; if the agent does not
- * confirm within `cancelTimeoutMs` the session goes to `closing` and the process is killed. A process exit in any
- * state is `closed`; a turn in flight is reported lost.
- *
- * The client answers `session/request_permission` by calling the owner's `onPermission` (which waits for a person).
- * It does not implement client file or terminal methods (agha v1): they are answered "method not found", and
- * `initialize` advertises no such capability.
- */
 import {
   AcpAgentMethod,
   AcpAgentNotification,
@@ -54,7 +41,6 @@ import type { AcpDialect } from "./Dialect";
 export const DEFAULT_CANCEL_TIMEOUT_MS = 10_000;
 export const DEFAULT_INITIALIZE_TIMEOUT_MS = 30_000;
 
-/** The client could not get to an idle session: `code` is an `AiErrorCode` (or a CLI code) for the turn's failed end. */
 export class AcpStartError extends Error {
   constructor(
     readonly code: string,
@@ -65,12 +51,9 @@ export class AcpStartError extends Error {
   }
 }
 
-/** What the owner gives the client: where the session's facts go. */
 export interface AcpClientHandlers {
   onUpdate(update: AcpSessionUpdate, turnId: string): void;
-  /** Answer a permission request: wait for a person and return the outcome. */
   onPermission(params: AcpRequestPermissionParams, turnId: string): Promise<AcpRequestPermissionResult>;
-  /** The process exited (or the connection closed) while a turn ran. */
   onTurnLost(reason: string): void;
 }
 
@@ -86,7 +69,6 @@ export interface AcpClientOptions {
 export interface AcpOpened {
   readonly sessionId: string;
   readonly resumed: boolean;
-  /** Why a requested resume did not happen; `null` when it did, or none was asked for. */
   readonly resumeNote: string | null;
   readonly agent: AcpInitializeResult;
 }
@@ -98,7 +80,6 @@ export type AcpPromptOutcome =
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0);
 
-/** Extract `AiUsage` from an ACP `session/prompt` result (`result.usage` or `result._meta.usage`), or `null` when absent. */
 export function usageOfAcpResult(result: unknown): AiUsage | null {
   if (typeof result !== "object" || result === null || Array.isArray(result)) return null;
   const r = result as Record<string, unknown>;
@@ -147,14 +128,12 @@ export class AcpClient {
     process?.onExit((description) => this.dispatch({ kind: AcpSessionEventKind.ProcessExit, reason: description }));
   }
 
-  /** Spawn the agent process of the dialect. `command` replaces the executable (a stub, a resolved path). */
   static start(options: AcpClientOptions & { command?: readonly string[] | null; env: Readonly<Record<string, string>> }): AcpClient {
     const executable = options.command ?? [options.dialect.executable];
     const proc = spawnAcpProcess({ argv: [...executable, ...options.dialect.argv], cwd: options.cwd, env: options.env });
     return new AcpClient(options, proc.duplex, proc);
   }
 
-  /** Run over an existing duplex (tests with a scripted peer). */
   static over(duplex: AcpDuplex, options: AcpClientOptions): AcpClient {
     return new AcpClient(options, duplex, null);
   }
@@ -163,7 +142,6 @@ export class AcpClient {
     return this.session;
   }
 
-  /** What the agent said on stderr, for an error message. */
   stderr(): string {
     return this.process?.stderr() ?? "";
   }
@@ -172,7 +150,6 @@ export class AcpClient {
     return this.initialized;
   }
 
-  // ---- the reducer ----
 
   private dispatch(event: AcpSessionEvent): AcpEffect {
     const { state, effect } = reduceAcpSession(this.session, event);
@@ -211,7 +188,6 @@ export class AcpClient {
     this.cancelTimer = null;
   }
 
-  // ---- what the agent sends ----
 
   private receiveUpdate(params: unknown): void {
     const parsed = parseAcpSessionUpdate(params);
@@ -229,9 +205,7 @@ export class AcpClient {
     return await this.options.handlers.onPermission(params as AcpRequestPermissionParams, this.turnId);
   }
 
-  // ---- the session ----
 
-  /** initialize, authenticate, then a new session or a loaded one. Throws `AcpStartError`; the client is then closed. */
   async open(resumeId: string | null = null): Promise<AcpOpened> {
     const { dialect } = this.options;
     this.dispatch({ kind: AcpSessionEventKind.Spawned });
@@ -276,7 +250,6 @@ export class AcpClient {
     const method = this.options.dialect.authenticateMethodId;
     const offered = init.authMethods ?? [];
     if (method === null || offered.length === 0) {
-      // nothing to sign in to (the agent lists no method): the person's own login, if any, is used by the agent
       this.dispatch({ kind: AcpSessionEventKind.AuthenticateOk });
       return;
     }
@@ -310,7 +283,6 @@ export class AcpClient {
     return new AcpStartError(AiErrorCode.CliApiError, `the agent failed to start: ${message}${suffix}`);
   }
 
-  /** Set the session mode (`default`, `auto`, ...) while idle. Ignores unsupported mode errors. */
   async setMode(modeId: string): Promise<void> {
     const current = this.session;
     if (current.phase !== AcpSessionPhase.Idle) return;
@@ -320,11 +292,9 @@ export class AcpClient {
         modeId,
       });
     } catch {
-      // An ACP agent that does not support session/set_mode keeps its default.
     }
   }
 
-  /** Set a session config option (`model`, `thought_level`, ...) while idle. Ignores unsupported option errors. */
   async setConfigOption(configId: string, value: string): Promise<void> {
     const current = this.session;
     if (current.phase !== AcpSessionPhase.Idle) return;
@@ -335,11 +305,9 @@ export class AcpClient {
         value,
       });
     } catch {
-      // An ACP agent that does not support a given config option keeps its default.
     }
   }
 
-  /** Send a prompt. Resolves when the turn ended, the process was lost, or the agent answered with an error. */
   async prompt(turnId: string, text: string): Promise<AcpPromptOutcome> {
     const before = this.session;
     if (before.phase !== AcpSessionPhase.Idle) {
@@ -362,13 +330,11 @@ export class AcpClient {
     } catch (error) {
       if (error instanceof AcpClosedError) return { kind: "lost", reason: this.describeExit(error.reason) };
       const message = error instanceof Error ? error.message : String(error);
-      // the agent answered with an error: the session is not trusted any more
       this.dispatch({ kind: AcpSessionEventKind.CloseRequested, reason: message });
       return { kind: "failed", message };
     }
   }
 
-  /** Ask the agent to stop the turn (a notification). Without a confirm in time, the process is killed. */
   cancel(turnId: string): void {
     if (!canCancel(this.session)) return;
     const effect = this.dispatch({ kind: AcpSessionEventKind.CancelRequested, turnId });
@@ -379,7 +345,6 @@ export class AcpClient {
     );
   }
 
-  /** Stop the process tree and close. Safe to call more than once. */
   async close(reason = "closed by the harness"): Promise<void> {
     this.dispatch({ kind: AcpSessionEventKind.CloseRequested, reason });
     this.connection.close(reason);

@@ -5,8 +5,6 @@ import type { SlotPosition } from "../../slots/Slots";
 import { edgeAlign } from "./EdgeAlign";
 import { Tip } from "./Tip";
 
-// One icon button of the sidebar's bar, for the route table's entries (`RouteNav.tsx`) and the manifest's (`slots/Manifest.tsx`) alike: a Link
-// when it goes to an app route, a button when it does something else (open an address outside the app). `aria-current="page"` marks the open screen.
 
 const LOOK =
   "relative inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground";
@@ -16,11 +14,8 @@ export type NavItemLinkProps = {
   readonly icon: ReactNode;
   readonly position: SlotPosition;
   readonly active: boolean;
-  /** An app path: the item is a link. */
   readonly to?: string;
-  /** Otherwise: what the button does. */
   readonly onPress?: () => void;
-  /** Drawn on the icon (a count, a dot). */
   readonly badge?: ReactNode;
 };
 

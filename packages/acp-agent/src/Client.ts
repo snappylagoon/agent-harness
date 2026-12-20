@@ -1,11 +1,8 @@
-// The client the host drives, as a port: the calls `agha acp` makes and the fields it reads, nothing more. A library package never
-// imports an app, so the `AgentClient` of the client SDK is not named here: the CLI passes it in, and it fits this shape.
 
 type Page = { readonly items: readonly unknown[]; readonly nextCursor?: string | null };
 type McpServerView = { readonly id: string; readonly transport: string; readonly status: string; readonly error: string | null };
 type McpServerSpec = { readonly [key: string]: unknown };
 
-/** A followed feed: lines as they come, and the cursor of the last one. */
 export interface AcpFeed extends AsyncIterable<unknown> {
   readonly cursor?: string | null;
 }
@@ -43,6 +40,5 @@ export interface AcpHostClient {
   };
 }
 
-/** An error of the client SDK: it keeps a stable `code` (a duck check, so this package does not import the SDK). */
 export const isCodedError = (value: unknown): value is Error & { readonly code: string } =>
   value instanceof Error && typeof (value as { code?: unknown }).code === "string";

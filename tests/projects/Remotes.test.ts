@@ -4,7 +4,6 @@ import { ForgeId } from "@agent-harness/core/Projects";
 import { GitError } from "@agent-harness/plugin-projects/Git";
 import { forgeOf, parseRemoteUrl, readRemotes } from "@agent-harness/plugin-projects/Remotes";
 
-// Remote URL forms and forge ids (docs/PROJECTS.md).
 
 describe("parseRemoteUrl", () => {
   test.each<[url: string, host: string, owner: string, repo: string, forge: ForgeId | null, extra: object]>([

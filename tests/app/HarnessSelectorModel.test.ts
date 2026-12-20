@@ -16,7 +16,6 @@ import type { HarnessPick } from "@agent-harness/app/features/chat/HarnessSelect
 import { harnessEntries } from "@agent-harness/app/features/chat/Models";
 import type { HarnessWire } from "@agent-harness/app/features/settings/HarnessesModel";
 
-// The pure part of the composer's Harness selector: the save state, the choices, the model carried over a switch.
 
 const saving = (shown: string, inFlight: string, queued: string | null): HarnessPick => ({ kind: HarnessPickKind.Saving, shown, inFlight, queued });
 const failed = (attempted: string): HarnessPick => ({ kind: HarnessPickKind.Failed, attempted });

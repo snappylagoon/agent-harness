@@ -24,16 +24,12 @@ import {
 } from "@agent-harness/sessions";
 import { searchSessionHistory, searchSessionMemory } from "@agent-harness/sessions/services";
 
-// Live drain and search: a small libSQL store in a temp folder with facts, turn edges and turn summaries, drained by a
-// real embedding model, then searched by meaning with queries that share no word with what they must find.
-// Usage: bun examples/LiveSearchStore.ts <provider:model> [dimensions]
 const model = process.argv[2] ?? "ollama:nomic-embed-text:latest";
 const dimensions = process.argv[3] ? Number(process.argv[3]) : undefined;
 const tenant = "acme";
 const caller = AiCallerSchema.parse({ id: "ann" });
 
 const dir = mkdtempSync(join(tmpdir(), "live-search-"));
-// the host opens the store, the model providers and the embedding model; the store is seeded and searched through its env
 const host = await createHost({
   plugins: [
     { id: "clock", module: "@agent-harness/plugin-clock/System" },
@@ -50,7 +46,6 @@ const host = await createHost({
 const env = await host.env();
 const uow = env.uow;
 await uow.sessionTypes.add(newSessionType({ code: "chat", name: "Chat" }));
-// facts are found across sessions only when the type shares them: "owner" shares one person's facts across that person's sessions
 await uow.sessionTypes.addSettings(
   newSessionTypeSettings({ sessionType: "chat", version: 1, config: { operations: { memory: { options: { visibility: "owner" } } } } as never, runtime: { graph: "chat", harness: null } }),
 );

@@ -1,4 +1,3 @@
-// Small readers for loosely typed payloads (feed events and open maps are `unknown` by contract): each returns a safe default.
 
 export type Dict = Record<string, unknown>;
 
@@ -10,7 +9,6 @@ export const asString = (value: unknown, fallback = ""): string => (typeof value
 
 export const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
-/** The first of `keys` that `source` has: open maps are camelCase today, a snake_case spelling is read too. */
 export const pick = (source: Dict, ...keys: string[]): unknown => {
   for (const key of keys) {
     if (key in source) {
@@ -20,7 +18,6 @@ export const pick = (source: Dict, ...keys: string[]): unknown => {
   return undefined;
 };
 
-/** A value as text for display: a string as is, anything else as indented JSON. */
 export const show = (value: unknown): string => {
   if (typeof value === "string") {
     return value;

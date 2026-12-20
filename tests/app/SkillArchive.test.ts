@@ -7,7 +7,6 @@ import { isAgentError } from "@agent-harness/client-sdk";
 import { ArchiveProblem, FOLDER_UPLOAD_LIMITS, folderNameOf, isZipName, readFolder, zipFolder } from "@agent-harness/app/features/settings/SkillArchive";
 import type { FolderFile } from "@agent-harness/app/features/settings/SkillArchive";
 
-// Skills from a zip or a folder chosen in the Skills tab: what is sent, and the demo world's answers through the real client with every answer validated.
 
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 const file = (path: string, text = "x"): FolderFile => ({ path, data: enc(text) });

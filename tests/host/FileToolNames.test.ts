@@ -9,7 +9,6 @@ import type { IHost } from "@agent-harness/host";
 import { ATTACHMENT_LIST, ATTACHMENT_READ } from "@agent-harness/sessions/FileTools";
 import { quietChat } from "./QuietChat";
 
-// The attachment tools (plugin `tools-files`) and the working-folder file tools mount in one host: each id exists once.
 
 const dirs: string[] = [];
 const hosts: IHost[] = [];
@@ -20,7 +19,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds
     }
   }
 });

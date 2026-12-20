@@ -12,24 +12,15 @@ import type { ExecutorMap } from "./Executor";
 import type { HistoryBounds, IOperationHistory } from "./History";
 import type { OperationContext } from "./RunOperation";
 
-/** What a node adds to the context of a run beyond what the turn gives it. */
 export type NodeRun = {
-  /** The operation the node runs. */
   readonly operation: OperationId;
-  /** The node's name on the event. */
   readonly node: string;
   readonly trigger: OperationTrigger;
   readonly history?: IOperationHistory;
   readonly historyBounds?: HistoryBounds;
-  /** Executors added to the chat one (a decision model; a test's fake). */
   readonly executors?: ExecutorMap;
 };
 
-/**
- * The settings for an operation a graph or a caller places on purpose. The table's defaults say whether the sessions layer puts
- * an operation in a graph; a node that is placed runs unless a layer switched it off (`enabled: false` on the operation, or on its
- * aspect), as before the operations had an `enabled` of their own.
- */
 export function placedOperations(operations: OperationsSettings | undefined, id: OperationId): OperationsSettings | undefined {
   if (operationSettings(operations, id).enabled) {
     return operations;
@@ -43,10 +34,6 @@ export function placedOperations(operations: OperationsSettings | undefined, id:
   return { ...operations, [entry.aspect]: { ...aspect, operations: { ...aspect.operations, [entry.operation]: { ...own, enabled: true } } } } as OperationsSettings;
 }
 
-/**
- * The context of a run inside a turn: the turn's settings, prompts, model client and redactor, its allowance for side calls,
- * and a signal that aborts when the turn is canceled. The tenant is the sessions layer's to fill in when it stores the run.
- */
 export function operationContextOf(step: AiGraphStep, context: AiAgentContext, run: NodeRun): OperationContext {
   const controller = new AbortController();
   if (step.cancellation.requested !== null) {

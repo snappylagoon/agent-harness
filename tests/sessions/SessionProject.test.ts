@@ -21,7 +21,6 @@ afterEach(() => {
   }
 });
 
-/** `folders` are the task folders made under the project's `workspaces` folder. */
 async function world(folders: readonly string[] = ["fix-1.2", "one", "two"]) {
   const root = mkdtempSync(join(tmpdir(), "sp-"));
   roots.push(root);

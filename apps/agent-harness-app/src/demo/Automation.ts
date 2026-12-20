@@ -12,7 +12,6 @@ type Source = { name: string; source: string; manifest: AutomationScriptDocument
 const hash = async (source: string): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source))), (byte) => byte.toString(16).padStart(2, "0")).join("");
 const summary = ({ source: _source, ...document }: AutomationScriptDocument): AutomationScriptSummary => structuredClone(document);
 
-/** In-memory authoring only; exact bytes, optimistic revisions and private facts mirror the catalogue API. */
 export function createAutomation(context: DemoContext, publish: DemoBus["publish"]): Script {
   const entries = new Map<string, Entry>();
   const current = (entry: Entry): AutomationScriptDocument => entry.revisions.at(-1)!;

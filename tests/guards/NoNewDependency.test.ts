@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-// Section 5, item 8 of docs/specs/EVENT_BUS_PLAN.md: the event bus work adds no third-party dependency. `dependencies-recorded.json` is the list of
-// third-party dependencies per package.json as of the commit before that work, plus `pg` in packages/storage-mikro-postgres (the dedicated LISTEN client of I3, the one driver the event wake-up needs outside the pool); a workspace link (`@agent-harness/*`, `workspace:`, `file:`) may be added freely.
 
 const root = join(import.meta.dir, "..", "..");
 const recorded: Record<string, Record<string, string>> = JSON.parse(readFileSync(join(import.meta.dir, "dependencies-recorded.json"), "utf8"));
@@ -22,7 +20,6 @@ function packageDirs(): string[] {
 
 const isThirdParty = (name: string, range: string) => !name.startsWith("@agent-harness/") && !/^(workspace|file|link):/.test(range);
 
-/** The `package: dependency` lines of every third-party dependency that the recorded list does not allow. */
 function violations(): string[] {
   const found: string[] = [];
   for (const dir of packageDirs()) {
@@ -30,7 +27,6 @@ function violations(): string[] {
     for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
       for (const [name, range] of Object.entries<string>(json[field] ?? {})) {
         if (!isThirdParty(name, range)) continue;
-        // a new package declares no runtime dependency; its tooling (types, compiler) must be one the repository already uses
         const allowed = NEW_PACKAGES.includes(dir) ? field === "devDependencies" && known.has(name) : recorded[dir]?.[name] !== undefined;
         if (!allowed) found.push(`${dir}: ${name}@${range} (${field})`);
       }

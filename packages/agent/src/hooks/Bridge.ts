@@ -6,7 +6,6 @@ import { HOOK_EVENT_NAMES } from "./Names";
 import { notificationSink } from "./Notifications";
 import type { TurnHooks } from "./TurnHooks";
 
-/** The descriptors that read a loop event, by the event kind they read: built once from each descriptor's `source.kinds`. */
 const READERS: ReadonlyMap<string, readonly HookEventDescriptor[]> = (() => {
   const byKind = new Map<string, HookEventDescriptor[]>();
   for (const name of HOOK_EVENT_NAMES) {
@@ -21,15 +20,8 @@ const READERS: ReadonlyMap<string, readonly HookEventDescriptor[]> = (() => {
   return byKind;
 })();
 
-/** The loop event kinds the bridge reads: what `HookBridge` listens to. */
 export const BRIDGED_KINDS: ReadonlySet<string> = new Set(READERS.keys());
 
-/**
- * `HookBridge`: the loop's events become hook events. `sink` is an event sink of the turn: for each loop event it asks the
- * descriptors that read that kind (`fromLoop`) for the payload fields and fires the event through the turn's hooks, stamped
- * with the loop event's own `at` and `seq`. Delivery is queued by the dispatcher, so a turn never waits on a hook, and the
- * sink never throws.
- */
 export class HookBridge {
   private readonly hooks: TurnHooks;
 

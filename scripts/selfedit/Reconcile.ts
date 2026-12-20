@@ -7,7 +7,6 @@ import { SelfEditJobsService } from "@agent-harness/sessions/services";
 import { SupervisorEffectKind as K, SupervisorPhase as S, SupervisorResultKind as R, sameSupervisorIdentity, type SupervisorReceipt } from "./SupervisorContract";
 import type { SupervisorJournal } from "./SupervisorJournal";
 
-/** Private native evidence. Endpoint generations are per launch, separate from the canonical job lease. */
 export type SelfEditRuntimeAcceptance = {
   supervisorReceiptId: string;
   connectionRef: string;
@@ -21,18 +20,15 @@ export type SelfEditSupervisorCatchUp = {
   jobId: string;
   journal: SupervisorJournal;
   unitOfWork(): Promise<ISessionUnitOfWork>;
-  /** Queries the actual surviving owner and its saved ACK, including birth identity; must not open another database writer. */
   assertAcceptance(acceptance: SelfEditRuntimeAcceptance): Promise<void>;
   acceptance: SelfEditRuntimeAcceptance;
 };
 export type SelfEditSupervisorRecovery = Pick<SelfEditSupervisorCatchUp, "tenant" | "jobId" | "journal" | "unitOfWork"> & {
-  /** Current native owner validates this exact accepted job identity; no PID-only liveness. */
   assertOwner(): Promise<void>;
 };
 const forward = [K.Drain, K.StopOld, K.Snapshot, K.Activate, K.StartNew, K.Check] as const;
 function refuse(): never { throw new Error("self_edit_supervisor_evidence_invalid"); }
 
-/** Unknown external ownership is an observable recovery requirement, never evidence of a successful rollback. */
 export async function commitSelfEditSupervisorRecovery(input: SelfEditSupervisorRecovery): Promise<SelfEditJob> {
   await input.assertOwner();
   const last = input.journal.latest;
@@ -56,11 +52,6 @@ export async function commitSelfEditSupervisorRecovery(input: SelfEditSupervisor
   } catch (error) { await uow.rollback(); throw error; }
 }
 
-/**
- * Health and continuity ACK precede this one transaction; admission release follows its successful commit.
- * The external journal remains authoritative while the old engine/database writer is absent.
- * No endpoint credentials or process diagnostics are copied into canonical facts or public events.
- */
 export async function commitSelfEditSupervisorResult(input: SelfEditSupervisorCatchUp): Promise<SelfEditJob> {
   const { acceptance } = input;
   if (!input.tenant.trim() || !input.jobId.trim() || !/^[A-Za-z0-9_.:-]{1,128}$/.test(acceptance.connectionRef) ||

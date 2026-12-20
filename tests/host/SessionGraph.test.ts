@@ -9,8 +9,6 @@ import type { IHost } from "@agent-harness/host";
 import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
 import { updateSessionTypeSettings } from "@agent-harness/sessions/services/SessionTypeSettings";
 
-// The host's own agent (`agent: { model }`) runs the session graph of the session type: what `graph` switches on happens, and
-// what it switches off does not. Here the title; the fake model's scripted reply is no title, so the first sentence names it.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -40,12 +38,10 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
 
-/** One turn of a new session (named by hand when `title` is given), waited for; the session as it ends. */
 async function turn(host: IHost, title?: string) {
   const { session } = await host.createSession({ caller: ann, ...(title === undefined ? {} : { title }) });
   const started = await host.startTurn({ caller: ann, sessionId: session.id, message: "Plan my trip to Lisbon" });

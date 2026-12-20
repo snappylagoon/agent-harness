@@ -10,9 +10,6 @@ import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { quietChat } from "./QuietChat";
 
-// A manual operation (summary, title) builds the session's agent while its own unit holds the single libSQL connection. The host's agent source
-// used to read the project binding through a second unit, which waited for that lease for ever (G06a, G13, G01 on Bedrock). The registry source
-// and a real libSQL file are the path; a hang shows as the bound below.
 
 const caller = AiCallerSchema.parse({ id: "quiet-chat" });
 const BOUND_MS = 15_000;
@@ -25,7 +22,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });

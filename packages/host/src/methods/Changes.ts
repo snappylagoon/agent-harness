@@ -1,19 +1,3 @@
-/**
- * The domain change view (G9): what changed in the stores, for a server's `sessions.watch`, `approvals.watch`, `jobs.watch`
- * and `memory.watch`. It is a **view over the event bus** (docs/EVENT_BUS.md): the repositories append an event in the transaction
- * of each write, and `changes()` subscribes to those events and reads the row each one names, by id. Nothing here polls, keeps a
- * mark or buffers: a subscriber reads the log at its own pace, so a slow one is never truncated and a late commit is never passed.
- *
- * - **seq**: every change carries the `seq` of its event; a client resumes with `after: seq`.
- * - **gap**: a cursor older than the retention floor gets `{ kind: "gap", floor, head }` first, then the events from the floor.
- * - **session**: `created` / `updated` read the session by id; `deleted` carries its recorded tenant, owner and (when it was bound) project for subscriber filtering.
- * - **turn**: `turn.*` events; `turn.waiting` (a turn held for an approval or a question) lets a client see a pending approval live.
- * - **turn_changes**: `turn_changes.recorded`, published once the end-of-turn snapshot of the working folder is taken: `{ turnId, files }` (the number of files the turn changed), so a client refreshes its changes without polling.
- * - **job**, **approval**, **memory**: the row the event names, read by id (a row that is gone is skipped).
- * - **ui**: `ui_plugin.*` and `plugin.*` events become a `ui` change with the current revision.
- *
- * An event names the session it is about and says nothing of who may see it: **the listener checks `canView` per subscriber**.
- */
 
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent, NewEvent } from "@agent-harness/event-bus";
@@ -32,11 +16,9 @@ export type DomainChange =
   | { readonly seq: number; readonly kind: "memory"; readonly sessionId: string; readonly tenant: string; readonly memory: SessionMemoryChange }
   | { readonly seq: number; readonly kind: "ui"; readonly revision: number };
 
-/** The cursor is older than what the bus still keeps: events were lost; resync from a snapshot and continue after `head`. */
 export type ChangeGap = { readonly kind: "gap"; readonly floor: number; readonly head: number };
 
 export type ChangesOptions = {
-  /** Replay the events after this `seq`, then go live. Left out: live only. */
   readonly after?: number;
   readonly signal?: AbortSignal;
 };
@@ -52,7 +34,6 @@ const TURN_CHANGES: Readonly<Record<string, "started" | "ended" | "failed" | "ca
   [EventType.TurnCancelled]: "cancelled",
 };
 
-/** The change one event stands for, reading the row it names; null when there is nothing to send (the row is gone, another tenant's). */
 async function changeOf(host: OpsHost, uiRevision: () => number, event: BusEvent): Promise<DomainChange | null> {
   if (!eventInHostTenant(host, event)) return null;
   const { seq, type, data } = event;
@@ -106,7 +87,6 @@ async function changeOf(host: OpsHost, uiRevision: () => number, event: BusEvent
   }
 }
 
-/** Every change after `options.after` and then the live ones, until the signal aborts or the bus closes. A gap is passed through first. */
 export async function* changesView(host: OpsHost, bus: Bus, uiRevision: () => number, options: ChangesOptions = {}): AsyncGenerator<DomainChange | ChangeGap, void, undefined> {
   for await (const item of bus.subscribe(CHANGE_TOPICS, { ...(options.after === undefined ? {} : { after: options.after }), ...(options.signal === undefined ? {} : { signal: options.signal }) })) {
     if ("kind" in item && item.kind === "gap") {
@@ -120,11 +100,9 @@ export async function* changesView(host: OpsHost, bus: Bus, uiRevision: () => nu
   }
 }
 
-/** Publish an event of the host (its own transaction: there is no unit here). A failure never fails the operation that was done. */
 export async function publishHostEvent(host: { readonly tenant: string; bus(): Promise<Bus> }, type: NewEvent["type"], subject: string | null, data: Record<string, unknown>): Promise<void> {
   try {
     await (await host.bus()).publish({ type, source: "host", subject, data: { ...data, tenant: host.tenant } });
   } catch {
-    // an announcement is best effort: the plugin operation itself succeeded
   }
 }

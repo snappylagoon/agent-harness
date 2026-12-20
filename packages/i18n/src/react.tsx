@@ -10,11 +10,9 @@ const Context = createContext<{
 } | null>(null);
 type ProviderLifecycle = { engine: Localization; controller: AbortController };
 
-/** Own the engine lifecycle here; create one engine per mounted app/test. */
 export function LocalizationProvider({ engine, children }: { engine: Localization; children: ReactNode }) {
   const [state, setState] = useState(engine.getState);
   const lifecycle = useRef<ProviderLifecycle | undefined>(undefined);
-  // Promise results describe when they settled; newer intent may already own the engine.
   const publish = useCallback((owner: ProviderLifecycle) => {
     if (lifecycle.current !== owner || owner.controller.signal.aborted) return;
     setState((previous) => lifecycle.current === owner && !owner.controller.signal.aborted ? owner.engine.getState() : previous);

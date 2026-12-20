@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import type { Row } from "./Row";
 
 const done = { kind: "plugin", ref: "docs-tools@acme", name: "docs-tools@acme", message: "installed docs-tools@acme", changed: true };
-// Any file that exists will do for the upload: this one.
 const thisFile = fileURLToPath(import.meta.url);
 
 export const ROWS: readonly Row[] = [

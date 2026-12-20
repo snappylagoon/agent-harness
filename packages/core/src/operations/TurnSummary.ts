@@ -13,7 +13,6 @@ import type { AiTurnSummary } from "./Results";
 import { callerOf, conversationOf, readingOf, refused } from "./Support";
 import { AiErrorCode } from "../ErrorCodes";
 
-/** `turnSummary`: one turn of a conversation, condensed into a short text that a search can find by meaning or by words. */
 
 const TurnSummaryShape = z.object({ summary: z.string() });
 
@@ -22,11 +21,6 @@ export type TurnSummaryOptions = AiOperationOptions &
     readonly guidance?: string;
   };
 
-/**
- * A record of `input` (the turn's messages): non-empty plain text of about a budget of tokens (`targetTokens`, or the share
- * of the input given by `budget`, default `TURN_SUMMARY_BUDGET`). Over 1.5 times its target it is sent back once to be
- * tightened, then kept whole and flagged `overBudget`: never cut. One stopped by the output limit is an error.
- */
 export async function turnSummary(
   address: string,
   input: AiOperationInput,
@@ -51,7 +45,6 @@ export async function turnSummary(
   const who = callerOf([input], options.caller);
   const answered = await structured(address, `<conversation>\n${read.text}\n</conversation>`, TurnSummaryShape, {
     system,
-    // room for the most a summary may be and the JSON around it, unless the caller set a cap
     defaults: { maxOutputTokens: outputTokensFor(target) },
     client: options.client,
     unescape: ["summary"],

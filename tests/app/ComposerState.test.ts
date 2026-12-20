@@ -15,8 +15,6 @@ import {
 } from "@agent-harness/app/features/chat/ComposerState";
 import type { ComposerEdit, Controls, EnterAction, Pending, Phase } from "@agent-harness/app/features/chat/ComposerState";
 
-// The composer's state machine (docs/specs/CHAT_COMPOSER_PLAN.md, 2.3): the phase from the facts, what each phase shows, what Enter does,
-// and the edit of a queued message with the draft it stashes.
 
 const EDITING: ComposerEdit<string> = { kind: EditKind.Editing, requestId: "r", leaseId: "l", stash: "my draft" };
 
@@ -69,10 +67,10 @@ describe("composer state", () => {
     [null, { type: PendingEventType.Begin, running: true }, "queue"],
     [null, { type: PendingEventType.BeginSave }, "save"],
     [null, { type: PendingEventType.BeginCommand }, "command"],
-    ["command", { type: PendingEventType.Begin, running: false }, "command"], // a command in flight cannot double-fire
+    ["command", { type: PendingEventType.Begin, running: false }, "command"],
     ["send", { type: PendingEventType.BeginCommand }, "send"],
     ["command", { type: PendingEventType.Answered }, null],
-    ["send", { type: PendingEventType.Begin, running: true }, "send"], // never over a send in flight
+    ["send", { type: PendingEventType.Begin, running: true }, "send"],
     ["save", { type: PendingEventType.BeginSave }, "save"],
     ["send", { type: PendingEventType.Answered }, null],
     ["queue", { type: PendingEventType.Failed }, null],

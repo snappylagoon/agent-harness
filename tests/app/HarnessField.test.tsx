@@ -8,7 +8,6 @@ import type { AiClient } from "@agent-harness/client-sdk";
 
 import { cleanup, fireEvent, render, waitFor } from "./Dom";
 
-// The harness field of Session settings on the demo backend.
 
 afterEach(cleanup);
 

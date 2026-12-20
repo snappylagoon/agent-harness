@@ -1,10 +1,3 @@
-/**
- * The kinds table: one row per model-call kind served (or reserved) under `/api/v1/ai`. It drives the routes, the
- * `ai:<category>` scopes, `GET /ai/capabilities`, the model catalogue filter and the `endpoint` field of an executor.
- *
- * Dependency-free except zod: `models/Capabilities` and `operations/Names` import from here, never the reverse.
- * Row fields stay snake_case (`settings_kind`): the table is a wire-shaped object (AGENTS.md).
- */
 import { z } from "zod";
 
 export const AiCategory = {
@@ -18,7 +11,6 @@ export type AiCategory = (typeof AiCategory)[keyof typeof AiCategory];
 export const AI_CATEGORIES: readonly AiCategory[] = Object.freeze(Object.values(AiCategory));
 export const AiCategorySchema = z.enum(["generation", "judgement", "perception", "retrieval", "platform"]);
 
-/** The scope that reaches every category. */
 export const AI_SCOPE_ALL = "ai:*";
 export type AiScope = `ai:${AiCategory}` | typeof AI_SCOPE_ALL;
 export const AI_SCOPES: readonly AiScope[] = Object.freeze([
@@ -29,20 +21,14 @@ export const AI_SCOPES: readonly AiScope[] = Object.freeze([
 export interface AiKindRow {
   readonly id: string;
   readonly category: AiCategory;
-  /** Suffixes under `/api/v1/ai`: the canonical one first, then the dialect aliases. */
   readonly paths: readonly string[];
-  /** The generated OpenRouter schema (or ours) of the request; null for a reserved kind with no schema. */
   readonly schema: string | null;
   readonly stream: boolean;
-  /** A job: `202 {id}`, then `GET <resource>/{id}`. */
   readonly async: boolean;
   readonly scope: `ai:${AiCategory}`;
   readonly implemented: boolean;
-  /** Protocol names that serve the kind today; empty for a reserved kind. */
   readonly backends: readonly string[];
-  /** Why the kind is not implemented; null when it is. */
   readonly blocker: string | null;
-  /** The model-card output modality the kind needs (`text`, `image`, `audio`, `video`, `embeddings`, `decisions`, `rerank`); null when undecided. */
   readonly settings_kind: string | null;
 }
 
@@ -138,10 +124,8 @@ export type AiKind = (typeof KINDS)[number]["id"];
 export const IMPLEMENTED_KINDS: readonly AiKindRow[] = Object.freeze(KINDS.filter((row) => row.implemented));
 export const RESERVED_KINDS: readonly AiKindRow[] = Object.freeze(KINDS.filter((row) => !row.implemented));
 
-/** The model-card output kinds: the distinct non-null `settings_kind` of the rows, in table order. */
 export const OUTPUT_KINDS: readonly string[] = Object.freeze([...new Set(KINDS.flatMap((row) => (row.settings_kind === null ? [] : [row.settings_kind])))]);
 
-/** The path a kind has on OpenRouter's own API (a leading slash, the canonical suffix, or the `index`th alias): what a binding appends to its base URL. */
 export function kindPath(id: AiKind, index = 0): string {
   const row = KINDS.find((candidate) => candidate.id === id);
   return `/${row?.paths[index] ?? id}`;
@@ -151,7 +135,6 @@ export function kindById(id: string): AiKindRow | null {
   return KINDS.find((row) => row.id === id) ?? null;
 }
 
-/** The row whose canonical or alias path is `suffix` (leading slashes ignored); null when none. */
 export function kindByPath(suffix: string): AiKindRow | null {
   const path = suffix.replace(/^\/+/, "");
   return KINDS.find((row) => row.paths.includes(path)) ?? null;
@@ -173,7 +156,6 @@ export interface AiCapability {
   readonly blocker: string | null;
 }
 
-/** The body of `GET /ai/capabilities`, in table order. Pure: no I/O. */
 export function capabilities(): { readonly kinds: readonly AiCapability[] } {
   return {
     kinds: KINDS.map((row) => ({

@@ -6,9 +6,7 @@ import { groupsOf, normalize } from "@agent-harness/app/features/layout/Layout";
 import type { DockTree, LayoutDoc } from "@agent-harness/app/features/layout/Layout";
 import { applyPreset, describePreset, equalize, nextPreset, resizeFocused } from "@agent-harness/app/features/layout/Presets";
 
-// The presets (D13.1), equalize and keyboard resize (D13.2): pure functions over the layout doc.
 
-// Global scope: no project Tasks tab is reconciled into the fixtures (the dockview round trip would add it).
 const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const presets = Object.values(LayoutPreset);
 const counts = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -20,7 +18,6 @@ const docOf = (dock: DockTree, active: string | null): LayoutDoc => {
   return { v: 1, scope, dock, panes: Object.fromEntries(ids.map((id) => [id, { kind: PaneKind.Chat, sessionId: `s-${id}` }])), active };
 };
 
-/** Group `g<i>` holds the tabs `p<i>` (and `p<i>b`, `p<i>c` with `tabs` 3). */
 const groups = (n: number, tabs = 1): DockTree[] =>
   Array.from({ length: n }, (_, at) => group(`g${at + 1}`, ["", "b", "c"].slice(0, tabs).map((suffix) => `p${at + 1}${suffix}`)));
 const evenSizes = (n: number): number[] => Array.from({ length: n }, () => 1 / n);
@@ -31,7 +28,6 @@ const starts: Record<string, (n: number, tabs?: number) => LayoutDoc> = {
   "a dirty nested tree": (n, tabs) => docOf(split(Axis.Row, [1, 2], group("e0", []), split(Axis.Column, [3], split(Axis.Row, [1, 1, 1].slice(0, Math.max(n, 1)), ...groups(n, tabs)))), "p1"),
 };
 
-/** `r(...)` for a row, `c(...)` for a column, the id for a group. */
 const shape = (tree: DockTree): string => (tree.type === "group" ? tree.id : `${tree.direction === Axis.Row ? "r" : "c"}(${tree.children.map(shape).join(",")})`);
 const ids = (n: number, from = 1): string[] => Array.from({ length: n - from + 1 }, (_, at) => `g${from + at}`);
 const stack = (letter: string, list: string[]): string => (list.length === 1 ? (list[0] as string) : `${letter}(${list.join(",")})`);
@@ -66,7 +62,6 @@ const tabsById = (doc: LayoutDoc): Record<string, readonly string[]> => Object.f
 const sizesOf = (doc: LayoutDoc): number[][] => splitsOf(doc.dock).map((one) => (one.type === "split" ? [...one.sizes] : []));
 const activeById = (doc: LayoutDoc): Record<string, string | null> => Object.fromEntries(groupsOf(doc.dock).map((one) => [one.id, one.active]));
 
-/** The doc is a fixed point of `normalize` and of the dockview round trip (sizes compared to 9 places: a rescale may move the last bit). */
 function expectValidTree(doc: LayoutDoc): void {
   for (const other of [normalize(doc), fromDockview(toDockview(doc), doc)]) {
     expect(shape(other.dock)).toBe(shape(doc.dock));
@@ -233,7 +228,6 @@ describe("resizeFocused", () => {
     expect(resizeFocused(start, direction)).toBe(start);
   });
 
-  // a negative step shrinks the focused group on that side: the neighbour there grows
   const shrinks: [string, LayoutDoc, Direction, number[]][] = [
     ["right", row("a"), Direction.Right, [0.45, 0.55]],
     ["left", row("b"), Direction.Left, [0.55, 0.45]],

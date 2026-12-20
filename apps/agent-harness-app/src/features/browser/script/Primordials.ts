@@ -1,13 +1,3 @@
-/**
- * Primordials: DOM getters and methods captured once, when the script is evaluated, and invoked with `Reflect.apply`, so a page that later
- * replaces `Element.prototype.getAttribute` (or defines an own `isConnected`) cannot change what the driver reads. Mirrors `automation_dom.js`.
- * A member the engine lacks (a DOM without that API) falls back to a plain read or call and answers `undefined` when absent.
- *
- * Exports: `nodeType`, `ownerDocument`, `isConnected`, `getRootNode`, `parentNode`, `childNodes`, `nodeValue`, `textData`, `localName`, `namespaceURI`,
- * `getAttribute`, `hasAttribute`, `shadowRoot`, `children`, `parentElement`, `matches`, `getBoundingClientRect`, `assignedNodes`, `defaultView`,
- * `rootCall(key)` (Document / ShadowRoot methods), `control(el, key)` (form-control properties), `computedValue(el, property)`,
- * `now()`, `randomHex(bytes)`, `NodeKind`.
- */
 
 type Proto = object | undefined;
 const apply = Reflect.apply;
@@ -29,7 +19,6 @@ function call<R>(owner: Proto, key: string): (target: object, ...args: unknown[]
   };
 }
 
-/** `Node.nodeType` values the driver tests. */
 export const NodeKind = { Element: 1, Text: 3, Document: 9, Fragment: 11 } as const;
 
 const NODE = proto("Node");
@@ -40,7 +29,6 @@ export const isConnected = read<boolean>(NODE, "isConnected");
 export const parentNode = read<Node | null>(NODE, "parentNode");
 export const childNodes = read<ArrayLike<Node>>(NODE, "childNodes");
 export const nodeValue = read<string | null>(NODE, "nodeValue");
-/** The characters of a Text node (`CharacterData.data`). */
 export const textData = read<string>(proto("CharacterData"), "data");
 export const getRootNode = call<Node>(NODE, "getRootNode") as (target: object, ...args: unknown[]) => Node;
 
@@ -56,7 +44,6 @@ export const getBoundingClientRect = call<DOMRect>(ELEMENT, "getBoundingClientRe
 export const assignedNodes = call<Node[]>(proto("HTMLSlotElement"), "assignedNodes") as (target: object, options?: { flatten: boolean }) => Node[] | undefined;
 export const defaultView = read<Window | null>(proto("Document"), "defaultView");
 
-/** A Document (nodeType 9) or ShadowRoot (11) method such as `elementsFromPoint`, `elementFromPoint`, `getElementById`, `querySelectorAll`. */
 export function rootCall<R>(key: string): (root: object, ...args: unknown[]) => R | undefined {
   const documentFn = call<R>(proto("Document"), key);
   const fragmentOwner = descriptor(proto("ShadowRoot") ?? {}, key) === undefined ? proto("DocumentFragment") : proto("ShadowRoot");
@@ -66,7 +53,6 @@ export function rootCall<R>(key: string): (root: object, ...args: unknown[]) => 
 
 const CONTROL_PROTOS: Readonly<Record<string, string>> = { input: "HTMLInputElement", textarea: "HTMLTextAreaElement", select: "HTMLSelectElement", option: "HTMLOptionElement", details: "HTMLDetailsElement", fieldset: "HTMLFieldSetElement", button: "HTMLButtonElement" };
 const controlReaders = new Map<string, (target: object) => unknown>();
-/** A property of a form control (`value`, `checked`, `type`, `disabled`, `readOnly`, `required`, `validity`, `indeterminate`, `open`, `selected`, `multiple`, `size`) read through its captured prototype getter. */
 export function control<T>(element: object, key: string): T | undefined {
   const tag = localName(element);
   const protoName = CONTROL_PROTOS[tag];
@@ -82,7 +68,6 @@ export function control<T>(element: object, key: string): T | undefined {
 
 const computedStyle = (globalThis as unknown as { getComputedStyle?: (element: Element) => CSSStyleDeclaration }).getComputedStyle;
 const getPropertyValue = call<string>(proto("CSSStyleDeclaration"), "getPropertyValue");
-/** One computed style property of an element, read in the element's own window; "" when the engine cannot compute it. */
 export function computedValue(element: Element, property: string): string {
   const view = defaultView(ownerDocument(element) ?? document);
   if (view === null || view === undefined) return "";
@@ -93,7 +78,6 @@ export function computedValue(element: Element, property: string): string {
 const dateNow = Date.now;
 export const now = (): number => apply(dateNow, Date, []) as number;
 
-/** `bytes` random bytes as lowercase hex, from `crypto.getRandomValues`. */
 export function randomHex(bytes: number): string {
   const values = new Uint8Array(bytes);
   globalThis.crypto.getRandomValues(values);

@@ -38,7 +38,6 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     if (review) {
       if (count === 0) call = tool(BuiltinTool.FileRead, { op: "read", path: "feature.txt" });
       else { const { role: _role, report_fields: _fields, ...pins } = JSON.parse(review.slice(review.lastIndexOf('{"role":"reviewer"')));
-        // A real external commit after the pinned final review must take the owning BaseAdvanced transition.
         if (typeof pins.merge_sha === "string" && !advancedBase) {
           writeFileSync(join(base, "base-advance.txt"), "synthetic external base advance\n"); git(["add", "base-advance.txt"], base); git(["commit", "-qm", "synthetic base advance"], base); advancedBase = true;
         }
@@ -98,7 +97,6 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     const policy = join(jobRoot, "policy.json"); writeFileSync(policy, JSON.stringify({ protected_paths: [], max_usd: 1, auto_approve: { enabled: true, max_files: 10, max_insertions: 100, allowed_paths: ["feature.txt"] } }));
     const program = Bun.which("git")!, sourceConfig = join(root, "source-config.json");
     writeFileSync(sourceConfig, JSON.stringify({ version: 1, hostOptions, storageUrl: `libsql:${database}`, git: { program, digest: swapDigest(program) }, source: { repoName: "repo", builder: "agent_builder", reviewer: "agent_reviewer", artifactKind: "file", artifactRelativePath: "artifact.js", permittedCredentialNames: ["BUILD_CREDENTIAL"], credentialNames: {}, sameUserExposureAccepted: true, syncedExposureAccepted: false, policy: { path: policy, digest: swapDigest(policy) } } }));
-    // Three configured delegate phases plus native verification fit within the declared job deadline.
     const fixtureConfig = join(root, "controller-config.json"); writeFileSync(fixtureConfig, JSON.stringify({ root: deployment, helper, pipe, lease: receipt, worker: join(root, "worker.js"), sourceConfig, sourceTimeoutMs: 180000 }));
     const launchId = "source-worker-controller", birth = await owner.startController({ launchId, program: process.execPath, args: ["--no-env-file", join(root, "controller.js"), fixtureConfig], workingDirectory: deployment }, "fixture-prepared", AbortSignal.timeout(20000));
     await owner.bootstrapController(launchId, JSON.stringify({ controller: { launchId, ...birth } }), AbortSignal.timeout(20000));
@@ -138,7 +136,6 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     const unknownIntent = join(unknownDirectory, `${first.receipt.operationId}.intent.json`); writeFileSync(unknownIntent, readFileSync(first.intent.path));
     const unknownMode = { ...mode, priorSource: { ...mode.priorSource, directory: unknownDirectory, intent: { path: unknownIntent, digest: swapDigest(unknownIntent) } } };
     const unknown = await step(2, 2, unknownMode); expect(unknown.receipt).toMatchObject({ exitCode: 1, activeProcesses: 0, timedOut: false }); expect(unknown.result).toBeNull();
-    // Remove only this disposable metadata control, whose actual controller is still alive and never supplied a completion.
     if (!resolve(unknownDirectory).startsWith(resolve(deployment, "jobs", made.jobId, "source", "1") + sep)) throw new Error("fixture_unknown_cleanup_escape");
     rmSync(unknownDirectory, { recursive: true }); expect(readFileSync(originalCompletionPath)).toEqual(originalCompletion);
     unlinkSync(failGate); const final = await step(3, 2, mode);

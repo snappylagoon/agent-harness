@@ -27,16 +27,11 @@ import {
 import { FEED_KINDS, FeedEnd, FeedGap, FeedLine, TraceDropped } from "../ws/Feed";
 import { ErrorBody } from "../wire/Envelope";
 
-// JSON Schema through zod's own converter (zod 4 `z.toJSONSchema`), no extra dependency. A named view (a schema with an `id`) is
-// emitted once under `$defs` and referenced. Not expressible in JSON Schema, so left out of the output: the refinements
-// (`Timestamp` is a `format: date-time` string but its UTC-`Z` rule is code; `memory.facts.edit` "at least one of statement, kind,
-// tags") and the `.default()` of a params member is a `default` annotation, not enforced by the schema.
 
 export type JsonSchema = Record<string, unknown>;
 
 const SAFE_INT_BOUNDS = new Set([-9007199254740991, 9007199254740991]);
 
-/** Drop the `$schema` marker and the safe-integer bounds zod writes for every `int()`: noise in a checked-in file. */
 function clean(node: unknown): unknown {
   if (Array.isArray(node)) {
     return node.map(clean);
@@ -54,7 +49,6 @@ function clean(node: unknown): unknown {
   return node;
 }
 
-/** Rewrite every `$ref` of the form `#/$defs/X` to another base (OpenAPI keeps its schemas under `#/components/schemas`). */
 function rebase(node: unknown, base: string): unknown {
   if (Array.isArray(node)) {
     return node.map((item) => rebase(item, base));
@@ -70,10 +64,8 @@ function rebase(node: unknown, base: string): unknown {
   return node;
 }
 
-/** One schema and the named views it uses. */
 export type Converted = { readonly schema: JsonSchema; readonly defs: Record<string, JsonSchema> };
 
-/** Convert a schema; `io` is `input` for what a client sends and `output` for what it receives. */
 export function convert(schema: z.ZodType, io: "input" | "output", base = "#/$defs/"): Converted {
   const raw = clean(z.toJSONSchema(schema, { io })) as JsonSchema;
   const { $defs, ...rest } = raw as { $defs?: Record<string, JsonSchema> } & JsonSchema;
@@ -83,14 +75,12 @@ export function convert(schema: z.ZodType, io: "input" | "output", base = "#/$de
   };
 }
 
-/** Merge `defs` into `into`: the first definition of an id stays. */
 export function mergeDefs(into: Record<string, JsonSchema>, defs: Record<string, JsonSchema>): void {
   for (const [id, def] of Object.entries(defs)) {
     into[id] ??= def;
   }
 }
 
-/** The pieces of the WebSocket protocol the bundle names, in the order they appear. */
 const BUNDLE: readonly (readonly [name: string, schema: z.ZodType, io: "input" | "output"])[] = [
   ["WsFrame", WsFrame, "input"],
   ["ClientFrame", ClientFrame, "input"],
@@ -118,11 +108,6 @@ const BUNDLE: readonly (readonly [name: string, schema: z.ZodType, io: "input" |
   ["TraceDropped", TraceDropped, "input"],
 ];
 
-/**
- * The JSON Schema bundle for the WebSocket messages and the feed events: the frames, the control messages, the feed line, and, per
- * method that has a WebSocket form, its params, its result and (for a subscription) its notification event.
- * Under `$defs` by name; `methods` maps a method name to the names of its pieces.
- */
 export function toJsonSchemaBundle(): JsonSchema {
   const defs: Record<string, JsonSchema> = {};
   const named: Record<string, JsonSchema> = {};

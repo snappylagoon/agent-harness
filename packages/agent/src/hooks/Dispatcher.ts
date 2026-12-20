@@ -10,29 +10,10 @@ import { HookEvent, requireHookEvent } from "./Names";
 import type { HookEventName } from "./Names";
 import type { HookPayload } from "./Payload";
 
-/**
- * `HookDispatcher`: where hooks are registered and where the harness asks them.
- *
- * Two ways to ask. `emit(event, payload)` is for **observe**: every matching observe hook gets the payload through a bounded
- * queue of its own, fire-and-forget under its timeout, and the caller never waits and never sees an error (a hook that
- * throws, times out or overflows its queue is counted and recorded). `gate(event, payload)` is for a **decision point**: the
- * gate hooks run in registration order and the answer is combined (`HookVerdict`): the first `block` wins, modifications chain
- * (each hook sees the one before), `block` over `ask` over `allow` otherwise, and a hook that fails or times out follows its
- * failure policy (`closed` blocks with a reason, `open` lets it through). A gate also queues the observe hooks of its event.
- *
- * Every invocation is recorded through a `HookRecorder` (`hook.started`, then `hook.completed` or `hook.failed`), the agent's
- * own event sink for a turn. Caps: a turn invokes at most `maxInvocationsPerTurn` hooks, and `stop` and `subagent_stop` may
- * keep the turn going at most `maxContinues` times in a row. A hook's own work does not fire hooks: while a handler runs,
- * `emit` and `gate` do nothing (`stats().suppressed` counts them).
- *
- * A dispatcher may have a `parent`: its hooks run after the parent's, so an agent's own hooks stand beside the host's shared
- * ones. The caps and the queues are the caller's.
- */
 
 export const HookKind = { Observe: "observe", Gate: "gate" } as const;
 export type HookKind = (typeof HookKind)[keyof typeof HookKind];
 
-/** What an agent's `onHook` and `gate` take beside the handler. `id` is made when left out. */
 export type HookOptions = {
   readonly id?: string;
   readonly matcher?: HookMatcher | null;
@@ -40,11 +21,9 @@ export type HookOptions = {
   readonly failure?: HookFailure;
 };
 
-/** What a hook does when it fails or times out: `closed` blocks (a gate) and `open` lets it through. */
 export const HookFailure = { Closed: "closed", Open: "open" } as const;
 export type HookFailure = (typeof HookFailure)[keyof typeof HookFailure];
 
-/** What a handler is told besides the payload. `signal` aborts at the timeout, for a handler that can stop its work. */
 export type HookCall = {
   readonly hookId: string;
   readonly event: HookEventName;
@@ -53,10 +32,8 @@ export type HookCall = {
 
 export type HookHandler = (payload: HookPayload, call: HookCall) => HookDecision | void | Promise<HookDecision | void>;
 
-/** An exact name, a glob (`mcp_*`) or a list of them, matched against the event's `matcherField`. */
 export type HookMatcher = string | readonly string[];
 
-/** A hook as `register` takes it: `timeoutMs`, `failure` and `kind` have defaults. `event` may be a PascalCase alias. */
 export type HookInput = {
   readonly id: string;
   readonly event: HookEventName | string;
@@ -67,21 +44,14 @@ export type HookInput = {
   readonly kind?: HookKind;
 };
 
-/** Inputs the host minted with `builtinHook`: the only ones `register` takes as built-in. Module-private, so no caller can forge one. */
 const MINTED = new WeakSet<object>();
 
-/**
- * Host only: mint a built-in hook (a guard the host owns). A built-in runs before every other hook and does not count against
- * `maxInvocationsPerTurn`. `register` honours nothing else: a plain object that claims to be built-in is an ordinary hook.
- * `tests/guards/BuiltinMint.test.ts` keeps callers of this outside `packages/host`.
- */
 export function builtinHook(input: HookInput): HookInput {
   const minted = Object.freeze({ ...input });
   MINTED.add(minted);
   return minted;
 }
 
-/** A registered hook, defaults filled in. */
 export type HookSpec = {
   readonly id: string;
   readonly event: HookEventName;
@@ -95,23 +65,16 @@ export type HookSpec = {
 
 export const HOOK_DEFAULTS = {
   timeoutMs: 5000,
-  /** Observe deliveries a hook may have waiting; a further one is dropped and counted. */
   maxQueue: 100,
   maxInvocationsPerTurn: 200,
-  /** A plugin's own budget of invocations in a turn, counted apart from the global cap. */
   maxPluginInvocationsPerTurn: 50,
-  /** Consecutive failures of a plugin's hooks after which the plugin's hooks are disabled. */
   pluginBreakerThreshold: 5,
-  /** A plugin hook's timeout when it names none, and the most it may name. */
   pluginTimeoutMs: 2000,
   pluginMaxTimeoutMs: 5000,
-  /** How many times the built-in gates run again on a payload a plugin changed, in one gate call. */
   maxPluginReruns: 3,
-  /** Consecutive times `stop` or `subagent_stop` may keep a turn going. */
   maxContinues: 3,
 } as const;
 
-/** The three lines of an invocation, as the `hook.*` events carry them. */
 export type HookRecord =
   | { readonly kind: typeof AiAgentEventKind.HookStarted; readonly hookId: string; readonly event: HookEventName; readonly hookKind: HookKind }
   | {
@@ -133,34 +96,24 @@ export type HookRecord =
       readonly elapsedMs: number;
     };
 
-/** Where invocations are recorded. It may be async; a failure of it is the recorder's own and never reaches a hook or a caller. */
 export type HookRecorder = (record: HookRecord) => void | Promise<void>;
 
-/** Per call: where this call's invocations are recorded (a turn's event sink), instead of the dispatcher's own recorder. */
 export type HookScope = {
   readonly record?: HookRecorder | null;
-  /** The turn's signal: once aborted, a plugin hook's verdict is discarded (a `defer`, nothing recorded). */
   readonly signal?: AbortSignal | null;
 };
 
-/** What `pluginStatus` tells of a plugin's hooks. */
 export type PluginHookStatus = { readonly invocations: number; readonly consecutiveFailures: number; readonly disabled: boolean };
 
-/** What a gate decided, all hooks combined. `decision` is `defer` when no hook had an opinion. */
 export type HookVerdict = {
   readonly decision: HookDecisionKind;
   readonly reason: string | null;
-  /** The hook whose `block` (or closed failure) ended it. */
   readonly blockedBy: string | null;
-  /** The input after every hook's change; `undefined` when none changed it. */
   readonly modifiedInput: Readonly<Record<string, unknown>> | string | undefined;
   readonly modifiedOutput: unknown;
   readonly additionalContext: string | null;
-  /** At `stop` and `subagent_stop`: do not stop, run another step with `reason`. */
   readonly continue: boolean;
-  /** A hook asked to continue and the cap of consecutive continues was reached: the turn stops. */
   readonly continueCapped: boolean;
-  /** How many hooks ran. */
   readonly ran: number;
 };
 
@@ -180,11 +133,8 @@ export type HookStats = {
   readonly invocations: number;
   readonly errors: number;
   readonly timeouts: number;
-  /** Observe deliveries dropped because a hook's queue was full. */
   readonly overflow: number;
-  /** Invocations refused by the per-turn cap. */
   readonly capped: number;
-  /** Calls that came from inside a hook and were ignored. */
   readonly suppressed: number;
 };
 
@@ -204,15 +154,12 @@ type Entry = {
   readonly spec: HookSpec;
   readonly queue: QueuedItem[];
   draining: boolean;
-  /** The plugin that registered it (`registerPlugin`), or `null`. */
   readonly plugin: string | null;
-  /** The dispatcher it was registered on: the plugin's budget and breaker live there. */
   readonly owner: HookDispatcher;
 };
 
 type PluginState = { invocations: number; consecutiveFailures: number; disabled: boolean; readonly turns: Map<string, number> };
 
-/** A handler's own work runs inside this, so what it does cannot fire hooks again. */
 const inHook = new AsyncLocalStorage<true>();
 
 const CONTINUING: ReadonlySet<HookEventName> = new Set([HookEvent.Stop, HookEvent.SubagentStop]);
@@ -270,7 +217,6 @@ export class HookDispatcher {
     this.breakerThreshold = options.pluginBreakerThreshold ?? HOOK_DEFAULTS.pluginBreakerThreshold;
   }
 
-  /** Run this dispatcher's hooks after `parent`'s (a shared dispatcher beside an agent's own); `null` stands alone. */
   inherit(parent: HookDispatcher | null): void {
     if (parent === this) {
       throw new Error("a dispatcher cannot inherit from itself");
@@ -278,15 +224,10 @@ export class HookDispatcher {
     this.parent = parent;
   }
 
-  /** Add a hook. Refused: a second hook with the same id, an event that is not one, a matcher on an event with no matcher field, a gate on an observe event. */
   register(input: HookInput): HookSpec {
     return this.add(input, null);
   }
 
-  /**
-   * Add a hook for `plugin`. The id must start with `plugin:<plugin>:`; it is never built-in; a gate always fails closed; the
-   * timeout defaults to 2000 ms and is at most 5000 ms. Plugin hooks run after the built-ins and before the other hooks.
-   */
   registerPlugin(plugin: string, input: HookInput): HookSpec {
     if (plugin === "" || plugin.includes(":")) {
       throw new Error(`${JSON.stringify(plugin)} is not a plugin name a hook may carry`);
@@ -308,7 +249,6 @@ export class HookDispatcher {
     return spec;
   }
 
-  /** Remove every hook `plugin` registered here (an unmount); a verdict still on its way from one is dropped. Returns how many went. */
   unregisterPlugin(plugin: string): number {
     const before = this.entries.length;
     for (let at = this.entries.length - 1; at >= 0; at -= 1) {
@@ -320,7 +260,6 @@ export class HookDispatcher {
     return before - this.entries.length;
   }
 
-  /** What is known of a plugin's hooks: invocations, consecutive failures, whether the breaker disabled them. */
   pluginStatus(plugin: string): PluginHookStatus {
     const state = this.stateOf(plugin);
     return state === null
@@ -328,7 +267,6 @@ export class HookDispatcher {
       : { invocations: state.invocations, consecutiveFailures: state.consecutiveFailures, disabled: state.disabled };
   }
 
-  /** Turn a plugin's hooks on again after the breaker disabled them, with the failure count reset. `false` when the plugin has no hook. */
   enablePlugin(plugin: string): boolean {
     const state = this.stateOf(plugin);
     if (state === null) {
@@ -339,7 +277,6 @@ export class HookDispatcher {
     return true;
   }
 
-  /** The turn was cancelled: a plugin hook's verdict for it is discarded until `endTurn`. */
   cancelTurn(turnId: string | null): void {
     this.cancelled.add(turnId ?? NO_TURN);
   }
@@ -380,19 +317,15 @@ export class HookDispatcher {
       matcher,
       handler: input.handler,
       timeoutMs: input.timeoutMs ?? HOOK_DEFAULTS.timeoutMs,
-      // the guardrails fail closed; what only reacts fails open
       failure: input.failure ?? (kind === HookKind.Gate ? HookFailure.Closed : HookFailure.Open),
       kind,
-      // only the host's mint makes a built-in
       builtin: plugin === null && MINTED.has(input),
     };
     const entry: Entry = { spec, queue: [], draining: false, plugin, owner: this };
     const builtins = this.entries.filter((one) => one.spec.builtin).length;
     if (spec.builtin) {
-      // a guard the host owns runs before every hook a person added, so a person's hook sees what the guard left
       this.entries.splice(builtins, 0, entry);
     } else if (plugin !== null) {
-      // a plugin's hooks come after the built-ins, in install order, and before the hooks of a person
       this.entries.splice(builtins + this.entries.filter((one) => one.plugin !== null).length, 0, entry);
     } else {
       this.entries.push(entry);
@@ -400,7 +333,6 @@ export class HookDispatcher {
     return spec;
   }
 
-  /** Remove a hook by id; `false` when this dispatcher has none (a parent's is the parent's to remove). */
   unregister(id: string): boolean {
     const at = this.entries.findIndex((entry) => entry.spec.id === id);
     if (at < 0) {
@@ -410,13 +342,11 @@ export class HookDispatcher {
     return true;
   }
 
-  /** The hooks, the parent's first: all of them, or only those of `event`. */
   hooks(event?: HookEventName | string): readonly HookSpec[] {
     const name = event === undefined ? null : requireHookEvent(event);
     return this.collect().filter((entry) => name === null || entry.spec.event === name).map((entry) => entry.spec);
   }
 
-  /** How many hooks are registered here and above: zero means a caller may skip building a payload. */
   get size(): number {
     return this.entries.length + (this.parent === null ? 0 : this.parent.size);
   }
@@ -425,10 +355,6 @@ export class HookDispatcher {
     return { ...this.counts };
   }
 
-  /**
-   * Deliver `payload` to the observe hooks of `event`. Returns at once: nothing here waits for a hook, and nothing here
-   * throws.
-   */
   emit(event: HookEventName | string, payload: HookPayload, scope: HookScope = {}): void {
     try {
       if (inHook.getStore() === true) {
@@ -442,10 +368,6 @@ export class HookDispatcher {
     }
   }
 
-  /**
-   * Ask the gate hooks of `event` and combine what they decide. The observe hooks of the event are queued too, with the
-   * payload as it came. Never throws: a dispatcher fault is a `defer`.
-   */
   async gate(event: HookEventName | string, payload: HookPayload, scope: HookScope = {}): Promise<HookVerdict> {
     try {
       if (inHook.getStore() === true) {
@@ -462,7 +384,6 @@ export class HookDispatcher {
     }
   }
 
-  /** Forget the counts of a turn that ended (its invocations, its consecutive continues). */
   endTurn(turnId: string | null): void {
     const turn = turnId ?? NO_TURN;
     this.cancelled.delete(turn);
@@ -478,7 +399,6 @@ export class HookDispatcher {
     }
   }
 
-  /** Resolve once the observe deliveries queued for `turnId` have run, or after `timeoutMs`: `true` when they all did. */
   async idle(turnId: string | null, timeoutMs: number): Promise<boolean> {
     const turn = turnId ?? NO_TURN;
     if ((this.inflight.get(turn) ?? 0) === 0) {
@@ -495,7 +415,6 @@ export class HookDispatcher {
     });
   }
 
-  // ── gates ───────────────────────────────────────────────────────────────────
 
   private async runGates(name: HookEventName, original: HookPayload, scope: HookScope): Promise<HookVerdict> {
     const descriptor = HOOK_EVENTS[name];
@@ -533,7 +452,6 @@ export class HookDispatcher {
       };
     };
 
-    // One hook's turn. Returns the verdict when it ends the gate (a block, or a failure that fails closed), else `null`.
     const apply = async (entry: Entry): Promise<HookVerdict | null> => {
       const spec = entry.spec;
       const plugin = entry.plugin;
@@ -541,7 +459,6 @@ export class HookDispatcher {
         return null;
       }
       if (plugin !== null && entry.owner.isDisabled(entry)) {
-        // the breaker is open: a plugin's gate fails closed (a block, not a failure: the handler does not run)
         const reason = `plugin ${plugin} gate disabled by the circuit breaker: re-enable the plugin`;
         await this.recordCompleted(scope, spec, HookDecisionKind.Block, 0);
         if (!reasons.has(HookDecisionKind.Block)) {
@@ -553,7 +470,6 @@ export class HookDispatcher {
       }
       ran += 1;
       const outcome = await this.invoke(entry, payload, scope, turn);
-      // a plugin's late answer: its hook is gone (unmounted) or the turn was cancelled: the verdict is dropped
       if (plugin !== null && (!this.isLive(entry) || this.isCancelled(turn, scope))) {
         return null;
       }
@@ -568,7 +484,6 @@ export class HookDispatcher {
         }
       }
       if (failure !== null) {
-        // a plugin's gate fails closed whatever it asked for
         const closed = plugin !== null || spec.failure === HookFailure.Closed;
         if (!(!outcome.ok && outcome.budget === true)) {
           entry.owner.noteResult(entry, false);
@@ -586,7 +501,6 @@ export class HookDispatcher {
         return null;
       }
       const kind = decision.decision ?? HookDecisionKind.Allow;
-      // a plugin's allow is a defer: it never lifts what the built-ins decided and never cancels an ask or a block
       const effective = plugin !== null && kind === HookDecisionKind.Allow ? HookDecisionKind.Defer : kind;
       if (plugin === null) {
         if (decision.reason !== undefined && !reasons.has(kind)) {
@@ -605,7 +519,6 @@ export class HookDispatcher {
       if (decision.additional_context !== undefined) {
         contexts.push(decision.additional_context);
       }
-      // a plugin may change the payload only so many times in a gate call; past that its change is ignored (the built-ins saw the payload as it was)
       const mayChange = plugin === null || reruns < HOOK_DEFAULTS.maxPluginReruns;
       let changed = false;
       if (mayChange && decision.modified_input !== undefined && modifies.input !== null) {
@@ -623,7 +536,6 @@ export class HookDispatcher {
         continueReason ??= decision.reason ?? null;
       }
       if (plugin !== null && changed) {
-        // the built-ins vet the changed payload again, so a plugin cannot slip past a guard (the secret scrub runs last on the final output)
         reruns += 1;
         for (const guard of gates) {
           if (guard.spec.builtin) {
@@ -646,7 +558,6 @@ export class HookDispatcher {
     return finish();
   }
 
-  /** Whether the turn is kept going, and whether the cap of consecutive continues stopped it. */
   private judgeContinue(name: HookEventName, turn: string, asked: boolean): [boolean, boolean] {
     if (!CONTINUING.has(name)) {
       return [false, false];
@@ -665,7 +576,6 @@ export class HookDispatcher {
     return [true, false];
   }
 
-  // ── observe ─────────────────────────────────────────────────────────────────
 
   private queueObservers(name: HookEventName, payload: HookPayload, scope: HookScope): void {
     const descriptor = HOOK_EVENTS[name];
@@ -682,7 +592,6 @@ export class HookDispatcher {
       this.inflight.set(turn, (this.inflight.get(turn) ?? 0) + 1);
       if (!entry.draining) {
         entry.draining = true;
-        // off the caller's stack: a hook never runs inside the call that fired it
         queueMicrotask(() => void this.drain(entry));
       }
     }
@@ -715,18 +624,15 @@ export class HookDispatcher {
       entry.owner.noteResult(entry, true);
       await this.recordCompleted(item.scope, spec, null, outcome.ms);
     } else if (outcome.budget !== true) {
-      // over its budget a plugin's observer is skipped, not a failure of it
       entry.owner.noteResult(entry, false);
       await this.recordFailure(item.scope, spec, outcome.error, outcome.timedOut, false, outcome.ms);
     }
   }
 
-  /** A plugin's hook the breaker disabled: a gate blocks (fails closed), an observer is skipped with no verdict. */
   private isDisabled(entry: Entry): boolean {
     return entry.plugin !== null && this.plugins.get(entry.plugin)?.disabled === true;
   }
 
-  /** The breaker: a success clears the plugin's consecutive failures, a failure counts and, at the threshold, disables its hooks. */
   private noteResult(entry: Entry, ok: boolean): void {
     const state = entry.plugin === null ? undefined : this.plugins.get(entry.plugin);
     if (state === undefined) {
@@ -755,7 +661,6 @@ export class HookDispatcher {
     this.waiters.delete(turn);
   }
 
-  // ── one invocation ──────────────────────────────────────────────────────────
 
   private async invoke(entry: Entry, payload: HookPayload, scope: HookScope, turn: string): Promise<Outcome> {
     const spec = entry.spec;
@@ -786,7 +691,6 @@ export class HookDispatcher {
     try {
       const work = new Promise<HookDecision | void>((resolve, reject) => {
         try {
-          // the handler and everything it starts run inside the guard
           resolve(inHook.run(true, () => spec.handler(payload, { hookId: spec.id, event: spec.event, signal: control.signal })));
         } catch (error) {
           reject(error);
@@ -798,7 +702,6 @@ export class HookDispatcher {
           reject(new HookTimeout(spec.timeoutMs));
         }, spec.timeoutMs);
       });
-      // a handler that outlives its timeout has nobody left to hear it
       work.catch(() => undefined);
       const value = await Promise.race([work, late]);
       return { ok: true, value, ms: elapsed(began) };
@@ -814,7 +717,6 @@ export class HookDispatcher {
     }
   }
 
-  // ── recording ───────────────────────────────────────────────────────────────
 
   private async recordCompleted(scope: HookScope, spec: HookSpec, decision: HookDecisionKind | null, ms: number): Promise<void> {
     await this.write(scope, {
@@ -856,7 +758,6 @@ export class HookDispatcher {
     return this.recorder ?? (this.parent === null ? null : this.parent.recorderOf());
   }
 
-  /** The hooks of this dispatcher and above, the parent's first. */
   private collect(): Entry[] {
     return [...(this.parent === null ? [] : this.parent.collect()), ...this.entries];
   }
@@ -878,7 +779,6 @@ function turnOf(payload: HookPayload): string {
   return typeof turn === "string" ? turn : NO_TURN;
 }
 
-/** Whether `spec`'s matcher accepts the payload: no matcher takes everything, else the matcher field must equal or glob one entry. */
 function matches(spec: HookSpec, field: string | null, payload: HookPayload): boolean {
   if (spec.matcher === null) {
     return true;
@@ -889,7 +789,6 @@ function matches(spec: HookSpec, field: string | null, payload: HookPayload): bo
 
 let made = 0;
 
-/** The `HookInput` of `onHook` (an observer) or `gate` (a decider): what an agent and a run register through. */
 export function hookInputOf(kind: HookKind, event: HookEventName | string, handler: HookHandler, options: HookOptions = {}): HookInput {
   made += 1;
   return {

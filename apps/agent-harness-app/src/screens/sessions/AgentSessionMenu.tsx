@@ -6,7 +6,6 @@ import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "./paths";
 import { useCreateSession } from "./useCreateSession";
 
-/** Both new-chat controls use the same creation path and catalogue availability rules. */
 export function useOpenSession() {
   const create = useCreateSession();
   return async (agent: string | null): Promise<void> => {

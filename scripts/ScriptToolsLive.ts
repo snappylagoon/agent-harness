@@ -1,17 +1,3 @@
-// Opt-in live proof of the script tools in a COMPILED host, in the WebView2 engine (Edge). Not run by any test or golden tier (docs/SCRIPT_TOOLS.md, "Live proof").
-//
-//   bun scripts/ScriptToolsLive.ts --bundle-only [--work <new folder>] [--keep]
-//   bun scripts/ScriptToolsLive.ts [--work <new folder>] [--model bedrock-eu:eu.anthropic.claude-haiku-5-5] [--model-profile pc-aws-sso] [--aws-profile root-dev] [--keep]
-//
-// Both modes build the compiled sidecar (`BuildSidecar --minify --registered-workers`) into <work>/build, start it on a temp data folder and a free port with a minimal
-// environment (config/plugins.desktop.yaml, so the `script-tools` plugin is mounted by specifier from BUNDLED_MODULES), and stop only that process, by pid.
-//   --bundle-only  the bundle proof: the plugin is mounted and its three tools are registered. No model, no browser.
-//   default        the live scenario: the Vite dev server of the app (a child, on a free port) and Edge through Playwright (channel msedge), a REAL Bedrock model
-//                  (model profile pc-aws-sso, AWS profile root-dev; the SSO login must be valid: `aws sso login` is never run here). Steps:
-//                  1 a TypeScript tool and its skill in the user scope; 2 at the next turn both show in their groups and in Settings > Tools and Skills;
-//                  3 the agent calls script___<name> and tool_run; 4 a workspace tool shows its scope and asks on the first run; 5 an edit of its script on disk is not run silently.
-// A step prints a line with the elapsed seconds; a screenshot per step goes to <work>/shots (paths are printed). Over 12 minutes: `STALE: <step>`.
-// It never touches the app data folder of the desktop app and never starts or stops the desktop app.
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -83,7 +69,6 @@ function buildHost(): string {
   return out;
 }
 
-/** A minimal environment: the names a Windows program needs, the data folder, the token, the plugin file and the model files. The AWS profile only for the live run. */
 function hostEnv(token: string, appOrigin: string): Record<string, string> {
   const env: Record<string, string> = {
     AGENT_HARNESS_DATA_DIR: data,
@@ -143,7 +128,6 @@ async function bundleProof(client: ReturnType<typeof createClient>): Promise<voi
 }
 
 let shotNumber = 0;
-/** Types the text and checks it stayed in the box (a composer that is still loading drops it), then sends. */
 async function sendMessage(page: import("playwright-core").Page, text: string): Promise<void> {
   const box = page.getByRole("textbox", { name: "Message", exact: true }).first();
   for (let tries = 0; tries < 15; tries += 1) {
@@ -189,7 +173,6 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
   const projectId = String((project as Loose)["id"] ?? (project as Loose)["project"]?.["id"]);
   const app = { client, baseUrl: apiUrl } as never;
   const liveCtx: Live = { model, started: Date.now(), dumpTo: base };
-  // The page follows the real window (no emulated viewport), sized like the desktop window (src-tauri/tauri.conf.json: 1100 x 760) plus the browser bar, so the layout is the app's and nothing is cut off.
   const browser = await chromium.launch({ channel: "msedge", headless: false, args: ["--window-size=1100,890", "--window-position=0,0"] });
   try {
     const context = await browser.newContext({ viewport: null });
@@ -211,7 +194,6 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
       return await page.locator("body").innerText();
     };
 
-    // A message is sent only when the turn before it ended: the Send button is back (it is hidden while a turn runs), twice in a row. Approval cards that show meanwhile are answered by driveUntil.
     const idle = async (label: string): Promise<void> => {
       let calm = 0;
       await driveUntil(page, app, liveCtx, `${label}: wait until the turn ends`, async () => {
@@ -220,7 +202,6 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
       }, { timeoutMs: 5 * 60_000 });
     };
 
-    // 1 a TypeScript tool and its paired skill in the user scope
     step = "1 create a tool and its skill";
     const user = (await client.sessions.create({ labels: { model } })).session.id as string;
     await open(user);
@@ -234,7 +215,6 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     await shot(page, "tool-created");
     log(`step 1 done: ${made.asks.length} approval(s)`);
 
-    // 2 at the NEXT turn both appear in their groups and in the views
     step = "2 next-turn exposure and views";
     await idle(step);
     await sendMessage(page, "List your tools that start with script___ and say which group they are in. Do not call them yet.");
@@ -251,7 +231,6 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     await shot(page, "settings-skills");
     check("the Skills view shows the skill", skillsView.includes("proof-greet"));
 
-    // 3 the agent calls the tool two ways
     step = "3 call script___proof-greet and tool_run";
     await page.evaluate(`location.hash = ${JSON.stringify(`#/sessions/${user}`)}`);
     await page.getByRole("textbox", { name: "Message", exact: true }).first().waitFor({ state: "visible", timeout: 30_000 });
@@ -264,12 +243,10 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     await page.waitForTimeout(3_000);
     await shot(page, "tool-called-both-ways");
     await idle(step);
-    // The model words its answer in its own way: the text 'Hello, Ada' in the chat, or the record of a succeeded script___proof-greet call with the name Ada, proves the same (the tool ran and answered).
     const shownText = (await page.locator("body").innerText()).includes("Hello, Ada");
     const nativeRan = (await toolRecords(app)).some((r) => r.name === "script___proof-greet" && r.state === "succeeded" && JSON.stringify(r.input).includes("Ada"));
     check("the native call script___proof-greet answered for Ada (the text 'Hello, Ada' in the chat, or a succeeded tool record)", shownText || nativeRan, `text ${shownText}, record ${nativeRan}`);
 
-    // 4 a workspace (project scope) tool: its scope, and an approval on the first run
     step = "4 workspace tool asks on the first run";
     await idle(step);
     const inProject = (await client.sessions.create({ labels: { model }, project: projectId })).session.id as string;
@@ -288,7 +265,6 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     const at = toolsAgain.indexOf("proof-where");
     check("the Tools view shows the project-scope tool proof-where with the workspace badge next to it", at >= 0 && toolsAgain.slice(Math.max(0, at - 200), at + 400).toLowerCase().includes("workspace"), at < 0 ? "tool not in the view" : "");
 
-    // 5 the script is edited on disk: the next run must not run the new text unasked
     step = "5 an edit on disk is not run silently";
     const entry = join(projectTool, "run.ts");
     const flag = join(base, "edited-script-ran.flag");
@@ -309,7 +285,6 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
   }
 }
 
-/** The AWS SSO access token the host reads (`~/.aws/sso/cache`). Never logs in: an expired token stops the live part (`--bundle-only` needs no model). */
 function ssoTokenValid(): boolean {
   const folder = join(process.env["USERPROFILE"] ?? process.env["HOME"] ?? ".", ".aws", "sso", "cache");
   if (!existsSync(folder)) return false;

@@ -1,6 +1,5 @@
 import type { Localization } from "../src";
 
-/** Compile-only consumer contract: no duplicated per-message signature table. */
 export function verifyTranslationTypes(engine: Localization) {
   engine.t("common.actions.cancel");
   engine.t("common.greeting.hello", { name: "Alex" });

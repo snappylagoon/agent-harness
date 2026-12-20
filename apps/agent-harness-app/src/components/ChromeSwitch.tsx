@@ -3,7 +3,6 @@ import { cn } from "cn";
 
 import { Switch } from "@/components/ui/switch";
 
-/** A chrome control's hit area around the existing compact switch track and thumb. */
 export function ChromeSwitch({ className, style, ...props }: ComponentProps<typeof Switch>) {
   return (
     <Switch

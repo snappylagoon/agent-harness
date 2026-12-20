@@ -15,7 +15,6 @@ import type { TerminalCreate } from "@agent-harness/host/terminals/Registry";
 import { terminalAccess } from "@agent-harness/host/methods/Terminals";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 
-// What the agent's terminal tools need of the host: ownership and sharing, the reads (lines, screen), the wait, and the port of one chat.
 
 const SHELL = { id: "bash", kind: "bash", label: "bash", executable: "bash", args: ["-i"], interruptKillsChildren: false } as const;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -63,7 +62,6 @@ describe("ownership in the registry", () => {
     const mine = create();
     const agent = create({ opener: TerminalOpener.Agent, ownerSessionId: "s1" });
     const watch = registry.watch();
-    // the two current terminals come first
     await watch.next();
     await watch.next();
     expect(registry.update(mine.id, { shared: true, title: "build" })).toMatchObject({ shared: true, title: "build" });
@@ -204,7 +202,6 @@ describe("the port of one chat", () => {
       try {
         rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } catch {
-        // a file the OS still holds is a temp file
       }
     }
   });

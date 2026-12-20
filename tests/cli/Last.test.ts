@@ -8,7 +8,6 @@ import { session } from "./rows/Row";
 
 const dir = mkdtempSync(join(tmpdir(), "agha-last-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-// a fresh folder per test: the last-id file lives next to the config file
 let count = 0;
 const folder = (): string => join(dir, `c${(count += 1)}`);
 const env = (): { AGENT_HARNESS_CONFIG: string } => {

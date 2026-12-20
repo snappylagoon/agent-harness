@@ -140,7 +140,6 @@ test.each([
   expect(nextComputerActionState(from, event)).toBe(to);
 });
 
-// The person's controls on the native facts (features/computer/Facts.ts).
 import { connectComputerFacts } from "@agent-harness/app/features/computer/Facts";
 import { ComputerShellFactKind, parseShellFact } from "@agent-harness/app/features/computer/Shell";
 import type { ComputerShellPort } from "@agent-harness/app/features/computer/Shell";

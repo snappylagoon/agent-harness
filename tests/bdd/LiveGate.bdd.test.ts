@@ -7,12 +7,6 @@ import "./SubAgentSteps";
 import "./JobSteps";
 import { World } from "./World";
 
-// The golden gate's slice of the live BDD run: only the `@gate` rows (own loop on Bedrock) of the sub_agents and jobs
-// features. Every other scenario of `features/live` (other harnesses, Ollama, the other features) is reported skipped.
-// Off by default, like Live.bdd.test.ts: it spends tokens and needs `aws sso login --profile root-dev`. No Ollama is started.
-//   LIVE=1 bun test tests/bdd/LiveGate.bdd.test.ts
-// The BDD World builds the agent directly and has no host, so the journal verifier is not called here: it runs in the
-// host-based golden tests (G20, G21).
 const live = process.env["LIVE"] === "1";
 const GATE_TAG = "@gate";
 
@@ -20,7 +14,6 @@ if (live) {
   process.env["AWS_PROFILE"] ??= "root-dev";
   process.env["AWS_REGION"] ??= "eu-west-1";
   beforeAll(async () => {
-    // Fail at the start, with the fix: an SSO token that has expired fails every Bedrock scenario.
     try {
       await defaultProvider()();
     } catch (error) {

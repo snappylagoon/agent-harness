@@ -1,5 +1,3 @@
-// The curated components a UI module gets as `ui` (`globalThis.__AGENT_HARNESS_UI__.ui`). The names are owned by `UI_SDK_COMPONENTS` in
-// packages/ui-sdk/src/Components.ts; a test keeps this map equal to that list. The imports are written out so the bundler keeps them.
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +19,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
-/** The components by name, as `ui` of the host object. */
 export const moduleComponents: Readonly<Record<string, unknown>> = {
   Button,
   Badge,

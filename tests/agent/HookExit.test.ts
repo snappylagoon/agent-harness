@@ -20,7 +20,6 @@ function agentWith(generator: ScriptedGenerator, options: { redact?: (text: stri
   });
 }
 
-/** What the model was sent on its call number `at`: the text of every message. */
 const sentAt = (generator: ScriptedGenerator, at: number): string[] =>
   (generator.requests[at] === undefined ? [] : chatSaid(generator.requests[at])).map((message) => `${message.role}: ${message.text}`);
 
@@ -89,7 +88,6 @@ describe("the stop gate", () => {
       expect(response.status).toBe("completed");
       expect(generator.calls).toBe(4);
       expect(sentAt(generator, 3).filter((line) => line.startsWith("user: [from hook"))).toHaveLength(3);
-      // the gate is asked on every answer, the fourth too, and is not followed then
       expect(gateIds(events)).toEqual(["greedy", "greedy", "greedy", "greedy"]);
     }
   });

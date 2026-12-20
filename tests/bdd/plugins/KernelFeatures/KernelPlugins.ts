@@ -1,7 +1,6 @@
 import { Service, definePlugin } from "@agent-harness/kernel";
 import type { Context, IClockService, IToolEntry } from "@agent-harness/kernel";
 
-/** The tiny plugins the kernel scenarios mount, as in-memory modules addressed `cordis:<name>`. */
 
 export type Log = string[];
 

@@ -1,14 +1,4 @@
-/**
- * How a request to an MCP server is authenticated, and the rule for every way: **they fail closed**.
- *
- * `BearerAuth` sends a static token, and refuses to be made without one. An `IAiAuth` is what `http(url, { auth })` takes:
- * it gets the request and answers the headers to add, or throws, in which case the request is never sent.
- *
- * `IAiAuth` is the seam a signer plugs into: it needs the method, URL, headers and body of the request, which
- * `AiAuthRequest` gives.
- */
 
-/** A request to authenticate: what a signer needs to see. */
 export type AiAuthRequest = {
   readonly method: string;
   readonly url: string;
@@ -16,7 +6,6 @@ export type AiAuthRequest = {
   readonly body: Uint8Array | null;
 };
 
-/** A request could not be authenticated, so it was not sent. */
 export class AiAuthError extends Error {
   constructor(message: string) {
     super(message);
@@ -25,7 +14,6 @@ export class AiAuthError extends Error {
 }
 
 export interface IAiAuth {
-  /** The headers to add to `request`; throws `AiAuthError` when it cannot be authenticated. */
   headers(request: AiAuthRequest): Promise<Record<string, string>>;
 }
 
@@ -44,7 +32,6 @@ export class BearerAuth implements IAiAuth {
   }
 }
 
-/** `fetchFn` that authenticates each request with `auth` first: a request that cannot be is never sent. */
 export function authenticatedFetch(auth: IAiAuth, fetchFn: typeof fetch = fetch): typeof fetch {
   const wrapped = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init);

@@ -24,7 +24,6 @@ function requestOf(): ModelInput {
   return built;
 }
 
-/** A model that streams: its `AiCall` announces itself, sends text deltas, and ends with `finish`. */
 class Streaming implements IAiGenerator {
   constructor(
     private readonly pieces: readonly string[],
@@ -84,7 +83,6 @@ describe("one model call, as the loop makes it", () => {
     expect([requested[0]?.providerId, requested[0]?.wireId, requested[0]?.messageId]).toEqual(["test", "m-wire", "msg-1"]);
     const deltas = eventsOf(events, "model.delta");
     expect(deltas.map((event) => event.messageId)).toEqual(["msg-1"]);
-    // pieces that arrive together are one event (DeltaBatcher.ts); the text is the same
     expect(deltas.map((event) => (event.delta.kind === "text" ? event.delta.text : ""))).toEqual(["Hello."]);
     expect(eventsOf(events, "model.generated")).toHaveLength(1);
     const order = events.map((event) => event.kind).filter((kind) => kind.startsWith("model."));

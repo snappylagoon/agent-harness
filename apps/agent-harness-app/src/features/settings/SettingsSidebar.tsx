@@ -12,15 +12,11 @@ import { Link, navigate, placeBeforeOwnSidebar, useHashPath } from "../../router
 import { BACK_PATH, EXTENSIONS_GROUP, matching, offered, selectedOption, settingsAddress } from "./SettingsNav";
 import { useSettingsTabs } from "./SettingsTabs";
 
-// The sidebar of the settings page (docs/specs/SETTINGS_PAGE_PLAN.md): Back on top (to the session that was open, else the sessions), then the options in their groups. The chosen option is the
-// address, so this and the page agree without sharing state. The items are the tabs of a vertical tablist and the page is its panel.
 
 const item = "app-tab";
 
-/** The options of a group are one rounded card, so a person reads them as a unit; the group's title sits above the card, outside it. */
 const GROUP_CARD = "flex flex-col gap-0.5 rounded-xl border border-sidebar-border bg-background/60 p-1";
 
-/** Whether the caller is an operator: the same query as the page's, so it is asked once. */
 export function useIsOperator(): boolean {
   const client = useClient();
   return useQuery({ queryKey: keys.config.doctor, queryFn: () => client.config.doctor({}), retry: false }).isSuccess;

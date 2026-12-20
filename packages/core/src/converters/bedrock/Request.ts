@@ -1,8 +1,3 @@
-// ChatRequest -> the input of Bedrock `Converse` / `ConverseStream`. Pure: the same request and model give the same body.
-//
-// The bytes of a main chat request are a guarantee: a session in flight has a cached prefix (system, tools, history) and a body
-// that changes by a byte starts it over. `tests/converters/bedrock` holds this map to the bodies the Converse request map built
-// before the converter took its place.
 import type { ChatRequest } from "@agent-harness/openrouter";
 
 import type { AiCallError } from "../../Errors";
@@ -30,13 +25,8 @@ type Detail = NonNullable<Extract<ChatMessage, { role: "assistant" }>["reasoning
 type ReasoningPart = NonNullable<ReturnType<typeof reasoningFromDetail>>;
 type FunctionTool = { type: "function"; function: { name: string; description?: string; parameters?: unknown }; cache_control?: Cache };
 
-/** The ceiling a thinking budget is fitted under when the request names none (Converse itself takes no `maxTokens`). */
 const BUDGET_CEILING = 4096;
 const BLOCK_KEY: Readonly<Record<string, string>> = { [AiFileMedium.Image]: "image", [AiFileMedium.Video]: "video" };
-/**
- * Hints with no Converse field: dropped and reported, or refused under `require_parameters`. Which of them the model does not take
- * is the shared policy's answer (`unsupportedOf` over the capabilities); `prediction` is no OpenRouter `Parameter`, so it is read here.
- */
 const HINTS = ["top_k", "min_p", "top_a", "frequency_penalty", "presence_penalty", "repetition_penalty", "logit_bias", "top_logprobs", "parallel_tool_calls"] as const;
 const PREDICTION = "prediction";
 
@@ -44,8 +34,6 @@ export type BedrockBody = Wire & { modelId: string; messages: { role: "user" | "
 export type BedrockRequestOptions = { readonly reasoningDisplay?: string };
 
 function cachePointBlock(control: Cache): Wire {
-  // `ttl` is sent only when the point carries one: for a model that takes only the 5-minute lifetime the field is omitted
-  // ("including the field for these models can result in a ValidationException").
   const ttl = control?.ttl ?? undefined;
   return { cachePoint: ttl === undefined ? { type: "default" } : { type: "default", ttl } };
 }
@@ -61,7 +49,6 @@ function jsonName(name: string | undefined): string {
   return repr(name ?? "document");
 }
 
-/** A text file in a format Converse's document block lacks, sent as text under its name. */
 function inlineText(name: string | undefined, format: string, data: Uint8Array, field: string): Wire {
   let content: string;
   try {
@@ -72,7 +59,6 @@ function inlineText(name: string | undefined, format: string, data: Uint8Array, 
   return { text: `<file name=${jsonName(name)} format=${repr(format)}>\n${content}\n</file>` };
 }
 
-/** A media or file part as a Converse block: bytes or an `s3://` location, never an http URL. */
 function fileBlock(field: string, url: string, name?: string): Wire {
   const data = parseDataUri(url);
   let entry: MediaType;
@@ -105,7 +91,6 @@ function fileBlock(field: string, url: string, name?: string): Wire {
   return key === undefined ? { document: { format: entry.format, name: name ?? "document", source } } : { [key]: { format: entry.format, source } };
 }
 
-/** The blocks of one content part; a blank text part makes none (Converse rejects it). */
 function partBlock(field: string, part: Part): Wire | null {
   switch (part.type) {
     case "text":
@@ -144,10 +129,6 @@ function contentBlocks(field: string, content: string | readonly Part[] | null |
   return blocks;
 }
 
-/**
- * What the reasoning adapter reads of the call, rebuilt from the request: the effort (`none` is `off`), the budget, the
- * sampling knobs and the cap. The same adapter that asked the legacy request for its thinking fields asks again.
- */
 function adapterSettings(req: ChatRequest, modelId: string): AiResolvedTextSettings {
   const reasoning = req.reasoning ?? undefined;
   const effort = reasoning?.effort ?? req.reasoning_effort ?? undefined;
@@ -189,7 +170,6 @@ function pushTurn(turns: BedrockBody["messages"], role: "user" | "assistant", bl
   }
   const last = turns[turns.length - 1];
   if (last !== undefined && last.role === role) {
-    // A tool turn and the user turn after it are one.
     last.content.push(...blocks);
   } else {
     turns.push({ role, content: [...blocks] });
@@ -214,7 +194,6 @@ function reasoningOf(message: ChatMessage): ReasoningPart[] {
   return (message.reasoning_details ?? []).flatMap((detail: Detail) => reasoningFromDetail(detail) ?? []);
 }
 
-/** The assistant messages after the person's last message: the tool loop a model is still in. */
 function turnInProgress(messages: ChatRequest["messages"]): readonly ChatMessage[] {
   let from = messages.length;
   while (from > 0 && messages[from - 1]?.role !== "user") {
@@ -264,7 +243,6 @@ function convert(req: ChatRequest, ctx: RequestContext, options: BedrockRequestO
   } else if (choice === "none") {
     dropOrRefuse(report, requireParameters, "tool_choice", "Converse cannot forbid a tool call; the model may still call one");
   }
-  // Converse rejects toolUse and toolResult blocks without a toolConfig.
   if (tools.length === 0 && req.messages.some((m) => m.role === "tool" || (m.role === "assistant" && (m.tool_calls ?? []).length > 0))) {
     refuse("tools", "Converse replays tool calls only with toolConfig: declare the tools the history used", AiErrorCode.UnsupportedSetting);
   }
@@ -278,8 +256,6 @@ function convert(req: ChatRequest, ctx: RequestContext, options: BedrockRequestO
     dropOrRefuse(report, requireParameters, PREDICTION, "Converse has no such parameter");
   }
 
-  // Reasoning the model's family will not take is left out of the history. While a signing family thinks, a turn in progress
-  // whose thinking cannot be sent cannot be made up either: the call is refused instead of failing on the provider's side.
   const kept = (message: ChatMessage): ReasoningPart[] => reasoningOf(message).filter((part) => replayable(adapter, part));
   if (adapter.replay === ReasoningReplay.OwnSigned && adapter.thinks(settings)) {
     const lost = turnInProgress(req.messages).some((message) => {
@@ -348,7 +324,6 @@ function convert(req: ChatRequest, ctx: RequestContext, options: BedrockRequestO
             },
           },
         ];
-        // What else the result carried (files) follows it; a cache point on its text closes the turn's results.
         parts.forEach((part, at) => {
           if (part.type !== "text") {
             blocks.push(...contentBlocks(`${field}.content[${at}]`, [part]));
@@ -367,7 +342,6 @@ function convert(req: ChatRequest, ctx: RequestContext, options: BedrockRequestO
   const body: Wire = { modelId, messages };
   const systemText = system.join("\n");
   if (systemText) {
-    // A cache point after the system block: `[{text}, {cachePoint}]`.
     body["system"] = systemPoint === undefined ? [{ text: systemText }] : [{ text: systemText }, cachePointBlock(systemPoint)];
   }
   const inference: Wire = {};
@@ -391,7 +365,6 @@ function convert(req: ChatRequest, ctx: RequestContext, options: BedrockRequestO
     for (const tool of tools) {
       specs.push({ toolSpec: { name: tool.function.name, description: tool.function.description, inputSchema: { json: boundedSchema(tool.function.parameters ?? { type: "object" }) } } });
       if (tool.cache_control !== undefined && tool.cache_control !== null) {
-        // A cache point after the last tool closes the tool block: `tools: [..., {cachePoint}]`.
         specs.push(cachePointBlock(tool.cache_control));
       }
     }
@@ -412,7 +385,6 @@ function convert(req: ChatRequest, ctx: RequestContext, options: BedrockRequestO
   return body as BedrockBody;
 }
 
-/** The Converse input for a chat request, and what was dropped, emulated or adjusted on the way (or the field that is refused). */
 export function toBedrockRequest(
   req: ChatRequest,
   ctx: RequestContext,

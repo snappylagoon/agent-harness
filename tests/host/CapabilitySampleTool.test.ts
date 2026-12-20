@@ -16,8 +16,6 @@ import { sampleNotesManifest } from "../../packages/plugin-capability-sample/src
 import { SampleIds, SamplePlugin } from "../../packages/plugin-capability-sample/src/Names";
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
-// Seam 2 of the capability sample: the per-turn tool `sample_note` (T9, T10, T11 of docs/specs/2026-12-18-plugin-sample-proof-plan.md).
-// The sample is a path row (trust user), so the grant is an explicit operator allow entry in the plugins file.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const root = AiCallerSchema.parse({ id: "root" });
@@ -32,7 +30,6 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "sample-tool-"));
   const slash = dir.replaceAll("\\", "/");
   const file = join(dir, "plugins.yaml");
-  // JSON is YAML
   writeFileSync(
     file,
     JSON.stringify({
@@ -52,7 +49,6 @@ afterEach(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a libSQL file the OS still holds
   }
 });
 

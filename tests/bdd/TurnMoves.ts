@@ -1,10 +1,6 @@
 import { SessionTurnState, TurnEventKind, sessionTurnStateSuspended, sessionTurnStateTerminal } from "@agent-harness/sessions/records/index";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 
-/**
- * Put a seeded turn in `to` by the moves the engine makes (`turnStep`): a pending turn is claimed first, then it ends, suspends or holds a
- * call. A step that needs a state writes it through the same table the services use, never by assigning it.
- */
 export async function moveTurnTo(uow: ISessionUnitOfWork, turnId: string, to: SessionTurnState): Promise<void> {
   const turn = (await uow.turns.get(turnId))!;
   if (turn.state === SessionTurnState.Pending && to !== SessionTurnState.Pending) {

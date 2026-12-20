@@ -1,4 +1,3 @@
-/** Metadata returned by C's read-only native prior-engine proof. JSON never supplies that authority. */
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { managedDesktopOffer } from "@agent-harness/app/sidecar/Managed";

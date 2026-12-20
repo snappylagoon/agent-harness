@@ -3,17 +3,14 @@ import { EventType, isBusGap, type Bus } from "@agent-harness/event-bus";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions";
 
 export type SelfEditObservation = {
-  /** S3 invalidation hook. Every operation still checks the canonical attempt/revision. */
   watch(jobId: string, changed: () => void): () => void;
   close(): Promise<void>;
 };
-/** One subscription to the existing transactional bus, shared by the trigger and bound children. No second emitter or poller. */
 export async function observeSelfEditJobs(input: {
   bus: Bus;
   tenant: string;
   deploymentId: string;
   unitOfWork(): Promise<ISessionUnitOfWork>;
-  /** Schedules the existing effect owner; it must not block committed-event delivery with a long operation. */
   changed(job: SelfEditJob): void;
   failed(error: unknown): void;
 }): Promise<SelfEditObservation> {
@@ -40,7 +37,6 @@ export async function observeSelfEditJobs(input: {
       after = page.length === 100 ? page.at(-1)!.jobId : null;
     } while (after !== null && !closed);
   };
-  // Capture before the snapshot; inserts on either side of any page are replayed from this cursor.
   let cursor = await input.bus.head();
   const pump = (async () => {
     for await (const event of input.bus.subscribe([EventType.SelfEditJobChanged], { after: cursor, signal: stop.signal })) {

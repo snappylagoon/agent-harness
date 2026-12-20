@@ -1,7 +1,6 @@
 import { Slider as SliderPrimitive } from "@base-ui/react/slider"
 import { cn } from "cn"
 
-/** The shadcn slider, with the two things its thumb needs for a labelled, spoken value (`aria-label`, `aria-valuetext`) passed through. */
 function Slider({
   className,
   thumbLabel,

@@ -1,8 +1,3 @@
-/**
- * The Ollama binding's glue around the converter (`converters/ollama`), which holds every wire fact: the `/api/embed` body and
- * answer (embeddings are not a chat call), the `AiCallError` a caller reads from an Ollama failure, and what `/api/show`
- * declares about a model. The chat body and answer are the converter's, reached through `ChatRequest` and `ChatResult`.
- */
 
 import { repr } from "../../Base";
 import { AiCallErrorKind } from "../../Errors";
@@ -35,23 +30,13 @@ import { requestError, transportError } from "../Errors";
 export type { Wire };
 export { EMBEDDING_BATCH };
 
-/**
- * The window Ollama is asked to allocate when a provider does not say. Ollama picks the window per request through
- * `num_ctx`, and runs a model at 4096 when told nothing, whatever the model's own maximum: /api/show's `context_length`
- * is that maximum, never what a call will get.
- */
 export const DEFAULT_CONTEXT_TOKENS = 16_384;
 
-/** A model that takes `think` as a boolean declares only `off` and `high`: one effort names "on", so four levels that would mean the same are refused. */
 export const THINKING_EFFORTS: ReadonlySet<AiReasoningEffort> = new Set([AiReasoningEffort.Off, AiReasoningEffort.High]);
-/** The level strings a model that names its levels takes (gpt-oss). */
 const NAMED_LEVELS: readonly AiReasoningEffort[] = [AiReasoningEffort.Low, AiReasoningEffort.Medium, AiReasoningEffort.High];
 
-// The vector sizes a discovered embedding model is offered at, up to its native length. Ollama truncates and
-// renormalises server-side, so any size up to the native one is honoured.
 const DIMENSION_STEPS: readonly number[] = [256, 512, 1024, 2048, 4096];
 
-/** The ids a result minted here carry are never read back, so a counter is enough. */
 function idSource(): IdSource {
   let next = 0;
   return {
@@ -67,18 +52,15 @@ function modelRef(modelId: string): ModelRef {
   return { provider: OLLAMA_CONVERTER_ID, id: modelId };
 }
 
-/** The answer's own id and time are never read back from an `AiTurn`; the transport passes real ones when it has them. */
 function responseContext(modelId: string): ResponseContext {
   return { model: modelRef(modelId), ids: idSource(), id: OLLAMA_CONVERTER_ID, created: 0 };
 }
 
-/** A refusal as the caller's error: a content part is `unsupported_content`, anything else an unsupported setting. */
 export function refused(refusal: ConversionRefusal): AiCallError {
   const code = refusal.field.startsWith("messages") ? AiErrorCode.UnsupportedContent : AiErrorCode.UnsupportedSetting;
   return requestError(code, `${refusal.field}: ${refusal.message}`);
 }
 
-/** An OpenRouter error as the caller's: its kind follows the status, its code is the provider's. */
 export function callErrorOf(error: ChatError): AiCallError {
   const body = error.body.error;
   const code = body.metadata.provider_code ?? `http_${error.status}`;
@@ -89,7 +71,6 @@ export function callErrorOf(error: ChatError): AiCallError {
   return aiCallError({ kind: error.retryable ? AiCallErrorKind.Transport : AiCallErrorKind.Request, code, message: body.message, retryable: error.retryable, ...origin });
 }
 
-// ── requests ───────────────────────────────────────────────────────────────────
 
 export function embedRequest(request: EmbedRequest, options: { readonly contextTokens: number }): Wire | AiCallError {
   const settings = request.settings;
@@ -119,7 +100,6 @@ function asText(part: AiContent): string | null {
   return null;
 }
 
-// ── answers ────────────────────────────────────────────────────────────────────
 
 export function usage(body: Wire, options: { readonly embedding?: boolean } = {}): AiUsage | AiCallError {
   const counted = ollamaUsage(body, options);
@@ -148,19 +128,16 @@ export function generationFromEmbed(body: Wire, options: { readonly inputs: numb
   });
 }
 
-// ── errors ─────────────────────────────────────────────────────────────────────
 
 export function errorFromStatus(status: number, text: string, options: { readonly modelId: string }): AiCallError {
   return callErrorOf(ollamaErrorMap({ status, text, modelId: options.modelId }));
 }
 
-// ── discovery ──────────────────────────────────────────────────────────────────
 
 function record(value: unknown): Wire {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Wire) : {};
 }
 
-/** How a model takes `think`, from what `/api/show` says of it. gpt-oss is the family that names levels instead of a boolean. */
 function thinkingOf(show: Wire, modelId: string, declared: ReadonlySet<string>): OllamaThinking {
   if (!declared.has("thinking")) {
     return "none";
@@ -169,18 +146,11 @@ function thinkingOf(show: Wire, modelId: string, declared: ReadonlySet<string>):
   return architecture === "gptoss" || modelId.includes("gpt-oss") ? NAMED_LEVELS : "boolean";
 }
 
-/** What `/api/show` declares of a model, as the converter reads it. */
 export function factsFromShow(modelId: string, show: Wire): OllamaModelFacts {
   const declared = new Set(Array.isArray(show["capabilities"]) ? (show["capabilities"] as string[]) : []);
   return { tools: declared.has("tools"), vision: declared.has("vision"), thinking: thinkingOf(show, modelId, declared) };
 }
 
-/**
- * What `/api/show` declares, as a provider model. `null` for a model that neither completes nor embeds. What Ollama does
- * not declare, above all a text model's output ceiling, comes from the provider's `modelDefaults`; the overrides here
- * carry only what the server said. The window is the smaller of the model's maximum and `contextTokens`, the one the
- * binding asks Ollama for.
- */
 export function providerModelFromShow(
   providerId: string,
   modelId: string,
@@ -226,7 +196,6 @@ export function providerModelFromShow(
   return AiProviderModelSchema.parse({ providerId, id: modelId, settings });
 }
 
-/** `<family>.<suffix>` from `model_info`, skipping a vision tower's own values. */
 function infoValue(info: Wire, suffix: string): number | null {
   for (const [key, value] of Object.entries(info)) {
     if (key.endsWith(`.${suffix}`) && !key.includes(".vision.") && typeof value === "number" && Number.isInteger(value)) {

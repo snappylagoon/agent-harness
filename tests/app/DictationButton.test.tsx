@@ -20,7 +20,6 @@ import { PUSH_TO_TALK_HOLD_MS } from "@agent-harness/app/features/dictation/Shor
 import { installNavigationHandler } from "@agent-harness/app/router/Router";
 import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 
-// The composer's microphone button on the demo backend's scripted engine and a fake audio source: states, text at the caret, the shortcut and each failure's toast.
 
 beforeEach(() => {
   resetVoicePrefs();

@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 
 import { generateSecret, sign, verify } from "@agent-harness/webhooks";
 
-// Done-when item 5 of docs/specs/EVENT_BUS_PLAN.md: a wrong secret and a stale timestamp are refused by the check the inbound endpoint uses.
 
 const NOW = 1_800_000_000;
 const BODY = '{"n":1}';

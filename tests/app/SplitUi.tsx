@@ -27,14 +27,11 @@ import { join } from "node:path";
 import { PANE_STATE_MAX_CHARS } from "@agent-harness/app/features/layout/Constants";
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The dock of chat panes (flag `dockEnabled`): panes of one window each hold their own session and stream at the same time; focus decides only the keyboard,
-// the address and the read-only composer. Registered by `Ui.test.tsx`; the pure rules are in Layout.test.ts and SessionFeeds.test.ts.
 
 const GLOBAL = { kind: LayoutScopeKind.Global, id: "" } as const;
 const pane = (container: HTMLElement, sessionId: string): HTMLElement => container.querySelector<HTMLElement>(`[data-pane-session="${sessionId}"]`)!;
 const panes = (container: HTMLElement): HTMLElement[] => [...container.querySelectorAll<HTMLElement>("[data-pane-id]")];
 
-/** The app on the dock with the first session open. */
 async function openDock(titles: readonly string[], options: { delayMs?: number } = {}) {
   const demo = createDemoBackend({ validate: true, ...options });
   const sessions = [];
@@ -44,7 +41,7 @@ async function openDock(titles: readonly string[], options: { delayMs?: number }
   window.location.hash = `#/sessions/${sessions[0]!.id}`;
   const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() }} />);
   await waitFor(() => expect(panes(view.container)).toHaveLength(1), { timeout: 3000 });
-  await view.findByRole("textbox", { name: "Message" }, { timeout: 3000 }); // the first pane is drawn
+  await view.findByRole("textbox", { name: "Message" }, { timeout: 3000 });
   return { demo, view, sessions };
 }
 
@@ -64,7 +61,6 @@ const notesView = {
 };
 
 const REPLACE_FIXTURE = pathToFileURL(join(import.meta.dir, "fixtures", "pane-replace-module.js")).href;
-/** A plugin pane that replaces the built-in pane of `kind` (contract 8). `name` keeps the ids of two plugins apart. */
 const replacer = (kind: string, name = "hello") => ({
   id: `ui-plugins/${name}.pane`,
   owner: "ui-plugins",
@@ -84,7 +80,7 @@ export function splitTests(): void {
   afterEach(() => {
     cleanup();
     resetFlags();
-    window.localStorage.clear(); // a saved layout of a case must not seed the next one
+    window.localStorage.clear();
     resetLayouts();
     resetSessionFeeds();
   });
@@ -145,7 +141,7 @@ export function splitTests(): void {
       await waitFor(() => expect(panes(view.container)).toHaveLength(2), { timeout: 3000 });
       await palette(view, "Close pane");
       await waitFor(() => expect(panes(view.container)).toHaveLength(1), { timeout: 3000 });
-  await view.findByRole("textbox", { name: "Message" }, { timeout: 3000 }); // the first pane is drawn
+  await view.findByRole("textbox", { name: "Message" }, { timeout: 3000 });
       await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${sessions[0]!.id}`));
     });
 
@@ -177,7 +173,7 @@ export function splitTests(): void {
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() }} />);
       await view.findByRole("textbox", { name: "Message" });
-      expect(view.container.querySelector("[data-dock-host]") === null).toBe(true); // the fallback renderer over the same document, not the dock (a null check: a failed toBeNull prints the whole page)
+      expect(view.container.querySelector("[data-dock-host]") === null).toBe(true);
     });
   });
 
@@ -258,14 +254,12 @@ export function splitTests(): void {
   });
 
   describe("layout presets, pane moves and saved layouts", () => {
-    /** The doc's tree with each group written as its panes' sessions by letter: r(...) is a row, c(...) a column, + joins the tabs of a group. */
     const shapeNow = (letters: Record<string, string>): string => {
       const doc = getLayout(GLOBAL);
       const write = (tree: DockTree): string => (tree.type === "group" ? tree.tabs.map((id) => letters[doc.panes[id]?.sessionId ?? ""]).join("+") : `${tree.direction === Axis.Row ? "r" : "c"}(${tree.children.map(write).join(",")})`);
       return write(doc.dock);
     };
 
-    /** Four panes in a flat row A B C D, A focused, every pane drawn and each with its own feed. */
     async function fourPanes() {
       const world = await openDock(["A", "B", "C", "D"], { delayMs: 20 });
       world.sessions.slice(1).forEach((one) => openBeside(one.id));
@@ -276,7 +270,6 @@ export function splitTests(): void {
       return { ...world, letters, ids: world.sessions.map((one) => one.id) };
     }
 
-    /** What must hold through any layout command: the same four panes (by id and session), each still drawn, their feeds open once, the same focus. */
     const keeps = async (world: Awaited<ReturnType<typeof fourPanes>>, before: { ids: string[]; feeds: number[]; active: string | null }): Promise<void> => {
       await waitFor(() => expect(world.ids.every((id) => pane(world.view.container, id) !== null)).toBe(true), { timeout: 4000 });
       expect(Object.keys(getLayout(GLOBAL).panes).sort()).toEqual(before.ids);
@@ -286,7 +279,6 @@ export function splitTests(): void {
     };
     const snapshot = (world: Awaited<ReturnType<typeof fourPanes>>) => ({ ids: Object.keys(getLayout(GLOBAL).panes).sort(), feeds: world.ids.map((id) => sessionFeedCount(id)), active: getLayout(GLOBAL).active });
 
-    // every surface runs the same table; the doc is the proof (the real geometry is DockPresets.webview2.ts)
     const outcomes: [string, string][] = [
       ["Layout: even vertical", "c(A,B,C,D)"],
       ["Layout: main vertical", "r(A,c(B,C,D))"],
@@ -435,7 +427,7 @@ export function splitTests(): void {
     const connectionOf = (demo: ReturnType<typeof createDemoBackend>) => ({ mode: "demo" as const, client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() });
 
     test("a project chat opens in its own project layout, not in the global one", async () => {
-      clearPluginState(LAYOUT_OWNER, layoutKey(LayoutScopeKind.Global, "")); // the seam keeps a copy in memory that localStorage.clear() does not reach
+      clearPluginState(LAYOUT_OWNER, layoutKey(LayoutScopeKind.Global, ""));
       const demo = createDemoBackend({ validate: true });
       const project = await demo.client.projects.create({ name: "Shop" });
       const one = (await demo.client.sessions.create({ title: "Alpha", project: project.id })).session;
@@ -443,10 +435,9 @@ export function splitTests(): void {
       const scope = { kind: LayoutScopeKind.Project, id: project.id } as const;
       updateLayout(scope, (doc) => openSessionPane(openSessionPane(doc, one.id, { mode: "focus-or-replace" }), two.id, { mode: "beside" }));
       flushLayouts();
-      resetLayouts(); // the window is new: the saved layouts stay, the memory goes
+      resetLayouts();
       window.location.hash = `#/sessions/${one.id}`;
       const view = render(<App connection={connectionOf(demo)} />);
-      // the project also gets its Tasks pane and its orchestrator chat when it is first opened, so the two saved chats are checked by id
       await waitFor(() => expect(panes(view.container).map((pane) => pane.getAttribute("data-pane-id"))).toEqual(expect.arrayContaining([`chat:${one.id}`, `chat:${two.id}`])), { timeout: 5000 });
       expect(view.container.querySelector("[data-dock-scope]")?.getAttribute("data-dock-scope")).toBe(LayoutScopeKind.Project);
       expect(Object.keys(getLayout(GLOBAL).panes)).toEqual([]);
@@ -457,7 +448,6 @@ export function splitTests(): void {
     beforeAll(() => void installHostObject());
     afterEach(resetLoader);
 
-    /** The dock with the plugin "Notes" offering one pane, opened from the palette. */
     async function openNotes() {
       configureLoader({ desktop: () => true, importer: () => import(PANE_FIXTURE) });
       const world = await openDock(["One"]);
@@ -465,7 +455,7 @@ export function splitTests(): void {
       fireEvent.keyDown(window, { key: "k", ctrlKey: true });
       const dialog = await waitFor(() => world.view.getByRole("dialog", { name: "Command palette" }));
       const item = await waitFor(() => {
-        window.dispatchEvent(new Event("focus")); // the app refetches the set when the window gets focus
+        window.dispatchEvent(new Event("focus"));
         return within(dialog).getByText("Open plugin pane: Notes");
       }, { timeout: 4000 });
       fireEvent.click(item);
@@ -536,7 +526,6 @@ export function splitTests(): void {
       (globalThis as { __REPLACE_CRASH__?: boolean }).__REPLACE_CRASH__ = false;
     });
 
-    /** The dock with a browser pane at 3000, then the plugin that replaces the browser pane is served. */
     async function replacedBrowser(setup: "live" | "restored" = "live") {
       configureLoader({ desktop: () => true, importer: () => import(REPLACE_FIXTURE) });
       const world = await openDock(["One"]);
@@ -547,7 +536,6 @@ export function splitTests(): void {
       fireEvent.submit(address.closest("form")!);
       await waitFor(() => expect(Object.values(getLayout(GLOBAL).panes).find((ref) => ref.kind === PaneKind.Browser)?.url).toBe("http://localhost:3000/"));
       if (setup === "restored") {
-        // a restart: the window is gone, the saved layout stays, and the plugin is served from the first fetch
         world.view.unmount();
         flushLayouts();
         resetLayouts();
@@ -562,10 +550,8 @@ export function splitTests(): void {
     type View = ReturnType<typeof render>;
     const replaced = (view: View) => view.container.querySelector<HTMLElement>("[data-replace-fixture]");
     const builtin = (view: View) => view.container.querySelector<HTMLInputElement>("[data-browser-pane] input");
-    /** Wait until the plugin's body (or the built-in's address box) is on screen, and return it. */
     const pluginBody = (view: View) => waitFor(() => { const found = replaced(view); expect(found).not.toBeNull(); return found!; }, { timeout: 5000 });
     const ADDRESS = "http://localhost:3000/";
-    /** Wait until the built-in browser pane is on screen showing the pane's address. */
     const builtinShows = (view: View) => waitFor(() => expect(builtin(view)?.value).toBe(ADDRESS), { timeout: 3000 });
 
     test.each([["live"], ["restored"]] as const)("a browser pane (%s) shows the plugin with the pane's address, in the same pane", async (setup) => {
@@ -583,7 +569,7 @@ export function splitTests(): void {
       const world = await replacedBrowser();
       await pluginBody(world.view);
       await act(world);
-      await waitFor(() => expect(replaced(world.view) === null).toBe(true), { timeout: 5000 }); // a failed expect on an element would format the whole DOM
+      await waitFor(() => expect(replaced(world.view) === null).toBe(true), { timeout: 5000 });
       await builtinShows(world.view);
       expect(Object.values(getLayout(GLOBAL).panes).find((ref) => ref.kind === PaneKind.Browser)?.url).toBe(ADDRESS);
     }, 30_000);
@@ -610,7 +596,6 @@ export function splitTests(): void {
       expect(sessionFeedCount(sessions[0]!.id)).toBeGreaterThan(0);
     });
 
-    /** A restart on the same data: the window is gone, the saved layout stays, the plugin is served from the first fetch. */
     function restart(world: Awaited<ReturnType<typeof replacedBrowser>>) {
       world.view.unmount();
       flushLayouts();
@@ -635,7 +620,6 @@ export function splitTests(): void {
       error.mockRestore();
     }, 30_000);
 
-    // Each kind: the plugin draws it with that pane's context, and off or safe mode gives the built-in back with the same state.
     const KINDS = {
       chat: {
         open: async () => undefined,
@@ -670,7 +654,7 @@ export function splitTests(): void {
           expect(body.dataset.replaceTerminal).toBe(before[1].terminalId!);
         }
         if (kind === "chat") {
-          expect(sessionFeedCount(sessionId)).toBeGreaterThan(0); // the live feed stays open while the plugin draws
+          expect(sessionFeedCount(sessionId)).toBeGreaterThan(0);
         }
         if (when === "safe mode starts") {
           setSafe(true);
@@ -680,7 +664,7 @@ export function splitTests(): void {
         }
         await waitFor(() => expect(replaced(world.view) === null).toBe(true), { timeout: 5000 });
         await waitFor(() => expect(KINDS[kind].builtin(world.view)).toBe(true), { timeout: 5000 });
-        expect(getLayout(GLOBAL).panes[before[0]]).toEqual(before[1]); // kind, session and terminal id are the layout's: untouched
+        expect(getLayout(GLOBAL).panes[before[0]]).toEqual(before[1]);
         setTermFactory();
       },
       30_000,

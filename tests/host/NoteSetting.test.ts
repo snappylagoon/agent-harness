@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { NoteName, noteEnabled } from "@agent-harness/host/NoteName";
 import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
 
-// The notes.enabled session setting: which notes a session gets, and the shape the schema accepts.
 
 describe("noteEnabled", () => {
   const cases: ReadonlyArray<[string, readonly string[] | undefined, NoteName, boolean]> = [

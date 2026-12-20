@@ -1,5 +1,3 @@
-// The feed event kinds this UI reads, spelled once. The wire contract is `FEED_KINDS` of `@agent-harness/protocol`; this is the
-// subset the chat acts on (`tests/app/Feed.test.ts` checks every name against that list). A kind the UI does not know is ignored.
 export const FeedKind = {
   turnStarted: "turn.started",
   turnEnded: "turn.ended",

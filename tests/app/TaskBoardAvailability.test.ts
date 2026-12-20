@@ -15,11 +15,9 @@ describe("Task Board plugin UI availability & placement preservation", () => {
     const scope = { kind: LayoutScopeKind.Project, id: "proj-1" } as const;
     const tasksId = projectTasksPaneId("proj-1");
 
-    // Enabled: canonical Tasks pane is reconciled alongside chat
     let saved = reconcileProjectTasks(openPane(defaultLayout(scope), "chat:1", { kind: PaneKind.Chat, sessionId: "ses-1", title: "Chat" }), true);
     expect(saved.panes[tasksId]?.kind).toBe(PaneKind.Tasks);
 
-    // Disabled: reconcile does not remove saved placement, while dock projection hides Tasks cleanly
     saved = reconcileProjectTasks(saved, false);
     expect(saved.panes[tasksId]?.kind).toBe(PaneKind.Tasks);
 
@@ -27,7 +25,6 @@ describe("Task Board plugin UI availability & placement preservation", () => {
     expect(hidden.panes[tasksId]).toBeUndefined();
     expect(Object.keys(hidden.panes)).toEqual(["chat:1"]);
 
-    // Re-enabled: Tasks pane returns in its saved placement
     const restored = projectVisibleTasks(saved, true);
     expect(restored.panes[tasksId]?.kind).toBe(PaneKind.Tasks);
   });

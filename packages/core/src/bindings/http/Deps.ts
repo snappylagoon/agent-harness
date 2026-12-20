@@ -1,4 +1,3 @@
-/** What a host hands a binding beside the provider row: the secrets resolver, a `fetch`, a clock, a media resolver. Every field is for a test or a host with its own. */
 
 import type { Clock } from "../../Clock";
 import type { MediaResolver } from "../../converters/Converter";
@@ -14,7 +13,6 @@ export type BindingDeps = {
   readonly fetch?: FetchFunction;
   readonly clock?: Clock;
   readonly media?: MediaResolver;
-  /** The host's local speech-to-text engine, for the `transcribe_cpp` binding. A function finds it when a call needs it. */
   readonly localTranscriber?: LocalTranscriber | (() => LocalTranscriber | undefined);
 };
 
@@ -22,12 +20,10 @@ function record(value: unknown): Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
-/** `connection.headers` as strings. */
 function headersOf(connection: Readonly<Record<string, unknown>>): Record<string, string> {
   return Object.fromEntries(Object.entries(record(connection["headers"])).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
 }
 
-/** The transport options every HTTP provider row says the same way: `base_url`, `read_timeout`, `attempts`, `headers` and the `credentialRef`. */
 export function httpOptionsOf(provider: AiProvider, defaultBaseUrl: string, deps: BindingDeps = {}): HttpBindingOptions {
   const connection = provider.connection;
   const key = keySourceOf(provider.credentialRef, deps.resolveSecret);
@@ -43,7 +39,6 @@ export function httpOptionsOf(provider: AiProvider, defaultBaseUrl: string, deps
   };
 }
 
-/** One listed model as the catalogue stores it: its id, its display name and its window when the list says it. */
 export function listedModel(provider: AiProvider, id: string, name: string | undefined, contextTokens: number | undefined): AiProviderModel {
   return AiProviderModelSchema.parse({
     providerId: provider.id,

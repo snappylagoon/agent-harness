@@ -25,13 +25,11 @@ import {
 import { CodexEventKind, IDLE, isInFlight, reduceTurn, CodexPhase } from "./Turn";
 import type { CodexTurnEvent, CodexTurnState } from "./Turn";
 
-/** What the Codex harness reports of itself: approvals held (server requests are put to a person), needing a CLI and a filesystem. */
 export const CODEX_CAPABILITIES: AiHarnessCapabilities = aiHarnessCapabilities({
   approvals: "hold",
   needs: new Set(["cli", "filesystem"]),
 });
 
-/** Milliseconds a `turn/interrupt` is given to end the turn before the process is killed. */
 const INTERRUPT_GRACE_MS = 5_000;
 const WATCH_MS = 250;
 const STDERR_LIMIT = 16_000;
@@ -42,28 +40,12 @@ function rowOf(value: unknown): Row {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Row) : {};
 }
 
-/** Why a wait ended without its answer. */
 class Halt extends Error {
   constructor(readonly reason: "exited" | "aborted" | "deadline") {
     super(`halted: ${reason}`);
   }
 }
 
-/**
- * Codex as the loop, over `codex app-server`: JSON-RPC both ways on stdio. It is a `CliHarness` (the route, the model
- * gateway, the version check, our MCP endpoint, the host and the normaliser are the shared ones) whose process is not
- * "write the prompt, read lines" but a conversation: `initialize`, `thread/start` (or `thread/resume`), `turn/start`, the
- * notifications read into events (`Reader.ts`), and the server's approval requests answered by `AiCliHost.approve`.
- *
- * | Trigger | Does |
- * |---|---|
- * | the turn's deadline (held time left out) | `turn/interrupt`, then after a grace the process tree is killed; the end is `exhausted` |
- * | `stop()` (a cancel) | the tree is killed; nothing more is reported |
- * | the process exits mid-turn | the end is `failed`, with what it said on stderr |
- * | `turn/completed` | the process is stopped (one server per turn); the end follows the turn's status |
- *
- * The state of the turn is `Turn.ts`'s reducer: the harness reads it to know whether a turn is there to interrupt.
- */
 export class CodexAppServerHarness extends CliHarness {
   override capabilities = CODEX_CAPABILITIES;
 
@@ -83,7 +65,6 @@ export class CodexAppServerHarness extends CliHarness {
   async textSettings(model: string, values: Readonly<Record<string, unknown>>) {
     const route = this.options.codexRoute as CodexModelRoute | undefined;
     if (route?.kind !== CodexModelRouteKind.Account) return null;
-    // Context bookkeeping only: the native CLI owns its generation limits and model capabilities.
     this.accountModel = nativeCodexModelId(model) ?? route.modelId;
     const result = AiResolvedTextSettingsSchema.safeParse({ modelId: this.accountModel ?? model, maxOutputTokens: 8192, ...values });
     this.accountEffort = null;
@@ -98,11 +79,6 @@ export class CodexAppServerHarness extends CliHarness {
     return result.data;
   }
 
-  /**
-   * Codex may ask before `shell` and `apply_patch` whatever the turn's tools are (a command outside the sandbox asks), so when
-   * someone can approve the host knows them as built-ins that ask: a call to one then waits for the person, as it must. With no
-   * approver they stay out: the host's refusal then counts only what the turn named, and an ask is answered no.
-   */
   protected override builtinsFor(step: IAiHarnessServices): string[] {
     this.permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
     this.readOnly = step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
@@ -122,7 +98,6 @@ export class CodexAppServerHarness extends CliHarness {
     try {
       await this.session(argv, env, prompt ?? "", inbox, deadline, held, signal);
     } catch (error) {
-      // a process that could not start: the turn must still end
       const name = error instanceof Error ? error.name : "Error";
       const message = error instanceof Error ? error.message : String(error);
       if (!signal.aborted) {
@@ -157,11 +132,9 @@ export class CodexAppServerHarness extends CliHarness {
     let spawnError: Error | null = null;
     let stderr = "";
     child.stderr?.on("data", (chunk: Uint8Array) => {
-      // the last of it: a CLI says why it failed at the end
       stderr = (stderr + Buffer.from(chunk).toString("utf-8")).slice(-STDERR_LIMIT);
     });
     child.stdin?.on("error", () => {
-      // a server that exited without reading: the exit says why
     });
     let wakeExit: () => void = () => undefined;
     const exitedPromise = new Promise<void>((resolve) => {
@@ -178,7 +151,6 @@ export class CodexAppServerHarness extends CliHarness {
       wakeExit();
     });
 
-    // the turn's state, moved only by `reduceTurn`
     let state: CodexTurnState = IDLE;
     const move = (event: CodexTurnEvent): void => {
       state = reduceTurn(state, event);
@@ -205,7 +177,6 @@ export class CodexAppServerHarness extends CliHarness {
     void watch.then((reason) => {
       halted = reason;
     });
-    /** `p`, unless the process exits, the turn is stopped or its time is out first. */
     const until = <T>(p: Promise<T>): Promise<T> =>
       Promise.race([
         p,
@@ -218,7 +189,6 @@ export class CodexAppServerHarness extends CliHarness {
     const connection = new AcpConnection(duplex, {
       omitJsonRpcHeader: true,
       onDiagnostic: (d) => {
-        // a notification or a frame this harness does not read is kept, never dropped
         if (d.kind === AcpDiagnosticKind.UnhandledNotification) {
           inbox.put(JSON.stringify({ method: d.method }));
         } else if (d.kind === AcpDiagnosticKind.FrameError) {
@@ -285,7 +255,6 @@ export class CodexAppServerHarness extends CliHarness {
         ),
       );
       threadId = String(rowOf(started.thread).id ?? resume ?? "");
-      // the session id for the record, whether or not the server also says it with `thread/started`
       inbox.put(JSON.stringify({ method: CodexNotification.ThreadStarted, params: { thread: { id: threadId } } }));
       move({ kind: CodexEventKind.ThreadStarted, threadId });
       const turn = rowOf(
@@ -306,7 +275,6 @@ export class CodexAppServerHarness extends CliHarness {
     } finally {
       if (timer !== null) clearInterval(timer);
       connection.close("the turn ended");
-      // the process and its tree are stopped before this ends
       await stopProcess(child, () => exited);
     }
     if (halted === "aborted" && signal.aborted) {
@@ -327,7 +295,6 @@ export class CodexAppServerHarness extends CliHarness {
     }
   }
 
-  /** The turn's time is out: ask the server to stop it, and give it a moment to say so. */
   private async interrupt(
     connection: AcpConnection,
     state: CodexTurnState,
@@ -345,7 +312,6 @@ export class CodexAppServerHarness extends CliHarness {
       await Promise.race([connection.request(CodexMethod.TurnInterrupt, { threadId, turnId }), grace]);
       await Promise.race([turnDone, grace]);
     } catch {
-      // the connection is gone: the process is stopped next
     }
   }
 }

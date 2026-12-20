@@ -13,26 +13,14 @@ import type { AgentClient, CallOptions, UploadBody, UploadOptions } from "./Type
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export type ClientOptions = {
-  /** The server's origin, such as `http://127.0.0.1:8787`; a path prefix is kept. Not needed when `endpoint` is given. */
   readonly baseUrl: string;
-  /** The bearer token, or a function that returns the current one (called for every request and every socket connection). Not needed when `endpoint` is given. */
   readonly token: string | (() => string | Promise<string>);
-  /**
-   * A swappable endpoint: it takes precedence over `baseUrl` and `token`, is read for every request and every socket connection, and when
-   * it changes the live socket is dropped so the subscriptions reconnect to the new one and resume with `after`.
-   */
   readonly endpoint?: EndpointRef;
-  /** The `fetch` to use (default: the global one). */
   readonly fetch?: FetchLike;
-  /** The `WebSocket` to use (default: the global one). */
   readonly WebSocket?: WebSocketConstructor;
-  /** Name and version sent in `auth.hello`. */
   readonly clientInfo?: { readonly name: string; readonly version: string };
-  /** Milliseconds between pings; default is what the server says in `auth.ok` (`limits.heartbeat_seconds`). 0 turns the heartbeat off. */
   readonly heartbeatMs?: number;
-  /** Backoff of the reconnect loop: `initialMs` 250, `factor` 2, `maxMs` 10000, `jitter` 0.2, `maxAttempts` unlimited. */
   readonly reconnect?: ReconnectOptions;
-  /** How long to wait for `auth.ok` after the socket opens (default 10000). */
   readonly helloTimeoutMs?: number;
 };
 
@@ -40,7 +28,6 @@ const PLACEHOLDER = /\{([a-z_]+)\}/g;
 
 const singular = (key: string): string => (key.endsWith("s") ? key.slice(0, -1) : key);
 
-/** The catalogue's query rule: scalars as they are, a list repeated (`tags=a&tags=b`), a map of strings as repeated `label=key:value`. */
 function appendQuery(search: URLSearchParams, key: string, value: unknown): void {
   if (value === undefined || value === null) {
     return;
@@ -58,7 +45,6 @@ function appendQuery(search: URLSearchParams, key: string, value: unknown): void
   }
 }
 
-/** The binding to use: the route, or the alternative whose placeholders are all given. */
 function pickRoute(def: MethodDef, wire: Record<string, unknown>): RestRoute {
   const rest = def.rest!;
   const candidates: readonly RestRoute[] = [rest, ...(rest.alt ?? [])];
@@ -87,7 +73,6 @@ class RestTransport implements Transport {
       ...(options.reconnect === undefined ? {} : { reconnect: options.reconnect }),
       ...(options.helloTimeoutMs === undefined ? {} : { helloTimeoutMs: options.helloTimeoutMs }),
     });
-    // a moved endpoint: the live socket belongs to the old server; drop it (a retryable network close) so the subscriptions reconnect to the new one
     this.unsubscribe = this.target.ref.subscribe(() => this.hub.dropLive());
   }
 
@@ -95,7 +80,6 @@ class RestTransport implements Transport {
     return this.target.token();
   }
 
-  /** Build and send the HTTP request of a method. */
   private async fetchMethod(def: MethodDef, wire: Record<string, unknown>, options: UploadOptions, body?: UploadBody): Promise<Response> {
     if (def.rest === undefined) {
       throw new AgentError({ code: CLIENT_ERROR_CODES.unsupported, message: `${def.method} has no REST route` });
@@ -166,7 +150,6 @@ class RestTransport implements Transport {
     }
   }
 
-  /** The error of a non-2xx response: the envelope's, or `bad_response` with the status. */
   private async failure(response: Response): Promise<AgentError> {
     const requestId = response.headers.get(HEADER_REQUEST_ID);
     let parsed: unknown;
@@ -182,7 +165,6 @@ class RestTransport implements Transport {
   }
 
   async request(def: MethodDef, wire: Record<string, unknown>, options: UploadOptions, body?: UploadBody): Promise<unknown> {
-    // a method with no REST route (`terminals.input`, `terminals.ack`: typing and flow control) is a request frame on the shared socket
     if (def.rest === undefined && def.transport === "ws") {
       return this.hub.request(def.method, wire);
     }
@@ -269,11 +251,6 @@ class RestTransport implements Transport {
   }
 }
 
-/**
- * The client over the network: REST through `fetch` for every method that has a route (JSON envelope, bearer token, protocol
- * version header, `Idempotency-Key`), and one shared WebSocket for the subscriptions, which reconnects and resumes. No call is
- * retried behind your back.
- */
 export function createClient(options: ClientOptions | (Omit<ClientOptions, "baseUrl" | "token"> & { readonly endpoint: EndpointRef })): AgentClient {
   return buildClient(new RestTransport(options));
 }

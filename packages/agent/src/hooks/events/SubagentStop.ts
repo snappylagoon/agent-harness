@@ -5,11 +5,6 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/**
- * A delegate is about to finish: the same exit guard as `stop`, asked in the delegate's own turn (its child session) instead
- * of `stop`. `agent_name` is the delegate's name (the matcher), `child_session_id` its session, `parent_session_id` and
- * `parent_turn_id` the lead's. Allow, or keep the delegate going with `continue: true` or `block` and a `reason`.
- */
 export const SubagentStopPayloadSchema = hookPayload(HookEvent.SubagentStop, {
   agent_name: z.string().min(1),
   child_session_id: z.string().nullable(),

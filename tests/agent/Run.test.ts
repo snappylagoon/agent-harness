@@ -35,7 +35,6 @@ function response(status: "completed" | "canceled" = "completed", seq = 3): AiAg
 
 const event = (seq: number): AiAgentEvent => ({ kind: "turn.started", seq }) as unknown as AiAgentEvent;
 
-/** A run whose driver tells `events` to every sink it is given, then answers `result`. */
 function runOf(
   events: readonly AiAgentEvent[],
   result: AiAgentResponse = response(),

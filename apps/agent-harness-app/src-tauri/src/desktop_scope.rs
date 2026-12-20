@@ -1,4 +1,4 @@
-//! Fresh custody scope under an already retained owner/root identity.
+
 use crate::supervisor::windows_owner::{private_owner_request, ProcessIdentity};
 use std::{io, time::Instant};
 pub(crate) struct RetainedScope<'a> {
@@ -77,8 +77,6 @@ pub(crate) fn browser_custody_for(
     if sg < scope.source_generation || dg < scope.generation {
         return Err(failure());
     }
-    // Both resource generations and the exact engine binding are checked atomically
-    // by the retained owner. Concurrent BEGIN/launch refuses this request.
     request(
         sg,
         dg,

@@ -1,5 +1,3 @@
-// The viewer registry: a path resolves to the viewer that shows it and the language it is highlighted as. Pure, no I/O.
-// Only the Text viewer exists now; Markdown, Image and Pdf are added to `ViewerKind` here and nowhere else, so callers do not change.
 
 export const ViewerKind = { Text: "text" } as const;
 export type ViewerKind = (typeof ViewerKind)[keyof typeof ViewerKind];
@@ -22,7 +20,6 @@ export type LanguageId = (typeof LanguageId)[keyof typeof LanguageId];
 
 export type ViewerResolution = { readonly kind: ViewerKind; readonly language: LanguageId };
 
-/** Whole lower-cased base names with a fixed language. */
 const NAMES: Readonly<Record<string, LanguageId>> = {
   dockerfile: LanguageId.Plain,
   makefile: LanguageId.Plain,
@@ -34,10 +31,8 @@ const NAMES: Readonly<Record<string, LanguageId>> = {
   ".env": LanguageId.Plain,
 };
 
-/** Name prefixes with a fixed language (`.env.local`). */
 const NAME_PREFIXES: readonly (readonly [string, LanguageId])[] = [[".env.", LanguageId.Plain]];
 
-/** Lower-cased extensions (no dot). */
 const EXTENSIONS: Readonly<Record<string, LanguageId>> = {
   js: LanguageId.Javascript,
   mjs: LanguageId.Javascript,

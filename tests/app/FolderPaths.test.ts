@@ -16,7 +16,6 @@ import {
 } from "@agent-harness/app/features/chat/FolderPaths";
 import type { FolderLinker, LinkScope, Outcome, PathEvent, PathNotices, UndoRef } from "@agent-harness/app/features/chat/FolderPaths";
 
-// Folder paths named in the composer: what is detected, the machine of one path (detected -> checking -> added | refused | already_linked | not_a_folder) and the order of the work.
 
 const DOWNLOADS = String.raw`C:\Users\U005345\Downloads`;
 const PICTURES = String.raw`C:\Users\U005345\Pictures`;
@@ -92,7 +91,6 @@ describe("the machine of a path", () => {
   });
 });
 
-/** A host with these reachable folders that refuses what `refuse` says. */
 function fakeLinker(reachable: string[], refuse: Record<string, { code: string; message: string }> = {}): FolderLinker & { readonly calls: string[] } {
   const calls: string[] = [];
   return {

@@ -1,19 +1,3 @@
-/**
- * A tenant's facts as a whole, beyond one session: its tombstones (`listMemoryTombstones`, `liftMemoryTombstone`), its
- * vectors (`memoryEmbeddingStatus`, per kind of owner; queued again by `requeueMemories` and `requeueEmbeddings`), and every fact, a page at a time
- * (`exportMemories`). An import is `SessionMemory.importSessionMemories`: facts go into one session.
- *
- * A tombstone is what a removal everywhere leaves (`MemoryTombstones.bury`): its boundary's key and a hash of the
- * statement, never the statement. Lifting one deletes that row and nothing else: the facts it buried stay removed, and
- * extraction may keep the statement again in that boundary. Who may lift it: the caller who removed it everywhere, the
- * owner of an `owner` boundary, or a tenant administrator (`canAdminTenant`, computed here from the access port: no caller
- * can claim it).
- *
- * **Who may call these.** The tenant's tombstones and every fact of it are not one session's: the caller needs administrator
- * access to the tenant, the access port's `visibility` being every session of it (`everything`, bound to this tenant or to
- * none). Anyone else is refused (`memory_admin_forbidden`); a host whose callers see less narrows by `sessionId` or
- * `agentRef` itself, through a caller it has authorised.
- */
 
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { canAdminTenant } from "../Access";
@@ -41,7 +25,6 @@ function after(cursor: string | null | undefined): MemoryPageCursor | null {
   return [at, key];
 }
 
-/** The caller may administer the tenant's facts as a whole (`canAdminTenant`). */
 export function requireTenantAdmin(env: SessionEnv, caller: AiCaller, tenant: string): void {
   if (!canAdminTenant(env.access, caller, tenant)) {
     throw new SessionForbidden("memory_admin_forbidden", "you may not administer this tenant's memory as a whole");
@@ -54,18 +37,14 @@ function requireLimit(limit: number, max: number): void {
   }
 }
 
-// ── tombstones ─────────────────────────────────────────────────────────────────
 
 export type ListMemoryTombstonesInput = {
   readonly tenant: string;
   readonly caller: AiCaller;
   readonly agentRef?: string | null;
-  /** `owner` or `tenant`. */
   readonly visibility?: string | null;
   readonly teamRef?: string | null;
-  /** `nextCursor` of the page before. */
   readonly cursor?: string | null;
-  /** 1 to 500; 100 when left out. */
   readonly limit?: number;
 };
 
@@ -102,7 +81,6 @@ export type LiftMemoryTombstoneInput = {
 
 export type LiftMemoryTombstoneOutput = { readonly tombstone: SessionMemoryTombstone; readonly lifted: boolean };
 
-/** Delete one tombstone (see the module): extraction may keep its statement again; nothing removed comes back. */
 export async function liftMemoryTombstone(
   env: SessionEnv,
   input: LiftMemoryTombstoneInput,
@@ -122,35 +100,24 @@ export async function liftMemoryTombstone(
   return { tombstone: found, lifted: true };
 }
 
-// ── vectors ────────────────────────────────────────────────────────────────────
 
 export type MemoryEmbeddingStatusInput = {
   readonly tenant: string;
   readonly caller: AiCaller;
-  /** The limit `pending` and `givenUp` are counted under; the host's own (`embedding.maxAttempts`) when left out. */
   readonly maxAttempts?: number;
 };
 
-/** One kind of owner's embedding state: the queue, what was given up on, what is embedded and by which model. */
 export type EmbeddingKindStatus = {
-  /** Waiting to be embedded, attempts left (a partly embedded owner included): the embedder's queue. */
   readonly pending: number;
-  /** Attempts used up: queued again only by `requeueEmbeddings`. Partial vectors stay searchable. */
   readonly givenUp: number;
-  /** Embedded completely (a job `done`; for facts, with a vector). */
   readonly embedded: number;
-  /** Owners with a vector, by the model that made it. */
   readonly byModel: Readonly<Record<string, number>>;
 };
 
 export type MemoryEmbeddingStatusOutput = {
-  /** Facts: no vector yet, attempts left: the embedder's queue. */
   readonly pending: number;
-  /** Facts: no vector, attempts used up: queued again only by `requeueMemories`. */
   readonly givenUp: number;
-  /** Facts with a vector, by the model that made it. */
   readonly byModel: Readonly<Record<string, number>>;
-  /** The same, for each kind of owner: `memory_fact`, `edge`, `turn_summary`. */
   readonly kinds: Readonly<Record<VectorOwnerKind, EmbeddingKindStatus>>;
 };
 
@@ -184,24 +151,19 @@ export async function memoryEmbeddingStatus(
   };
 }
 
-// ── export ─────────────────────────────────────────────────────────────────────
 
 export type ExportMemoriesInput = {
   readonly tenant: string;
   readonly caller: AiCaller;
   readonly sessionId?: string | null;
   readonly agentRef?: string | null;
-  /** Each fact's edited history (`historyOf`): the ids of the facts its edits replaced. */
   readonly withHistory?: boolean;
   readonly cursor?: string | null;
-  /** 1 to 1000; 200 when left out. */
   readonly limit?: number;
 };
 
 export type ExportedMemory = {
-  /** Without its vector. */
   readonly memory: SessionMemory;
-  /** With `withHistory`: the facts its edits replaced, newest first. */
   readonly history: readonly string[];
 };
 
@@ -210,10 +172,6 @@ export type ExportMemoriesOutput = {
   readonly nextCursor: string | null;
 };
 
-/**
- * Every fact of the tenant (superseded ones too), oldest first, a page at a time, with its provenance; never a vector. The
- * tenant's: a host whose callers see less narrows by `sessionId` or `agentRef` itself.
- */
 export async function exportMemories(env: SessionEnv, input: ExportMemoriesInput): Promise<ExportMemoriesOutput> {
   requireTenantAdmin(env, input.caller, input.tenant);
   const limit = input.limit ?? 200;

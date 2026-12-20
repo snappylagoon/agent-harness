@@ -16,11 +16,6 @@ import type { IOperationHistory } from "./History";
 import { runOperation } from "./RunOperation";
 import type { OperationContext, OperationOutcome } from "./RunOperation";
 
-/**
- * A run outside a turn: by hand (`agent.title(...)`), from a queue (the embedder drain's memory resolution), or from a person's
- * action. The caller says where the run belongs (the session and the timeline), what settings are in force and who sees the
- * event; the chat executor is wired as inside a turn.
- */
 export type StandaloneRun = {
   readonly tenant?: string;
   readonly sessionId: string;
@@ -38,13 +33,11 @@ export type StandaloneRun = {
   readonly history?: IOperationHistory;
   readonly sideBudget?: OperationContext["sideBudget"];
   readonly signal?: AbortSignal;
-  /** Where the one `operation.*` event goes: an emitter, or a function; none, and it is not reported. */
   readonly report?: AiEmitter | ((event: OperationRunEvent) => Promise<void>) | null;
   readonly now?: () => Date;
   readonly newId?: () => string;
 };
 
-/** The context of a run outside a turn. */
 export function standaloneOperationContext(run: StandaloneRun): OperationContext {
   const report = run.report ?? null;
   return {
@@ -73,7 +66,6 @@ export function standaloneOperationContext(run: StandaloneRun): OperationContext
   };
 }
 
-/** What a by-hand call gives back: the value, or the error that ended the run (a skipped run is an error that says why). */
 export function valueOrError<V>(outcome: OperationOutcome<V>): V | AiCallError {
   if (outcome.value !== undefined) {
     return outcome.value;
@@ -90,11 +82,6 @@ export function valueOrError<V>(outcome: OperationOutcome<V>): V | AiCallError {
   });
 }
 
-/**
- * `memory.resolve`: how a new fact relates to the kept facts nearest to it (the ids it says the same as, updates or
- * contradicts). The sessions layer calls it from the embedder drain and keeps the verdicts; it never calls a model itself.
- * A run with no kept fact to compare with is skipped (`no_input`).
- */
 export async function resolveMemory(input: ResolveInput, run: StandaloneRun): Promise<OperationOutcome<AiResolution>> {
   return runOperation<ResolveInput, AiResolution>(
     {

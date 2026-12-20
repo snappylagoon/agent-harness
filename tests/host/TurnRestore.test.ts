@@ -14,9 +14,7 @@ import { checkpointTurnEnd, checkpointTurnStart } from "@agent-harness/host/meth
 import { RestoreEvent, RestoreState, restoreNext } from "@agent-harness/host/methods/TurnRestore";
 import { runGit } from "@agent-harness/plugin-projects";
 
-// The undo of a session in a task folder: by checkpoint ref, all repos checked before one is written.
 
-// each test runs real git processes: slow on a loaded machine
 setDefaultTimeout(60_000);
 
 const ann = AiCallerSchema.parse({ id: "ann" });
@@ -46,7 +44,6 @@ afterAll(async () => {
   try {
     rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // left for the OS
   }
 });
 
@@ -68,7 +65,6 @@ function repo(name = "repo"): string {
 const put = (dir: string, path: string, text: string): void => writeFileSync(join(dir, path), text);
 const read = (dir: string, path: string): string | null => (existsSync(join(dir, path)) ? readFileSync(join(dir, path), "utf8") : null);
 
-/** A turn as the host sees it: start, the edit, end. */
 function turn(repos: readonly string[], edit: () => void): string {
   const id = `r${(seq += 1)}`;
   checkpointTurnStart(repos, sessionId, id);
@@ -77,7 +73,6 @@ function turn(repos: readonly string[], edit: () => void): string {
   return id;
 }
 
-/** A host whose session is in a task folder with these repos (none: not in one); `running` says a turn has not ended. */
 function hostOf(repos: readonly string[], running = false): TurnChangesHost {
   return Object.create(host, {
     taskFolderRepos: { value: async () => repos },
@@ -163,7 +158,6 @@ describe("the restore", () => {
     const dir = repo();
     const one = turn([dir], () => put(dir, "a.txt", "a1\n"));
     turn([dir], () => put(dir, "a.txt", "a2\n"));
-    // the file is not what the first turn left
     await expect(turnChangesUndo(hostOf([dir]), { ...call, turnId: one })).rejects.toMatchObject({ code: AiErrorCode.TurnChangesConflict });
     await turnChangesUndo(hostOf([dir]), { ...call, turnId: one, after: true });
     expect(read(dir, "a.txt")).toBe("a0\n");

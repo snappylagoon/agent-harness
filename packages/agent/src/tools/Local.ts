@@ -22,35 +22,7 @@ import {
 } from "./Contract";
 import { jobHandleText } from "./Jobs";
 
-/**
- * `LocalRuntime`: tools that are functions in this process.
- *
- * A function becomes a tool by declaring its input as a zod object, so the declaration and the code cannot disagree
- * (Python derived the schema from the signature; TypeScript has no runtime types, so the schema is the declaration):
- *
- *     const runtime = new LocalRuntime();
- *     runtime.tool({
- *       name: "current_time",
- *       description: "The current time in a timezone.",
- *       input: z.object({ timezone: z.string().default("UTC") }),
- *       access: AiToolAccess.Read,
- *       run: async ({ timezone }) => ...,
- *     });
- *
- * - **The enabled list and the input are checked on every invoke**: a call to a tool never enabled is `denied` without
- *   running, and an input that does not fit the schema is `input`, so repair can fix it before anything runs.
- * - **A tool that can change something needs approval to exist.** Its approval follows its access (`read` asks no one,
- *   the rest ask for each call, for its exact input) and may be made stricter, never laxer: `AiToolSpec` refuses it.
- * - **A tool reports a failure it understands by throwing `AiToolFailure`**, with the kind the loop branches on;
- *   anything else it throws is a `target` failure. It never retries: the loop does.
- * - **A `background` tool returns a handle, not its result**: given a job host (`invocation.jobs`) the call starts a job that runs the
- *   function (with the job's signal, and `jobTimeoutSeconds` as its time limit) and completes at once with `jobHandleText`. The
- *   input, access and approval rules are the same, so a background write is approved before it starts. Without a host it runs inline.
- * - A function that takes longer than its timeout is answered `timeout`; JavaScript cannot stop it, so it is handed an
- *   `AbortSignal` to watch. A synchronous function blocks the event loop while it runs (there are no worker threads).
- */
 
-/** Thrown by a tool for a failure it understands, so the loop gets the right kind. */
 export class AiToolFailure extends Error {
   readonly error: AiToolError;
 
@@ -61,19 +33,14 @@ export class AiToolFailure extends Error {
   }
 }
 
-/** What a tool function is given beside its input: the call it is part of. */
 export type AiToolContext = {
   readonly signal: AbortSignal;
-  /** The conversation the call runs in (a session's id without dashes); null outside one. A tool about its session reads it. */
   readonly conversationId: string | null;
-  /** Whom the call is for. */
   readonly caller: AiCaller | null;
 };
 
-/** A tool function, as a runtime calls it: the validated input, and a signal that fires at its timeout. */
 export type AiToolFunction = (input: Record<string, unknown>, context: AiToolContext) => unknown;
 
-/** What `tool(...)` says about a function, kept until a runtime registers it. */
 export type AiToolDeclaration = {
   readonly kind: "ai_tool_declaration";
   readonly name: string;
@@ -83,39 +50,22 @@ export type AiToolDeclaration = {
   readonly approval: AiToolApproval;
   readonly timeoutSeconds: number;
   readonly run: AiToolFunction;
-  /** Runs as a background job (`tools/Jobs.ts`) when the call has a job host: the call returns the job's handle. */
   readonly background: boolean;
-  /** A background job's time limit in seconds; left out, `DEFAULT_JOB_SECONDS`. */
   readonly jobTimeoutSeconds: number | undefined;
 };
 
 export type AiToolOptions<S extends z.ZodObject> = {
   name: string;
-  /** What the model is told it does; left out, the name. */
   description?: string;
-  /** Left out, the tool takes no input. */
   input?: S;
-  /** Default `write`: a person approves each call. */
   access?: AiToolAccess;
-  /** Stricter than the access implies, never laxer. */
   approval?: AiToolApproval | null;
   timeoutSeconds?: number;
-  /** Return a job handle at once and run in the background (needs a job host on the call; else runs inline). */
   background?: boolean;
-  /** The time limit of the background job, in seconds. */
   jobTimeoutSeconds?: number;
   run: (input: z.output<S>, context: AiToolContext) => unknown;
 };
 
-/**
- * Declare a function a tool with no runtime in sight: `new AiAgent("triage", { tools: [lookup, writeNote] })` is all it
- * takes.
- *
- *     const lookup = tool({ name: "lookup", input: z.object({ topic: z.string() }), access: AiToolAccess.Read, run })
- *     const writeNote = tool({ name: "write_note", input: z.object({ text: z.string() }), run })   // it can write: a person approves
- *
- * A tool's approval follows its access and may be made stricter (`approval: call` on a read), never laxer.
- */
 export function tool<S extends z.ZodObject>(options: AiToolOptions<S>): AiToolDeclaration {
   const access = options.access ?? AiToolAccess.Write;
   return Object.freeze({
@@ -132,7 +82,6 @@ export function tool<S extends z.ZodObject>(options: AiToolOptions<S>): AiToolDe
   });
 }
 
-/** Whether `value` is a declaration `tool(...)` made (Python's `declared(function) is not None`). */
 export function declared(value: unknown): value is AiToolDeclaration {
   return typeof value === "object" && value !== null && (value as { kind?: unknown }).kind === "ai_tool_declaration";
 }
@@ -147,19 +96,16 @@ function failed(kind: AiToolErrorKind, code: string, message: string, retryable:
   return aiToolFailedWith(kind, code, message, retryable);
 }
 
-/** The issues of a refused input as one line each, `path: message`, joined by `; `. */
 export function validationMessage(error: z.ZodError): string {
   return error.issues.map((issue) => `${issue.path.map(String).join(".") || "input"}: ${issue.message}`).join("; ");
 }
 
-/** The JSON schema of an input object: what the model is shown, without the draft marker and the title. */
 export function inputSchemaOf(schema: z.ZodType): Record<string, unknown> {
   const json = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
   const { $schema: _draft, title: _title, ...rest } = json;
   return rest;
 }
 
-/** What a tool function returns when the model is to read files too (an image): the words, and the files said after them. */
 export class AiToolFiles {
   constructor(
     readonly text: string,
@@ -181,7 +127,6 @@ function output(result: unknown): string {
 export class LocalRuntime implements IAiToolRuntime {
   private readonly registered = new Map<string, Registered>();
 
-  /** A runtime of functions declared with `tool(...)`. */
   static of(...declarations: readonly unknown[]): LocalRuntime {
     const runtime = new LocalRuntime();
     for (const item of declarations) {
@@ -193,7 +138,6 @@ export class LocalRuntime implements IAiToolRuntime {
     return runtime;
   }
 
-  /** Declare and register a tool in one step; the declaration comes back, so it still works as a value. */
   tool<S extends z.ZodObject>(options: AiToolOptions<S>): AiToolDeclaration {
     const declaration = tool(options);
     this.register(declaration);
@@ -219,7 +163,6 @@ export class LocalRuntime implements IAiToolRuntime {
     return spec;
   }
 
-  /** The enabled tools this runtime serves, in the order they were registered. */
   async tools(enabled: AiToolList): Promise<AiToolSpec[]> {
     return [...this.registered.entries()]
       .filter(([name]) => enabled.every || enabled.names.has(name))
@@ -269,11 +212,9 @@ export class LocalRuntime implements IAiToolRuntime {
         return aiToolFailed(error.error);
       }
       if (error instanceof TimedOut) {
-        // a read can be asked again; any other may have acted
         const again = spec.access === AiToolAccess.Read;
         return failed(AiToolErrorKind.Timeout, "timeout", `no answer in ${spec.timeoutSeconds} s`, again);
       }
-      // the tool's own bug or its dependency's failure: told to the model
       const name = error instanceof Error ? error.name : "Error";
       const message = error instanceof Error ? error.message : String(error);
       return failed(AiToolErrorKind.Target, name, message || name);

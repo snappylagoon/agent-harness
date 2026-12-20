@@ -12,17 +12,11 @@ import { Host, type HostResult } from "./EscalationHost";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// ── the live escalation: the turn runs in ONE OS process (examples/LiveEscalation.ts) and a person answers from ANOTHER ──────
-//
-// This process is the person. It spawns the host in the background, opens its own connection to the same SQLite file (both
-// with the MULTI_PROCESS preset, docs/SQLITE.md) and reads and answers the stored asks at the root session. Assertions read
-// the store and the note file, never the model's prose.
 
 const PERSON = AiCallerSchema.parse({ id: "tester@example.com" });
 const POLL_MS = 500;
 const PATIENCE_MS = 180_000;
 
-/** One scenario's live escalation: the host, the person's own connection, and what was learned. */
 class LiveEscalation {
   chain = "lead>scribe";
 
@@ -36,7 +30,6 @@ class LiveEscalation {
 
   close: (() => Promise<void>) | null = null;
 
-  /** The ask the person found at the root, once it did. */
   ask: PendingApproval | null = null;
 }
 
@@ -47,7 +40,6 @@ function stateOf(world: World): LiveEscalation {
   if (found === undefined) {
     found = new LiveEscalation();
     STATE.set(world, found);
-    // the host goes first, then the person's connection: a database file that is still open cannot be removed
     world.asyncCleanups.push(async () => {
       found!.host?.kill();
       await found!.close?.();
@@ -74,7 +66,6 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** What the person sees at `sessionId`, with the read transaction ended so no lock is held between polls. */
 async function pendingAt(live: LiveEscalation, sessionId: string): Promise<readonly PendingApproval[]> {
   const env = envOf(live);
   try {
@@ -84,7 +75,6 @@ async function pendingAt(live: LiveEscalation, sessionId: string): Promise<reado
   }
 }
 
-/** The session an agent ran in: the tree under the root is searched. */
 async function sessionOf(live: LiveEscalation, name: string): Promise<Session> {
   const env = envOf(live);
   const queue: string[] = [live.rootId];
@@ -113,16 +103,11 @@ function notes(world: World): string[] {
   return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter((line) => line !== "") : [];
 }
 
-// ── the host process, in the background ──────────────────────────────────────────────────────────────────────────────────
 
 steps.step("a chain of agents {string}", (world: World, chain: string) => {
   stateOf(world).chain = chain;
 });
 
-/**
- * `STORAGE_URL` puts both processes on that server storage, in a schema of this scenario's
- * own, instead of on a SQLite file: the same two processes on PostgreSQL (`bun examples/WithPostgres.ts bun test`).
- */
 const STORAGE_URL = process.env["STORAGE_URL"] ?? "";
 let schemas = 0;
 
@@ -138,11 +123,9 @@ steps.step("the host process starts the lead in the background asking {string}",
     ESC_WORK: world.work,
     ESC_CHAIN: live.chain,
     ESC_PROMPT: prompt,
-    // the deterministic version: the same two processes and the same file, with the scripted models of tests/agent/EngineSupport
     ...(world.providerKey === "scripted" ? { ESC_SCRIPTED: "1" } : {}),
   });
   live.rootId = await live.host.root.promise;
-  // the person's own connection, to the same file: the host has created the schema and committed the session by now
   if (STORAGE_URL !== "") {
     const storage = await openStorage(STORAGE_URL, { clock: systemClock, schema });
     live.env = createSessionEnv({ uow: await storage.unitOfWork(), clock: systemClock, heartbeatSeconds: 0 });
@@ -154,7 +137,6 @@ steps.step("the host process starts the lead in the background asking {string}",
   live.close = async () => await storage.close();
 });
 
-// ── the person, in this process ──────────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("the person finds an approval for {string} waiting at the root session", async (world: World, tool: string) => {
   const live = stateOf(world);
@@ -229,7 +211,6 @@ steps.step("the person refuses it at the root session from their own connection"
   }
 });
 
-// ── the end of the run, and what it left in the store and in the file ───────────────────────────────────────────────────
 
 steps.step("the host process ends having printed its result", async (world: World) => {
   const live = stateOf(world);

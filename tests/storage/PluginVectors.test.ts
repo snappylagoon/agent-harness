@@ -8,14 +8,12 @@ import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/Un
 import { pgvectorServer, pgvectorUnit } from "../db/Pgvector";
 import { fresh } from "../db/support";
 
-// The plugin vector repository (docs/STORAGE.md) on the store the tests run on (brute force), and on pgvector when a server is reachable.
 
 const KEY: PluginDataKey = { tenant: "t1", plugin: "notes", collection: "note", scopeKind: "user", scopeId: "u1" };
 const COLLECTION = { tenant: KEY.tenant, plugin: KEY.plugin, collection: KEY.collection };
 const MODEL = "m";
 const at = (minute: number): Date => new Date(Date.UTC(2026, 0, 1, 12, minute));
 
-/** Records a, b, c with vectors [1,0], [0.6,0.8], [0,1] in generation 1; the newest is c. */
 async function world(uow: ISessionUnitOfWork, key: PluginDataKey = KEY) {
   const made: readonly [string, number[], number][] = [["a", [1, 0], 1], ["b", [0.6, 0.8], 2], ["c", [0, 1], 3]];
   for (const [id, vector, minute] of made) {
@@ -113,7 +111,6 @@ function rules(name: string, open: () => Promise<ISessionUnitOfWork>, scanBounde
 
 rules("brute force", async () => fresh().uow, true);
 
-// pgvector needs the `pgvector/pgvector` image through Docker (or PGVECTOR_URL): without either it is skipped.
 const server = await pgvectorServer();
 afterAll(async () => await server?.stop());
 if (server === null) {

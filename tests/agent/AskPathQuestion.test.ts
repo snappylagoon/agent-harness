@@ -6,7 +6,6 @@ import { AiAskInputInvalid, askUserQuestion, answerResult, askUserQuestionSpec }
 import { AiToolCallState } from "@agent-harness/agent/tools/Call";
 import type { AiToolCall } from "@agent-harness/agent/tools/Call";
 
-// The `path` question kind of `ask_user_question`: a folder or a file the person picks, answered as the reply's own text.
 
 const AT = new Date("2026-12-14T00:00:00Z");
 const call = (questions: unknown[]): AiToolCall => ({ toolUseId: "u1", callId: "c1", name: "ask_user_question", input: { title: "Where?", questions }, state: AiToolCallState.Pending }) as unknown as AiToolCall;

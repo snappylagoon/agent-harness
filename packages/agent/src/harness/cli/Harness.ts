@@ -1,27 +1,3 @@
-/**
- * `CliHarness`: a coding CLI, run as a process, as a harness.
- *
- * It starts the CLI in `cwd` with a clean environment, gives its binding the prompt on stdin, reads the lines it prints,
- * and reports them as signals, so `drive` makes of them the same events, records and spend as for our own loop. Three
- * pieces, each written once for every CLI:
- *
- * - the **process** (`Process.ts`): started, read as lines, stopped completely;
- * - the **normaliser** (`Normaliser.ts`): what the CLI printed becomes what a harness reports;
- * - the **host** (`../Host.ts`): what we give the CLI (our tools, over MCP) and what we answer when it asks (a person's
- *   approval before a tool runs, and the questions of `ask_user_question`).
- *
- * What is CLI-specific is the binding's (`IAiCliBinding`): the arguments, the prompt, how to read a line, what the CLI calls
- * our tools, and the *channel*: `hostArgv`, how it is told where our endpoint is and which tool to ask before it runs one.
- * A CLI with no such channel cannot be held to our approvals, and runs with `approvals: none`.
- *
- * The CLI is stopped at the turn's deadline: what is left of the budget's `maxSeconds` when it starts (or `deadline`), less
- * the time a person kept it waiting. Its state is a per-turn scratch directory, or `stateDir`, kept by the host between turns
- * so that the CLI's own session (its id is on the turn's `AiHarnessRun` record) can be taken up again. The agent's skills are
- * written as directories into the CLI's skills home there (`IAiCliBinding.skillsHome`): files the CLI reads, never run here.
- *
- * One instance runs **one turn at a time**: it keeps the turn's `unrecognised` lines, the `routeDescription` and the version
- * check on itself, so concurrent turns need one instance each.
- */
 
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -50,50 +26,29 @@ import type { AiCliLaunch, AiCliRefusal, AiHarnessProfile, IAiCliModelEndpoint }
 import type { AsyncQueue } from "../Queue";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
-/** Everything about one CLI that the others do not share. */
 export interface IAiCliBinding extends IAiCliNaming {
   readonly name: string;
-  /** What to run, when no command is given. */
   readonly executable: string;
-  /** Version prefixes whose output the binding was written from. */
   readonly recordedAgainst: readonly string[];
-  /** The arguments that make the CLI print its version, for one whose stream does not say; `null` otherwise. */
   readonly versionArgv: readonly string[] | null;
-  /**
-   * What the version probe is started with besides the allowlisted environment: a CLI that checks the network on startup
-   * is told not to, since a blocked network must not look like an unreadable version.
-   */
   readonly versionEnv: Readonly<Record<string, string>>;
 
-  /** The arguments after the executable: headless, machine-readable, and the CLI's own options. */
   argv(context: AiAgentContext, step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[];
 
-  /** What the CLI is started with to run on a model: its environment and arguments, or why it cannot. */
   route(resolved: AiResolvedModel, scratch: string): AiCliLaunch | AiCliRefusal;
 
-  /** What the CLI's environment adds to be told about our endpoint, for one that is not told by a file. */
   hostEnv(plan: AiHostPlan): Record<string, string>;
 
-  /**
-   * The arguments that tell the CLI where our endpoint is, what it may run without asking, and which tool to ask before it
-   * runs any other: the channel.
-   */
   hostArgv(plan: AiHostPlan): string[];
 
-  /** Where the CLI finds the skills it is given, one directory each, in the turn's state directory. */
   skillsHome(scratch: string): string;
 
-  /** The arguments that load those skills, for a CLI that does not find them in its skills home by itself. */
   skillsArgv(directories: readonly string[]): string[];
 
   prompt(context: AiAgentContext): string | null;
 
   parse(line: string): AiCliEvent[];
 
-  /**
-   * The environment of the ambient route, when it is not the default allowlist (`cliEnvironment()`, which also copies the
-   * model keys): a binding that must not pass a key to its child names its own.
-   */
   environment?(): Record<string, string>;
 }
 
@@ -106,7 +61,6 @@ export type CliHarnessOptions = {
   readonly profile?: AiHarnessProfile | null;
   readonly model?: string | null;
   readonly stateDir?: string | null;
-  /** Runs before the CLI starts: a refusal (`code`, `message`) ends the turn failed, `null` lets it run (a signed-out login). */
   readonly preflight?: (() => Promise<{ readonly code: string; readonly message: string } | null>) | null;
 };
 
@@ -115,7 +69,6 @@ function strings(value: unknown): string[] {
 }
 
 export class CliHarness extends AiSignalHarness {
-  /** The process stops itself at the deadline and is reaped (`Process.ts`): its end, not `drive`'s, counts. */
   override grace = 15;
 
   override capabilities = aiHarnessCapabilities({
@@ -137,7 +90,6 @@ export class CliHarness extends AiSignalHarness {
 
   versionChecked = false;
 
-  /** Where the last turn ran, for a person. */
   routeDescription: string | null = null;
 
   readonly options: Record<string, unknown>;
@@ -148,24 +100,12 @@ export class CliHarness extends AiSignalHarness {
 
   private readonly preflight: CliHarnessOptions["preflight"];
 
-  /** The lines of the last run that the binding did not read. */
   unrecognised: string[] = [];
 
   protected host: AiCliHost | null = null;
 
   private halt: (() => void) | null = null;
 
-  /**
-   * Without `profile` or `model` the CLI runs on whatever its environment gives it (the *ambient* route). With a
-   * `<provider>:<model>` address as `model` (or a profile that names one) it runs on that, resolved by the agent's client
-   * at each turn, and on nothing else. The ambient route reads the person's own CLI settings (a tool pre-allowed there
-   * runs without asking); only a route keeps the CLI to our approvals.
-   *
-   * `deadline` is seconds; none, what is left of the turn's `maxSeconds`. `options.tools` are the CLI's built-ins it may use
-   * and `options.allowed` those of them that run unasked. `stateDir` keeps the CLI's state (its session transcript) after
-   * the turn; none, it is a scratch directory removed with the turn. `cwd` is this turn's folder (the host gives the bound project's
-   * folder per turn); `options.resume` is taken up only when `options.resumeCwd` (where that session started) is the same folder.
-   */
   constructor(binding: IAiCliBinding, config: CliHarnessOptions) {
     super();
     const profile = config.profile ?? null;
@@ -182,11 +122,8 @@ export class CliHarness extends AiSignalHarness {
     this.command = config.command !== undefined && config.command !== null ? [...config.command] : null;
     this.address = profile !== null ? profile.model : model;
     this.baseEnv = config.env !== undefined && config.env !== null ? { ...config.env } : null;
-    // the ambient route (no address) runs on the person's own login: a key in the host's environment is not copied (`AMBIENT_LOGIN`)
     this.env = this.baseEnv ?? binding.environment?.() ?? cliEnvironment(null, { names: AMBIENT_LOGIN });
     this.options = { ...config.options };
-    // a CLI keeps its session under the absolute cwd it was started in (Claude Code resumes only there): a stored session id
-    // whose cwd (`resumeCwd`) is not this turn's cwd is not resumed, the CLI starts a fresh session
     const startedIn = this.options.resumeCwd;
     delete this.options.resumeCwd;
     if (this.options.resume && typeof startedIn === "string" && resolve(startedIn) !== resolve(this.cwd)) {
@@ -197,10 +134,6 @@ export class CliHarness extends AiSignalHarness {
     this.preflight = config.preflight ?? null;
   }
 
-  /**
-   * Stop the run in flight: the process tree is killed and the generator's wait ends. A JavaScript generator cannot be
-   * closed while it awaits, so `drive` calls this first (Python cancelled the waiting task).
-   */
   override stop(): void {
     this.halt?.();
   }
@@ -209,12 +142,10 @@ export class CliHarness extends AiSignalHarness {
     return this.host !== null ? this.host.held() : 0;
   }
 
-  /** The CLI's built-ins the host knows of this turn: `options.tools`; a harness whose CLI asks about more may add them. */
   protected builtinsFor(_step: IAiHarnessServices): string[] {
     return strings(this.options.tools);
   }
 
-  /** The seconds the CLI may run this turn: `deadline`, else what is left of the budget's `maxSeconds`. */
   deadlineFor(context: AiAgentContext, step: IAiHarnessServices): number | null {
     if (this.deadline !== null) {
       return this.deadline;
@@ -293,13 +224,11 @@ export class CliHarness extends AiSignalHarness {
       yield* this.runCli(context, step, host, command, launch, deadline, this.binding.skillsArgv(skills));
     } finally {
       if (ownScratch) {
-        // a folder that cannot be removed (a file still locked) is left to the system's temp cleanup
         await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
       }
     }
   }
 
-  /** Why the CLI's version was not recorded against, for a CLI whose stream does not say it; once per harness. */
   private async unsupportedVersion(command: readonly string[]): Promise<string | null> {
     const versionArgv = this.binding.versionArgv;
     if (versionArgv === null || this.versionChecked) {
@@ -307,7 +236,6 @@ export class CliHarness extends AiSignalHarness {
     }
     let version = "";
     let read = false;
-    // a CLI that has not run for a while may be slow once: the second try is the answer
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const printed: string[] = [];
       let exit: AiCliExit | null = null;
@@ -329,7 +257,6 @@ export class CliHarness extends AiSignalHarness {
         return `${this.name}'s version could not be read (${name}: ${message})`;
       }
       if (exit !== null && !exit.timedOut) {
-        // a CLI may print it on either stream
         version = (printed.join(" ") || exit.stderr).trim();
         read = true;
         break;
@@ -345,7 +272,6 @@ export class CliHarness extends AiSignalHarness {
     return null;
   }
 
-  /** The address as it means now, rendered by the binding. */
   private async route(step: IAiHarnessServices, scratch: string): Promise<AiCliLaunch | AiCliRefusal> {
     if (!isAiRouteResolver(step.generator)) {
       return { code: AiErrorCode.CliRouteUnresolvable, message: "the agent's client cannot say what an address means" };
@@ -368,7 +294,6 @@ export class CliHarness extends AiSignalHarness {
   ): AsyncGenerator<AiHarnessSignal, void, undefined> {
     let env: Record<string, string> = this.env;
     if (launch !== null) {
-      // a route: the credential chain and what a process needs, and what the route says
       const base = this.baseEnv ?? cliEnvironment(null, { names: [...RUNTIME, ...CREDENTIAL_CHAIN] });
       env = { ...base, ...launch.env };
     }
@@ -381,7 +306,6 @@ export class CliHarness extends AiSignalHarness {
       try {
         modelEndpoint = await this.binding.startModelEndpoint(step.generator, String(this.address));
       } catch (error) {
-        // a port that cannot be bound: the turn ends, never throws
         const name = error instanceof Error ? error.name : "Error";
         const message = error instanceof Error ? error.message : String(error);
         yield failedEnd("cli_model_endpoint_unavailable", `the model endpoint did not start: ${name}: ${message}`);
@@ -393,7 +317,6 @@ export class CliHarness extends AiSignalHarness {
       yield* this.hosted(context, step, host, command, launch, deadline, skills, env);
     } finally {
       if (modelEndpoint !== null) {
-        // after the process: the CLI calls the model until it ends
         await modelEndpoint.stop();
       }
     }
@@ -441,7 +364,6 @@ export class CliHarness extends AiSignalHarness {
             return;
           }
           if (typeof item === "object" && item !== null && "type" in item && item.type === "exit") {
-            // before the end: `drive` stops there
             this.unrecognised = normaliser.unrecognised.map((u: AiCliUnrecognised) => u.line);
             yield* normaliser.finish(item as AiCliExit);
             return;
@@ -451,7 +373,6 @@ export class CliHarness extends AiSignalHarness {
             try {
               events = this.binding.parse(item);
             } catch (error) {
-              // a shape the binding did not expect
               if (error instanceof TypeError || error instanceof RangeError || error instanceof SyntaxError) {
                 events = [{ type: "unrecognised", line: item, why: `unreadable: ${error.name}` }];
               } else {
@@ -480,7 +401,6 @@ export class CliHarness extends AiSignalHarness {
           }
         }
       } finally {
-        // the process and its tree are stopped before this ends
         this.halt = null;
         stop.abort();
         await pump;
@@ -490,7 +410,6 @@ export class CliHarness extends AiSignalHarness {
     }
   }
 
-  /** The process's lines, and then its exit, into the inbox. */
   protected async pump(
     argv: readonly string[],
     env: Readonly<Record<string, string>>,
@@ -505,7 +424,6 @@ export class CliHarness extends AiSignalHarness {
         inbox.put(item);
       }
     } catch (error) {
-      // a process that could not start, a line too long: the turn must still end
       const name = error instanceof Error ? error.name : "Error";
       const message = error instanceof Error ? error.message : String(error);
       inbox.put(aiCliExit(null, `${name}: ${message}`));
@@ -513,7 +431,6 @@ export class CliHarness extends AiSignalHarness {
   }
 }
 
-/** Each skill as a directory of `home`: its `SKILL.md` (its name, description and body) and its files. */
 async function writeSkills(skills: readonly AiSkill[], home: string): Promise<string[]> {
   const written: string[] = [];
   for (const skill of skills) {
@@ -529,7 +446,6 @@ async function writeSkills(skills: readonly AiSkill[], home: string): Promise<st
   return written;
 }
 
-/** A skill's path must stay inside its directory: an absolute path, a `..` or a backslash is refused. */
 function relative(path: string): string {
   const parts = path.split("/");
   if (!path || posix.isAbsolute(path) || /^[A-Za-z]:/.test(path) || parts.includes("..") || path.includes("\\")) {

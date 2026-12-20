@@ -1,5 +1,3 @@
-// A sent message as segments: plain text and chips. Text stays the source of truth; a chip is a view over a token (`$skill`, `@file`, `@folder`) the catalogue knows.
-// Same token rules as the composer (`scanReferences`: word start, UTF-16 offsets); a token the catalogue does not know stays text.
 import { REFERENCE_KINDS, resolveKind, scanReferences } from "../editor/ReferenceTokens";
 import type { KnownReferences, PillKind } from "../editor/ReferenceTokens";
 

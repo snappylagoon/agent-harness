@@ -4,7 +4,6 @@ import { DEFAULT_DICTATION_MODEL } from "@agent-harness/core/Speech";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { DEMO_PHRASE } from "@agent-harness/app/demo/Speech";
 
-// The demo's scripted dictation: the model steps not_downloaded, downloading, ready; one phrase and a final; the refusals.
 
 const states = async (client: ReturnType<typeof createDemoBackend>["client"], times: number) => {
   const seen: string[] = [];

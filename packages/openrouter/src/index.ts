@@ -1,8 +1,3 @@
-// The OpenRouter wire shapes as Zod schemas and TypeScript types, generated from the vendored spec
-// (packages/openrouter/spec). Browser-safe: the only runtime import is zod.
-//
-// Types: request types use z.input (a field with a default is optional for the caller), response
-// types use z.infer (z.output: the parsed value, defaults applied).
 import * as z from "zod";
 
 import {
@@ -46,7 +41,6 @@ export { schemaExportNames } from "./generated/names.gen.ts";
 export * from "./Streams.ts";
 import { zTranscriptionForm } from "./TranscriptionForm.ts";
 
-// One schema pair under both names: the Systemone endpoint and /api/alpha/decisions share a shape.
 export const zDecisionsResult = zDecisionsResponse;
 export const zSystemoneRequest = zDecisionsRequest;
 export const zSystemoneResult = zDecisionsResponse;
@@ -61,10 +55,8 @@ export const zModelEndpoints = zListEndpointsResponse2;
 export const zUserModels = zListModelsUserResponse;
 export const zGeneration = zGenerationResponse;
 export const zGenerationContent = zGenerationContentResponse;
-/** The error body (the same shape under 17 names in the spec). */
 export const zApiError = zBadRequestResponse;
 
-// Request types: z.input.
 export type ChatRequest = z.input<typeof zChatRequest>;
 export type MessagesRequest = z.input<typeof zMessagesRequest>;
 export type ResponsesRequest = z.input<typeof zResponsesRequest>;
@@ -74,7 +66,6 @@ export type DecisionsRequest = z.input<typeof zDecisionsRequest>;
 export type SystemoneRequest = DecisionsRequest;
 export type ExtractionsRequest = z.input<typeof zExtractionsRequest>;
 
-// Response types: z.infer.
 export type ChatResult = z.infer<typeof zChatResult>;
 export type MessagesResult = z.infer<typeof zMessagesResult>;
 export type ResponsesResult = z.infer<typeof zOpenResponsesResult>;
@@ -90,7 +81,6 @@ export type Generation = z.infer<typeof zGeneration>;
 export type GenerationContent = z.infer<typeof zGenerationContent>;
 export type ApiError = z.infer<typeof zApiError>;
 
-// The image, video, speech and transcription kinds (spec names; the generator folds `STT` to `Stt`).
 export * from "./TranscriptionForm.ts";
 export const zSTTRequest = zSttRequest;
 export const zSTTResponse = zSttResponse;

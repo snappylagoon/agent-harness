@@ -15,8 +15,6 @@ import { SYNTHETIC_SWAP_TOKEN } from "./fixtures/SwapFixtureContract";
 import { z } from "zod";
 import { closeSwapIoBuild, swapIoCustody } from "./fixtures/SwapIoCustody";
 
-// Defender quarantined the automatically packed fixture on this host. Never rebuild or restore it in a test.
-// This acceptance matrix requires an explicitly reviewed disposable artifact, not a production/user executable.
 const reviewedManifest = process.env["SELF_EDIT_REVIEWED_FIXTURE_MANIFEST"];
 if (process.platform === "win32" && !reviewedManifest) console.log("BLOCKED: Windows packed Swap acceptance requires an explicitly reviewed fixture manifest; Defender quarantine remains an acceptance blocker");
 describe.skipIf(process.platform !== "win32" || !reviewedManifest)("Windows Swap effect adapter", () => {
@@ -82,8 +80,6 @@ describe.skipIf(process.platform !== "win32" || !reviewedManifest)("Windows Swap
     const args = (build: string, probation: boolean) => ["--database", database, "--port", "0", "--build-id", build, ...(probation ? ["--receipt", "fixture-probation"] : [])];
     const plan: SwapPlan = { ...identity, sourceMerged: true, sourceSha: "a".repeat(40), root, database: { provider: "sqlite", path: database, expectedSchemaVersion: 1 }, previous: { kind: "compiled", path: oldProgram, digest: swapDigest(oldProgram), buildId: "old-build", args: args("old-build", true) }, candidate: { kind: "compiled", path: newProgram, digest: swapDigest(newProgram), buildId: "new-build", args: args("new-build", true) } };
     const request: SupervisorRequest = { ...identity, requestId: "request", deadline: Date.now() + 45000, artifactDigest: plan.candidate.digest, credentialRef: "credential:fixture" };
-    // The packed-engine fixture retains its independent native data fence. Its S6 workers
-    // additionally hold actual native I/O custody; this is not installed desktop acceptance.
     ioCustody = await swapIoCustody();
     const io = realPorts({ bunProgram: process.execPath, privateWorkingDirectory: ioCustody.root, sanitizedEnv: ioCustody.environment, fence: ioCustody.fence, sessionId: "fixture-session", timeoutMs: 5000, storageWorker: resolve("scripts/selfedit/SwapStorageWorker.ts") });
     const parse = (text: string): OwnedObservation => {

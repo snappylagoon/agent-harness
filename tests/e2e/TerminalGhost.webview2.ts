@@ -1,10 +1,3 @@
-// Ghost glyphs in the terminal pane (old characters drawn over the new ones after a resize while the shell redraws). Deterministic, no model. In the real window the
-// shell prints numbered lines wider than the pane (they wrap, like an error record) while the pane (the window width) and the host (`terminals.resize`, as another
-// client would) change the size several times. Then two things are measured, apart:
-//   1. the grid of the pane's screen (`aghSize`) is the size of the host's pty (`terminals.get`): a screen of another width than the shell draws the shell's
-//      redraws (ConPTY, PSReadLine) at the wrong columns, which is the overlap people see;
-//   2. the canvas shows what the buffer holds: the pane region is captured, the renderer's cache is dropped and every row drawn again (`aghRepaint`), the region is
-//      captured again, and the two captures may differ only where the cursor blinks (a stale glyph is a larger difference).
 import { join } from "node:path";
 import type { Page } from "playwright-core";
 
@@ -12,27 +5,23 @@ import { connectClient } from "./Client";
 import { assert, goTo, launch, newRun, runSpec } from "./Steps";
 import { palette, panes, waitFor } from "./support/Index";
 
-const NARROW = 520; // window widths (px): the pane is about half of it
+const NARROW = 520;
 const WIDE = 1365;
 const HOST_SIZES = [[141, 31], [88, 24], [141, 31], [88, 24], [120, 28]] as const;
-const CURSOR_BOX = { width: 24, height: 32 }; // the bounding box of a blinking cursor cell, with room; a stale row is wider than this
+const CURSOR_BOX = { width: 24, height: 32 };
 
-// The code that runs in the page is a string, not a function: the test project's tsconfig has no DOM lib (see support/Chat.ts and DockFit.webview2.ts).
-// A string given to evaluate is an expression (a function there comes back as undefined), so each snippet is called here with its argument.
 const terminal = (page: Page) => page.locator("[data-terminal-id]").first();
 const inTerminal = <T>(page: Page, code: string): Promise<T> => page.evaluate<T>(`(${code})(document.querySelector("[data-terminal-id]"))`);
 const inPage = <T>(page: Page, code: string, arg: unknown): Promise<T> => page.evaluate<T>(`(${code})(${JSON.stringify(arg)})`);
 const gridOf = (page: Page): Promise<{ cols: number; rows: number } | null> => inTerminal(page, "(frame) => frame.aghSize?.() ?? null");
 const screenOf = (page: Page): Promise<string> => inTerminal(page, '(frame) => frame.aghText?.() ?? ""');
 
-/** Long lines that wrap in a narrow pane, then a product the typed text does not hold (the marker that the output ended). */
 const FLOOD: Readonly<Record<string, string>> = {
   powershell: '1..40 | % { "LINE$_ " + ("x" * 150) }; 7010*3',
   pwsh: '1..40 | % { "LINE$_ " + ("x" * 150) }; 7010*3',
 };
 const FLOOD_END = "21030";
 
-/** The screen text has not changed for 1.5 s (a resize may garble the marker, so the end of the output is not read from it). */
 async function settled(page: Page): Promise<void> {
   let last = "";
   let since = Date.now();
@@ -51,7 +40,6 @@ async function flood(page: Page, kind: string): Promise<void> {
   await page.keyboard.press("Enter");
 }
 
-/** The pixels of the pane's screen differ between two captures by at most a cursor cell: the box (px) that holds the differing pixels, null when none differ. */
 async function diffBox(page: Page, before: Buffer, after: Buffer): Promise<{ width: number; height: number; count: number } | null> {
   return inPage<{ width: number; height: number; count: number } | null>(page, DIFF, [before.toString("base64"), after.toString("base64")]);
 }
@@ -88,7 +76,6 @@ type Geometry = {
   bar: { rightGap: number; topGap: number; heightGap: number; insideXterm: boolean } | null;
 };
 
-/** What a focus indicator is made of, read from the page: outline, shadow and border of the frame, header and xterm, and the focus overlay's box against the pane's. */
 const STYLE = `(frame) => {
   const look = (element) => {
     if (element === null) {
@@ -111,7 +98,6 @@ const STYLE = `(frame) => {
 }`;
 const styleOf = (page: Page): Promise<Style> => inTerminal(page, STYLE);
 
-/** The geometry of the screen inside its pane, read from the page: nothing scrolled sideways, the grid starts at the area's left edge, the scrollbar sits on the right edge of the grid and spans its height. */
 const GEOMETRY = `(frame) => {
   const area = frame.querySelector("[data-slot=terminal-screen]");
   const mount = area.firstElementChild;
@@ -150,7 +136,6 @@ const EDGES = `async ([b64, color]) => {
   return far;
 }`;
 
-/** Black bars: near-black pixels (light theme; light ones in the dark theme) along the top and bottom edge of the screen area (a shadow or a padding drawn black). */
 async function edgeBars(page: Page, png: Buffer): Promise<number> {
   const background = await inTerminal<string>(page, '(frame) => getComputedStyle(frame.querySelector("[data-slot=terminal-screen]")).backgroundColor');
   return inPage<number>(page, EDGES, [png.toString("base64"), background]);

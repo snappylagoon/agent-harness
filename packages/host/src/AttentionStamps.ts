@@ -1,24 +1,3 @@
-/**
- * The attention stamps of the host (`sessions.attention`, docs/AGENT_SESSIONS.md "Attention tiers"): the tier of each session, kept in
- * memory (no table, nothing to migrate). A live bus event updates the facts of a session and confirms it (`restored` false). A
- * session with no entry is seeded from storage with `restored` true, so a host that just started does not claim a turn is live.
- *
- * Event -> transition (one table; the tier is always `attentionTier` of the facts, never set by hand):
- *
- *   turn.started    turnState = event state (running), endedAt = null, pendingApprovals = 0, activity = event time
- *   turn.waiting    turnState = event state (awaiting_approval | awaiting_input), activity = event time
- *   turn.ended      turnState = event state (final_answer, exhausted, ...), endedAt = event time, activity = event time
- *   turn.failed     turnState = failed, endedAt = event time, activity = event time
- *   turn.cancelled  turnState = canceled, endedAt = event time, activity = event time
- *   approval.asked  pendingApprovals + 1, activity = event time
- *   approval.settled pendingApprovals - 1 (never below 0), activity = event time
- *   session.updated activity = event time (closed or active)
- *   session.deleted the entry is dropped
- *
- * A turn event of a session with no entry makes a live entry; the other events of a session with no entry are ignored (the storage
- * seed at the next read is the truth). A seen marker is the viewer's, so `viewedAt` is read from storage at each read, not kept.
- * The stamp of an unchanged tier is not rewritten within `ATTENTION_STAMP_MIN_SECONDS` (`stampNext`).
- */
 
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent } from "@agent-harness/event-bus";
@@ -36,7 +15,6 @@ type Entry = {
   stamp: Stamp;
 };
 
-/** One row of `sessions.attention`. */
 export type AttentionItem = {
   readonly sessionId: string;
   readonly tier: AttentionTier;
@@ -57,7 +35,6 @@ const ended: Transition = (entry, state, at) => {
 };
 const waiting: Transition = (entry, state) => { entry.turnState = state; };
 
-/** The change one event makes to an entry. An event with no row (a session update) changes only the activity time. */
 const ON_EVENT: Readonly<Record<string, Transition>> = {
   [EventType.TurnStarted]: (entry, state) => {
     entry.turnState = state;
@@ -78,7 +55,6 @@ const ON_EVENT: Readonly<Record<string, Transition>> = {
   },
 };
 
-/** The topics the stamper follows. */
 export const ATTENTION_TOPICS: readonly string[] = [
   EventType.TurnStarted,
   EventType.TurnEnded,
@@ -98,7 +74,6 @@ export class AttentionStamps {
 
   constructor(private readonly clock: () => Date = () => new Date()) {}
 
-  /** Forget everything (the storage was replaced). */
   clear(): void {
     this.entries.clear();
   }
@@ -132,10 +107,6 @@ export class AttentionStamps {
     this.restamp(entry, null, at);
   }
 
-  /**
-   * The items of `sessionIds` as of now. `load` reads the storage facts of all of them in one batch: they seed the sessions with no
-   * entry, and give every session the caller's `viewedAt`. A session `load` does not return is left out.
-   */
   async read(sessionIds: readonly string[], load: (ids: readonly string[]) => Promise<ReadonlyMap<string, AttentionSeed>>): Promise<readonly AttentionItem[]> {
     const seeds = await load(sessionIds);
     const now = this.clock();
@@ -167,7 +138,6 @@ export class AttentionStamps {
   }
 }
 
-/** Follows the live events of `bus` into `stamps`; returns the stop. A gap needs nothing: the storage seed is read for a session with no entry, and a live entry is only ever newer. */
 export function followAttention(stamps: AttentionStamps, bus: Bus): () => Promise<void> {
   const stop = new AbortController();
   const done = (async () => {

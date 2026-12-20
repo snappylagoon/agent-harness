@@ -10,7 +10,6 @@ import type { IHost } from "@agent-harness/host";
 import { dataOf } from "@agent-harness/plugin-data";
 import type { Context } from "@agent-harness/kernel";
 
-// The table tier (docs/PLUGIN_DATA.md): the DDL per dialect, and one real round trip on libSQL.
 
 const TABLE = "plg_notes__note";
 const fields = { title: { type: "text" }, n: { type: "int" }, ok: { type: "bool" }, meta: { type: "json" }, at: { type: "time" } } as const;
@@ -76,7 +75,6 @@ afterAll(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds
   }
 });
 

@@ -6,7 +6,6 @@ import { seedLongSession } from "../support/LongSession";
 import { ScriptedGenerator, answer } from "./SubAgentSupport";
 import { ann, freshEnv } from "./ServicesCSupport";
 
-// Regenerate must cost the same on a long session as on a short one: the storage operations are counted.
 
 let operations = 0;
 const original = MikroUnit.prototype.use;
@@ -40,7 +39,7 @@ describe("startAnswerAgain", () => {
     }
     expect(counts[2]! - counts[0]!).toBeLessThanOrEqual(2);
     expect(counts[2]!).toBeLessThanOrEqual(30);
-  }, 60_000); // it builds three histories, the biggest of 400 turns: the 5 s default fails on a busy machine
+  }, 60_000);
 
   test.each([
     ["the first turn", 0, 0, null],

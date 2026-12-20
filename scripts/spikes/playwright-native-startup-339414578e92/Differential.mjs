@@ -14,8 +14,6 @@ const started = performance.now();
 const progress = text => console.log(`[${((performance.now()-started)/1000).toFixed(1)}s] ${text}`);
 const heartbeat = setInterval(()=>progress('fixed native UI differential active'),2000);
 try {
-  // Both variants preserve external UI-object blocking. They omit global-atom
-  // blocking only for fixed native diagnostics; no browser or input code runs.
   for (const desktopSystemControl of [false, true]) {
     let child;
     const request = {

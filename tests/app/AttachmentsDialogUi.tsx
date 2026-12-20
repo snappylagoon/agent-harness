@@ -6,14 +6,12 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The attachments dialog of the chat header: the same panels as the Attachments screen, over the chat. Registered by `Ui.test.tsx`.
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });
   return { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
 };
 
-/** A chat with the files `zoo.txt` (two parts) and `old.txt`, ready. */
 async function seed(names: readonly string[] = ["zoo.txt", "old.txt"]) {
   const connection = demoConnection();
   const { session } = await connection.client.sessions.create({ title: "Pets" });
@@ -23,7 +21,7 @@ async function seed(names: readonly string[] = ["zoo.txt", "old.txt"]) {
   }
   window.location.hash = `#/sessions/${session.id}`;
   const view = render(<App connection={connection} />);
-  const hash = `#/chats/sessions/${session.id}`; // the legacy address is replaced by the workspace address once the session resolved
+  const hash = `#/chats/sessions/${session.id}`;
   await waitFor(() => expect(window.location.hash).toBe(hash));
   return { connection, view, hash };
 }
@@ -31,7 +29,7 @@ async function seed(names: readonly string[] = ["zoo.txt", "old.txt"]) {
 const body = () => within(document.body);
 const openDialog = async (view: ReturnType<typeof render>) => {
   const button = await waitFor(() => view.getByRole("button", { name: /^Attachments/ }));
-  button.focus(); // a click focuses its button in a browser, not in happy-dom
+  button.focus();
   fireEvent.click(button);
   return { button, dialog: await waitFor(() => body().getByRole("dialog", { name: "Attachments" })) };
 };

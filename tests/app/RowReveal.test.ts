@@ -3,8 +3,6 @@ import { readFileSync } from "node:fs";
 
 import { REVEAL_CELL, REVEAL_ROW, REVEAL_ROW_WIDE } from "@agent-harness/app/features/sidebar/RowReveal";
 
-// The reveal classes shared by the project selector's Settings button and the session rows' More options button. happy-dom cannot lay out,
-// so the rules are asserted as text; the real geometry is checked in a browser.
 
 describe("reveal classes", () => {
   test.each<[string, string, string]>([

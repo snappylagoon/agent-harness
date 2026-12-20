@@ -6,40 +6,11 @@ import { cutWithin } from "@agent-harness/core/Truncate";
 import { SessionTurnState, newSessionTurn, sessionTurnStateTerminal } from "./records/Turn";
 import type { SessionTurn } from "./records/Turn";
 
-/**
- * A turn's cause, on its row: why a turn that did not complete did not (specs/explicit-failure-causes, FR4 and FR5).
- *
- * Every terminal write of a turn writes the four columns, `causeCategory`, `causeCode`, `causeMessage`, `causeDetail`, and
- * `errorCode` / `errorMessage` from them (dual-written until nothing reads the old pair). Nothing here can fail a turn,
- * because labelling a failure must never become a new way for a turn to fail or stall:
- *
- * - **`writeCause`** puts a cause on the row; its `source` and `retryable` go in the detail (the row has four columns). If
- *   anything in it throws (screening, bounding), the row gets `internal_error` with `detail.missing_cause` instead, and the
- *   turn ends as it would have.
- * - **`fillMissingCause`** is the repository's safety net (`SqlSessionTurnRepository.save`): a turn saved in a terminal
- *   state other than `final_answer` with no cause is given `internal_error` + `detail.missing_cause`, logged and counted
- *   (`turn_cause.missing`). There is no database constraint: a constraint would turn a labelling bug into a turn that
- *   cannot reach its end, which is a stuck session.
- * - **`boundedDetail`** keeps `causeDetail` under 4 KB: long strings are cut and marked (`…[truncated]`), and free text
- *   goes through the host's screen (`SessionEnv.screen`) when it has one. Where it has none, only the structured fields
- *   are kept (numbers, booleans, and strings that read as a code or a status: `ThrottlingException`, `at_capacity`); the
- *   free text is dropped and its keys listed in `detail.dropped`. An oversized or unscreenable detail is trimmed, never
- *   refused.
- * - **`logTurnEnd`** writes one line per non-completed turn, `turn ended: cause=<code> category=... source=... state=...
- *   turn_id=... session_id=... run_ref=...` (logfmt, for Loki's `| logfmt`). Best effort.
- *
- * The detail's size is measured on the compact JSON (the Python measured it with spaces after separators): the 4 KB bound
- * is a ceiling, not a contract.
- */
 
-/** `causeDetail`, as JSON. */
 export const MAX_DETAIL_BYTES = 4096;
-/** One string of it, once screened. */
 export const MAX_STRING = 500;
-/** `causeMessage` / `errorMessage`. */
 export const MAX_MESSAGE = 2000;
 export const MISSING_METRIC = "turn_cause.missing";
-// a string that reads as a code, a status, an id or a name, not as prose: kept with no screen
 const STRUCTURED = /^[A-Za-z0-9_.:/@+-]{1,128}$/;
 
 export type Screen = (text: string) => string;
@@ -48,12 +19,10 @@ const DROP: unique symbol = Symbol("drop");
 
 const encoder = new TextEncoder();
 
-/** A turn that ended without completing: every one carries a cause. */
 export function needsCause(turn: SessionTurn): boolean {
   return needsCauseAt(turn.state);
 }
 
-/** Whether a turn that ends in `state` must say why: every end but `final_answer`. */
 export function needsCauseAt(state: SessionTurnState): boolean {
   return sessionTurnStateTerminal(state) && state !== SessionTurnState.FinalAnswer;
 }
@@ -78,7 +47,6 @@ function clean(key: string, value: unknown, screen: Screen | null, dropped: stri
     if (STRUCTURED.test(value)) {
       return value;
     }
-    // no screen here: free text is not kept
     if (screen === null) {
       dropped.push(key);
       return DROP;
@@ -111,10 +79,6 @@ function clean(key: string, value: unknown, screen: Screen | null, dropped: stri
   return DROP;
 }
 
-/**
- * `detail`, made safe to store: structured values kept, free text screened (or dropped with no screen), long strings cut
- * and marked, and the whole under `MAX_DETAIL_BYTES` (the largest values go first). Never throws.
- */
 export function boundedDetail(
   detail: Readonly<Record<string, unknown>> | null | undefined,
   screen: Screen | null = null,
@@ -133,7 +97,6 @@ export function boundedDetail(
   if (dropped.length > 0) {
     kept["dropped"] = [...dropped].sort().slice(0, 20);
   }
-  // the largest value goes first, until it fits
   while (Object.keys(kept).length > 0 && sizeOf(kept) > MAX_DETAIL_BYTES) {
     let largest: string | null = null;
     let largestSize = -1;
@@ -149,7 +112,6 @@ export function boundedDetail(
     }
     if (largest === null) {
       delete kept["dropped"];
-      // nothing but the markers is left: they go too, or the loop would not end
       if (Object.keys(kept).length > 0 && sizeOf(kept) > MAX_DETAIL_BYTES) {
         delete kept["truncated"];
       }
@@ -162,13 +124,6 @@ export function boundedDetail(
   return kept;
 }
 
-/**
- * Derived text (a turn summary) as it is stored: WHOLE. The source messages are stored whole and unscreened, so a summary of
- * them adds no exposure. With no screen the text is kept unchanged; with one it is redacted in full (the screen only
- * rewrites, it never cuts, and no truncation marker is added). A screen that throws is the one case where the text is not
- * kept (null): a screen is a configured safety wish, so a failure of it fails closed, unlike the absence of a screen, which
- * is no wish at all. `MAX_STRING` and `boundedDetail` do not apply: they bound failure details, which can hold tool output.
- */
 export function redactedText(text: string, screen: Screen | null): string | null {
   if (screen === null) {
     return text;
@@ -196,10 +151,6 @@ function missing(turn: SessionTurn, where: string): void {
   put(turn, missingCause(where));
 }
 
-/**
- * Put `cause` on the turn's row, bounded and screened, with `errorCode` / `errorMessage` from it. A missing cause, or one
- * that cannot be written, becomes `internal_error` with `detail.missing_cause = where`. Never throws.
- */
 export function writeCause(
   turn: SessionTurn,
   cause: AiTurnCause | null,
@@ -221,7 +172,6 @@ export function writeCause(
     turn.errorCode = turn.causeCode;
     turn.errorMessage = turn.causeMessage;
   } catch (error) {
-    // the label is lost; the turn's end is not
     console.warn(`turn ${turn.id}: its cause could not be written at ${options.where}`, error);
     try {
       put(turn, missingCause(options.where, { exception: error instanceof Error ? error.name : typeof error }));
@@ -231,10 +181,6 @@ export function writeCause(
   }
 }
 
-/**
- * The repository's net: a terminal non-completed turn with no cause gets `internal_error` + `detail.missing_cause`, logged
- * and counted. Whether it had to. Never throws.
- */
 export function fillMissingCause(turn: SessionTurn, options: { readonly where: string }): boolean {
   try {
     if (!needsCause(turn) || (turn.causeCode !== null && turn.causeCode !== "")) {
@@ -248,7 +194,6 @@ export function fillMissingCause(turn: SessionTurn, options: { readonly where: s
   }
 }
 
-/** A turn that completed, or waits again: no cause (a resumed turn that failed before, then completed, says none). */
 export function clearCause(turn: SessionTurn): void {
   turn.causeCategory = null;
   turn.causeCode = null;
@@ -256,10 +201,6 @@ export function clearCause(turn: SessionTurn): void {
   turn.causeDetail = null;
 }
 
-/**
- * The columns `writeCause` sets, for an atomic update that writes them with the state (a pending turn's cancel). Never
- * throws: a cause that cannot be written becomes the fill-in.
- */
 export function causeColumns(cause: AiTurnCause, screen: Screen | null = null): Record<string, unknown> {
   const holder = newSessionTurn({
     sessionId: newId(),
@@ -278,7 +219,6 @@ export function causeColumns(cause: AiTurnCause, screen: Screen | null = null): 
   };
 }
 
-/** The cause the row holds, as `turn.persisted` and the feed carry it; null for a turn without one. */
 export function causeOfRow(turn: SessionTurn): Record<string, unknown> | null {
   if (turn.causeCode === null || turn.causeCode === "") {
     return null;
@@ -291,10 +231,6 @@ export function causeOfRow(turn: SessionTurn): Record<string, unknown> | null {
   };
 }
 
-/**
- * One line for a turn that did not complete, so the causes can be counted: logfmt in the message (the services log plain
- * text, which Loki parses with `| logfmt`). Never throws.
- */
 export function logTurnEnd(turn: SessionTurn, options: { readonly runRef?: string | null } = {}): void {
   try {
     if (!needsCause(turn)) {
@@ -315,6 +251,5 @@ export function logTurnEnd(turn: SessionTurn, options: { readonly runRef?: strin
       .join(" ");
     console.warn(`turn ended: cause=${code} ${said}`);
   } catch {
-    // a log line is never why a turn fails
   }
 }

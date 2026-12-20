@@ -21,20 +21,7 @@ import type { RerankExecutorSchema } from "../records/Settings";
 import type { CatalogueInput, RecallInput } from "./Chat";
 import type { ExecutorAnswer, ExecutorCall, IOperationExecutor } from "./Executor";
 
-/**
- * The rerank executor: the `rerank` endpoint of an operation's chain. A reranker scores each candidate for the request; the entry's
- * thresholds cut the scores into three bands: at or above `high` a candidate is picked, at or below `low` it is dropped, and in
- * between it is uncertain. `max_picks` caps what one run picks (the best scores stay).
- *
- * The confidence is the fraction of candidates OUTSIDE the uncertain band, and 1 when none is uncertain. When any is uncertain the
- * executor reports a confidence just below the entry's floor (`min_confidence`, else 1), so the chain hands over to the next
- * executor, the LLM leg, and hands it the uncertain candidates ONLY as its input (`handover`): the LLM judges the band, not the whole
- * set, and its picks are merged with the reranker's. A candidate the provider did not score is uncertain.
- *
- * `catalogue.select` ranks the unloaded tools and skills (`server:name: description` lines); `memory.recall` ranks the candidate facts.
- */
 
-/** What the rerank executor needs of a client: `AiClient` has it. */
 export type IReranker = Pick<IAiDecider, "rerank">;
 
 export type RerankExecutorDeps = {
@@ -44,7 +31,6 @@ export type RerankExecutorDeps = {
 
 type RerankEntry = z.infer<typeof RerankExecutorSchema>;
 
-/** How far under the floor an uncertain band puts the reported confidence, so that it is never at it. */
 const BELOW_FLOOR = 1e-6;
 
 function failure(code: AiErrorCode, message: string): AiCallError {
@@ -54,11 +40,9 @@ function failure(code: AiErrorCode, message: string): AiCallError {
 type Candidates<T> = {
   readonly query: string;
   readonly documents: readonly RerankDocument[];
-  /** The candidate of a document id. */
   readonly by: ReadonlyMap<string, T>;
 };
 
-/** The bands of a ranking: ids picked (best first, capped), ids uncertain (in the order given), and how many were dropped. */
 export function bandsOf(
   documents: readonly RerankDocument[],
   ranked: readonly RankedDocument[],
@@ -85,7 +69,6 @@ export function bandsOf(
   return { picked: entry.max_picks === undefined ? picked : picked.slice(0, entry.max_picks), uncertain, dropped };
 }
 
-/** The confidence of a ranking: 1 with nothing uncertain, else the share outside the band, held under the floor. */
 export function rerankConfidence(total: number, uncertain: number, floor: number | undefined): number {
   if (uncertain === 0 || total === 0) {
     return 1;
@@ -125,7 +108,6 @@ function recallCandidates(input: RecallInput): Candidates<string> {
   return { query: input.incoming, documents, by };
 }
 
-/** The rerank executor over `deps`: the `rerank` entry of a chain. */
 export function rerankExecutor(deps: RerankExecutorDeps): IOperationExecutor<never, unknown> {
   return {
     async run(call: ExecutorCall<never>): Promise<ExecutorAnswer<unknown> | AiCallError> {
@@ -158,7 +140,6 @@ export function rerankExecutor(deps: RerankExecutorDeps): IOperationExecutor<nev
       if (read.status === "invalid") {
         return failure(AiErrorCode.InvalidOutput, `the reranker's answer was not usable: ${read.reason}`);
       }
-      // the entry's own cap wins; else the operation's option (catalogue: `max_picks`, 5 by default, a per-turn cap as a turn has one run)
       const cap = entry.max_picks ?? (isCatalogue && typeof call.options["max_picks"] === "number" ? call.options["max_picks"] : undefined);
       const bands = bandsOf(documents, read.ranked, { ...entry, ...(cap === undefined ? {} : { max_picks: cap }) });
       const usage = usageOf(result.usage?.total_tokens);
@@ -193,7 +174,6 @@ export function rerankExecutor(deps: RerankExecutorDeps): IOperationExecutor<nev
           ...(bands.uncertain.length === 0
             ? {}
             : {
-                // the LLM leg judges the uncertain band only; what it picks is added to what the reranker picked
                 handover: {
                   input: narrowed,
                   merge: (value: unknown): unknown => {

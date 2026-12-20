@@ -1,4 +1,3 @@
-/** Shell-only adapter boundary. Remote documents never receive this object or a channel. */
 export const BrowserCommandKind = { Create: "create", Navigate: "navigate", Back: "back", Forward: "forward", Reload: "reload", Stop: "stop", Geometry: "geometry", Focus: "focus", FocusShell:"focus_shell",Keys:"keys",ResolveDownload:"resolve_download",ResolvePermission:"resolve_permission",CancelRequest:"cancel_request",CancelDownload:"cancel_download", Close: "close" } as const;
 export type BrowserIdentity = { scopeKey: string; paneId: string; instanceId: string };
 export type BrowserClip = { x:number; y:number; width:number; height:number; radii:readonly (readonly [number,number])[] };
@@ -39,8 +38,6 @@ export type BrowserState = { instanceId: string; seq: number } & (
   | { phase: "failed"; error: string }
   | { phase: "closed" }
 );
-/** creating -> live/failed/closed; live -> live/failed/closed; failed -> closed; close is terminal.
- * Old generations and duplicate/out-of-order facts never resurrect a disposed surface. Retry creates a new generation. */
 export function browserTransition(state: BrowserState, fact: BrowserFact): BrowserState {
   if (state.instanceId !== fact.instanceId || fact.seq <= state.seq || state.phase === "closed") return state;
   const base = { instanceId: state.instanceId, seq: fact.seq };

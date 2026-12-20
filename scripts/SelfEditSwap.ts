@@ -1,4 +1,3 @@
-/** Trusted bounded S6 I/O. Managed installation/dispatch remains gated until S7. No token CLI is accepted. */
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { z } from "zod";
@@ -13,7 +12,6 @@ import { scriptBundleFiles } from "./selfedit/Artifacts";
 import type { NativePromotionFence } from "./selfedit/Lock";
 
 export type SwapProcessOptions = { program: string; args: readonly string[]; workingDirectory: string; input?: string; env: Readonly<Record<string, string>>; signal: AbortSignal; timeoutMs: number };
-/** All output stays private until a strict metadata decoder accepts it. Never inherit child stderr/environment. */
 export function runSwapProcess(options: SwapProcessOptions): Promise<{ exitCode: number; stdout: string }> {
   assertSwapDirectory(options.workingDirectory);
   if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 120_000 || options.signal.aborted) return Promise.reject(new Error("swap_process_refused"));
@@ -48,7 +46,6 @@ export function parsePreflight(stdout: string): { compatible: boolean; schemaVer
 }
 
 export type RealSwapOptions = { bunProgram: string; privateWorkingDirectory: string; sanitizedEnv: Readonly<Record<string, string>>; fence: NativePromotionFence; sessionId: string; timeoutMs?: number; storageWorker?: string;
-  /** Installed callers supply the registered whole closure; source-tree callers retain their explicit development path. */
   storageManifest?: { path: string; digest: string } };
 export function realPorts(options: RealSwapOptions): SwapIo {
   options = { ...options, sanitizedEnv: Object.freeze({ ...options.sanitizedEnv }), storageManifest: options.storageManifest && Object.freeze({ ...options.storageManifest }) };
@@ -106,8 +103,6 @@ export function realPorts(options: RealSwapOptions): SwapIo {
       if (result.exitCode !== 0) throw new Error("swap_placement_failed");
     },
     preflight: async (program, args, snapshot, signal) => {
-      // Invocation already distinguishes a compiled artifact from Bun + its pinned script.
-      // Application flags follow the script path, so Bun never consumes the engine's --check.
       const checked = await run(program, [...args, "--check", "--check-database", snapshot], signal);
       const report = parsePreflight(checked.stdout);
       if (!report || checked.exitCode !== 0) return { compatible: false, schemaVersion: 0 };
@@ -123,7 +118,6 @@ export function realPorts(options: RealSwapOptions): SwapIo {
   };
 }
 
-/** No argv can supply endpoint credentials or silently take an unmanaged spawn path. */
 export async function main(_argv: readonly string[]): Promise<number> {
   try { assertManagedSupervisorAvailable(); } catch { process.stderr.write("managed_supervisor_native_integration_unproven\n"); return 2; }
   return 2;

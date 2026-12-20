@@ -13,21 +13,15 @@ import type { EngineReply, EngineRequest } from "./EngineProtocol";
 export { SPEECH_IDLE_UNLOAD_MS };
 
 export type ChildEngineOptions = {
-  /** The command that starts the worker (default: this Bun re-entering `EngineWorker.ts`). */
   readonly command?: readonly string[];
-  /** The child's working directory: the engine folder, from which `transcribe-cpp` and `koffi` resolve. */
   readonly cwd?: string;
-  /** The entry module of the engine, when it is not the `transcribe-cpp` package the child resolves from its folder. */
   readonly modulePath?: string | null;
-  /** Added to the child's environment (which is minimal: no secret of the host reaches it). */
   readonly env?: Readonly<Record<string, string>>;
   readonly loadTimeoutMs?: number;
   readonly requestTimeoutMs?: number;
-  /** Crashes in a row (without a request that worked) after which the engine gives up. Default 2. */
   readonly maxRestarts?: number;
 };
 
-/** What the child gets of the host's environment: enough to find system libraries and a temp folder, nothing else. */
 const CHILD_ENV_KEYS = ["PATH", "SystemRoot", "TEMP", "TMP"] as const;
 const childEnv = (extra: Readonly<Record<string, string>> | undefined): Record<string, string> => {
   const env: Record<string, string> = {};
@@ -40,20 +34,13 @@ const childEnv = (extra: Readonly<Record<string, string>> | undefined): Record<s
   return { ...env, ...extra };
 };
 
-/** The load includes a warm-up run (the first GPU run builds its pipelines: 8 to 28 s measured), so it gets two minutes. */
 const LOAD_TIMEOUT_MS = 120_000;
-/** How much of the child's stderr is kept for a failure message. */
 const STDERR_TAIL_CHARS = 600;
 
 const WORKER = fileURLToPath(new URL("./EngineWorker.ts", import.meta.url));
 
 type Pending = { readonly resolve: (reply: EngineReply) => void; readonly reject: (error: Error) => void; readonly timer: ReturnType<typeof setTimeout> };
 
-/**
- * The real engine: transcribe-cpp in a supervised Bun child. A request that takes longer than its timeout kills the child
- * (`speech_engine_failed`); a crash fails what was pending and the next request starts a new child and loads the model again, up to
- * `maxRestarts` crashes in a row. A native fault or a hang never reaches the host process.
- */
 export class ChildEngine implements SpeechEngine {
   private proc: Bun.Subprocess<"pipe", "pipe", "pipe"> | null = null;
   private nextId = 1;
@@ -95,7 +82,6 @@ export class ChildEngine implements SpeechEngine {
     try {
       await this.send({ op: EngineOp.Unload }, 1_000);
     } catch {
-      // the child is killed next anyway
     }
     proc.kill();
     await proc.exited;
@@ -113,14 +99,12 @@ export class ChildEngine implements SpeechEngine {
     return proc;
   }
 
-  /** The last bytes the child wrote to stderr: what a failure of the engine says (a native library prints its reason there). */
   private async collectStderr(proc: Bun.Subprocess<"pipe", "pipe", "pipe">): Promise<void> {
     try {
       for await (const chunk of proc.stderr) {
         this.stderrTail = (this.stderrTail + new TextDecoder().decode(chunk)).slice(-STDERR_TAIL_CHARS);
       }
     } catch {
-      // the pipe closed with the child
     }
   }
 
@@ -160,7 +144,6 @@ export class ChildEngine implements SpeechEngine {
     }
   }
 
-  /** One request to the child: started (and the model loaded again after a crash) when there is none; failures become `speech_engine_failed`. */
   private async request(body: DistributiveOmit<EngineRequest, "id">, timeoutMs: number): Promise<EngineReply & { readonly ok: true }> {
     if (this.proc === null && body.op !== EngineOp.Load) {
       if (this.modelPath === null) {
@@ -180,7 +163,6 @@ export class ChildEngine implements SpeechEngine {
     const reply = await new Promise<EngineReply>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        // the child is abandoned first, so its exit is not taken for a crash and the next request starts a new one
         if (this.proc === proc) {
           this.proc = null;
         }
@@ -206,15 +188,12 @@ export class ChildEngine implements SpeechEngine {
 
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
 
-/** The development lookup: the per-target package must resolve, then the entry of `transcribe-cpp` is returned. Throws when either is missing. */
 function installedEngine(packageName: string): string {
   Bun.resolveSync(`${packageName}/package.json`, process.cwd());
   return Bun.resolveSync("transcribe-cpp", process.cwd());
 }
 
-/** The env var the shell or outer sets to the packaged engine folder (`<resources>/speech-engine/<platform>-<arch>`). */
 export const ENGINE_DIR_ENV = "AGENT_HARNESS_ENGINE_DIR";
-/** Set in the child of a compiled sidecar so that the sidecar binary runs as plain Bun on the worker file. */
 export const BUN_BE_BUN_ENV = "BUN_BE_BUN";
 const TRANSCRIBE_LIBRARY_ENV = "TRANSCRIBE_LIBRARY";
 const WORKER_FILE = "worker.js";
@@ -222,28 +201,18 @@ const WORKER_FILE = "worker.js";
 export type ChildEngineDriverOptions = Omit<ChildEngineOptions, "command" | "cwd" | "modulePath"> & {
   readonly platform?: string;
   readonly arch?: string;
-  /** The packaged engine folder; else the `AGENT_HARNESS_ENGINE_DIR` env var; else the Windows managed runtime's sibling folder; else node_modules (development). */
   readonly engineDir?: string;
-  /** The environment the folder variable is read from (default `process.env`). */
   readonly environment?: Readonly<Record<string, string | undefined>>;
-  /** Does this file exist? (default `existsSync`; a test needs no real engine). */
   readonly exists?: (path: string) => boolean;
-  /** Resolves an installed package's entry (default: `Bun.resolveSync` from the working folder); throws when it is not installed. */
   readonly resolvePackage?: (name: string) => string;
-  /** The running executable (default `process.execPath`): Bun itself, or the compiled sidecar. */
   readonly execPath?: string;
 };
 
-/** Where the engine was found: a packaged folder (the child runs `worker.js` there) or a development install (the child runs `EngineWorker.ts`). */
 type Located = { readonly kind: "folder"; readonly dir: string } | { readonly kind: "module"; readonly modulePath: string };
 type Search = { readonly found: Located } | { readonly found: null; readonly looked: string[] };
 
 const isBun = (execPath: string): boolean => /^bun(\.exe)?$/i.test(basename(execPath));
 
-/**
- * The real driver. Unavailable when the platform and architecture have no engine target (Windows arm64), or when the engine is found nowhere.
- * Order: the packaged folder (option, env var, the managed runtime's sibling), then `node_modules` (development).
- */
 export class ChildEngineDriver implements SpeechEngineDriver {
   readonly name = "transcribe-cpp";
   private readonly platform: string;
@@ -278,7 +247,6 @@ export class ChildEngineDriver implements SpeechEngineDriver {
     if (located.kind === "module") {
       return new ChildEngine({ ...base, env: this.options.env, modulePath: located.modulePath });
     }
-    // The packaged engine: Bun runs the bundled worker with the engine folder as its working directory. A compiled sidecar is not Bun, so it is asked to act as Bun.
     const asBun: Record<string, string> = isBun(this.execPath) ? {} : { [BUN_BE_BUN_ENV]: "1" };
     const nativeLibrary: Record<string, string> = this.platform === "win32" ? {
       [TRANSCRIBE_LIBRARY_ENV]: resolve(packagedNativeDirectory(located.dir, this.platform, target.package), WINDOWS_ENGINE_LIBRARY),

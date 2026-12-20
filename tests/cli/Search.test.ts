@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { SERVER, cli } from "./Support";
 
-// Local validation: each case is refused with a usage error (exit 2) before any call is made.
 const BAD: readonly (readonly [string, readonly string[], string])[] = [
   ["a label without =", ["search", "x", "--label", "team"], "--label is key=value"],
   ["a history flag with --memory", ["search", "x", "--memory", "--edge", "first"], "--edge is a history filter"],

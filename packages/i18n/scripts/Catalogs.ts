@@ -30,7 +30,6 @@ export function placeholders(tokens: CompiledMessage, result: Record<string, str
   }
   return result;
 }
-/** Lingui maps literal text tokens only, preserving ICU operators and interpolation. */
 export function pseudoText(text: string): string {
   const accents: Record<string, string> = { a: "á", e: "ë", i: "ï", o: "ô", u: "ü", A: "Á", E: "Ë", I: "Ï", O: "Ô", U: "Ü" };
   return text.replace(/<[^>]*>|[^<]+|</g, (part) => part.startsWith("<") ? part : part.replace(/[aeiouAEIOU]/g, (letter) => `${accents[letter]}${accents[letter]}`));

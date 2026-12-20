@@ -42,8 +42,6 @@ async function owned(env: SessionEnv, input: AutomationScriptInput, action: Sess
   return script;
 }
 async function append(env: SessionEnv, script: AutomationScript, source: string | null, caller: AiCaller): Promise<void> {
-  // Use the existing immutable document/blob repository directly: prose scrubbing must never alter executable bytes.
-  // Base64 is a reversible storage encoding: SQL text literals cannot represent every executable UTF-8 byte (notably NUL).
   const encoded = source === null ? null : Buffer.from(source, "utf8").toString("base64");
   const blobHash = encoded === null ? null : sourceHash(encoded);
   const content = source === null ? null : { name: script.name, manifest: script.manifest, sourceSha256: script.sourceSha256, sourceEncoding: "utf8_base64", source: { $blob: blobHash } };
@@ -51,7 +49,6 @@ async function append(env: SessionEnv, script: AutomationScript, source: string 
   if (stored?.version !== script.revision) throw conflict();
 }
 
-/** absent -> active(1); saves append active(n+1); delete -> deleted(n+1). Deleted is terminal. CAS owns edit/delete races. */
 export async function createAutomationScript(env: SessionEnv, input: CreateAutomationScriptInput): Promise<AutomationScriptDocument> {
   const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.Run });
   validate(input);
@@ -67,7 +64,6 @@ export async function updateAutomationScript(env: SessionEnv, input: UpdateAutom
   if (current.revision !== input.expectedRevision) throw conflict();
   validate(input);
   const hash = sourceHash(input.source);
-  // An exact save is a no-op, after the optimistic revision check.
   if (current.name === input.name && current.sourceSha256 === hash && current.manifest.apiVersion === input.manifest.apiVersion && current.manifest.language === input.manifest.language) return { ...summary(current), source: input.source };
   const next = { ...current, name: input.name, sourceSha256: hash, manifest: { ...input.manifest }, revision: current.revision + 1, updatedAt: env.clock.now() };
   if (!(await env.uow.automationScripts.replace(next, input.expectedRevision))) throw conflict();

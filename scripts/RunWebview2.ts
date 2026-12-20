@@ -1,10 +1,3 @@
-// `bun run test:webview2`: run each tests/e2e/*.webview2.ts spec against the real desktop app, one after the other, each as `bun <file>` in a child.
-//
-//   bun scripts/RunWebview2.ts [--require-build] [name-filter]
-//
-// The specs are not *.test.ts on purpose: `bun test` (bunfig root = tests) must not start a desktop app. Per spec, without its built app (the managed build for the UI Automation specs, `UIA_SPECS`; the CDP-attachable exe for the others) the run prints
-// `PENDING: <reason>` and exits 0, unless `--require-build` is given (then it exits 1). Every spec has a 10 minute limit (`STALE: <file>`), prints its elapsed
-// seconds, and the processes it started are stopped at the end in every case.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -15,10 +8,8 @@ import { AWS_PROFILE } from "../tests/e2e/support/Uia";
 const ROOT = resolve(import.meta.dir, "..");
 const E2E = join(ROOT, "tests", "e2e");
 const PER_FILE_MS = 10 * 60_000;
-/** Specs driven through UI Automation on the managed build (`bun run app:desktop:local:build`); every other spec needs the CDP-attachable exe. */
 export const UIA_SPECS: readonly string[] = ["PluginData.webview2.ts"];
 
-/** Why a spec cannot run now (a PENDING reason), or null when it can. */
 export function gateOf(file: string, platform: string, exes: { readonly cdp: string | null; readonly managed: string | null }): string | null {
   if (platform !== "win32") {
     return "WebView2 runs on Windows only";
@@ -29,7 +20,6 @@ export function gateOf(file: string, platform: string, exes: { readonly cdp: str
   return exes.cdp === null ? BUILD_HINT : null;
 }
 
-/** Whether the AWS profile is baked into the managed engine bundle by a build made with AGENT_HARNESS_DEV_AWS_PROFILE (the engine runs with a cleared environment, so this is the only way it finds the SSO login), or false. */
 export function bakedAwsProfile(managedExe: string, profile: string): boolean {
   const root = join(dirname(managedExe), "managed");
   if (!existsSync(root)) return false;

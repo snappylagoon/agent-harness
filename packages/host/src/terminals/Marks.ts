@@ -1,25 +1,3 @@
-/**
- * OSC 633 shell-integration marks (docs/specs/DOCK_WORKSPACE_PLAN.md, D7.4). A shell that emits them tells the host where a command starts and ends:
- *
- *     ESC ] 633 ; A BEL        prompt start
- *     ESC ] 633 ; B BEL        prompt end (the command is typed)
- *     ESC ] 633 ; C BEL        pre-execution (the output starts)
- *     ESC ] 633 ; D ; <code> BEL   the command finished with an exit code
- *     ESC ] 633 ; E ; <line> BEL   the command line
- *
- * The terminator is BEL or ST (`ESC \`). `MarkScanner` finds the marks in the byte stream (a sequence may be split across chunks; any other OSC and
- * everything that is not an OSC is ignored; DCS is never looked at: ConPTY swallows it). Nothing is removed from the stream: clients and the line
- * reader already drop OSC. `CommandTracker` is the pure state machine over the marks.
- *
- *     phase     A         B         C         D(code)   E(line)
- *     idle      prompt    -         running   finished  (kept)
- *     prompt    prompt    input     running   finished  (kept)
- *     input     prompt    -         running   finished  (kept)
- *     running   prompt    -         running   finished  (kept)
- *     finished  prompt    -         running   finished  (kept)
- *
- * A `D` with no `C` before it still finishes a command (PowerShell has no pre-execution hook): its output start is then unknown (`startOffset` null).
- */
 
 export const MarkKind = { PromptStart: "A", PromptEnd: "B", PreExecution: "C", CommandFinished: "D", CommandLine: "E" } as const;
 export type MarkKind = (typeof MarkKind)[keyof typeof MarkKind];
@@ -27,15 +5,11 @@ const MARK_KINDS: ReadonlySet<string> = new Set(Object.values(MarkKind));
 
 export type Mark = {
   readonly kind: MarkKind;
-  /** What follows `kind;` (the exit code of a `D`, the line of an `E`); empty when none. */
   readonly param: string;
-  /** The ring offset of the ESC that opens the sequence. */
   readonly start: number;
-  /** The ring offset after its terminator. */
   readonly end: number;
 };
 
-/** A payload longer than this is not a mark (a title or a hyperlink): it is dropped without being kept. */
 const MAX_PAYLOAD = 4096;
 const ESC = 0x1b;
 const BEL = 0x07;
@@ -52,7 +26,6 @@ export class MarkScanner {
   private payload: number[] = [];
   private overflow = false;
 
-  /** The marks `chunk` completes, in order. Chunks must come in stream order, from offset 0. */
   feed(chunk: Uint8Array): Mark[] {
     const marks: Mark[] = [];
     for (const byte of chunk) {
@@ -100,7 +73,6 @@ export class MarkScanner {
         if (byte === ST_FINAL) {
           this.finish(marks);
         } else if (byte === OSC_INTRO) {
-          // ESC ] inside an OSC: the first one was cut off, a new one starts here
           this.start = this.pos - 1;
           this.open();
         } else {
@@ -135,7 +107,6 @@ function assertNever(value: never): never {
 export const CommandPhase = { Idle: "idle", Prompt: "prompt", Input: "input", Running: "running", Finished: "finished" } as const;
 export type CommandPhase = (typeof CommandPhase)[keyof typeof CommandPhase];
 
-/** A command that finished: its output is the ring bytes from `startOffset` (null: unknown) to `endOffset`. */
 export type FinishedCommand = {
   readonly startOffset: number | null;
   readonly endOffset: number;
@@ -158,7 +129,6 @@ export class CommandTracker {
     return this.current;
   }
 
-  /** Whether the shell ever sent a mark: the shell is integrated. */
   get seen(): boolean {
     return this.seenAny;
   }

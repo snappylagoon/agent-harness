@@ -11,14 +11,10 @@ import { SessionPlacement, sessionDropPath } from "../navigation/Routes";
 import type { SessionMenuHandlers } from "../sessions/SessionMenu";
 import { RowAction } from "./RowMenu";
 
-// What each action of a row's context menu does (`RowMenu.ts` says which rows offer which). The dialog actions are the session menu's own
-// handlers (`useSessionMenu`), the rest navigation and two existing calls: `turns.cancel` (no turn id: the turn that has not ended) and `sessions.mark_seen`.
 
 export type RowTarget = {
   readonly id: string;
-  /** The orchestrator a sub-agent belongs to. */
   readonly rootId: string | null;
-  /** The session menu's handlers for this row; a sub-agent row has none. */
   readonly dialogs?: SessionMenuHandlers;
 };
 

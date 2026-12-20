@@ -6,8 +6,6 @@ import { pathToFileURL } from "node:url";
 
 import { bootHarness } from "@agent-harness/kernel";
 
-// A plugin row names a module by package specifier. When the package does not export that path, the row fails and the error names
-// the package and the export; it must not fall back to a plain import that skips the reloader.
 
 const project = mkdtempSync(join(tmpdir(), "missing-export-"));
 const pkg = join(project, "node_modules", "plugin-pack");

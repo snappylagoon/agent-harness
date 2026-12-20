@@ -2,24 +2,6 @@ import { KEEP_RECENT_TURNS, SUMMARIZE_OVER_TOKENS } from "@agent-harness/agent/d
 import { HistoryStrategy, SessionConfigSchema, SessionRuntimeSchema } from "./records/Settings";
 import type { SessionConfig, SessionRuntime } from "./records/Settings";
 
-/**
- * The session types a deployment starts with: `chat`, `evaluation` and `operation`, as plain data.
- *
- * A session type says how its sessions run an agent (its `SessionRuntime`: the session graph and, optionally, the harness)
- * and the settings every session of it starts from. These are the definitions; `services/SessionSeed.seedSessionTypes`
- * writes them, and `scripts/seeds/SeedSessionTypes.ts` runs that against a database. The probe uses the same data, so what
- * it shows is what a deployment gets.
- *
- * | | `chat` | `evaluation` | `operation` |
- * |---|---|---|---|
- * | session graph | `chat` | `evaluation` | `operation` |
- * | history (`operations.summaries`) | summarise past 120k tokens, keep 2 turns | a window of 32k tokens | every earlier turn, untrimmed |
- * | title (`operations.title`) | on | off | off |
- * | memory (`operations.memory`) | on, the four default kinds, recalled into each turn | off | off |
- * | feedback | collected | not collected | collected |
- * | temperature | the agent's own | 0 | the agent's own |
- * | limits | no step limit (the agent's other limits apply) | 50 turns, 5 USD | none |
- */
 
 export type SessionTypeDefinition = {
   readonly code: string;
@@ -27,10 +9,6 @@ export type SessionTypeDefinition = {
   readonly description: string;
   readonly runtime: SessionRuntime;
   readonly config: SessionConfig;
-  /**
-   * The settings the seed wrote before, oldest first: a type still at one of them is moved to `config` (a new version), one
-   * someone changed is left as it is.
-   */
   readonly supersedes: readonly SessionConfig[];
 };
 

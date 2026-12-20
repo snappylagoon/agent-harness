@@ -1,4 +1,3 @@
-/** Fixed short Runtime launch. This receipt never releases admission or authorizes a job effect. */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -27,7 +26,6 @@ export const driverRuntimeCompletionSchema = z.strictObject({ version: z.literal
 export type DriverRuntimeCompletion = z.infer<typeof driverRuntimeCompletionSchema>;
 const Stage = { Input: "input", Reference: "reference", Envelope: "envelope", Scope: "scope", Identity: "identity", Custody: "custody", Membership: "membership", Intent: "intent", Manifest: "manifest", Launch: "launch", Stop: "stop", Result: "result", Publish: "publish" } as const;
 
-/** Checks transport provenance only. The opaque job/cost payload still requires its canonical domain owner. */
 export function driverRuntimeSnapshot(value: unknown, envelope: RuntimeWorkerEnvelope, intent: SelfEditOperationIntent, receipt: SelfEditOperationReceipt): DriverRuntimeCompletion["snapshot"] {
   try {
     const result = resultSchema.parse(value), stopped = receiptSchema.parse(receipt), job = result.job;
@@ -41,11 +39,6 @@ export function driverRuntimeSnapshot(value: unknown, envelope: RuntimeWorkerEnv
   } catch { throw new Error("driver_runtime_result_unconfirmed"); }
 }
 
-/**
- * Transition: verified input -> actual launch -> native zero-tree receipt -> pinned result -> completion.
- * Any refusal stops progression. A missing receipt is unknown; no result file substitutes for native exit.
- * Installed registration must supply the trusted manifest reference; discovery hints cannot select it.
- */
 export async function runDriverRuntimeWorker(input: { manifest: { path: string; digest: string }; envelope: { path: string; digest: string }; signal: AbortSignal }): Promise<{ reference: { path: string; digest: string }; completion: DriverRuntimeCompletion }> {
   let stage: (typeof Stage)[keyof typeof Stage] = Stage.Input;
   try {
@@ -64,7 +57,6 @@ export async function runDriverRuntimeWorker(input: { manifest: { path: string; 
     if (identity.processId !== envelope.custody.controller.process.pid || identity.creationTime !== envelope.custody.controller.process.createdAt) throw new Error();
     stage = Stage.Custody;
     const native = await verifySourceWorkerCustody({ custody: envelope.custody, workingDirectory: root, signal });
-    // The verified reference is not membership: this separate native command proves the actual retained controller role.
     stage = Stage.Membership;
     await native.driverEndpoint(envelope.engine.launchId, envelope.engine, signal);
     stage = Stage.Intent;
@@ -72,7 +64,6 @@ export async function runDriverRuntimeWorker(input: { manifest: { path: string; 
     if (intent.jobId !== envelope.jobId || !isDeepStrictEqual(intent.owner, identity)) throw new Error();
     const receiptPath = join(envelope.operation.directory, `${intent.operationId}.json`), completionPath = join(envelope.operation.directory, `${intent.operationId}.runtime.json`);
     if ([envelope.outputPath, receiptPath, completionPath].some(path => existsSync(path))) throw new Error();
-    // Pin before measuring and recheck all measured files before launch. The fixed argv has no caller-supplied additions.
     stage = Stage.Manifest;
     await native.pin(manifest.path, signal);
     if (swapDigest(manifest.path) !== manifest.digest) throw new Error();

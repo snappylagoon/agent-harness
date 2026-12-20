@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { openStorage } from "@agent-harness/storage/Storage";
 
-// Two OS processes on one file, measured: bun tests/db/ProcessBench.ts <libsql|sqlite> <deferred|immediate|default> <rounds>
 const [database = "libsql", mode = "default", rounds = "150"] = process.argv.slice(2);
 const url = `${database}:${join(mkdtempSync(join(tmpdir(), "pbench-")), "p.db").replaceAll("\\", "/")}`;
 const setup = await openStorage(url);

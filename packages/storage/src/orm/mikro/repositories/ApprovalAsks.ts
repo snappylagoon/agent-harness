@@ -1,8 +1,3 @@
-/**
- * `MikroSessionApprovalAskRepository`: `ISessionApprovalAskRepository` over MikroORM (all methods).
- *
- * `close` is one conditional `UPDATE` whose row count says who won, so two answerers that race get one `true` between them.
- */
 
 import { type SessionApprovalAsk, SessionApprovalState } from "@agent-harness/sessions";
 import type { ISessionApprovalAskRepository } from "@agent-harness/sessions/repositories/ApprovalAsks";
@@ -100,7 +95,6 @@ export class MikroSessionApprovalAskRepository implements ISessionApprovalAskRep
     if (happened) {
       const ask = await this.row(id);
       this.unit.refresh(KIND, id, ask);
-      // a settled ask has no claim: the row goes in the same unit
       await this.unit.delete(SessionApprovalClaimEntity, { approvalId: id });
       if (ask !== null) {
         const by = end.answeredBy ?? null;

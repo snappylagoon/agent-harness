@@ -1,4 +1,4 @@
-//! Disposable custody fixture, not the reviewed lifecycle driver or canonical source harness.
+
 #[path = "../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
 mod native;
 fn main() -> std::io::Result<()> {
@@ -132,6 +132,5 @@ fn main() -> std::io::Result<()> {
         return Err(io::Error::other("fixture_descendant_ready_refused"));
     }
     std::thread::sleep(Duration::from_millis(300));
-    // Main exits without stopping its descendant; the independently retained owner's monitor must stop it.
     Ok(())
 }

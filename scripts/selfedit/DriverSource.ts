@@ -1,4 +1,3 @@
-/** Fixed Source process binding. Canonical decisions remain inside the actual Source Worker. */
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -38,7 +37,6 @@ export const driverSourceCompletionSchema: z.ZodType<DriverSourceCompletion> = z
   completionBase.extend({ outcome: z.enum([DriverSourceOutcome.Refused, DriverSourceOutcome.Cancelled]) }).strict(),
 ]);
 
-/** A successful native exit is necessary, then the narrow Source result must match that exact child birth and job. */
 export function driverSourceResult(input: unknown, envelope: Pick<SourceWorkerEnvelope, "jobId" | "startAttempt">, receipt: SelfEditOperationReceipt): SourceWorkerResult {
   try {
     receiptSchema.parse(receipt); const result = sourceWorkerResultSchema.parse(input);
@@ -48,7 +46,6 @@ export function driverSourceResult(input: unknown, envelope: Pick<SourceWorkerEn
   } catch { throw new Error("driver_source_result_unconfirmed"); }
 }
 
-/** Native registration must supply execution; a private envelope cannot choose another program or configuration. */
 export async function runDriverSourceWorker(input: { execution: Pick<Extract<SelfEditDriverExecution, { kind: "self_edit" }>, "configuration" | "sourceWorker">; envelope: Reference;
   deadline: number; signal: AbortSignal }): Promise<{ reference: Reference; completion: DriverSourceCompletion }> {
   let stage: "input" | "custody" | "manifest" | "launch" | "stop" | "result" | "publish" = "input";
@@ -66,7 +63,6 @@ export async function runDriverSourceWorker(input: { execution: Pick<Extract<Sel
     const identity = selfEditProcessIdentity();
     if (identity.processId !== envelope.custody.controller.process.pid || identity.creationTime !== envelope.custody.controller.process.createdAt) throw new Error();
     stage = "custody";
-    // Fresh native controller observation equals the actual caller birth. The Worker separately performs unconditional BEGIN before DB access.
     const native = await verifySourceWorkerCustody({ custody: envelope.custody, workingDirectory: root, signal });
     const intent = await readSourceWorkerOperation(envelope.operation.intent, envelope.operation.directory);
     if (intent.jobId !== envelope.jobId || intent.attempt !== envelope.startAttempt || !isDeepStrictEqual(intent.owner, identity) ||
@@ -90,7 +86,6 @@ export async function runDriverSourceWorker(input: { execution: Pick<Extract<Sel
       operationId: intent.operationId, executable: bundle.manifest.runtime.program, arguments: ["--no-install", "--no-env-file", bundle.entryPath, "--envelope", reference.path, "--digest", reference.digest],
       cwd: envelope.operation.directory, environment: { SystemRoot: systemRoot }, timeoutMs, receiptPath: nativeReceipt.path, signal, receive: () => {} }));
     stage = "stop";
-    // Source BEGIN legitimately advances resource generations. Adopt only the fresh actual native lease after the child has stopped.
     const after = await native.currentLease(AbortSignal.timeout(10000)); native.assertLeaseSync(after);
     await native.pin(nativeReceipt.path, AbortSignal.timeout(10000)); nativeReceipt.digest = swapDigest(nativeReceipt.path);
     if (!isDeepStrictEqual(await readSourceWorkerReference(nativeReceipt), receipt)) throw new Error();

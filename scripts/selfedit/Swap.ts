@@ -1,4 +1,3 @@
-/** Lease-bound S6 effects. The supervisor owns intents/results and canonical jobs own their lifecycle. */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -23,7 +22,6 @@ export const swapArtifactSchema = z.discriminatedUnion("kind", [
   z.object({ ...artifactFields, kind: z.literal(SwapArtifactKind.TrustedBunScript), runtime: runtimeSchema }).strict(),
 ]);
 export type SwapArtifact = z.infer<typeof swapArtifactSchema>;
-/** A script stays a script. Its independently pinned trusted runtime is part of every invocation. */
 export function swapArtifactInvocation(artifact: SwapArtifact, path = artifact.path): { program: string; args: string[] } {
   const saved = swapArtifactSchema.parse(artifact);
   if (swapDigest(path) !== saved.digest) throw new Error("swap_artifact_digest_mismatch");
@@ -41,7 +39,6 @@ export const swapPlanSchema = z.object({
 }).strict();
 export type SwapPlan = z.infer<typeof swapPlanSchema>;
 export type PrivateEndpoint = { url: string; token: string };
-/** Shared non-process ports retained for the separately authorized signed-shell updater. */
 export type ClockPort = { now: () => number; sleep: (ms: number) => Promise<void> };
 export type NotifyPort = { notify: (note: { level: "info" | "error"; title: string; message: string; outcome: string }) => Promise<void> };
 export type FreezeProof = { process: SupervisorProcessIdentity; witness: StorageWitness };
@@ -50,7 +47,6 @@ export type OwnedObservation =
   | { kind: "stopped"; process: SupervisorProcessIdentity; acceptedUserWrites: boolean }
   | { kind: "absent" }
   | { kind: "unknown" };
-/** S7 supplies the installed native owner. An HTTP timeout is never a stopped observation. */
 export type SwapOwner = {
   assertLease(identity: SupervisorIdentity): void;
   assertDataFence(request: SupervisorRequest): void | Promise<void>;
@@ -81,11 +77,6 @@ const absent = (): SupervisorEffectResult => ({ kind: SupervisorResultKind.Absen
 const unknown = (): SupervisorEffectResult => ({ kind: SupervisorResultKind.Unknown });
 function sameProcess(a: SupervisorProcessIdentity, b: SupervisorProcessIdentity): boolean { return a.pid === b.pid && a.createdAt === b.createdAt; }
 
-/**
- * drain -> stopped -> final snapshot/preflight -> immutable activation -> probation launch -> health.
- * Rollback: proven candidate stop + no admitted writes -> compatible snapshot restore -> old pointer/launch/health.
- * Each external operation has an immutable intent; recovery observes identity/content before advancing.
- */
 export class SwapEffects {
   private readonly plan: SwapPlan;
   private readonly facts: SwapFacts;
@@ -198,7 +189,6 @@ export class SwapEffects {
         const proof = await this.io.storage("snapshot", this.plan.database.path, temporary, frozen.witness, signal);
         await this.stopped(request, signal);
         if (swapDigest(temporary) !== proof.digest) return unknown();
-        // Publish only a complete verified SQLite image; partial snapshots are never restore candidates.
         await this.io.place(temporary, this.snapshot, proof.digest, signal);
         this.facts.write("snapshot_image", "result", proof, snapshotProofSchema);
         return await this.preflight(signal);
@@ -279,7 +269,6 @@ export class SwapEffects {
     if (snapshot) {
       const proof = await this.verifySnapshot(signal);
       if (proof.schemaVersion !== this.plan.database.expectedSchemaVersion) return unknown();
-      // Private owner proves no admitted writes and every writer stopped before replacing DB or removing WAL.
       await this.io.place(this.snapshot, `${this.plan.database.path}.restore`, proof.digest, signal);
       this.authorize(request, effect, signal);
       await this.owner.assertDataFence(request);
@@ -333,7 +322,6 @@ export class SwapEffects {
       }
       case SupervisorEffectKind.Check: return await this.check(request, "candidate", signal);
       case SupervisorEffectKind.Rollback: {
-        // Never repeat a restore after the old process has started; inspect that exact launch first.
         const old = await this.owner.observe("previous", signal);
         if (old.kind === "running") return old.launchId === `${effect.effectId}:old` && (!this.facts.read("snapshot_image", "result", snapshotProofSchema) || this.facts.read("rollback_restore", "result", completed)) ? await this.check(request, "previous", signal) : unknown();
         return await this.rollback(request, effect, signal);

@@ -9,7 +9,6 @@ import { Id } from "../wire/Primitives";
 
 const str = z.string();
 
-/** What the patterns mean: `ComputerAccessProfileMode` in `packages/core`, which the contract mirrors (tests/host/ComputerProfiles.test.ts keeps them equal). */
 export const ComputerAccessProfileModeWire = z.enum(["allow_list", "deny_list"]);
 
 const ComputerProfileView = z.object({

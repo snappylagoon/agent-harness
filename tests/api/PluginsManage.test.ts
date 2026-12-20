@@ -9,8 +9,6 @@ import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// The plugin manager's host side (docs/specs/PLUGINS_MANAGER_PLAN.md): the person's override of a shipped plugin row (`plugins.set_enabled`, `plugins.reset`) and the
-// removal of an installed UI plugin (`ui.plugins.remove`), over a real server.
 
 let base: string;
 let overrides: string;

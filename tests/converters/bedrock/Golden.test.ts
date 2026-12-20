@@ -9,8 +9,6 @@ import { isAiCallError } from "@agent-harness/core/generation/Result";
 
 import { CASES } from "./Cases";
 
-// A session in flight has a cached prefix; a request that changes by one byte starts it over. Each fixture is the body the
-// Converse request map built for the case before the converter replaced it; the converter must build the same bytes.
 
 const bytesAsBase64 = (_key: string, value: unknown): unknown => (value instanceof Uint8Array ? { $bytes: Buffer.from(value).toString("base64") } : value);
 const fixture = (name: string): string => readFileSync(join(import.meta.dir, "fixtures", `${name}.json`), "utf8");

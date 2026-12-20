@@ -4,7 +4,6 @@ import { deferred } from "@agent-harness/core/Async";
 type QuitState = { phase: "idle" } | { phase: "quitting"; pending: Promise<void> } | { phase: "closed" };
 type Startup = { phase: "connected"; connection: Connection } | { phase: "failed"; error: unknown };
 
-/** Install the shell request listener before startup can publish its desktop ACK. */
 export async function connectWithManagedQuit(ports: {
   connect(): Promise<Connection>;
   listen(request: () => Promise<void>): Promise<() => void>;

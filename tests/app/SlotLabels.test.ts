@@ -5,7 +5,6 @@ import type { DockTree } from "@agent-harness/app/features/layout/Layout";
 import { groupRects, groupsAtSlot, slotsOf } from "@agent-harness/app/features/layout/SlotLabels";
 import type { GroupRect } from "@agent-harness/app/features/layout/SlotLabels";
 
-// Derived slot labels (pure): the 3 x 3 grid over the layout, from the group rectangles; never saved.
 
 const r = (id: string, x: number, y: number, w: number, h: number): GroupRect => ({ id, x, y, w, h });
 const labels = (rects: readonly GroupRect[]): Record<string, string> => Object.fromEntries(slotsOf(rects));

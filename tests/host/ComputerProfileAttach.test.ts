@@ -15,7 +15,6 @@ import { computerProfileRefusal, createComputerAutomationPort, type ComputerPort
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 import { FAKE_WINDOWS } from "../fixtures/computer-fake/Engine";
 
-// Computer access profiles at attach (docs/COMPUTER.md): the port refuses a window the profile does not allow, before the journal, and never says the patterns.
 
 setDefaultTimeout(60_000);
 const caller = AiCallerSchema.parse({ id: "ann" });
@@ -47,7 +46,6 @@ const attach = (port: IComputerAutomationPort, windowId: string) => (port.begin(
 const message = (promise: Promise<unknown>) => promise.then(() => "none", (error: Error) => error.message);
 
 describe("attach under a profile", () => {
-  // w1 is notes.exe titled Notes, w2 is calc.exe titled Calculator
   test.each([
     ["a deny list naming the process", "deny_list", [PATTERN], "w1", "refused", "is in the deny list of profile Office"],
     ["a deny list naming the title", "deny_list", ["title:calc*"], "w2", "refused", "is in the deny list of profile Office"],
@@ -113,7 +111,7 @@ describe("the refusal text", () => {
 
 describe("through the computer-tools plugin", () => {
   const dirs: string[] = [];
-  afterAll(() => { for (const dir of dirs.splice(0)) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* held */ } });
+  afterAll(() => { for (const dir of dirs.splice(0)) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {  } });
   const PLUGIN = { id: "computer-tools", module: "@agent-harness/plugin-computer-tools/Tools" };
   const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
 

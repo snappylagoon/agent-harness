@@ -1,7 +1,6 @@
 import { OPERATIONS, OPERATION_IDS } from "@agent-harness/core";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
-// One row per command: what it asks the server (the method and its params in wire spelling), what a person reads, and the JSON a script gets.
 export type Row = {
   readonly name: string;
   readonly argv: readonly string[];
@@ -10,13 +9,9 @@ export type Row = {
   readonly params: Record<string, unknown>;
   readonly human: readonly string[];
   readonly json: Record<string, unknown>;
-  /** Exit code the human run must give (default 0). */
   readonly code?: number;
-  /** Lines fed to the prompt or standard input. */
   readonly stdin?: readonly string[];
-  /** Extra environment of the run. */
   readonly env?: Readonly<Record<string, string>>;
-  /** A destructive row declined at the confirm prompt: no call is made. */
   readonly declined?: boolean;
 };
 

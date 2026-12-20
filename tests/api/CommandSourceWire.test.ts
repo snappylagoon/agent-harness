@@ -5,9 +5,6 @@ import { join } from "node:path";
 import { launchApi, sendAndRead, stopApi } from "./SourceWireSupport";
 import type { Part } from "./SourceWireSupport";
 
-// A prompt command through the real API program, over HTTP, read back with the real client: the user message holds two text parts (the typed line,
-// `command_line`; the expansion, `command`), `sessions.transcript` and `turns.get` keep both `source` tags, and the context the model is measured on
-// counts the expansion only.
 
 afterEach(stopApi, 30_000);
 
@@ -26,7 +23,6 @@ const stored: Part[] = [
   { kind: "text", text: EXPANSION, source: { kind: "command", name: "review" } },
 ];
 
-/** The notes the host puts in front of a user message are not part of the test. */
 const withoutNotes = (parts: Part[]): Part[] => parts.filter((part) => !part.text?.startsWith("<note "));
 
 describe("a prompt command, read back over HTTP", () => {
@@ -45,7 +41,6 @@ describe("a prompt command, read back over HTTP", () => {
     const client = await launch();
     const command = await sendAndRead(client, LINE, { expandCommands: true });
     const plain = await sendAndRead(client, EXPANSION, { expandCommands: false });
-    // the fake model reports its own token counts, so the rough estimate of the user messages is what is compared
     const user = async (sessionId: string): Promise<number> => (await client.sessions.context.measure({ sessionId })).components.find((one) => one.kind === "user")!.estimatedTokens;
     const tokens = await user(command.sessionId);
     expect(tokens).toBeGreaterThan(0);

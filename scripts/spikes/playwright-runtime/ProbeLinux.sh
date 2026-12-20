@@ -1,5 +1,4 @@
 #!/bin/sh
-# Disposable prerequisite/negative-control probe. This does not launch a runner.
 set -eu
 start=$(date +%s)
 progress() { printf '[%ss] %s\n' "$(($(date +%s)-start))" "$1"; }

@@ -14,51 +14,37 @@ import type { ExternalSkillOrigin } from "@agent-harness/core/SkillOrigin";
 
 declare module "@deepseek-ai/cordis" {
   interface Context {
-    /** The folders of the person's own skills (what `skills.put` writes and the history keeps), and a way to read them again at once. */
     skillsFiles: SkillsFiles;
   }
   interface Events {
-    /** A skill folder was refused after an edit (or the folder could not be listed): the last good set keeps serving. */
     "skills/refused"(refusal: ISkillRefusal): void;
-    /** A skill loaded, with something left out or not acted on: a front matter field not supported, a file not attached, a name off the grammar. */
     "skills/warned"(warning: ISkillRefusal): void;
   }
 }
 
-/** What `skills/refused` and `skills/warned` carry: the SKILL.md (or file, or folder) and why, named. */
 export interface ISkillRefusal {
   readonly path: string;
   readonly message: string;
 }
 
-/** What a skill folder may attach: a cap on the count, on one file and on the whole folder, in bytes. Past a cap a file is left out and named in `skills/warned`. */
 export const SKILL_FILE_LIMITS = { files: 200, fileBytes: 256 * 1024, totalBytes: 2 * 1024 * 1024 } as const;
 
-/** The name grammar of the Agent Skills standard (and of a `plugin:skill` name later): lowercase words joined by hyphens. */
 const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** Front matter this loader reads. */
 const READ_FIELDS = new Set([
   "name", "description", "parameters", "loading", "disable-model-invocation", "license", "allowed-tools",
   "compatibility", "metadata", "user-invocable", "when_to_use", "argument-hint", "context", "agent", "paths", "tools",
 ]);
 
-/**
- * Fields skills of the Claude Code, Codex, Hermes and OpenClaw ecosystems carry for their own tools or for a catalogue (found by reading 718 skills of the
- * public repositories of those): they say who wrote a skill, where it runs and what it needs. Known, kept out of the way, never a warning.
- */
 const ECOSYSTEM_FIELDS = new Set([
   "version", "author", "authors", "maintainer", "platforms", "tags", "category", "repository", "homepage", "title", "display_name", "tier",
   "dependencies", "prerequisites", "environments", "required_environment_variables", "required_commands", "required_credential_files",
 ]);
 
-/** Claude Code front matter that is known but not acted on yet (a later step of docs/specs/SKILLS_AND_MARKETPLACE_PLAN.md). */
 const LATER_FIELDS = new Set(["model", "effort", "hooks", "shell"]);
 
-/** A folder never walked for attached files. */
 const SKIPPED_DIRECTORIES = new Set([".git", "node_modules"]);
 
-/** What `external` of the `skills-directory` plugin asks for. */
 export interface IExternalSkillRoots {
   readonly home?: string;
   readonly project?: string;
@@ -67,43 +53,21 @@ export interface IExternalSkillRoots {
   readonly sources?: readonly ExternalSkillOrigin[];
 }
 
-/** A skill root and the harness it belongs to. */
 export interface ISkillRoot {
   readonly dir: string;
   readonly origin: ExternalSkillOrigin;
 }
 
 export interface ISkillsDirectoryOptions {
-  /** A folder of skill folders (each with a SKILL.md), or a skill folder itself. */
   readonly directory?: string;
-  /** More of the same. */
   readonly directories?: readonly string[];
-  /** Prefix for the registry ids (`plugin:` makes the `plugin:skill` names of a bundle). */
   readonly prefix?: string;
-  /**
-   * Claude Code's skill folders, read after `directory` and `directories`, so they lose to them (off unless given): `<home>/.claude/skills`
-   * (a person's), `<project>/.claude/skills` and, with `nested`, every `.claude/skills` up to four folders below the project (a monorepo's).
-   * A folder that is not there is skipped.
-   */
   readonly claude?: { readonly home?: string; readonly project?: string; readonly nested?: boolean };
-  /**
-   * The skill folders of other harnesses (off unless given), read after `directory` and `directories` and read-only (`skills.put` never writes there; `skills.list` says
-   * the harness as `origin`). Project roots first (`.dsh/skills`, `.agents/skills` and `.agent/skills`, `.claude/skills`, `.codex/skills`, in each folder from `project` up to the
-   * repository root, the folder with a `.git`), then the person's (`<home>/.dsh/skills`, `.agents/skills`, `.gemini/config/skills` and `.gemini/antigravity/skills`, `.claude/skills`,
-   * `<codexHome>/skills`, default `<home>/.codex/skills`). `home: "~"` is the OS home (a config file cannot know it). `nested` adds the `.claude/skills` below the project; `sources` limits it to some harnesses (default all).
-   * A folder that is not there is skipped. `claude` keeps working beside it.
-   */
   readonly external?: IExternalSkillRoots;
-  /**
-   * The folders of this row are the person's own skills (default false): `skills.put` may write them, their edits are recorded in the version history and
-   * `skills.list` says `origin: "user"`. Bundles, internal skills and Claude Code's folders are never the person's own.
-   */
   readonly user?: boolean;
-  /** Lets a skill's `!`command`` run, the commands `allow` names (off unless given: the body then says the command was not run). */
   readonly dynamicContext?: IDynamicContext;
 }
 
-/** How far below a project `nested` looks for `.claude/skills`. */
 export const NESTED_SKILL_DEPTH = 4;
 
 function nestedClaudeRoots(project: string, depth: number): string[] {
@@ -120,7 +84,6 @@ function nestedClaudeRoots(project: string, depth: number): string[] {
     });
 }
 
-/** The `.claude/skills` folders `claude` asks for, that exist, in order of precedence, as Claude Code has it: the person's, then the project's, then those below it. */
 export function claudeSkillRoots(claude: ISkillsDirectoryOptions["claude"]): string[] {
   if (claude === undefined) {
     return [];
@@ -133,7 +96,6 @@ export function claudeSkillRoots(claude: ISkillsDirectoryOptions["claude"]): str
   return roots.filter((root) => existsSync(root) && statSync(root).isDirectory());
 }
 
-/** The folders of `from` up to the repository root (the one holding `.git`), nearest first; only `from` when none holds a `.git`. */
 function foldersToRepositoryRoot(from: string): string[] {
   const chain: string[] = [];
   for (let folder = resolve(from); ; folder = dirname(folder)) {
@@ -147,7 +109,6 @@ function foldersToRepositoryRoot(from: string): string[] {
   }
 }
 
-/** Per source, the folder under a base that holds its skills. Order is the order of precedence. */
 const EXTERNAL_SUBFOLDERS: readonly { readonly origin: ExternalSkillOrigin; readonly project: readonly string[]; readonly person: readonly string[] }[] = [
   { origin: SkillOrigin.Dsh, project: [".dsh/skills"], person: [".dsh/skills"] },
   { origin: SkillOrigin.Agents, project: [".agents/skills"], person: [".agents/skills"] },
@@ -158,10 +119,6 @@ const EXTERNAL_SUBFOLDERS: readonly { readonly origin: ExternalSkillOrigin; read
 
 const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
 
-/**
- * The skill folders `external` asks for, that exist, in order of precedence (first wins): the project's, from the project up to the repository root, then the person's;
- * in each, `.dsh`, `.agents`, `.agent`, `.claude`, `.codex`. A root named twice is kept once.
- */
 export function externalSkillRoots(external: IExternalSkillRoots | undefined): ISkillRoot[] {
   if (external === undefined) {
     return [];
@@ -198,7 +155,6 @@ export function externalSkillRoots(external: IExternalSkillRoots | undefined): I
   });
 }
 
-/** In a config file the home folder is not known: `home: "~"` means the OS home, and then `$CODEX_HOME` (when set) is the Codex folder. */
 function withOsHome(external: IExternalSkillRoots | undefined): IExternalSkillRoots | undefined {
   if (external?.home !== "~") {
     return external;
@@ -207,15 +163,10 @@ function withOsHome(external: IExternalSkillRoots | undefined): IExternalSkillRo
   return { ...external, home: homedir(), ...(codexHome === undefined || codexHome === "" ? {} : { codexHome }) };
 }
 
-/** A skill read from a folder, in the order its root was given. */
 export interface INamedSkillRead extends ISkillRead {
   readonly folder: string;
 }
 
-/**
- * One skill per name: the first read wins (the roots are in order of precedence), a later one of the same name is left out and named in
- * `shadowed`, with the folder that beat it.
- */
 export function shadowSkills(reads: readonly INamedSkillRead[]): { readonly kept: readonly INamedSkillRead[]; readonly shadowed: readonly ISkillRefusal[] } {
   const winners = new Map<string, INamedSkillRead>();
   const shadowed: ISkillRefusal[] = [];
@@ -231,22 +182,18 @@ export function shadowSkills(reads: readonly INamedSkillRead[]): { readonly kept
   return { kept: [...winners.values()], shadowed };
 }
 
-/** A short hash of what a skill says and ships: the `version` the provenance of a call records, so a trace names the exact text that was used. */
 export function skillHash(skill: AiSkill): string {
   return createHash("sha256").update(JSON.stringify(skill)).digest("hex").slice(0, 12);
 }
 
-/** A loaded skill: the registry entry, plus the `AiSkill` the loop renders and where it came from. */
 export interface ISkillFolderEntry extends ISkillEntry {
   readonly skill: AiSkill;
   readonly directory: string;
-  /** The other harness whose folder it was read from (read-only): unset for the plugin's own folders. */
   readonly origin?: ExternalSkillOrigin;
 }
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
-/** A SKILL.md that cannot be read as a skill (front matter that is not YAML, or fields the skill refuses): names the file. */
 export class SkillRefused extends Error {
   constructor(
     readonly path: string,
@@ -259,7 +206,6 @@ export class SkillRefused extends Error {
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Split a SKILL.md into its YAML front matter and its body. `path` is the file, named by a `SkillRefused`. */
 export function parseSkillMarkdown(text: string, path = "SKILL.md"): { data: Record<string, unknown>; body: string } {
   const found = FRONTMATTER.exec(text);
   if (found === null) {
@@ -292,7 +238,6 @@ function nestedFolders(folder: string): string[] {
     .flatMap((entry) => [join(folder, entry.name), ...nestedFolders(join(folder, entry.name))]);
 }
 
-/** `allowed-tools` as the standard writes it (a space or comma separated string) or as a YAML list; anything else is refused, not dropped. */
 function allowedToolsOf(value: unknown, path: string): string[] {
   if (typeof value === "string") {
     return value.split(/[\s,]+/).filter((name) => name !== "");
@@ -303,7 +248,6 @@ function allowedToolsOf(value: unknown, path: string): string[] {
   throw new SkillRefused(path, "allowed-tools is a string of tool names or a list of them");
 }
 
-/** `paths` as Claude Code writes it: a comma separated string or a list of globs. */
 function pathsOf(value: unknown, path: string): string[] {
   if (typeof value === "string") {
     return value.split(",").map((glob) => glob.trim()).filter((glob) => glob !== "");
@@ -314,7 +258,6 @@ function pathsOf(value: unknown, path: string): string[] {
   throw new SkillRefused(path, "paths is a string of globs or a list of them");
 }
 
-/** A front matter value that must be a mapping of JSON values (`metadata`, and `compatibility` when it is not text); anything else is refused. */
 function mappingOf(value: unknown, key: string, path: string): Record<string, unknown> {
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
     return value as Record<string, unknown>;
@@ -322,10 +265,6 @@ function mappingOf(value: unknown, key: string, path: string): Record<string, un
   throw new SkillRefused(path, `${key} is a mapping`);
 }
 
-/**
- * The files a skill folder attaches (its scripts, references and templates), path to text, with `/` in the paths and the `SKILL.md` left out.
- * A symbolic link, a file that is not UTF-8 text and a file past `SKILL_FILE_LIMITS` is left out, each named in `skipped`.
- */
 export function readSkillFiles(folder: string): { files: Record<string, string>; skipped: ISkillRefusal[] } {
   const files: Record<string, string> = {};
   const skipped: ISkillRefusal[] = [];
@@ -367,17 +306,11 @@ export function readSkillFiles(folder: string): { files: Record<string, string>;
   return { files, skipped };
 }
 
-/** A skill folder read: the skill, and what was left out or not acted on. */
 export interface ISkillRead {
   readonly skill: AiSkill;
   readonly warnings: readonly ISkillRefusal[];
 }
 
-/**
- * Read one skill folder into an `AiSkill`, with warnings. The name is the front matter's `name`, else the folder's.
- * The body is literal text (a `$HOME` or a `$1` in it is the text's own) unless the front matter declares `parameters`:
- * then it is a template, `$name` placeholders and `$$` for a dollar, as before.
- */
 export function readSkillFolder(folder: string): ISkillRead {
   const path = join(folder, "SKILL.md");
   const attached = readSkillFiles(folder);
@@ -385,11 +318,6 @@ export function readSkillFolder(folder: string): ISkillRead {
   return { skill: read.skill, warnings: [...read.warnings, ...attached.skipped] };
 }
 
-/**
- * A SKILL.md read from its text, as `readSkillFolder` does from a folder: `path` names the file in a message, `folder` is the skill's directory (its last
- * part is the name the front matter's `name` must be) and `files` what it attaches. A skill embedded in a program has no folder on disk: `folder` is then
- * the name it would have had.
- */
 export function readSkillText(markdown: string, path: string, folder: string, files: Readonly<Record<string, string>> = {}): ISkillRead {
   const { data, body } = parseSkillMarkdown(markdown, path);
   const warnings: ISkillRefusal[] = [];
@@ -403,7 +331,6 @@ export function readSkillText(markdown: string, path: string, folder: string, fi
       warn(`front matter "${key}" is not supported yet and is ignored`);
     }
   }
-  // one line for all the fields nothing here reads, not one each
   const unknown = Object.keys(data).filter((key) => !READ_FIELDS.has(key) && !LATER_FIELDS.has(key) && !ECOSYSTEM_FIELDS.has(key));
   if (unknown.length > 0) {
     warn(`front matter ${unknown.map((key) => `"${key}"`).join(", ")} ${unknown.length === 1 ? "is not a skill field and is" : "are not skill fields and are"} ignored`);
@@ -445,22 +372,15 @@ export function readSkillText(markdown: string, path: string, folder: string, fi
   return { skill: made.data, warnings };
 }
 
-/** The script tools a skill lists in its front matter (`tools:`, names in the skill-name grammar); anything that is not such a list is empty. */
 export function skillToolsOf(markdown: string): string[] {
   const tools = parseSkillMarkdown(markdown).data["tools"];
   return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === "string" && SKILL_NAME.test(tool)) : [];
 }
 
-/** Read one skill folder into an `AiSkill` (`readSkillFolder` without the warnings). */
 export function loadSkillFolder(folder: string): AiSkill {
   return readSkillFolder(folder).skill;
 }
 
-/**
- * What a deployment lets a skill's dynamic commands (`!`cmd``) do. Off unless given. A command runs only when it matches one of `allow` (`*` is any run
- * of characters, over the whole command as written), is split into words and started directly, with no shell (so no pipe, no `&&`, no redirect, no
- * expansion), in the skill's folder, with a time limit and a cap on its output.
- */
 export interface IDynamicContext {
   readonly allow: readonly string[];
   readonly timeoutMs?: number;
@@ -471,7 +391,6 @@ export const DYNAMIC_COMMAND_LIMITS = { timeoutMs: 10_000, maxChars: 20_000 } as
 
 const escapedPattern = (pattern: string): string => pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
 
-/** The runner of dynamic commands for `dynamic`: it throws, with the reason, for a command it refuses or that fails. */
 export function skillShell(dynamic: IDynamicContext): SkillShell {
   const limits = { ...DYNAMIC_COMMAND_LIMITS, ...(dynamic.timeoutMs === undefined ? {} : { timeoutMs: dynamic.timeoutMs }), ...(dynamic.maxChars === undefined ? {} : { maxChars: dynamic.maxChars }) };
   return (command, cwd) => {
@@ -482,7 +401,6 @@ export function skillShell(dynamic: IDynamicContext): SkillShell {
     if (words.length === 0) {
       throw new Error("the command is empty");
     }
-    // sync because `SkillShell` is a sync seam (the skill body is built in one pass); the 10 s limit bounds the block
     const done = Bun.spawnSync(words, { cwd, stdout: "pipe", stderr: "pipe", timeout: limits.timeoutMs, windowsHide: true });
     if (done.exitCode !== 0) {
       const why = done.exitCode === null ? `it did not end in ${limits.timeoutMs} ms` : `it exited with ${done.exitCode}: ${done.stderr.toString().trim().slice(0, 200)}`;
@@ -509,7 +427,6 @@ function entryOf(skill: AiSkill, shell?: SkillShell, origin?: ExternalSkillOrigi
   };
 }
 
-/** The `/name` of a skill a person may call: a prompt command whose text is the skill's body with the arguments substituted, never offered to the model (which has the `skills` tool). */
 function commandOf(skill: AiSkill, shell?: SkillShell): ICommandEntry {
   return {
     kind: CommandKind.Prompt,
@@ -525,10 +442,6 @@ function commandOf(skill: AiSkill, shell?: SkillShell): ICommandEntry {
   };
 }
 
-/**
- * Register one skill as `id`: in `skills`, and, when a person may call it, as the command `/id` (the plugin that is `ctx` removes both when it goes).
- * Returns a function that removes both again (to register an edited skill in its place).
- */
 export function registerSkill(ctx: Context, skill: AiSkill, id: string, shell?: SkillShell, origin?: ExternalSkillOrigin): () => void {
   const removes = [ctx.skills.register(id, entryOf(skill, shell, origin), ctx)];
   if (skill.userInvocable) {
@@ -541,10 +454,6 @@ export function registerSkill(ctx: Context, skill: AiSkill, id: string, shell?: 
   };
 }
 
-/**
- * The person's own skill folders, and a re-read that makes a write show in the `skills` registry at once. Several rows may add folders (`skills-authored`
- * always, `skills-directory` with `user: true`); the service exists only when one does, so a host with none refuses `skills.put`.
- */
 export class SkillsFiles extends Service {
   private readonly folders = new Set<string>();
   private readonly rereads = new Set<() => void>();
@@ -553,12 +462,10 @@ export class SkillsFiles extends Service {
     super(ctx, "skillsFiles");
   }
 
-  /** The first folder of the person's own skills: where a new skill is written. */
   get directory(): string | null {
     return [...this.folders][0] ?? null;
   }
 
-  /** Add user-owned roots and the re-read of their row; the returned function removes both. */
   join(roots: readonly string[], reread: () => void): () => void {
     const resolved = roots.map((root) => resolve(root));
     for (const root of resolved) {
@@ -573,12 +480,10 @@ export class SkillsFiles extends Service {
     };
   }
 
-  /** Whether `directory` (a skill folder) is inside one of the user-owned roots. */
   owns(directory: string): boolean {
     return underAny(directory, this.folders);
   }
 
-  /** Read the folders again now. */
   refresh(): void {
     for (const reread of this.rereads) {
       reread();
@@ -594,38 +499,30 @@ function underAny(directory: string, roots: Iterable<string>): boolean {
   });
 }
 
-/** Make `roots` user-owned skill roots of this row (created with the first one): `reread` is what `skills.put` and a restore call to show a write. Removed with the plugin. */
 export function joinUserSkills(ctx: Context, roots: readonly string[], reread: () => void): void {
   const service = ctx.get("skillsFiles") ?? new SkillsFiles(ctx);
   ctx.effect(() => service.join(roots, reread));
 }
 
-// ── the history of the person's own skills ──────────────────────────────────────────────────────────────────────────
 
-/** What the history keeps of a skill folder: the exact SKILL.md, the text files beside it, and the hash of what it loads to (the `version` a trace names). */
 export function skillSnapshot(name: string, skillMd: string, files: Readonly<Record<string, string>>, legacyHash: string): Record<string, unknown> {
   return { name, skillMd, files: { ...files }, legacyHash };
 }
 
-/** The snapshot of a skill folder as it is on disk now. */
 export function skillFolderSnapshot(folder: string, skill: AiSkill): Record<string, unknown> {
   return skillSnapshot(skill.name, readFileSync(join(folder, "SKILL.md"), "utf8"), readSkillFiles(folder).files, skillHash(skill));
 }
 
-// What this process wrote through `writeSkillFolder` lately, by SKILL.md path: the host and the tool record those themselves (with their caller), so a folder reload must not record them again as a hand edit.
-// Held on `globalThis`: the kernel may load a plugin as another instance of this module than the host's.
 const OWN_WRITES_KEY = Symbol.for("agent-harness.plugin-skills.own-writes");
 const OWN_WRITES: Map<string, { readonly text: string; readonly at: number }> = ((globalThis as Record<symbol, unknown>)[OWN_WRITES_KEY] ??= new Map()) as Map<string, { readonly text: string; readonly at: number }>;
 const HANDED_KEY = Symbol.for("agent-harness.plugin-skills.handed");
 const HANDED: Map<string, string> = ((globalThis as Record<symbol, unknown>)[HANDED_KEY] ??= new Map()) as Map<string, string>;
 const OWN_WRITE_MS = 10_000;
 
-/** Note that this process wrote `text` as the SKILL.md at `path`. */
 export function noteOwnSkillWrite(path: string, text: string): void {
   OWN_WRITES.set(resolve(path), { text, at: Date.now() });
 }
 
-/** Whether `text` is what `writeSkillFolder` wrote to `path` in the last few seconds (not a hand edit); a match is used up. */
 export function takeOwnSkillWrite(path: string, text: string, now: number = Date.now()): boolean {
   const key = resolve(path);
   const own = OWN_WRITES.get(key);
@@ -636,11 +533,6 @@ export function takeOwnSkillWrite(path: string, text: string, now: number = Date
   return true;
 }
 
-/**
- * The history hook of the person's own skill folders: a skill that loaded in this pass (never a refused one) and whose snapshot differs from what this process
- * last handed is given to the `versions` seam as source `file`, author null; the seam writes nothing when the content equals the latest version. What the host
- * or the tool wrote itself is recorded by them with their caller, so it is skipped here. Best effort: a store that fails is a warning.
- */
 export function recordSkillReloads(ctx: Context, loaded: readonly { readonly folder: string; readonly skill: AiSkill }[]): void {
   const versions = ctx.get("versions");
   if (versions === undefined) {
@@ -667,12 +559,6 @@ export function recordSkillReloads(ctx: Context, loaded: readonly { readonly fol
   }
 }
 
-/**
- * Plugin `skills-directory`: reads the skill folders under its directories when mounted and registers each in `skills`.
- * Mount it again under another row id for another directory. It reads at mount time; while the kernel watches
- * (`kernel.watch()`) an edit, addition or removal of a skill re-applies the plugin (a skill folder that no longer loads is refused: named in `skills/refused`, and
- * the last good set keeps serving). Otherwise `kernel.replace(id)` remounts it. Unmounting removes its skills.
- */
 export default definePlugin<ISkillsDirectoryOptions>({
   name: "skills-directory",
   inject: ["skills", "commands"],
@@ -685,7 +571,6 @@ export default definePlugin<ISkillsDirectoryOptions>({
         throw new Error(`skills directory "${directory}" does not exist`);
       }
     }
-    // the configured folders first: they win over Claude Code's, which are read only when asked for and skipped when absent
     const roots = [...claudeSkillRoots(options.claude).map((dir): ISkillRoot => ({ dir, origin: SkillOrigin.Claude })), ...externalSkillRoots(withOsHome(options.external))];
     const originOfRoot = new Map<string, ExternalSkillOrigin>();
     for (const root of roots) {
@@ -695,7 +580,6 @@ export default definePlugin<ISkillsDirectoryOptions>({
     }
     const directories = [...configured, ...[...originOfRoot.keys()].filter((dir) => !configured.some((own) => resolve(own) === dir))];
     const originOfFolder = (folder: string): ExternalSkillOrigin | undefined => originOfRoot.get(resolve(dirname(folder))) ?? originOfRoot.get(resolve(folder));
-    // the watch is not recursive: a skill's folder and the folders under it (scripts/, references/) are each a target, so an attached file's edit reloads it
     const watched = directories.flatMap((directory) => [directory, ...skillFolders(directory).flatMap((folder) => [folder, ...nestedFolders(folder)])]);
     const files = new LastGoodSet<string, AiSkill, ISkillRefusal>({
       announce: (refusal) => {
@@ -703,7 +587,6 @@ export default definePlugin<ISkillsDirectoryOptions>({
         ctx.emit("skills/refused", refusal);
       },
     });
-    // one pass over every folder: the skills that load, and the folders refused (named)
     const readAll = (): { good: Map<string, AiSkill>; refused: Map<string, ISkillRefusal> } => {
       const good = new Map<string, AiSkill>();
       const refused = new Map<string, ISkillRefusal>();
@@ -727,7 +610,6 @@ export default definePlugin<ISkillsDirectoryOptions>({
       return { good, refused };
     };
     watchFiles(ctx, watched, () => {
-      // a bad edit is announced and the registered set stays; a good one re-applies the plugin, which reads it all again
       if (files.read(readAll()).phase !== LastGoodPhase.Refusing) {
         void ctx.fiber.restart();
       }
@@ -744,7 +626,6 @@ export default definePlugin<ISkillsDirectoryOptions>({
       registerSkill(ctx, skill, `${options.prefix ?? ""}${skill.name}`, shell, originOfFolder(skill.directory));
     }
     if (options.user === true && configured.length > 0) {
-      // `skills.put` and a restore write into the first folder and ask for a re-read: the plugin applies again (reads and registers it all)
       joinUserSkills(ctx, configured, () => void ctx.fiber.restart());
       recordSkillReloads(ctx, reads.filter((read) => underAny(read.folder, configured)).map((read) => ({ folder: read.folder, skill: read.skill })));
     }

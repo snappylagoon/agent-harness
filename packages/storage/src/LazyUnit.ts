@@ -1,19 +1,12 @@
 import type { ISessionUnitOfWork } from "@agent-harness/sessions";
 
-/**
- * A unit of work that can be handed out before its storage is open: every repository call waits for `real`. The kept unit tests
- * build their database synchronously (`fresh()`, `fileUnit()`), and a server-backed storage opens asynchronously; this is the seam,
- * so those tests run on any storage unchanged. Works for any ORM adapter: it only forwards calls to the ports, which are all
- * asynchronous (`lostConnection` is the one synchronous port method: false until the storage is open, and nothing can have been
- * lost before then).
- */
 export function lazyUnit(real: Promise<ISessionUnitOfWork>): ISessionUnitOfWork {
   let opened: ISessionUnitOfWork | null = null;
   real.then(
     (unit) => {
       opened = unit;
     },
-    () => undefined, // the first call that awaits `real` reports it
+    () => undefined,
   );
   const repository = (name: string): object =>
     new Proxy(

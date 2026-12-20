@@ -1,4 +1,3 @@
-/** The part of `pg` the event listener uses (the package ships no types and `@types/pg` is not a dependency). */
 declare module "pg" {
   export class Client {
     constructor(config: { connectionString: string; application_name?: string });

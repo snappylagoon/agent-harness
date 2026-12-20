@@ -10,7 +10,6 @@ import { driverRuntimeCompletionSchema } from "../../scripts/selfedit/DriverRunt
 import { until } from "../event-bus/StoreSupport";
 import type { ManagedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
 
-// Simulated trusted ports test orchestration only. These refs/identities make no native acceptance claim.
 const owners = new Set<SelfEditDriver>();
 afterEach(async () => { for (const owner of owners) await owner.close().catch(() => undefined); owners.clear(); });
 const ref = (name: string) => ({ path: `C:/driver-fixture/${name}.json`, digest: "a".repeat(64) });

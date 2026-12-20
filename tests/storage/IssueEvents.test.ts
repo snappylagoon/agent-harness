@@ -29,7 +29,6 @@ async function head(): Promise<number> {
   }
 }
 
-/** A committed project with one issue, titled with text that must never reach the bus. */
 async function seed() {
   const uow = await store.storage.unitOfWork();
   const project = newProject({ tenant: "default", name: "P", slug: `p${Math.random().toString(36).slice(2)}`, rootPath: "/p", ownerId: "ann" });

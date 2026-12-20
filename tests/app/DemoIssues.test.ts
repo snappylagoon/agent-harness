@@ -5,7 +5,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { ISSUE_TRANSITIONS } from "@agent-harness/core";
 import { IssueLinkRole } from "@agent-harness/core/Issues";
 
-// A clock that moves on every read, so each write has a new updated_at.
 const setup = () => {
   let t = Date.UTC(2026, 11, 2);
   return createDemoBackend({ validate: true, clock: () => new Date((t += 1000)) }).client;

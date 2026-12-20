@@ -1,4 +1,3 @@
-/** The ACP client and the harness over it, against a scripted fake Grok agent (no process, no login). */
 import { describe, expect, test } from "bun:test";
 import { AiMessageSchema } from "@agent-harness/core/Messages";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";

@@ -5,7 +5,6 @@ import { EMPTY_MODEL_FILES, parseModelFiles } from "@agent-harness/core/models/F
 import { LOCAL_SPEECH_PROVIDER_ID, withLocalSpeech } from "@agent-harness/core/models/LocalSpeech";
 import { TRANSCRIBE_CPP } from "@agent-harness/core/bindings/index";
 
-// The local speech provider is built from the speech catalogue and layered into any loaded catalogue (models/LocalSpeech.ts).
 
 const text = (value: object) => ({ text: JSON.stringify(value), source: "test.yaml" });
 const OTHER = parseModelFiles(text({ labs: [] }), text({ providers: [{ id: "ollama", protocol: "ollama", connection: { base_url: "http://localhost:11434" }, model_source: "discovered", models: [] }] }));

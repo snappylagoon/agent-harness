@@ -7,7 +7,6 @@ import { Count } from "../wire/Primitives";
 
 const kindCounts = z.object({ claimed: Count, embedded: Count, failed: Count, given_up: Count });
 
-/** What a drain did: the embedder's counters and the extraction pass. */
 export const DrainOutcome = z.object({
   claimed: Count,
   embedded: Count,

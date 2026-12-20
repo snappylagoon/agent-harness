@@ -1,25 +1,3 @@
-/**
- * Serving tools to a program that is not ours: a local MCP endpoint over our own tool runtime.
- *
- * A coding CLI runs its own loop and speaks MCP, so the way our tools reach it is an MCP server, and the way it asks a
- * person before a risky call is the MCP tool it names as its permission prompt tool (here `ask_tool_approval`).
- * `startServing` starts both on `127.0.0.1`, on a port the system picks, behind a per-run bearer token, inside the
- * caller's own process: a tool call runs through the caller's runtime with its policy, timeouts and records, and a tool
- * approval is answered by the caller's hold.
- *
- * - **The tools are exactly the ones given.** Nothing else is listed or callable.
- * - **A reply is one text block**, never wrapped: a tool's output as it is, and a failure as `aiToolErrorForModel(...)`
- *   with the MCP error flag set, so the model reads it like any failed call.
- * - **`callIdKey`** names the `_meta` field a CLI tags each tool call with (Claude Code: `claudecode/toolUseId`), so a
- *   served call knows which of the CLI's own calls it is.
- * - **`ask_tool_approval`**, the permission prompt tool, takes `tool_name`, `input` and `tool_use_id`, and replies with
- *   the JSON the CLI expects (`allow` with the input it may run, or `deny` with a message). It exists only when a handler
- *   was given.
- * - **POST only.** The endpoint pushes nothing, so a request to open a stream (GET) or end a session (DELETE) is
- *   answered 405, which the protocol allows. It is stateless: each request is served by a server of its own.
- * - **The token is the only way in.** A request without it is refused before any tool is reached, and the endpoint
- *   closes with `stop()`.
- */
 
 import { timingSafeEqual } from "node:crypto";
 
@@ -35,7 +13,6 @@ import { mcpToolName } from "@agent-harness/core/McpNames";
 
 export const ASK_TOOL_APPROVAL = "ask_tool_approval";
 
-/** What a CLI asks before it runs a tool: which, with exactly what input, as which of its own calls. */
 export type AiToolApprovalRequest = {
   readonly toolName: string;
   readonly input: Readonly<Record<string, unknown>>;
@@ -44,11 +21,9 @@ export type AiToolApprovalRequest = {
 
 export type AiToolApprovalVerdict = {
   readonly allow: boolean;
-  /** What the model reads when the answer is no. */
   readonly message?: string;
 };
 
-/** Tool, arguments, and the id of the CLI's own call when it says (a CLI tags each MCP call with it). */
 export type AiServedCall = (
   tool: string,
   args: Record<string, unknown>,
@@ -56,7 +31,6 @@ export type AiServedCall = (
 ) => Promise<AiToolCompleted | AiToolFailed>;
 export type AiToolApprovalHandler = (request: AiToolApprovalRequest) => Promise<AiToolApprovalVerdict>;
 
-/** Where the endpoint is, and what it takes to use it. `config` is the MCP configuration a CLI is started with. */
 export class AiToolEndpoint {
   constructor(
     readonly name: string,
@@ -72,12 +46,10 @@ export class AiToolEndpoint {
     };
   }
 
-  /** What a CLI calls one of these tools: `mcp__<server>__<tool>`. */
   toolName(tool: string): string {
     return mcpToolName(this.name, tool);
   }
 
-  /** The token is a secret: never in a log line, an exception or a test diff. */
   toString(): string {
     return `AiToolEndpoint(${this.name}, ${this.url})`;
   }
@@ -95,7 +67,6 @@ export type ServeOptions = {
   readonly callIdKey?: string;
 };
 
-/** A running endpoint, started and stopped from anywhere. */
 export class AiServedTools {
   constructor(
     readonly endpoint: AiToolEndpoint,
@@ -103,7 +74,6 @@ export class AiServedTools {
   ) {}
 
   async stop(): Promise<void> {
-    // a prompt still open when the turn ends must not hold the turn's teardown
     await this.server.stop(true);
   }
 
@@ -138,7 +108,6 @@ function approvalTool(): Tool {
   };
 }
 
-/** One MCP server over the given tools: built for each request, so the endpoint holds no session. */
 function buildServer(options: ServeOptions, known: ReadonlyMap<string, AiTool>): Server {
   const server = new Server({ name: options.name, version: "0.1.0" }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async () => {
@@ -181,20 +150,17 @@ function buildServer(options: ServeOptions, known: ReadonlyMap<string, AiTool>):
   return server;
 }
 
-/** Serve `tools` (called through `call`) and, with `toolApproval`, the tool that asks a person before a call runs, until `stop()`. */
 export async function startServing(options: ServeOptions): Promise<AiServedTools> {
   const known = new Map(options.tools.map((tool) => [tool.name, tool] as const));
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   const server = Bun.serve({
     hostname: "127.0.0.1",
-    // a search tool that waits on an embedding model (or any slow tool) must not be cut at Bun's default of 10 s with no byte sent
     idleTimeout: 255,
     port: 0,
     async fetch(request: Request): Promise<Response> {
       if (!authorised(request, token)) {
         return plain(401, "unauthorized");
       }
-      // nothing to push to a client, so no stream to hold open: the spec allows a 405
       if (request.method !== "POST") {
         return plain(405, "POST only", { allow: "POST" });
       }

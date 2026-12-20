@@ -6,7 +6,6 @@ import { SessionEventKind } from "@agent-harness/sessions/Events";
 import { PLUGIN_EVENT_NAMES } from "./PluginEvents";
 import type { PluginEventName } from "./PluginEvents";
 
-/** What a golden test declares about its journal; the verifier (plan section 3) checks it. Each G-test exports its own manifest. */
 export const GOLDEN_TIERS = ["offline", "live", "app"] as const;
 export type GoldenTier = (typeof GOLDEN_TIERS)[number];
 export const GOLDEN_LANES = ["parallel", "alone"] as const;
@@ -16,20 +15,17 @@ export type GoldenCost = (typeof GOLDEN_COSTS)[number];
 export const RUN_STATUSES = ["ok", "skipped", "escalated", "failed"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
-/** A kind of the agent or of the session layer. */
 export type EventKind = (typeof AiAgentEventKind)[keyof typeof AiAgentEventKind] | (typeof SessionEventKind)[keyof typeof SessionEventKind];
 
 export type ExpectedEvent = {
   readonly kind: EventKind;
   readonly min: number;
-  /** Field equals value on the event (for example `{ field: "state", value: "final_answer" }`). */
   readonly where?: { readonly field: string; readonly value: unknown };
 };
 export type ExpectedRun = { readonly operation: OperationId; readonly status: RunStatus; readonly skipReason?: string; readonly min: number };
 export type ExpectedPluginEvent = { readonly name: PluginEventName; readonly min: number };
 
 export type GoldenManifest = {
-  /** `G01`, `G03a` ... */
   readonly id: string;
   readonly tier: GoldenTier;
   readonly lane: GoldenLane;
@@ -37,9 +33,7 @@ export type GoldenManifest = {
   readonly events: readonly ExpectedEvent[];
   readonly runs: readonly ExpectedRun[];
   readonly pluginEvents: readonly ExpectedPluginEvent[];
-  /** Kinds that must not appear (besides the verifier's own forbidden table). */
   readonly forbidden: readonly EventKind[];
-  /** A report-only test: its failure does not fail the gate. */
   readonly advisory?: boolean;
 };
 
@@ -65,7 +59,6 @@ function count(min: number, what: string, id: string): void {
   }
 }
 
-/** Fill the defaults and validate: an unknown kind, operation id, plugin event, status, tier, lane or cost throws. */
 export function defineManifest(input: Partial<GoldenManifest> & Pick<GoldenManifest, "id" | "tier" | "cost">): GoldenManifest {
   const manifest: GoldenManifest = {
     lane: "parallel",
@@ -101,7 +94,6 @@ export function defineManifest(input: Partial<GoldenManifest> & Pick<GoldenManif
   return Object.freeze(manifest);
 }
 
-/** Whether the runner must run this test with nothing else beside it (it cannot be isolated). */
 export function isLaneAlone(manifest: Pick<GoldenManifest, "lane">): boolean {
   return manifest.lane === "alone";
 }

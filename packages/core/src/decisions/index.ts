@@ -1,4 +1,3 @@
-/** Decision, rerank and extractions kinds: typed builders and parsers over the generated OpenRouter shapes. */
 
 export { BOX_QUESTION, QuestionKind, boxQuestionRefusal, choiceQuestion, decisionsRequest, noulQuestion, scoreQuestion } from "./Questions";
 export type { DecisionQuestion } from "./Questions";

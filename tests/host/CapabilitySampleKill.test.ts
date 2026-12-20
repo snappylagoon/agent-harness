@@ -18,9 +18,6 @@ import { SampleIds, SamplePlugin, SampleSecret } from "../../packages/plugin-cap
 import { PROBE_RESULT_KEY } from "../../packages/plugin-capability-sample/src/Probe";
 import { PATH_CAPABILITIES, PATH_LATCH_KEY, PATH_LATE_OUTPUT, PATH_PLUGIN } from "./fixtures/CapabilitySamplePath";
 
-// Kill and safe mode of the capability sample (K1 to K8 of docs/specs/2026-12-18-plugin-sample-proof-plan.md, "Safe mode and kill").
-// The bundled sample and probe are held modules (a program module is bundled); the path-row fixture is the user-tier copy of the sample.
-// Secrets are built at run time: no secret-shaped literal is in this file.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const g = globalThis as Record<string, unknown>;
@@ -36,7 +33,6 @@ afterEach(async () => {
     try {
       await undo();
     } catch {
-      // a libSQL file the OS still holds
     }
   }
   delete g[PATH_LATCH_KEY];

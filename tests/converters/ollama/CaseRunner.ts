@@ -8,12 +8,6 @@ const STREAM_PROVIDER = "stream.provider.ndjson";
 
 type AnyConverter = ProviderConverter<unknown, never, never, never>;
 
-/**
- * Every case folder of a provider is one golden case: the request converts to the recorded provider body and report (or is
- * refused with the recorded refusal), the recorded answer to the recorded result, the recorded stream to the recorded chunks
- * (and the chunks add up to the result of the same answer), each recorded failure to its error; everything the converter
- * emits validates against the generated schemas.
- */
 export function describeFixtures(
   provider: string,
   converterFor: (name: string) => { converter: AnyConverter; modelOf: (name: string) => string },

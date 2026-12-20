@@ -15,8 +15,6 @@ import { askAndWait, live, newSession, openLiveHost, toolCalls } from "./Live";
 import type { LiveHost } from "./Live";
 import { docxWith, fixtureBytes, markerOf, pdfWith, pptxWith, xlsxWith } from "./Fixtures";
 
-// G12: PDF, docx, pptx and xlsx are ingested (the extractor's units, stored and searchable), the model reads a unit range with attachment_read, and
-// a corrupt or unsupported file ends in its own state without breaking the turn. `ready` is the host's done state of an ingestion.
 
 const K = AiAgentEventKind;
 
@@ -59,16 +57,14 @@ describe.skipIf(!live)(goldenLabel("G12"), () => {
     expect(done).toMatchObject({ ingestState: FileIngestState.Ready, ingestError: null });
     expect(done.unitCount).toBeGreaterThanOrEqual(1);
 
-    // the unit holds the unique marker (the call session op search makes; a marker is found by its characters, so grep)
     const found = await host.searchHistory({ caller, mode: SearchMode.Grep, pattern: marker, sources: [HistorySource.FileUnits] });
     expect(JSON.stringify(found.hits)).toContain(marker);
 
-    // the model reads the first unit with attachment_read
     const out = await askAndWait(live_(), sessionId, `Use ${ATTACHMENT_LIST} to find the attached document, then use ${ATTACHMENT_READ} with unit 0 and to_unit 0 to read it, and tell me the reference code it holds.`);
     expect(out.state).toBe("final_answer");
     const reads = (await toolCalls(live_(), sessionId)).filter((call) => call.name === ATTACHMENT_READ);
     expect(reads.some((call) => call.state === "succeeded" && call.output.includes(marker))).toBe(true);
-    expect(out.answer).toContain(marker); // loose
+    expect(out.answer).toContain(marker);
     await assertJournal({ host, caller, sessionIds: [sessionId], manifest });
   }, 150_000);
 

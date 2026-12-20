@@ -13,15 +13,12 @@ import type { AiCaller } from "@agent-harness/core";
 import { ANN, Frames, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// Terminals over a real server and a scripted pty: the gate, the scope, the operator rule, the stream over a socket (offsets, input, ack, lagged,
-// watch), the WebSocket Origin check, and that stopping the engine closes every terminal. The registry rules are in tests/host/TerminalRegistry.test.ts.
 
 const T = `${HARNESS_PREFIX}/terminals`;
 const temp = mkdtempSync(join(tmpdir(), "api-term-"));
 const driver = new FakePtyDriver();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Only `ann` is an operator of the host. */
 class Operators extends OwnerOnly {
   override canConfigureTypes(caller: AiCaller): boolean {
     return caller.id === "ann";
@@ -40,7 +37,6 @@ beforeAll(async () => {
   running = await startServer(options(), { corsOrigins: ["https://chat.example"] });
 });
 afterEach(() => {
-  // each test starts with the terminals it makes
 });
 afterAll(async () => {
   await cleanup();
@@ -172,7 +168,6 @@ describe("the stream over a socket", () => {
 });
 
 describe("the WebSocket Origin check", () => {
-  /** Open a socket with an Origin (Bun lets the client set it); the outcome is whether the upgrade went through. */
   const opens = async (origin: string | null): Promise<boolean> => {
     const headers = origin === null ? {} : { Origin: origin };
     const socket = new WebSocket(running.url.replace("http", "ws") + WS_PATH, { protocols: [WS_SUBPROTOCOL], headers } as never);

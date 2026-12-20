@@ -11,14 +11,10 @@ import { AI_CASES, CARD, CHAT_BODY, EMBED, MODEL, generationSchema } from "./AiC
 import { cleanup, onlyToken, startWorld, tokenOf } from "./World";
 import type { World } from "./World";
 
-// The model API family against the real server of the world, over plain fetch (no SDK): every implemented route answers the body of the
-// generated schema with X-Generation-Id; a bad request answers the OpenRouter error envelope; a reserved kind answers 501; the capabilities
-// are the kinds table; a token holding one ai:<category> scope reaches that category only.
 
 let world: World;
 beforeAll(async () => {
   world = await startWorld({ embedModel: "embed" });
-  // the host client's decide, extract and rerank have no fake binding: stubs answer them, the route and the record are real
   const client = world.running.host.client as unknown as Record<string, unknown>;
   client["decide"] = async (request: { model: string }) => ({ model: request.model, usage: { input_tokens: 7, output_tokens: 3 }, answers: { q: { type: "noul", noul: 0.9 } } });
   client["extract"] = async (request: { model: string }) => ({ model: request.model, usage: { input_tokens: 9, output_tokens: 4 }, answers: { name: { type: "text", value: "Ann" } } });
@@ -96,7 +92,6 @@ describe("the refusals", () => {
     expect(json.error.metadata.reason).toBe(AiErrorCode.KindNotImplemented);
   });
 
-  // ai:retrieval holds the embeddings and refuses chat
   test.each([
     ["embeddings", V1Path.Embeddings, { model: EMBED, input: ["a"] }, 200],
     ["chat", V1Path.ChatCompletions, CHAT_BODY, 403],

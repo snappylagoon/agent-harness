@@ -1,4 +1,3 @@
-// A plugin pane as a module: it shows its saved state and drives api.pane (state, title, close).
 const { react: React } = globalThis.__AGENT_HARNESS_UI__;
 const h = React.createElement;
 

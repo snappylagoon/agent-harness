@@ -1,4 +1,3 @@
-/** Aggregate stop binding. A canonical/ledger snapshot never substitutes for the existing native data fence. */
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -26,7 +25,6 @@ export const driverStoppedScopeSchema = z.strictObject({ fence: fenceSchema, run
   controller: sourceWorkerCustodySchema.shape.controller, lease: sourceWorkerCustodySchema.shape.lease });
 export type DriverStopContext = { native: NativeManagedOwner; fence: NativePromotionFence; source: ManagedSourceOperation; sourceIntent: Reference; request: SupervisorRequest };
 
-/** Context comes from the existing supervisor/recovery owner, not a stopped boolean or a public request. */
 export function bindDriverStopped(input: { context(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverStopContext> }): SelfEditDriverPorts["assertStopped"] {
   const context = input.context;
   return async (inputRead, signal) => {
@@ -60,12 +58,9 @@ export function bindDriverStopped(input: { context(read: DriverCanonicalRead, si
         !isDeepStrictEqual(await acquired.native.registeredDirectories(signal), envelope.custody.directories)) throw new Error();
       const data = new ManagedDataFence(acquired.native, acquired.fence, envelope.custody.controller, source);
       await data.assert(request); signal.throwIfAborted();
-      // Re-reading an unchanged canonical revision launches a different recorded Runtime operation.
-      // Keep that operation's immutable stop fact separate, so release/publication never reuse another reader's barrier.
       const fence = driverJobFence(job), root = join(envelope.custody.roots.deploymentRoot, "jobs", job.jobId, "driver", String(job.attempt), currentIntent.operationId);
       sourceWorkerOwnedPath(envelope.custody.roots.deploymentRoot, root);
       mkdirSync(root, { recursive: true, mode: 0o700 }); await trustedSecretFiles.restrictDirectory(root);
-      // Repeat the actual all-intent/controller fence after ACL helper settlement and immediately before the fact.
       await data.assert(request); signal.throwIfAborted();
       const scope = { fence, runtime: read.reference, sourceIntent, controller: envelope.custody.controller, lease: envelope.custody.lease };
       const facts = new SwapFacts(root, createHash("sha256").update(JSON.stringify(scope)).digest("hex"), () => acquired.native.assertLeaseSync(envelope.custody.lease));

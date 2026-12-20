@@ -7,8 +7,6 @@ import { DEMO_PROMPT_IDS } from "@agent-harness/app/lib/Wire";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// The prompt rows of the operation cards (Sessions, Operations view) in the DOM, on the demo world: the rows with their source, the global editor (live check, Save, Diff, Reset) and the
-// type's own prompt written into the draft of the settings. Registered by `Ui.test.tsx`.
 
 async function openPrompts() {
   const demo = createDemoBackend({ validate: true });
@@ -22,7 +20,6 @@ async function openPrompts() {
   window.location.hash = "#/settings?tab=types&view=operations";
   const view = render(<App connection={connection} />);
   await waitFor(() => view.getByRole("group", { name: "Title prompts", hidden: true }));
-  // Save settings remounts the editor, so the row is looked up each time
   const row = (label: string): HTMLElement => within(view.container).getByText(label, { selector: "span.text-sm" }).closest<HTMLElement>("[data-slot=settings-row]")!;
   const dialog = async (): Promise<HTMLElement> => await waitFor(() => within(document.body).getByRole("dialog"));
   const editor = async (): Promise<HTMLTextAreaElement> => (await waitFor(() => within(document.body).getByLabelText(/^(File|Text)$/))) as HTMLTextAreaElement;

@@ -11,7 +11,6 @@ import { VoiceTab, type VoiceTabDeps } from "@agent-harness/app/features/setting
 
 import { cleanup, fireEvent, render, waitFor } from "./Dom";
 
-// Settings > Voice on the demo backend's scripted download: consent first, the download only on a click, progress, cancel, retry and the reasons.
 
 const WINDOWS = { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", platform: "Win32", hasGetUserMedia: true, hasAudioWorklet: true, isSecureContext: true };
 const ENV: NonNullable<VoiceTabDeps["env"]> = WINDOWS;

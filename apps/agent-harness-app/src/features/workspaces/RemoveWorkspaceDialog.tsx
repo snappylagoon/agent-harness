@@ -18,9 +18,6 @@ import {
 import type { WorkspaceDialogError } from "./WorkspaceDialogState";
 import { workspaceErrorMessage } from "./WorkspaceMessages";
 
-// The Remove dialog (docs/APP.md, "Right sidebar"). It shows what the list says (dirty, unmerged, in use), removes WITHOUT force, and on a refusal shows
-// the message and the at-risk ignored files from the error details. The Force switch shows only when `removeOffer` allows it (never in use, never a
-// protected path). After Done it shows the fate of each branch.
 
 const FILE_CAP = 20;
 

@@ -9,7 +9,6 @@ import type { WebIo } from "@agent-harness/api";
 
 import { cleanup, startServer } from "./Support";
 
-// The versioned web bundle of the app (docs/SELF_EDIT.md): pointer, folder choice, the routes, and the live server.
 
 const ROOT = "/root";
 const files = (entries: Record<string, string>): WebIo => ({
@@ -43,7 +42,6 @@ describe("resolveWebBundle", () => {
 
 describe("serveWebBundle", () => {
   const io = files({ [`${ROOT}/${WEB_ACTIVE_FILE}`]: pointer("v1"), [`${ROOT}/v1/index.html`]: "<html>", [`${ROOT}/v1/assets/app.js`]: "x" });
-  // a plain object: `new Request` would fold a dot segment away before the server sees it, and a raw client need not
   const get = (path: string, method = "GET") => ({ method, url: `http://x${path}` }) as Request;
 
   test("the version route", async () => {

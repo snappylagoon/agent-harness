@@ -12,7 +12,6 @@ import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { ScriptedGenerator, answer, toolCall } from "../agent/EngineSupport";
 import { runtimeWithRuns } from "../agent/harnessSupport";
 
-// Done-when item 7 of docs/specs/EVENT_BUS_PLAN.md: two clients approving one approval give one success and one "already settled" (`not_awaiting`).
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -24,7 +23,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

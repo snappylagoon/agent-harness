@@ -72,7 +72,6 @@ describe("fit history", () => {
   });
 
   test("a window drops the earliest whole turns until what is left fits, in steps", () => {
-    // t1 alone must go (250 tokens fit two turns), and the cut rounds up to the step
     const kept = fittedTurns(turns, { strategy: HistoryStrategy.Window, window_tokens: 250 });
     expect(kept.map(([turn]) => turn.id)).toEqual(["t3"]);
   });
@@ -83,7 +82,6 @@ describe("fit history", () => {
         ended(`t${index}`, index),
         [aiMessageFromText(AiRole.USER, "x".repeat(40), { id: `m${index}` })],
       ]);
-    // each turn is 10 or so tokens: a window of 5 turns
     const history: HistoryOptions = { strategy: HistoryStrategy.Window, window_tokens: 5 * estimatedTokens(aiMessageFromText(AiRole.USER, "x".repeat(40))) };
     const firstKept = (count: number): number => {
       const kept = fittedTurns(many(count), history);

@@ -10,7 +10,6 @@ import { SSE_OPEN_COMMENT, SSE_PING_SECONDS, STREAM_TICKET_TTL_SECONDS, sseRoute
 
 import { ANN } from "./Support";
 
-// The generic SSE adaptor over EVERY stream method of the catalogue, driven by a scripted subscription (no host, no sockets).
 
 const ROUTES = sseRoutes();
 const fill = (route: string): string => route.replace(/\{[a-z_]+\}/g, "p1");
@@ -18,7 +17,6 @@ const fill = (route: string): string => route.replace(/\{[a-z_]+\}/g, "p1");
 type Timer = { callback: () => void; ms: number };
 type Setup = { deps: SseDeps; seen: SubscribeInput[]; timers: Timer[]; stale: { value: boolean } };
 
-/** A server with a scripted subscription: `items` are yielded, then the stream hangs (until aborted) or ends. */
 function setup(items: StreamItem[], options: { hang?: boolean; sse?: SseDeps["sse"] } = {}): Setup {
   const seen: SubscribeInput[] = [];
   const timers: Timer[] = [];
@@ -51,7 +49,6 @@ function setup(items: StreamItem[], options: { hang?: boolean; sse?: SseDeps["ss
 const get = (setupped: Setup, path: string, headers: Record<string, string> = { Authorization: "Bearer good" }) =>
   handleSse(new Request(`http://x${path}`, { headers }), setupped.deps) as Promise<Response>;
 
-/** Read frames until `text` has appeared (or the stream ends). */
 async function readUntil(response: Response, text: string): Promise<string> {
   const reader = response.body!.getReader();
   let all = "";

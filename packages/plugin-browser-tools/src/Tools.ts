@@ -6,7 +6,6 @@ import { AiErrorCode } from "@agent-harness/core";
 import { fencePageResult, stableNonce } from "./Fence";
 import type { SecretRedactor } from "./Fence";
 
-/** Measured and committed before shipping: visible-browser-tools benchmark d946955. */
 export const browserToolDescriptions = {
   browser_open: "Open an authorized URL in a new visible automation-owned in-app browser pane. Requires a person-issued session origin grant and live native controller. Returns page_id and ready document metadata. If unavailable, stop and report it. Does not execute saved scripts or attach to user profiles.",
   browser_navigate: "Navigate this session's page_id to an authorized URL using its observed expected_page_epoch. Returns the resulting ready document. A stale refusal requires a new snapshot; never retry an uncertain navigation automatically.",
@@ -25,9 +24,7 @@ const schemas = {
   browser_snapshot: z.strictObject(page), browser_click: z.strictObject(target), browser_type: z.strictObject({ ...target, text: z.string().max(4096) }),
   browser_screenshot: z.strictObject({ ...page, document_id: id }), browser_capture_get: z.strictObject({ capture_id: id }), browser_close: z.strictObject(page),
 };
-/** One browser action as the port takes it (checked by `command` first). */
 type BrowserAction = { kind: string; url?: string; text?: string; [field: string]: unknown };
-/** `https://www.google.com` and `https://www.google.com/` are the same page: the controller wants the canonical (WHATWG) form, so the model need not know it. */
 function canonicalUrl(value: string): string { try { return new URL(value).href; } catch { return value; } }
 function command(name: keyof typeof schemas, raw: Record<string, unknown>): { pageId?: string; action: BrowserAction } {
   switch (name) {
@@ -41,7 +38,6 @@ function command(name: keyof typeof schemas, raw: Record<string, unknown>): { pa
     case "browser_capture_get": throw new Error("capture read is not a page command");
   }
 }
-/** The receipt of a terminal browser action, as the sessions journal records it (the port hands it over structurally). */
 type Receipt =
   | { kind: "opened"; pageEpoch: number; documentId: string; url: string; title: string }
   | { kind: "snapshot"; pageEpoch: number; documentId: string; snapshotId: string; nodes: readonly { elementRef: string; role: string; name: string }[]; truncated: boolean }
@@ -50,9 +46,7 @@ type Receipt =
   | { kind: "closed" }
   | { kind: "refused"; code: string; currentPage?: { pageEpoch: number; documentId: string } }
   | { kind: "uncertain"; code: string };
-/** The capture id of a screenshot action (the sessions journal's rule: `bc_` and the action id). */
 const browserCaptureId = (actionId: string): string => `bc_${actionId}`;
-/** Deliberately excludes trusted controller/request authority, input text and private lifecycle evidence. */
 export function browserActionToolView(action: IBrowserActionView, secrets?: SecretRedactor) {
   return fencePageResult(rawBrowserActionToolView(action), { nonce: stableNonce(action.id), ...(secrets ? { secrets } : {}) });
 }
@@ -70,7 +64,6 @@ function rawBrowserActionToolView(action: IBrowserActionView) {
     case "uncertain": return { ...base, outcome: receipt.kind, code: receipt.code };
   }
 }
-/** What a refused or stopped browser call says: the rule that refused (the error's own message, which never carries input or secrets) and what the person can do. No successful action is implied. */
 export function browserRefusalText(error: unknown): string {
   let rule = error instanceof Error && error.message !== "" ? error.message : "unknown rule";
   const issues = error !== null && typeof error === "object" && "issues" in error && Array.isArray(error.issues) ? (error.issues as { path?: unknown[]; message?: string }[]) : null;
@@ -79,21 +72,13 @@ export function browserRefusalText(error: unknown): string {
   const hint = /profile_refused/.test(rule) ? "change or detach the profile in Settings; no other route is open for this origin" : /grant|origin|consent/i.test(rule) ? "approve this exact origin in Automation scripts > Browser consent" : /controller|native/i.test(rule) ? "the app's native browser is not connected (the app was started without its native browser owner, as a plain dev run is); tell the person to start the desktop app normally (bun run app:desktop:local:run) and do not retry or switch to another route silently" : "take a fresh snapshot, or tell the person what was refused";
   return `Visible browser request refused or stopped: ${rule}. To continue: ${hint}. No successful action is implied.`;
 }
-/** The access of a browser tool: reading a page or a capture is `read`, every other action `write`. */
 export const browserToolAccess = (name: string): "read" | "write" => name === "browser_snapshot" || name === "browser_capture_get" ? "read" : "write";
-/** The browser tools as the catalogue lists them (`tools.list`): turn tools, built per turn, never in the registry. */
 export const browserToolCatalogue = (): readonly { readonly name: string; readonly description: string; readonly access: "read" | "write" }[] =>
   Object.entries(browserToolDescriptions).map(([name, description]) => ({ name, description, access: browserToolAccess(name) }));
 
-/** The port as the plugin reads it: `ctx.browserAutomation`, read at each use (the host provides it; a grant check runs at each verb). */
 interface BrowserPort { begin(sessionId: string, turnId?: string): IBrowserGeneration | { readonly unavailable: true }; redact(text: string): string; checkSecrets(text: string): void }
 const UNAVAILABLE = "browser generation controller unavailable";
 
-/**
- * The eight browser tools of one turn, built on the port. Nothing here waits on the database: the generation starts at the first call
- * (the port reads the access profiles lazily, the factory limit is 2 s). No controller: the tools are still offered and every call is
- * refused loudly with the reason, never silently absent. The relay, the journal, the bus and the consent stay behind the port.
- */
 export function browserTurnTools(port: BrowserPort, session: { readonly id: string }, turnId: string | undefined, only?: readonly string[]) {
   let started: IBrowserGeneration | { readonly unavailable: true } | undefined;
   const generation = (): IBrowserGeneration => {
@@ -117,13 +102,13 @@ export function browserTurnTools(port: BrowserPort, session: { readonly id: stri
           return JSON.stringify({ capture_id: capture.id, sha256: capture.sha256, bytes: capture.bytes, width: capture.width, height: capture.height, media_type: capture.mediaType });
         }
         const parsed = command(name, raw);
-        if (parsed.action.kind === "type") port.checkSecrets(String(parsed.action.text)); // refuse unknown placeholders early; the real value is resolved only at relay dispatch
+        if (parsed.action.kind === "type") port.checkSecrets(String(parsed.action.text));
         const actionId = await active.prepare({ callId: where.callId, caller, signal: where.signal, ...(parsed.pageId === undefined ? {} : { pageId: parsed.pageId }), action: parsed.action });
         prepared = true;
         const output = JSON.stringify(browserActionToolView(await active.await(actionId, where.signal), port));
         return output.length <= 90_000 ? output : aiToolError(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "Browser observation exceeds output ceiling", false);
       } catch (error) {
-        if (prepared && started !== undefined && !("unavailable" in started)) await started.cancelAll().catch(() => undefined); // deadline reconciliation retains any unconfirmed native custody
+        if (prepared && started !== undefined && !("unavailable" in started)) await started.cancelAll().catch(() => undefined);
         const code = error !== null && typeof error === "object" && "code" in error ? String(error.code) : AiErrorCode.InvalidInput;
         return aiToolError(AiToolErrorKind.Denied, code, browserRefusalText(error), false);
       }

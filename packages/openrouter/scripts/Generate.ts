@@ -1,13 +1,3 @@
-// Generates src/generated from the vendored, pruned OpenRouter spec.
-//   bun packages/openrouter/scripts/Generate.ts
-//
-// Steps (each with a timeout, a hung step prints STALE: <step> and exits non-zero):
-//   1. read spec/openapi.pruned.json, hash it (line endings normalised, so the hash is the same on every checkout)
-//   2. PostProcess.prepareSpec: request/response rules on the spec (open enums, nullable, strictness)
-//   3. @hey-api/openapi-ts (zod plugin) in a child process with the TypeScript 5.9 shim (scripts/TsLegacy.ts)
-//   4. PostProcess.finalizeZod, header comment, names map; LF endings, stable order
-//
-// Library use: generateTo(outDir) writes the two files into outDir (the guard test and Check.ts use it).
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,7 +36,6 @@ async function runRaw(specPath: string, rawDir: string): Promise<void> {
   if (code !== 0) throw new Error(`openapi-ts failed with exit code ${code}\n${out}\n${err}`);
 }
 
-/** Hey-api names an export `z` + the schema name without underscores; the map makes the link explicit. */
 function nameMap(schemaNames: string[], moduleText: string): Record<string, string> {
   const exports = new Map<string, string>();
   for (const match of moduleText.matchAll(/^export const (z[A-Za-z0-9]*) = /gm)) {

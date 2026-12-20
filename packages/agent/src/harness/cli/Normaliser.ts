@@ -1,17 +1,3 @@
-/**
- * The normaliser: what a CLI said (`AiCliEvent`s) becomes what a harness reports (`AiHarnessSignal`s).
- *
- * Written once for every binding. It builds one assistant message from the blocks a CLI prints for it (a CLI may print one
- * message as several lines), streams deltas without adding them to a message twice (a tool call beginning is one too,
- * `tool_use_start`, so a reader shows it before its input is whole), starts a tool call when its message is complete and
- * ends it from the result the CLI printed, and decides how the turn ended from the CLI's last word, the
- * exit of the process and what it said on stderr. It never invents a stop reason the CLI did not report.
- *
- * The end is held until the process has exited (`finish`), because an exit code that disagrees with a clean result is a
- * failure, and only the exit says so. Just before it, what the CLI said of the run as a whole (its session id, its version,
- * the models it used, its cost) is reported once (`AiHarnessReported`). A CLI stopped at its deadline before it printed a
- * result ends the turn `exhausted` (seconds): the turn's time ran out, whichever clock saw it first.
- */
 
 import {
   assertNever,
@@ -53,13 +39,10 @@ function failure(code: string, message: string): AiCallError {
 }
 
 export class Normaliser {
-  /** Where the CLI's answers are said to run (updated by what the CLI reports). */
   address: string;
 
-  /** Where the CLI was started to run, as its route describes it. */
   readonly route: string | null;
 
-  /** What the CLI said each of its messages ran on, first seen first. */
   readonly models: string[] = [];
 
   readonly flushedUses = new Set<string>();
@@ -72,16 +55,12 @@ export class Normaliser {
 
   result: AiCliResult | null = null;
 
-  // what its messages said they cost, when its result does not say
   private cost: number | null = null;
 
-  // whether a call to this tool starts when its message is whole (not: it waits for a person)
   private readonly starts: (name: string) => boolean;
 
-  // the id this message has in the transcript: unique within the turn
   private id: string | null = null;
 
-  // the id the CLI gave it, which a CLI may give to more than one message
   private raw: string | null = null;
 
   private readonly used = new Map<string, number>();
@@ -102,7 +81,6 @@ export class Normaliser {
     this.route = options.route ?? null;
   }
 
-  /** The signals these events are, in order. */
   feed(events: readonly AiCliEvent[]): AiHarnessSignal[] {
     const out: AiHarnessSignal[] = [];
     for (const event of events) {
@@ -131,7 +109,6 @@ export class Normaliser {
       case "reasoning_delta":
         return this.delta({ kind: "reasoning", index: this.index, text: event.text, signature: null, redactedData: null });
       case "tool_use_start": {
-        // shown as it begins; the call is made from the finished block
         if (!event.toolUseId || !event.name) {
           return [];
         }
@@ -141,7 +118,6 @@ export class Normaliser {
         this.ranOn(event.model);
         const out: AiHarnessSignal[] = [];
         if (event.messageId !== this.raw) {
-          // a CLI that streams nothing: the first block starts the message
           out.push(...this.flush());
           this.begin(event.messageId);
           out.push(aiModelStarted(this.id ?? event.messageId, event.model || this.address));
@@ -159,7 +135,6 @@ export class Normaliser {
         return [];
       }
       case "message_stop":
-        // whole: its tool calls are about to run, and a person may be asked first
         return this.flush();
       case "tool_result":
         return [...this.flush(), ...Normaliser.toolResult(event)];
@@ -197,12 +172,7 @@ export class Normaliser {
     }
   }
 
-  // ── a message ──────────────────────────────────────────────────────────────
 
-  /**
-   * A new message. A CLI may give the same id to the messages before and after a tool ran (Claude Code did, with
-   * Sonnet 5.5), and a transcript holds each id once: the later ones are numbered.
-   */
   private begin(messageId: string): void {
     const seen = this.used.get(messageId) ?? 0;
     this.used.set(messageId, seen + 1);
@@ -218,7 +188,6 @@ export class Normaliser {
     return this.id !== null ? [aiModelDelta(this.id, delta)] : [];
   }
 
-  /** The message built so far as a finished call, and its tool calls started. */
   private flush(): AiHarnessSignal[] {
     if (this.id === null || this.parts.length === 0) {
       this.id = null;
@@ -229,7 +198,6 @@ export class Normaliser {
     const uses = this.parts.filter((part): part is AiToolUse => part.kind === "tool_use");
     let stop = this.stop ?? (uses.length > 0 ? AiStopReason.ToolUse : AiStopReason.EndTurn);
     if (uses.length > 0 && stop !== AiStopReason.ToolUse) {
-      // a message that asks for tools stopped to ask
       stop = AiStopReason.ToolUse;
     }
     const generation = AiTurnSchema.parse({ message, stopReason: stop, usage: this.usage ?? NO_USAGE });
@@ -245,10 +213,6 @@ export class Normaliser {
     ];
   }
 
-  /**
-   * The signals that make the call `toolUseId` exist: none when it already does, the message it is in when that is
-   * still being built, and `null` when the CLI has not printed it yet.
-   */
   flushFor(toolUseId: string): AiHarnessSignal[] | null {
     if (this.flushedUses.has(toolUseId)) {
       return [];
@@ -259,7 +223,6 @@ export class Normaliser {
     return null;
   }
 
-  // ── a tool ─────────────────────────────────────────────────────────────────
 
   private static toolResult(event: AiCliToolResult): AiHarnessSignal[] {
     if (!event.isError) {
@@ -269,14 +232,11 @@ export class Normaliser {
     return [aiToolEnded(event.toolUseId, aiToolFailed(error))];
   }
 
-  // ── the end ────────────────────────────────────────────────────────────────
 
-  /** What is left when the process has exited: any message still open, what the CLI said of the run, and how the turn ended. */
   finish(exit: AiCliExit): AiHarnessSignal[] {
     return [...this.flush(), this.report(), this.end(exit)];
   }
 
-  /** What the CLI said of the run as a whole, so far. */
   report(): AiHarnessReported {
     const result = this.result;
     return aiHarnessReported({
@@ -291,7 +251,6 @@ export class Normaliser {
 
   private end(exit: AiCliExit): AiHarnessEnd {
     if (exit.timedOut && this.result === null) {
-      // a result already printed is the answer, whatever the process did after
       return aiHarnessEnd(AiTurnOutcome.Exhausted, {
         exhaustedBy: AiBudgetDimension.Seconds,
         reason: "the CLI did not finish in time and was stopped",
@@ -312,7 +271,6 @@ export class Normaliser {
       });
     }
     if (result.kind === "max_turns") {
-      // the CLI's own turn limit: the steps, as the graph's
       return aiHarnessEnd(AiTurnOutcome.Exhausted, {
         exhaustedBy: AiBudgetDimension.Steps,
         cause: turnCause(
@@ -326,7 +284,6 @@ export class Normaliser {
       });
     }
     if (result.kind === "budget") {
-      // its `max_budget_usd`: the cost, exhausted as the graph's is
       return aiHarnessEnd(AiTurnOutcome.Exhausted, {
         exhaustedBy: AiBudgetDimension.Cost,
         cause: turnCause(

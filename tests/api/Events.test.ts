@@ -10,7 +10,6 @@ import { METHODS } from "@agent-harness/protocol";
 import { ANN, BOB, Frames, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// events.subscribe / events.read: the stored events by topic pattern, each caller's own view, the real seq as cursor, a gap below the floor.
 
 let running: Running;
 beforeAll(async () => {
@@ -29,7 +28,6 @@ const read = async (params: Record<string, unknown>, caller = ANN) => {
   return output.data as { events: { seq: number; type: string; data: Record<string, unknown> }[]; floor: number; head: number };
 };
 
-/** Items of `events.subscribe` until `done` accepts them (or 4 s pass). */
 async function subscribe(params: Record<string, unknown>, done: (items: StreamItem[]) => boolean, caller = ANN): Promise<StreamItem[]> {
   const abort = new AbortController();
   const context = { host: running.host, caller: who(caller), signal: abort.signal } as unknown as CallContext;

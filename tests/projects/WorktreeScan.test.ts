@@ -42,7 +42,6 @@ const find = (scan: IWorktreeScan, path: string) => scan.entries.find((entry) =>
 
 describe("parseWorktreeList: every record kind in both forms", () => {
   const NUL = "\0";
-  // [name, text, expected path, flags]
   const z = (...fields: string[]): string => fields.join(NUL) + NUL + NUL;
   const cases: readonly [string, string, string, Partial<Record<"bare" | "detached" | "locked" | "prunable", boolean>> & { branch?: string | null }][] = [
     ["-z branch", z("worktree /r", "HEAD abc", "branch refs/heads/main"), "/r", { branch: "main" }],
@@ -195,7 +194,6 @@ describe("scanWorktrees on a bare repository", () => {
     const dot = join(base, "bare.git");
     runGit(["clone", "-q", "--bare", source, dot]);
     runGit(["worktree", "add", "-q", "-b", "b1", join(base, "bw")], dot);
-    // the bare layout: a root with a `.git` file that points to `./.bare`
     const root = join(base, "layout");
     mkdirSync(root);
     runGit(["clone", "-q", "--bare", source, join(root, ".bare")]);

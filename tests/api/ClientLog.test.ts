@@ -7,7 +7,6 @@ import { HostLogKind, configureHostLog, flushHostLog, resetHostLogForTests } fro
 import { logClientEvents } from "@agent-harness/host/methods/ClientLog";
 import { CLIENT_LOG_MAX_EVENTS, ClientEventKind, METHODS } from "@agent-harness/protocol";
 
-// `client.log` writes the app's events to the host log as client_event (docs/LOGGING.md)
 
 let dir = "";
 afterEach(() => {
@@ -23,7 +22,7 @@ test.each([
   { kind: ClientEventKind.ResizeProbe, level: "info" },
 ])("a $kind event is a client_event line at level $level, with its own kind as `event`", ({ kind, level }) => {
   dir = mkdtempSync(join(tmpdir(), "client-log-"));
-  resetHostLogForTests(); // drop lines other files logged before the host log was configured
+  resetHostLogForTests();
   configureHostLog({ dir });
   expect(logClientEvents({ caller: { id: "u1" } as never, events: [{ kind, name: "GET /x", ms: 321 }] })).toBe(1);
   flushHostLog();

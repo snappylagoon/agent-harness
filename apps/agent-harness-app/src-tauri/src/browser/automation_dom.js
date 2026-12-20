@@ -1,5 +1,3 @@
-// Native-owned constant, executed only on the originally retained node in a
-// no-universal-access isolated world. Arguments are data, never source text.
 function(kind, text, origins, deadlineAt, nativeInterior) {
   "use strict";
   const node = this, doc = document;
@@ -49,9 +47,6 @@ function(kind, text, origins, deadlineAt, nativeInterior) {
     let failure = validate();
     if (failure) return result("refused", failure, false);
     if (kind === "type") {
-      // This is node-bound synthetic DOM insertion, not global keyboard input.
-      // Existing/redirected focus cannot choose a different target. No focus or
-      // hover event runs before the native setter on the validated original.
       mutated = true;
       const prototype = get(Element.prototype, "localName", node) === "input" ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
       const before = get(prototype, "value", node);
@@ -60,8 +55,6 @@ function(kind, text, origins, deadlineAt, nativeInterior) {
       invoke(prototype, "setRangeText", node, [text, start, end, "end"]);
       invoke(EventTarget.prototype, "dispatchEvent", node, [new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: text })]);
     } else {
-      // DOM click does not move a global pointer or promise isTrusted/user
-      // activation. No hover/press/release gap can select another node.
       mutated = true;
       invoke(HTMLElement.prototype, "click", node, []);
     }

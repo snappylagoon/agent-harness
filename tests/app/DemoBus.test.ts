@@ -7,8 +7,6 @@ import type { BusEvent } from "@agent-harness/event-bus";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import type { DemoOptions } from "@agent-harness/app/demo/Backend";
 
-// The demo's event bus: events.subscribe / events.read and the watches are views over one log with real seq cursors, `after`, a gap marker
-// and fault injection that acts on delivery only. One behaviour per test.
 
 const world = (options: DemoOptions = {}) => {
   const demo = createDemoBackend({ validate: true, ...options });
@@ -19,7 +17,6 @@ const world = (options: DemoOptions = {}) => {
 
 type Item = { seq?: number; kind?: string; floor?: number; head?: number };
 
-/** The next `count` items of a stream, with a timeout so a missing event fails the test instead of hanging it. */
 async function take(stream: AsyncIterable<unknown>, count: number): Promise<Item[]> {
   const out: Item[] = [];
   const iterator = stream[Symbol.asyncIterator]();

@@ -1,13 +1,9 @@
-// Diffs of two texts and of two documents. `lineDiff` is the line diff the prompt editors use (the current template against the built-in one): the longest
-// common subsequence of the lines, kept, removed and added lines in order. `diffDocuments` is the structural diff of two JSON values for version history.
 
 export type DiffLine = { readonly kind: "same" | "removed" | "added"; readonly text: string };
 
-/** What turns `before` into `after`, line by line: a line only in `before` is removed, one only in `after` is added. Equal texts give only `same` lines. */
 export function lineDiff(before: string, after: string): DiffLine[] {
   const a = before.split("\n");
   const b = after.split("\n");
-  // lengths[i][j]: the longest common run of a[i..] and b[j..]
   const lengths = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i -= 1) {
     for (let j = b.length - 1; j >= 0; j -= 1) {
@@ -40,15 +36,12 @@ export function lineDiff(before: string, after: string): DiffLine[] {
 }
 
 export type DiffOp = "add" | "remove" | "replace";
-/** One structural change: `path` is a JSON pointer (RFC 6901); `before` is absent for an add, `after` for a remove. */
 export type DiffChange = { readonly path: string; readonly op: DiffOp; readonly before?: unknown; readonly after?: unknown };
-/** A unified hunk; each line of `lines` starts with " " (kept), "-" (removed) or "+" (added). Wire shape: snake_case. */
 export type DiffHunk = { readonly old_start: number; readonly old_lines: number; readonly new_start: number; readonly new_lines: number; readonly lines: readonly string[] };
 export type TextDiff = { readonly path: string; readonly hunks: readonly DiffHunk[] };
 export type DocumentDiff = { readonly identical: boolean; readonly changes: readonly DiffChange[]; readonly text: readonly TextDiff[] };
 export type DiffDocumentsOptions = { readonly textCap?: number };
 
-/** A string longer than this (UTF-16 units) is compared by value only: no hunks. */
 export const DIFF_TEXT_CAP = 256 * 1024;
 const TEXT_LEAF_MIN = 80;
 const CONTEXT = 3;
@@ -72,7 +65,6 @@ function equal(a: unknown, b: unknown): boolean {
   return false;
 }
 
-/** The unified hunks (3 lines of context) of two texts; none when they are equal. */
 function hunksOf(before: string, after: string): DiffHunk[] {
   const lines = lineDiff(before, after);
   const changed: number[] = [];
@@ -113,11 +105,6 @@ function hunksOf(before: string, after: string): DiffHunk[] {
   return hunks;
 }
 
-/**
- * What turns `from` into `to`. `changes` is the structural diff of objects (by key) and arrays (by index): a missing key is a remove, a new one an add,
- * a value of another type or a changed leaf a replace. A text leaf (a string with a newline, or over 80 characters) also gets unified hunks in `text`.
- * A string over `textCap` and a blob reference (`blob:<hash>`) are compared by value only: a change, no hunks.
- */
 export function diffDocuments(from: unknown, to: unknown, options: DiffDocumentsOptions = {}): DocumentDiff {
   const cap = options.textCap ?? DIFF_TEXT_CAP;
   const changes: DiffChange[] = [];

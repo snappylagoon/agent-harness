@@ -1,16 +1,3 @@
-/**
- * The agent's part of background jobs (docs/JOBS_AND_SUBAGENT_SESSIONS.md, "Delivery").
- *
- * `AiTurnJobs` wraps a job host for one turn. A call that starts a job through it is announced (`job.started`). When a job the
- * turn started ends while the turn still runs, it is announced (`job.settled`) and, for the agent's own in-memory host, said to
- * the model: steered into the turn as `jobResultText(job)`, applied before the next model call as a person's `inject` is.
- *
- * A job that ends after the turn did is not delivered here. The app reads it from `onSettled` of the host, and may continue the
- * conversation with `AiAgent.deliverJob`. A host the caller passes (the session layer's) does its own delivery, so for it the
- * wrapper only announces.
- *
- * Jobs are background work: the turn never waits for one, and cancelling the turn does not cancel them.
- */
 
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import { aiJobStateTerminal } from "./tools/Jobs";
@@ -31,10 +18,6 @@ export class AiTurnJobs implements IAiJobHost {
 
   private ended = false;
 
-  /**
-   * `steering` is the turn's inbox, when the agent delivers results itself (its own in-memory host); `null` for a host that
-   * delivers on its own.
-   */
   constructor(
     private readonly host: IAiJobHost,
     private readonly emit: AiEmitter,
@@ -43,7 +26,6 @@ export class AiTurnJobs implements IAiJobHost {
     this.unsubscribe = host.onSettled(async (job) => {
       await this.settled(job);
     });
-    // a turn that ended (or waits for a person) delivers nothing more: its jobs are the app's to hear of
     emit.addSink((event) => {
       if (event.kind === AiAgentEventKind.TurnEnded || event.kind === AiAgentEventKind.TurnSuspended) {
         this.ended = true;
@@ -62,7 +44,6 @@ export class AiTurnJobs implements IAiJobHost {
         state: record.state,
       });
     }
-    // it may have ended before the host returned
     const now = await this.host.get(record.id);
     if (now !== null && aiJobStateTerminal(now.state)) {
       await this.settled(now);
@@ -86,7 +67,6 @@ export class AiTurnJobs implements IAiJobHost {
     return this.host.onSettled(listener);
   }
 
-  /** The turn is over: no more announcing, no more steering. */
   close(): void {
     this.ended = true;
     this.unsubscribe();
@@ -103,11 +83,9 @@ export class AiTurnJobs implements IAiJobHost {
     if (this.steering !== null) {
       const said = aiMessageFromText(AiRole.USER, jobResultText(job));
       if (!this.steering.submit(aiSteer(AiAgentCommandName.Inject, said, { ref: job.id }))) {
-        // the turn's inbox is closed: it ended, and the app hears of the job from `onSettled`
         return;
       }
     }
-    // checked again at the emitter's lock: the turn may have ended while this waited, and nothing follows `turn.ended`
     await this.emit.emitWhile(() => !this.ended, AiJobSettledEvent, {
       jobId: job.id,
       tool: job.tool,

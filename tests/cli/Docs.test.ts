@@ -9,7 +9,6 @@ import { commandLabel, labelsOf, renderTable, tableBlock } from "./DocTable";
 
 const DOC = readFileSync(join(ROOT, "docs", "CLI.md"), "utf8");
 
-/** The three ways the doc can drift from the table, as the messages a failing check would give. */
 function problems(doc: string): string[] {
   const block = tableBlock(doc);
   if (block === null) {

@@ -5,7 +5,6 @@ import type { BrowserAdapter, BrowserFact } from "../features/browser/Contract";
 import { BrowserControllerIdentityWireSchema, BrowserActionWireSchema, BrowserActionReceiptWireSchema, browserActionReceipt } from "@agent-harness/protocol/BrowserAutomation";
 import { fromWire } from "@agent-harness/protocol";
 import type { BrowserPreparation } from "../features/browser/Automation";
-/** One trusted-shell native channel; no global window events and no content IPC. */
 export function nativeBrowser(): BrowserAdapter {
   const listeners = new Set<(fact: BrowserFact) => void>();
   const facts = new Channel<BrowserFact>();
@@ -16,8 +15,6 @@ export function nativeBrowser(): BrowserAdapter {
   const adapter: BrowserAdapter = {
     automation:{
       async prepare(actionId){
-        // A renderer channel rebind retires native surfaces and claims. Bind it
-        // before obtaining the first private claim, never during its allocation.
         connection ??= invoke<void>("browser_connect", { adapterId, facts });
         await connection;
         const value=await invoke<{identity:unknown;action_id:string;action:unknown;scope_key:string;deadline_at:number}>("browser_control",{operation:{kind:"prepare",action_id:actionId}});
@@ -46,7 +43,6 @@ export function nativeBrowser(): BrowserAdapter {
     },
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     async saveDownload(identity, requestId, filename) {
-      // Only a shell button reaches this picker. A remote document cannot nominate a path.
       const path=await save({title:"Save browser download",defaultPath:filename});
       await adapter.command({...identity,kind:"resolve_download",requestId,path});
     },

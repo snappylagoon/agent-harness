@@ -1,22 +1,7 @@
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 
-/** Items an `AsyncQueue` may hold, unread, before it says so in the host log. A reader that is this far behind is stuck. */
 export const ASYNC_QUEUE_HIGH_WATER = 10_000;
 
-/**
- * An async queue: `put` never waits, `get` waits for an item. What `asyncio.Queue` was to the host's inbox.
- *
- * It is not unbounded: past `highWater` unread items, `put` logs one warning (host log, kind `memory`) and then, per
- * `overflow`, either keeps the item (`warn`: the items are control messages, such as an approval answer, that must not be lost)
- * or drops the oldest one (`drop_oldest`: a stream of events a stuck reader cannot use anyway). One warning per time the queue
- * rises past the mark: it is armed again when the queue falls back to half of it.
- *
- * | State    | Event                    | Next |
- * |----------|--------------------------|------|
- * | `normal` | put, size > highWater    | `warned` (one log line; `drop_oldest` also drops one) |
- * | `warned` | put                      | `warned` (`drop_oldest`: drops the oldest) |
- * | `warned` | get, size <= highWater/2 | `normal` |
- */
 export const AsyncQueueOverflow = { Warn: "warn", DropOldest: "drop_oldest" } as const;
 export type AsyncQueueOverflow = (typeof AsyncQueueOverflow)[keyof typeof AsyncQueueOverflow];
 
@@ -83,7 +68,6 @@ export class AsyncQueue<T> {
     return this.items.length;
   }
 
-  /** How many items `drop_oldest` has let go. */
   get droppedCount(): number {
     return this.dropped;
   }

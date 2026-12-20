@@ -23,7 +23,6 @@ const states: Record<string, ScanState> = {
 };
 
 describe("reduceScan: the transition table", () => {
-  // [state, event name, event, expected phase]
   const cases: readonly [string, string, ScanEvent, ScanPhase][] = [
     ["idle", "requested", requested(0), ScanPhase.Scanning],
     ["idle", "invalidated", invalidated, ScanPhase.Idle],

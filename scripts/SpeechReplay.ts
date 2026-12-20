@@ -1,12 +1,3 @@
-// Offline replay of dictation (docs/specs/2026-12-17-faster-dictation-plan.md, step d0). Pure and deterministic: no engine, no microphone, no network, no binary fixtures.
-//
-//   bun scripts/SpeechReplay.ts --final   writes the before and after report (docs/specs/reports/2026-12-17-dictation-speed-report.md)
-//   bun scripts/SpeechReplay.ts      writes docs/specs/reports/data/2026-12-17-dictation-speed-baseline.json and the report next to it (.md)
-//
-// Clips are generated in code from a seed: words are soft speech-like bursts (a 120 to 300 Hz tone with harmonics and a syllable-rate amplitude modulation), between them
-// a noise floor (and, in one scenario, a steady hum). The frames (100 ms of PCM16, 16 kHz) go through the real `SpeechService` with a fake clock and a stand-in
-// `transcribe`. The stand-in finds the phrase it was given inside the clip by comparing samples at frame offsets, returns the words of the script whose centre lies in
-// that phrase, and advances the fake clock by its latency. The clocks come from the `onPhraseTiming` hook of the service (plan, section 4.1).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -20,7 +11,6 @@ import type { Vad } from "@agent-harness/host/speech/Vad";
 export const FRAME_SAMPLES = (SPEECH_SAMPLE_RATE * SPEECH_FRAME_MS) / 1000;
 const SAMPLES_PER_MS = SPEECH_SAMPLE_RATE / 1000;
 
-/** Seeded PRNG (mulberry32): the same seed gives the same numbers. */
 export function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
@@ -32,41 +22,32 @@ export function mulberry32(seed: number): () => number {
   }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------------------------
-// Scenarios and clips
 
 export type ClipWord = { readonly text: string; readonly startMs: number; readonly endMs: number };
-/** The gap after word `afterWord` (for the last word: the silence at the end of the clip). `mustCut`: the script says the phrase must close here. */
 export type ClipPause = { readonly afterWord: number; readonly ms: number; readonly mustCut: boolean };
 export type Clip = {
   readonly scenario: string;
   readonly seed: number;
-  /** PCM16 mono 16 kHz, a whole number of frames. */
   readonly samples: Int16Array;
   readonly words: readonly ClipWord[];
   readonly pauses: readonly ClipPause[];
   readonly expectedText: string;
-  /** Phrases the script expects (the must-cut gaps, the last one included). */
   readonly expectedPhrases: number;
 };
 
 type Range = readonly [number, number];
-type Sentence = { readonly words: readonly string[]; /** Gap between two words of this sentence, in ms. */ readonly innerPauseMs: Range };
+type Sentence = { readonly words: readonly string[];  readonly innerPauseMs: Range };
 type Hum = { readonly hz: number; readonly db: number };
 export type Scenario = {
   readonly name: string;
   readonly what: string;
   readonly sentences: readonly Sentence[];
-  /** Silence between two sentences (must cut). */
   readonly betweenMs: Range;
   readonly leadMs: number;
   readonly trailMs: number;
-  /** Level of a word, RMS in dBFS. */
   readonly speechDb: number;
-  /** Noise floor, RMS in dBFS, and its slow level wobble in dB (a fan, traffic). */
   readonly noiseDb: number;
   readonly noiseWobbleDb: number;
-  /** A steady hum that starts when the last word ends and goes on to the end of the clip. */
   readonly humAfterSpeech?: Hum;
 };
 
@@ -85,7 +66,6 @@ export const SCENARIOS: readonly Scenario[] = [
 const db = (level: number): number => 10 ** (level / 20);
 const between = (rng: () => number, [low, high]: Range): number => low + Math.floor(rng() * (high - low + 1));
 
-/** A soft speech-like burst: harmonics of `f0` with vibrato, a 4 to 5 Hz syllable modulation, short fades, scaled to the RMS `targetDb`. */
 function wordSignal(rng: () => number, ms: number, targetDb: number): Float64Array {
   const count = Math.round(ms * SAMPLES_PER_MS);
   const f0 = 120 + rng() * 180;
@@ -111,7 +91,6 @@ function wordSignal(rng: () => number, ms: number, targetDb: number): Float64Arr
   return out;
 }
 
-/** Low-passed white noise at RMS `noiseDb`, its level wobbling by `wobbleDb` at 0.7 Hz. */
 function noiseSignal(rng: () => number, count: number, noiseDb: number, wobbleDb: number): Float64Array {
   const out = new Float64Array(count);
   let previous = 0;
@@ -127,7 +106,6 @@ function noiseSignal(rng: () => number, count: number, noiseDb: number, wobbleDb
   return out;
 }
 
-/** The clip of a scenario for a seed. Deterministic: the same seed gives the same samples. */
 export function generateClip(scenario: Scenario, seed: number): Clip {
   const rng = mulberry32(seed * 7919 + scenario.name.length);
   type Piece = { readonly signal: Float64Array | null; readonly samples: number };
@@ -181,10 +159,7 @@ export function clipFrames(clip: Clip): Int16Array[] {
   return frames;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------------------------
-// Metrics
 
-/** Nearest rank: the smallest value with at least p percent of the values at or below it. `null` for no values. */
 export function percentile(values: readonly number[], p: number): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -193,7 +168,6 @@ export function percentile(values: readonly number[], p: number): number | null 
 
 const wordsOf = (text: string): string[] => text.toLowerCase().split(/\s+/).filter((word) => word !== "");
 
-/** Word error rate: word-level edit distance over the number of reference words (0 for an empty reference with an empty hypothesis, else the hypothesis length). */
 export function wordErrorRate(reference: string, hypothesis: string): number {
   const ref = wordsOf(reference);
   const hyp = wordsOf(hypothesis);
@@ -209,11 +183,6 @@ export function wordErrorRate(reference: string, hypothesis: string): number {
   return row[hyp.length]! / ref.length;
 }
 
-/**
- * False and missing cuts. `wordPhrase[i]` is the phrase (`phraseSeq`) that holds word i, or undefined when no phrase holds it.
- * A gap that must not cut is a false cut when both words are in phrases and the phrases differ. A gap that must cut is a missing cut when the two words are in the same
- * phrase; for the last gap (the silence at the end) it is missing when the last word's phrase was closed only by the flush at stop.
- */
 export function countCuts(pauses: readonly ClipPause[], wordPhrase: readonly (number | undefined)[], flushedPhrases: ReadonlySet<number>): { readonly falseCuts: number; readonly missingCuts: number } {
   let falseCuts = 0;
   let missingCuts = 0;
@@ -234,35 +203,25 @@ export function countCuts(pauses: readonly ClipPause[], wordPhrase: readonly (nu
   return { falseCuts, missingCuts };
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------------------------
-// Runner
 
-/** The stand-in latency of one decode: `baseMs + perAudioSecondMs * seconds of the phrase`. Defaults: a small local model on a laptop CPU (an assumption, not a measurement). */
 export type LatencyModel = { readonly baseMs: number; readonly perAudioSecondMs: number };
 export const DEFAULT_LATENCY: LatencyModel = { baseMs: 300, perAudioSecondMs: 150 };
-/** The app's insert is not in the loop: `event_ms` is this fixed stand-in. */
 export const DEFAULT_EVENT_MS = 0;
 
 export type ReplayOptions = {
-  /** Makes the detector (default `EnergyVad`; d1 plugs its adaptive one in here). */
   readonly vad?: () => Vad;
-  /** The session option `vad` (d1): `adaptive` runs the adaptive detector with the steady-noise escape, as a session does. Default: the service default (energy). */
   readonly sessionVad?: SpeechVad;
-  /** The session option `early` (d5). With `local: true` and `auto` the service speculates in short pauses. Default: the service default. */
   readonly early?: SpeechEarly;
-  /** Whether the model address is local (d5): only a local session speculates. */
   readonly local?: boolean;
   readonly latency?: LatencyModel;
   readonly eventMs?: number;
 };
 
-/** Early transcription counts: decodes started before the phrase closed, those whose text was used, those thrown away. */
 export type SpeculationCounts = { readonly started: number; readonly used: number; readonly discarded: number };
 
 export type PhraseRow = {
   readonly phraseSeq: number;
   readonly flushed: boolean;
-  /** Words of the script inside the phrase (a phrase of noise has 0). */
   readonly words: number;
   readonly closeMs: number;
   readonly queueMs: number;
@@ -281,7 +240,6 @@ export type ReplayResult = {
   readonly speculations: SpeculationCounts;
 };
 
-/** The offset (in samples, a multiple of the frame size) where `phrase` starts inside the clip, or -1. Samples match within 2 (the PCM16 and float round trip). */
 function findOffset(clip: Int16Array, phrase: Float32Array): number {
   for (let at = 0; at + FRAME_SAMPLES <= clip.length; at += FRAME_SAMPLES) {
     let same = true;
@@ -293,14 +251,12 @@ function findOffset(clip: Int16Array, phrase: Float32Array): number {
 
 const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-/** One clip through a real `SpeechService` with a fake clock (frame i is processed at (i+1) * 100 ms) and the stand-in transcribe. A decode does not delay later frames, so `queue_ms` is 0 here. */
 export async function runReplay(clip: Clip, options: ReplayOptions = {}): Promise<ReplayResult> {
   const latency = options.latency ?? DEFAULT_LATENCY;
   const eventMs = options.eventMs ?? DEFAULT_EVENT_MS;
   const clock = { now: 0 };
   const timings: PhraseTiming[] = [];
   const wordPhrase: (number | undefined)[] = clip.words.map(() => undefined);
-  // Every decode the service asks for (a speculative one too) with the stand-in's own virtual start and end: a speculative decode still running at the close ends later than the frame clock.
   type Call = { readonly startMs: number; readonly endMs: number; readonly words: readonly number[] };
   const calls: Call[] = [];
   const service = new SpeechService({
@@ -341,7 +297,6 @@ export async function runReplay(clip: Clip, options: ReplayOptions = {}): Promis
   for await (const item of service.follow({ sessionId: started.sessionId })) {
     if (item.event.kind === "final") transcript = item.event.text;
   }
-  // A phrase is matched to the call that started where its decode started: a real decode starts at the close, a used speculation before it.
   const matched = new Set<Call>();
   let usedCount = 0;
   const phrases = timings.map((timing): PhraseRow => {
@@ -371,8 +326,6 @@ export async function runReplay(clip: Clip, options: ReplayOptions = {}): Promis
   return { frames: frames.length, phrases, transcript, wer: wordErrorRate(clip.expectedText, transcript), ...cuts, speculations };
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------------------------
-// Baseline: all scenarios over seeds, JSON and report
 
 export const CLOCKS = ["closeMs", "queueMs", "decodeMs", "eventMs", "perceivedMs"] as const;
 export type Clock = (typeof CLOCKS)[number];
@@ -444,7 +397,6 @@ export async function buildBaseline(options: ReplayOptions & { readonly detector
 
 const cell = (value: number | null): string => (value === null ? "n/a" : String(round(value, 0)));
 
-/** The report, rendered from the data only. */
 export function renderReport(data: Baseline): string {
   const lines: string[] = [];
   const params = Object.entries(data.detectorParams).map(([key, value]) => `${key} ${value}`).join(", ");
@@ -513,7 +465,6 @@ export const ADAPTIVE_REPORT = "docs/specs/reports/2026-12-17-dictation-vad-adap
 
 export type AdaptiveComparison = { readonly energy: Baseline; readonly adaptive: Baseline };
 
-/** The same clips and seeds through both detectors (`--vad adaptive`). */
 export async function buildAdaptiveComparison(seeds: readonly number[] = SEEDS): Promise<AdaptiveComparison> {
   const energy = await buildBaseline({ seeds });
   const adaptive = await buildBaseline({
@@ -525,7 +476,6 @@ export async function buildAdaptiveComparison(seeds: readonly number[] = SEEDS):
   return { energy, adaptive };
 }
 
-/** The comparison report, rendered from the data only. */
 export function renderAdaptiveReport(data: AdaptiveComparison): string {
   const lines: string[] = [
     "Status: Measured (synthetic clips, stand-in latency): `EnergyVad` against `AdaptiveEnergyVad` with the steady-noise escape, same clips and seeds as the [baseline](2026-12-17-dictation-speed-baseline.md), step d1 of the [faster dictation plan](../2026-12-17-faster-dictation-plan.md). The default detector stays `energy`.",
@@ -582,7 +532,6 @@ export type EarlyArm = {
   readonly early: SpeechEarly;
   readonly local: boolean;
   readonly baseline: Baseline;
-  /** Per scenario, pooled over seeds: perceived_ms mean over phrases that hold a word, and the speculation counts. */
   readonly scenarios: readonly { readonly name: string; readonly perceivedMean: number | null; readonly speculations: SpeculationCounts }[];
 };
 export type EarlyComparison = { readonly off: EarlyArm; readonly auto: EarlyArm };
@@ -600,12 +549,10 @@ async function buildEarlyArm(early: SpeechEarly, local: boolean, seeds: readonly
   return { early, local, baseline, scenarios };
 }
 
-/** The same clips and seeds with early transcription off and with `auto` on a local address (`--early`). */
 export async function buildEarlyComparison(seeds: readonly number[] = SEEDS): Promise<EarlyComparison> {
   return { off: await buildEarlyArm(SpeechEarly.Off, true, seeds), auto: await buildEarlyArm(SpeechEarly.Auto, true, seeds) };
 }
 
-/** The early report, rendered from the data only. */
 export function renderEarlyReport(data: EarlyComparison): string {
   const lines: string[] = [
     "Status: Measured (synthetic clips, stand-in latency): early transcription off against `auto` on a local address, same clips and seeds as the [baseline](2026-12-17-dictation-speed-baseline.md), step d5 of the [faster dictation plan](../2026-12-17-faster-dictation-plan.md)..",
@@ -660,15 +607,12 @@ export async function writeEarlyComparison(root: string): Promise<void> {
   console.log(`speech replay (early): ${data.off.baseline.scenarios.length} scenarios x ${data.off.baseline.seeds.length} seeds x 2 in ${((Date.now() - started) / 1000).toFixed(1)} s -> ${EARLY_JSON}, ${EARLY_REPORT}`);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------------------------
-// Final report (`--final`): before (EnergyVad, early off) against the final configuration (early auto, local), with energy and adaptive
 
 export const FINAL_JSON = "docs/specs/reports/data/2026-12-17-dictation-speed-report.json";
 export const FINAL_REPORT = "docs/specs/reports/2026-12-17-dictation-speed-report.md";
 
 export type FinalComparison = { readonly before: Baseline; readonly energy: Baseline; readonly adaptive: Baseline };
 
-/** Before: EnergyVad, early off. After: early `auto` on a local address, with `energy` and with `adaptive`. */
 export async function buildFinalComparison(seeds: readonly number[] = SEEDS): Promise<FinalComparison> {
   const before = await buildBaseline({ seeds, detector: "EnergyVad, early off" });
   const energy = await buildBaseline({ seeds, early: SpeechEarly.Auto, local: true, detector: "EnergyVad, early auto, local" });
@@ -683,17 +627,14 @@ export async function buildFinalComparison(seeds: readonly number[] = SEEDS): Pr
   return { before, energy, adaptive };
 }
 
-/** Plan section 8, for one scenario: no more false cuts, no more missing cuts, WER mean not worse, perceived_ms p95 not worse. */
 export function adaptiveRuleMet(energy: ScenarioSummary, adaptive: ScenarioSummary): boolean {
   return adaptive.falseCuts <= energy.falseCuts && adaptive.missingCuts <= energy.missingCuts && adaptive.werMean <= energy.werMean && (adaptive.clocks.perceivedMs.p95 ?? 0) <= (energy.clocks.perceivedMs.p95 ?? 0);
 }
 
-/** Adaptive becomes the default only if the rule is met in every scenario. */
 export function adaptiveWins(data: FinalComparison): boolean {
   return data.energy.scenarios.every((scenario, index) => adaptiveRuleMet(scenario.summary, data.adaptive.scenarios[index]!.summary));
 }
 
-/** The final report, rendered from the data only. */
 export function renderFinalReport(data: FinalComparison): string {
   const wins = adaptiveWins(data);
   const lines: string[] = [

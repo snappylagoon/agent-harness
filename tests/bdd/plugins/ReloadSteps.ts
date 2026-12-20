@@ -12,9 +12,7 @@ type Fault = "none" | "syntax error" | "throws on load" | "throws in apply";
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
-/** One scenario's sandbox: a Cordis context, a reloader, and a project folder of plugin sources the scenario edits. */
 export class ReloadWorld {
-  /** Inside the repository, so that bare imports (Cordis) resolve from the plugin sources as they do for real plugins. */
   readonly dir = newWorkDir(import.meta.dir);
   readonly ctx = new Context();
   readonly results: ReloadResult[] = [];
@@ -83,7 +81,6 @@ export default class Greeter extends Service {
   }
 
   swapped(id: string): number {
-    // the first "applied" of a plugin is its mount, the rest are swaps
     return Math.max(0, this.results.filter((result) => result.id === id && result.status === "applied").length - 1);
   }
 
@@ -108,7 +105,6 @@ export default class Greeter extends Service {
   recycled = false;
 
   async disposeAsync(): Promise<void> {
-    // the folder goes even when a dispose fails
     try {
       await this.reloader?.dispose();
       await this.ctx.fiber.dispose();

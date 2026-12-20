@@ -1,4 +1,4 @@
-//! Compiled fixed resource installation. No runtime manifest/record/environment selector.
+
 use crate::{desktop_bootstrap::{DesktopInstall, DesktopStartup, NormalProviderInstall, NormalProviderResources, ScriptAsset, ScriptInstall}, managed_desktop::NativeDesktopState, reviewed_artifact::ReviewedArtifact};
 use serde::Deserialize;
 use std::{io, path::{Path,PathBuf}};
@@ -26,8 +26,6 @@ fn installation(resources:&Path,data:&Path,bytes:&[u8])->io::Result<(DesktopInst
     let manifest:Manifest=serde_json::from_slice(bytes).map_err(|_|failure())?;
     if manifest.version!=1||manifest.tier!="trusted_bun_script"||manifest.directory.len()!=64||!manifest.directory.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||manifest.build_id.is_empty()||manifest.build_id.len()>128||manifest.driver.build_id!=manifest.build_id||manifest.engine.build_id!=manifest.build_id||manifest.helper.path!="owner.exe"||manifest.runtime.path!="runtime/bun.exe"||manifest.driver.entry.path!="driver/driver.js"||manifest.engine.entry.path!="engine/engine.js"{return Err(failure())}
     crate::reviewed_artifact::safe_absolute(resources)?;
-    // Tauri resource_dir is a verbatim Windows path. Preserve the same file objects,
-    // but serialize local ordinary paths at the existing trusted-script ABI boundary.
     let resources=PathBuf::from(crate::desktop_bootstrap::script_directory(resources)?);
     let root=resources.join("managed").join(manifest.directory);
     let runtime=artifact(&root,&manifest.runtime)?;
@@ -35,7 +33,6 @@ fn installation(resources:&Path,data:&Path,bytes:&[u8])->io::Result<(DesktopInst
     let normal=NormalProviderResources{manifest:artifact(&root,&manifest.normal.manifest)?,outer:artifact(&root,&manifest.normal.outer)?,outer_bytes:manifest.normal.outer.bytes,runtime_bytes:manifest.runtime.bytes,references:crate::supervisor::normal_provider::FixedReferences::parse(&manifest.normal.references)?};
     let script=|closure:Closure|->io::Result<ScriptInstall>{Ok(ScriptInstall{runtime:runtime.clone(),script:artifact(&root,&closure.entry)?,assets:closure.assets})};
     let custody=data.join("managed-desktop");
-    // Artifact validation precedes any new owner/data writes. reviewed() retains all file/ancestor pins.
     let install=DesktopInstall{helper:artifact(&root,&manifest.helper)?,driver:Some(script(manifest.driver)?),engine:script(manifest.engine)?,source_root:custody.join("source"),deployment_root:custody.join("deployment"),working_directory:custody.join("deployment/work"),engine_args:vec![],build_id:manifest.build_id,startup:crate::desktop_bootstrap::DesktopStartup::Ordinary};
     let _pins=normal.closure(&install.engine,&install.build_id,data)?.pin_resources(std::time::Instant::now()+std::time::Duration::from_secs(30))?;
     Ok((install,normal))

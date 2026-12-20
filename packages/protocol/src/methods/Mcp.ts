@@ -7,17 +7,14 @@ import { page } from "../wire/Pagination";
 
 const str = z.string();
 
-/** The words of `McpLoading` of core. */
 const Loading = z.enum(["always", "on_demand"]);
 
-/** One tool an MCP server put in the registry. */
 const McpToolView = z.object({
   name: str.meta({ description: "The name in the `tools` registry: `<server>___<tool>`" }),
   description: str,
   access: str.meta({ description: "`read`, `write` or `unknown`: a tool is `read` only when its server says so and is trusted" }),
 });
 
-/** One MCP server: where it points, whether it is connected, and its tools. Never a header, a variable or a token. */
 export const McpServerView = z.object({
   id: str,
   transport: z.enum(["http", "stdio"]),
@@ -33,7 +30,6 @@ export const McpServerView = z.object({
 
 const serverId = str.regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, "lowercase words joined by single hyphens").meta({ description: "The server's id: its tools are `<id>___<tool>`" });
 
-/** One server a client attaches to a session. Values the client gives (headers, env) are held for the session and never shown: a view carries only the target. */
 const SessionServer = z.strictObject({
   name: str.min(1).meta({ description: "The client's name for it; the id becomes `acp-<short session id>-<name>`" }),
   url: str.optional().meta({ description: "An http server" }),

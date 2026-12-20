@@ -40,7 +40,6 @@ describe("carryOver", () => {
     return out;
   };
   const rows: readonly (readonly [string, FindingState, boolean, boolean, boolean, boolean, CarryAction, FindingState])[] = [
-    // label, state, refound, complete, changed, capped, action, next
     ["pending, re-found", FindingState.Pending, true, true, true, false, CarryAction.Keep, FindingState.Pending],
     ["confirmed, re-found", FindingState.Confirmed, true, true, true, false, CarryAction.Keep, FindingState.Confirmed],
     ["dismissed, re-found", FindingState.Dismissed, true, true, true, false, CarryAction.Suppress, FindingState.Dismissed],

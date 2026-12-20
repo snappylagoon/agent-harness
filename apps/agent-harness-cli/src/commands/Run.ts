@@ -12,7 +12,6 @@ import type { TurnOptions, TurnResult } from "../Turn";
 import { uploadFile } from "./Files";
 import { newSession } from "./Sessions";
 
-/** Flags `run` and `chat` share: which session, how a turn is set up, and what happens when it asks. */
 const TURN_FLAGS = [
   flag("session", "string", "Continue this session (default: a new one)", { value: "<id>" }),
   flag("continue", "boolean", "Continue your most recent active session (conflicts with --session)"),
@@ -41,7 +40,6 @@ function exitOf(result: TurnResult): number {
   return turnSucceeded(result) ? EXIT.ok : EXIT.turnFailed;
 }
 
-/** The session a turn goes to: `--session`, the latest active one with `--continue`, else a new one. */
 async function sessionOf(ctx: Context): Promise<string> {
   const given = ctx.flags.string("session");
   if (ctx.flags.bool("continue")) {
@@ -103,7 +101,6 @@ const run: Command = {
   },
 };
 
-/** Waits for a line; Ctrl+C at the prompt ends the wait (the pending read is left behind: the program is leaving). */
 async function promptLine(io: Io, prompt: string): Promise<{ readonly line: string | null; readonly interrupted: boolean }> {
   const signal = io.signal;
   if (signal === undefined) {
@@ -120,7 +117,6 @@ async function promptLine(io: Io, prompt: string): Promise<{ readonly line: stri
   return got === "interrupted" ? { line: null, interrupted: true } : { line: got, interrupted: false };
 }
 
-/** A line that starts with `/` and is not one of the chat's own: the server resolves and runs the command (docs/COMMANDS.md). */
 async function runSlashCommand(ctx: Context, sessionId: string, line: string, options: TurnOptions): Promise<TurnResult | null> {
   const space = line.search(/\s/);
   const name = space === -1 ? line : line.slice(0, space);
@@ -134,7 +130,6 @@ async function runSlashCommand(ctx: Context, sessionId: string, line: string, op
       ctx.note(`done by the app: ${result.command} has no effect in the CLI`);
       return null;
     default:
-      // a prompt command: its expansion was sent as a message, so a turn started (or queued behind the one in flight)
       if (result.turn === null) {
         ctx.note(`queued behind the turn in flight (${result.waitingOn?.queueDepth ?? "?"} waiting)`);
         return null;
@@ -184,7 +179,6 @@ const chat: Command = {
           throw error;
         }
         if (error.code === CLIENT_ERROR_CODES.aborted) {
-          // Ctrl+C: followTurn canceled this turn and said so; the next one starts clean
           ctx.io.rearm?.();
           continue;
         }

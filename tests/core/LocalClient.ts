@@ -7,7 +7,6 @@ import { MODEL_LABS_ENV, MODEL_PROVIDERS_ENV, enabledProviderModels, loadModelFi
 
 const CONFIG = join(import.meta.dir, "..", "..", "config");
 
-/** A client over the shipped catalogue (provider `local`, model `whisper-tiny`), with the given port, if any, as the local transcriber. */
 export function localClient(port?: LocalTranscriber): AiClient {
   const files = loadModelFiles({ [MODEL_LABS_ENV]: join(CONFIG, "model_labs.yaml"), [MODEL_PROVIDERS_ENV]: join(CONFIG, "model_providers.yaml") });
   return buildClient({

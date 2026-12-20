@@ -1,6 +1,6 @@
-//! Task-only, std-only one-shot transport. No production installer or launch path activates it.
-//! The caller must bind the returned scope to the current held native registration and complete
-//! immutable engine closure before launch. This module never accepts a credential name or env map.
+
+
+
 use super::reviewed_artifact::{PinnedArtifact, ReviewedArtifact};
 use super::windows_owner::{
     acceptance_input_finished, acceptance_read_byte, acceptance_stdin, self_identity,
@@ -44,7 +44,7 @@ fn wipe(bytes: &mut [u8]) {
     std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
 }
 
-/// Manifest entries are data, never caller supplied executable arguments or environment maps.
+
 pub struct ClosureEntry {
     pub path: String,
     pub digest: String,
@@ -73,8 +73,6 @@ pub struct PinnedEngineClosure {
     _pins: Vec<PinnedArtifact>,
 }
 fn json_string(value: &str) -> io::Result<String> {
-    // Paths and fixed build references contain no controls. JSON.stringify emits the
-    // same UTF-8/quote/backslash representation for this bounded alphabet.
     if value.chars().any(|c| c < ' ') {
         return Err(refused());
     }
@@ -136,8 +134,8 @@ fn canonical_configuration(bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 impl EngineClosure {
-    /// Full native pin/verify, including exact canonical manifest bytes. No omitted
-    /// companion, alternate runtime or configuration replacement can acquire a slot.
+
+
     pub fn pin(&self, deadline: Instant) -> io::Result<PinnedEngineClosure> {
         if !hex_id(&self.build_id, 40)
             || self.assets.len() > 32
@@ -246,8 +244,8 @@ impl Default for AcceptanceGate {
         Self(Arc::new((Mutex::new(FetchState::Empty), Condvar::new())))
     }
 }
-/// Keeps the immutable closure pinned for the entire exact engine lifetime. The owner
-/// stores this fact beside its retained engine handle, independently of credential bytes.
+
+
 pub struct ConsumedEngineGrant {
     _binding: Arc<BoundEngine>,
 }
@@ -319,8 +317,6 @@ impl AcceptanceGate {
                     };
                 }
                 gate.0 .1.notify_all();
-                // Ready bytes have the same finite lifetime as a pending fetch. A
-                // client that never waits or launches cannot retain a ready secret.
                 while matches!(&*state,FetchState::Ready{binding:active,..} if Arc::ptr_eq(active,&binding))
                 {
                     let remaining = binding.deadline.saturating_duration_since(Instant::now());
@@ -417,8 +413,6 @@ impl AcceptanceGate {
             return Err(refused());
         }
         let closure = &binding.closure;
-        // A single fixed model invocation. No keys reach preflight, cleanup, controller,
-        // helper or an alternate script, configuration, executable or environment map.
         let same = |value: &str, expected: &Path| {
             Path::new(value).canonicalize().is_ok_and(|value| {
                 expected
@@ -446,8 +440,6 @@ impl AcceptanceGate {
                 path.to_str()
                     .map(|text| text.strip_prefix("\\\\?\\").unwrap_or(text).to_owned())
             };
-            // The exact native spelling is fixed too: do not hand Bun a mutable
-            // drive mapping, reparse alias, ancestor or sibling for the same grant.
             if ordinary(Path::new(&argv[4])) != ordinary(&closure.data_directory) {
                 return Err(refused());
             }
@@ -478,7 +470,7 @@ impl AcceptanceGate {
     }
 }
 
-/// No Debug/Clone/Display: values must never enter diagnostics or general metadata.
+
 pub struct EngineCredential(Vec<u8>);
 impl Drop for EngineCredential {
     fn drop(&mut self) {
@@ -496,7 +488,7 @@ impl EngineCredential {
         }
         Ok(secret)
     }
-    /// Only the fixed engine environment builder may use the bytes; they are not a generic getter.
+
     pub(crate) fn engine_bytes(&self) -> &[u8] {
         &self.0
     }
@@ -631,7 +623,6 @@ impl Publisher {
             self.revoke();
             return "REFUSED".into();
         }
-        // A foreign process or stale scope cannot consume or cancel the legitimate owner's slot.
         if !self.owner.accepts(caller) || self.scope.fetch_frame().ok().as_deref() != Some(input) {
             return "REFUSED".into();
         }
@@ -649,8 +640,6 @@ impl Publisher {
             && self.outer.as_ref().is_none_or(|outer| outer.is_running())
         {
             pipe.exchange_from(self.deadline, |frame, caller| self.request(frame, &caller))?;
-            // Keep the consumed slot until its bounded deadline so exact duplicates receive a
-            // refusal rather than being mistaken for a publisher startup race.
         }
         self.revoke();
         Ok(())
@@ -670,8 +659,8 @@ fn line(input: &mut File, maximum: usize, deadline: Instant) -> io::Result<Strin
     }
     String::from_utf8(bytes).map_err(|_| refused())
 }
-/// DEEPSEEK1 + ARM1 are read only from the OS-verified anonymous input channel. No key
-/// bytes are accepted from arguments, environment, records, named-pipe requests or files.
+
+
 pub fn publisher_from_stdin(outer: &DesktopClient, deadline: Instant) -> io::Result<Publisher> {
     let mut input = acceptance_stdin(outer)?;
     let header = line(&mut input, 256, deadline)?;

@@ -4,12 +4,7 @@ import type { IImportListed } from "./Imports";
 import { MarketplaceError, MarketplaceErrorCode, Scope } from "./Store";
 import type { IInstalled, IPluginListed, MarketplaceStore } from "./Store";
 
-/**
- * What the desktop app's Skills tab does with the marketplace (docs/MARKETPLACE.md, "The app"): one facade over the store and the skill imports, with the shapes
- * the protocol's `marketplace.*` methods answer. It adds nothing the `/plugin:*` commands cannot do; it gives them structure instead of text.
- */
 
-/** What an entry of a marketplace, or a skill repository, is: the third one is a repository that is only a tree of `SKILL.md` folders. */
 export const MarketplaceKind = { Marketplace: "marketplace", Plugin: "plugin", Skills: "skills" } as const;
 export type MarketplaceKind = (typeof MarketplaceKind)[keyof typeof MarketplaceKind];
 
@@ -18,7 +13,6 @@ export interface IMarketplaceListed {
   readonly plugins: readonly IPluginListed[];
   readonly installed: readonly IInstalled[];
   readonly imports: readonly IImportListed[];
-  /** The scopes an install may use here: `user`, and the project's two when the host has a project. */
   readonly scopes: readonly Scope[];
 }
 
@@ -36,14 +30,11 @@ export interface IMarketplaceInspected {
 export interface IMarketplaceDone {
   readonly kind: MarketplaceKind;
   readonly ref: string;
-  /** What it is now called: the marketplace's own name, the plugin spec or the import's name. */
   readonly name: string;
   readonly message: string;
-  /** False when nothing changed (the same version was already there). */
   readonly changed: boolean;
 }
 
-/** What an upload gives back: where the zip waits (`ref`, a source for `inspect` and `add` of kind `skills`), the name it will import as, and its size. */
 export interface IMarketplaceUploaded {
   readonly ref: string;
   readonly name: string;
@@ -52,7 +43,6 @@ export interface IMarketplaceUploaded {
 
 export interface IMarketplaceAdminCall {
   readonly kind: MarketplaceKind;
-  /** A source (a marketplace folder, `owner/repo`, a git URL), a plugin as `plugin@marketplace`, or the name of what is already added. */
   readonly ref: string;
   readonly scope?: Scope;
   readonly trusted?: boolean;
@@ -84,7 +74,6 @@ export class MarketplaceAdmin {
     };
   }
 
-  /** What `ref` would bring in, without bringing it. A marketplace holds no code of its own: nothing to inspect. */
   inspect(call: Pick<IMarketplaceAdminCall, "kind" | "ref">): IMarketplaceInspected {
     switch (call.kind) {
       case MarketplaceKind.Plugin: {
@@ -100,12 +89,10 @@ export class MarketplaceAdmin {
     }
   }
 
-  /** Keep a zip the page uploaded (a zip it was given, or a folder it zipped) as a source for a skill import. Nothing is read from it until `inspect` or `add`. */
   upload(name: string, data: Uint8Array): IMarketplaceUploaded {
     return this.imports.stage(name, data);
   }
 
-  /** Add a marketplace, install a plugin, or import a skill repository. The last two need `trusted`. */
   add(call: IMarketplaceAdminCall): IMarketplaceDone {
     switch (call.kind) {
       case MarketplaceKind.Marketplace: {
@@ -126,7 +113,6 @@ export class MarketplaceAdmin {
     }
   }
 
-  /** Fetch again: a marketplace (git), an installed plugin, or an imported skill repository. */
   update(call: IMarketplaceAdminCall): IMarketplaceDone {
     switch (call.kind) {
       case MarketplaceKind.Marketplace: {
@@ -147,7 +133,6 @@ export class MarketplaceAdmin {
     }
   }
 
-  /** Remove a marketplace (refused while something installed came from it), uninstall a plugin, or delete an import. */
   remove(call: Omit<IMarketplaceAdminCall, "trusted">): IMarketplaceDone {
     switch (call.kind) {
       case MarketplaceKind.Marketplace:
@@ -164,7 +149,6 @@ export class MarketplaceAdmin {
     }
   }
 
-  /** Turn an installed plugin on or off in a scope (an import is on until it is removed). */
   setEnabled(call: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone {
     this.store.setEnabled(call.ref, call.enabled, scopeIn(this.store, call.scope));
     return { kind: MarketplaceKind.Plugin, ref: call.ref, name: call.ref, message: `${call.enabled ? "Enabled" : "Disabled"} ${call.ref}.`, changed: true };

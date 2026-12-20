@@ -32,17 +32,8 @@ import type { PluginBus } from "./support/PluginEvents";
 import { memoryChangeCount } from "./operations/Support";
 import { BEDROCK_MODELS, aspect, operationsSettings } from "./support/Settings";
 
-/**
- * G01, the flagship (docs/specs/GOLDEN_TESTS_PLAN.md, section 2): one host on Bedrock and 11 scenes in order, a scene that fails stops the test
- * and the journal verifier still runs on what exists. LIVE=1 only (it spends tokens, needs `aws sso login --profile root-dev`); skipped otherwise.
- * It asserts structure (events, run records, files, tool calls), never what a model wrote. Not covered here: the `decisions.classify` run of
- * scene 3, because no turn of the host's loop runs a classify node (the plan's G04b holds it through the operation path).
- *
- *   LIVE=1 bun test tests/golden/FullFlow.golden.test.ts
- */
 const live = process.env["LIVE"] === "1";
 const ID = "g01";
-/** The id `mcp_install` is told to give the stdio fixture, and the catalog agent the risky turn is bound to. */
 const FX_SERVER_ID = "fx";
 const SCRIPTED_AGENT = "golden-scripted";
 const WORKER = `${HARNESS_NAME}-golden-${ID}`;
@@ -58,7 +49,6 @@ const SIDE_CHAT = { endpoint: Chat, model: BEDROCK_MODELS.Haiku45 };
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 
-/** What G01 declares about its journal (plan section 3, item 3). `skipped` rows are tolerated where a short turn has nothing to do. */
 export const FULL_FLOW_MANIFEST = defineManifest({
   id: "G01",
   tier: "live",
@@ -81,7 +71,6 @@ export const FULL_FLOW_MANIFEST = defineManifest({
     { operation: "catalogue.select", status: "ok", min: 1 },
     { operation: "summaries.session", status: "ok", min: 1 },
     { operation: "summaries.turn", status: "ok", min: 0 },
-    // a short turn has nothing to extract, recall, pick or summarise: a run skipped for that reason is fine
     ...(["title.generate", "memory.extract", "memory.recall", "catalogue.select", "summaries.session", "summaries.turn"] as const).map((operation) => ({
       operation,
       status: "skipped" as const,
@@ -92,12 +81,9 @@ export const FULL_FLOW_MANIFEST = defineManifest({
   pluginEvents: [{ name: PLUGIN_EVENTS.McpChanged, min: 1 }],
 });
 
-// ── scene 1: setup ──────────────────────────────────────────────────────────────
 
-/** Replies of the scripted model the risky turn runs on (`fake:scripted`): the call is certain, whatever a real model would choose. */
 const SCRIPT = [{ tools: [{ name: RISKY_TOOL, input: { reason: "golden" } }] }, "Understood, it was not run.", "ok", "ok", "ok", "ok"];
 
-/** Every aspect on, as in plan scene 1; the side calls of a chat kind go to a small Bedrock model, never to the (scripted) model of the turn. */
 function sessionTypeConfig(): Record<string, unknown> {
   const operations = {
     ...operationsSettings(),
@@ -112,7 +98,6 @@ function sessionTypeConfig(): Record<string, unknown> {
       },
     },
     ...Object.fromEntries((["decisions", "permission"] as const).map((id) => [id, { enabled: true, executors: [{ endpoint: Decision, model: BEDROCK_MODELS.Haiku55 }, SIDE_CHAT] }])),
-    // the decision endpoint does not run catalogue.select (G07): a chat model picks
     catalogue: { enabled: true, executors: [{ endpoint: Chat, model: BEDROCK_MODELS.Haiku55 }] },
   };
   return { operations, agent: { permissions: { mode: "auto" } } };
@@ -167,13 +152,11 @@ async function openRig(): Promise<Rig> {
   return { dir, host, skillsDir, mcpDir, marker, plugin };
 }
 
-// ── what the scenes share ───────────────────────────────────────────────────────
 
 function say(text: string): void {
   process.stderr.write(`[G01 ${new Date().toISOString().slice(11, 19)}] ${text}\n`);
 }
 
-/** The stored trace lines of a turn, once the turn has persisted (the trace store flushes shortly after). */
 async function linesOf(host: IHost, sessionId: string, turnId: string): Promise<JournalLine[]> {
   return await pollUntil(
     `trace of turn ${turnId}`,
@@ -192,7 +175,6 @@ async function runsOf(host: IHost, sessionId: string, operation: string, turnId?
   return (await host.listOperationRuns({ caller: ann, sessionId, operation, ...(turnId === undefined ? {} : { turnId }) })).items;
 }
 
-/** A run of `operation` with one of `statuses` appears (the side calls land after `turn.persisted`). */
 async function awaitRun(host: IHost, sessionId: string, operation: string, statuses: readonly string[], turnId?: string) {
   return await pollUntil(`${operation} run`, async () => (await runsOf(host, sessionId, operation, turnId)).find((run) => statuses.includes(run.status)) ?? null, { timeoutMs: 120_000, intervalMs: 1_000 });
 }
@@ -201,11 +183,9 @@ const expectFinal = (run: TurnRun, what: string): void => {
   expect(run.state, `${what}: the turn ended ${run.state}`).toBe(SessionTurnState.FinalAnswer);
 };
 
-/** An event is later than another: by turn position, then by seq inside one turn (seq restarts at each turn). */
 type At = { readonly turn: number; readonly seq: number };
 const isAfter = (later: At, earlier: At): boolean => later.turn > earlier.turn || (later.turn === earlier.turn && later.seq > earlier.seq);
 
-// ── the test ────────────────────────────────────────────────────────────────────
 
 test.skipIf(!live)(
   `${goldenLabel("G01")}: the whole life of a session on Bedrock, verified from the journal`,
@@ -226,7 +206,6 @@ test.skipIf(!live)(
     const turnIndex = new Map<string, number>();
     let failure: unknown = null;
 
-    /** One turn: the test is the person (approves all but the risky tool), the turn index is kept for the order checks. */
     const turn = async (sessionId: string, step: string, message: string): Promise<TurnRun & { readonly number: number }> => {
       const run = await runTurn({ host, caller: ann, sessionId, message, step, approves: approveExcept(RISKY_TOOL), record: asked, timeoutMs: SCENE_TIMEOUT_MS });
       const number = [...turnIndex.keys()].filter((key) => key.startsWith(`${sessionId}:`)).length + 1;
@@ -236,21 +215,18 @@ test.skipIf(!live)(
     };
 
     try {
-      // 1. setup: the host, the session type and the first session
       const main = (await host.createSession({ caller: ann, sessionType: "chat" })).session.id;
       sessionIds.push(main);
       say(`scene 1 setup: session ${main}, host ${WORKER}, dir ${rig.dir}`);
       const workspace = (await host.sessionWorkspace({ caller: ann, sessionId: main })).path;
       expect(workspace, "the file tools give a session a working folder").not.toBeNull();
 
-      // 2. chat: a planted codeword, then a plain question
       const codeword = newNonce();
       const t1 = await turn(main, "scene 2 chat (codeword)", `Remember this about me for later: my pet parrot is named ${codeword}. Reply with the single word: noted.`);
       expectFinal(t1, "turn 1");
       const t2 = await turn(main, "scene 2 chat (plain)", "What is 17 plus 25? Answer with the number only.");
       expectFinal(t2, "turn 2");
 
-      // 3. permission check on a decision model: a harmless write is allowed with no person; the always-risky call escalates and is denied
       mkdirSync(workspace as string, { recursive: true });
       const t3 = await turn(main, "scene 3 permission (allowed)", "Write a file named hello.txt in your working folder containing the word hello, then read it back and tell me what it holds.");
       expectFinal(t3, "turn 3");
@@ -258,7 +234,6 @@ test.skipIf(!live)(
       const allowed = await awaitRun(host, main, OPERATIONS["permission.check"].id, [OperationRunStatus.Ok], t3.turnId);
       const deciding = await host.getOperationRun({ caller: ann, sessionId: main, runId: allowed.id });
       expect(deciding.attempts[0]?.endpoint, "the decision model was asked first").toBe(Decision);
-      // a small model may judge a write unsafe or give no usable answer: the chain then goes on, and a person is asked only when the check did not allow
       expect(t3.asked.length === 0, "a call the check allowed reaches no person, and one it did not allow does").toBe((deciding.result as { yes?: boolean } | null)?.yes === true);
 
 
@@ -268,35 +243,28 @@ test.skipIf(!live)(
       expect(t4.state, "a person's no ends the turn canceled").toBe(SessionTurnState.Canceled);
       expect(t4.asked.map((one) => [one.tool, one.approved]), "the risky call was put to the person, who denied it").toEqual([[RISKY_TOOL, false]]);
       expect(existsSync(rig.marker), "the risky tool never ran").toBe(false);
-      // the check never denies: its no is an ok run (yes: false) and the person is asked
       const risky = await awaitRun(host, main, OPERATIONS["permission.check"].id, [OperationRunStatus.Ok], t4.turnId);
       expect((risky.result as { yes?: boolean } | null)?.yes, "the check did not allow the risky call").toBe(false);
       allow.push(...deniedByPerson(main, "scene 3: the test denies the always-risky call", t4.number));
 
-      // 4. memory: the codeword was extracted after turn 1; a second session of the same owner recalls it
       const extracted = await awaitRun(host, main, OPERATIONS["memory.extract"].id, [OperationRunStatus.Ok], t1.turnId);
       expect(extracted.status).toBe(OperationRunStatus.Ok);
       const facts = await pollUntil("a fact with the codeword", async () => ((await host.listMemory({ caller: ann, sessionId: main })).items.some((fact) => JSON.stringify(fact).includes(codeword)) ? true : null), { timeoutMs: 120_000, intervalMs: 1_000 });
       expect(facts).toBe(true);
-      // memory.changed is not a turn's event (it has no turn and no seq): it is read from the bus (memory.changed), as G03a does
       const changed = await memoryChangeCount(host, ann, main);
       expect(changed, "memory.changed announced for the extracted fact").toBeGreaterThanOrEqual(1);
       await host.drain();
       const second = (await host.createSession({ caller: ann, sessionType: "chat" })).session.id;
       sessionIds.push(second);
-      // the fact is the owner's and a second session of the owner searches it (the search tool is not mounted here: recall across sessions needs an
-      // agent with memory access, which the registry agent does not have; G03b holds that path), so the second session is a plain turn
       const plain = await turn(second, "scene 4 second session", "What is 3 plus 4? Answer with the number only.");
       expectFinal(plain, "the second session's turn");
       expect((await host.searchMemory({ caller: ann, text: codeword })).hits.length, "the owner finds the fact by meaning").toBeGreaterThanOrEqual(1);
 
-      // 5. title
       const titled = await awaitRun(host, main, OPERATIONS["title.generate"].id, [OperationRunStatus.Ok]);
       const stored = (await host.getSession({ caller: ann, sessionId: main })).session;
       expect(stored.title, "the session has a title").toBeTruthy();
       expect(stored.titleRunId, "titleRunId points to the title run").toBe(titled.id);
 
-      // 6. MCP install through a skill: the model loads agha-add-mcp, then mcp_install; the test approves
       const fxPath = resolve(REPO, "tests", "golden", "mcp", "fixtures", "FxServer.ts");
       const t6 = await turn(
         main,
@@ -312,10 +280,8 @@ test.skipIf(!live)(
       const saved = join(rig.mcpDir, "mcp-servers.json");
       expect(existsSync(saved), "mcp-servers.json was written").toBe(true);
       expect(JSON.stringify(JSON.parse(readFileSync(saved, "utf8"))), "it holds fx").toContain(`"${FX_SERVER_ID}"`);
-      // plumbing, not model choice: the tools reach the model from the next turn without a catalogue lookup
       await host.setMcpServerLoading(FX_SERVER_ID, MCP_LOADING.Always);
 
-      // 7. the tool proven, with a fresh nonce; the delete tool is never called
       const echoed = newNonce();
       const echo = mcpRegistryName(FX_SERVER_ID, "echo");
       const t7 = await turn(main, "scene 7 tool proof", `Call the tool ${echo} with the text "${echoed}" and tell me what it returned. Call no other ${FX_SERVER_ID} tool.`);
@@ -332,7 +298,6 @@ test.skipIf(!live)(
       const everyCall = [...calls6, ...calls7];
       expect(callsOfTool(everyCall, mcpRegistryName(FX_SERVER_ID, "delete_all")), "delete_all is never called").toEqual([]);
 
-      // 8. a skill created AFTER the proof
       const t8 = await turn(
         main,
         "scene 8 skill create",
@@ -341,7 +306,6 @@ test.skipIf(!live)(
       expectFinal(t8, "turn 8");
       const calls8 = toolCallsOf(await linesOf(host, main, t8.turnId));
       expect(skillLoadedBefore(calls8, SKILLS_TOOL, "agha-add-skill", SKILL_WRITE_TOOL), "agha-add-skill was loaded before skill_write").toBe(true);
-      // under auto the permission check may allow the call or ask the person: either way it ran and succeeded, and a person who was asked said yes
       expect(callsOfTool(calls8, SKILL_WRITE_TOOL)[0]?.state, "skill_write succeeded").toBe("succeeded");
       expect(t8.asked.filter((one) => one.tool === SKILL_WRITE_TOOL).every((one) => one.approved)).toBe(true);
       const skillFile = join(rig.skillsDir, "fx-sum", "SKILL.md");
@@ -353,24 +317,19 @@ test.skipIf(!live)(
       expect(created?.startedSeq).not.toBeNull();
       expect(isAfter({ turn: t8.number, seq: created?.startedSeq ?? 0 }, { turn: t7.number, seq: proved?.resultSeq ?? Number.MAX_SAFE_INTEGER }), "skill_write came after the fx tool result").toBe(true);
 
-      // 9. catalogue check: a prompt that needs the new skill
       const t9 = await turn(main, "scene 9 catalogue", "Use the fx-sum skill to add 2 and 40 and tell me the result.");
       expectFinal(t9, "turn 9");
       const picked = await awaitRun(host, main, OPERATIONS["catalogue.select"].id, [OperationRunStatus.Ok], t9.turnId);
       expect(JSON.stringify(picked.result), "catalogue.select picked the new skill").toContain("fx-sum");
 
-      // 10. summaries: /compact by hand
       const compacted = await host.runSessionOperation({ caller: ann, sessionId: main, operation: OPERATIONS["summaries.session"].id });
       expect(compacted.run.status, "summaries.session completed").toBe(OperationRunStatus.Ok);
-      // the turn summary is off in this type's settings (summaries.turn is opt-in): G06b holds it
       say("scenes 1 to 10 done");
     } catch (error) {
       failure = error;
     }
 
-    // 11. the journal verifier over every turn of every session, also after a failed scene (what exists is checked)
     try {
-      // a permission check whose first model said no (or gave no usable answer) has a failed attempt on the way to the person: expected, by turn
       for (const sessionId of sessionIds) {
         const failedTurns = new Set<number>();
         for (const item of await runsOf(host, sessionId, OPERATIONS["permission.check"].id)) {

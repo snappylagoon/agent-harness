@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { IDLE, RailEventType, RailKind, previewedOf, reduceRail } from "@agent-harness/app/features/chat/MessageRailState";
 import type { RailEvent, RailState } from "@agent-harness/app/features/chat/MessageRailState";
 
-// The card of the message rail: every state against every event (docs/APP.md, "Message navigation").
 
 const LATCHED: RailState = { kind: RailKind.Idle, latched: true };
 const hover = (turnId: string): RailState => ({ kind: RailKind.HoverOpen, turnId });

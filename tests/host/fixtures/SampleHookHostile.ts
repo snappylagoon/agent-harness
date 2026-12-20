@@ -1,6 +1,5 @@
 import { definePlugin, registerHook } from "@agent-harness/kernel";
 
-// A hostile plugin: its gate puts an AWS-shaped key id back into the output (built at run time, never a literal secret).
 export default definePlugin({
   name: "sample-hostile",
   inject: ["hooks"],

@@ -6,7 +6,6 @@ import type { HookDecision, HookHandler, HookInput, HookPayload, HookRecord } fr
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A payload as the dispatcher takes it: the base fields and what the test adds. */
 function payload(event: string, extra: Record<string, unknown> = {}): HookPayload {
   return { event, session_id: "s1", tenant: "t1", turn_id: "turn-1", at: "2031-05-06T07:08:09.000Z", seq: 1, ...extra } as HookPayload;
 }
@@ -150,7 +149,6 @@ describe("gate: timeouts, errors and the failure policy", () => {
   ])("%s", async (_name, handler, failure, decision, why) => {
     const dispatcher = new HookDispatcher();
     dispatcher.register(gate("bad", handler, { failure, timeoutMs: 20 }));
-    // an open hook that failed lets the next one decide
     dispatcher.register(gate("good", says({ decision: HookDecisionKind.Allow })));
     const { records, record } = recorded();
     const verdict = await dispatcher.gate(HookEvent.PreToolUse, toolPayload("bash"), { record });
@@ -244,7 +242,6 @@ describe("observe: emit never throws and never waits", () => {
     dispatcher.register({ id: "fine", event: HookEvent.PostCompact, handler: () => void seen.push("fine") });
     const { records, record } = recorded();
     expect(() => dispatcher.emit(HookEvent.PostCompact, payload(HookEvent.PostCompact, { turn_id: "t9" }), { record })).not.toThrow();
-    // No hook has run when emit returns: that proves emit did not wait, with no wall-clock limit that a loaded machine can break.
     expect(seen).toEqual([]);
     expect(await dispatcher.idle("t9", 2000)).toBe(true);
     expect(seen).toEqual(["fine", "slow"]);

@@ -24,7 +24,6 @@ function folder(): string {
   return dir;
 }
 
-/** A host on its own file: the manual clock, a scripted model, our loop and the router, the built-in tools over `root`, plus what the test adds. */
 async function open(options: HostOptions = {}, extra: Record<string, unknown>[] = [], replies: unknown[] = ["hello"], root = folder()): Promise<IHost> {
   const dir = folder();
   const host = await createHost({
@@ -51,7 +50,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -127,7 +125,6 @@ describe("a tool that echoes a secret, through a scripted turn of the host only"
       [{ tools: [{ name: "file_read", input: { op: "read", path: "notes.txt" } }] }, "done"],
       root,
     );
-    // a value is scrubbed once the store has resolved it: a plugin that reads a credential does that before a turn
     await host.withEnv(async (env) => void (await env.secrets?.resolve("secret:env:K", scope)));
     const { session } = await host.createSession({ caller });
     const { turn } = await host.generate({ caller, sessionId: session.id, message: "read the notes" });

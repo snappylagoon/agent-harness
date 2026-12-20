@@ -13,7 +13,6 @@ import {
 
 export type BusHarness = {
   bus: Bus;
-  /** Forces the retention: drops every event with seq below `floor`, so the floor becomes `floor`. */
   trimTo?(floor: number): Promise<void> | void;
   close?(): Promise<void> | void;
 };
@@ -36,7 +35,6 @@ export async function take(iterator: AsyncIterator<BusEvent | BusGap>, count: nu
   return items;
 }
 
-/** The cases every `Bus` must pass. A new implementation (StoredBus) calls this with its own `makeBus`. */
 export function busContract(name: string, makeBus: () => Promise<BusHarness> | BusHarness): void {
   describe(`${name} bus contract`, () => {
     const withBus = async (body: (harness: BusHarness) => Promise<void>): Promise<void> => {

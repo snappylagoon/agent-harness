@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { StripMode, stripModeOf } from "@agent-harness/app/features/layout/TabStripFit";
 import { RightSidebarToggleSite, rightToggleDraws } from "@agent-harness/app/features/surfaces/RightSidebarToggle";
 
-// The strip is 800 wide; the other parts of it (the sidebar toggle's room, other actions) reserve 80, so 720 is the room for the tabs and the "+" (32).
 
 const strip = { stripWidth: 800, reservedWidth: 80, plusWidth: 32 };
 

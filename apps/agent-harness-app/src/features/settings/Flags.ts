@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-// Options of the app itself (not of the host), kept in the browser storage of this window: what to show, not how the agent behaves. Storage can
-// be missing or blocked, so every read and write is guarded and the defaults apply.
 
 export type FlagName = "traceLinks" | "dockEnabled" | "askNotices" | "composerCodemirror";
 
@@ -30,15 +28,12 @@ function current(): Readonly<Record<string, boolean>> {
   return snapshot;
 }
 
-// Defaults the tests pin in place of the table's fallback (a test that clears the storage still sees the pinned value). The app never calls it.
 const pinned: Partial<Record<FlagName, boolean>> = {};
 
-/** For the tests: use `value` as the default of a flag, whatever the table says. */
 export function pinFlagDefault(name: FlagName, value: boolean): void {
   pinned[name] = value;
 }
 
-/** The value of a flag: what was stored, else the pinned test default, else its default. */
 export const flagValue = (name: FlagName, stored: Readonly<Record<string, boolean>> = current()): boolean => stored[name] ?? pinned[name] ?? FLAGS.find((flag) => flag.name === name)!.fallback;
 
 export function setFlag(name: FlagName, value: boolean): void {
@@ -46,12 +41,10 @@ export function setFlag(name: FlagName, value: boolean): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
   } catch {
-    // Not stored: the choice holds until the window closes.
   }
   listeners.forEach((listener) => listener());
 }
 
-/** Forget what is in memory (the tests, which swap the storage under it). */
 export function resetFlags(): void {
   snapshot = null;
   listeners.forEach((listener) => listener());

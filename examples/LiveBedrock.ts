@@ -1,6 +1,5 @@
 import { defaultClient, isAiCallError, aiMessageText } from "@agent-harness/core";
 
-// Credentials come from the ambient AWS chain: AWS_PROFILE=root-dev (after `aws sso login --profile root-dev`).
 const model = process.argv[2] ?? "bedrock-eu:eu.anthropic.claude-haiku-4-5-20251001-v1:0";
 const client = defaultClient();
 

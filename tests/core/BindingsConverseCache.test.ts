@@ -12,7 +12,6 @@ import { WEATHER_TOOL, text, textContext, userMessage } from "./BindingsSupport"
 const POINT = { kind: "cache_point" };
 const ONE_HOUR = { kind: "cache_point", ttl: AiCacheTtl.OneHour };
 
-/** A request with a system block and a tool, a cache point where each flag says, of the given lifetime. */
 function built(where: { system?: boolean; tools?: boolean; message?: boolean }, point: Record<string, unknown> = POINT): Wire {
   const context = {
     ...textContext({
@@ -38,7 +37,6 @@ const toolsOf = (request: Wire): unknown[] => (request["toolConfig"] as { tools:
 const contentOf = (request: Wire): unknown[] => (request["messages"] as { content: unknown[] }[])[0]!.content;
 
 describe("Converse request: where the cache points go", () => {
-  // message-end only is what a request carried before: no system point, no tool point, no ttl key
   const cases: { name: string; where: Parameters<typeof built>[0]; point?: Record<string, unknown>; system: unknown[]; tools: number; content: unknown[] }[] = [
     { name: "message end only", where: { message: true }, system: [{ text: "be brief" }], tools: 1, content: [{ text: "hi" }, DEFAULT] },
     { name: "and the system", where: { message: true, system: true }, system: [{ text: "be brief" }, DEFAULT], tools: 1, content: [{ text: "hi" }, DEFAULT] },
@@ -86,7 +84,6 @@ describe("documented minimum cacheable prefix of a Claude model", () => {
     ["anthropic.claude-sonnet-5-5", 512],
     ["anthropic.claude-haiku-5-5", 512],
     ["anthropic.claude-opus-5-5", 512],
-    // the table does not list it: unknown, so nothing is built on it
     ["eu.anthropic.claude-sonnet-4-5-20250929-v1:0", undefined],
   ];
   test.each(rows)("%s", (id, minimum) => {

@@ -1,22 +1,3 @@
-/**
- * Feedback: `rateTurn`, `rateMessage`, `edit*`, `remove*`, `getFeedback`: a person's 1, 2, 3 rating of a turn or of one
- * answer of it, and the way to fix or take back one given by accident.
- *
- * The platform's run rating, carried over: one rating per person and target, a different rating updates it in place, the
- * same one touches nothing. Giving a new rating enforces:
- *
- * - the rater is the caller, a person (a service has no opinion to record), and the session is theirs;
- * - the turn is terminal: a turn still in flight has no outcome to judge;
- * - the session's type collects feedback (`SessionConfig.feedback.collect`, set on the type; a type with no settings does
- *   not);
- * - only an assistant's answer is rated, never the user's message, a tool result or a step record.
- *
- * Editing and removing touch only the caller's own rating and skip those last three rules.
- *
- * Every write carries a `SessionFeedbackAttribution` and passes `checkAttribution` before anything is written, against the
- * rating it would change. **A claimed write never changes a verified rating** (`attribution_rejected`); a verified one may
- * change a claimed one, and the row then says `verified`.
- */
 
 import { AiCallerKind } from "@agent-harness/core/Caller";
 import type { AiCaller } from "@agent-harness/core/Caller";
@@ -41,7 +22,6 @@ import type {
 import { loadSession } from "./Support";
 import type { SessionEnv } from "./Support";
 
-/** Every rating, so a client never has to guess a missing key means none. */
 export type Tally = Readonly<Record<SessionRating, number>>;
 
 export type AttributionRule = (attribution: SessionFeedbackAttribution, existing: SessionFeedback | null) => void;
@@ -68,7 +48,6 @@ function checkMessageId(messageId: string): void {
   }
 }
 
-// ── attribution ────────────────────────────────────────────────────────────────
 
 function claimedNeverChangesVerified(attribution: SessionFeedbackAttribution, existing: SessionFeedback | null): void {
   if (
@@ -80,22 +59,15 @@ function claimedNeverChangesVerified(attribution: SessionFeedbackAttribution, ex
   }
 }
 
-/**
- * Each refuses a write by throwing, given its attribution and the rating it would change (null: a new one). A rule added
- * here applies to every write at once: rate, edit and remove.
- */
 export const ATTRIBUTION_RULES: readonly AttributionRule[] = [claimedNeverChangesVerified];
 
-/** Run every rule, before anything is written: a refusal leaves nothing behind. */
 export function checkAttribution(attribution: SessionFeedbackAttribution, existing: SessionFeedback | null): void {
   for (const rule of ATTRIBUTION_RULES) {
     rule(attribution, existing);
   }
 }
 
-// ── the target ─────────────────────────────────────────────────────────────────
 
-/** The turn of the caller's own session, when the caller is a person: all that touching a rating of one's own needs. */
 async function ownTurn(
   env: SessionEnv,
   sessionId: string,
@@ -113,7 +85,6 @@ async function ownTurn(
   return [session, turn];
 }
 
-/** The turn, once the caller may give a new rating to it, or the reason they may not. */
 async function rateableTurn(env: SessionEnv, sessionId: string, turnId: string, caller: AiCaller): Promise<SessionTurn> {
   const [session, turn] = await ownTurn(env, sessionId, turnId, caller);
   if (!sessionTurnStateTerminal(turn.state)) {
@@ -130,12 +101,9 @@ async function requireCollecting(env: SessionEnv, session: Session): Promise<voi
   }
 }
 
-// ── rate a turn ────────────────────────────────────────────────────────────────
 
 export type RateTurnInput = {
-  /** The rater: never a body field. */
   readonly caller: AiCaller;
-  /** How far the client vouches for the caller: required, never assumed. */
   readonly attribution: SessionFeedbackAttribution;
   readonly sessionId: string;
   readonly turnId: string;
@@ -145,7 +113,6 @@ export type RateTurnInput = {
 
 export type RateTurnOutput = {
   readonly feedback: SessionTurnFeedback;
-  /** False when the same rating, comment and attribution were already there: nothing was written. */
   readonly changed: boolean;
   readonly tally: Tally;
 };
@@ -180,7 +147,6 @@ export async function rateTurn(env: SessionEnv, input: RateTurnInput): Promise<R
   return { feedback, changed, tally: tallyOf(await repository.turnTally(turn.id)) };
 }
 
-// ── rate a message ─────────────────────────────────────────────────────────────
 
 export type RateMessageInput = {
   readonly caller: AiCaller;
@@ -242,12 +208,7 @@ export async function rateMessage(env: SessionEnv, input: RateMessageInput): Pro
   return { feedback, changed, tally: tallyOf(await repository.messageTally(turn.id, messageId)) };
 }
 
-// ── edit and remove ────────────────────────────────────────────────────────────
-//
-// A rating given by accident is the caller's to fix. These touch only the caller's own rating (it is keyed by who gave it)
-// and skip the rules for giving a new one. The attribution rules still apply.
 
-/** Change what is there; what is left out is kept. `comment: null` clears the comment, leaving it `undefined` keeps it. */
 export type EditTurnFeedbackInput = {
   readonly caller: AiCaller;
   readonly attribution: SessionFeedbackAttribution;
@@ -263,10 +224,6 @@ export type EditMessageFeedbackInput = EditTurnFeedbackInput & { readonly messag
 
 export type EditMessageFeedbackOutput = RateMessageOutput;
 
-/**
- * Apply an edit to a rating the caller has: a rating left out is kept, and so is a comment left out. The attribution is
- * always the edit's: the row says how far whoever changed it last was trusted.
- */
 function edited(feedback: SessionFeedback, input: EditTurnFeedbackInput, at: Date): boolean {
   checkAttribution(input.attribution, feedback);
   return sessionFeedbackRate(
@@ -320,7 +277,6 @@ export type RemoveTurnFeedbackInput = {
 };
 
 export type RemoveTurnFeedbackOutput = {
-  /** False when there was nothing to remove: taking a rating back twice is not an error. */
   readonly removed: boolean;
   readonly tally: Tally;
 };
@@ -329,7 +285,6 @@ export type RemoveMessageFeedbackInput = RemoveTurnFeedbackInput & { readonly me
 
 export type RemoveMessageFeedbackOutput = RemoveTurnFeedbackOutput;
 
-/** Take the caller's rating of a turn back, as if it had never been given. */
 export async function removeTurnFeedback(
   env: SessionEnv,
   input: RemoveTurnFeedbackInput,
@@ -344,7 +299,6 @@ export async function removeTurnFeedback(
   return { removed: feedback !== null, tally: tallyOf(await repository.turnTally(turn.id)) };
 }
 
-/** Take the caller's rating of a message back, as if it had never been given. */
 export async function removeMessageFeedback(
   env: SessionEnv,
   input: RemoveMessageFeedbackInput,
@@ -360,12 +314,7 @@ export async function removeMessageFeedback(
   return { removed: feedback !== null, tally: tallyOf(await repository.messageTally(turn.id, input.messageId)) };
 }
 
-// ── read ───────────────────────────────────────────────────────────────────────
 
-/**
- * A turn's, or one message's when `messageId` is given. Reading needs no terminal turn and no collecting type: what was
- * rated stays readable.
- */
 export type GetFeedbackInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;
@@ -374,10 +323,8 @@ export type GetFeedbackInput = {
 };
 
 export type GetFeedbackOutput = {
-  /** Null is a valid answer: nobody has rated this, not an error. */
   readonly myRating: SessionRating | null;
   readonly myComment: string | null;
-  /** The caller's rating whole, its attribution too. */
   readonly mine: SessionTurnFeedback | SessionMessageFeedback | null;
   readonly tally: Tally;
 };

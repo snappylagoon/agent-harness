@@ -1,11 +1,3 @@
-/**
- * `readAgentSession`: the data `agent_session` shows about one session (the tool wiring and the text are elsewhere).
- *
- * It resolves a session id or a job id, asks the same access check the `session` tool's read op asks (`loadSession` with the
- * action `view`, then the host tenant: a missing session, a hidden one and one of another tenant all give the same
- * `SessionNotFound`), reads only the tail of the active timeline (turns from the end, as few as `last` messages need),
- * and derives the state with `agentSessionStateOf`. Nothing is dropped here: the renderer filters content parts.
- */
 import { AGENT_SESSION_DEFAULT_LAST, AGENT_SESSION_MAX_LAST, AgentSessionDetail, AiErrorCode, AiRole, aiMessageText } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { aiJobStateTerminal, jobResultText } from "@agent-harness/agent";
@@ -22,10 +14,8 @@ import { loadSession } from "./services/Support";
 import type { SessionEnv } from "./services/Support";
 
 export type ReadAgentSessionInput = {
-  /** A session id or a job id. */
   readonly target: string;
   readonly caller: AiCaller;
-  /** The tenant the reader runs in: a session of another tenant is not found. */
   readonly tenant: string;
   readonly last?: number;
   readonly before?: string | null;
@@ -45,7 +35,6 @@ function decodeCursor(cursor: string): Place {
   return { depth: Number(match[1]), sequence: Number(match[2]) };
 }
 
-/** A session id, or a job id (its child session). Anything else: not found, in the words every missing session has. */
 async function resolve(env: SessionEnv, target: string): Promise<{ readonly sessionId: string; readonly job: SessionJob | null }> {
   const job = await env.uow.jobs.get(target);
   if (job !== null && job.childSessionId !== null) {
@@ -54,7 +43,6 @@ async function resolve(env: SessionEnv, target: string): Promise<{ readonly sess
   return { sessionId: target, job: null };
 }
 
-/** The newest job whose child session this is, else null (`listBySession` gives a session's jobs newest first). */
 async function jobOfChild(env: SessionEnv, childId: string, parentId: string | null): Promise<SessionJob | null> {
   if (parentId === null) {
     return null;
@@ -88,8 +76,6 @@ export async function readAgentSession(env: SessionEnv, input: ReadAgentSessionI
   const cursor = input.before === undefined || input.before === null ? null : decodeCursor(input.before);
 
   const found = await resolve(env, input.target);
-  // the same check as the `session` tool's read: missing, hidden and foreign tenant are one refusal
-  // every refusal names only what the caller typed: never the child session a job id maps to
   const refused = () => new SessionNotFound("session_not_found", `no session ${input.target}`);
   const session = await loadSession(env, found.sessionId, input.caller, { action: SessionAction.View }).catch((error: unknown) => {
     throw error instanceof SessionNotFound ? refused() : error;
@@ -103,9 +89,6 @@ export async function readAgentSession(env: SessionEnv, input: ReadAgentSessionI
   const currentTurn = await env.uow.turns.current(session.id);
   const job = found.job ?? (await jobOfChild(env, session.id, session.parentSessionId));
 
-  // the tail: from the newest turn back, one turn at a time, until one visible message more than `want` is in hand.
-  // `last` counts the messages that show a line (agentSessionLineOf); the rows between them (tool results, steps) ride along
-  // so that, at `full`, a result still pairs with its call.
   let older = false;
   let window: (AgentSessionView["messages"][number] & { readonly createdAt: Date | null })[] = [];
   if (want > 0) {
@@ -126,7 +109,6 @@ export async function readAgentSession(env: SessionEnv, input: ReadAgentSessionI
       }
     }
     older = seen > want;
-    // cut after the `want`-th visible message (newest first); none visible: nothing to show
     let shownCount = 0;
     let cut = 0;
     for (let i = 0; i < collected.length && shownCount < want; i += 1) {
@@ -137,7 +119,6 @@ export async function readAgentSession(env: SessionEnv, input: ReadAgentSessionI
     }
     window = collected.slice(0, cut).reverse();
   }
-  // the oldest message that shows: rows before it (a result, a step) belong to the page before
   const oldest = window.find((row) => agentSessionLineOf(row.message, detail) !== null);
   const olderCursor = older && oldest !== undefined ? encodeCursor(placeOf(oldest.position)) : null;
 

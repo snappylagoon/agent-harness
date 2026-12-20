@@ -7,7 +7,6 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 
 import { cleanup, render, waitFor, within } from "./Dom";
 
-// The dividers above a turn (what changed since the previous turn), in the DOM on the demo world. Registered by `Ui.test.tsx`.
 
 const WAIT = { timeout: 3000 };
 const SONNET = "bedrock-eu:eu.anthropic.claude-sonnet-5-5";
@@ -15,7 +14,6 @@ const HAIKU = "bedrock-eu:eu.anthropic.claude-haiku-5-5";
 
 const settings = (model: string, reasoning: string) => ({ generation: { text: { model, reasoning } } });
 
-/** The turns of a session have all ended: the next one can be started. */
 async function ended(client: AgentClient, sessionId: string): Promise<void> {
   await waitFor(async () => {
     const turns = (await client.sessions.transcript({ sessionId })).items;
@@ -33,7 +31,6 @@ async function openChat(connection: Connection, sessionId: string) {
   window.location.hash = `#/sessions/${sessionId}`;
   const view = render(<App connection={connection} />);
   await waitFor(() => view.getByText("You said: second"), WAIT);
-  /** The dividers inside each turn's article, in order of the turns. */
   const dividers = () => [...view.container.querySelectorAll<HTMLElement>("article[data-turn]")].map((turn) => [...turn.querySelectorAll("[role=separator]")].map((one) => one.textContent ?? ""));
   return { view, dividers };
 }

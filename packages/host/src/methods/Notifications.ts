@@ -1,9 +1,3 @@
-/**
- * Notifications for a client (`notifications.*`, `presence.set`): the inbox, the preferences and the presence of the one {@link NotificationService} of the host.
- * The service sees every session; each caller is checked here: a row that names a session is listed only when the caller may view that session, as
- * `events.read` does for an event. Inbox state and preferences are per person (the caller): a person with no preference rows reads the legacy one-file
- * setting (`AGENT_HARNESS_NOTIFICATION_PREFERENCES`; with no file it lives in memory) as the default.
- */
 
 import { NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
 import { AiErrorCode, IssueActorKind, SelfEditPhase, SelfEditChildState, type AiCaller } from "@agent-harness/core";
@@ -35,20 +29,16 @@ export type ListNotificationsInput = { readonly caller: AiCaller; readonly inclu
 export type ListNotificationsOutput = { readonly items: readonly NotificationView[]; readonly unseenCount: number };
 export type MarkNotificationsSeenInput = { readonly caller: AiCaller; readonly ids: readonly string[] | null };
 export type DismissNotificationsInput = { readonly caller: AiCaller; readonly ids: readonly string[] };
-/** A report of the caller own client: the person is the authenticated caller, never a parameter. */
 export type PresenceInput = PresenceReport & { readonly caller: AiCaller };
 export type WatchPresenceInput = { readonly caller: AiCaller; readonly sessionId: string; readonly signal?: AbortSignal };
-/** What `presence.watch` yields: the whole viewer list, first as a snapshot, then after each change. */
 export type PresenceWatchItem = { readonly kind: "snapshot" | "changed"; readonly viewers: readonly PresenceViewer[] };
 export const SELF_EDIT_DECISIONS = { Approve: "approve", Reject: "reject" } as const;
 export type SelfEditDecision = (typeof SELF_EDIT_DECISIONS)[keyof typeof SELF_EDIT_DECISIONS];
 export type AnswerSelfEditInput = { readonly caller: AiCaller; readonly approvalId: string; readonly decision: SelfEditDecision };
 
-/** The card's answer goes on the bus as `self_edit.approval_answered`: the waiting promotion script reads it from there (ids and the decision only). */
 export async function answerSelfEditOf(bus: Bus, input: Pick<AnswerSelfEditInput, "approvalId" | "decision">): Promise<void> {
   await bus.publish({ type: EventType.SelfEditApprovalAnswered, source: "host", subject: null, data: { approval_id: input.approvalId, decision: input.decision } });
 }
-/** Approval ids identify retained requests; authorization and the answer append share one transaction. */
 export async function answerSelfEditFor(host: OpsHost, bus: Bus, input: AnswerSelfEditInput): Promise<void> {
   await host.withEnv(async env => {
     const request = await (env.uow as unknown as EventUnit).eventLog.get(input.approvalId);
@@ -77,10 +67,8 @@ export async function answerSelfEditFor(host: OpsHost, bus: Bus, input: AnswerSe
   });
 }
 
-/** The inbox table of a unit: the storage unit has it (`MikroSessionUnitOfWork.notifications`), the sessions port does not name it. */
 const inboxOf = (env: { readonly uow: unknown }): INotificationRepository => (env.uow as { readonly notifications: INotificationRepository }).notifications;
 
-/** The repository on the host's own units: each call is one unit, committed when it returns. */
 export function hostNotificationRepository(host: Pick<OpsHost, "withEnv" | "withReadEnv">): INotificationRepository {
   return {
     add: (record) => host.withEnv((env) => inboxOf(env).add(record)),
@@ -101,7 +89,6 @@ export function hostNotificationRepository(host: Pick<OpsHost, "withEnv" | "with
   };
 }
 
-/** The preferences in a JSON file; a missing, unreadable or malformed file is "nothing stored" (the defaults). With no path: memory. */
 export function filePreferences(path: string | undefined): PreferencesStore {
   let memory: unknown = null;
   return {
@@ -126,7 +113,6 @@ export function filePreferences(path: string | undefined): PreferencesStore {
   };
 }
 
-/** How the rules find people: from the host's own units (session owner, eligible approvers of an ask, issue assignee and creator). */
 export function notificationRecipients(host: Pick<OpsHost, "withEnv" | "withReadEnv" | "tenant">): RecipientContext {
   return {
     ownerOf: (sessionId) => host.withEnv(async env => (await env.uow.sessions.get(sessionId))?.ownerId ?? null),
@@ -146,10 +132,6 @@ export function notificationRecipients(host: Pick<OpsHost, "withEnv" | "withRead
   };
 }
 
-/**
- * The one service of a host over its bus: started here (a durable consumer), stopped by the host. Preferences are per person in the
- * repository; `legacy` (the one file of before there were people) is the default of a person with no rows.
- */
 export async function startNotificationService(host: Pick<OpsHost, "withEnv" | "withReadEnv" | "tenant">, bus: Bus, presence: Presence, legacy: PreferencesStore): Promise<NotificationService> {
   const repository = hostNotificationRepository(host);
   const service = new NotificationService({
@@ -192,7 +174,6 @@ const viewOf = (row: NotificationRecord): NotificationView => ({
   dismissedAt: row.dismissedAt,
 });
 
-/** The caller's inbox: its own unseen rows (and seen ones with `includeSeen`) of the sessions it may view; the count is of its own unseen rows. */
 export async function listNotificationsOf(host: OpsHost, service: NotificationService, input: ListNotificationsInput): Promise<ListNotificationsOutput> {
   const person = input.caller.id;
   const shown = await visibleTo(host, input.caller, await service.inbox.list(person, { includeSeen: input.includeSeen ?? false, ...(input.limit === undefined ? {} : { limit: input.limit }) }));
@@ -200,7 +181,6 @@ export async function listNotificationsOf(host: OpsHost, service: NotificationSe
   return { items: shown.map(viewOf), unseenCount: unseen.length };
 }
 
-/** Marks the caller's own rows seen (`ids` null: all of its unseen ones); other people's state is left. Returns how many changed. */
 export async function markSeenOf(host: OpsHost, service: NotificationService, input: MarkNotificationsSeenInput): Promise<number> {
   const person = input.caller.id;
   const mine = new Set((await visibleTo(host, input.caller, await service.inbox.list(person, { includeSeen: input.ids !== null }))).map((row) => row.id));
@@ -220,7 +200,6 @@ export async function dismissOf(host: OpsHost, service: NotificationService, inp
   return dismissed;
 }
 
-/** A partial change laid over the stored preferences. */
 export function mergePreferences(current: NotificationPreferences, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): NotificationPreferences {
   const next = structuredClone(current) as Record<string, Record<string, boolean>>;
   for (const [kind, channels] of Object.entries(change)) {
@@ -231,10 +210,6 @@ export function mergePreferences(current: NotificationPreferences, change: Reado
   return next as NotificationPreferences;
 }
 
-/**
- * Who looks at or types in a session the caller may view: a snapshot, then the whole list after each change, until `signal` aborts.
- * `session_not_found` when the caller may not view the session; the view is checked again per change and the stream ends when it is lost.
- */
 export async function* watchPresenceFor(host: OpsHost, presence: Presence, input: WatchPresenceInput): AsyncGenerator<PresenceWatchItem, void, undefined> {
   const mayView = async (): Promise<boolean> => {
     try {

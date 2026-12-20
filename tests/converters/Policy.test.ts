@@ -20,7 +20,6 @@ const TOOL_EMULATION = caps([Param.Tools, Param.ToolChoice], { structuredOutputs
 
 type Row = [name: string, caps: ConverterCapabilities, request: ChatRequest, field: string, relaxed: Disposition, strict: Disposition];
 
-// field x provider.require_parameters -> disposition (the first column is false, the second true)
 const ROWS: Row[] = [
   ["a supported hint passes", FULL, base({ seed: 1 }), Param.Seed, Disposition.Pass, Disposition.Pass],
   ["an unsupported hint is dropped, or refused when required", TEXT_ONLY, base({ seed: 1 }), Param.Seed, Disposition.Drop, Disposition.Refuse],

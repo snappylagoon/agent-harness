@@ -11,8 +11,6 @@ import type { LayoutScope } from "./Layout";
 import { nameProblem } from "./SavedLayouts";
 import { saveLayoutAs } from "./SavedLayoutsStore";
 
-// The small dialog of "Layout: save as ...": one name. It keeps the arrangement of the groups (not the panes) under that name, for this project or for the global layout. A name already
-// used is replaced; past the limit the reason is shown in place.
 
 export const SAVE_LAYOUT_TEXT = {
   title: "Save layout as",

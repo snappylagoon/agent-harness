@@ -10,8 +10,6 @@ import type { PluginGrantRecord, PluginGrantRow } from "@agent-harness/storage";
 
 import { call, cleanup, startServer } from "../api/Support";
 
-// The host grant service (docs/PLUGIN_CAPABILITIES.md, "Grants"): default closed, refusals by tier, a new bundle hash, a stale event,
-// the second confirmation, and what `plugins.list` shows. The service runs on a small in-memory store; the list runs on a real host.
 
 const Tools = PluginCapability.ContributeTools;
 const Seam = `${PluginCapability.ReplaceSeam}:storage`;
@@ -19,7 +17,6 @@ const NetworkWire = `${PluginCapability.Network}:example.com`;
 
 type Mounted = { id: string; capabilities: string[]; trust: PluginTrust; bundle?: string };
 
-/** An in-memory `plugin_grants`, with the same stale-request rule as the repository. */
 function memoryStore(): IGrantStore & { rows: Map<string, PluginGrantRow> } {
   const rows = new Map<string, PluginGrantRow>();
   const keyOf = (plugin: string, hash: string, wire: string): string => [plugin, hash, wire].join("|");
@@ -132,7 +129,6 @@ describe("stale events", () => {
     await grants.request("p", Tools);
     const second = grants.get("p", "h1", Tools);
     expect(second).not.toEqual(first);
-    // the stored row holds the new request: a write that expects the old one is not applied
     const stale = await store.applyGrant({ plugin: "p", bundleHash: "h1", capability: Tools, next: { state: GrantStatus.Granted, requestId: "old", grantedBy: "x", grantedAt: new Date(0) }, expectRequestId: first && "requestId" in first ? first.requestId : null });
     expect(stale.applied).toBe(false);
     expect(grants.get("p", "h1", Tools)?.status).toBe(GrantStatus.Requested);

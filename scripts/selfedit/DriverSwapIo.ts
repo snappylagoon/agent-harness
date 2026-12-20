@@ -1,4 +1,3 @@
-/** Installed swap I/O: fixed measured storage closure under the existing actual native fence. */
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { realPorts } from "../SelfEditSwap";
@@ -10,7 +9,6 @@ import type { SelfEditDriverExecution } from "./DriverRegistration";
 import { sourceWorkerOwnedPath } from "./SourceWorker";
 import { swapDigest } from "./SwapFiles";
 
-/** Registration and controller scope remain native owners. This function never acquires or replaces their lease. */
 export async function createDriverSwapIo(input: { execution: SelfEditDriverExecution; fence: NativePromotionFence;
   sessionId: string; workingDirectory: string; timeoutMs?: number; signal: AbortSignal }): Promise<SwapIo> {
   try {
@@ -25,7 +23,6 @@ export async function createDriverSwapIo(input: { execution: SelfEditDriverExecu
     input.signal.throwIfAborted(); await fence.assert(held);
     if (swapDigest(reference.path) !== reference.digest) throw new Error();
     const bundle = scriptBundleFiles(reference.path);
-    // The independently registered Bun may reside outside deployment; manifest entry and companions cannot.
     for (const file of bundle.files) {
       input.signal.throwIfAborted(); await fence.assert(held); await fence.pinFile(file.path);
       if (swapDigest(file.path) !== file.digest) throw new Error();

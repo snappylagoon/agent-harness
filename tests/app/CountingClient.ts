@@ -1,6 +1,5 @@
 import type { AgentClient } from "@agent-harness/client-sdk";
 
-/** The client with every call counted by its path (`sessions.children`, `turns.queue.list`): what a test reads to prove an idle page asks nothing. */
 export function counting(client: AgentClient, counts: Map<string, number>, path: readonly string[] = []): AgentClient {
   return new Proxy(client as object, {
     get(target, key) {
@@ -22,7 +21,6 @@ export function counting(client: AgentClient, counts: Map<string, number>, path:
 
 export const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
-/** Wait until `done()` is true, or fail after `ms` (a wait loop with a timeout, never an open one). */
 export async function until(done: () => boolean, what: string, ms = 8000): Promise<void> {
   const end = Date.now() + ms;
   while (!done()) {

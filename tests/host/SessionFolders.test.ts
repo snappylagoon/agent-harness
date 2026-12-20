@@ -11,15 +11,12 @@ import { OwnerOnly } from "@agent-harness/sessions/Access";
 import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 import { quietChat } from "./QuietChat";
 
-// The folders of one chat: the library is copied in once, a change in `chat` scope touches the chat only, `global` also (add) or only (remove,
-// set_access) the library, `full` access is an operator's in both scopes, and a library change is announced on the bus.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const root = AiCallerSchema.parse({ id: "root" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** `root` is the operator; `ann` owns sessions and is not. */
 const policy: IAccessPolicy = (() => {
   const owner = new OwnerOnly();
   return {
@@ -69,7 +66,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

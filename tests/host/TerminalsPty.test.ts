@@ -9,8 +9,6 @@ import { TerminalRegistry } from "@agent-harness/host/terminals/Registry";
 import type { TerminalStreamItem } from "@agent-harness/host/terminals/Registry";
 import { detectShells } from "@agent-harness/host/terminals/Shells";
 
-// ONE smoke test on a real pty: start the default shell, run a command whose typed echo differs from its output (the marker technique of the D4a spike:
-// the prompt text is never relied on), read the output over `attach`, close the terminal, and check that no process is left.
 
 const shells = detectShells();
 const supported = typeof (Bun as { Terminal?: unknown }).Terminal === "function" && shells.length > 0;
@@ -27,7 +25,6 @@ const alive = (pid: number): boolean => {
   }
 };
 
-/** A command that prints `marker` without the line typed containing it whole. */
 function say(kind: string, marker: string): string {
   const [a, b] = [marker.slice(0, 3), marker.slice(3)];
   if (kind === "pwsh" || kind === "powershell") {
@@ -45,7 +42,6 @@ test.skipIf(!supported)("a real shell: run a command, read its output, close, an
     expect(terminal.pid).toBeGreaterThan(0);
     const live = registry.attach(terminal.id, {});
     const input = say(shell.kind, marker);
-    // the shell may still be starting: the command is typed until its output shows (a shell that is not ready yet queues the typed line)
     registry.input(terminal.id, Buffer.from(`${input}\r`));
     let output = "";
     const until = Date.now() + 40_000;
@@ -64,7 +60,6 @@ test.skipIf(!supported)("a real shell: run a command, read its output, close, an
     expect(registry.get(terminal.id).status).toBe(TerminalStatus.Running);
     const pid = terminal.pid as number;
     await registry.close(terminal.id);
-    // the tree was killed before the pty was closed
     const gone = Date.now() + 5000;
     while (alive(pid) && Date.now() < gone) {
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -76,12 +71,9 @@ test.skipIf(!supported)("a real shell: run a command, read its output, close, an
   }
 }, 60_000);
 
-// The keys and the size beyond the marker, on a real pty: Ctrl+C (byte 3) ends a running command and the shell takes the next line, arrow up recalls the last line, and a
-// resize of the pty is what the shell reports. The live spec (tests/e2e/Terminal.webview2.ts) proves the same through the pane.
 
 type Live = { readonly registry: TerminalRegistry; readonly id: string; readonly kind: string; readonly text: () => string; readonly send: (input: string) => void };
 
-/** Read what the terminal prints in the background; `waitFor` checks the whole output so far. */
 async function withShell(run: (live: Live) => Promise<void>): Promise<void> {
   const registry = new TerminalRegistry({ driver: new BunPtyDriver() });
   const shell = shells[0]!;
@@ -117,7 +109,6 @@ async function until(what: string, condition: () => boolean, ms = 30_000): Promi
 }
 
 const POWERSHELL = (kind: string): boolean => kind === "pwsh" || kind === "powershell";
-// A program the shell starts, not a cmdlet: on Windows the host ends what the shell runs (`interruptKillsChildren`); `Start-Sleep` runs inside PowerShell and a Ctrl+C does not end it (found here).
 const SLEEP = (kind: string): string => (POWERSHELL(kind) || kind === "cmd" ? "ping -n 120 127.0.0.1 > nul" : "sleep 120");
 const SIZE = (kind: string): string =>
   POWERSHELL(kind) ? 'Write-Output ("SZ{0}x{1}" -f $Host.UI.RawUI.WindowSize.Width, $Host.UI.RawUI.WindowSize.Height)' : kind === "cmd" ? "mode con" : "echo SZ$(stty size | tr ' ' x)";
@@ -140,9 +131,9 @@ test.skipIf(!supported)("Ctrl+C ends a running command and the shell takes the n
   await withShell(async ({ send, text, kind }) => {
     const marker = `MKR${Math.random().toString(36).slice(2, 8)}`;
     send(`${SLEEP(kind)}\r`);
-    await new Promise((resolve) => setTimeout(resolve, 2_500)); // the shell is up and the command running: a later line cannot run until it ends
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
     send("\x03");
-    await new Promise((resolve) => setTimeout(resolve, INTERRUPT_GRACE_MS + 1_500)); // a shell that ignored it has what it runs ended after the grace
+    await new Promise((resolve) => setTimeout(resolve, INTERRUPT_GRACE_MS + 1_500));
     send(`${say(kind, marker)}\r`);
     await until(`the output ${marker} of a line typed after Ctrl+C`, () => text().includes(marker), 25_000);
   });

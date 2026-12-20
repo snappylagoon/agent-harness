@@ -17,7 +17,6 @@ import { isRefusal } from "@agent-harness/app/lib/Errors";
 import { hashParam, withQuery } from "@agent-harness/app/lib/Hash";
 import { HISTORY_SOURCE_LIST, HistoryHitKind, SEARCH_MODES } from "@agent-harness/app/lib/Wire";
 
-// The logic under screens 4 to 9, as tables. The screens themselves are proved in Screens.test.tsx.
 
 describe("wire tables of the app agree with the protocol", () => {
   test.each([

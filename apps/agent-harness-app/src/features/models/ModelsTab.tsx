@@ -27,12 +27,7 @@ type RowKind = RowTarget["kind"];
 import { RowDialogs } from "./RowDialogs";
 import { MODELS_VIEWS, MODELS_VIEW_LABEL, ModelsView, modelsViewFromAddress, withModelsView } from "./View";
 
-// The Models tab (General): the model catalogue in three collections, switched by a segmented control that the address keeps (`?tab=models&view=providers`):
-// Models (by lab), Providers and Provider models (the links between them). Each is a table or a grid under the shared toolbar, inside `ScrollPages` (the header is locked,
-// the body scrolls). A click on a row or card opens the editor, or the read-only view for a row that cannot be edited; the form and the view are dialogs, driven by one
-// reducer (`RowDialog.ts`). Everything is written to the user layer through `model_catalogue.apply`; a shipped row is patched, not copied. docs/MODELS.md, docs/specs/MODELS_EDITING_PLAN.md.
 
-/** The segmented control that picks the view; the choice is the address, so a link opens the same view. */
 export function ModelsViewToggle({ address }: { address: string }) {
   const view = modelsViewFromAddress(address);
   return (
@@ -57,7 +52,6 @@ export function ModelsViewToggle({ address }: { address: string }) {
   );
 }
 
-/** Tests a provider's or a link's connection and says what each check found. It calls no model. */
 function TestButton({ target, label }: { target: { readonly provider: string } | { readonly link: string }; label: string }) {
   const test = useTestConnection();
   return (
@@ -83,7 +77,6 @@ function TestButton({ target, label }: { target: { readonly provider: string } |
 type Open = (target: RowTarget) => void;
 type Show = { readonly open: Open; readonly view: Open };
 
-/** A row's own buttons: Edit (a row that can be edited), View, and Reset when the user layer changes a shipped row (asks nothing: a reset only drops your change). */
 function RowActions({ kind, row, show, children }: { kind: RowKind; row: CatalogueRow; show: Show; children?: ReactNode }) {
   const apply = useApplyOps();
   const target: RowTarget = { kind: kind, id: row.id };
@@ -119,7 +112,6 @@ function Badges({ row }: { row: CatalogueRow }) {
   );
 }
 
-/** The name of a row as the one tab stop of its table row or card: Enter does what a click on the rest of the row does. */
 function NameButton({ row, kind, show, mono = false, children }: { row: CatalogueRow; kind: RowKind; show: Show; mono?: boolean; children: ReactNode }) {
   const target: RowTarget = { kind: kind, id: row.id };
   return (
@@ -129,7 +121,6 @@ function NameButton({ row, kind, show, mono = false, children }: { row: Catalogu
   );
 }
 
-/** What a row-click does: the editor for a row that can be edited, else the view. */
 const activate = (show: Show, kind: RowKind, row: CatalogueRow) => (): void => {
   const target: RowTarget = { kind: kind, id: row.id };
   (isEditable(row) ? show.open : show.view)(target);
@@ -139,7 +130,6 @@ const rowData = (row: CatalogueRow, kind: RowKind) => ({ "data-row": row.id, "da
 
 const joined = (parts: readonly (string | null)[]): string => parts.filter((one) => one !== null && one !== "").join(" · ");
 
-/** The two shapes of one collection, with what differs: the head cells, the row cells and the card body. */
 type Shape<T> = {
   readonly label: string;
   readonly head: readonly string[];
@@ -200,7 +190,6 @@ const Cell = ({ children }: { children: ReactNode }) => <TableCell className="al
 
 type ModelItem = { readonly row: CatalogueRow; readonly lab: string };
 
-/** A card or a provider model: the maker's icon in front of its name and id, aligned to the top of a cell. */
 const Lead = ({ id, name, children }: { id: string; name: string; children: ReactNode }) => (
   <div className="flex items-start gap-2">
     <AiMark name={name} scope={AiIconScope.Lab} modelId={id} className="mt-0.5" />
@@ -337,7 +326,6 @@ function linksShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueRow> 
   };
 }
 
-/** The one collection the address names: its toolbar (search, list or grid, refresh, add) and its table or grid. The search is its own, so another view starts empty. */
 function ModelsPane({ view, catalogue, show, refresh, refreshing }: { view: ModelsView; catalogue: ModelCatalogue; show: Show; refresh: () => void; refreshing: boolean }) {
   const [search, setSearch] = useState("");
   const [mode, setMode] = useCollectionView("models");
@@ -371,7 +359,6 @@ export function ModelsTab() {
   const view = modelsViewFromAddress(address);
   const catalogue = useModelCatalogue();
   const [dialog, dispatch]: [ReturnType<typeof reduceRowDialog>, Dispatch<RowDialogEvent>] = useReducer(reduceRowDialog, CLOSED);
-  // an edit that points at another list (Serve it from…) opens in that view
   const open: Open = (next) => {
     dispatch({ type: DialogEvent.Edit, target: next });
     const target = next.kind === KIND.Model ? ModelsView.Models : next.kind === KIND.Provider ? ModelsView.Providers : ModelsView.ProviderModels;

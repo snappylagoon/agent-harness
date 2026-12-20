@@ -1,22 +1,3 @@
-/**
- * `assistant_routing`: the node a finished node's results pass through when a model picks where to go next.
- *
- * One node, shared by every node that has offers, added by the graph and never wired by an author. It is entered only when
- * the choice is open (no rule forced a move, an offer is available, the routing is `assistant`, and the budget can afford
- * the call), and it does three things and no more: **choose, record, and route.**
- *
- * 1. It reads the context, which already holds the results of the node that finished (`step.routedFrom`), and the offers
- *    available after it (`step.offers`).
- * 2. It asks the routing model one question, `purpose=route`: a `choose_next` tool whose `to` is limited to the offered
- *    labels, and a `reason`. The call is forced where the provider allows it, and made with the agent's own model unless
- *    `step.routingModel` names another.
- * 3. It writes one `AiRouted` record: the label chosen, or none, the labels offered, the reason and what the call cost.
- *    Nothing else enters the transcript, and no hand-off note is written for the next node.
- *
- * The graph reads the record and transitions into the chosen offer's target. A model that fails, times out, answers no
- * tool call or a label that was not offered is "none", and the graph sends the turn where `rules` would have: that failure
- * is `model.failed` with purpose route, and does not end the turn. A cancel ends it `canceled`, as in `generate`.
- */
 
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import {
@@ -45,7 +26,6 @@ import { aiGraphStepPrice } from "./Step";
 import type { AiGraphStep } from "./Step";
 
 export const CHOOSE_NEXT = "choose_next";
-// a label and a sentence
 const MAX_OUTPUT_TOKENS = 512;
 
 export class AssistantRouting extends AiNode {
@@ -65,7 +45,6 @@ export class AssistantRouting extends AiNode {
       return AiNodeOutput.failed(settings);
     }
     const unforced: AiResolvedTextSettings = { ...settings, toolChoice: undefined };
-    // a model that will not be forced is asked once without it, and remembered: the answer is still its own
     const attempts = step.unforcedModels.has(settings.modelId) ? [unforced] : [settings, unforced];
     let forcingRefused: string | null = null;
     let result: AiTurn | AiCallError | null = null;
@@ -82,7 +61,6 @@ export class AssistantRouting extends AiNode {
         retryWithout: last ? null : refusedForcing,
       });
       if (!last && isAiCallError(result) && refusedForcing(result)) {
-        // remembered below, once the unforced attempt shows it was the forcing
         forcingRefused = attempt.modelId;
         continue;
       }
@@ -128,16 +106,11 @@ function record(
   ]);
 }
 
-/**
- * What the routing call is made with: the agent's own settings, or the routing model's, forced to `choose_next`, with no
- * reasoning (a forced tool call and reasoning do not go together) and a short answer.
- */
 async function settingsFor(base: Parameters<typeof aiContextSettingsForModel>[0], step: AiGraphStep): Promise<AiResolvedTextSettings | AiCallError> {
   const choice = aiToolChoiceNamed(CHOOSE_NEXT);
   if (step.routingModel !== null) {
     return step.generator.textSettings(step.routingModel, { maxOutputTokens: MAX_OUTPUT_TOKENS, toolChoice: choice });
   }
-  // a provider is sent the plain settings
   const plain = aiContextSettingsForModel(base);
   return {
     ...plain,
@@ -148,7 +121,6 @@ async function settingsFor(base: Parameters<typeof aiContextSettingsForModel>[0]
   };
 }
 
-/** The full context, the tools it already used plus `choose_next`, and one closing message listing the offers. */
 function requestFor(
   input: AiNodeInput,
   source: string,
@@ -181,7 +153,6 @@ function requestFor(
   return ModelInputSchema.parse({ system: built.system, messages: [...built.messages, closing], tools: built.tools, settings });
 }
 
-/** The label the model chose, if it called `choose_next` with one that was offered, and its reason. */
 function answerOf(result: AiTurn, labels: readonly string[]): readonly [string | null, string] {
   for (const use of aiMessageToolUses(result.message)) {
     if (use.name !== CHOOSE_NEXT) {
@@ -196,7 +167,6 @@ function answerOf(result: AiTurn, labels: readonly string[]): readonly [string |
   return [null, ""];
 }
 
-/** A provider that rejected the request itself: some models take no forced tool call. */
 function refusedForcing(error: AiCallError): boolean {
   return error.kind === AiCallErrorKind.Request;
 }

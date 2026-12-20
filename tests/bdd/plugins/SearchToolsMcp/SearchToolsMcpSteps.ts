@@ -19,13 +19,11 @@ type Report = {
   readonly results: readonly { readonly tool: string; readonly error: boolean; readonly text: string }[];
 };
 
-/** A scenario of the memory world whose agent can run on a CLI harness that talks MCP to the tools it is served. */
 export class SearchMcpWorld extends MemoryWorld {
   override fill(text: string): string {
     return super.fill(text.replaceAll("$STUBMCP", STUB_MCP));
   }
 
-  /** As the memory world's, but a CLI harness runs its own loop: the session's graph is for our own harness only. */
   override agentSource(): IAgentSource {
     return new StaticAgentSource(async (_session, config, commit) => {
       const own = this.plan.harness === INTERNAL_HARNESS_NAME;
@@ -36,7 +34,6 @@ export class SearchMcpWorld extends MemoryWorld {
     });
   }
 
-  /** What a step put back (the console), when the scenario ends. */
   readonly restores: (() => void)[] = [];
 
   override async dispose(): Promise<void> {
@@ -46,7 +43,6 @@ export class SearchMcpWorld extends MemoryWorld {
     await super.dispose();
   }
 
-  /** What the CLI printed as its answer: the tools it listed over MCP and what each call returned. */
   report(): Report {
     const last = this.outputs[this.outputs.length - 1];
     if (last === undefined) {
@@ -55,7 +51,6 @@ export class SearchMcpWorld extends MemoryWorld {
     return JSON.parse(aiAgentResponseOutputText(last.response) ?? "{}") as Report;
   }
 
-  /** The JSON a tool result carries after its lead. */
   resultOf(call: number): Record<string, unknown> {
     const text = this.report().results[call - 1]?.text ?? "";
     return JSON.parse(text.slice(text.indexOf("\n\n") + 2)) as Record<string, unknown>;
@@ -67,7 +62,6 @@ searchMcpSteps.use(memorySteps as unknown as StepRegistry<SearchMcpWorld>);
 const steps = searchMcpSteps;
 
 steps.step("the claude CLI is the MCP stub, which calls:", (world: SearchMcpWorld, calls: string) => {
-  // a file, not an argument: a command line cannot carry JSON on every platform
   mkdirSync(world.path("."), { recursive: true });
   writeFileSync(world.path("calls.json"), JSON.stringify(JSON.parse(world.fill(calls))));
   world.extraRows.push({
@@ -122,7 +116,6 @@ steps.step("the CLI's call number {int} found {int} hits", (world: SearchMcpWorl
   expect((world.resultOf(call)["hits"] as unknown[]).length).toBe(count);
 });
 
-// ── the startup log ──
 
 const logged = new WeakMap<SearchMcpWorld, string[]>();
 

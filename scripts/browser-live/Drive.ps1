@@ -1,7 +1,5 @@
-﻿# One person action on the real desktop window, by Windows UI Automation (docs/BROWSER.md, "Live run in the native pane"). Called by scripts/BrowserLive.ts:
-#   powershell -File Drive.ps1 -AppPid <pid> -Action NewChat|Consent|Send|NewProject [-Text ...] [-Origins "a,b"] [-Model "Claude Haiku 5.5"]
-# Every wait is bounded; a missing control prints `STALE: <what>` and exits 1.
-param([int]$AppPid, [string]$Action, [string]$Text = "", [string]$Origins = "", [string]$Model = "Claude Haiku 5.5")  # -Model: the picker's button name, wildcards allowed (the first match is taken)
+﻿
+param([int]$AppPid, [string]$Action, [string]$Text = "", [string]$Origins = "", [string]$Model = "Claude Haiku 5.5")
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "Uia.ps1")
 function Wait-Ui([string]$Name, [string]$Type = "", [switch]$Like, [int]$Seconds = 20) {
@@ -15,7 +13,6 @@ try {
     "NewChat" {
       Wait-Ui "New session" Hyperlink | Out-Null; Click-Ui "New session" Hyperlink; Start-Sleep 2
       $picked = $false
-      # a new session may already carry the last model: the composer button then shows its name, and pressing it would close the picker
       if ($null -ne (Find-Ui $Model Button -Like) -and $null -eq (Find-Ui "Search models" Edit)) { $picked = $true }
       for ($try = 1; $try -le 4 -and -not $picked; $try++) {
         Wait-Ui "Choose model" Button | Out-Null; Click-Ui "Choose model" Button; Start-Sleep 1.5

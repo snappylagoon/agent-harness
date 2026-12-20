@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { HostDisposedError, hostAllows, hostStep } from "@agent-harness/host/HostPhase";
 import type { HostDoor, HostEvent, HostPhase } from "@agent-harness/host/HostPhase";
 
-// The host lifecycle: every phase x every event, and every phase x every door.
 
 describe("hostStep: phase x event", () => {
   test.each([

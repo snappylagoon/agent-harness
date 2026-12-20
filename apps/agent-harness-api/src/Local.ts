@@ -2,8 +2,6 @@ import type { ApiCaller } from "./Auth";
 import type { Dispatcher } from "./Dispatcher";
 import { parseRange } from "./Rest";
 
-// What an SDK's in-process client (`createLocalClient`) takes: a `dispatch` function and a `subscribe` function, over this app's dispatcher.
-// The SDK's types are not imported (the app does not depend on it); the shapes are the ones docs/CLIENT_SDK.md names.
 
 type LocalRequest = {
   readonly method: string;
@@ -22,11 +20,6 @@ export type LocalTransport = {
   readonly subscribe: (request: Omit<LocalRequest, "body" | "contentType" | "range">) => AsyncIterable<LocalNotification>;
 };
 
-/**
- * `createLocalClient(transport.dispatch, { subscribe: transport.subscribe })`: every call as `caller` (a call may name its own), with no
- * network. Errors come back as the error envelope; a file download as `{ body, contentType, status, contentLength, contentRange }`; an
- * ndjson answer as its lines; a subscription as its notifications, ended at once by the client's `return()`.
- */
 export function localTransport(dispatcher: Dispatcher, caller: ApiCaller): LocalTransport {
   const callerOf = (request: { readonly caller?: unknown }): ApiCaller => (request.caller as ApiCaller | undefined) ?? caller;
   return {

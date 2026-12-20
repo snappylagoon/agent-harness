@@ -6,8 +6,6 @@ import { inUnit, storeOf } from "./StorageSteps";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// The conformance steps of the encrypted secret store's tables: what every database must do the same. A secret is written
-// `tenant/scope/owner/name`; its ciphertext is a made-up string (the rows are opaque to the repository).
 
 const at = (minute: number): Date => new Date(Date.UTC(2026, 0, 1, 12, minute));
 
@@ -100,7 +98,6 @@ steps.step("the data keys of {string} are made, listed and retired as the port s
     await uow.secretKeys.ensure(key(2));
     await uow.secretKeys.ensure(key(1, "other"));
   });
-  // a second writer of a version that exists gets the stored row, not its own
   const again = await inUnit(store, async (uow) => await uow.secretKeys.ensure({ ...key(1), wrappedKey: "other-wk" }));
   expect(again.wrappedKey).toBe("wk-1");
   expect(again.createdAt).toBeInstanceOf(Date);

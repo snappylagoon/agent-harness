@@ -9,10 +9,6 @@ import { defineManifest } from "../support/Manifest";
 import { GATED_TOOL, LIVE_TEST_MS, bounded, kindOf, liveSuite, waitFor, withHarness } from "./HarnessHost";
 import type { Harness } from "./HarnessHost";
 
-/**
- * G21: background jobs on a live in-process host (own loop, Bedrock). The tool's work is held open by a gate the test releases, so there
- * is no timing race. Asserts structure only: events, job records, the turns of the session.
- */
 
 export const G21_MANIFEST = defineManifest({
   id: "G21",
@@ -38,7 +34,6 @@ async function jobsOf(h: Harness, sessionId: string) {
   return await h.host.listJobs({ caller: h.caller, sessionId });
 }
 
-/** A turn that starts the job and ends while it still runs. */
 async function started(h: Harness) {
   const sessionId = await h.newSession();
   const out = await bounded("G21 first turn", TURN_MS, h.host.generate({ caller: h.caller, sessionId, message: ASK }));
@@ -46,7 +41,6 @@ async function started(h: Harness) {
   return { sessionId, turn: out.turn, job: job! };
 }
 
-/** A job of the session that is settled (its state is not running) and whose end was delivered. */
 async function delivered(h: Harness, sessionId: string, step: string) {
   return await waitFor(step, async () => {
     const [job] = await jobsOf(h, sessionId);
@@ -68,7 +62,6 @@ liveSuite(goldenLabel("G21"), () => {
         expect(startedEvents).toHaveLength(1);
         expect(startedEvents[0]!.e).toMatchObject({ jobId: job.id, tool: GATED_TOOL });
         expect(events.some((event) => kindOf(event) === AiAgentEventKind.TurnEnded && event.turnId === turn.id)).toBe(true);
-        // the job never settled inside the turn
         expect(events.some((event) => kindOf(event) === AiAgentEventKind.JobSettled)).toBe(false);
         h.gate.release();
         await delivered(h, sessionId, "G21 job end delivered (handle test)");
@@ -92,7 +85,6 @@ liveSuite(goldenLabel("G21"), () => {
           return listed.length >= 2 ? listed : undefined;
         });
         expect(turns.map((item) => item.id)).toContain(job.deliveredTurnId!);
-        // the origin turn had ended: the end is a new turn that continues it, never a steer into it
         expect(job.deliveredTurnId).not.toBe(turn.id);
         expect(job.delivery).toBe(SessionJobDelivery.Continuation);
         const kinds = (await h.events(sessionId)).map(kindOf);

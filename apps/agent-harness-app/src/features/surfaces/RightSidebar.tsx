@@ -20,14 +20,8 @@ import { RightSidebarToggle, RightSidebarToggleSite } from "./RightSidebarToggle
 import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 import { useResizeDrag } from "../../lib/useResizeDrag";
 
-// The right column (slot `app.sidebar.right`): a collapsible, resizable column on the window's right edge beside every screen that has a session or a
-// project. Each entry is a tab, and a project adds the built-in Files tab (the file explorer) first. The column exists when there is a tab: with no project and
-// no plugin entry the window is unchanged. Its state (closed, open, resizing), width and active tab live in `RightSidebarState.ts` and come back after a route
-// change and a reload. Closed, the column is a zero-width frame with nothing inside: it takes no room, and the main area's header holds the toggle.
 
-/** The id of the built-in Files tab in the saved state; a plugin entry id never has this shape. */
 const FILES_TAB = "builtin:files";
-/** The id of the built-in Workspaces tab (the project's task folders). */
 const WORKSPACES_TAB = "builtin:workspaces";
 
 export function RightSidebar() {
@@ -39,7 +33,6 @@ export function RightSidebar() {
   const ctx = useMemo(() => ({ ...(sessionId === undefined ? {} : { sessionId }), ...(projectId === null ? {} : { projectId }) }), [sessionId, projectId]);
   const entries = useSidebarEntries(ctx);
   const { state, tab } = useRightSidebar();
-  // The drag writes an inline `width` (px) on the frame and the aside (once per frame) and the handle's `aria-valuenow`, never the width variable; the store gets one `SetWidth` at release, then the inline widths React renders are put back.
   const drag = useResizeDrag((event) => {
     const handle = event.currentTarget;
     const frameNode = handle.closest<HTMLElement>("[data-slot=right-sidebar-frame]");
@@ -52,7 +45,7 @@ export function RightSidebar() {
     const start = clampWidth(getRightSidebar().state.width, window.innerWidth);
     const widthAt = (x: number): number => clampWidth(start + startX - x, window.innerWidth);
     const paint = (next: number): void => {
-      if (aside === null || !aside.isConnected) return; // the column was closed under the drag: nothing to draw
+      if (aside === null || !aside.isConnected) return;
       for (const { box } of boxes) {
         box.style.width = `${next}px`;
         probeCount(ProbeCounter.DragWidthWrite);
@@ -97,7 +90,6 @@ export function RightSidebar() {
   }
   const isOpen = state.phase !== RightSidebarPhase.Closed;
   const width = clampWidth(state.width, window.innerWidth);
-  // One frame for every state, so its width animates with the left sidebar's tokens (none while the edge is dragged, see `data-resizing`, or under reduced motion) and ends at 0 when closed.
   const frame = (children: ReactNode) => (
     <div data-slot="right-sidebar-frame" data-state={state.phase} style={{ [RIGHT_WIDTH_VARIABLE]: `${width}px`, width: isOpen ? `var(${RIGHT_WIDTH_VARIABLE})` : 0 } as CSSProperties} className={cn("relative flex min-h-0 shrink-0", sidebarWidthMotion(isOpen))}>
       {children}
@@ -164,7 +156,7 @@ export function RightSidebar() {
           )}
         </aside>
       </div>
-      {/* Outside the clipping box, so the whole 16px hit area straddles the edge as the left sidebar's does. */}
+      { }
       <div
         data-slot="right-sidebar-resize"
         data-resize-handle="right"

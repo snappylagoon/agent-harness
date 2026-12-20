@@ -5,7 +5,6 @@ import { McpErrorCode, McpServerError, McpServers, McpStatus, checkPolicy, check
 import type { McpPolicy, McpServerSpec } from "@agent-harness/plugin-mcp";
 import { transports } from "./Support";
 
-// The MCP server manager (docs/MCP.md) against a real MCP server in this process: declare, connect, tools in the registry, failure, disconnect.
 
 const http = (id: string, extra: Partial<McpServerSpec> = {}, url = "https://mcp.example.com/mcp", headers: Record<string, string> = {}): McpServerSpec => ({
   id,

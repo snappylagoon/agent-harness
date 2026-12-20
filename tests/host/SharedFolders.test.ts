@@ -8,7 +8,6 @@ import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 
-// `projects.folders.shared` over the host: the folders two or more projects the caller may view hold as a repo.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -46,7 +45,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

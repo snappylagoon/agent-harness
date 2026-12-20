@@ -13,33 +13,20 @@ import { enabledBundleFolders } from "./Store";
 
 declare module "@deepseek-ai/cordis" {
   interface Events {
-    /** A bundle loaded with something left out or not acted on: a file that did not load, an agent file that is refused, `hooks` or `apps` it ships (named). */
     "bundles/warned"(warning: IBundleWarning): void;
-    /** A bundle folder that cannot be read as a bundle (named); the others still load. */
     "bundles/refused"(refusal: IBundleWarning): void;
-    /** What is installed or enabled changed (the marketplace emits it; the bundles plugin reads again). */
     "marketplace/changed"(): void;
   }
 }
 
 export interface IBundlesOptions {
-  /** A bundle folder, or a folder of bundle folders. */
   readonly directory?: string;
   readonly directories?: readonly string[];
-  /** The marketplace's state folder: the enabled installs there are loaded too. */
   readonly stateDir?: string;
-  /** The project whose `project` and `local` scope installs are read. */
   readonly project?: string;
-  /** As the `skills-directory` option: lets the skills of these bundles run `!`command``. */
   readonly dynamicContext?: IDynamicContext;
 }
 
-/**
- * Plugin `bundles-directory` (docs/MARKETPLACE.md): loads plugin bundles from its folders and, with `stateDir`, from what the marketplace installed and
- * enabled. Each skill is registered as `bundle:skill` (and the command `/bundle:skill`), each command file as `/bundle:command`, each agent as `bundle:agent` in the `agents` registry. A bundle that cannot be read
- * is refused by name (`bundles/refused`) and the others load; what a bundle ships that is not loaded (`hooks`, `apps`, an agent file that is refused) is named in `bundles/warned`.
- * It reads again when the marketplace says something changed (`marketplace/changed`) and, while the kernel watches, when a folder changes.
- */
 export default definePlugin<IBundlesOptions>({
   name: "bundles-directory",
   inject: ["skills", "commands", "agents"],
@@ -85,7 +72,6 @@ export default definePlugin<IBundlesOptions>({
             continue;
           }
           try {
-            // off until a person connects it: a command from a bundle is code that starts when it is turned on
             const spec = bundleServerSpec(bundle.manifest.name, serverName, raw, folder);
             mcp.declareExternal(spec);
             declared.push(spec.id);
@@ -93,7 +79,6 @@ export default definePlugin<IBundlesOptions>({
             say("bundles/warned", { path: folder, message: `${folder}: MCP server ${serverName} not declared: ${error instanceof Error ? error.message : String(error)}` });
           }
         }
-        // an agent of a bundle is `<bundle>:<slug>`, read-only, in the `agents` registry (docs/AGENTS.md): it goes with the bundle when it is uninstalled or turned off
         for (const agent of bundle.agents) {
           try {
             ctx.agents.register(agent.id, agentEntryOf(agent.parsed, AgentScope.Bundle, agent.path, bundle.manifest.name), ctx);
@@ -112,7 +97,6 @@ export default definePlugin<IBundlesOptions>({
         say("bundles/refused", { path: error instanceof BundleRefused ? error.path : folder, message: error instanceof Error ? error.message : String(error) });
       }
     }
-    // the servers of bundles go when the bundles plugin does (or reads again): they are declared afresh from the folders
     ctx.effect(() => () => {
       for (const id of declared) {
         void ctx.get("mcp")?.servers.remove(id).catch(() => undefined);

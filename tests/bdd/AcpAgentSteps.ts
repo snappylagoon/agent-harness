@@ -10,8 +10,6 @@ import { acpRun } from "../cli/AcpSupport";
 import { steps } from "./Steps";
 import type { World } from "./World";
 
-// `agha acp` as an editor sees it: the real command (main, the host) over the SDK's fake client, an AcpConnection as the editor on its
-// standard input and output. The fake server's turn is a table of feed rows. State lives beside the World, keyed by it.
 
 type Gate = { readonly promise: Promise<void>; open(): void };
 type Stage = {

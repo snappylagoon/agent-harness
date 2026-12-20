@@ -1,8 +1,3 @@
-/**
- * Which way a model can serve a decision call: its own `decisions` output (`native`), a chat call with a JSON schema
- * (`structured`), a plain chat call read by the tolerant reader (`plain`), or not at all (`none`: no text output). Every text
- * model is eligible; `plain` is the floor.
- */
 
 import { AiOutputModality, produces, supportsStructuredOutput } from "../models/Capabilities";
 import type { AiModelCapabilities } from "../models/Capabilities";
@@ -17,7 +12,6 @@ export type DecisionEligibilityKind = (typeof DecisionEligibilityKind)[keyof typ
 
 export type DecisionEligibility = { readonly kind: DecisionEligibilityKind; readonly reason: string };
 
-/** How a model with `capabilities` serves a decision call, and why. */
 export function decisionEligibility(capabilities: AiModelCapabilities): DecisionEligibility {
   if (produces(capabilities, AiOutputModality.Decisions)) {
     return { kind: DecisionEligibilityKind.Native, reason: "the model produces decisions" };

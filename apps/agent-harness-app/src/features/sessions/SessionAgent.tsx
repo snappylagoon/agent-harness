@@ -5,8 +5,6 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { formatRelative } from "../../lib/Format";
 
-// The agent a session is bound to and the agents it had before (`sessions.agent.history`, newest first), in the session settings (docs/AGENTS.md, "In the
-// app"). The chip in the composer changes the binding; this section shows it. A session with no binding says it runs as the host's own agent.
 
 export function SessionAgent({ sessionId }: { sessionId: string }) {
   const client = useClient();

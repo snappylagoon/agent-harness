@@ -92,7 +92,6 @@ function CommandInput({
   )
 }
 
-/** The height of the group heading that is stuck at the top of `list` right now (0 when none is): the top feather must start below it. */
 function stuckHeadingHeight(list: HTMLElement): number {
   const top = list.getBoundingClientRect().top
   for (const heading of list.querySelectorAll<HTMLElement>("[cmdk-group-heading]")) {
@@ -104,7 +103,6 @@ function stuckHeadingHeight(list: HTMLElement): number {
   return 0
 }
 
-/** The list scrolls under the sticky group headings. Its edges feather by the rule of `useFadeScroll` (the rows under a stuck heading feather below it; the heading stays clear). */
 function CommandList({
   className,
   scrollbar = false,
@@ -112,8 +110,7 @@ function CommandList({
   onScroll,
   ref,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.List> & { /** Show a thin scrollbar (a long list, such as the branches); the default list hides it. */ scrollbar?: boolean }) {
-  // the caller may hold the list too (the picker scrolls the highlighted row into view): the hook gives the node to both
+}: React.ComponentProps<typeof CommandPrimitive.List> & {  scrollbar?: boolean }) {
   const fade = useFadeScroll<HTMLDivElement>({ inset: stuckHeadingHeight, ref, style, onScroll })
   return (
     <CommandPrimitive.List

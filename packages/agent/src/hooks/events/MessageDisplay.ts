@@ -7,10 +7,6 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-/**
- * A message is shown to the person: the transcript gained an assistant message (`message.appended`). `model.generated` is the
- * same answer one step earlier, so it is not a second firing.
- */
 export const MessageDisplayPayloadSchema = hookPayload(HookEvent.MessageDisplay, {
   message_id: z.string().min(1),
   role: z.string().min(1),

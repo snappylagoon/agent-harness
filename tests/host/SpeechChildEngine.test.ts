@@ -6,10 +6,8 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { DriverTranscriber } from "@agent-harness/host/speech/DriverTranscriber";
 import { BUN_BE_BUN_ENV, ChildEngine, ChildEngineDriver, ENGINE_DIR_ENV } from "@agent-harness/host/speech/ChildEngine";
 
-// The real driver's message protocol against a stub worker script (no native engine): round trip, a crash, a hang past the timeout, availability.
 
 const STUB = fileURLToPath(new URL("./SpeechStubWorker.ts", import.meta.url));
-// the stub reads its mode from SPEECH_STUB
 const engineWith = (mode: string, over: { requestTimeoutMs?: number; maxRestarts?: number } = {}): ChildEngine => new ChildEngine({ command: [process.execPath, STUB], env: { SPEECH_STUB: mode }, ...over });
 
 describe("ChildEngine", () => {

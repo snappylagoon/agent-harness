@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// One scan of the production sources, shared by every guard that reads them: the files are read once per test process,
-// not once per guard. Block comments that start a line and whole-line `//` comments are blanked, so a rule sees code and
-// strings, not prose; line numbers survive (the blanked text keeps its newlines).
 
 export const ROOT = join(import.meta.dir, "..", "..");
 
@@ -19,7 +16,6 @@ export function sourceFiles(): readonly SourceFile[] {
     cached = [...glob.scanSync({ cwd: ROOT })]
       .map((path) => path.replaceAll("\\", "/"))
       .sort()
-      // shadcn components are copied into the desktop app as generated (docs/APP.md, "UI foundation"): not ours to rename or respell
       .filter((path) => !path.includes("/src/components/ui/"))
       .map((path) => ({
         path,
@@ -31,7 +27,6 @@ export function sourceFiles(): readonly SourceFile[] {
   return cached;
 }
 
-/** How many times `pattern` (global) matches in each source file outside `homes`: only the files with a match. */
 export function matchesOutside(pattern: RegExp, homes: readonly string[]): Record<string, number> {
   const found: Record<string, number> = {};
   for (const file of sourceFiles()) {

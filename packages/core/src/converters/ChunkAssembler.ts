@@ -1,12 +1,3 @@
-/**
- * `ChunkAssembler`: adds `ChatStreamChunk` deltas up to the `ChatResult` the same answer would have been without streaming.
- * Shared by every converter's tests and by the consumer of a stream. Pure: it holds the pieces and reads nothing else.
- *
- * Content and reasoning text are concatenated; a tool call grows by its `index` (id and name set once, `arguments`
- * concatenated); a `reasoning_details` entry grows by its `index` and type (text concatenated, a signature set, encrypted data
- * kept); the last `finish_reason` and the last `usage` win. An in-band `error` chunk is kept apart: `error` says it and
- * `end()` still returns what arrived before it.
- */
 
 import { ReasoningDetailType } from "./Converter";
 import type { ChatResult, ChatStreamChunk } from "./Converter";
@@ -82,7 +73,6 @@ export class ChunkAssembler {
     }
   }
 
-  /** The `ChatResult` of what arrived. */
   end(): ChatResult {
     const head = this.head ?? { id: "", model: "", created: 0, system_fingerprint: null, service_tier: null };
     const choices = [...this.choices.values()]
@@ -148,7 +138,6 @@ export class ChunkAssembler {
   }
 }
 
-/** The chunks of one stream as the result they add up to. */
 export function assembleChunks(chunks: readonly ChatStreamChunk[]): ChatResult {
   const assembler = new ChunkAssembler();
   for (const chunk of chunks) {

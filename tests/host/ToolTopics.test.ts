@@ -16,7 +16,6 @@ import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire/UiPlugin";
 import { ATTACHMENT_LIST, ATTACHMENT_READ } from "@agent-harness/sessions/FileTools";
 import { SESSION_TOOL } from "@agent-harness/sessions/SearchTools";
 
-// The semantic groups (docs/TOOL_GROUPS.md): every tool the product registers or offers per turn is named by one of them, not by "Other".
 
 const REGISTERED: ReadonlyArray<readonly [ToolTopic, readonly string[]]> = [
   [ToolTopic.Files, [BuiltinTool.FileRead, BuiltinTool.FileWrite, BuiltinTool.MoveFile, BuiltinTool.Grep, BuiltinTool.Glob, ATTACHMENT_LIST, ATTACHMENT_READ]],

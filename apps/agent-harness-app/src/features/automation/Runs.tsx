@@ -10,7 +10,6 @@ import { canCancel, canRetry, RUNTIME_UNAVAILABLE_MESSAGE, runLabel, RunsEvent, 
 
 const when = (epoch: number): string => new Date(epoch).toISOString();
 
-/** Read-and-control view of this session's durable runs; it never starts or replays execution. */
 export function Runs({ sessionId }: { sessionId: string }) {
   const client = useClient();
   const [state, send] = useReducer(runsTransition, { phase: RunsPhase.List } as RunsState);

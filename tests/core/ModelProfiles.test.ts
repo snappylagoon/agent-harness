@@ -42,7 +42,6 @@ describe("pc-aws-sso profile", () => {
   });
 });
 
-// The Claude and GLM offerings the desktop picker must offer from this profile, with the Bedrock inference profile each is called by.
 const BEDROCK_EU = [
   "eu.anthropic.claude-haiku-5-5",
   "global.anthropic.claude-haiku-5-5",
@@ -54,7 +53,6 @@ const BEDROCK_EU = [
 ];
 
 describe("pc-aws-sso as the desktop engine loads it", () => {
-  // The engine's own plugin rows (config/plugins.desktop.yaml through desktopRows), over the profile copied where the build puts it.
   async function engineModels() {
     const resources = mkdtempSync(join(tmpdir(), "profile-resources-"));
     const data = mkdtempSync(join(tmpdir(), "profile-data-"));
@@ -108,7 +106,6 @@ describe("local Ollama provider", () => {
   });
 });
 
-// Needs the local Ollama server with the model pulled (`ollama pull qwen3.5:9b`): skipped everywhere else. It calls no model (it lists tags).
 const ollamaHasQwen = await fetch("http://localhost:11434/api/tags", { signal: AbortSignal.timeout(5000) })
   .then(async (response) => ((await response.json()) as { models?: { name: string }[] }).models?.some((model) => model.name === "qwen3.5:9b") ?? false)
   .catch(() => false);

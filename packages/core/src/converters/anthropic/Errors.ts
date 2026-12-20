@@ -1,17 +1,13 @@
-// An Anthropic failure -> the OpenRouter error: status, `error_type`, the provider's own code, and whether another try can help.
 import { ChatErrorType } from "../Converter";
 import type { ApiErrorType, ChatError } from "../Converter";
 import { OPENROUTER_STATUSES, asRecord, statusError } from "../WireHelpers";
 
-/** What goes wrong at the wire: an HTTP status with its JSON body, or an `error` event from inside a stream (no status). */
 export type AnthropicFailure = { readonly status?: number; readonly body?: unknown };
 
 type Row = { readonly status: number; readonly errorType: ApiErrorType; readonly retryable?: boolean };
 
-/** A 409 has no OpenRouter status of its own: it is a precondition that a retry can meet. */
 const PRECONDITION_FAILED: ApiErrorType = "precondition_failed";
 
-/** `error.type` -> OpenRouter status and `error_type`. */
 const BY_TYPE: Readonly<Record<string, Row>> = {
   invalid_request_error: { status: 400, errorType: ChatErrorType.InvalidRequest },
   authentication_error: { status: 401, errorType: ChatErrorType.Authentication },
@@ -26,7 +22,6 @@ const BY_TYPE: Readonly<Record<string, Row>> = {
   overloaded_error: { status: 529, errorType: ChatErrorType.ProviderOverloaded },
 };
 
-/** The same, from the HTTP status alone, when the body names no type. */
 const TYPE_OF_STATUS: Readonly<Record<number, string>> = {
   400: "invalid_request_error",
   401: "authentication_error",
@@ -41,7 +36,6 @@ const TYPE_OF_STATUS: Readonly<Record<number, string>> = {
   529: "overloaded_error",
 };
 
-/** A 400 says why in prose only; two of its causes have their own `error_type`. */
 function refinedType(message: string, row: Row): ApiErrorType {
   if (row.errorType !== ChatErrorType.InvalidRequest) {
     return row.errorType;

@@ -7,7 +7,6 @@
 @import "./theme/tokens.css";
 @import "./theme/easing.css";
 
-/* Streamdown's structural utilities; Markdown.tsx owns element styles and theme tokens. */
 @source "../node_modules/streamdown/dist/*.js";
 @source "../node_modules/@streamdown/mermaid/dist/*.js";
 @source "../node_modules/@streamdown/math/dist/*.js";
@@ -22,8 +21,6 @@
   html {
     @apply font-sans;
     }
-  /* Shared thin track in both axes; hidden-strip utilities still
-     opt out. Pixel sizing uses WebKit; other engines retain their thin track. */
   * { scrollbar-width: auto; }
   *::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }
   *::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--radius-lg); }
@@ -32,22 +29,14 @@
   @supports not selector(::-webkit-scrollbar) {
     * { scrollbar-width: thin; }
   }
-  /* Shared buttons, native action rows and selectable menu options use the same hover affordance. */
   :where(button, [role="button"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"]):not(:disabled, [aria-disabled="true"], [data-disabled]:not([data-disabled="false"])) {
     cursor: pointer;
     }
-  /* A text field draws the keyboard focus outline of the browser INSIDE its border (the same rule as the ring-inset of the input primitives). */
   input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]):focus-visible,
   textarea:focus-visible {
     outline-offset: -2px;
     }
 }
-/* The title of the new-session landing: the text is plain foreground at full opacity, and a LIGHTER band sweeps over it from left to right
-   (a gradient clipped to the text: foreground, band, foreground). The gradient is wider than the text and its background position moves
-   from the right end to the left, which moves the band to the right. Light theme: the band is a lighter tint of the foreground. Dark theme:
-   the foreground is already near white, so the text rests a little below it and the band is pure white. The line box is taller than the
-   glyphs and padded, because the clip is the element's padding box: a tight line height cuts the descender of the "g" and the "y".
-   Without motion (prefers-reduced-motion) the title is plain foreground text. */
 @keyframes shimmer-sweep {
     from {
         background-position: 100% 0;
@@ -84,10 +73,6 @@
     }
 }
 
-/* While a sidebar edge is dragged (the drag hook sets `data-resizing` on the left wrapper, the right frame and the shell rail) its width variable is written
-   once per frame and CSS lays the page out from it, live: the center, the transcript and the dock reflow every frame (nothing is frozen or pinned, and no rule here touches text wrapping or white-space of a descendant). The
-   widths do not ease while the attribute is on. No `will-change` and no containment on the center are used: no measured gain exists. The containment below holds only for the drag, so a focus ring or a popover is never clipped at
-   rest. The sidebar body is its own layout and paint scope: its rows reflow inside it and never reach the center. */
 [data-resizing] [data-slot="sidebar-gap"],
 [data-resizing] [data-slot="sidebar-container"],
 [data-slot="right-sidebar-frame"][data-resizing] {
@@ -98,9 +83,6 @@
   contain: layout paint;
 }
 
-/* The close button of a toast sits inside its top-right corner (Sonner puts it on the top-left edge, half outside). The selectors are
-   scoped to `.toaster` so they win over Sonner's own `[data-sonner-toast] [data-close-button]` rule; the toast gets room on the right so the
-   text never runs under the button. */
 .toaster [data-sonner-toast] .cn-toast-close {
   left: auto;
   right: 0.5rem;
@@ -112,13 +94,10 @@
 }
 
 
-/* A scrollbar that appears or goes does not shift the transcript text. */
 [data-slot="message-scroller-viewport"] {
   scrollbar-gutter: stable;
 }
 
-/* The ghost of a dragged card: its space is there at once (the cards below move at once); it only fades and grows from 0.97 to 1 around its center. Transform and opacity only, so the compositor runs it. */
-/* A copy button's tick pops in from small (CSS only; reduced motion turns it off). */
 @keyframes copy-tick-in {
   from {
     opacity: 0;

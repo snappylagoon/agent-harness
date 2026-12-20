@@ -1,4 +1,3 @@
-// The public entry of the CLI app: the program as a function (tests and embedders), and the pieces its table is made of.
 export { main } from "./Main";
 export { COMMANDS, findCommand } from "./Table";
 export { Flags, UsageError, parseArgs } from "./Args";

@@ -4,19 +4,10 @@ import { Id, Timestamp } from "../wire/Primitives";
 import { verbatim } from "../wire/Verbatim";
 import { Caller, TurnState } from "../wire/Views";
 
-// The turn feed (docs/specs/PROTOCOL_CATALOGUE.md, 4.14 "The turn feed: a FeedLine"): the trace line `{ v, c, e }` as the trace
-// writer stores it. Exception E2: `e` keeps the event's own camelCase field names, so a reader of the live feed and of the stored
-// trace reads both the same way. The whole line is marked `verbatim`: `toWire` and `fromWire` never touch it.
-//
-// The catalogue lists each payload's field names, not their types, and says nothing of which are required. Where the code
-// (`agent/src/events/Kinds.ts`, `sessions/src/Events.ts`) or the catalogue gives a type, it is used; the rest are `unknown` and
-// optional. A client that does not know a `kind` ignores it. The `hook.*` events are not in the catalogue: they come from
-// docs/HOOKS.md and `agent/src/events/Kinds.ts`.
 
 const int = z.number().int();
 const str = z.string();
 
-/** Payload members whose type the catalogue states ("`step` is an integer; `node` a graph node's name") or the code fixes. */
 const KNOWN: Readonly<Record<string, z.ZodType>> = {
   step: int,
   node: str,
@@ -32,7 +23,6 @@ export type FeedClass = "commit" | "observe" | "session" | "marker";
 
 type EventSpec = { readonly kind: string; readonly cls: FeedClass; readonly fields: readonly string[] };
 
-/** The 44 loop events (`AiAgentEventKind`, catalogue 4.14), with the class of each. */
 export const LOOP_EVENTS: readonly EventSpec[] = [
   { kind: "request.received", cls: "commit", fields: ["agent", "modelId", "budget", "enabled", "userMessageId", "previousId", "metadata", "routing", "routingModel", "autoApprove", "permissions", "withheld"] },
   { kind: "request.refused", cls: "observe", fields: ["error", "stage", "modelId", "requestedTools", "previousId", "metadata"] },
@@ -71,7 +61,6 @@ export const LOOP_EVENTS: readonly EventSpec[] = [
   { kind: "graph.exited", cls: "observe", fields: ["node", "step", "outcome", "elapsedMs"] },
   { kind: "graph.routed", cls: "observe", fields: ["step", "fromNode", "edge", "label", "toNode", "ends", "condition", "by"] },
   { kind: "graph.budget_checked", cls: "observe", fields: ["step", "remaining", "spent"] },
-  // one event per run of an operation, carrying the run record and one attempt per executor tried (the title, the memories, a summary are written from it)
   { kind: "operation.completed", cls: "commit", fields: ["node", "run", "attempts", "error", "required"] },
   { kind: "operation.failed", cls: "commit", fields: ["node", "run", "attempts", "error", "required"] },
   { kind: "operation.skipped", cls: "commit", fields: ["node", "run", "attempts", "error", "required"] },
@@ -82,7 +71,6 @@ export const LOOP_EVENTS: readonly EventSpec[] = [
   { kind: "job.settled", cls: "observe", fields: ["jobId", "tool", "callId", "state"] },
 ];
 
-/** The 13 session events (`SessionEventKind`, `c: "session"`). The last four are the queue editor's: no `turnId` or `seq`, announced to the host (`onQueueEvent`), not part of a turn's trace. */
 export const SESSION_EVENTS: readonly EventSpec[] = [
   { kind: "session.created", cls: "session", fields: ["sessionType", "ownerId", "trigger", "source", "labels", "idempotencyKey", "parentSessionId", "parentTurnId"] },
   { kind: "session.state_changed", cls: "session", fields: ["fromState", "toState"] },
@@ -100,7 +88,6 @@ export const SESSION_EVENTS: readonly EventSpec[] = [
   { kind: "turn.persisted", cls: "session", fields: ["state", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "steps", "toolCalls", "durationMs", "waitedMs", "costUsd", "errorCode", "errorMessage", "cause"] },
 ];
 
-/** The envelope every loop and session event carries (`seq` is from 1, rising by one across the loop and the session layer). */
 const envelope = {
   id: str.optional().meta({ description: "`<turnId>:<seq>`" }),
   seq: int,
@@ -122,7 +109,6 @@ const eventOf = (spec: EventSpec) =>
 
 const HookKind = z.enum(["observe", "gate"]);
 
-/** The 3 `hook.*` events (observe class; docs/HOOKS.md). Typed from `agent/src/events/Kinds.ts`. */
 export const HOOK_EVENT_KINDS = ["hook.started", "hook.completed", "hook.failed"] as const;
 
 const hookEvents = [
@@ -155,7 +141,6 @@ const hookEvents = [
   }),
 ] as const;
 
-/** The markers (`c: "marker"`): the feed's own lines. */
 export const MARKER_KINDS = ["feed.gap", "feed.end", "trace.dropped"] as const;
 
 export const FeedGap = z.looseObject({ kind: z.literal("feed.gap"), after: int, through: int });
@@ -169,13 +154,11 @@ const line = <C extends FeedClass, E extends z.ZodType>(cls: C, event: E) =>
   z.object({ v: z.literal(1), c: z.literal(cls), e: event });
 
 const commitEvents = eventsOf(LOOP_EVENTS, "commit");
-// The hook events are class `observe`.
 const observeEvents = [...eventsOf(LOOP_EVENTS, "observe"), ...hookEvents];
 const sessionEvents = eventsOf(SESSION_EVENTS, "session");
 
 type Union = Parameters<typeof z.discriminatedUnion>[1];
 
-/** A feed line, as the live feed and the stored trace carry it. `v` is 1; `c` is the class of the line. */
 export const FeedLine = verbatim(
   z.discriminatedUnion("c", [
     line("commit", z.discriminatedUnion("kind", commitEvents as unknown as Union)),
@@ -188,7 +171,6 @@ export const FeedLine = verbatim(
 );
 export type FeedLine = z.infer<typeof FeedLine>;
 
-/** Every kind a feed line can carry, by class. */
 export const FEED_KINDS = {
   commit: LOOP_EVENTS.filter((spec) => spec.cls === "commit").map((spec) => spec.kind),
   observe: [...LOOP_EVENTS.filter((spec) => spec.cls === "observe").map((spec) => spec.kind), ...HOOK_EVENT_KINDS],
@@ -196,6 +178,5 @@ export const FEED_KINDS = {
   marker: [...MARKER_KINDS],
 } as const;
 
-/** The 44 loop event kinds the catalogue lists. */
 export const LOOP_EVENT_KINDS: readonly string[] = LOOP_EVENTS.map((spec) => spec.kind);
 export const SESSION_EVENT_KINDS: readonly string[] = SESSION_EVENTS.map((spec) => spec.kind);

@@ -2,7 +2,6 @@ import { ChatPartType, StructuredOutputs } from "../Converter";
 import type { ConverterCapabilities, ModelRef } from "../Converter";
 import { GeminiThinking, geminiProfile } from "./Models";
 
-/** `generationConfig.stopSequences` takes at most five. */
 export const MAX_STOP_SEQUENCES = 5;
 
 const ALWAYS_SUPPORTED = [
@@ -21,13 +20,8 @@ const PENALTIES = ["frequency_penalty", "presence_penalty"];
 const LOGPROBS = ["logprobs", "top_logprobs"];
 const REASONING = ["include_reasoning", "reasoning", "reasoning_effort"];
 
-/** `max` and `xhigh` ask the top of the scale; the converter maps each to what the generation has. */
 const EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"];
 
-/**
- * What `toProviderRequest` really passes for this model. An id that is not a Gemini id gets the plain surface (no sampling
- * knob, no reasoning): the converter does not guess a generation it cannot read.
- */
 export function geminiCapabilities(model: ModelRef): ConverterCapabilities {
   const profile = geminiProfile(model.id);
   const supported = new Set<string>(ALWAYS_SUPPORTED);

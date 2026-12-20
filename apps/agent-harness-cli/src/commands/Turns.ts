@@ -33,7 +33,6 @@ async function follow(ctx: Context, sessionId: string, turnId: string): Promise<
   return exitOf(result);
 }
 
-/** Polls the turn until it ends (or `timeoutSeconds` passes); returns its last state. */
 async function waitFor(ctx: Context, sessionId: string, turnId: string, timeoutSeconds: number | undefined): Promise<{ state: string; timedOut: boolean }> {
   const until = timeoutSeconds === undefined ? Number.POSITIVE_INFINITY : Date.now() + timeoutSeconds * 1000;
   for (;;) {
@@ -62,7 +61,6 @@ const ls: Command = {
   examples: ["agha turns ls ses_1", "agha turns ls ses_1 --timeline tl_2 --json"],
   async run(ctx) {
     const timeline = ctx.flags.string("timeline");
-    // the server lists a whole timeline at once (nextCursor is always null), so there are no page flags
     const result = await ctx.client.turns.list({ sessionId: ctx.args[0]!, ...(timeline === undefined ? {} : { timelineId: timeline }) });
     ctx.print(result, () =>
       orNone(
@@ -244,7 +242,6 @@ const calls: Command = {
   },
 };
 
-// feedback: good is 3, bad is 1 (docs/APP.md)
 const RATINGS: Readonly<Record<string, 1 | 3>> = { up: 3, down: 1 };
 const SURFACE = "cli";
 const MESSAGE_FLAG = flag("message", "string", "Rate or read a message of the turn instead of the turn", { value: "<message-id>" });

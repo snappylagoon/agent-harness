@@ -14,16 +14,10 @@ import { reasonText } from "./Texts";
 import { useComputerStatuses } from "./useComputerStatus";
 
 export interface ComputerStopControlProps {
-  /** The sessions to watch; the chat panes on screen when left out. */
   readonly sessionIds?: readonly string[];
-  /** The shell; the native one when left out (absent in a plain page and the demo). */
   readonly shell?: ComputerShellPort | null;
 }
 
-/**
- * The person's stop control (docs/COMPUTER.md, "The person's controls"): shown only while a computer grant is active. A big Stop revokes the grant and releases the
- * held input; while the window waits for the person it says why and offers Resume. What it shows is derived from `ComputerStopState`.
- */
 export function ComputerStopControl({ sessionIds, shell }: ComputerStopControlProps) {
   const client = useClient();
   const queries = useQueryClient();
@@ -54,7 +48,7 @@ export function ComputerStopControl({ sessionIds, shell }: ComputerStopControlPr
     try {
       await client.computer.resume({ targetId: state.targetId });
       await port?.resume();
-    } catch { /* the status shows what the host holds */ }
+    } catch {  }
     refresh();
   };
   return (

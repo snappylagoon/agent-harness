@@ -22,9 +22,6 @@ import { checkPrompt, legendOf } from "./Prompts";
 import type { PromptDetail } from "./Prompts";
 import { checkTypePrompt, typePromptOf, typeTemplateOf } from "./SessionPrompts";
 
-// The editors of one operation's prompt (docs/APP.md, "Sessions: Operations"), shown in a dialog of an operation card. The global one edits the file of the prompts
-// folder and writes at once; the type's one edits the text a session type stores, into the draft of its settings. Both show what the parameters mean, a line diff against
-// the text it replaces and the live check, which says early what the host would refuse; the host stays the judge.
 
 function DiffView({ before, after, against }: { before: string; after: string; against: string }) {
   const lines = lineDiff(before, after);
@@ -66,16 +63,13 @@ function Legend({ detail }: { detail: PromptDetail }) {
   );
 }
 
-/** The prompt `id` in full, or what went wrong asking for it. */
 function useDetail(id: string) {
   const client = useClient();
   return useQuery({ queryKey: keys.prompts.get(id), queryFn: () => client.prompts.get({ id }), retry: false });
 }
 
-/** What a reset says about getting the file back: only a reset that recorded a version (the tombstone) is restorable. */
 export const resetNote = (id: string, version: number | null): string => (version === null ? `${id} is built-in again. This cannot be undone.` : `${id} is built-in again. The file is restorable from History.`);
 
-/** The server's diff of the built-in text against the text in use: what `versions.diff` says, shown as the history compare shows it. */
 function BuiltinDiff({ id, overridden }: { id: string; overridden: boolean }) {
   const client = useClient();
   const found = useQuery({
@@ -185,7 +179,6 @@ function GlobalFile({ detail, text, onText, onSaved, onNote }: { detail: PromptD
   );
 }
 
-/** The global file of the prompt `id`: saved and reset at once. */
 export function GlobalPromptEditor({ id }: { id: string }) {
   const detail = useDetail(id);
   const [text, setText] = useState<string | null>(null);
@@ -233,7 +226,6 @@ function TypeText({ detail, stored, onApply }: { detail: PromptDetail; stored: u
   );
 }
 
-/** The prompt `id` as one session type stores it. `stored` is what its draft holds (`undefined`: nothing); `onApply` puts the new value (or `undefined`) into the draft. */
 export function TypePromptEditor({ id, stored, onApply }: { id: string; stored: unknown; onApply: (next: unknown) => void }) {
   const detail = useDetail(id);
   if (detail.isError) {

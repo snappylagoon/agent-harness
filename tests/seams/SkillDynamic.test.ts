@@ -8,7 +8,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { skillShell } from "@agent-harness/plugin-skills";
 
-// Dynamic context (docs/specs/SKILLS_AND_MARKETPLACE_PLAN.md, S7): `!`command`` in a skill body runs only where the deployment allows it.
 
 const dirs: string[] = [];
 const kernels: IKernel[] = [];

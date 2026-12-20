@@ -15,17 +15,6 @@ import type { AiToolContext, LocalRuntime } from "./Local";
 import { MAX_VIEW_IMAGE_BYTES, sniffImage } from "./ViewImage";
 import type { WriteGate } from "./WriterGate";
 
-/**
- * The two file tools of the working folder, each with an `op` (one tool per access, so the approval is set per tool):
- *
- * | Tool | `op` | Access | Approval |
- * |---|---|---|---|
- * | `file_read` | `list(path, pattern, recursive, limit)`, `read(path, offset, max_characters)`, `image(path)` | read | none |
- * | `file_write` | `write(path, content, overwrite)`, `edit(path, old_text, new_text, replace_all)` (`EditFile.ts`) | **delete** (a write may overwrite) | **call**: a person approves each call |
- *
- * Each op keeps its own argument names and result. The model is shown one flat shape (`op` and the fields of all its ops); the op's own
- * strict schema refuses a field of another op (`invalid_input`).
- */
 
 const READ_OPS = Object.values(FileReadOp) as [FileReadOp, ...FileReadOp[]];
 const WRITE_OPS = Object.values(FileWriteOp) as [FileWriteOp, ...FileWriteOp[]];
@@ -42,7 +31,6 @@ const exists = (path: string): Promise<boolean> =>
     () => false,
   );
 
-/** The walk of a long listing gives the event loop a turn after this many entries. */
 export const LIST_YIELD_EVERY = 200;
 const yieldToLoop = (): Promise<void> => new Promise((done) => setImmediate(done));
 
@@ -66,7 +54,6 @@ const ListSchema = z.strictObject({
 const ImageSchema = z.strictObject({ path: z.string() });
 const WriteSchema = z.strictObject({ path: z.string(), content: z.string(), overwrite: z.boolean().default(false) });
 
-/** The fields of an op: the ones the model gave (a field it left out is not there). */
 function fieldsOf(input: Record<string, unknown>): Record<string, unknown> {
   const { op: _op, ...rest } = input;
   return Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined));
@@ -105,7 +92,6 @@ async function list(workspace: Workspace, { path, pattern, recursive, limit }: z
     }
   };
   await walk(folder);
-  // by relative path, ignoring case, so the listing is the same on every platform
   entries.sort((a, b) => {
     const left = posix(relative(folder, a)).toLowerCase();
     const right = posix(relative(folder, b)).toLowerCase();
@@ -138,14 +124,12 @@ async function read(workspace: Workspace, maxChars: number, { path, offset, max_
     throw new AiToolFailure(AiToolErrorKind.Input, "not_a_file", `'${path}' is not a file${hint}`);
   }
   if (holdsSecrets(workspace.insideRoot(file))) {
-    // a read is never asked about, so what it may read must not hold secrets (tokens in a remote, a `.env`)
     throw new AiToolFailure(AiToolErrorKind.Denied, "secret_path", `'${path}' is not readable`);
   }
   const wanted = Math.min(maxCharacters, maxChars);
   const start = Math.max(0, offset);
   let text: string;
   try {
-    // only as far as asked: a read never loads a whole large file (a character is at most four bytes)
     const head = await readHead(file, (start + wanted + 1) * 4);
     text = new TextDecoder("utf-8", { fatal: true }).decode(head, { stream: true }).slice(0, start + wanted + 1);
   } catch {
@@ -192,7 +176,6 @@ async function write(workspace: Workspace, { path, content, overwrite }: z.outpu
   return `wrote ${content.length} characters to ${workspace.relativePath(file)}`;
 }
 
-/** Register `file_read` on `runtime`; `workspaceOf` gives the working folder of a call, `maxChars` is the most a `read` returns. */
 export function registerFileRead(runtime: LocalRuntime, workspaceOf: (context: AiToolContext) => Workspace, maxChars: number): void {
   const ReadSchema = z.strictObject({ path: z.string(), offset: z.number().int().default(0), max_characters: z.number().int().default(maxChars) });
   runtime.tool({
@@ -201,7 +184,6 @@ export function registerFileRead(runtime: LocalRuntime, workspaceOf: (context: A
       "Read in your working folder. `op` `list`: the files and folders under the folder `path` (default `.`); folders end with `/`; `pattern` is a glob on the name, " +
       "such as `*.md`; `recursive` walks every folder below; at most `limit`. `op` `read`: a text file `path` (never a folder: `list` shows what a folder holds), from character `offset`, " +
       "at most `max_characters` of it. `op` `image`: look at the image file `path` (PNG, JPEG, GIF or WebP, at most 5 MB): the model is shown the picture itself, for example a screenshot you made.",
-    // the shape the model sees is flat: `op` and the fields of all its ops, each op's own strict schema refuses the others'
     input: z.object({
       op: z.enum(READ_OPS).describe("`list`, `read` or `image`."),
       path: z.string().optional().describe("The folder (`list`, default `.`) or the file (`read`, `image`)."),
@@ -226,7 +208,6 @@ export function registerFileRead(runtime: LocalRuntime, workspaceOf: (context: A
   });
 }
 
-/** Register `file_write` on `runtime`: one access (delete), so one approval, for both ops. */
 export function registerFileWrite(runtime: LocalRuntime, workspaceOf: (context: AiToolContext) => Workspace, gate: WriteGate = () => undefined): void {
   runtime.tool({
     name: BuiltinTool.FileWrite,

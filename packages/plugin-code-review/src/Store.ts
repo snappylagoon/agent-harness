@@ -24,7 +24,6 @@ import type { ItemMachine, ItemTally, ReviewMachine } from "./Review";
 import { selectFile } from "./Select";
 import type { DiffFile, SelectOptions } from "./Select";
 
-/** The three collection handles the store works on. */
 export interface Collections {
   readonly reviews: PluginCollection;
   readonly items: PluginCollection;
@@ -32,7 +31,6 @@ export interface Collections {
   readonly gates: PluginCollection;
 }
 
-/** A refusal the tool turns into an answer the model reads: it names the field or the state that is wrong. */
 export class ReviewRefused extends Error {}
 
 export interface StartInput {
@@ -42,7 +40,6 @@ export interface StartInput {
   readonly title: string;
   readonly background: string;
   readonly effort: string;
-  /** A `ReviewDepth` word; absent or "" is the default depth, any other word is refused. */
   readonly depth?: string;
   readonly files: readonly (DiffFile & { readonly diff: string })[];
   readonly select: SelectOptions;
@@ -54,7 +51,6 @@ export interface FileInput {
   readonly round: number;
 }
 
-/** Changed lines above which an incomplete review of the head blocks (the size rule of the gate). */
 export const DEFAULT_CHANGED_LINE_CAP = 2000;
 
 const PAGE = 200;
@@ -68,7 +64,6 @@ const pathHash = (path: string): string => createHash("sha256").update(path).dig
 
 const where = (reviewId: string, extra: readonly Record<string, unknown>[] = []) => ({ and: [{ field: "review_id", op: "eq", value: reviewId }, ...extra] });
 
-/** The session id of a tool call: the loop drops the dashes, the scope wants them back. A project scope is named by the caller. */
 export function sessionScope(conversationId: string | null): PluginScope | null {
   return conversationId === null ? null : { kind: "session", id: sessionIdOfConversation(conversationId).toLowerCase() };
 }
@@ -86,7 +81,6 @@ async function all(collection: PluginCollection, scope: PluginScope, filter: unk
 
 const isConflict = (error: unknown): boolean => typeof error === "object" && error !== null && (error as { code?: unknown }).code === AiErrorCode.VersionConflict;
 
-/** The review's machine as stored: the state word, and the failure class a failed review keeps. */
 function machineOf(data: Record<string, unknown>): ReviewMachine {
   const state = s(data, "state");
   if (state === ReviewState.Failed) return { state, failure: (s(data, "failure") || FailureClass.Unknown) as FailureClass };
@@ -120,7 +114,6 @@ function tallyOf(items: readonly { data: Record<string, unknown> }[]): ItemTally
   return { selected, completed, reused, failed, firstFailure };
 }
 
-/** Writes the machine back to the review row, retrying when another writer got there first. */
 async function applyToReview(c: Collections, scope: PluginScope, reviewId: string, event: Parameters<typeof reviewStep>[1]): Promise<{ machine: ReviewMachine; applied: boolean; reason: string | null }> {
   for (let attempt = 0; ; attempt++) {
     const row = await c.reviews.get(reviewId, [scope]);
@@ -136,7 +129,6 @@ async function applyToReview(c: Collections, scope: PluginScope, reviewId: strin
   }
 }
 
-/** The depth of a start: "" is the default, a word that is not a depth is refused (`parseDepth` alone would turn it into the default). */
 function depthOf(raw: string | undefined): ReviewDepth {
   const word = (raw ?? "").trim().toLowerCase();
   if (word === "") return DEFAULT_REVIEW_DEPTH;
@@ -145,7 +137,6 @@ function depthOf(raw: string | undefined): ReviewDepth {
   return depth;
 }
 
-/** Starts a review: the gates decide each file, the items are written, the review moves to running (or skipped). */
 export async function startReview(c: Collections, scope: PluginScope, input: StartInput) {
   const depth = depthOf(input.depth);
   const reviewId = idOf("rv");
@@ -192,7 +183,6 @@ export async function startReview(c: Collections, scope: PluginScope, input: Sta
   };
 }
 
-/** Files findings: anchors each, drops repeats, refuses a path that is not a selected file of the review. */
 export async function fileFindings(c: Collections, scope: PluginScope, input: FileInput) {
   const review = await c.reviews.get(input.reviewId, [scope]);
   if (review === null) throw new ReviewRefused(`no review ${input.reviewId} in this scope`);
@@ -251,7 +241,6 @@ export async function fileFindings(c: Collections, scope: PluginScope, input: Fi
 
 type AcceptedFinding = FiledFinding & { readonly start: number; readonly end: number; readonly side: string; readonly fingerprint: string };
 
-/** The fields of a filed finding that `parseFiled` does not read: the model may add a block, so `blocking` is true or false and false never removes one. */
 function extrasOf(raw: Record<string, unknown>) {
   const verdict = typeof raw["verdict"] === "string" && (Object.values(FindingVerdict) as string[]).includes(raw["verdict"]) ? (raw["verdict"] as FindingVerdict) : "";
   const blocking = raw["blocking"] === true;
@@ -265,7 +254,6 @@ function extrasOf(raw: Record<string, unknown>) {
   };
 }
 
-/** One earlier review of the same pull request (same scope, same non-empty base) with its findings as the memory sees them. */
 interface PriorGroup {
   readonly reviewId: string;
   readonly head: string;
@@ -292,7 +280,6 @@ async function priorGroups(c: Collections, scope: PluginScope, reviewId: string,
   return groups;
 }
 
-/** Settles one file (`task_done` of ocr): DONE completes it, FAILED fails it with a class. Then the review's state follows the tally. */
 export async function doneItem(c: Collections, scope: PluginScope, reviewId: string, path: string, state: DoneState, failure: FailureClass, reason: string) {
   const clean = normalisePath(path);
   const rows = await all(c.items, scope, where(reviewId, [{ field: "path", op: "eq", value: clean }]));
@@ -307,7 +294,6 @@ export async function doneItem(c: Collections, scope: PluginScope, reviewId: str
   return { path: clean, item: step.machine.state, item_applied: step.applied, item_note: step.reason, review: review.machine.state, ...tally };
 }
 
-/** Closes the review: every file still open fails with `failure` (a sweep), then the terminal state follows. */
 export async function finishReview(c: Collections, scope: PluginScope, reviewId: string, failure: FailureClass) {
   const items = await all(c.items, scope, where(reviewId, [{ field: "state", op: "eq", value: ItemState.Selected }]));
   for (const item of items) await c.items.update(item.id, { state: ItemState.Failed, failure_class: failure, reason: "open when the review finished" }, { scope, merge: true });
@@ -317,11 +303,6 @@ export async function finishReview(c: Collections, scope: PluginScope, reviewId:
   return { review: step.machine.state, swept: items.length, ...tally, carry_over: carried };
 }
 
-/**
- * Applies the memory of earlier reviews of the same pull request (`Memory.carryOver`): an earlier finding that was not found again
- * in a complete review of a new head is resolved (removed); one found again that a person had already dismissed is dismissed here
- * too. Nothing resolves while the review is incomplete, the head is unchanged or a cap cut the run.
- */
 export async function carryOverFindings(c: Collections, scope: PluginScope, reviewId: string) {
   const review = await c.reviews.get(reviewId, [scope]);
   if (review === null) throw new ReviewRefused(`no review ${reviewId} in this scope`);
@@ -351,7 +332,6 @@ export async function carryOverFindings(c: Collections, scope: PluginScope, revi
   return { resolved, suppressed };
 }
 
-/** The verdicts of the verification pass. A verdict is kept on the finding; `blocking: true` adds a block, nothing here removes one. */
 export async function recordVerdicts(c: Collections, scope: PluginScope, reviewId: string, verdicts: readonly unknown[]) {
   if ((await c.reviews.get(reviewId, [scope])) === null) throw new ReviewRefused(`no review ${reviewId} in this scope`);
   const updated: { id: string; verdict: FindingVerdict }[] = [];
@@ -372,19 +352,15 @@ export async function recordVerdicts(c: Collections, scope: PluginScope, reviewI
   return { updated, refused };
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The merge gate (Gate.ts is the pure part; the row in `gates` is the record)
 
 export interface GateOptions {
   readonly ciStatus?: CiStatus;
   readonly changedLines?: number;
   readonly changedLineCap?: number;
   readonly riskyPathGlobs?: readonly string[];
-  /** The head of the pull request now; defaults to the head of the review. */
   readonly currentHeadSha?: string;
 }
 
-/** Who waived, why and when (ISO time). */
 export interface GateWaiverRecord {
   readonly actor: string;
   readonly reason: string;
@@ -400,7 +376,6 @@ interface GateAnswerBase {
   readonly status: CommitStatusPayload;
 }
 
-/** A waived gate carries its waiver; every other gate state has none. */
 export type GateAnswer = GateAnswerBase &
   (
     | { readonly gate: typeof GateState.Waived; readonly waiver: GateWaiverRecord }
@@ -430,7 +405,6 @@ function ledgerEvent(kind: GateEvent, ledger: ReviewState): GateEventInput {
   }
 }
 
-/** Drives the gate machine from a fresh state: the ledger event, then (when it is evaluating) the event of the rule verdict. Any refusal is an error state. */
 function driveGate(headSha: string, ledger: ReviewState, verdict: GateVerdict, partialFiles: readonly string[]): GateMachine {
   const kind = GATE_EVENT_FOR_LEDGER[ledger];
   if (kind === undefined) return errorMachine(headSha, `review not final (${ledger})`);
@@ -476,7 +450,6 @@ const gateRowOf = (machine: GateMachine, status: CommitStatusPayload) => ({
   status_description: status.description,
 });
 
-/** Writes the gate row of (review, head): created once, then updated. */
 async function saveGate(c: Collections, scope: PluginScope, reviewId: string, machine: GateMachine, status: CommitStatusPayload, blocking: readonly string[]) {
   const id = gateId(reviewId, machine.headSha);
   const existing = await c.gates.get(id, [scope]);
@@ -500,15 +473,8 @@ const answerOf = (reviewId: string, machine: GateMachine, status: CommitStatusPa
     : { ...base, gate: machine.state, waiver: null };
 };
 
-/** The changed lines of the selected files: the added and removed lines of their diffs. */
 const changedLinesOf = (diffs: readonly string[]): number => diffs.reduce((sum, d) => sum + d.split("\n").filter((l) => (l.startsWith("+") && !l.startsWith("+++")) || (l.startsWith("-") && !l.startsWith("---"))).length, 0);
 
-/**
- * Evaluates the merge gate of a review head and stores the verdict. It reads the ledger (the items) and the findings, runs the rules of
- * the review's depth and returns the commit status payload. It fails closed: a review that is not final, failed or cancelled, a
- * malformed input or any thrown error gives state `error` and an error status, never `passed`. A partial review is never a plain
- * approval: it passes only with the unreviewed files named. A waiver of the same head stays in force.
- */
 export async function evaluateGateFor(c: Collections, scope: PluginScope, reviewId: string, options: GateOptions = {}, nowMs: number = Date.now()): Promise<GateAnswer> {
   const review = await c.reviews.get(reviewId, [scope]);
   if (review === null) throw new ReviewRefused(`no review ${reviewId} in this scope`);
@@ -529,7 +495,6 @@ export async function evaluateGateFor(c: Collections, scope: PluginScope, review
       findings: findings.map((f): GateFinding & { id: string } => ({
         id: f.id, severity: s(f.data, "severity") as FindingSeverity, category: s(f.data, "category") as FindingCategory, state: s(f.data, "state") as FindingState,
         ...(s(f.data, "verdict") === "" ? {} : { verdict: s(f.data, "verdict") as FindingVerdict }),
-        // the stored flag is the model's: it can add a block; the severity bar stays in force when it is false
         modelBlocking: f.data["blocking"] === true,
       })),
       ciStatus: options.ciStatus ?? CiStatus.Unknown,
@@ -551,7 +516,6 @@ export async function evaluateGateFor(c: Collections, scope: PluginScope, review
   try {
     await saveGate(c, scope, reviewId, machine, status, blocking);
   } catch {
-    // the answer is still the verdict: a gate that cannot be saved is not a pass, and the answer says so
     if (machine.state === GateState.Passed || machine.state === GateState.Waived) {
       const failedSave = errorMachine(head, "gate could not be saved");
       return answerOf(reviewId, failedSave, commitStatusPayload(viewOf(failedSave), GATE_STATUS_CONTEXT), []);
@@ -560,7 +524,6 @@ export async function evaluateGateFor(c: Collections, scope: PluginScope, review
   return answerOf(reviewId, machine, status, blocking);
 }
 
-/** A waiver of a blocked gate by a project member: a non-empty reason, the actor and the time are kept, and it holds for this head only. */
 export async function waiveGate(c: Collections, scope: PluginScope, reviewId: string, input: { readonly actor: string; readonly reason: string; readonly headSha?: string }, nowMs: number = Date.now()): Promise<GateAnswer> {
   const actor = input.actor.trim();
   const reason = input.reason.trim();
@@ -587,7 +550,6 @@ export interface PostPlanOptions {
   readonly severityFloor?: FindingSeverity;
 }
 
-/** What to post for a review, from the comments the caller read (no network here): `Post.planPosting` over the review's findings and diffs. */
 export async function postPlanFor(c: Collections, scope: PluginScope, reviewId: string, existing: readonly ExistingComment[], options: PostPlanOptions = {}): Promise<PostingPlan> {
   if ((await c.reviews.get(reviewId, [scope])) === null) throw new ReviewRefused(`no review ${reviewId} in this scope`);
   const findings = (await all(c.findings, scope, where(reviewId))).map((f): PostFinding => ({
@@ -599,7 +561,6 @@ export async function postPlanFor(c: Collections, scope: PluginScope, reviewId: 
   return planPosting(findings, existing, diffs, { maxInline: options.maxInline ?? MAX_POSTED, severityFloor: options.severityFloor ?? FindingSeverity.Low });
 }
 
-/** Cancels a review that has not ended: open files fail as `cancelled`. */
 export async function cancelReview(c: Collections, scope: PluginScope, reviewId: string) {
   const step = await applyToReview(c, scope, reviewId, { kind: ReviewEventKind.Cancel });
   if (!step.applied) throw new ReviewRefused(step.reason ?? "not cancelled");
@@ -608,7 +569,6 @@ export async function cancelReview(c: Collections, scope: PluginScope, reviewId:
   return { review: step.machine.state, swept: open.length };
 }
 
-/** A person's (or an agent's) triage of one finding. `note` is kept with it. */
 export async function triageFinding(c: Collections, scope: PluginScope, findingId: string, target: FindingState, note: string) {
   const event = eventForTriage(target);
   if (event === null) throw new ReviewRefused(`a finding cannot be set to ${target} by triage`);
@@ -626,7 +586,6 @@ export async function triageFinding(c: Collections, scope: PluginScope, findingI
   }
 }
 
-/** The review as the model or a person reads it: its row, its files, its findings, the next round's block, and the report. */
 export async function readReview(c: Collections, scope: PluginScope, reviewId: string, path: string | null) {
   const review = await c.reviews.get(reviewId, [scope]);
   if (review === null) throw new ReviewRefused(`no review ${reviewId} in this scope`);

@@ -1,16 +1,9 @@
 import { Terminal } from "@xterm/headless";
 
-/**
- * The screen of a terminal as a person sees it, for the agent's `terminal_read` in screen mode: every output chunk is fed to a headless
- * xterm (the same emulator family as the pane's `@xterm/xterm`), so a full-screen program (a pager, an editor, a progress UI) reads as rows.
- * One per terminal, resized with it, disposed when the terminal is closed.
- */
 
 export type ScreenRead = {
-  /** The visible rows, trailing blank rows dropped. */
   readonly rows: string[];
   readonly cursor: { readonly row: number; readonly col: number };
-  /** A full-screen program is showing (the alternate buffer). */
   readonly alternate: boolean;
 };
 
@@ -34,7 +27,6 @@ export class ScreenEmulator {
     }
   }
 
-  /** What is on the screen after everything written so far (the emulator parses writes asynchronously: an empty write with a callback is the flush). */
   async read(): Promise<ScreenRead> {
     if (this.disposed) {
       return { rows: [], cursor: { row: 0, col: 0 }, alternate: false };

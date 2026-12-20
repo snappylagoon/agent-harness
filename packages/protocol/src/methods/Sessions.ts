@@ -33,7 +33,6 @@ import {
 const str = z.string();
 const sessionId = Id;
 
-/** The params `sessions.regenerate` and `sessions.edit_and_regenerate` share. */
 const regenerateParams = {
   session_id: sessionId,
   turn_id: Id,

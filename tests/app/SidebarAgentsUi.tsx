@@ -10,7 +10,6 @@ import { useSidebarProject } from "@agent-harness/app/features/sidebar/CurrentPr
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-// The sidebar project selector, mounted over the demo. Registered by `Ui.test.tsx`.
 
 const GIT = String.raw`C:\Work\shop-git`;
 const body = () => within(document.body);
@@ -165,7 +164,6 @@ export function sidebarAgentsTests(): void {
       expect(row().dataset.reveal).toBe("false");
       fireEvent.pointerEnter(row());
       expect(row().dataset.reveal).toBe("true");
-      // a mouse user: the focus the menu gives back to the trigger is not keyboard focus (the DOM has no :focus-visible heuristic here)
       (trigger as { matches: unknown }).matches = () => false;
       fireEvent.click(trigger);
       await waitFor(() => body().getByRole("menuitem", { name: "Manage projects" }));
@@ -173,7 +171,6 @@ export function sidebarAgentsTests(): void {
       fireEvent.keyDown(body().getByRole("menu"), { key: "Escape" });
       await waitFor(() => expect(body().queryByRole("menuitem", { name: "Manage projects" })).toBeNull());
       expect(row().dataset.reveal).toBe("false");
-      // keyboard focus on the row reveals it, and leaving it hides it again
       (trigger as { matches: unknown }).matches = (selector: string) => selector === ":focus-visible";
       fireEvent.focus(trigger);
       expect(row().dataset.reveal).toBe("true");

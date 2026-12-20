@@ -1,12 +1,3 @@
-/**
- * MikroORM over SQLite: `@mikro-orm/sqlite` (better-sqlite3's prebuilt binary, which loads under Bun on Windows). The
- * repositories are storage's (`packages/storage/src/orm/mikro`); this package is only the driver.
- *
- *     sqlite:./agent.sqlite    sqlite::memory:    file:./agent.sqlite
- *
- * Write units share one writer. Local files also use a query-only reader in WAL mode. Begin.ts owns the writer's
- * transaction mode and asynchronous wait for contention.
- */
 
 import { MikroORM } from "@mikro-orm/sqlite";
 
@@ -14,7 +5,6 @@ import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harne
 import { type RawConnection, SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy, wrapBegin } from "@agent-harness/storage/orm/mikro/Begin";
 import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 
-/** `BEGIN IMMEDIATE` and the asynchronous wait for the write lock (`storage/orm/mikro/Begin.ts`), as a MikroORM `onCreateConnection` hook. */
 const beginHook = (options: StorageOptions) => async (connection: unknown): Promise<void> => {
   wrapBegin(connection as RawConnection, beginPolicy(options));
 };
@@ -45,7 +35,6 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
   let reader: Awaited<ReturnType<typeof connect>> | undefined;
   try {
     const connection = mikro.em.getConnection();
-    // better-sqlite3 waits on the thread by default. Begin.ts waits asynchronously for the writer.
     await connection.execute("PRAGMA busy_timeout = 0");
     await connection.execute("PRAGMA foreign_keys = ON");
     if (path !== ":memory:") {

@@ -93,7 +93,6 @@ describe("capabilities", () => {
     for (const field of Object.keys(AiPartialOutputCapabilitiesObject.shape)) {
       expect(strictOutput).toContain(field);
     }
-    // and the child's optional fields are the parent's required-by-child ones: only max_tokens stays optional on output
     expect(AiInputCapabilitiesSchema.unwrap().shape.modalities.isOptional()).toBe(false);
     expect(AiOutputCapabilitiesSchema.unwrap().shape.modalities.isOptional()).toBe(false);
   });
@@ -315,7 +314,6 @@ describe("the catalogue contract", () => {
   });
 
   test("a catalogue that breaks a rule is named by its check", async () => {
-    // a catalogue that finds every model under any provider breaks the listing check
     const failures = await runCatalogueContract((seed) => {
       const real = inMemory(seed);
       return {

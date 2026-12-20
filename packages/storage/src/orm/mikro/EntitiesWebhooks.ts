@@ -1,4 +1,3 @@
-/** The mikro adapter's schema, part: outbound webhooks (`webhook_subscriptions`, `webhook_deliveries`). */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -59,10 +58,8 @@ export const WebhookSeenIdEntity: EntitySchema<any> = table(
   },
 );
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const WEBHOOKS_ENTITIES: readonly EntitySchema<any>[] = [WebhookSubscriptionEntity, WebhookDeliveryEntity, WebhookInboundHookEntity, WebhookSeenIdEntity];
 
-/** The records are plain types (`Webhooks.ts` of the port), so their fields are listed here. */
 export const WEBHOOKS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   WebhookSubscription: {
     entity: WebhookSubscriptionEntity,

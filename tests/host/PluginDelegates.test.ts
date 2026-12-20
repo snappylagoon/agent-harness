@@ -9,7 +9,6 @@ import type { IDelegateOptions } from "@agent-harness/kernel";
 
 import { pluginDelegateOptions } from "../../packages/host/src/PluginDelegates";
 
-// Plugin delegate options in the host (docs/PLUGIN_CAPABILITIES.md, "Delegate options"): folded per delegate, default closed, fail closed.
 
 const project = mkdtempSync(join(tmpdir(), "host-delegate-options-"));
 afterAll(() => rmSync(project, { recursive: true, force: true }));

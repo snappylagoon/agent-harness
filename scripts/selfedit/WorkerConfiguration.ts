@@ -1,4 +1,3 @@
-/** Private installation metadata only. Reading this schema does not boot a Host or grant execution. */
 import { z } from "zod";
 import { SelfEditArtifactKind } from "./ArtifactContract";
 

@@ -1,6 +1,3 @@
-// The computer controls of the app (docs/COMPUTER.md, "the person's controls"), checked in the real desktop app. Deterministic, no model.
-// Settings > Computer shows the availability, the consent mode and the screenshot switch (off by default); the stop control is part of the chat shell and
-// shows only while a window is granted, so with no grant it is absent. Written, not run: the CDP route is blocked in normal builds (docs/WEBVIEW2_TESTS.md).
 import { goTo, launch, newRun, ROUTE, runSpec, assert } from "./Steps";
 
 await runSpec("computer", async (checks) => {

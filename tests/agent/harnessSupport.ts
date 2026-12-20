@@ -18,7 +18,6 @@ import type { AiToolSet } from "@agent-harness/agent/tools/Toolset";
 
 export const USER: AiCaller = { id: "ana", name: null, kind: "user" };
 
-/** A runtime with an `echo` read tool, a `note` write tool and a `count` of what ran. */
 export function runtimeWithRuns(): { runtime: LocalRuntime; ran: string[] } {
   const ran: string[] = [];
   const runtime = new LocalRuntime();
@@ -55,7 +54,6 @@ export type ServicesOptions = {
   readonly questions?: boolean;
 };
 
-/** What a harness may use of a turn, over `runtime`: its tools resolved as `start` resolves them. */
 export async function servicesOf(
   options: ServicesOptions = {},
 ): Promise<IAiHarnessServices & { cancellation: AiCancellation; toolset: AiToolSet }> {
@@ -85,7 +83,6 @@ export async function servicesOf(
   };
 }
 
-/** An approver that says `yes` or no to every approval, and answers questions with `reply`. */
 export function approverSaying(yes: boolean, seen: (AiApprovalAsk | AiQuestionAsk)[] = []): AiApprover {
   return async (ask): Promise<AiAnswer | boolean> => {
     seen.push(ask);

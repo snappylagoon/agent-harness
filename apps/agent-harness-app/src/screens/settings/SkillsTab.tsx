@@ -37,18 +37,13 @@ import { ESTIMATE_NOTE, alwaysInContext, skillTokensTitle, skillTotals, tokensLa
 import { messageOf } from "../../lib/Errors";
 import { notifyError, notifySuccess } from "../../lib/Toast";
 
-// The Skills tab of the settings (docs/MARKETPLACE.md, "The app"): what skills are in use, and where more come from: a marketplace, a plugin of one, or a
-// repository of skills (a GitHub repository or any git URL). Whatever brings in code is shown first (what it ships, what could run) and kept only once the
-// person trusts it; the engine refuses it otherwise. The tab is for an operator: it is not there for a token that may not administer the host.
 
 type Entry = { readonly kind: "marketplace" | "plugin" | "skills"; readonly ref: string; readonly scope?: InstallScope };
 
-/** What the person is asked to trust: the action, what it is, and what it ships. */
 type Trust = { readonly action: "add" | "update"; readonly entry: Entry; readonly title: string; readonly source: string | null; readonly commit: string | null; readonly contents: Contents; readonly skillNames: readonly string[] };
 
 type Removal = { readonly entry: Entry; readonly title: string; readonly body: string };
 
-/** The `contents` a `marketplace_needs_trust` refusal carries, when it carries them. */
 function contentsOfRefusal(error: unknown): { source: string | null; commit: string | null; contents: Contents } | null {
   if (!isAgentError(error) || error.code !== WireErrorCode.MarketplaceNeedsTrust) {
     return null;
@@ -65,20 +60,17 @@ function Row({ children }: { children: React.ReactNode }) {
 
 type ListedSkill = SkillRow & { readonly group: string };
 
-/** The warning next to a skill's name when some reference of it is not usable: the broken count. */
 function BrokenBadge({ count }: { count: number }) {
   const badge = brokenBadge(count);
   return badge === null ? null : <Badge variant="outline" className={`shrink-0 ${WARNING_CLASS}`} title={badge.title} aria-label={badge.title} data-slot="broken-references">{badge.label}</Badge>;
 }
 
-/** What a skill costs in context, as an estimate: its listing (and its body when it loads inline); the tooltip has the instructions and the files. */
 function SkillTokens({ skill }: { skill: SkillRow }) {
   return skill.tokens === undefined ? null : (
     <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground" title={skillTokensTitle(skill)} data-slot="skill-tokens">{tokensLabel(alwaysInContext(skill))}</span>
   );
 }
 
-/** The skills in use added up: always in context, and what loading every instruction and file would add. */
 function SkillTotals({ skills }: { skills: readonly SkillRow[] }) {
   const total = skillTotals(skills);
   return (
@@ -88,7 +80,6 @@ function SkillTotals({ skills }: { skills: readonly SkillRow[] }) {
   );
 }
 
-/** The scope badge of a skill that has linked script tools, and the tools it is linked to. */
 function ScriptLink({ skill }: { skill: ListedSkill }) {
   const scope = scopeBadge(skill.scope);
   const tools = skillLinkLabels(skill);
@@ -103,7 +94,6 @@ function ScriptLink({ skill }: { skill: ListedSkill }) {
   );
 }
 
-/** A skill the person owns has a history; any other is read-only and can be copied into the person's own skills. */
 function SkillExtras({ skill, taken, onHistory }: { skill: ListedSkill; taken: readonly string[]; onHistory: (name: string) => void }) {
   const client = useClient();
   const queries = useQueryClient();
@@ -127,7 +117,6 @@ function SkillExtras({ skill, taken, onHistory }: { skill: ListedSkill; taken: r
   );
 }
 
-/** The skills in use, as a table or a grid, filtered by what is typed: <search> <list or grid> <add skills> above them. */
 function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolean }) {
   const client = useClient();
   const queries = useQueryClient();
@@ -209,14 +198,12 @@ export function SkillsTab() {
   const [scope, setScope] = useState<InstallScope>("user");
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [managing, setManaging] = useState(false);
-  /** The text of a single `.agent.yaml` chosen here (empty: none): it is an agent, not a skill, so it goes to the agents import. */
   const [agentFile, setAgentFile] = useState("");
   const changed = (): void => {
     void queries.invalidateQueries({ queryKey: keys.marketplace.all });
     void queries.invalidateQueries({ queryKey: ["commands"] });
   };
 
-  /** One mutation for every call that changes something: a refusal to trust opens the question, any other failure is a toast. */
   const act = useMutation({
     mutationFn: async (call: { readonly action: "add" | "update" | "remove" | "enable"; readonly entry: Entry; readonly trusted?: boolean; readonly enabled?: boolean; readonly title?: string }) => {
       const { entry } = call;
@@ -253,7 +240,6 @@ export function SkillsTab() {
     },
   });
 
-  /** What adding a plugin or a skill repository asks first: the engine's own inspection, in a question the person answers. */
   const inspect = useMutation({
     mutationFn: (entry: Entry & { readonly kind: "plugin" | "skills" }) => client.marketplace.inspect({ kind: entry.kind, ref: entry.ref }),
     onSuccess: (found, entry) =>
@@ -261,7 +247,6 @@ export function SkillsTab() {
     onError: (error) => void notifyError(error),
   });
 
-  /** A zip, or a folder zipped here, goes up to the engine; what comes back is a source the review below reads like any other. */
   const upload = useMutation({
     mutationFn: (chosen: { readonly name: string; readonly data: Blob | Uint8Array }) => client.marketplace.upload({ name: chosen.name }, chosen.data, { contentType: "application/zip" }),
     onSuccess: (kept) => inspect.mutate({ kind: "skills", ref: kept.ref }),

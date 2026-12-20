@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 
-// The skills a person owns (`skills.put`, their folder): origin and editable, a history of every write, the file hook and the restore.
 
 const dirs: string[] = [];
 const hosts: IHost[] = [];
@@ -16,7 +15,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -25,7 +23,6 @@ const md = (name: string, body: string): string => `---\nname: ${name}\ndescript
 
 type Opened = { readonly host: IHost; readonly mine: string };
 
-/** A host with a store and a user folder (`authored`, or a `skills-directory` row marked `user` when `viaDirectory`), an internal row and a bundle. */
 async function open(viaDirectory = false): Promise<Opened> {
   const dir = mkdtempSync(join(tmpdir(), "skill-history-"));
   dirs.push(dir);
@@ -51,7 +48,6 @@ async function open(viaDirectory = false): Promise<Opened> {
 }
 
 const versionsOf = async (host: IHost, key: string) => (await host.listVersions({ kind: "skill", key })).items;
-/** Wait (bounded) until `condition` holds: a re-read of a folder is asynchronous. */
 async function until(condition: () => Promise<boolean>): Promise<void> {
   for (let tries = 0; tries < 60 && !(await condition()); tries += 1) {
     await Bun.sleep(50);

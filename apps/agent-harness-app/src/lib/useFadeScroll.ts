@@ -4,23 +4,14 @@ import type { CSSProperties, Ref, UIEvent } from "react";
 import { FEATHER_SIZE, NO_FEATHER, fadeGradient, fadeMaskStyle, feather } from "./ScrollEdges";
 import type { FadeAxis, Feather, ScrollEdges } from "./ScrollEdges";
 
-// The one implementation behind every scroll box with feathered edges (`FadeScroll` and the primitives that render their own element: the chat history viewport, cmdk's list, the
-// Base UI scroll area). The rule lives in `ScrollEdges.ts` (`feather`); this file measures, in one pass, and keeps the mask current.
 
 export type FadeScrollOptions<E extends HTMLElement> = {
-  /** `y` (default) fades the top and bottom edges, `x` the left and right ones. */
   readonly axis?: FadeAxis;
-  /** The feather in pixels (default 24). */
   readonly size?: number;
-  /** Pixels at the start that stay clear (a locked header), or a function that measures them (a header stuck at the top right now). It runs in the same pass as the other reads. */
   readonly inset?: number | ((node: E) => number);
-  /** `stable` (default, vertical only) reserves the scrollbar's room always, so the feather's clear strip and the content do not move when it appears. */
   readonly gutter?: "stable" | "auto";
-  /** A CSS selector: the nearest matching ancestor gets `--feather-top`/`--feather-bottom` (0 to 1) and the measured `--scrollbar-gutter` in pixels, so decorations and sibling overlays align with the scrollport. */
   readonly scope?: string;
-  /** Off: no mask, no listeners (a scroll box that fades only sometimes). */
   readonly enabled?: boolean;
-  /** The caller's ref (function or object): it gets the node too. */
   readonly ref?: Ref<E> | undefined;
   readonly style?: CSSProperties | undefined;
   readonly onScroll?: ((event: UIEvent<E>) => void) | undefined;
@@ -30,7 +21,6 @@ type Measured = { readonly feather: Feather; readonly inset: number; readonly gu
 const NONE: Measured = { feather: NO_FEATHER, inset: 0, gutter: 0 };
 const same = (a: Measured, b: Measured): boolean => a.feather.top === b.feather.top && a.feather.bottom === b.feather.bottom && a.inset === b.inset && a.gutter === b.gutter;
 
-/** All the reads of one update, in one pass: the scroll metrics, the stuck inset and the scrollbar's width. */
 function measure<E extends HTMLElement>(node: E, axis: FadeAxis, size: number, inset: number | ((node: E) => number)): Measured {
   const vertical = axis === "y";
   const metrics = vertical
@@ -57,7 +47,6 @@ export function useFadeScroll<E extends HTMLElement = HTMLDivElement>({ axis = "
     const next = measure(node, a, s, i);
     setMeasured((previous) => (same(previous, next) ? previous : next));
   }, [node]);
-  /** One update per frame, however many scrolls, resizes and mutations come before it. */
   const schedule = useCallback((): void => {
     if (typeof requestAnimationFrame === "undefined") {
       update();
@@ -69,7 +58,6 @@ export function useFadeScroll<E extends HTMLElement = HTMLDivElement>({ axis = "
     }
   }, [update]);
 
-  // the first measure is synchronous, so the first paint has the right mask
   useLayoutEffect(() => {
     if (enabled) {
       update();
@@ -102,7 +90,6 @@ export function useFadeScroll<E extends HTMLElement = HTMLDivElement>({ axis = "
     };
   }, [enabled, node, schedule]);
 
-  // the scope follows the measured feather: 0 at an edge, growing to 1 at `size` away from it
   useEffect(() => {
     const target = enabled && scope !== undefined ? node?.closest<HTMLElement>(scope) ?? null : null;
     if (target === null) {

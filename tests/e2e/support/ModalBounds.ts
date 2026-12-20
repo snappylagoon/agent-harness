@@ -1,4 +1,3 @@
-/** Run against a visible shared popup; geometry requires a real browser. */
 export const inspectModalBounds = `async () => {
   const popup = document.querySelector('[data-slot="dialog-content"], [data-slot="alert-dialog-content"]');
   if (!popup) throw Error('No modal popup');

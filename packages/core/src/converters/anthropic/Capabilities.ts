@@ -3,7 +3,6 @@ import type { ConverterCapabilities, ModelRef } from "../Converter";
 import { AiReasoningEffort } from "../../generation/Settings";
 import { ClaudeGeneration, anthropicProfile } from "./Models";
 
-/** The cache breakpoint limit of the Messages API (the top-level `cache_control` counts as one). */
 export const MAX_CACHE_BREAKPOINTS = 4;
 
 const ALWAYS_SUPPORTED = [
@@ -20,13 +19,8 @@ const ALWAYS_SUPPORTED = [
 const SAMPLING = ["temperature", "top_p", "top_k"];
 const REASONING = ["include_reasoning", "reasoning", "reasoning_effort"];
 
-/** OpenRouter spells "no reasoning" `none`, ours is `off`; `minimal` is taken and sent as `low`. */
 const OFF = AiReasoningEffort.Off;
 
-/**
- * What `toProviderRequest` really passes for this model: the set a client is told (`supported_parameters`) and the finer
- * detail behind it. A model whose generation cannot be read from its id supports no reasoning and no sampling knob.
- */
 export function anthropicCapabilities(model: ModelRef): ConverterCapabilities {
   const profile = anthropicProfile(model.id);
   const supported = new Set<string>(ALWAYS_SUPPORTED);

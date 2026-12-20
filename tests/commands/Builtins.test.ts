@@ -5,8 +5,6 @@ import { CommandKind, CommandOrigin, bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { ClientAction, DEFAULT_COMMAND_POLICY, ResolutionKind, buildCatalogue, resolveCommand } from "@agent-harness/plugin-commands";
 
-// The built-in domains (docs/COMMANDS.md, "The built-in commands"): each action calls the host's public methods with the caller's identity and
-// nothing else; each client command names the action the app maps; the ones that destroy ask for confirmation.
 
 const DOMAINS = ["Sessions", "Turns", "Memory", "Files", "Models", "Debug", "Client"] as const;
 const ann = AiCallerSchema.parse({ id: "ann" });
@@ -25,7 +23,6 @@ afterAll(async () => {
 
 type Call = readonly [method: string, input: Record<string, unknown>];
 
-/** A host that records what an action asks of it, and answers what the commands read. */
 function fakeHost(calls: Call[], extra: Record<string, unknown> = {}) {
   const record = (method: string, answer: unknown = {}) => async (input: Record<string, unknown>) => {
     calls.push([method, input]);
@@ -120,7 +117,6 @@ describe("every action runs through the host's methods with the caller's identit
     expect(calls.map(([name]) => name).filter((name) => !["getSession", "listMemory"].includes(name))).toEqual([]);
   });
 
-  // the refusals that say what to do first are answered in words; any other error goes on (below)
   test.each([
     ["compact", "nothing_to_run", "there is nothing to summarise yet"],
     ["compact", "session_busy", "a turn is running"],

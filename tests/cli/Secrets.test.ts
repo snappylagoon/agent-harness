@@ -6,7 +6,6 @@ import { join } from "node:path";
 
 import { cli } from "./Support";
 
-// A token is never printed: not in output, not in an error, not with --verbose, not by the config commands.
 
 const TOKEN = "agha_secret_token_9f8e7d6c5b4a";
 const seen: { path: string; authorization: string | null }[] = [];
@@ -19,7 +18,6 @@ const server = Bun.serve({
     if (path === `${HARNESS_PREFIX}/whoami`) {
       return Response.json({ ok: true, data: { caller: { id: "ann", name: null, kind: "user" }, tenant: "default" } });
     }
-    // a server that echoes what it was given back in its error
     return Response.json({ ok: false, error: { code: "unauthenticated", message: `the token ${request.headers.get("authorization")} was refused`, details: null } }, { status: 401 });
   },
 });

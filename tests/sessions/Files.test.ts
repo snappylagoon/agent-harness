@@ -22,7 +22,6 @@ const bob = AiCallerSchema.parse({ id: "bob" });
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 const text = async (stream: ReadableStream<Uint8Array>): Promise<string> => await new Response(stream).text();
 
-/** A store whose deletes can be made to fail. */
 class FlakyStore extends MemoryFileStore {
   down = false;
 
@@ -34,7 +33,6 @@ class FlakyStore extends MemoryFileStore {
   }
 }
 
-/** Two sessions of ann in tenant `acme` and one of ann in `other`, on one unit, with the files policy of the type `files`. */
 async function world(files: object = {}, store: FlakyStore | null = new FlakyStore()) {
   const made = fresh();
   const one = (await seedSession(made.uow, { ownerId: "ann", tenant: "acme" })).session;
@@ -111,7 +109,6 @@ describe("who sees a file", () => {
       await readSessionFile(env, { caller, fileId: file.id });
       return;
     }
-    // the same answer as for a file that does not exist
     for (const attempt of asked) {
       await refused(attempt(), AiErrorCode.FileNotFound);
     }
@@ -153,7 +150,6 @@ describe("blobs are shared, then collected", () => {
     expect(b.storeKey).toBe(a.storeKey);
     expect(await env.files!.head("acme", a.storeKey)).not.toBeNull();
     expect(await env.files!.head("other", c.storeKey)).not.toBeNull();
-    // a key of one tenant is not a key of another
     await expect(env.files!.head("other", a.storeKey)).rejects.toMatchObject({ code: "invalid_key" });
   });
 
@@ -196,7 +192,6 @@ describe("blobs are shared, then collected", () => {
     const alone = await attach(env, one.id, "only here");
     const { fileBlobs } = await deleteSession(env, { caller: ann, sessionId: one.id });
     expect(fileBlobs.map((blob) => blob.storeKey)).toEqual([alone.storeKey]);
-    // a handle that is still referenced is kept, whatever the caller passes
     const report = await releaseFileBlobs(env, [...fileBlobs, { tenant: "acme", sha256: shared.sha256, storeKey: shared.storeKey }]);
     expect(report).toMatchObject({ released: 1, kept: 1 });
     expect(await store.head("acme", alone.storeKey)).toBeNull();

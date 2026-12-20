@@ -26,14 +26,12 @@ import { SelfEditCredentials } from "@agent-harness/sessions/selfedit/Process";
 import { reserveSelfEditChild } from "../../scripts/selfedit/Lock";
 
 const roots: string[] = [];
-/** A child or scanner can hold a folder for a moment on Windows (EBUSY): the removal retries for about 10 s instead of failing the test. */
 export function cleanupSelfEditRunFixtures(): void { for (const root of roots.splice(0)) { if (!resolve(root).startsWith(resolve(join(tmpdir(), "selfedit-runs-")))) throw new Error("Unexpected synthetic cleanup root"); rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 }); } }
 export const CANARY = "synthetic_self_edit_credential_8462";
 export const full = { mode: AiPermissionMode.Bypass };
 export const runGit = trustedWorktreeGit();
 
 let leaseBinary: string | undefined;
-/** Compiles scripts/selfedit/PromotionLease.rs once per test process. rustc is slow under load, so the timeout is long. */
 export function policyLeaseBinary(): string {
   if (leaseBinary && existsSync(leaseBinary)) return leaseBinary;
   const binary = join(mkdtempSync(join(tmpdir(), "selfedit-lease-")), "policy-lease.exe");
@@ -63,7 +61,6 @@ export async function world(options: { foundation?: Awaited<ReturnType<typeof fr
     resolveWorkspace: (id, repo) => workspaces.resolveGitWorkspace(ann, id, repo),
     createWorkspace: async (id, input, git) => {
       const made = await new ProjectWorkspaceService({ uow: w.uow, projects, access: env.access, clock: w.clock, tenant: "default", runGit: git }).create(ann, id, input);
-      // Fixture dependency reuse is read-only test setup, not the production install policy.
       const modules = join(made.repos[0]!.path, "node_modules"); if (!existsSync(modules)) symlinkSync(resolve("node_modules"), modules, "junction");
       return made;
     },
@@ -106,8 +103,6 @@ export async function world(options: { foundation?: Awaited<ReturnType<typeof fr
     },
   });
   if (!options.foundation) {
-    // Lower-level runner fixture: synthetic configured permissions, not original active-step authority.
-    // The production binding table captures from its real held journal step instead.
     const binary = policyLeaseBinary();
     const prepare = runs.prepare.bind(runs);
     runs.prepare = async (...args) => {

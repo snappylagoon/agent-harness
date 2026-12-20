@@ -1,25 +1,3 @@
-/**
- * Actionability: the checks an element passes before an action touches it (the Playwright model). The loop re-tries a transient failure until the
- * request deadline, then refuses with the code of the last failure, so the agent learns why ("occluded by button 'Accept'"), not just "timeout".
- *
- * Checks run in this order, filtered by what the kind needs (`checksFor`):
- *   attached -> visible -> scrolled_into_view -> stable (rect equal over 2 frames) -> enabled -> receives_events
- *
- * Phases (`nextActionability`, pure; terminal phases absorb stale events):
- *   checking(c) --passed--> checking(next) | passed
- *   checking(stable) --frame(rect equal)--> checking(stable, frames+1) | next; --frame(rect moved)--> checking(stable, frames 0)
- *   checking(c) --failed(retry)--> checking(c) (the failure is remembered)
- *   checking(c) --failed(final)--> refused(code)
- *   checking(c) --deadline--> timed_out(last failure, else `timeout`)
- *   checking(c) --cancel--> refused(cancelled)
- *
- * Result codes come from `BrowserDriverResultCode`; `detail` (a local, free-text addition such as the covering element) never crosses the wire contract.
- * `strictLegacy` re-creates the refusals of the Windows CDP path (`automation_dom.js`): custom elements, XHTML only, text/search/url/tel inputs,
- * `button` / http(s) `a` without download or target, centre inside the viewport interior, and a full revalidation after the act.
- *
- * Exports: `ActionabilityCheck`, `STABLE_FRAMES`, `checksFor`, `ActionabilityState`, `ActionabilityEvent`, `startActionability`, `nextActionability`,
- * `ActResult`, `failure`, `ActionEnv`, `ActionOptions`, `legacyRefusal`, `kindRefusal`, `runActionability`, `pointIn`, `describeElement`, `isTypeable`.
- */
 import { BROWSER_DRIVER_CODE_STATUS, BROWSER_DRIVER_TEXT_MAX_CHARS, BrowserDriverActionKind, BrowserDriverResultCode, BrowserDriverStatus } from "@agent-harness/protocol/BrowserDriverCodes";
 import type { BrowserDriverActRequest, BrowserDriverPoint, BrowserDriverResult } from "@agent-harness/protocol/BrowserDriverScript";
 import { control, getAttribute, hasAttribute, isConnected, localName, namespaceURI, now } from "./Primordials";
@@ -31,7 +9,6 @@ export const ActionabilityCheck = { Attached: "attached", Visible: "visible", Sc
 export type ActionabilityCheck = typeof ActionabilityCheck[keyof typeof ActionabilityCheck];
 export const ActionabilityPhase = { Checking: "checking", Passed: "passed", Refused: "refused", TimedOut: "timed_out" } as const;
 
-/** Equal consecutive rects needed before an element counts as stable. */
 export const STABLE_FRAMES = 2;
 const XHTML = "http://www.w3.org/1999/xhtml";
 const FRAME_FALLBACK_MS = 100;
@@ -95,7 +72,6 @@ export function nextActionability(state: ActionabilityState, event: Actionabilit
   }
 }
 
-/** A result plus an optional free-text `detail` (local to the script; the host decides whether to show it). */
 export type ActResult = BrowserDriverResult & { readonly detail?: string };
 
 export function failure(code: BrowserDriverResultCode, mutated = false, detail?: string): ActResult {
@@ -106,7 +82,6 @@ export const success = (mutated: boolean): ActResult => ({ status: BrowserDriver
 
 export interface ActionEnv {
   now(): number;
-  /** Resolves on the next animation frame, or after a timer tick when no frame comes (a hidden tab, an engine without rAF). */
   nextFrame(): Promise<void>;
   cancelled?(): boolean;
 }
@@ -125,15 +100,11 @@ export const REAL_ACTION_ENV: ActionEnv = {
 };
 
 export interface ActionOptions {
-  /** Re-create the refusals of the Windows CDP path (see the header). Off for the new engine. */
   readonly strictLegacy?: boolean;
-  /** Legacy: allowed link origins (null or absent = any). */
   readonly origins?: readonly string[] | null;
-  /** Legacy: the viewport fractions [left, top, right, bottom] the click centre must fall in. */
   readonly nativeInterior?: readonly [number, number, number, number];
 }
 
-/** Where a pointer lands: `interior` is a fraction (0..1) of the element box; the centre by default. */
 export function pointIn(rect: Rect, interior: BrowserDriverPoint | null): { x: number; y: number } {
   const fx = Math.min(1, Math.max(0, interior?.x ?? 0.5));
   const fy = Math.min(1, Math.max(0, interior?.y ?? 0.5));
@@ -151,7 +122,6 @@ const LEGACY_TEXT_INPUTS = new Set(["text", "search", "url", "tel"]);
 const isEditableHost = (element: Element): boolean => ["", "true", "plaintext-only"].includes((getAttribute(element, "contenteditable") ?? "false").toLowerCase());
 export const inputType = (element: Element): string => (control<string>(element, "type") ?? "text").toLowerCase();
 
-/** An element `type` / `fill` can put text into: a text-like input, a textarea or an editing host. */
 export function isTypeable(element: Element): boolean {
   const tag = localName(element);
   if (tag === "textarea") return true;
@@ -159,13 +129,11 @@ export function isTypeable(element: Element): boolean {
   return isEditableHost(element);
 }
 
-/** Refusals that hold for every engine. */
 export function kindRefusal(element: Element, request: BrowserDriverActRequest): BrowserDriverResultCode | null {
   const tag = localName(element);
   const kind = request.kind;
   if (request.text !== null && request.text.length > BROWSER_DRIVER_TEXT_MAX_CHARS) return BrowserDriverResultCode.InvalidRequest;
   if (kind === K.Type || kind === K.Fill) {
-    // Password fields are never written (as on the CDP path); neither are file or non-text inputs.
     if (!isTypeable(element)) return BrowserDriverResultCode.UnsupportedKind;
     if ((tag === "input" || tag === "textarea") && isReadOnly(element)) return BrowserDriverResultCode.NotEnabled;
   }
@@ -178,7 +146,6 @@ export function kindRefusal(element: Element, request: BrowserDriverActRequest):
   return null;
 }
 
-/** The extra refusals of `automation_dom.js` (kind-specific part; the geometry part is in `runActionability`). */
 export function legacyRefusal(element: Element, request: BrowserDriverActRequest, options: ActionOptions): BrowserDriverResultCode | null {
   const tag = localName(element);
   if (namespaceURI(element) !== XHTML || tag.includes("-") || hasAttribute(element, "is")) return BrowserDriverResultCode.UnsupportedKind;
@@ -219,7 +186,6 @@ function evaluate(check: ActionabilityCheck, element: Element, request: BrowserD
       return { step: isVisible(element) ? ok : { kind: "failed", code: BrowserDriverResultCode.NotVisible, retry: true }, rect };
     case A.ScrolledIntoView: {
       if (rect === null || centreInView(element, rect)) return { step: ok, rect };
-      // The CDP path refuses an off-screen target; the new engine scrolls to it.
       if (options.strictLegacy === true) return { step: { kind: "failed", code: BrowserDriverResultCode.NotVisible, retry: false }, rect };
       (element as HTMLElement).scrollIntoView?.({ block: "center", inline: "center" });
       return { step: ok, rect: elementRect(element) };
@@ -245,7 +211,6 @@ function evaluate(check: ActionabilityCheck, element: Element, request: BrowserD
   }
 }
 
-/** Runs the plan for the request's kind against `element` until it passes, is refused or the deadline (`deadlineAt`, epoch ms) falls. Null when it passed. */
 export async function runActionability(element: Element, request: BrowserDriverActRequest, deadlineAt: number, env: ActionEnv, options: ActionOptions = {}): Promise<ActResult | null> {
   const refusal = kindRefusal(element, request) ?? (options.strictLegacy === true ? legacyRefusal(element, request, options) : null);
   if (refusal !== null) return failure(refusal);
@@ -258,7 +223,6 @@ export async function runActionability(element: Element, request: BrowserDriverA
       const { step, rect } = evaluate(state.check, element, request, options, previous);
       previous = rect;
       state = nextActionability(state, step);
-      // A transient failure or a rect still moving waits one frame before the next look.
       if (state.phase === ActionabilityPhase.Checking && (step.kind === "failed" || step.kind === "frame")) await env.nextFrame();
     }
   }

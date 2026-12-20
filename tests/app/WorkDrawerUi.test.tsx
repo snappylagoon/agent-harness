@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
 import { cleanup, fireEvent, render, releaseDom, within } from "./Dom";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
@@ -12,8 +11,6 @@ import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
-// "Working for": ONE closed row while the turn goes, with the spinner and activity inline ("Working for Ns - <activity>") on the active row while running; ONE closed "Worked for" row when it ended
-// (docs/APP.md, "Working and Worked for").
 
 releaseDom();
 beforeEach(resetDrawers);
@@ -72,7 +69,6 @@ const spinner = (container: HTMLElement) => container.querySelector("[data-slot=
 const activity = (container: HTMLElement) => container.querySelector("[data-slot=work-activity]")?.textContent ?? null;
 const spinnerRow = (container: HTMLElement) => container.querySelector("[data-slot=turn-spinner-row]");
 
-// A turn that is working: live, running, no end yet. Its parts say a step, its `tools` say what each call does; by default the one tool already ran.
 const working = (change: Partial<TurnView> = {}): TurnView => view({ live: true, state: TurnStage.Running, answerMessageId: null, startedAt: Date.now() - 12_000, endedAt: null, ...change });
 
 describe("a turn that works", () => {
@@ -90,7 +86,6 @@ describe("a turn that works", () => {
     expect(queryByText("Thought")).toBeNull();
     expect(queryByText(/Ran lookup/)).toBeNull();
     expect(queryByText("First I look around.")).toBeNull();
-    // The last text is the answer so far: it is in the working drawer too, until the turn ends.
     expect(queryByText("All done here.")).toBeNull();
     expect(container.querySelector("[data-slot=work-drawer-content]")).toBeNull();
   });
@@ -188,7 +183,6 @@ describe("a turn that works", () => {
     expect(drawer(container)!.textContent).toMatch(/^Working for \d+s$/);
     expect(getByText(/needs_approval/)).toBeDefined();
     expect(queryByText(/Ran lookup/)).toBeNull();
-    // Waiting for a person: the spinner, activity, and shimmer are not drawn.
     expect(spinner(container)).toBeNull();
     expect(activity(container)).toBeNull();
     expect(container.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(false);
@@ -210,24 +204,20 @@ describe("a turn that works", () => {
     const triggers = drawers(container);
     expect(triggers).toHaveLength(2);
     expect(triggers.every((trigger) => trigger.getAttribute("aria-expanded") === "false")).toBe(true);
-    // Earlier chunk shows only the elapsed time; the last (active) chunk appends the activity and shimmers, and the vanilla spinner row sits underneath.
     expect(triggers[0]!.textContent).toMatch(/^Working for \d+s$/);
     expect(triggers[0]!.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(false);
     expect(triggers[1]!.textContent).toBe(`${triggers[0]!.textContent} · Thinking`);
     expect(triggers[1]!.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(true);
     expect(container.querySelectorAll("[data-slot=turn-spinner]")).toHaveLength(1);
     expect(spinner(container)?.closest("[data-slot=turn-spinner-row]")).toBe(spinnerRow(container));
-    // Collapsed: no step and no region in the document.
     expect(queryByText("Thought")).toBeNull();
     expect(queryByText(/Ran lookup/)).toBeNull();
     expect(container.querySelector("[data-slot=work-drawer-content]")).toBeNull();
-    // The steer row stays outside both drawers; the steps before it come before it, the steps after it come after it.
     const steer = [...container.querySelectorAll("*")].find((one) => one.childElementCount === 0 && one.textContent === "actually try the other one")!;
     expect(steer).toBeDefined();
     expect(steer.closest("[data-slot=work-drawer]")).toBeNull();
     expect(triggers[0]!.compareDocumentPosition(steer) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(triggers[1]!.compareDocumentPosition(steer) & Node.DOCUMENT_POSITION_PRECEDING).not.toBe(0);
-    // One press opens every chunk (one per-turn choice); each region holds its own steps.
     fireEvent.click(triggers[0]!);
     expect(drawers(container).every((trigger) => trigger.getAttribute("aria-expanded") === "true")).toBe(true);
     const regions = [...container.querySelectorAll("[role=region][aria-label='Work steps']")];
@@ -336,7 +326,6 @@ describe("a turn that ended", () => {
     fireEvent.click(drawer(opened.container)!);
     expect(opened.getByText("First I look around.")).toBeDefined();
     opened.rerender(ended);
-    // The choice is per turn: the row becomes "Worked for", the person's open choice is kept.
     expect(drawer(opened.container)!.getAttribute("aria-expanded")).toBe("true");
     expect(drawer(opened.container)!.textContent).toBe("Worked for 1m 16s");
     expect(opened.getByText("First I look around.")).toBeDefined();

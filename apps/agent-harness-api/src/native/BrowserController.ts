@@ -16,7 +16,6 @@ const captureSchema = BrowserControllerClaimWireSchema.extend({ artifact_id: Bro
 const unavailable = (): Response => new Response(null, { status: 403 });
 const ControllerAdmission = { Active: "active", Closing: "closing" } as const;
 
-/** Private native lifecycle injection. There is deliberately no ordinary-token install route. */
 export function createBrowserControllerBridge(options: {
   readonly assertLive: (reference: BrowserControllerReference) => Promise<{ readonly active: boolean; readonly controllerInstanceId: string; readonly controllerEpoch: number }>;
   readonly assertCleanupLive?: (reference: BrowserControllerReference) => Promise<{ readonly active: boolean; readonly controllerInstanceId: string; readonly controllerEpoch: number }>;

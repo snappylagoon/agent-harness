@@ -1,6 +1,4 @@
-/** The small async primitives the packages share: a lock, a promise settled from outside, and a deadline. */
 
-/** A mutual-exclusion lock: `run` holds it for the duration of `work`; callers go one at a time, in the order they asked. */
 export class AsyncLock {
   private tail: Promise<void> = Promise.resolve();
 
@@ -21,7 +19,6 @@ export class AsyncLock {
 
 export type Deferred<T = void> = { readonly promise: Promise<T>; readonly resolve: (value: T) => void };
 
-/** A promise and the function that resolves it. */
 export function deferred<T = void>(): Deferred<T> {
   let resolve: (value: T) => void = () => undefined;
   const promise = new Promise<T>((done) => {
@@ -30,7 +27,6 @@ export function deferred<T = void>(): Deferred<T> {
   return { promise, resolve };
 }
 
-/** What `withTimeout` rejects with when the deadline passes first, unless the caller names its own error. */
 export class TimedOut extends Error {
   constructor(seconds: number) {
     super(`no answer in ${seconds} s`);
@@ -38,11 +34,6 @@ export class TimedOut extends Error {
   }
 }
 
-/**
- * `run`'s result, or a rejection with `onTimeout()` (default `TimedOut`) once `seconds` pass. The `signal` run is given is
- * aborted at the deadline, so work that listens stops; work that does not is left running, its result ignored. The timer is
- * always cleared.
- */
 export async function withTimeout<T>(
   seconds: number,
   run: (signal: AbortSignal) => PromiseLike<T>,
@@ -63,7 +54,6 @@ export async function withTimeout<T>(
   }
 }
 
-/** A counting semaphore: at most `limit` `run` calls work at once; the rest wait in the order they asked. `queued` counts the waiters. */
 export class Semaphore {
   private active = 0;
   private readonly waiters: (() => void)[] = [];
@@ -74,7 +64,6 @@ export class Semaphore {
     return this.waiters.length;
   }
 
-  /** Change the limit (at least 1); a higher limit starts waiters at once. */
   setLimit(limit: number): void {
     this.limit = Math.max(1, Math.floor(limit));
     while (this.active < this.limit && this.waiters.length > 0) {

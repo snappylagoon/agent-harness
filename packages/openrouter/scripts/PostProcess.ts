@@ -1,28 +1,3 @@
-// Deterministic transforms around the raw @hey-api/openapi-ts output.
-//
-// The generator reads the OpenAPI document as written, which differs from what OpenRouter does on
-// the wire in four ways. Each is fixed here, on the spec before generation (where the change is a
-// small, checkable JSON edit) or on the generated text (where it is a plain rewrite).
-//
-// REQUEST SIDE VERSUS RESPONSE SIDE. A named schema is "request-only" when it is reachable by
-// $ref from a request body or a parameter of some operation and from no response. Every other
-// schema is "response side" (reachable from a response, alone or shared with a request). Shared
-// schemas are response side on purpose: parsing a response must never fail because the server
-// grew, so a shared schema gets the lenient rules.
-//
-//   rule                             request-only schema          response-side schema
-//   ------------------------------   --------------------------   ---------------------------
-//   enum (string, integer, number)   closed: unknown is rejected  open: the enum or any value of the base type
-//   additionalProperties: false      z.strictObject (rejects)     z.object (strips unknown keys)
-//
-// The 78 additionalProperties:false sites in the spec: the request-only ones become strictObject,
-// the others are left to strip; the exact counts are printed by Generate.ts and written in the
-// header of src/generated/zod.gen.ts. OpenRouter does not document whether it rejects unknown
-// request keys, so strict is our choice: it catches typos before a paid call.
-//
-// The other two fixes apply to every schema: `nullable: true` (the 3.0 keyword the generator
-// ignores) really accepts null, and `X.and(z.unknown())` (what an allOf of a $ref and a bare
-// description generates) collapses to X.
 
 export type SpecStats = {
   requestOnlySchemas: number;
@@ -67,7 +42,6 @@ function reachable(schemas: Json, roots: unknown[]): Set<string> {
   return seen;
 }
 
-/** Names of the schemas reachable from request bodies and parameters but from no response. */
 export function requestOnlySchemas(spec: Json): Set<string> {
   const schemas = (spec.components as Json).schemas as Json;
   const requests: unknown[] = [];
@@ -96,7 +70,6 @@ function baseType(type: unknown): string | undefined {
   return undefined;
 }
 
-// Annotations that describe the whole field and stay on the outer node when a schema is wrapped.
 const OUTER_KEYS = ["description", "default", "deprecated", "example", "title"];
 
 function wrapOuter(node: Json, extra: Json): Json {
@@ -112,10 +85,6 @@ function wrapOuter(node: Json, extra: Json): Json {
   return outer;
 }
 
-/**
- * Returns a transformed copy of the spec (the input is not changed) plus counts.
- * The transform is the single source of the request/response policy in the header comment.
- */
 export function prepareSpec(spec: Json): { spec: Json; stats: SpecStats } {
   const copy = JSON.parse(JSON.stringify(spec)) as Json;
   const schemas = (copy.components as Json).schemas as Json;
@@ -130,7 +99,6 @@ export function prepareSpec(spec: Json): { spec: Json; stats: SpecStats } {
     nullableFixed: 0,
   };
 
-  // Children first, so a wrapped node is not visited twice.
   const visit = (node: unknown, side: "request" | "response"): unknown => {
     if (Array.isArray(node)) return node.map((item) => visit(item, side));
     if (node === null || typeof node !== "object") return node;
@@ -179,7 +147,6 @@ export function prepareSpec(spec: Json): { spec: Json; stats: SpecStats } {
   return { spec: copy, stats };
 }
 
-/** Rewrites the generated module text. Returns the text and the number of collapses. */
 export function finalizeZod(text: string): { text: string; collapsed: number } {
   let collapsed = 0;
   const out = text.replace(/\r\n/g, "\n").replaceAll(".and(z.unknown())", () => {
@@ -189,8 +156,6 @@ export function finalizeZod(text: string): { text: string; collapsed: number } {
   return { text: out, collapsed };
 }
 
-/** The `object` resolver for the zod plugin: additionalProperties:false that survived prepareSpec becomes strict. */
-// The generator's resolver context and chain types are not exported, so this is untyped (any).
 export function strictObjectResolver(ctx: any): any {
   const additional = ctx.schema.additionalProperties;
   if (additional !== undefined && additional !== null && additional.type === "never") {

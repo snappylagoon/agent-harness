@@ -1,17 +1,3 @@
-/**
- * Indexes checked after the tables exist, including upgrades with no missing tables. The one-open-turn constraint lives
- * outside entity metadata because a legacy store can contain duplicate open turns.
- *
- * **One open turn per session** (`ux_session_turns_one_open`): a partial unique index on `session_turns (session_id)` where the state
- * is not terminal (`OPEN_TURN_STATES`). The engine already keeps the rule (`inFlight`, the session lock), but on SQLite only the single
- * writer protects it and on PostgreSQL only the row lock; the index makes the database refuse a second open turn. A store that already
- * holds two open turns of one session would fail the build: such a store is reported (a warning naming the sessions), the index is
- * **skipped**, and the store opens as before. Nothing is changed or deleted.
- *
- * **No `CHECK` on the `state` columns.** SQLite cannot add a `CHECK` to an existing table, MikroORM builds one metadata for a new and an
- * old database, and PostgreSQL would refuse to add one over rows with a state of an older vocabulary: a wrong constraint breaks a real
- * database. The vocabulary is held in the type system (`as const` enums, the `*Step` tables) and by the conditional updates instead.
- */
 
 import type { MikroORM } from "@mikro-orm/core";
 
@@ -55,10 +41,6 @@ export function missingHotIndexes(present: ReadonlySet<string>, schema?: string 
   return HOT_INDEXES.filter((index) => !present.has(index.name)).map((index) => indexSql(index, schema, true));
 }
 
-/**
- * Make sure the one-open-turn index exists. Never throws: a store it cannot index is told (`warn`) and left as it was.
- * `schema` is the PostgreSQL schema the tables are in; `dialect` is the database's.
- */
 export async function ensureOpenTurnIndex(
   mikro: MikroORM,
   options: { readonly schema: string | null; readonly dialect: "sqlite" | "postgres"; readonly warn: (message: string) => void },

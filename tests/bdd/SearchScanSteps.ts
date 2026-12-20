@@ -8,8 +8,6 @@ import { storeOf } from "./StorageSteps";
 import { steps } from "./Steps";
 import type { World } from "./World";
 
-// The conformance steps of the search scans (`uow.search`, docs/STORAGE.md): visibility and tenant are in the SQL, on every
-// database the outlines name. They build on the store and the edges and summaries the search storage steps write.
 
 function scanFor(world: World, who: string, tenant: string, timeline: "active" | "all"): { tenant: string; scan: HistoryScan } {
   const session = storeOf(world).session!;

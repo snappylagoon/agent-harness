@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { missingOf, toolsOfOverlay } from "../../packages/host/src/BoundAgent";
 
-// The mcp service of the kernel is `{ servers: { list() } }`: the bound agent reads the connected servers through it.
 const root = (servers: readonly { id: string; status: string }[]) =>
   ({
     get: (name: string) => (name === "mcp" ? { servers: { list: () => servers } } : undefined),

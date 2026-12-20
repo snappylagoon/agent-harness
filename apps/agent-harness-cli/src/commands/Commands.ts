@@ -4,7 +4,6 @@ import type { Command, Context } from "../Command";
 import { orNone, renderPairs, renderTable } from "../Format";
 import { IN_FLAG, OUT_FLAG, readInput, writeOutput } from "../Input";
 
-/** The whole command file of `--in` (front matter and template). */
 async function fileText(ctx: Context): Promise<string> {
   const source = ctx.flags.string("in");
   if (source === undefined) {

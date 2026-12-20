@@ -9,10 +9,6 @@ import { NestedChildren, SubAgentToggle, useNestedDisclosure } from "@agent-harn
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
-/**
- * The real composition's disclosure part: the root row owns `useNestedDisclosure` and renders `SubAgentToggle` (its hover-actions toggle, here in a
- * sibling of the row link) beside `NestedChildren` (the strip and the list), both from the one disclosure.
- */
 function Disclosure({ rootId, currentId, title }: { rootId: string; currentId: string | null; title: string }) {
   const disclosure = useNestedDisclosure(rootId);
   return (
@@ -131,7 +127,6 @@ export function nestedChildrenTests(): void {
       if (state === "loading") await view.findByRole("status");
       else if (state === "error" || state === "refresh-error") await view.findByRole("alert");
       else await waitFor(() => expect(queries.getQueryState(keys.agents.of({ sessionId: "lead" }))?.status).toBe("success"));
-      // The only button left is the harness's "More options" sibling; the disclosure toggle is not rendered, so there is no misleading count.
       expect(view.container.querySelector("[data-slot=sub-agent-toggle]")).toBeNull();
       expect(view.queryByRole("button", { name: /sub-agent of/ })).toBeNull();
       expect(view.queryByRole("list")).toBeNull();

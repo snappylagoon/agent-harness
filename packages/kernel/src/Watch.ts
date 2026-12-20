@@ -4,14 +4,12 @@ import { basename, dirname, resolve } from "node:path";
 
 declare module "@deepseek-ai/cordis" {
   interface Events {
-    /** The kernel started or stopped watching (`kernel.watch()` / `kernel.unwatch()`). */
     "kernel/watching"(on: boolean): void;
   }
 }
 
 const WATCHING = Symbol.for("harness.kernel.watching");
 
-/** The kernel's own: tell plugins whether files are being watched. */
 export function setWatching(root: Context, on: boolean): void {
   (root as unknown as Record<symbol, boolean>)[WATCHING] = on;
   root.emit("kernel/watching", on);
@@ -21,12 +19,6 @@ export function isWatching(ctx: Context): boolean {
   return (ctx.root as unknown as Record<symbol, boolean | undefined>)[WATCHING] === true;
 }
 
-/**
- * Call `onChange` (debounced) when one of `targets` changes on disk, while the kernel is watching (`kernel.watch()`) and the
- * plugin lives. A target is a file or a folder (a folder: any change directly inside it). Used for data a plugin reads at
- * apply time that is not source code (a model catalogue, a folder of skills): the reloader only follows source files. The
- * usual `onChange` checks the new data and then `ctx.fiber.restart()`s the plugin.
- */
 export function watchFiles(ctx: Context, targets: readonly string[], onChange: () => void, debounceMs = 80): void {
   const watchers: FSWatcher[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,7 +48,6 @@ export function watchFiles(ctx: Context, targets: readonly string[], onChange: (
           }),
         );
       } catch {
-        // a target that is not there (yet) is not watched
       }
     }
   };

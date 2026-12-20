@@ -18,9 +18,6 @@ import { askAndWait, live, newSession, openLiveHost } from "./Live";
 import type { LiveHost } from "./Live";
 import { fixtureBytes, NOTES_MARKER } from "./Fixtures";
 
-// G13: a text file is attached and sent; the summary runs by hand. The transcript the summary reads carries the line "(attached the file
-// notes, text/plain)" (the name as a model reads it) and never the file's content. The prompt of a run is not stored, so the capture is the transcript function the
-// operation uses (`core/operations/Inputs.ts`) over the messages the stored model.requested holds.
 
 const K = AiAgentEventKind;
 const SUMMARY_OP = OPERATIONS["summaries.session"].id;
@@ -59,7 +56,6 @@ describe.skipIf(!live)(goldenLabel("G13"), () => {
     const out = await host.runSessionOperation({ caller, sessionId, operation: SUMMARY_OP });
     expect(out.run).toMatchObject({ operation: SUMMARY_OP, status: OperationRunStatus.Ok });
 
-    // the capture: the messages of the last model request, as the summary operation turns them into its transcript
     const turns = (await host.listTurns({ caller, sessionId })).items;
     const lines: JournalLine[] = [];
     for await (const line of host.streamTurnTrace({ caller, sessionId, turnId: turns.at(-1)!.id, includeDeltas: false })) {
@@ -67,8 +63,6 @@ describe.skipIf(!live)(goldenLabel("G13"), () => {
     }
     const requested = lines.find((line) => line.e["kind"] === K.ModelRequested);
     const messages = (requested?.e["context"] as { messages: unknown[] }).messages.map((one) => AiMessageSchema.parse(one));
-    // the attachment is the part of the person's message: the model may read the file with a tool of its own (attachment_read), and that result is
-    // a tool message, not the attachment, so the check is on the messages that carry a file part
     const attaching = messages.filter((one) => one.content.some((part) => part.kind === "file"));
     expect(attaching).toHaveLength(1);
     const prompt = transcript(attaching);

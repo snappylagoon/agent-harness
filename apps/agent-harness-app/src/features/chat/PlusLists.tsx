@@ -11,17 +11,13 @@ import { ORIGIN_LABEL, commandRow, filterRows, groupByOrigin, skillRow } from ".
 import type { PickerRow } from "./PickerEntries";
 import { RowView } from "./PickerRow";
 
-// The lists inside the "+" menu's submenus (a lazy chunk: it loads when the menu is first opened). Skills and Commands are cmdk lists with a search
-// box at the top and choose a row. Each list loads when its submenu opens and says so while it loads, and when it fails.
 
-/** The keys of a search box inside a menu are the box's: the menu's type-ahead and arrows must not take them. */
 const keepKeys = (event: { stopPropagation: () => void; key: string }): void => {
   if (event.key !== "Escape") {
     event.stopPropagation();
   }
 };
 
-/** What a list shows besides its rows: a spinner while it loads, an alert when it failed. */
 function State({ state, what }: { state: LoadState; what: string }) {
   switch (state) {
     case LoadState.Loading:
@@ -46,7 +42,6 @@ function State({ state, what }: { state: LoadState; what: string }) {
   }
 }
 
-/** `onInspect`: the row has an info button that opens what it names without choosing it (a skill). */
 function Item({ row, onChoose, onInspect }: { row: PickerRow; onChoose: (row: PickerRow) => void; onInspect?: (name: string) => void }) {
   return (
     <CommandItem value={row.id} disabled={!row.selectable} title={row.reason ?? undefined} onSelect={() => onChoose(row)} className={`items-start data-[disabled=true]:pointer-events-auto data-[disabled=true]:cursor-not-allowed ${onInspect === undefined ? "" : "relative pr-9"}`}>

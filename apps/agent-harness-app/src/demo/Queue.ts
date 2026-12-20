@@ -7,13 +7,9 @@ import { userContent } from "./Commands";
 import type { DemoCommandLine } from "./Commands";
 import type { DemoSession, DemoTurn } from "./Backend";
 
-// The demo's queue (the engine's, in small): messages sent while a turn runs wait in order and start one at a time when it ends. It also does what
-// the engine does for editing: `turns.queue.promote` makes a queued message a steer of the running turn, `turns.queue.edit.*` takes, renews, commits
-// and releases the one edit lease of a session, and while a lease is live nothing drains (it resumes at the release, or when the lease runs out).
-// A steer is applied when the running turn ends (the demo has no "next step"), then it is `applied` like the engine's.
 
-const QUEUE_MAX_DEPTH = 20; // the engine's `queue.maxDepth`
-const LEASE_SECONDS = 120; // the engine's `queue.editLeaseSeconds`
+const QUEUE_MAX_DEPTH = 20;
+const LEASE_SECONDS = 120;
 
 type Request = {
   id: string;
@@ -40,16 +36,12 @@ type Waiting = { readonly request: Request; text: string; command?: DemoCommandL
 type Lease = { readonly id: string; readonly requestId: string; expiresAt: number };
 
 export type QueueHooks = {
-  /** The turn of the session that has not ended, if any. */
   running(sessionId: string): DemoTurn | undefined;
-  /** Start a turn for a message that waited. */
   begin(session: DemoSession, timelineId: string, text: string, settings: unknown, command?: DemoCommandLine): DemoTurn;
 };
 
 export type DemoQueue = {
-  /** Keep a message behind the running turn; its request, and how many wait. */
   add(session: DemoSession, text: string, timelineId: string, settings: unknown, command?: DemoCommandLine): { readonly request: Request; readonly depth: number };
-  /** The turn ended (or an edit did): apply what steers it, and start the next message if nothing holds the queue. */
   drain(sessionId: string, endedTurn?: DemoTurn): void;
   readonly script: Script;
 };
@@ -104,7 +96,6 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       return;
     }
     if (endedTurn !== undefined) {
-      // a steer its turn did not take before it ended was applied at its end
       for (const waiting of listOf(sessionId)) {
         if (waiting.request.kind === "steer") {
           waiting.request.state = "applied";
@@ -120,7 +111,6 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
     if (next === undefined) {
       return;
     }
-    // A later tick, so the ended turn's own callers finish first.
     void Promise.resolve().then(() => {
       const turn = hooks.begin(session, next.timelineId, next.text, next.settings, next.command);
       next.request.state = "applied";
@@ -163,7 +153,6 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       if (running === undefined) {
         throw fail("nothing_to_steer", "no turn is running: this message is sent as the next turn");
       }
-      // a harness that reads its prompt once takes no steer: a turn whose message says so shows that refusal
       if (/no.?steer/i.test(running.userText)) {
         throw fail("not_steerable", "the running turn takes no message before it ends");
       }
@@ -208,7 +197,6 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
         throw fail("empty_user_message", "a message cannot be empty");
       }
       waiting.text = String(params.message);
-      // the edit box held the typed line: the demo does not expand it again, so the message is plain text now
       delete waiting.command;
       waiting.request.content = { role: "user", content: [{ kind: "text", text: waiting.text }] };
       waiting.editedAt = context.now();

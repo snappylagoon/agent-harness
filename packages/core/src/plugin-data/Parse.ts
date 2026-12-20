@@ -3,7 +3,6 @@ import { checkTableName, isValidCollectionName } from "./NameRules";
 import { PluginDataFieldType, PluginDataTier, isKnownScope } from "./Names";
 import { compileSchema } from "./Validate";
 
-/** One thing wrong with a manifest: the path of the key (`scopes[1]`, empty for the whole manifest) and why. */
 export type PluginDataManifestError = { readonly path: string; readonly message: string };
 export type PluginDataParseResult =
   | { readonly ok: true; readonly manifest: PluginCollectionManifest }
@@ -12,7 +11,6 @@ export type PluginDataParseResult =
 const dotted = (parts: readonly (string | number | symbol)[]): string =>
   parts.reduce<string>((out, part) => (typeof part === "number" ? `${out}[${part}]` : `${out}${out === "" ? "" : "."}${String(part)}`), "");
 
-/** Checks a raw manifest of the plugin `plugin`. Never throws. */
 export function parsePluginCollection(raw: unknown, plugin: string): PluginDataParseResult {
   const parsed = PluginCollectionManifestSchema.safeParse(raw);
   if (!parsed.success) {

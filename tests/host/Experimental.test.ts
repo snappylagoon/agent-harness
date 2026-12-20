@@ -7,7 +7,6 @@ import { createHost } from "@agent-harness/host";
 import { EXPERIMENTAL_PLUGINS } from "@agent-harness/host/Doctor";
 import { parsePluginsYaml } from "@agent-harness/kernel";
 
-// The experimental plugins stay out of the default plugins files, and the opt-in file still boots (docs/EXPERIMENTAL.md).
 const config = join(import.meta.dir, "..", "..", "config");
 const rowsOf = (name: string) => parsePluginsYaml(readFileSync(join(config, name), "utf8"), name).plugins;
 const work = mkdtempSync(join(tmpdir(), "experimental-"));
@@ -16,7 +15,6 @@ afterAll(() => {
   try {
     rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds is a temp file: left for it
   }
 });
 

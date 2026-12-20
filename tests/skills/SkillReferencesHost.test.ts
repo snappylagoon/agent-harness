@@ -9,8 +9,6 @@ import type { IHost } from "@agent-harness/host";
 import { referenceResolutions } from "@agent-harness/host/methods/Commands";
 import { FILES } from "../support/FileTools";
 
-// What a skill refers to, against the live registry (docs/TOOL_GROUPS.md): `skills.get` references, `skills.list` counts, `tools.get` used_by_skills,
-// the registry revision, and the cache that recomputes only when the registry changes.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const hosts: IHost[] = [];
@@ -21,7 +19,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds
     }
   }
 });

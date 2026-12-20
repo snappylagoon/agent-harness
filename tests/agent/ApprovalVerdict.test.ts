@@ -8,7 +8,6 @@ import { AiApprovalVerdictKind, approvalDenialOf, approvalVerdictOfHeld } from "
 const AT = new Date(Date.UTC(2026, 0, 1));
 const answered = (fields: object): AiHeld => new AiHoldAnswered(AiAnswerSchema.parse({ askId: "approve:t", by: "ana", at: AT, ...fields }));
 
-// One table for both users of the decision: the graph's Approval node and the CLI harness host (harness/Host.approve).
 describe("the verdict of one approval hold, and the denial it means", () => {
   const table: readonly { name: string; held: AiHeld; kind: AiApprovalVerdictKind; denial: [string, string, string] | null }[] = [
     { name: "a yes", held: answered({ approved: true }), kind: AiApprovalVerdictKind.Approved, denial: null },

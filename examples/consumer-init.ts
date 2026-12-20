@@ -1,15 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-// Prepares a consumer project outside this repository (the recommended way, docs/PACKAGES.md): a fresh folder whose
-// package.json lists this checkout's packages as workspaces, so every `workspace:*` link between them resolves and there is one
-// copy of each package.
-//
-//   bun examples/consumer-init.ts <dir> [--name my-cli] [--packages core,agent,sessions,storage,kernel,harnesses]
-//   cd <dir> && bun install && bun src/main.ts
-//
-// It writes package.json, bunfig.toml, tsconfig.json and src/main.ts (a copy of examples/minimal-cli.ts) and never touches this repo. The
-// packages you name, and every sibling they depend on, become workspaces; nothing is built or copied.
 const args = process.argv.slice(2);
 const flag = (name: string): string | undefined => {
   const at = args.indexOf(`--${name}`);
@@ -36,7 +27,6 @@ for (const folder of readdirSync(packagesDir)) {
     manifests.set(manifest.name, { folder, manifest });
   }
 }
-// "core" and "@agent-harness/core" both name a package; an unscoped one (storage-mikro-sqlite) is matched by its folder
 const named = (flag("packages") ?? "core,agent,sessions,storage,kernel,harnesses").split(",").map((part) => part.trim());
 const direct = named.map((part) => {
   const found = [...manifests.values()].find((entry) => entry.manifest.name === part || entry.folder === part || entry.manifest.name === `@agent-harness/${part}`);
@@ -46,7 +36,6 @@ const direct = named.map((part) => {
   return found;
 });
 
-// the closure over `workspace:*` dependencies: all of them must be workspaces of the consumer, or the install fails
 const needed = new Map<string, string>();
 const visit = (entry: { folder: string; manifest: Manifest }): void => {
   if (needed.has(entry.manifest.name)) return;
@@ -88,8 +77,6 @@ const tsconfig = {
 mkdirSync(join(target, "src"), { recursive: true });
 writeFileSync(join(target, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 writeFileSync(join(target, "tsconfig.json"), `${JSON.stringify(tsconfig, null, 2)}\n`);
-// the default (isolated) linker of a consumer whose workspaces live in another checkout writes the consumer's links into the
-// checkout's own packages/*/node_modules and breaks the checkout's install; hoisted keeps everything in the consumer
 writeFileSync(join(target, "bunfig.toml"), '[install]\nlinker = "hoisted"\n');
 copyFileSync(join(dirname(import.meta.path), "minimal-cli.ts"), join(target, "src", "main.ts"));
 console.log(`consumer written to ${target}\n  workspaces: ${[...needed.keys()].join(", ")}\nnext:\n  cd ${target}\n  bun install\n  bun src/main.ts\n  bunx tsc -p .`);

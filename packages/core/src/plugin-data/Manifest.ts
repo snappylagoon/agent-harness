@@ -46,7 +46,6 @@ export const PluginCollectionManifestSchema = z.object({
   vector: PluginDataVectorSchema.optional(),
   file: PluginDataFileSchema.optional(),
   limits: PluginDataLimitsSchema.optional(),
-  /** Table tier: the ordered schema changes that are not add-only (drop or rename a field). */
   migrations: z.array(PluginMigrationStepSchema).optional(),
   api: z.enum(values(PluginDataApi)).default(PluginDataApi.None),
 });

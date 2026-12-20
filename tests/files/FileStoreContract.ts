@@ -6,7 +6,6 @@ import { newId } from "@agent-harness/core/Ids";
 import { FileStoreError } from "@agent-harness/sessions/files/FileStore";
 import type { IFileStore } from "@agent-harness/sessions/files/FileStore";
 
-/** The rules every file store adapter keeps. `presigns` says whether the adapter makes URLs (s3) or answers null (local, memory). */
 export type FileStoreRig = { readonly store: IFileStore; readonly presigns: boolean };
 
 const sha = (data: Uint8Array): string => createHash("sha256").update(data).digest("hex");
@@ -14,7 +13,6 @@ const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 const tenantName = (): string => `t-${newId()}`;
 const keyOf = (tenant: string, hash: string): string => `${tenant}/${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash}`;
 const read = async (stream: ReadableStream<Uint8Array> | null): Promise<string> => new TextDecoder().decode(await new Response(stream!).arrayBuffer());
-/** The error code a call refuses with, or "no error". */
 const refusal = async (run: () => Promise<unknown>): Promise<string> => {
   try {
     await run();

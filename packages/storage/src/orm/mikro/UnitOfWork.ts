@@ -1,9 +1,3 @@
-/**
- * `MikroSessionUnitOfWork`: `ISessionUnitOfWork` over MikroORM, with the same semantics as `SqlSessionUnitOfWork`: one
- * transaction begun at the first statement, ended by `commit` / `rollback`; a disposed unit rolls back.
- *
- * All 22 repositories are implemented.
- */
 
 import type { IClock } from "@agent-harness/core";
 import { MikroAutomationScriptRepository } from "./repositories/AutomationScripts";
@@ -112,7 +106,6 @@ import { MikroSessionTimelineRepository } from "./repositories/Timelines";
 import { MikroSessionTurnRepository } from "./repositories/Turns";
 import type { MikroUnit } from "./Unit";
 
-/** Errors that say the connection went away (better-sqlite3 and the file under it, or PostgreSQL's `pg` client): what `lostConnection` answers true to. */
 const LOST =
   /(use a )?closed database|database (is )?closed|database connection|connection is not open|disk i\/o error|unable to open database|not a database|connection (terminated|closed)|terminating connection|not queryable|connection error|ECONNRESET|57P01/i;
 
@@ -123,7 +116,6 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     private readonly indexes: { readonly pgvector?: { readonly approximate: boolean } } = {},
   ) {}
 
-  /** Define the value on first access, leaving untouched repositories unallocated. */
   private repository<T>(name: string, value: T): T {
     Object.defineProperty(this, name, { value, enumerable: true, configurable: true, writable: true });
     return value;
@@ -365,22 +357,18 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     return this.repository("apiTokens", new MikroApiTokens(this.unit));
   }
 
-  /** Whether statements ran since the last commit or rollback. */
   get pending(): boolean {
     return this.unit.open;
   }
 
-  /** How many entities MikroORM's own identity map holds: always 0, by design (`Unit.ts`). */
   get managed(): number {
     return this.unit.managed;
   }
 
-  /** Runs `fn` after this unit's next successful commit (what `afterCommitOf` of the event bus looks for). */
   afterCommit(fn: () => void): void {
     this.unit.afterCommit(fn);
   }
 
-  /** Committed event-log access: waits outside the queue for caller work to settle, then owns a short transaction. */
   withEventLog<T>(work: (log: IEventLog) => Promise<T>, signal?: AbortSignal): Promise<T> {
     return this.unit.withSettledEventLog(unit => work(new MikroEventLog(unit)), signal);
   }
@@ -389,22 +377,18 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     await this.unit.commit();
   }
 
-  /** The unit holding the connection lease now (this one or another), or null. It never takes the lease. */
   leaseHolder(): ReturnType<MikroUnit["leaseHolder"]> { return this.unit.leaseHolder(); }
 
-  /** True while this unit holds the connection lease: a unit opened inside its flow would wait for itself. */
   holdsLease(): boolean { return this.unit.holdsLease(); }
 
   async rollback(): Promise<void> {
     await this.unit.rollback();
   }
 
-  /** Roll back what the block wrote and did not commit, at the end of `await using`. */
   async [Symbol.asyncDispose](): Promise<void> {
     await this.unit.rollback();
   }
 
-  /** Whether `error` says the database connection went away: anywhere in the error's `cause` chain. */
   lostConnection(error: unknown): boolean {
     const seen = new Set<unknown>();
     let current: unknown = error;

@@ -6,8 +6,6 @@ import { join } from "node:path";
 import { quietChat } from "./QuietChat";
 import { createHost } from "@agent-harness/host";
 
-// The acceptance test of the host: a consumer that imports `@agent-harness/host` and nothing else (docs/GETTING_STARTED.md),
-// on the consumer plugins file (package specifiers, a scripted model, a libSQL file). Only the host's methods are called.
 const plugins = join(import.meta.dir, "..", "..", "config", "plugins.consumer.yaml");
 const caller = { id: "me", name: null, kind: "user" } as const;
 const home = process.cwd();
@@ -15,7 +13,6 @@ const work = mkdtempSync(join(tmpdir(), "consumer-"));
 
 beforeAll(() => {
   mkdirSync(join(work, "data"));
-  // the plugins file names its store as ./data/consumer.db, relative to where the process runs
   process.chdir(work);
 });
 
@@ -24,7 +21,6 @@ afterAll(() => {
   try {
     rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds is a temp file: left for it
   }
 });
 
@@ -41,7 +37,6 @@ test.each([
     expect([first.turn.state, second.turn.state]).toEqual(["final_answer", "final_answer"]);
 
     await host.addMemory({ caller, sessionId: session.id, kind: "preference", statement: "The user likes pelicans" });
-    // what the turns queued for embedding is embedded now (a long-running host would call start() instead)
     expect((await host.drain())?.claimed ?? null).toEqual(semantic ? expect.any(Number) : null);
 
     const history = await host.searchHistory({ caller, query: "pelicans" });
@@ -55,7 +50,6 @@ test.each([
     expect(read.turns).toHaveLength(1);
     expect(JSON.stringify(read.turns[0])).toContain("current_time");
 
-    // the same host says why: the embedding is the host option, the doctor sees a clean consumer
     expect((await host.explain("embedding")).value).toBe(semantic ? "fake:embed" : "none");
     expect((await host.doctor()).missing).toEqual([]);
   } finally {

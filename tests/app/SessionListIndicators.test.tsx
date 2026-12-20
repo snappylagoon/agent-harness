@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
 import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 
 import { TooltipProvider } from "@agent-harness/app/components/ui/tooltip";
@@ -79,7 +78,6 @@ describe("SessionList row indicators", () => {
     expect(rowOf("Idle").querySelector("[data-slot=session-working]")).toBeNull();
     expect(rowOf("Idle").querySelector("[data-attention-dot=done_unseen]")).toBeNull();
 
-    // Opening Alpha marks it seen and refreshes attention; switching to Beta keeps Alpha cleared while Beta still spins.
     view.rerender(<HarnessWithQueries connection={connection} queries={queries} currentId={alpha} />);
     await waitUntilGone(() => rowOf("Alpha").querySelector("[data-attention-dot=done_unseen]"));
     await waitFor(async () => expect((await baseAttention({})).items.find((item) => item.sessionId === alpha)?.tier).toBe("idle"));
@@ -104,7 +102,6 @@ describe("SessionList row indicators", () => {
       const result = await baseAttention(params);
       return { items: result.items.map((item) => item.sessionId === lead ? { ...item, tier: "idle" as const } : item) };
     };
-    // Sidebar with no session open: the list reads the delegate tree of each row (the `keys.agents` entry the strip shares), so Lead's row shows the spinner while its sub-agent works even though its own attention tier is idle.
     const view = render(<HarnessWithQueries connection={connection} queries={queries} currentId={null} />);
     const list = await waitFor(() => view.getByRole("list", { name: "Sessions" }));
     const leadLi = within(list).getByText("Lead").closest("li")!;
@@ -126,13 +123,11 @@ describe("SessionList row indicators", () => {
     const list = await waitFor(() => view.getByRole("list", { name: "Sessions" }));
     const rowOf = (name: string): HTMLAnchorElement => within(list).getByText(name).closest("a")!;
 
-    // Turn finishes while Alpha is open and attended.
     await demo.client.turns.start({ sessionId: alpha, message: "hello" });
     await waitFor(async () => expect((await demo.client.sessions.attention({})).items.find((item) => item.sessionId === alpha)?.tier).toBe("recently_done"));
     view.rerender(<HarnessWithQueries connection={connection} queries={queries} currentId={alpha} running={false} />);
     await waitFor(async () => expect((await demo.client.sessions.attention({})).items.find((item) => item.sessionId === alpha)?.tier).toBe("idle"));
 
-    // Switching away to Other leaves the seen, idle Alpha row without a status indicator.
     view.rerender(<HarnessWithQueries connection={connection} queries={queries} currentId={other} running={false} />);
     expect(rowOf("Alpha").querySelectorAll('[data-slot="session-status"]')).toHaveLength(0);
   });
@@ -145,7 +140,6 @@ describe("SessionList row indicators", () => {
     await demo.client.turns.start({ sessionId: lead, message: "delegate it" });
     await waitFor(async () => expect((await demo.client.sessions.delegates({ sessionId: lead })).items.length).toBe(1));
 
-    // Open Other (not Lead): Lead still shows its always-visible sub-agent toggle and its strip inside the shared session-section container.
     const queries = createQueryClient();
     const view = render(<HarnessWithQueries connection={connection} queries={queries} currentId={other} />);
     const list = await waitFor(() => view.getByRole("list", { name: "Sessions" }));
@@ -155,7 +149,6 @@ describe("SessionList row indicators", () => {
     const toggle = await waitFor(() => within(leadLi).getByRole("button", { name: "Expand 1 sub-agent of Lead" }));
     expect(toggle.getAttribute("data-slot")).toBe("sub-agent-toggle");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    // Toggle sits directly in the reveal row (always visible), not inside the opacity-0 reveal cell.
     expect(toggle.parentElement!.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)_var(--chrome-control-height)_0px]");
     expect(toggle.parentElement!.className.split(" ")).not.toContain("opacity-0");
 
@@ -168,13 +161,11 @@ describe("SessionList row indicators", () => {
     expect(section.className.split(" ")).toContain("hover:bg-sidebar-accent/50");
     expect(section.className.split(" ")).toContain("has-[[aria-current=page]]:bg-sidebar-accent");
 
-    // Expanding the inactive session's toggle reveals its sub-agents inside the same section container.
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     const subList = within(leadLi).getByRole("list", { name: "Sub-agents" });
     expect(section.contains(subList)).toBe(true);
 
-    // Other (no sub-agents) has no toggle and no strip.
     expect(otherLi.querySelector("[data-slot=sub-agent-toggle]")).toBeNull();
     expect(otherLi.querySelector("[data-slot=sub-agent-strip]")).toBeNull();
   });

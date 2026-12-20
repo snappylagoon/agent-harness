@@ -1,6 +1,5 @@
 import { PluginDataEventKind as E, PluginDataState as S } from "./Names";
 
-/** Collection lifecycle: one state, state-specific data in its member. */
 export type PluginDataLifecycle =
   | { readonly state: typeof S.Declared; readonly version: number }
   | { readonly state: typeof S.Migrating; readonly from_version: number; readonly to_version: number }
@@ -20,7 +19,6 @@ export type PluginDataLifecycleEvent =
   | { readonly kind: typeof E.RemoveRequested }
   | { readonly kind: typeof E.RemoveCompleted };
 
-/** Legal edges: state -> event kinds that apply in it. Data, used by the test and the docs. */
 export const PLUGIN_DATA_TRANSITIONS: Readonly<Record<S, Partial<Record<E, S>>>> = {
   [S.Declared]: { [E.MigrationStarted]: S.Migrating, [E.RemoveRequested]: S.Removing },
   [S.Migrating]: { [E.MigrationSucceeded]: S.Active, [E.MigrationFailed]: S.Failed, [E.RemoveRequested]: S.Removing },
@@ -33,7 +31,6 @@ export const PLUGIN_DATA_TRANSITIONS: Readonly<Record<S, Partial<Record<E, S>>>>
 
 export type PluginDataTransition = { readonly state: PluginDataLifecycle; readonly applied: boolean };
 
-/** The version the state serves now (or null when it serves none). */
 export function servingVersion(state: PluginDataLifecycle): number | null {
   switch (state.state) {
     case S.Declared:
@@ -55,7 +52,6 @@ export function servingVersion(state: PluginDataLifecycle): number | null {
   }
 }
 
-/** The highest version the state knows about: an event for an older schema version is stale. */
 function knownVersion(state: PluginDataLifecycle): number {
   switch (state.state) {
     case S.Migrating:
@@ -82,7 +78,6 @@ function eventVersion(event: PluginDataLifecycleEvent): number | null {
   }
 }
 
-/** Pure reducer. A stale or illegal event returns the same state object with `applied: false`. */
 export function transitionCollection(state: PluginDataLifecycle, event: PluginDataLifecycleEvent): PluginDataTransition {
   const ignored = { state, applied: false };
   if (PLUGIN_DATA_TRANSITIONS[state.state][event.kind] === undefined) {

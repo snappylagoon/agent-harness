@@ -10,7 +10,6 @@ import { NOTE_FLAG, versionCommands } from "./Versions";
 const SCOPES: readonly string[] = ["user", "project"];
 const SCOPE_FLAG = flag("scope", "string", "Where a new agent is written: user (the default) or project", { value: "<scope>" });
 
-/** `--scope`, checked here so a typo never reaches the server. */
 function scopeOf(ctx: Context): "user" | "project" | undefined {
   const scope = ctx.flags.string("scope");
   if (scope !== undefined && !SCOPES.includes(scope)) {
@@ -19,7 +18,6 @@ function scopeOf(ctx: Context): "user" | "project" | undefined {
   return scope as "user" | "project" | undefined;
 }
 
-/** The definition of `--in`: YAML text, or (when it starts with `{`) a JSON object; exactly one of `yaml` and `definition`. */
 async function sourceOf(ctx: Context): Promise<{ readonly yaml: string } | { readonly definition: Record<string, unknown> }> {
   const source = ctx.flags.string("in");
   if (source === undefined) {

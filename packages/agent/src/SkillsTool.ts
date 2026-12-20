@@ -1,11 +1,3 @@
-/**
- * Skills that load on demand (`AiSkill.loading = "on_demand"`), as Strands' `AgentSkills` gave them.
- *
- * The system message lists each such skill by name and description (`availableSkills`); the `skills` tool gives the model
- * a skill's whole body, and the files it ships, when it asks for it by name. So a long skill costs nothing until it is
- * used, and the prompt's cache prefix does not change with what was loaded. The tool is the agent's own
- * (`tools/Own.ts`): offered whatever the enabled list says, `read`, never asked about.
- */
 
 import { z } from "zod";
 
@@ -20,54 +12,35 @@ import { SkillsTaken, listSkillsText, resourceCounts, skillFileText } from "./Sk
 
 export const SKILLS_TOOL = "skills";
 
-/** The start of the text the tool answers with when the name is not a skill it holds. */
 export const SKILL_MISSING = "No skill named ";
 
-/** The start of the text the tool answers with when a skill's template cannot be rendered. */
 export const SKILL_UNLOADABLE = "The skill '";
 
-/**
- * Whether a succeeded `skills` call gave the model a skill's body (an expansion), and not the not-found or the could-not-load
- * text. The tool answers both as ordinary text, so the output tells them apart.
- */
 export function skillExpanded(output: string): boolean {
   return !output.startsWith(SKILL_MISSING) && !output.startsWith(SKILL_UNLOADABLE);
 }
 
-/**
- * The skills by name, in code-unit order (not locale): the system text carries them, so its bytes must not depend on the
- * order a plugin registered them in.
- */
 export function skillsByName(skills: readonly AiSkill[]): AiSkill[] {
   return [...skills].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-/** The skills the model may load: on demand, and not kept from it, by name. */
 export function onDemand(skills: readonly AiSkill[]): AiSkill[] {
   return skillsByName(skills.filter((s) => s.loading === "on_demand" && !s.disableModelInvocation));
 }
 
-/** `xml.sax.saxutils.escape`: the three characters that cannot stand in text. */
 function escapeXml(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-/**
- * What the listing of on-demand skills may cost the system message (docs/specs/SKILLS_AND_MARKETPLACE_PLAN.md, S3): one description (with its
- * `when_to_use`) is cut at `descriptionChars`; once the lines pass `totalChars`, the next skills are listed by name only, and past a second
- * allowance of the same size the rest are counted in one line. A skill is never dropped from the tool: it loads by name whether listed or not.
- */
 export const SKILL_LISTING_LIMITS = { descriptionChars: 1536, totalChars: 8000 } as const;
 
 const fitted = (text: string, room: number): string => (text.length <= room ? text : `${text.slice(0, Math.max(0, room - 1)).trimEnd()}…`);
 
-/** A skill's description with its `when_to_use`, on one line and cut at the listing's cap: what the listing and the check's note show of it. */
 export function skillSummary(skill: Pick<AiSkill, "description" | "whenToUse">): string {
   const full = skill.whenToUse === null ? skill.description : `${skill.description} ${skill.whenToUse}`.trim();
   return fitted(full.replace(/\s+/g, " "), SKILL_LISTING_LIMITS.descriptionChars);
 }
 
-/** The block the system message carries for the skills that load on demand. */
 export function availableSkills(skills: readonly AiSkill[]): string {
   const lines: string[] = [];
   let used = 0;
@@ -97,7 +70,6 @@ export function availableSkills(skills: readonly AiSkill[]): string {
   );
 }
 
-/** The runtime of the `skills` tool over `skills`. */
 export function skillsRuntime(skills: readonly AiSkill[], taken: SkillsTaken = new SkillsTaken()): LocalRuntime {
   const byName = new Map(skills.map((s) => [s.name, s] as const));
   const runtime = new LocalRuntime();
@@ -108,7 +80,6 @@ export function skillsRuntime(skills: readonly AiSkill[], taken: SkillsTaken = n
       "`list`: find skills (`query`, `offset`, `limit`). `file`: list the files of `skill_name`, or read one with `path` (`offset` for the next page).",
     access: AiToolAccess.Read,
     timeoutSeconds: 10,
-    // `skill_name` is the model-facing name of the argument, as the Python tool declared it
     input: z.object({
       op: z.enum(["load", "list", "file"]).optional(),
       skill_name: z.string().optional(),

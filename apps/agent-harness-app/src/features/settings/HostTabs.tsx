@@ -34,8 +34,6 @@ import { show } from "../../lib/Json";
 import { useHashPath } from "../../router/Router";
 import { formatBytes, formatTime } from "../../lib/Format";
 
-// Screen 8: what the host is made of, where each setting comes from (`config.explain`), and, for an operator, the host report (doctor), the
-// files and embedding set-up, and the settings of each session type (the Sessions tab). What a token may not read is not shown at all: its tabs are not there.
 
 export const Problem = ({ error }: { error: unknown }) => (
   <ProblemAlert message={messageOf(error)} />
@@ -43,8 +41,6 @@ export const Problem = ({ error }: { error: unknown }) => (
 
 const MODE_LABEL = { tauri: "Desktop engine", browser: "Browser (remote server)", demo: "Demo" } as const;
 
-// Where the data comes from and whether the engine answers: the mode, the label (an address, never the token) and the result of the same cheap
-// `config.describe` call the Host facts use. A failure shows its message and Retry.
 const LINK_TEXT: Readonly<Record<HostLink, string>> = { [HostLink.Checking]: "Checking the engine", [HostLink.Failed]: "Engine not reachable", [HostLink.Reachable]: "Engine reachable" };
 
 function Connection({ host }: { host: QueryFacts & { error: unknown; refetch: () => unknown } }) {
@@ -70,7 +66,6 @@ function Connection({ host }: { host: QueryFacts & { error: unknown; refetch: ()
   );
 }
 
-/** The Host page: the connection, what the host is made of, then (for an operator) the doctor, and where a setting comes from (`/explain`). */
 export function Host({ report, explainKey }: { report: MethodResult<"config.doctor"> | null; explainKey: string | null }) {
   const client = useClient();
   const host = useQuery({ queryKey: keys.config.describe, queryFn: () => client.config.describe({}) });
@@ -102,7 +97,6 @@ function HostFacts({ data }: { data: MethodResult<"config.describe"> | undefined
   );
 }
 
-/** `initialKey` is a setting a command asked about (`/explain <key>`): it is explained on arrival. */
 function Explain({ initialKey }: { initialKey: string | null }) {
   const client = useClient();
   const [key, setKey] = useState(initialKey ?? "");
@@ -250,7 +244,6 @@ export function Experimental({ warnings }: { warnings: readonly string[] | null 
 
 export function SessionTypes() {
   const client = useClient();
-  // the view is the address (`?tab=types&view=operations`): the toggle navigates, the page follows
   const address = useHashPath();
   const view = viewFromAddress(address);
   const types = useSessionTypeList();

@@ -1,8 +1,3 @@
-/**
- * The approval policy of a self-edit promotion (docs/specs/SELF_EDIT_CORE_PLAN.md, S3.4): `config/self-edit.policy.yaml`, a typed
- * loader with a validator, and the pure `evaluate(policy, proof)`. YAML keys are snake_case, the TypeScript fields camelCase.
- * Protected paths touched, a cost over the cap or a proof that is not ok always mean `needs_user`; the file can never weaken that.
- */
 import { readFileSync } from "node:fs";
 import { compareUsd, isDecimalUsd } from "@agent-harness/core";
 
@@ -17,14 +12,12 @@ export type PolicyDecisionKind = (typeof PolicyDecision)[keyof typeof PolicyDeci
 
 export type AutoApproveRules = { enabled: boolean; maxFiles: number; maxInsertions: number; allowedPaths: string[] };
 export type SelfEditPolicy = {
-  /** Extra protected entries, merged with the hook list (never weaker). */
   protectedPaths: string[];
   maxUsd: number;
   autoApprove: AutoApproveRules;
 };
 export type PolicyResult = { decision: PolicyDecisionKind; reasons: string[] };
 
-/** Reads a file as text; injectable so a test needs no disk. */
 export type PolicyReader = (path: string) => string;
 
 const TOP_KEYS = ["protected_paths", "max_usd", "auto_approve"];
@@ -55,7 +48,6 @@ function entries(value: unknown, name: string): string[] {
   return (value as string[]).map((one) => one.replaceAll("\\", "/").toLowerCase());
 }
 
-/** Validates a parsed document into the typed policy. Every key is required except `protected_paths`. */
 export function validatePolicy(raw: unknown): SelfEditPolicy {
   if (!isRecord(raw)) throw new PolicyError("the document must be a mapping");
   unknownKeys(raw, TOP_KEYS, "the top level");
@@ -89,28 +81,23 @@ export function loadPolicy(path: string = POLICY_FILE, read: PolicyReader = (one
   return parsePolicy(read(path));
 }
 
-/** The hook list plus the extra entries of the policy: never weaker than the hook list. */
 export function effectiveProtected(policy: SelfEditPolicy): string[] {
   return [...new Set([...PROTECTED_PATHS, ...policy.protectedPaths])];
 }
 
 const normal = (path: string): string => path.replaceAll("\\", "/").replace(/^\.\//, "").toLowerCase();
 
-/** Whether a path falls on an entry: a folder entry ends with `/`, another entry is a file. */
 function onEntry(path: string, list: readonly string[]): boolean {
   const one = normal(path);
   return list.some((entry) => (entry.endsWith("/") ? one.startsWith(entry) : one === entry));
 }
 
-/** The decision for a proof bundle. Pure: `auto_approve` only when every rule holds, else `needs_user` with each reason. */
 export function evaluate(policy: SelfEditPolicy, proof: ProofBundle): PolicyResult {
   const reasons: string[] = [];
   const paths = proof.diffStat.paths;
   const touched = [...new Set([...proof.protectedTouched, ...protectedTouched(paths), ...paths.filter((path) => onEntry(path, policy.protectedPaths))])];
   if (touched.length > 0) reasons.push(`protected files touched: ${touched.join(", ")}`);
   if (!proofOk(proof)) reasons.push("the proof is not ok");
-  // Existing numeric policy/golden inputs use their authored round-trip decimal; the
-  // production ledger value stays a string throughout approval and exact comparison.
   const decimal = (value: string | number): string | undefined => {
     if (typeof value === "number" && (!Number.isFinite(value) || value < 0)) return undefined;
     const text = typeof value === "string" ? value : value.toLocaleString("en-US", { useGrouping: false, maximumSignificantDigits: 21 });

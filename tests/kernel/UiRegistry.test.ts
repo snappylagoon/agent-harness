@@ -6,8 +6,6 @@ import { join } from "node:path";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 
-// The `ui` registry and the `config/ui/` directory plugin (docs/specs/UI_SLOTS.md): entries are checked when registered, owned by the plugin
-// row, removed with it, replaced when it is reloaded, and a manifest folder follows its files, keeping the last good version of a bad one.
 
 const FIXTURE = join(import.meta.dir, "fixtures", "UiPlugin.ts");
 const button = (label: string): Record<string, unknown> => ({ slot: "chat.turn.assistant.actions", order: 10, kind: "button", label, action: { type: "app", id: "open_search" } });

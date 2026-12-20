@@ -1,4 +1,3 @@
-/** Concrete S6 role/control adapter over the single retained native owner. No lease acquisition or HTTP stop inference. */
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
@@ -52,7 +51,6 @@ export class NativeSwapOwner implements SwapOwner {
     this.facts.write("previous_initial", "result", options.previous, bindingSchema);
   }
   static async open(input: NativeSwapOwnerOptions, signal: AbortSignal): Promise<NativeSwapOwner> {
-    // Detach every caller-owned record before the first native await.
     const options = { ...input, plan: swapPlanSchema.parse(input.plan), caller: selfEditCallerOf({ callerId: input.caller.id, callerKind: input.caller.kind }),
       previous: bindingSchema.parse(input.previous), controller: structuredClone(input.controller), source: structuredClone(input.source) };
     if (!(options.native instanceof NativeManagedOwner) || !(options.fence instanceof NativePromotionFence)) throw new Error("native_swap_custody_required");
@@ -77,7 +75,6 @@ export class NativeSwapOwner implements SwapOwner {
   private slot(role: Role): string {
     return role === "candidate" ? "candidate" : this.facts.read("previous_launch", "intent", launchSchema) ? "previous" : "previous_initial";
   }
-  /** Token-free launch reference for the driver's separate continuity/ACK owner. */
   async connection(role: Role, signal: AbortSignal): Promise<Binding | null> {
     const slot = this.slot(role);
     const saved = this.facts.read(slot === "previous_initial" ? slot : `${slot}_launch`, "result", bindingSchema);

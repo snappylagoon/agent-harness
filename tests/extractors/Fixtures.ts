@@ -2,20 +2,17 @@ import { strToU8, zipSync } from "fflate";
 
 import { DOCX, PPTX, XLSX } from "@agent-harness/plugin-extractors";
 
-// Documents built in the tests from XML strings: a minimal docx, pptx and xlsx, a hand-written PDF, and zips with a header that lies.
 
 export { DOCX, PPTX, XLSX };
 
 export const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-/** A zip of text entries (deflated). */
 export function zip(files: Record<string, string | Uint8Array>): Uint8Array {
   return zipSync(Object.fromEntries(Object.entries(files).map(([name, data]) => [name, typeof data === "string" ? strToU8(data) : data])));
 }
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 
-/** A paragraph; `style` such as `Heading1` makes it a heading. */
 export const para = (text: string, style?: string): string =>
   `<w:p>${style === undefined ? "" : `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>`}<w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
@@ -34,7 +31,6 @@ const shape = (type: string | undefined, lines: string[]): string =>
 
 export type SlideSpec = { title?: string; body?: string[]; notes?: string[] };
 
-/** Slides in the order given; the part names are numbered backwards so the order has to come from the presentation. */
 export function pptx(slides: SlideSpec[]): Uint8Array {
   const files: Record<string, string> = {};
   const total = slides.length;
@@ -54,7 +50,6 @@ export function pptx(slides: SlideSpec[]): Uint8Array {
 
 export type SheetSpec = { name: string; rows: string[]; hidden?: boolean };
 
-/** Sheets from raw `<c>` XML per row; shared strings are given as `strings`. */
 export function xlsx(sheets: SheetSpec[], strings: string[] = []): Uint8Array {
   const files: Record<string, string> = {
     "xl/workbook.xml": `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${REL}"><sheets>${sheets
@@ -69,7 +64,6 @@ export function xlsx(sheets: SheetSpec[], strings: string[] = []): Uint8Array {
   return zip(files);
 }
 
-/** A PDF written by hand: one array of content-stream lines per page, or `"image"` for a page that is only a picture. */
 export function pdf(pages: (string[] | "image")[]): Uint8Array {
   const objects: string[] = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
   const kids: number[] = [];
@@ -98,10 +92,8 @@ export function pdf(pages: (string[] | "image")[]): Uint8Array {
   return Uint8Array.from(out, (char) => char.charCodeAt(0));
 }
 
-/** A line of text at a position, as a PDF content-stream operator group. */
 export const pdfText = (x: number, y: number, text: string): string => `BT /F1 12 Tf ${x} ${y} Td (${text}) Tj ET`;
 
-/** Rewrite the uncompressed size the central directory declares for every entry (the compressed data is left alone). */
 export function declareSize(archive: Uint8Array, size: number): Uint8Array {
   const copy = archive.slice();
   const view = new DataView(copy.buffer);

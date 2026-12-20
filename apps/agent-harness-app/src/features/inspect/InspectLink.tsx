@@ -4,7 +4,6 @@ import { SkillIcon } from "../kinds/KindIcons";
 import { inspect } from "./Inspect";
 import type { Inspected } from "./Inspect";
 
-/** A name in a list that opens the inspect dialog on what it names: the row's own text, as a button. */
 export function InspectLink({ target, what, className, children }: { target: Inspected; what: string; className?: string; children: ReactNode }) {
   return (
     <button

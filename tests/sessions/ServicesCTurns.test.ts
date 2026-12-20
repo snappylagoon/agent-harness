@@ -141,7 +141,6 @@ describe("the queue drains in order, at the boundary", () => {
     expect(two.waitingOn).toMatchObject({ turnId: started.turn.id, state: "pending", queueDepth: 2 });
 
     const done = await executeTurn(env, { turnId: started.turn.id, worker: "w1" });
-    // the queue made the next turn, in the transaction that ended this one
     expect(done.nextTurn).not.toBeNull();
     expect(done.nextTurn?.state).toBe(SessionTurnState.Pending);
     const queue = await listQueue(env, { caller: ann, sessionId: session.id, all: true });
@@ -150,7 +149,6 @@ describe("the queue drains in order, at the boundary", () => {
 
     const next = await executeNextTurn(env, { worker: "w1" });
     expect(next?.turn.id).toBe(done.nextTurn?.id);
-    // both messages were said, as one user message
     const said = chatSaid(generator.requests[1]!).at(-1)?.text;
     expect(said).toBe("b\nc");
   });

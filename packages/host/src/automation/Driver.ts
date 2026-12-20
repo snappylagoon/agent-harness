@@ -6,11 +6,9 @@ import { AutomationArtifactService, applyAutomationRunEvent, automationRunAuthor
 type Owned = { handle: ExecutorHandle; timer: ReturnType<typeof setTimeout>; heartbeat: ReturnType<typeof setInterval>; result?: ExecutorResult; operation?: Promise<void> };
 export interface AutomationDriverOptions {
   transaction: AutomationTransactions; executor: ManagedExecutor; workerId: string; tenant: string;
-  /** Null until the trusted activated bundle has been hashed and attested. Never sourced from API params. */
   activatedBundleSha256: string | null;
   report(error: unknown): void;
 }
-/** Host effect owner. Durable transitions stay in sessions; receipts are fenced candidate evidence only. */
 export class AutomationRunDriver {
   private readonly owned = new Map<string, Owned>();
   private readonly starting = new Map<string, Promise<void>>();
@@ -41,7 +39,6 @@ export class AutomationRunDriver {
       } else await this.event(runId, { kind: "heartbeat", identity: owned.handle.identity, workerId: this.options.workerId, leaseMs: 30_000 });
     }
   }
-  /** Called by the existing host recovery owner; never relaunches an active/lost attempt. */
   async reconcile(): Promise<void> {
     const runs = await this.options.transaction(env => env.uow.automationRuns.active(this.options.tenant, 200, this.recoveryCursor));
     this.recoveryCursor = runs.length === 200 ? runs[runs.length - 1]!.id : undefined;
@@ -100,7 +97,6 @@ export class AutomationRunDriver {
       }).catch(async error => { this.options.report(error); await this.event(run.id, { kind: "stop", reason: "executor_lost" }); await this.sync(run.id); }).catch(this.options.report);
       await this.sync(run.id);
     } catch (error) {
-      // A thrown start is not a refusal receipt: launch may already have happened. Never infer exit.
       this.options.report(error);
       await this.event(run.id, { kind: "stop", reason: "executor_lost" });
     }
@@ -155,7 +151,6 @@ export class AutomationRunDriver {
       const run = await this.options.transaction(env => env.uow.automationRuns.get(runId)).catch(error => { this.options.report(error); return null; });
       if (run) await this.stop(run, owned).catch(this.options.report);
       else {
-        // Storage loss never prevents an OS stop request, and cannot manufacture durable terminal state.
         const receipt = await withTimeout(5, () => owned.handle.cancel("cancelled")).catch(error => { this.options.report(error); return null; });
         if (receipt?.kind === "exited" && automationIdentityMatches(receipt.identity, owned.handle.identity)) await withTimeout(5, () => owned.handle.releaseArtifacts()).catch(this.options.report);
       }

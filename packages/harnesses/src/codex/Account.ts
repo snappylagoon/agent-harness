@@ -9,12 +9,10 @@ import { codexRuntime, type CodexRuntime } from "./Runtime";
 type Row = Record<string, unknown>;
 const row = (value: unknown): Row => typeof value === "object" && value !== null ? value as Row : {};
 
-/** Only account mode is inspected; account identifiers and credentials never leave this helper. */
 export function hasChatGptAccount(value: unknown): boolean {
   return row(row(value).account).type === "chatgpt";
 }
 
-/** One bounded discovery process, owned and reaped here. No thread or model turn is started. */
 async function withCodexAccount<T>(read: (connection: AcpConnection) => Promise<T>, runtime: CodexRuntime): Promise<T | null> {
   if (runtime.command === null || runtime.command[0] === undefined) return null;
   const child = spawn(runtime.command[0], [...runtime.command.slice(1), "app-server", "-c", "model_provider=openai"], { env: { ...runtime.env }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
@@ -67,7 +65,6 @@ export async function discoverCodexModels(runtime: CodexRuntime = codexRuntime()
 
 export type CodexAccountUsage = { readonly plan: string | null; readonly windows: readonly { readonly label: string; readonly usedPercent: number; readonly resetsAt: string | null }[] };
 
-/** Preserve every reported rolling window; missing or malformed usage is never represented as zero. */
 export function parseCodexAccountUsage(value: unknown): CodexAccountUsage {
   const response = row(value);
   const snapshots = row(response.rateLimitsByLimitId);
@@ -84,7 +81,6 @@ export function parseCodexAccountUsage(value: unknown): CodexAccountUsage {
   return { plan: typeof snapshot.planType === "string" ? snapshot.planType : null, windows };
 }
 
-/** Read the selected CLI account's limits without starting a thread or inference request. */
 export async function readCodexAccountUsage(runtime: CodexRuntime = codexRuntime()): Promise<CodexAccountUsage | null> {
   return withCodexAccount(async connection => parseCodexAccountUsage(await connection.request(CodexMethod.AccountRateLimitsRead, {})), runtime);
 }

@@ -51,7 +51,6 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
   )
 }
 
-/** `onActivate` (opt-in) makes a click on the row open it: clicks on a link, button or field inside are left alone, and the row is no tab stop (its name link is). */
 function TableRow({ className, onActivate, onClick, ...props }: React.ComponentProps<"tr"> & { onActivate?: (event: React.MouseEvent<HTMLTableRowElement>) => void }) {
   return (
     <tr

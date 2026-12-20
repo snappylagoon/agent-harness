@@ -1,20 +1,3 @@
-// Offline evaluation of a decision model against the recorded runs (docs/DECISION_MODELS.md): replay `session_operation_attempts`
-// and print how often the shadow model agrees with what decided, its calibration, latency, cost and, for the permission check, its false allows.
-//
-//   bun scripts/EvaluateDecisions.ts --db <file> [--operation permission.check] [--model <shadow model>] [--since 7d|2026-01-01] [--json]
-//
-// The database is only read (nothing is committed). A second, LIVE mode asks a model (native, structured or plain) the questions
-// of a file of labelled cases through the real client (`AiClient.decide`) and scores the answers:
-//
-//   bun scripts/EvaluateDecisions.ts --cases tests/fixtures/decisions/live-cases.json --model <address>[,<address>] [--baseline <address>] [--min-confidence 0.85]
-//        [--json-mode auto|structured|plain] [--json] [--timeout <seconds>]
-//
-// Per model: accuracy, the share of answers with a usable confidence, the calibration at `--min-confidence`, the false allows of
-// the yes/no cases, the summed cost and the p50 latency, and both against the `--baseline` chat model on the same cases. Live mode
-// names a model by its catalogue key (`haiku55`) or address (`bedrock-eu:eu.anthropic.claude-haiku-5-5`; a Bedrock provider uses
-// `AWS_PROFILE`), or by an OpenRouter model id with `OPENROUTER_API_KEY`; it spends money and never reads app data.
-// Progress lines carry elapsed seconds; a step that takes longer than the timeout (`--timeout` seconds, default 120) prints
-// `STALE: <step>` and the script exits 1 (AGENTS.md). It is not part of any test run.
 
 import { readFileSync } from "node:fs";
 
@@ -41,15 +24,10 @@ export const DEFAULT_OPERATION: OperationId = OPERATIONS["permission.check"].id;
 const DEFAULT_TIMEOUT_SECONDS = 120;
 const DEFAULT_MIN_CONFIDENCE = 0.85;
 const PROGRESS_EVERY = 1000;
-/** The precision the suggested threshold must reach. */
 const PRECISION_TARGET = 0.99;
 const JSON_MODES: readonly DecisionJsonMode[] = ["auto", "structured", "plain"];
 const KEY_VARIABLE = "OPENROUTER_API_KEY";
 
-/**
- * The arguments of both modes. Replay: `db` (and `model`, the shadow filter). Live: `cases`, `models`, `baseline`,
- * `minConfidence`, `jsonMode`; `db` is then undefined.
- */
 export type EvalArgs = {
   db: string | undefined;
   operation: OperationId;
@@ -68,7 +46,6 @@ const USAGE =
   "usage: bun scripts/EvaluateDecisions.ts --db <file> [--operation <id>] [--model <model>] [--since 7d|<date>] [--json] [--timeout <seconds>]\n" +
   "   or: bun scripts/EvaluateDecisions.ts --cases <file> --model <address>[,<address>] [--baseline <address>] [--min-confidence 0..1] [--json-mode auto|structured|plain] [--json] [--timeout <seconds>]";
 
-/** Read the command line; a string is an error message. */
 export function parseArgs(argv: readonly string[], now: Date): EvalArgs | string {
   const values = new Map<string, string>();
   let json = false;
@@ -135,11 +112,6 @@ export function parseArgs(argv: readonly string[], now: Date): EvalArgs | string
   return { ...base, cases, models, minConfidence, jsonMode, ...(baseline === undefined ? {} : { baseline }) };
 }
 
-/**
- * The smallest confidence at which the answers at or above it agree with the decided answer at `target` precision or better
- * (the lower edge of the lowest such bin, taken from the top); null when no bin reaches it. A local copy of the step's
- * `thresholdForPrecision`, over the calibration bins.
- */
 export function thresholdForPrecision(bins: readonly CalibrationBin[], target: number): number | null {
   let agreed = 0;
   let total = 0;
@@ -160,10 +132,6 @@ export function thresholdForPrecision(bins: readonly CalibrationBin[], target: n
 const answerOf = (attempt: SessionOperationAttempt): unknown => (attempt.features as { answer?: unknown } | null)?.answer;
 const isYes = (value: unknown): boolean => typeof value === "object" && value !== null && (value as { yes?: unknown }).yes === true;
 
-/**
- * The permission check's false allows: shadow attempts that answered yes in a run where what decided said no, or where nothing
- * decided (the run escalated to a person).
- */
 export function falseAllows(attempts: readonly SessionOperationAttempt[]): { shadowYes: number; falseAllow: number } {
   const decidedOf = new Map<string, SessionOperationAttempt>();
   for (const attempt of attempts) {
@@ -201,7 +169,6 @@ export type EvalDeps = {
   readonly now: () => number;
   readonly print: (line: string) => void;
   readonly error: (line: string) => void;
-  /** Starts a timer and returns what stops it; tests inject one that fires at once. */
   readonly schedule: (fire: () => void, ms: number) => () => void;
 };
 
@@ -222,19 +189,16 @@ async function within<T>(deps: Pick<EvalDeps, "error" | "schedule">, args: EvalA
   }
 }
 
-/** A labelled case of the live mode: the state, one question and the answer that is right. */
 export type LiveCase = {
   id: string;
   state: string;
   question: { kind: QuestionKind; text: string; labels?: string[]; min?: number; max?: number };
   expected: boolean | string | number;
-  /** True for the unambiguous cases the golden test G04a runs as its gate table. */
   gate?: boolean;
 };
 
 const recordOf = (value: unknown): Record<string, unknown> | null => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
 
-/** The cases of a parsed file; a string is the error (the first bad case, named). Each kind's expected answer must be of its type. */
 export function parseCases(raw: unknown): LiveCase[] | string {
   if (!Array.isArray(raw) || raw.length === 0) {
     return "the cases file must be a non-empty JSON array";
@@ -270,7 +234,6 @@ function questionOf(one: LiveCase): DecisionQuestion {
   return kind === QuestionKind.Score ? scoreQuestion(text, min ?? 0, max ?? 10) : noulQuestion(text);
 }
 
-/** What one live call gave: the typed value (null when there is no usable answer) and its confidence, with the call's cost and latency. */
 export type LiveAnswer = {
   value: boolean | string | number | null;
   confidence: number | null;
@@ -280,18 +243,13 @@ export type LiveAnswer = {
 
 export type LiveScore = {
   cases: number;
-  /** Answers equal to the expected one; an error, an invalid or a refused answer is wrong. */
   correct: number;
   accuracy: number | null;
-  /** Answers whose confidence is a number from 0 to 1 (a missing one is not usable). */
   usable: number;
   usableShare: number | null;
   minConfidence: number;
-  /** The answers with a usable confidence of at least `minConfidence`: how many, how many right, the precision. */
   atOrAbove: { n: number; correct: number; precision: number | null };
-  /** Every other answer, the unusable ones included. */
   below: { n: number; correct: number; accuracy: number | null };
-  /** Yes/no cases that expected no and were answered yes, in all and at or above the threshold. */
   falseAllows: { total: number; atOrAbove: number };
   calibration: CalibrationBin[];
   suggestedThreshold: number | null;
@@ -299,7 +257,6 @@ export type LiveScore = {
 
 const ratio = (part: number, whole: number): number | null => (whole === 0 ? null : part / whole);
 
-/** The pure maths of the live mode: `answers[i]` answers `cases[i]`. */
 export function scoreLive(cases: readonly LiveCase[], answers: readonly LiveAnswer[], minConfidence: number): LiveScore {
   const score: LiveScore = {
     cases: cases.length,
@@ -342,17 +299,13 @@ export type ModelLiveReport = LiveScore & {
   model: string;
   cost: number;
   latencyP50: number | null;
-  /** How the answers came: counts per mode (`structured`, `plain`) and per parse (`json`, `fence`, `embedded`, `retry`). */
   via: Record<string, number>;
   parse: Record<string, number>;
-  /** Calls that came back as an error. */
   errors: number;
-  /** Against the baseline: this model's cost and p50 latency over the baseline's (null without a baseline; a ratio is null over a zero). */
   versusBaseline: { baseline: string; costRatio: number | null; latencyRatio: number | null } | null;
 };
 export type LiveEvalReport = { cases: number; minConfidence: number; jsonMode: DecisionJsonMode; baseline: ModelLiveReport | null; models: ModelLiveReport[] };
 
-/** The one function the live mode needs of a client: tests pass a scripted one. */
 export type DecideFn = (model: string, request: DecisionsRequest, options?: DecisionCallOptions) => Promise<DecisionsResult | AiCallError>;
 export type LiveDeps = Pick<EvalDeps, "now" | "print" | "error" | "schedule"> & { readonly decide: DecideFn };
 
@@ -365,7 +318,6 @@ const bump = (counts: Record<string, number>, key: string | undefined): void => 
 const pct = (value: number | null): string => (value === null ? "n/a" : `${(value * 100).toFixed(1)}%`);
 const times = (value: number | null): string => (value === null ? "n/a" : `${value.toFixed(2)}x`);
 
-/** Ask the labelled cases to the models (the baseline first, in `auto` mode) and print or return one report; returns the exit code. */
 export async function evaluateLive(args: EvalArgs, cases: readonly LiveCase[], deps: LiveDeps): Promise<number> {
   const started = deps.now();
   const log = (line: string): void => {
@@ -466,13 +418,6 @@ export async function evaluateLive(args: EvalArgs, cases: readonly LiveCase[], d
   }
 }
 
-/**
- * The client of the live mode over the model files (`config/model_labs.yaml`, `config/model_providers.yaml`, or the paths in
- * `AGENT_HARNESS_MODEL_LABS` and `AGENT_HARNESS_MODEL_PROVIDERS`), so a model is named by its catalogue key (`haiku55`, `glm53`)
- * or its address (`bedrock-eu:eu.anthropic.claude-haiku-5-5`), and a Bedrock provider uses the AWS credential chain
- * (`AWS_PROFILE`). Any other name is an OpenRouter model id, with `OPENROUTER_API_KEY` from the environment. No credential is
- * read from app data.
- */
 function catalogueDecide(): DecideFn {
   const files = loadModelFiles();
   const providers = [...files.providers];
@@ -491,7 +436,6 @@ function catalogueDecide(): DecideFn {
   return (model, request, options) => client.decide({ ...request, model: addressOf(model) }, undefined, options);
 }
 
-/** Replay the recorded attempts: returns the exit code. */
 export async function evaluate(args: EvalArgs, deps: EvalDeps): Promise<number> {
   const started = deps.now();
   const elapsed = (): string => `${((deps.now() - started) / 1000).toFixed(1)}s`;

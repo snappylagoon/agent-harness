@@ -4,8 +4,6 @@ import http2 from "node:http2";
 import { InvokeModelCommand } from "../../packages/core/node_modules/@aws-sdk/client-bedrock-runtime";
 import { bedrockRuntimeClient } from "@agent-harness/core/bindings/bedrock/Binding";
 
-// Live (docs/specs/reports/LIVE_BEDROCK_CHECK.md, defect 11): after about 60 embed calls Node warned `11 timeout listeners added to [ClientHttp2Session]`.
-// A local HTTP/2 server stands in for Bedrock; the real SDK client and its handler make 200 calls.
 const sessions: http2.ClientHttp2Session[] = [];
 const connect = http2.connect;
 const warnings: string[] = [];

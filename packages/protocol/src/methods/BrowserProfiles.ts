@@ -9,7 +9,6 @@ import { Id } from "../wire/Primitives";
 
 const str = z.string();
 
-/** What the patterns mean: `BrowserAccessProfileMode` in `packages/core`, which the contract mirrors (tests/host/BrowserProfiles.test.ts keeps them equal). Not `BrowserProfileMode` (fresh or site: the webview data profile). */
 export const BrowserAccessProfileModeWire = z.enum(["allow_list", "deny_list"]);
 
 const BrowserProfileView = z.object({

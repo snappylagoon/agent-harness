@@ -1,4 +1,3 @@
-// Read-only metadata for processes proved to belong to the exact disposable job.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;

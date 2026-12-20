@@ -8,13 +8,7 @@ import { RUN_START, STABLE_MS, runStep } from "./RunPhase";
 import type { RunEvent, RunOutcome, RunPhase } from "./RunPhase";
 import type { CallOptions, RawNotification } from "./Types";
 
-// One WebSocket per client, shared by every subscription. It opens when the first subscription starts and closes when the last
-// one ends. A dropped socket (close, error or a silent peer) reconnects with backoff and every live subscription is made again
-// with `after` set to the last cursor it delivered (before any event: the head the subscribe answered); a notification at or below
-// that cursor is dropped, so a resume has no gap and no duplicate, but a gap marker is always delivered. Only a positive integer
-// cursor moves the resume point. The queue of a slow consumer is bounded: past `maxQueue` the backlog becomes one gap item. The token travels in `auth.hello`, never in the URL.
 
-/** The part of the WebSocket API the client uses (the browser's, Bun's and `ws`' all fit). */
 export interface WebSocketLike {
   readonly readyState: number;
   send(data: string): void;
@@ -28,14 +22,11 @@ export type ReconnectOptions = {
   readonly initialMs?: number;
   readonly maxMs?: number;
   readonly factor?: number;
-  /** 0 to 1: the delay varies by this fraction either way. */
   readonly jitter?: number;
-  /** Failed attempts in a row before the stream fails with `network_error` (default 10). */
   readonly maxAttempts?: number;
 };
 
 export type SocketOptions = {
-  /** The WebSocket URL, or a function read on every connection attempt (so an endpoint can move). */
   readonly url: string | (() => string);
   readonly token: () => Promise<string>;
   readonly WebSocket?: WebSocketConstructor;
@@ -58,7 +49,6 @@ type Live = {
 type Pending = {
   readonly resolve: (value: unknown) => void;
   readonly reject: (error: AgentError) => void;
-  /** Runs inside the message handler, before anything after the response is handled. */
   readonly onResult: ((result: { sub: string; cursor: string }) => void) | undefined;
 };
 
@@ -69,7 +59,6 @@ type Outcome =
   | { readonly kind: "drop"; readonly error: AgentError }
   | { readonly kind: "fail"; readonly error: AgentError };
 
-/** The subscription's side of the socket. */
 interface Listener {
   onNotification(cursor: string, event: unknown): void;
   onClosed(frame: { reason: string; cursor?: string; error?: ErrorBody }): void;
@@ -98,7 +87,6 @@ export class SocketHub {
 
   constructor(readonly options: SocketOptions) {}
 
-  /** Start a subscription: it connects, subscribes, and follows the cursor across drops. */
   subscribe(def: MethodDef, wire: Record<string, unknown>, options: CallOptions): RawStream {
     const run = new Run(this, def, wire, options);
     this.runs.add(run);
@@ -106,7 +94,6 @@ export class SocketHub {
     return run;
   }
 
-  /** A run is over: close the socket when it was the last. */
   release(run: Run): void {
     this.runs.delete(run);
     if (this.runs.size === 0) {
@@ -127,7 +114,6 @@ export class SocketHub {
     return this.connecting;
   }
 
-  /** Send a request frame and wait for its response. */
   async request(method: string, params: Record<string, unknown>, onResult?: (result: { sub: string; cursor: string }) => void): Promise<unknown> {
     const live = await this.connect();
     if (this.live !== live) {
@@ -153,7 +139,6 @@ export class SocketHub {
     this.listeners.delete(sub);
   }
 
-  /** Best effort: tell the server and forget the subscription. */
   unsubscribe(sub: string): void {
     this.listeners.delete(sub);
     this.sendControl({ ctl: "unsubscribe", sub });
@@ -164,7 +149,6 @@ export class SocketHub {
       try {
         this.live.ws.send(JSON.stringify(frame));
       } catch {
-        // the socket is going away; the close handler does the rest
       }
     }
   }
@@ -189,7 +173,6 @@ export class SocketHub {
           try {
             ws.close();
           } catch {
-            // already closed
           }
         }
       };
@@ -235,7 +218,6 @@ export class SocketHub {
         }
       }) as (event: never) => void);
       ws.addEventListener("error", () => {
-        // a close event follows; it carries the reason
       });
     });
   }
@@ -289,14 +271,12 @@ export class SocketHub {
     }
   }
 
-  /** The endpoint moved: drop the live socket with a retryable network error so every subscription reconnects (and resumes) at once. */
   dropLive(): void {
     if (this.live !== null) {
       this.dropped(this.live, new AgentError({ code: CLIENT_ERROR_CODES.network, message: "The endpoint changed" }));
     }
   }
 
-  /** The connection is gone: fail what waits on it and tell every subscription. */
   private dropped(live: Live, error: AgentError): void {
     if (this.live !== live) {
       return;
@@ -309,7 +289,6 @@ export class SocketHub {
     try {
       live.ws.close();
     } catch {
-      // already closed
     }
     const pending = [...this.pending.values()];
     this.pending.clear();
@@ -332,7 +311,6 @@ export class SocketHub {
   }
 }
 
-/** One subscription: the consumer's iterator and the loop that keeps it connected. */
 class Run implements RawStream, Listener {
   private readonly queue: RawNotification[] = [];
   private waiter: { resolve: (result: IteratorResult<RawNotification>) => void; reject: (error: AgentError) => void } | null = null;
@@ -343,7 +321,6 @@ class Run implements RawStream, Listener {
   private received = 0;
   private sub: string | null = null;
   private lastCursor: string | null = null;
-  /** The head the last subscribe answered: where a resume starts when no event came yet. */
   private head: number | null = null;
   private subscribes = 0;
   private readonly maxQueue: number;
@@ -426,11 +403,9 @@ class Run implements RawStream, Listener {
     const gap = asGap(event);
     const seen = numericCursor(cursor);
     const last = numericCursor(this.lastCursor);
-    // a repeat is dropped, except a gap (it says what was lost) and the end of a feed (it has the cursor of the last event, and is how a client learns the feed is over)
     if (gap === null && seen !== null && last !== null && seen <= last && !endsFeed(event)) {
       return;
     }
-    // only a positive integer moves the resume point, a gap moves it to its head, and it never goes back
     const next = gap === null ? seen : numericCursor(String(gap.head));
     if (next !== null && next >= (last ?? 0)) {
       this.lastCursor = String(next);
@@ -470,7 +445,6 @@ class Run implements RawStream, Listener {
       this.waiter = null;
       waiter.resolve({ done: false, value: item });
     } else if (this.queue.length >= this.maxQueue) {
-      // a consumer too slow: the backlog goes, one gap says so, and the stream goes on from the newest
       const dropped = this.queue[this.queue.length - 1]!;
       const floor = numericCursor(dropped.cursor) ?? numericCursor(this.lastCursor) ?? 0;
       const head = numericCursor(item.cursor) ?? numericCursor(this.lastCursor) ?? floor;
@@ -481,7 +455,6 @@ class Run implements RawStream, Listener {
     }
   }
 
-  /** The producer is done: the consumer drains the queue, then sees the end or the error. */
   private finish(error: AgentError | null): void {
     if (this.finished) {
       return;
@@ -505,7 +478,6 @@ class Run implements RawStream, Listener {
     this.phase = runStep(this.phase, event, { maxAttempts, retryable: (error) => RETRYABLE.has(error.code) });
   }
 
-  /** A connection proves useful by delivering an event or staying subscribed for STABLE_MS; only then does the retry counter reset. */
   private useful(): boolean {
     return this.received > 0 || (this.subscribedAt > 0 && Date.now() - this.subscribedAt >= STABLE_MS);
   }
@@ -533,7 +505,6 @@ class Run implements RawStream, Listener {
         this.subscribedAt = 0;
         try {
           const params = { ...this.wire };
-          // never an empty `after`; a resume starts after the last event, or else after the head the subscribe answered
           const resume = this.lastCursor ?? (this.head === null ? null : String(this.head));
           if (this.resumable && resume !== null) {
             params.after = resume;
@@ -547,7 +518,6 @@ class Run implements RawStream, Listener {
           await this.hub.request(this.def.method, params, (result) => {
             answer.head = numericCursor(result.cursor);
             if (this.finished) {
-              // closed while the subscribe was on its way: tell the server at once
               this.hub.unsubscribe(result.sub);
               return;
             }
@@ -562,7 +532,6 @@ class Run implements RawStream, Listener {
             try {
               this.onReconnected?.({ head: answer.head });
             } catch {
-              // the app's callback must not break the stream
             }
           }
           this.advance({ kind: "subscribed" });
@@ -575,7 +544,6 @@ class Run implements RawStream, Listener {
           this.hub.unlisten(this.sub);
           this.sub = null;
         }
-        // an old server closes a slow subscription with `lagged`: resume from the cursor it names
         if (outcome.kind === "lagged" && numericCursor(outcome.cursor ?? null) !== null && numericCursor(outcome.cursor ?? null)! >= (numericCursor(this.lastCursor) ?? 0)) {
           this.lastCursor = outcome.cursor!;
         }

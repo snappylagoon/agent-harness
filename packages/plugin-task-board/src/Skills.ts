@@ -14,7 +14,6 @@ const TASK_BOARD_SKILL_BODY = [
   "- **Reviewer**: Inspect the origin turn and worker session, verify the work against the task, and call `issue_review` once with `complete` or `incomplete` and your findings.",
 ].join("\n");
 
-/** Registers Task Board's internal workflow skill for the life of `ctx`; returns its unregister callback. */
 export function registerTaskBoardSkills(ctx: Context): () => void {
   return ctx.skills.register(
     TASK_BOARD_SKILL_ID,

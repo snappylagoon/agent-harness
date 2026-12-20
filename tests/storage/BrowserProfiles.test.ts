@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { newBrowserProfile } from "@agent-harness/sessions/records/index";
 import { fresh } from "../db/support";
 
-// The browser access profiles (docs/BROWSER_PROFILES.md) on the libSQL store: one behaviour each. The name and pattern rules are the host's.
 
 describe("the browser_profiles repository", () => {
   test("a profile is created, and read back by id and by name with its patterns in order", async () => {

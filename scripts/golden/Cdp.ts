@@ -1,8 +1,3 @@
-/**
- * A minimal Chrome DevTools Protocol client for the WebView2 remote-debugging port of the desktop check (G51).
- * It only listens: it never reloads, navigates or closes the page (a reload starts a second sidecar before the first exits).
- * The pure parts (`parseTargets`, `collectEvent`) are unit tested; `connectCdp` is the thin socket around them.
- */
 
 export type CdpTarget = { readonly type: string; readonly url: string; readonly webSocketDebuggerUrl: string };
 export type CdpFinding = { readonly source: "console" | "exception" | "log"; readonly level: string; readonly text: string };
@@ -10,7 +5,6 @@ export type CdpFinding = { readonly source: "console" | "exception" | "log"; rea
 const FINDING_CONSOLE_TYPES: readonly string[] = ["error", "warning", "assert"];
 const FINDING_LOG_LEVELS: readonly string[] = ["error", "warning"];
 
-/** The page targets of `GET /json` that can be attached to. */
 export function parseTargets(json: unknown): CdpTarget[] {
   if (!Array.isArray(json)) return [];
   const targets: CdpTarget[] = [];
@@ -29,7 +23,6 @@ function argText(arg: RemoteObject): string {
   return arg.description ?? "";
 }
 
-/** A CDP message as a finding when it is a console error or warning or assert, an exception, or an error or warning log entry. */
 export function collectEvent(message: unknown): CdpFinding | undefined {
   const { method, params } = (message ?? {}) as { method?: string; params?: Record<string, any> };
   if (params === undefined) return undefined;
@@ -42,7 +35,6 @@ export function collectEvent(message: unknown): CdpFinding | undefined {
     return { source: "exception", level: "error", text: details.exception?.description ?? details.text ?? "exception" };
   }
   if (method === "Log.entryAdded" && FINDING_LOG_LEVELS.includes(params.entry?.level)) {
-    // a failed load is named by its url: the text alone ("404") does not say which resource
     const url = typeof params.entry.url === "string" && params.entry.url !== "" ? ` [${params.entry.url}]` : "";
     return { source: "log", level: params.entry.level, text: `${String(params.entry.text ?? "")}${url}` };
   }
@@ -51,12 +43,10 @@ export function collectEvent(message: unknown): CdpFinding | undefined {
 
 export type CdpSession = {
   readonly findings: CdpFinding[];
-  /** Runtime.evaluate of an expression; the value it returns by value. */
   evaluate(expression: string): Promise<unknown>;
   close(): void;
 };
 
-/** The first page target of the debugging port, or undefined until the webview is up. */
 export async function findPage(port: number): Promise<CdpTarget | undefined> {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/json`);
@@ -66,7 +56,6 @@ export async function findPage(port: number): Promise<CdpTarget | undefined> {
   }
 }
 
-/** Attaches to the page, enables Runtime and Log and collects findings until `close`. */
 export async function connectCdp(target: CdpTarget, timeoutMs = 10_000): Promise<CdpSession> {
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   const findings: CdpFinding[] = [];

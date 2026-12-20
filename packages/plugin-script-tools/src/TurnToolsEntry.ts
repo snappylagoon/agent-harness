@@ -8,19 +8,13 @@ import { listTools } from "./Scopes";
 import { lifecycleOf } from "./State";
 import type { IToolRoots } from "./Scopes";
 
-/** What the turn tools entry reads from the plugin (the closures of `apply`). */
 export interface IScriptTurnToolsDeps {
   readonly deps: IExecuteDeps;
   readonly rootsOf: (conversationId: string | null) => IToolRoots;
   readonly sessionFolder: (conversationId: string | null) => string | null;
-  /** True while the gate hook is registered: without the gate no script tool is offered. */
   readonly gateRegistered: () => boolean;
 }
 
-/**
- * The factory the plugin hands to `registerTurnTools`: every active tool of both scopes as `script___<name>`, read from disk at each turn start.
- * Nothing is offered while the gate is not registered. It never throws: a failure offers nothing.
- */
 export function scriptTurnToolsFactory(own: IScriptTurnToolsDeps): (session: { readonly id: string }) => TurnToolsResult | undefined {
   return (session) => {
     try {
@@ -37,7 +31,6 @@ export function scriptTurnToolsFactory(own: IScriptTurnToolsDeps): (session: { r
   };
 }
 
-/** Every tool of the roots that reads (a broken one has no manifest and is left out), with its lifecycle state; a disabled tool is listed. Bare names. */
 export function listedToolsOf(roots: IToolRoots): ScriptToolListing[] {
   return listTools(roots).tools.flatMap((entry): ScriptToolListing[] =>
     entry.tool === null
@@ -48,11 +41,6 @@ export function listedToolsOf(roots: IToolRoots): ScriptToolListing[] {
 
 const rowsOf = (roots: IToolRoots): TurnToolRow[] => listedToolsOf(roots).map((one) => ({ ...one, name: `${SCRIPT_TOOL_PREFIX}${one.name}` }));
 
-/**
- * The `list` the plugin hands to `registerTurnTools`, for display (it lists regardless of the gate). A session: the user scope plus its project.
- * `{projectRoot}`: the user scope plus that project. `{projectRoots}`: the user scope plus every project; a project row shadows a user row of the same name,
- * the first project that has a name keeps it, sorted by name. It never throws: a failure lists nothing.
- */
 export function scriptTurnToolsList(own: Pick<IScriptTurnToolsDeps, "rootsOf">): (query: TurnToolsQuery) => readonly TurnToolRow[] {
   return (query) => {
     try {

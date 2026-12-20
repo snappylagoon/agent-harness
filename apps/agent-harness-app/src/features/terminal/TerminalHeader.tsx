@@ -8,10 +8,6 @@ import { TerminalWords } from "./Constants";
 
 type Terminal = MethodResult<"terminals.get">;
 
-/**
- * The strip above a terminal pane's screen: an agent-opened terminal wears the Agent badge (it is the agent's own), a terminal the person opened has the
- * switch that shares it with the agent (`terminals.update`). Nothing shows while the host's answer is not in or the terminal is gone.
- */
 export function TerminalHeader({ terminalId }: { readonly terminalId: string }) {
   const client = useClient();
   const [terminal, setTerminal] = useState<Terminal | null>(null);

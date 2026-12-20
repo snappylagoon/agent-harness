@@ -8,7 +8,6 @@ import type { IAiToolRuntime } from "@agent-harness/agent/tools/Contract";
 import { readSkillText } from "@agent-harness/plugin-skills/Directory";
 import { INTERNAL_SKILLS, INTERNAL_SKILL_FILES } from "@agent-harness/plugin-skills/Internal";
 
-// The files a built-in skill attaches (references/, templates/) reach the model through `skills` (op `file`).
 
 const SKILLS_FOLDER = join(import.meta.dir, "../../config/skills");
 

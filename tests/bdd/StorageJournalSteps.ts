@@ -18,8 +18,6 @@ import { moveTurnTo } from "./TurnMoves";
 import { made, runEvent } from "../sessions/RunSupport";
 import type { World } from "./World";
 
-// The journal's writes for search, over every database: a real `SessionJournal` on a real unit of work writes a turn's edges and
-// queues them (and a turn summary) for embedding, the turn's end rewrites the last edge. Messages are stored as the loop stores them, so what an edge points at is read back from the table.
 
 type Opened = {
   uow: ISessionUnitOfWork;
@@ -30,7 +28,6 @@ type Opened = {
 type State = {
   opened: Opened | null;
   model: string | null;
-  /** The ids of the messages a scenario wrote, by text: what an edge must not hold. */
   texts: string[];
 };
 
@@ -160,7 +157,6 @@ steps.step("the journal commits:", async (world: World, yaml: string) => {
   }
 });
 
-/** The `summaries.turn` run the journal is handed (as the graph's node or a harness's afterwards path makes it): the journal projects it. */
 async function commitTurnSummaryRun(world: World, text: string): Promise<void> {
   const store = storeOf(world);
   const open = stateOf(world).opened;
@@ -176,7 +172,6 @@ steps.step("the journal commits the turn summary {string}", async (world: World,
   await commitTurnSummaryRun(world, text);
 });
 
-/** Multi-byte text of an exact length: whole units of "a", "ñ", a CJK character, an emoji (a surrogate pair) and a space, then "x" for the rest. */
 export function longText(length: number): string {
   const unit = "añ界😀 ";
   let text = "";
@@ -210,7 +205,6 @@ steps.step("the turn waits as {string}", async (world: World, state: string) => 
 steps.step("the turn is taken up again by a new journal", async (world: World) => {
   const state = stateOf(world);
   const seq = state.opened?.seq ?? 0;
-  // as the engine does: what arrived is handed to the waiting turn, a worker claims it, and a new run holds it again
   await inUnit(storeOf(world), async (uow) => {
     const waiting = (await uow.turns.get(storeOf(world).turn!.id))!;
     if (sessionTurnStateSuspended(waiting.state)) {
@@ -222,7 +216,6 @@ steps.step("the turn is taken up again by a new journal", async (world: World) =
   state.opened!.seq = seq;
 });
 
-// ── what the edges say ──
 
 async function edgesOfTurn(world: World): Promise<readonly SessionTurnEdge[]> {
   const store = storeOf(world);
@@ -263,7 +256,6 @@ steps.step("every edge of the turn carries its tenant and its session", async (w
   }
 });
 
-// ── the queue ──
 
 steps.step("the embedding jobs of the turn's edges are {string}", async (world: World, expected: string) => {
   const store = storeOf(world);
@@ -312,7 +304,6 @@ steps.step("the first edge of the turn has {int} vectors", async (world: World, 
   expect(await inUnit(store, async (uow) => await uow.vectors.ofOwner("edge", edgeOwnerId(store.turn!.id, TurnEdgeKind.First)))).toHaveLength(count);
 });
 
-// ── the summary ──
 
 steps.step("a warning says the summary of the turn is not kept", (world: World) => {
   const warn = warned.get(world);

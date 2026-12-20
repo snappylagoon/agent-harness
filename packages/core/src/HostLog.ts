@@ -1,8 +1,3 @@
-// The host log: one rotating JSON-lines file in the data folder (`<data>/logs/host.log`) for diagnosing freezes and slow calls.
-//
-// Every layer calls `hostLog(level, kind, fields)`. A line is `{"t":"<ISO>","level":"warn","kind":"loop_lag","pid":1,...fields}`.
-// Rules: a log call never throws and never blocks the caller (lines are buffered and written in one batch); a log failure is
-// ignored; fields hold ids, names and numbers, never prompt text, tool arguments or secrets.
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { SystemClock } from "./Clock";
@@ -10,7 +5,6 @@ import { SystemClock } from "./Clock";
 export const HostLogLevel = { Debug: "debug", Info: "info", Warn: "warn", Error: "error" } as const;
 export type HostLogLevel = (typeof HostLogLevel)[keyof typeof HostLogLevel];
 
-/** The one table of event kinds. A new kind is a new row here: never write the string at the call site. */
 export const HostLogKind = {
   HostStart: "host_start",
   HostStop: "host_stop",
@@ -37,7 +31,6 @@ export const HostLogKind = {
 } as const;
 export type HostLogKind = (typeof HostLogKind)[keyof typeof HostLogKind];
 
-/** The thresholds the instrumented layers share, in milliseconds, so one change retunes every site. */
 export const HostLogThresholdMs = {
   LoopLag: 200,
   SlowRequest: 500,
@@ -51,17 +44,11 @@ export const HostLogThresholdMs = {
 export type HostLogFields = Readonly<Record<string, unknown>>;
 
 export type HostLogOptions = {
-  /** The folder that holds `host.log` (usually `<data>/logs`). */
   readonly dir: string;
-  /** The file name; default `host.log`. */
   readonly file?: string;
-  /** The size at which the file rotates; default 5 MB. */
   readonly maxBytes?: number;
-  /** How many files are kept, the live one included; default 5. */
   readonly maxFiles?: number;
-  /** Lines below this level are dropped; default `info`. */
   readonly minLevel?: HostLogLevel;
-  /** The delay before buffered lines are written; default 100 ms. */
   readonly flushMs?: number;
 };
 
@@ -79,7 +66,6 @@ type State = {
 };
 
 let state: State | undefined;
-// Lines logged before `configureHostLog` (the very start of the process) wait here, so a boot failure is not lost.
 const early: string[] = [];
 
 function line(level: HostLogLevel, kind: string, fields: HostLogFields | undefined): string {
@@ -120,11 +106,9 @@ function write(s: State, text: string): void {
     appendFileSync(s.path, text);
     s.size += text.length;
   } catch {
-    // the log is a convenience: the host goes on without it
   }
 }
 
-/** Write the buffered lines now. Called by the timer and, synchronously, by the crash and stop paths. */
 export function flushHostLog(): void {
   const s = state;
   if (s === undefined) {
@@ -142,7 +126,6 @@ export function flushHostLog(): void {
   write(s, text);
 }
 
-/** Start the log. Safe to call again (a second call replaces the options and keeps the lines already buffered). */
 export function configureHostLog(options: HostLogOptions): void {
   flushHostLog();
   const resolved: Required<HostLogOptions> = {
@@ -157,12 +140,10 @@ export function configureHostLog(options: HostLogOptions): void {
   flushHostLog();
 }
 
-/** The path of the live log file, or undefined before `configureHostLog`. */
 export function hostLogPath(): string | undefined {
   return state?.path;
 }
 
-/** Log one event. Never throws, never blocks: the line is buffered and written within `flushMs`. */
 export function hostLog(level: HostLogLevel, kind: HostLogKind, fields?: HostLogFields): void {
   try {
     const s = state;
@@ -180,18 +161,12 @@ export function hostLog(level: HostLogLevel, kind: HostLogKind, fields?: HostLog
       flushHostLog();
     } else if (s.timer === undefined) {
       s.timer = setTimeout(flushHostLog, s.options.flushMs);
-      // a pending flush must not keep the process alive
       (s.timer as { unref?: () => void }).unref?.();
     }
   } catch {
-    // never let a log call fail its caller
   }
 }
 
-/**
- * Time a span. Call the returned function when it ends; it logs only if the span took at least `thresholdMs`
- * (0 logs always) and returns the elapsed milliseconds.
- */
 export function hostLogSpan(kind: HostLogKind, fields: HostLogFields, thresholdMs = 0, level: HostLogLevel = HostLogLevel.Warn): (extra?: HostLogFields) => number {
   const started = performance.now();
   return (extra) => {
@@ -203,7 +178,6 @@ export function hostLogSpan(kind: HostLogKind, fields: HostLogFields, thresholdM
   };
 }
 
-/** Reset for tests. */
 export function resetHostLogForTests(): void {
   flushHostLog();
   state = undefined;

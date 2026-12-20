@@ -7,10 +7,6 @@ import { WORKERS } from "@agent-harness/core/Workers";
 import { ratchetProblems } from "./Ratchet";
 import { ROOT, matchesOutside, sourceFiles } from "./SourceScan";
 
-// Code that runs in a bundle (a `bun build --compile` executable, or the managed desktop's script bundle) cannot find a file by
-// `import.meta.url`: that URL is the executable or the bundle. These guards catch the classes of bug that only show in the
-// packaged app. The rules and the way to prove a fix: docs/BUNDLE_CONTRACT.md. The exceptions that existed when the guards
-// landed are in `ratchet-exceptions.json` and may only shrink.
 const CONTRACT = "see docs/BUNDLE_CONTRACT.md";
 
 describe("files are found through the registry, not through import.meta.url", () => {
@@ -19,7 +15,7 @@ describe("files are found through the registry, not through import.meta.url", ()
       .filter((file) => /\bnew Worker\(/.test(file.code) && !file.code.includes("@agent-harness/core/Workers") && !file.path.endsWith("core/src/Workers.ts"))
       .map((file) => file.path);
     expect(stray, `a worker is started without the registry: add it to WORKERS and use workerUrl(id, import.meta.url) (${CONTRACT})`).toEqual([]);
-  }, 30_000); // the first guard of a run reads every source file
+  }, 30_000);
 
   test("a file next to the source is not located with `new URL(\"./x\", import.meta.url)`", () => {
     const found = matchesOutside(/new URL\(\s*[`"']\.{1,2}\//g, ["core/src/Workers.ts"]);
@@ -63,11 +59,8 @@ describe("every registered worker is shipped by the builds", () => {
 });
 
 describe("child processes start hidden on Windows", () => {
-  // A call of Bun.spawn, Bun.spawnSync, spawn, spawnSync, execFile or execFileSync (not a method such as `driver.spawn(`) must pass
-  // `windowsHide`, or a console window opens on every start in the packaged app. A call whose options are a variable is not seen.
   const CALL = /(?<![.\w])(Bun\.spawn(?:Sync)?|spawn(?:Sync)?|execFile(?:Sync)?)\(/g;
 
-  /** The text of the call that starts at `open` (the index of its `(`), up to the matching `)`; null when it is a declaration. */
   function callText(code: string, open: number): string | null {
     let depth = 0;
     for (let i = open; i < code.length; i += 1) {

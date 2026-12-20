@@ -1,4 +1,3 @@
-/** `MikroSessionTraceRepository`: `ISessionTraceRepository` over MikroORM (all four methods). */
 
 import type { SessionTurnTrace } from "@agent-harness/sessions";
 import type { ISessionTraceRepository } from "@agent-harness/sessions/repositories/Traces";

@@ -1,17 +1,7 @@
-/**
- * Builds the in-page driver script: `src/features/browser/script/Index.ts` into ONE self-contained IIFE (no imports, no dependencies) at
- * `src-tauri/src/browser/driver/driver_script.js`, which the Rust side loads with `include_str!`.
- *
- *   bun scripts/BuildBrowserDriver.ts          write the artifact
- *   bun scripts/BuildBrowserDriver.ts --check  rebuild in memory and fail (exit 1) when the committed file differs
- *
- * The output is deterministic (no minify, LF line ends, a fixed banner). A build that takes longer than 60 s prints `STALE: build` and exits non-zero.
- */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const APP = resolve(import.meta.dir, "..");
-// Bun names each module in a comment relative to the working directory: building from the app folder makes the output the same wherever this runs.
 export const DRIVER_ENTRY = join(APP, "src", "features", "browser", "script", "Index.ts");
 export const DRIVER_ARTIFACT = join(APP, "src-tauri", "src", "browser", "driver", "driver_script.js");
 const BUILD_TIMEOUT_MS = 60_000;
@@ -21,7 +11,6 @@ const BANNER = [
   "",
 ].join("\n");
 
-/** The artifact text, built from the sources. */
 export async function buildDriverScript(): Promise<string> {
   const previous = process.cwd();
   process.chdir(APP);

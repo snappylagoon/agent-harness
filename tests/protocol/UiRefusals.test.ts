@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { UI_APP_ACTIONS, UI_ICONS, UI_SLOT_BINDINGS, UI_SLOT_IDS, UI_SLOT_KINDS, uiClosest, uiEntryProblems } from "@agent-harness/protocol/wire/Ui";
 import { uiPluginStructureProblems } from "@agent-harness/protocol/wire/UiPlugin";
 
-// A refusal that names an unknown member ends with `available: ...` (the valid names, read from the tables that enforce them) and, when one is close, `did you mean`.
 
 const link = { slot: "app.nav.item", order: 1, kind: "link", label: "Docs", route: "/a" };
 const screen = (blocks: unknown[]) => ({ slot: "app.nav.item", order: 1, kind: "screen", title: "T", sections: [{ blocks }] });

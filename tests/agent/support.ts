@@ -14,7 +14,6 @@ export function assistant(id: string, text = "ok"): AiMessage {
   return aiMessageFromText(AiRole.ASSISTANT, text, { id });
 }
 
-/** An assistant message asking for the tools `uses` (`toolUseId` -> name). */
 export function asking(id: string, uses: Readonly<Record<string, string>>): AiMessage {
   return {
     id,
@@ -24,7 +23,6 @@ export function asking(id: string, uses: Readonly<Record<string, string>>): AiMe
   };
 }
 
-/** The `tool` message answering `ids`. */
 export function answering(id: string, ids: readonly string[]): AiMessage {
   return {
     id,
@@ -34,7 +32,6 @@ export function answering(id: string, ids: readonly string[]): AiMessage {
   };
 }
 
-/** An agent context whose turn is the last `turnLength` of `messages`. */
 export function contextOf(messages: readonly AiMessage[], turnLength = 1, extra: object = {}): AiAgentContext {
   const turn = messages.slice(messages.length - turnLength);
   return AiAgentContextSchema.parse({

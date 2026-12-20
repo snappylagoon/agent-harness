@@ -23,15 +23,12 @@ import {
 } from "@agent-harness/app/features/subagents/States";
 import type { AgentView } from "@agent-harness/app/features/subagents/States";
 
-// The sub-agent menu's state machines (docs/specs/CHAT_COMPOSER_PLAN.md, 4.2): every wire turn state through the shared `delegateState`, the
-// words and mark of every state and cause, the roll-up of a group, and the body of a tree node. A value added without a row fails here.
 
 const { Working, Blocked, Done, Idle, Unknown } = DelegateState;
 const view = (state: DelegateState, cause: DelegateStateCause | null = null): AgentView => ({ state, cause });
 const { Failed, Exhausted, TimedOut, Canceled, NoTurn, Stale } = DelegateStateCause;
 
 describe("the state of a sub-agent", () => {
-  // every turn state of the wire has a row: the table is checked against the protocol's list
   const TABLE: Readonly<Record<(typeof TURN_STATES)[number], AgentView>> = {
     pending: view(Working),
     running: view(Working),
@@ -131,7 +128,6 @@ describe("archived sub-agents", () => {
 });
 
 describe("a node of the tree", () => {
-  // children, expand, load -> body
   test.each([
     [0, Expand.Collapsed, Load.Idle, "leaf"],
     [0, Expand.Expanded, Load.Loaded, "leaf"],

@@ -2,13 +2,10 @@ import { expect, test } from "bun:test";
 
 import { sourceFiles } from "./SourceScan";
 
-// A plugin reaches the event bus through the host events service only (docs/PLUGIN_CAPABILITIES.md, Events). Three rules keep it so.
 
 const PLUGIN_SOURCE = /^packages\/plugin-[^/]+\/src\//;
 const TYPES = "packages/event-bus/src/Types.ts";
-// The barrel re-exports the helper and Events.ts only READS the source (to tell a plugin event from a host one): neither mints it.
 const SOURCE_HOMES = [TYPES, "packages/host/src/PluginEvents.ts", "packages/event-bus/src/index.ts", "packages/host/src/methods/Events.ts"];
-// The kernel may not import event-bus, so its publish gate keeps its own spelling of the prefix.
 const PREFIX_HOMES = [TYPES, "packages/kernel/src/PluginEvents.ts"];
 
 test("no plugin source imports a bus type: the host events service is the only path", () => {

@@ -8,7 +8,6 @@ import type { BoardIssue } from "@agent-harness/app/features/board/Board";
 import { CARD_SURFACE, CardFace, ColumnHeader, LabelChip, PriorityChip, StatusIcon } from "@agent-harness/app/features/board/BoardParts";
 import { BOARD_STRIP_CLASS, CARD_CONTAIN, PRIORITY_BARS, labelDotColor, labelHue } from "@agent-harness/app/features/board/BoardStyle";
 
-// The card look: the label colour rule and the chips, on fixture data (the markup of one render).
 
 releaseDom();
 const renderToStaticMarkup = (ui: ReactNode): string => {

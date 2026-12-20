@@ -61,7 +61,6 @@ for name, (version, pinned_integrity) in packages.items():
 native = destination / 'node_modules/@microsoft/mxc-sdk/bin/x64/mxc_ffi.dll'
 if hashlib.sha256(native.read_bytes()).hexdigest() != '35f0f151b90c53b5a64bf250c7449b6691bcb3c77ccf879fba828f2a9aae65c8':
     raise ValueError('pinned native DLL mismatch')
-# A hash is separate from Windows publisher trust; both must hold for this probe.
 signature = subprocess.check_output(['powershell', '-NoProfile', '-Command', "$s = Get-AuthenticodeSignature -LiteralPath '" + str(native).replace("'", "''") + "'; if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notlike 'CN=Microsoft Corporation,*') { exit 1 }; 'Microsoft signature valid'"], timeout=15, text=True)
 bootstrap.progress(signature.strip())
 bootstrap.progress('MXC proof packages prepared; no sandbox or untrusted process has been launched')

@@ -11,7 +11,6 @@ import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { prefetchNewSession } from "@agent-harness/app/screens/sessions/Warmup";
 import { counting, until } from "./CountingClient";
 
-// Opening the new-session landing: it commits at once (the project is resolved after), and everything it opens with is prefetched, once.
 
 const stops: (() => void)[] = [];
 afterEach(() => { stops.splice(0).forEach((stop) => stop()); resetLayouts(); resetPluginState(); });
@@ -24,7 +23,6 @@ function owner(client: AgentClient) {
   stops.push(() => { nav.stop(); queries.clear(); });
   return { nav, history, queries };
 }
-/** A client whose project calls never answer: a slow host. */
 const slowProjects = (client: AgentClient): AgentClient => new Proxy(client as object, {
   get(target, key) {
     const value = Reflect.get(target, key) as unknown;

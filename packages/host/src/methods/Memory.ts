@@ -1,11 +1,3 @@
-/**
- * The host's memory methods (G7): search by the full `MemoryQuery`, a session's facts (list, get, edit, remove, import,
- * members, read). The tenant-admin group is in `MemoryAdmin.ts`.
- *
- * Each is a thin function over the host's unit of work. The host fills what a client must never name: the `tenant`, the
- * reader's `ownerId`, and the audience of a search. The admin group needs administrator access to the tenant; the services
- * check it (`requireTenantAdmin`, `canAdminTenant`) from the caller the host was given, never from a flag of the client.
- */
 
 import type { AiCaller } from "@agent-harness/core";
 import { SessionRefused } from "@agent-harness/sessions/services";
@@ -39,7 +31,6 @@ import type {
   SessionMemoryMembersOutput,
 } from "@agent-harness/sessions/services";
 
-/** What these functions need of the host: its tenant, its embedding and its unit of work. */
 export type MemoryHost = {
   readonly tenant: string;
   embedding(): MemoryEmbedding | null;
@@ -47,11 +38,6 @@ export type MemoryHost = {
   withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>): Promise<T>;
 };
 
-/**
- * A memory search by the fields of a `MemoryQuery` (camelCase) and `minRelevance`. The audience is fixed to the caller; the
- * tenant and the embedding are the host's. `sessionId` is the session the caller works in: its own facts are found whatever
- * the scope, but only once the caller may view that session (else ignored).
- */
 export type HostMemorySearch = {
   readonly caller: AiCaller;
   readonly sessionId?: string | null;
@@ -68,7 +54,6 @@ export type HostMemorySearch = {
   readonly tags?: readonly string[];
   readonly tagsMode?: "any" | "all";
   readonly limit?: number;
-  /** A number, or `"auto"` (the defaults of the `memory` (op `search`) tool); left out: no floor. */
   readonly minRelevance?: number | "auto" | null;
 };
 export type MemorySearched = MemorySearchResult;
@@ -79,7 +64,6 @@ function defined<T extends object>(value: T): Partial<T> {
   return Object.fromEntries(Object.entries(value).filter(([, member]) => member !== undefined)) as Partial<T>;
 }
 
-/** A caller's session id is the search's own session only once the caller may view it in this tenant; else ignored. */
 async function viewableSessionId(host: MemoryHost, env: SessionEnv, caller: AiCaller, sessionId: string | null): Promise<string | null> {
   if (sessionId === null) {
     return null;
@@ -141,7 +125,6 @@ export async function removeMemory(host: MemoryHost, input: RemoveSessionMemoryI
   return await host.withEnv((env) => removeSessionMemory(env, input));
 }
 
-/** The read of a fact under the search's rules: the host sets the reader to the caller and leaves the scope open. */
 export async function readMemory(host: MemoryHost, input: ReadMemoryInput): Promise<ReadSessionMemoryOutput> {
   return await host.withEnv((env) =>
     readSessionMemory(env, { caller: input.caller, memoryId: input.memoryId, tenant: host.tenant, ownerId: input.caller.id }),

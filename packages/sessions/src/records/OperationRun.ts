@@ -2,12 +2,6 @@ import type { OperationAttempt, OperationRun } from "@agent-harness/core/operati
 import { OperationDecidedBy } from "@agent-harness/core/operations/Run";
 import type { Init } from "./Init";
 
-/**
- * The run record as the session stores it (`core/operations/Run.ts` has the types): one `SessionOperationRun` per run of an
- * operation, or per action of a person on what one makes (`decidedBy: person`, no attempt); one `SessionOperationAttempt` per
- * executor the run tried. The domain tables (titles, memories, summaries) are the current state written from runs; this is
- * the history.
- */
 export type SessionOperationRun = OperationRun;
 export type SessionOperationAttempt = OperationAttempt;
 

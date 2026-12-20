@@ -5,8 +5,6 @@ import { join } from "node:path";
 
 import { ensureWorkspace, missingLinks, workspacePackages } from "../../scripts/EnsureWorkspace";
 
-// A package added to the repository is importable by name only once `bun install` has linked it. A checkout that missed that step fails with
-// "Could not resolve: @agent-harness/<name>" in a build or a test that has nothing to do with the cause: this says it first (docs/GETTING_STARTED.md).
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -15,7 +13,6 @@ afterEach(() => {
   }
 });
 
-/** A repository root whose own package.json depends on the workspace packages `names` (under `packages/`), and a `node_modules` that links `linked` of them. */
 function fake(names: readonly string[], linked: readonly string[], depended: readonly string[] = names): string {
   const root = mkdtempSync(join(tmpdir(), "workspace-"));
   dirs.push(root);

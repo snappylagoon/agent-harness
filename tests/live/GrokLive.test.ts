@@ -1,14 +1,3 @@
-/**
- * Live gate for the grok harness: the real `grok agent stdio`, if the person has it installed and logged in. A PENDING GATE: not run
- * in the fast tier, not a golden step, and never run by the author of the change (no vendor login was available). It skips unless
- * `AGH_LIVE_GROK=1` is set AND `grok` is on the PATH, and it uses only the person's own cached login, never a key.
- *
- * What a green run settles, and what the code marks UNCONFIRMED until then:
- * - the `grok` version to record (`recordedVersion` of the descriptor in `availability/Descriptors.ts` is a placeholder);
- * - that `initialize` lists the auth method `cached_token` (`AcpAuthMethodId.CachedToken`) and `authenticate` accepts it;
- * - that a write is asked with `session/request_permission` before it happens (the `approvals: "hold"` capability);
- * - that `session/load` resumes (`options.resume`), and the real `session/update` kinds seen (docs/ACP.md).
- */
 import { describe, expect, test } from "bun:test";
 
 import { AcpClient, GROK_DIALECT, descriptorOf, resolveExecutable } from "@agent-harness/harnesses";

@@ -18,7 +18,6 @@ const digest = (data: Uint8Array | string): string => createHash("sha256").updat
 const invalid = (message: string): never => { throw new SessionRefused(AiErrorCode.InvalidInput, message); };
 const fenced = (run: AutomationRun, identity: ExecutorIdentity): boolean => run.state.phase === "finalizing" && automationIdentityMatches(run.state.attempt, identity);
 
-/** Host-controlled read ceiling and cancellation. The worker's claimed size is never trusted. */
 export async function readAutomationBytes(stream: ReadableStream<Uint8Array>, maxBytes: number, signal: AbortSignal): Promise<Uint8Array> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
@@ -53,7 +52,6 @@ export function automationCandidateValid(run: AutomationRun, candidate: Executor
   }
 }
 
-/** Effect orchestration uses the host's transaction callback. No executor/store await occurs inside a held transaction. */
 export class AutomationArtifactService {
   constructor(private readonly transaction: AutomationTransactions) {}
   async capture(runId: string, identity: ExecutorIdentity, handle: ExecutorHandle, candidate: ExecutorArtifactCandidate, signal: AbortSignal): Promise<AutomationArtifact> {
@@ -79,7 +77,6 @@ export class AutomationArtifactService {
     });
     return this.persist(id);
   }
-  /** Repeating only storage persistence recovers the opaque blob key after put-before-row crashes; never replays script work. */
   async persist(id: string): Promise<AutomationArtifact> {
     const staged = await this.transaction(async env => ({ write: await env.uow.automationArtifacts.write(id), store: requireFileStore(env), existing: await env.uow.automationArtifacts.get(id) }));
     if (staged.existing) return staged.existing;
@@ -89,7 +86,6 @@ export class AutomationArtifactService {
     if (data.byteLength !== write.candidate.bytes || digest(data) !== write.sha256) invalid("artifact staging hash mismatch");
     const blob = await staged.store.put({ tenant: write.tenant, data, sha256: write.sha256, maxBytes: Math.max(1, write.candidate.bytes) });
     if (blob.sha256 !== write.sha256 || blob.bytes !== write.candidate.bytes) invalid("file store returned inconsistent artifact metadata");
-    // Keep recoverable staged bytes until the manifest transaction commits. A crash here safely repeats the content-addressed put.
     await this.transaction(async env => {
       const current = await env.uow.automationArtifacts.write(id);
       if (!current || current.state.kind === "attached") return;
@@ -107,7 +103,6 @@ export class AutomationArtifactService {
       return artifact;
     });
   }
-  /** Reconcile abandoned staging without replaying execution. Referenced shared blobs are retained. */
   async reconcile(id: string): Promise<void> {
     const current = await this.transaction(async env => {
       const write = await env.uow.automationArtifacts.write(id);
@@ -135,7 +130,6 @@ export class AutomationArtifactService {
     await this.transaction(async env => {
       const pending = await env.uow.automationArtifacts.write(id);
       if (!pending || pending.state.kind !== "cleanup_required") return;
-      // countRefs includes this staging row; subtract it, and independently check the final manifest's opaque key.
       const references = await env.uow.sessionFiles.countRefs(write.tenant, write.sha256);
       if (references <= 1 && await env.uow.automationArtifacts.blobReferences(write.tenant, key) === 0 && await env.uow.automationArtifacts.stagingReferences(write.tenant, write.sha256, id) === 0) await requireFileStore(env).delete(write.tenant, key);
       if (!(await env.uow.automationArtifacts.replaceWrite({ ...pending, stagedBytes: null, state: { kind: "cleaned" }, revision: pending.revision + 1 }, pending.revision))) throw new SessionConflict(AiErrorCode.VersionConflict, "cleanup staging changed");

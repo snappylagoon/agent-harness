@@ -30,9 +30,6 @@ import { LoadingToggle } from "./LoadingToggle";
 import { STATUS, actionOf, canRemove, connectProblems, headersOf, originLabel, readOnlyTools } from "./Mcp";
 import type { McpServer, McpTone } from "./Mcp";
 
-// The MCP servers tab of the settings screen (docs/MCP.md): <search> <list or grid> <add a server>, then the servers the agent can use tools from, as a table
-// or a grid. A server is shown by where it points, never by a header or a token; the token of a new server is the name of an environment variable on the
-// engine's machine. What the engine refuses (plain http to another machine, a URL its policy does not allow, a server that does not answer) is shown as it says it.
 
 const TONE: Readonly<Record<McpTone, string>> = {
   ok: "border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-400",
@@ -43,7 +40,6 @@ const TONE: Readonly<Record<McpTone, string>> = {
 
 type Act = (id: string, action: "connect" | "disconnect" | "remove" | "history") => void;
 
-/** Why a snapshot of this server cannot be restored: a stdio server's command is never written back, and a redacted one lost its secrets. Null: it can. */
 export function mcpRestoreBlock(server: Pick<McpServer, "transport">, row: Pick<HistoryRow, "redacted">): string | null {
   if (server.transport === "stdio") {
     return "A stdio server is not restored from History: its command is never written back.";
@@ -83,7 +79,6 @@ function Tools({ server }: { server: McpServer }) {
   );
 }
 
-/** Connect or disconnect, and Remove for a server added here (after a confirmation). */
 function Actions({ server, busy, act }: { server: McpServer; busy: boolean; act: Act }) {
   const action = actionOf(server);
   return (
@@ -195,7 +190,6 @@ function ConnectForm({ onConnected, onSettled }: { onConnected: () => void; onSe
       setTrust(false);
       onConnected();
     },
-    // a server that did not answer is declared as failed: the list shows it, and the error here says why
     onSettled,
   });
   const submit = (): void => {
@@ -250,7 +244,6 @@ function ConnectForm({ onConnected, onSettled }: { onConnected: () => void; onSe
   );
 }
 
-/** A host with no `mcp-servers` plugin answers 501: the tab says what to add, not that something failed. */
 const notConfigured = (error: unknown): boolean => isAgentError(error) && error.status === 501;
 
 export function McpServers() {

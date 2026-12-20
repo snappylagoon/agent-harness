@@ -28,45 +28,33 @@ import { FakeRuntime, runDefault } from "../../../../agent/DefaultSupport";
 import { ScriptedGenerator, agentContext, answer, chatSystemText, chatTexts, recordingStep, toolCall, user } from "../../../../agent/EngineSupport";
 import { StepRegistry } from "../../../Gherkin";
 
-/** What a request says, as text: its system message, then the conversation. */
 function textOf(request: ChatRequest): string {
   return [chatSystemText(request), ...chatTexts(request)].join("\n");
 }
 
-/** One compaction run, kept so it can be replayed: the conversation it read and the answer the model gave. */
 type Compaction = { readonly before: readonly AiMessage[]; readonly reply: string; readonly number: number };
 
-/**
- * One scenario of the side calls: compaction nodes run over a scripted model (kept messages carried from one compaction to the
- * next), and the operations the session side runs outside the agent's nodes (after a turn with no graph, the permission check).
- */
 export class SideWorld {
-  /** The conversation as a transcript: what the person said, what was answered, and what each compaction appended. */
   list: AiMessage[] = [];
 
-  /** What was said, by message id: the words a kept message must be copied with. */
   readonly said = new Map<string, string>();
 
-  /** The model's answers to the compactions, in order. */
   readonly replies: string[] = [];
 
   readonly compactions: Compaction[] = [];
 
   events: AiAgentEvent[] = [];
 
-  /** The requests the last scripted model was sent, as text. */
   requests: string[] = [];
 
   readonly source = new Map<string, string>();
 
-  /** The operation settings a session type gives the agent (a prompt, say), by operation. */
   operations: Record<string, unknown> = {};
 
   reply = "";
 
   recorded: AiMessage[] = [];
 
-  /** The runs the journal was asked to keep. */
   runs: OperationRun[] = [];
 
   get prompts(): IPromptSource | null {
@@ -112,7 +100,6 @@ export class SideWorld {
     return { events, messages: out.messages, requests: generator.requests.map((request) => textOf(request)) };
   }
 
-  /** The agent's context with the session type's operation settings and the turn's two messages. */
   contextOfTurn(): AiAgentContext {
     const messages = [user("u1", "Please rename the module."), aiMessageFromText(AiRole.ASSISTANT, "Renamed it.", { id: "a1" })];
     const base = agentContext(messages, { turnLength: 2 });
@@ -123,7 +110,6 @@ export class SideWorld {
 
 export const steps = new StepRegistry<SideWorld>();
 
-// ── the conversation ──
 
 steps.step("the person says {string}: {string}", (world: SideWorld, id: string, text: string) => {
   world.list.push(user(id, text));
@@ -140,7 +126,6 @@ steps.step("the assistant answers {string}: {string}", (world: SideWorld, id: st
   world.list.push(aiMessageFromText(AiRole.ASSISTANT, text, { id }));
 });
 
-// ── the compactions ──
 
 steps.step("the summarising model keeps the messages {string}", (world: SideWorld, ids: string) => {
   const keep = ids.split(",").map((id) => id.trim()).filter((id) => id !== "");
@@ -170,7 +155,6 @@ steps.step("the prompt source has {string} as {string}", (world: SideWorld, id: 
   world.source.set(id, text);
 });
 
-// ── what a compaction says ──
 
 steps.step("the last summary keeps the messages {string}", (world: SideWorld, ids: string) => {
   expect(world.lastRecord.keptMessages.join(", ")).toBe(ids);
@@ -233,9 +217,7 @@ steps.step("a summary record written before carry-over reads with no kept texts"
   expect(record.kept).toEqual([]);
 });
 
-// ── the run of the summary ──
 
-/** The result of the `summaries.session` run in the one `operation.completed` event of the compaction. */
 function compactionResult(world: SideWorld): { overBudget: boolean; tokens: number; targetTokens: number } {
   const event = world.events.find(
     (one) => one.kind === OperationEventKind.Completed && (one as unknown as { run: OperationRun }).run.operation === OPERATIONS["summaries.session"].id,
@@ -258,7 +240,6 @@ steps.step("the compaction run reports the summary's size and the target it was 
   expect(result.targetTokens).toBeGreaterThan(0);
 });
 
-// ── the operations outside the nodes ──
 
 steps.step("the session type sets the {string} prompt to {string}", (world: SideWorld, operation: string, text: string) => {
   const [aspect, name] = operation.split(".") as [string, string];
@@ -271,7 +252,6 @@ steps.step("the journal kept a run of {string} that ended {string}", (world: Sid
   expect(operationEventKindOf(found[0]!.status)).toBe(OperationEventKind.Completed);
 });
 
-/** The aspect each afterwards run belongs to: switched on for the run (the table's defaults leave them off). */
 const OPERATION_OF = { title: ["title", "generate"], memory: ["memory", "extract"], turnSummary: ["summaries", "turn"] } as const;
 
 async function afterTurn(world: SideWorld, flag: "title" | "memory" | "turnSummary", reply: string): Promise<void> {

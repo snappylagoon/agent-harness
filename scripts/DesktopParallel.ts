@@ -1,18 +1,3 @@
-// `bun run app:desktop:parallel -- --name <slug>`: start ONE isolated desktop app instance of this checkout, next to other instances (one per worktree or branch), to compare them live.
-//
-//   bun scripts/DesktopParallel.ts --name <slug> [--stop] [--dry-run] [--model-profile pc-aws-sso] [--aws-profile root-dev] [--dev-port N] [--cargo-target <dir>] [--no-wait]
-//
-// What `app:desktop` shares between two checkouts, and what this script gives each instance instead (docs/APP.md, "Parallel instances"):
-//   - the Vite dev port 1420 (`strictPort`)  -> its own free port from 14200-14999 (`AGENT_HARNESS_DEV_PORT`, `tauriDevOverlay`)
-//   - the Tauri `devUrl`, `devCsp`, window title, identifier -> a `--config` file made per instance (devUrl and devCsp of its port, title `Agent Harness [<slug>]`, identifier `com.agentharness.desktop-<slug>`)
-//   - the data folder `%APPDATA%\com.agentharness.desktop` -> `%APPDATA%\com.agentharness.desktop-<slug>` (`AGENT_HARNESS_DATA_DIR`; the app then keeps its WebView2 profile, the managed registration and the database there too).
-//     The original folder is never opened, copied or changed. There is no flag that clones it.
-//   - the engine's page origins (`http://localhost:1420` in the engine and in the shell) -> the port is baked into the managed engine at build time (`AGENT_HARNESS_DEV_PORT`) and read by debug builds of the shell
-//   - `StopStaleDesktop.ts` (it kills what runs from THIS checkout) -> only its `--registration` check, on the instance's own data folder; the instance is stopped by its pid file (`--stop`)
-//   - the sidecar port: already random (`--port 0`) and the single-instance lock does not exist (no single-instance plugin), so nothing to do
-//   - the cargo target folder: NOT shared. A running `agent-harness-app.exe` is locked on Windows and every branch builds its own sidecar and managed resources into `target`, so a shared folder breaks the build of one
-//     instance while another runs. Each worktree keeps its own `src-tauri/target` (the crates are cached by `CARGO_HOME`). `--cargo-target` exists for someone who accepts that.
-// The instance runs detached: its log is `<state>/desktop.log`, its pid and ports are in `<state>/run.json` (`%LOCALAPPDATA%\agent-harness-parallel\<slug>`). `scripts/PerfProbe.ts --name <slug>` measures it.
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync, closeSync } from "node:fs";
 import { createServer } from "node:net";
@@ -29,9 +14,7 @@ export const DEFAULT_MODEL_PROFILE = "pc-aws-sso";
 export const DEFAULT_AWS_PROFILE = "root-dev";
 const STEP_LIMIT_MS = { resources: 30_000, prepare: 120_000, sidecar: 600_000, registration: 30_000, vite: 120_000, app: 30 * 60_000 } as const;
 
-// ---------- pure parts ----------
 
-/** A slug is lower case letters, digits and `-`, 1 to 24 characters, starting with a letter or digit: it names folders, an identifier and a window title. */
 export function validateSlug(value: string | undefined): string {
   if (value === undefined || !/^[a-z0-9][a-z0-9-]{0,23}$/.test(value) || value.endsWith("-")) {
     throw new Error(`--name must be 1 to 24 characters of a-z, 0-9 and "-" (not first or last "-"), got ${JSON.stringify(value ?? null)}`);
@@ -41,7 +24,6 @@ export function validateSlug(value: string | undefined): string {
 
 export type InstancePaths = { readonly dataDir: string; readonly originalDataDir: string; readonly stateDir: string; readonly runFile: string; readonly logFile: string; readonly configFile: string };
 
-/** Where an instance keeps its data (the app's own, per slug) and its state (pid, ports, log, config). Never the original data folder. */
 export function instancePaths(slug: string, env: Readonly<Record<string, string | undefined>>): InstancePaths {
   const roaming = env.APPDATA;
   const local = env.LOCALAPPDATA;
@@ -53,7 +35,6 @@ export function instancePaths(slug: string, env: Readonly<Record<string, string 
   return { dataDir, originalDataDir, stateDir, runFile: join(stateDir, "run.json"), logFile: join(stateDir, "desktop.log"), configFile: join(stateDir, "tauri.config.json") };
 }
 
-/** The first free port of `first..last` that no other instance holds (`taken`) and `isFree` accepts; `start` (a port already tried by the caller) is skipped past with a rotation so two runs rarely meet. */
 export async function pickPort(first: number, last: number, isFree: (port: number) => Promise<boolean>, taken: ReadonlySet<number>, offset = 0): Promise<number> {
   const size = last - first + 1;
   for (let i = 0; i < size; i++) {
@@ -65,7 +46,6 @@ export async function pickPort(first: number, last: number, isFree: (port: numbe
 
 type BaseConfig = { app: { windows: Record<string, unknown>[]; security: { devCsp: string } } };
 
-/** The `--config` JSON merge patch of an instance: its identifier, window (a patch replaces an array whole, so the window is the base one with another title), devUrl and devCsp. */
 export function tauriConfigOverride(slug: string, port: number, base: BaseConfig, tauriDevOverlay: (port: number) => { build: { devUrl: string }; app: { security: { devCsp: string } } }): Record<string, unknown> {
   const overlay = tauriDevOverlay(port);
   const [main, ...rest] = base.app.windows;
@@ -94,7 +74,6 @@ export function parseFlags(argv: readonly string[]): Flags {
   return { name: value("--name"), stop: argv.includes("--stop"), dryRun: argv.includes("--dry-run"), noWait: argv.includes("--no-wait"), modelProfile: value("--model-profile"), awsProfile: value("--aws-profile"), devPort: port === undefined ? undefined : Number(port), cargoTarget: value("--cargo-target") };
 }
 
-/** The environment of every child of an instance: the process environment (so the AWS SSO login is found, as `DesktopAws.ts` does) plus the instance's own variables. Flag, then existing variable, then default. */
 export function instanceEnv(base: Readonly<Record<string, string | undefined>>, flags: Flags, paths: InstancePaths, port: number): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {
     ...base,
@@ -107,10 +86,8 @@ export function instanceEnv(base: Readonly<Record<string, string | undefined>>, 
   return env;
 }
 
-/** The variables worth printing (never the whole environment). */
 export const SHOWN_ENV = ["AGENT_HARNESS_MODEL_PROFILE", "AGENT_HARNESS_DEV_AWS_PROFILE", "AGENT_HARNESS_DATA_DIR", "AGENT_HARNESS_DEV_PORT", "CARGO_TARGET_DIR"] as const;
 
-/** The resource files a Windows `tauri dev` needs next to the managed ones (`tauri.conf.json` lists them, `app:sidecar` only writes them on other systems); a fresh worktree has none. */
 export function resourceCopies(root: string): { from: string; to: string }[] {
   const res = join(root, "apps", "agent-harness-app", "src-tauri", "resources");
   return [
@@ -123,7 +100,6 @@ export function resourceCopies(root: string): { from: string; to: string }[] {
 
 export type RunRecord = { slug: string; pid: number; root: string; vitePort: number; dataDir: string; stateDir: string; logFile: string; hostLog: string; startedAt: string };
 
-// ---------- effects ----------
 
 const t0 = Date.now();
 const say = (line: string): void => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${line}`);
@@ -160,7 +136,6 @@ function otherRuns(env: Readonly<Record<string, string | undefined>>, slug: stri
   });
 }
 
-/** Run one step as a child writing to the log; progress line every 10 s; `STALE: <step>` and a kill at the limit. */
 async function step(label: string, limitMs: number, command: string[], cwd: string, env: Record<string, string | undefined>, logFd: number): Promise<void> {
   say(`step: ${label}`);
   const child = Bun.spawn(command, { cwd, env, stdin: "ignore", stdout: logFd, stderr: logFd, windowsHide: true });
@@ -290,7 +265,6 @@ function stop(flags: Flags): number {
   const record = JSON.parse(readFileSync(paths.runFile, "utf8")) as RunRecord;
   say(`stopping "${slug}" (pid ${record.pid}, process tree)`);
   if (alive(record.pid)) spawnSync("taskkill.exe", ["/PID", String(record.pid), "/T", "/F"], { timeout: 20_000 });
-  // what that run left in ITS OWN checkout (the app and sidecar exes under its target, an orphaned managed owner, its Vite server): never another checkout's
   const { stopped, failed } = stopStaleDesktop(record.root);
   if (stopped.length > 0) say(`also stopped: ${stopped.map((one) => `${one.name} (${one.id})`).join(", ")}`);
   for (const one of failed) console.error(`could not stop ${one.process.name} (${one.process.id}): ${one.why}`);

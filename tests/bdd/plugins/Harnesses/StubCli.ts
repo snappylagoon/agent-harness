@@ -1,8 +1,3 @@
-// A stand-in for the `claude` CLI: reads the prompt from stdin, then prints a recorded-shape stream-json turn that says the
-// text given as its first argument. The optional second argument is a delay in milliseconds before it answers (a slow turn); a
-// third, `tools`, makes it use its Read tool first (answered "file says hi") and then say the text.
-// Offline; the harness runs it as `command` instead of the real executable.
-// A first argument `env:A,B` makes it say which of those variables its own environment has: `A=present,B=absent`.
 const first = process.argv[2] ?? "stub";
 const text = first.startsWith("env:")
   ? first

@@ -3,8 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { graphAspectsSet, graphKind, sessionGraphKindProblems } from "@agent-harness/sessions/graphs";
 import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
 
-// What a session graph kind reads of `operations` (the aspects a graph decides on), as one table; the kinds and what they allow
-// are in `sessions/graphs`.
 
 const config = (operations: object) => SessionConfigSchema.parse({ operations });
 

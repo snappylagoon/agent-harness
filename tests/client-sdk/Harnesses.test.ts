@@ -5,7 +5,6 @@ import { HARNESS_PREFIX } from "@agent-harness/protocol";
 
 import { envelope, stubFetch } from "./Stubs";
 
-// `harnesses.status` through the generic client: the REST route, the query and the camelCase result.
 
 const ROW = { harness_id: "codex", name: "Codex", state: "signed_out", version: "0.100.0", minimum_version: "0.100.0", recorded_version: "0.100.0", install_hint: "npm i -g @openai/codex", login_command: "codex login", docs_url: "https://example.test", can_start: false, can_sign_in: true, can_install: false, probe_id: 1, probed_at: "2026-12-17T10:00:00.000Z" };
 

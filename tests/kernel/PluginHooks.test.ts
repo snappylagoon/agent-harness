@@ -8,7 +8,6 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 import type { IRegistryChange } from "@agent-harness/kernel";
 
-// registerHook: the id is `plugin:<row>:<id>`, `builtin` is dropped, a gate fails closed, the timeout is capped, a grant is needed.
 
 const project = mkdtempSync(join(tmpdir(), "kernel-hooks-"));
 afterAll(() => rmSync(project, { recursive: true, force: true }));

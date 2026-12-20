@@ -17,9 +17,6 @@ import type { ComposerSlotContext, SlotRegistry } from "@agent-harness/app/slots
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone } from "./Dom";
 
-// The three plugin surfaces (docs/specs/UI_SLOTS.md, contract 4): the right sidebar, the floating layer and the replaceable composer. The sidebar and
-// the floating widget are driven through the demo world (`demo.setUi`), the composer's fallbacks through a registry of its own. One behaviour each.
-// Registered by `Ui.test.tsx`.
 
 const WAIT = { timeout: 3000 };
 
@@ -39,7 +36,6 @@ const widget = (): HTMLElement | null => document.querySelector<HTMLElement>('[d
 const width = (): number => Number(handle().getAttribute("aria-valuenow"));
 const END = Math.min(640, Math.round(window.innerWidth * 0.6));
 
-/** A pointer event of `type` on `target` with a position (a MouseEvent carries it; React and the window listeners read the type only). */
 const pointer = (target: EventTarget, type: string, x: number, y: number): void => {
   act(() => void target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true })));
 };
@@ -176,12 +172,12 @@ export function surfacesTests(): void {
       pointer(handle(), "pointermove", window.innerWidth - 400, 10);
       await nextFrame();
       expect(width()).toBe(400);
-      expect([frame().style.width, column()!.style.width, frame().style.getPropertyValue("--right-sidebar-width")]).toEqual(["400px", "400px", "320px"]); // inline widths, not the variable
+      expect([frame().style.width, column()!.style.width, frame().style.getPropertyValue("--right-sidebar-width")]).toEqual(["400px", "400px", "320px"]);
       expect(frame().hasAttribute("data-resizing")).toBe(true);
       pointer(handle(), "pointermove", window.innerWidth - 10, 10);
       await nextFrame();
       expect(width()).toBe(240);
-      expect(readPluginState<{ width: number }>("app", "sidebar-right")?.width).not.toBe(240); // nothing is saved while the drag runs
+      expect(readPluginState<{ width: number }>("app", "sidebar-right")?.width).not.toBe(240);
       pointer(handle(), "pointerup", window.innerWidth - 10, 10);
       expect(width()).toBe(240);
       await nextFrame();

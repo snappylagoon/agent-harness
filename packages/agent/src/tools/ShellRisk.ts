@@ -21,18 +21,6 @@ import {
   VERSION_PROGRAMS,
 } from "./ShellRules";
 
-/**
- * How risky a shell command is, decided from its text alone (no model, no disk): the pre-classifier of the `bash` tool.
- *
- * | Risk | Meaning | What the permissions do with it |
- * |---|---|---|
- * | `safe` | every simple command is a read-only program (`ls`, `cat`, `git status` ...) with no redirection and no substitution | runs unasked |
- * | `risky` | it removes, moves, overwrites, reconfigures, downloads, runs other code, or writes through a redirection | asked, never put to the permission check |
- * | `unsure` | anything else | asked in `manual` mode, judged by the permission check in `auto` mode |
- *
- * Ambiguity is never `safe`: a command that cannot be read (an unclosed quote), that names a place of secrets, or that no list knows is `unsure`. A command that names a place of secrets is also asked about by a person whatever the mode (`namesSecretPath`, the built-in hook `builtin:secret_path_guard`, `packages/host/src/BuiltinHooks.ts`).
- * A guardrail on what the model writes, not a sandbox: a program in the safe list is trusted to do what its name says.
- */
 export type ShellRisk = "safe" | "risky" | "unsure";
 export type ShellVerdict = { readonly risk: ShellRisk; readonly reason: string };
 
@@ -40,7 +28,6 @@ const verdict = (risk: ShellRisk, reason: string): ShellVerdict => ({ risk, reas
 
 const REDIRECT = /(?:&>>?|\d*>>?\|?)(?!&)\s*([^\s;&|)]*)/g;
 
-/** `command` with each quoted span masked as `_`, and whether something is substituted in it (`$( )`, backticks, process substitution). */
 function masked(command: string): { readonly text: string; readonly substitution: boolean } {
   let text = "";
   let substitution = false;
@@ -82,15 +69,12 @@ function program(word: string): string {
 }
 
 function touchesSecrets(args: readonly string[]): string | null {
-  // `HEAD:.env` (a git revision and a path) names the path after the colon; a drive letter's colon leaves it whole
   const names = (arg: string): boolean => holdsSecrets(posix(arg.replaceAll("\\", "/"))) || (arg.includes(":") && holdsSecrets(posix(arg.slice(arg.lastIndexOf(":") + 1).replaceAll("\\", "/"))));
-  // `!**/.git/**` (an exclusion glob of rg or git) removes a place from a search: it names nothing to read
   return args.find((arg) => !arg.startsWith("-") && !arg.startsWith("!") && names(arg)) ?? null;
 }
 
 const secretVerdict = (what: string, secret: string): ShellVerdict => verdict("unsure", `${what} names ${secret}, a place of keys or credentials`);
 
-/** Whether any simple command of `command` names a place of secrets as an argument (the built-in hook `builtin:secret_path_guard` asks a person about it). */
 export function namesSecretPath(command: string): boolean {
   return simpleCommands(command).some((stage) => {
     try {
@@ -101,7 +85,6 @@ export function namesSecretPath(command: string): boolean {
   });
 }
 
-/** Options git takes before its subcommand that only say where or how to look (`-C <folder>`), and the folders named: not what git does. */
 function gitLeadingOptions(args: readonly string[]): { readonly rest: readonly string[]; readonly folders: readonly string[] } {
   const folders: string[] = [];
   let at = 0;
@@ -154,7 +137,6 @@ function gitVerdict(allArgs: readonly string[]): ShellVerdict {
   return secret === null ? verdict("safe", `git ${sub}`) : secretVerdict(`git ${sub}`, secret);
 }
 
-/** The `gh` commands that only read: counted safe under the read-only shell profile, never otherwise. `gh api` is not one. */
 const GH_READ_COMMANDS: Readonly<Record<string, ReadonlySet<string>>> = {
   pr: new Set(["view", "diff", "list", "checks", "status"]),
   issue: new Set(["view", "list"]),
@@ -170,10 +152,8 @@ function ghReadVerdict(args: readonly string[]): ShellVerdict | null {
   return secret === null ? verdict("safe", `gh ${group} ${sub} only reads`) : secretVerdict(`gh ${group} ${sub}`, secret);
 }
 
-/** What `classifyCommand` may be told: `readOnlyGh` counts the read `gh` commands as safe (the `read_only` shell profile). */
 export type ClassifyOptions = { readonly readOnlyGh?: boolean };
 
-/** The text between the outermost braces of `text` (every block of it, joined), or null when there is none. */
 function braceText(text: string): string | null {
   const blocks: string[] = [];
   let depth = 0;
@@ -194,13 +174,11 @@ function braceText(text: string): string | null {
   return blocks.length === 0 ? null : blocks.join(" ; ");
 }
 
-/** Whether a script block (or any text that runs inside a program) names a program that writes or runs code. */
 function runsDangerous(text: string): string | null {
   const word = (text.match(/[A-Za-z%?.][\w.-]*/g) ?? []).find((one) => RISKY_PROGRAMS.has(one.toLowerCase()) || SHELL_PROGRAMS.has(one.toLowerCase()));
   return word ?? (SCRIPT_DANGER.test(text) ? "a call that writes or runs code" : null);
 }
 
-/** `cmd /c "<text>"` and `powershell -Command "<text>"` read when the text they run reads: the text is classified as a command of its own. */
 function wrappedVerdict(name: string, args: readonly string[], options: ClassifyOptions): ShellVerdict | null {
   const cmd = name === "cmd";
   const run = cmd ? /^\/[ck]$/i : /^-(?:c|command)$/i;
@@ -285,7 +263,6 @@ function stageVerdict(stage: string, options: ClassifyOptions): ShellVerdict {
   return secret === null ? verdict("safe", `${name} only reads`) : secretVerdict(name, secret);
 }
 
-/** The risk of `command` (see the table above); the reason is a few words for the person who is asked. */
 export function classifyCommand(command: string, options: ClassifyOptions = {}): ShellVerdict {
   const text = command.trim();
   if (text === "" || text.length > 4000 || text.includes("\0")) {
@@ -306,7 +283,6 @@ export function classifyCommand(command: string, options: ClassifyOptions = {}):
   const stages = simpleCommands(text);
   const piped = /(^|[^|])\|(?!\|)/.test(bare);
   if (piped) {
-    // a pipe into a program that runs what it reads (`curl x | sh`)
     for (const stage of stages.slice(1)) {
       const name = program(stage.trim().split(/\s+/)[0] ?? "");
       if (PIPE_SINKS.has(name)) {

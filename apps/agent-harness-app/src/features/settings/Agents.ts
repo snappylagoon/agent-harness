@@ -2,8 +2,6 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 
 import { originLabel, missingText } from "../chat/AgentPicker";
 
-// The pure part of the Agents tab of the settings screen (docs/AGENTS.md, "In the app"): the form of the editor and the definition it stands for, the
-// panel of what an agent needs that this machine lacks, and the names of the exported file. The YAML itself is read and written by the engine.
 
 export type AgentRow = MethodResult<"agents.list">["items"][number];
 export type AgentMissing = AgentRow["missing"];
@@ -11,21 +9,15 @@ export type Definition = Record<string, unknown>;
 
 export { originLabel, missingText };
 
-/** What the form edits: the plain fields of a definition. The rest of a definition (inline skills, reasoning, approvals, other limits) is kept as it was. */
 export type AgentForm = {
   agent: string;
   description: string;
   instructions: string;
   model: string;
-  /** Name of the browser access profile (`""`: none). */
   browserProfile: string;
-  /** Names of skills the host resolves, one per entry. */
   skills: string;
-  /** Names of MCP servers. */
   mcp: string;
-  /** Names of the tools the agent may use. */
   tools: string;
-  /** `""` (not narrowed), `read`, `write` or `delete`. */
   access: string;
   maxSteps: string;
   maxSeconds: string;
@@ -42,10 +34,8 @@ const record = (value: unknown): Record<string, unknown> => (typeof value === "o
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 export const words = (text: string): string[] => text.split(/[\s,]+/).filter((word) => word !== "");
 
-/** A new agent: what the Agents tab opens for "New agent". */
 export const NEW_DEFINITION: Definition = { version: 1, agent: "", description: "", instructions: "" };
 
-/** The form of a definition: the names of its skills by reference (an inline skill is not in the form), its servers and tools, its two main limits. */
 export function formOf(definition: Definition): AgentForm {
   const tools = record(definition["tools"]);
   const limits = record(definition["limits"]);
@@ -67,10 +57,8 @@ export function formOf(definition: Definition): AgentForm {
   };
 }
 
-/** The inline skills of a definition: they travel in the file and the form leaves them alone. */
 const inlineSkills = (definition: Definition): unknown[] => list(definition["skills"]).filter((one) => record(one)["body"] !== undefined);
 
-/** The definition of a form laid over `base` (what the agent was): a field the form does not edit stays as it was, and an empty field leaves the key out. */
 export function definitionOf(form: AgentForm, base: Definition): Definition {
   const keep = (key: string): Definition => (base[key] === undefined ? {} : { [key]: base[key] });
   const referenced = new Map(list(base["skills"]).filter((one) => typeof one !== "string" && record(one)["body"] === undefined).map((one) => [String(record(one)["name"]), one] as const));
@@ -109,7 +97,6 @@ export function definitionOf(form: AgentForm, base: Definition): Definition {
   };
 }
 
-/** A copy of a definition to edit: the same, under a name that is free ("name-copy"). */
 export function copyOf(definition: Definition, taken: readonly string[]): Definition {
   const base = String(definition["agent"] ?? "agent");
   let name = `${base}-copy`;
@@ -119,7 +106,6 @@ export function copyOf(definition: Definition, taken: readonly string[]): Defini
   return { ...definition, agent: name };
 }
 
-/** What the panel lists: each kind of thing this machine lacks, with its names; none when nothing is missing. */
 export function missingLines(missing: AgentMissing): readonly { readonly kind: string; readonly names: readonly string[] }[] {
   return [
     { kind: "Skills", names: missing.skills },
@@ -128,5 +114,4 @@ export function missingLines(missing: AgentMissing): readonly { readonly kind: s
   ].filter((line) => line.names.length > 0);
 }
 
-/** The text an agent matches in a search: its name, description, origin, model and what it names. */
 export const searchTexts = (agent: AgentRow): string[] => [agent.id, agent.name, agent.description, originLabel(agent.origin), agent.model ?? "", ...agent.requires.skills.map((skill) => skill.name), ...agent.requires.mcp, ...agent.requires.tools];

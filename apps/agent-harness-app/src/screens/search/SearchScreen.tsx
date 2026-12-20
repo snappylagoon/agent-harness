@@ -21,8 +21,6 @@ import { MEMORY_ROUTE } from "../memory/paths";
 import { SESSION_ROUTE } from "../sessions/paths";
 import { SearchMode } from "../../lib/Wire";
 
-// Screen 5 (search half): history and memory search in the five modes. A hit card says what it cites: a turn of a session, or a file at a
-// page, slide or sheet, each a link (the Sources pattern). Snippets are untrusted text and go through Markdown.
 
 type Scope = "history" | "memory";
 

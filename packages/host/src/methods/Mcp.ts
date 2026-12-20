@@ -8,10 +8,6 @@ import { SessionConflict, SessionNotFound, SessionRefused } from "@agent-harness
 
 import type { IHost } from "../Host";
 
-/**
- * The host's MCP methods (docs/MCP.md): what the settings screen lists and does. The state is the `mcp` service of the `mcp-servers` plugin; these only
- * carry it to the caller and turn its refusals into the errors a client reads (`McpErrorCode`). With no `mcp-servers` row mounted they are refused `mcp_not_configured`.
- */
 
 export type McpServerListed = McpServerView;
 
@@ -30,7 +26,6 @@ function serviceOf(host: IHost): NonNullable<IHost["kernel"]["root"]["mcp"]> {
   return service;
 }
 
-/** A refusal of the manager as the error a client reads. */
 async function translated<T>(work: () => Promise<T> | T): Promise<T> {
   try {
     return await work();
@@ -59,7 +54,6 @@ export async function connectMcpServer(host: IHost, input: ConnectMcpInput): Pro
     try {
       return await service.connect({ id: input.serverId, ...(input.url === undefined ? {} : { url: input.url }), ...(input.headers === undefined ? {} : { headers: input.headers }), ...(input.trustAnnotations === undefined ? {} : { trustAnnotations: input.trustAnnotations }) });
     } catch (error) {
-      // a server that could not connect is declared and `failed`: the person is told why, and the list shows it
       if (error instanceof McpServerError && error.code === McpErrorCode.ConnectFailed) {
         throw new SessionRefused(error.code, error.message);
       }
@@ -78,27 +72,15 @@ export async function setMcpServerLoading(host: IHost, serverId: string, loading
   return await translated(() => service.setLoading(serverId, loading));
 }
 
-/**
- * `mcp.servers.remove`: the history records first (the current content, then a tombstone), so the server can be re-declared. A store that is kept and fails
- * refuses the remove (`version_record_failed`) and the server stays; a host with no store removes and answers `version` null.
- */
 export async function removeMcpServer(host: IHost, serverId: string): Promise<{ readonly version: number | null }> {
   const service = serviceOf(host);
   return await translated(() => service.remove(serverId));
 }
 
-/** The registration of the kind `mcp_server` in the history: its scrub and its applier. */
 export const mcpVersionRegistration = (host: IHost): { readonly applier: IVersionApplier; readonly scrub: typeof scrubMcpSnapshot } => ({ applier: mcpApplier(host), scrub: scrubMcpSnapshot });
 
 const unsupported = (message: string): SessionRefused => new SessionRefused(AiErrorCode.VersionKindUnsupported, message);
 
-/**
- * The applier of the history of the MCP servers (kind `mcp_server`, key `<id>`). A restore never edits a spec (there is no `mcp.servers.update`): it applies
- * `enabled` and `loading` to a server that exists now, of any origin, through the service's own methods, and it re-declares a REMOVED http server of a person
- * from its snapshot (the connect path: the policy and the checks run again). A command (stdio) snapshot is view and diff only, because a command is added only
- * on a person's approval (`mcp_install`); a snapshot with a redacted value is refused by the history before it gets here. The history records the restore
- * itself, so the service is called with `record: false`.
- */
 export function mcpApplier(host: IHost): IVersionApplier {
   return {
     async apply(id, content): Promise<void> {
@@ -145,17 +127,12 @@ export type SessionMcpServerInput = {
   readonly cwd?: string;
 };
 
-/**
- * `mcp.session_servers.attach`: the servers a client gives for one session (docs/MCP.md "Session servers"), declared and connected for that session only. The caller needs
- * `admin` on the session (`session_not_found` otherwise, as for any session call). A server that does not connect is returned `failed`; the attach does not fail.
- */
 export async function attachSessionMcpServers(host: IHost, input: { readonly caller: AiCaller; readonly sessionId: string; readonly servers: readonly SessionMcpServerInput[] }): Promise<{ readonly items: readonly McpServerListed[] }> {
   const service = serviceOf(host);
   await host.getSession({ caller: input.caller, sessionId: input.sessionId });
   return { items: await translated(() => service.attachSession(input.sessionId, input.servers)) };
 }
 
-/** `mcp.session_servers.detach`: disconnect and forget every server of the session. */
 export async function detachSessionMcpServers(host: IHost, input: { readonly caller: AiCaller; readonly sessionId: string }): Promise<{ readonly removed: readonly string[] }> {
   const service = serviceOf(host);
   await host.getSession({ caller: input.caller, sessionId: input.sessionId });

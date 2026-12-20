@@ -50,7 +50,6 @@ describe("tool scopes", () => {
     const r = roots(true);
     createTool(ToolScope.user, r, input("same"));
     const projectDir = toolsDirOf(ToolScope.project, r);
-    // the writer refuses a taken name in any scope, so the project copy is put in place by hand: copy the user folder
     mkdirSync(projectDir, { recursive: true });
     cpSync(join(r.userDir, "same"), join(projectDir, "same"), { recursive: true });
     const listing = listTools(r);

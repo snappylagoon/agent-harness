@@ -21,15 +21,9 @@ import { choiceOf, withChoice } from "./Settings";
 import type { ModelChoice } from "./Settings";
 import { carryEffort, harnessEntries } from "./Models";
 
-// The Harness section of the Model Selector popover (docs/APP.md), between the model list and the Reasoning section: which program runs the session's loop (the built-in
-// harness "agha", or a subscription harness, docs/HARNESSES.md). It reads the same choices as the Session settings field (`harnessChoices`: a harness that is not ready is
-// disabled with its hint) and writes the same session settings layer key `harness` (`sessions.settings.update`, replace plus expectedVersion; the default removes the key). The
-// pick is one state (HarnessSelectorModel.ts): a pick made while a save is in flight waits and goes after it. On the landing there is no session: the choice is the caller's `draft`.
-// The selection is always shown by name; the built-in harness carries a soft "D" marker (`DefaultMark`).
 
 type Client = AgentClient;
 
-/** Carry a compatible model and reasoning level, otherwise use the new harness's discovered defaults. The default loop lists enabled gateway offerings. */
 async function carriedChoice(client: Client, harness: string, current: ModelChoice): Promise<ModelChoice> {
   if (current.model === "" && harness === INHERIT_HARNESS) return current;
   const nativeModels = harness === INHERIT_HARNESS ? [] : (await client.harnesses.models({ harnessId: harness as never })).harnesses[0]?.models ?? [];
@@ -43,7 +37,6 @@ async function carriedChoice(client: Client, harness: string, current: ModelChoi
 
 export type HarnessPicker = { readonly chosen: string; readonly running: string; readonly choices: ReturnType<typeof composerHarnessChoices>; readonly wires: readonly HarnessWire[]; readonly apply: (value: string) => void };
 
-/** The state of the harness choice (one reducer, HarnessSelectorModel.ts): what is chosen and runs, the options, and the pick. The Model Selector owns it, so a save outlives the popover. */
 export function useHarnessPicker({ sessionId, labels, draft, draftModel }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftHarness | undefined; draftModel?: DraftModel | undefined }): HarnessPicker {
   const client = useClient();
   const queries = useQueryClient();
@@ -56,13 +49,11 @@ export function useHarnessPicker({ sessionId, labels, draft, draftModel }: { ses
   const settings = useQuery({ queryKey: keys.sessions.settings(sessionId ?? ""), enabled: sessionId !== null, queryFn: () => client.sessions.settings.get({ sessionId: sessionId as string }), retry: false });
   const layer = settings.data?.settings.config as Record<string, unknown> | undefined;
   const storedLayer = typeof layer?.["harness"] === "string" ? (layer["harness"] as string) : INHERIT_HARNESS;
-  // `chosen` is the layer value ("" is the default); `running` is the harness that runs, the inherited one when the layer has none
   const chosen = draft === undefined ? shownHarness(pick, storedLayer) : draft.value;
   const running = chosen !== INHERIT_HARNESS ? chosen : draft === undefined ? effectiveHarness(settings.data?.settings.inherited ?? settings.data?.settings.effective) : INHERIT_HARNESS;
 
   const save = useMutation({
     mutationFn: async (value: string) => {
-      // the layer and its version are read again: a pick that waited saw an older version
       const fresh = await client.sessions.settings.get({ sessionId: sessionId as string });
       const current = choiceOf(labelsRef.current);
       const next = await carriedChoice(client, value, current);
@@ -110,16 +101,13 @@ export function useHarnessPicker({ sessionId, labels, draft, draftModel }: { ses
   return { chosen, running, choices: composerHarnessChoices(wires, chosen === INHERIT_HARNESS ? null : chosen), wires, apply };
 }
 
-/** The chip id of the built-in harness: the toggle group ignores an empty value, and the built-in harness's own value is the empty string (the layer key is removed). */
 export const BUILTIN_CHIP_ID = "builtin";
 const chipId = (value: string): string => (value === "" ? BUILTIN_CHIP_ID : value);
 const chipValue = (id: string): string => (id === BUILTIN_CHIP_ID ? "" : id);
 
-/** The Harness section: the label and the selected name at the top, then one segment per choice (disabled ones say why in their description and tooltip). */
 export function HarnessSection({ picker }: { picker: HarnessPicker }) {
   const { chosen, running, choices, wires, apply } = picker;
   const shown = harnessLabel(running, wires);
-  // one chip per choice, the same chips as the provider filter of the model list: the soft "D" of the default sits after its name; a harness that is not ready is dimmed and says why
   const chips: ChipSpec[] = choices.map((choice) => {
     const label = harnessLabel(choice.value, wires);
     return {

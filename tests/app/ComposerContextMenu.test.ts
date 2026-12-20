@@ -21,8 +21,6 @@ import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 
-// The composer's context menu (slot `chat.composer.context_menu`): which thing it shows, what ask it holds, how an ask is answered, and what the
-// small version in the tool's trace says. docs/specs/UI_SLOTS.md.
 
 const tool = (over: Partial<ToolView>): ToolView => ({ callId: "c1", toolUseId: "u1", name: "write_note", input: {}, status: "awaiting_approval", output: null, isError: false, askId: null, access: null, decidedBy: null, reason: null, ...over });
 const QUESTIONS = {

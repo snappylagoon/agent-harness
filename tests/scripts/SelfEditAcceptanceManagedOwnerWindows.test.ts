@@ -65,7 +65,6 @@ test.skipIf(process.platform !== "win32").each(["transfer", "outer_transfer", "o
       const requestedBinding=[...binding];if(scenario==="bind_data_ancestor")requestedBinding[17]=hex(join(root,"data"));
       expect(await main(requestedBinding)).toBe(scenario === "config_tamper" ? "REFUSED" : "KEY_PENDING");
       if (scenario !== "config_tamper") {
-        // The separate wait remains pending while the actual main owner services current custody.
         expect(await send(`KEY_WAIT_START ${sg} ${dg} ${launch} ${scenario === "wait_cancel" ? 100 : 5000}`)).toBe("WAITING");
         expect((await main(["CURRENT"])).split(" ").slice(0, 3)).toEqual(lease.slice(0, 3));
         expect((await main(["DIRECTORIES"])).startsWith("DIRECTORIES ")).toBe(true);
@@ -83,7 +82,7 @@ test.skipIf(process.platform !== "win32").each(["transfer", "outer_transfer", "o
           if(scenario==="data_replaced_alias"){expect(()=>renameSync(data,join(root,"data","moved"))).toThrow();rmdirSync(alias);symlinkSync(sibling,alias,"junction");}
           const wrongData=scenario==="data_ancestor"?join(root,"data"):scenario==="data_sibling"?sibling:scenario==="data_subdirectory"?join(data,"child"):alias;
           const wrong=[...launchFields];wrong[12]=hex(wrongData);expect(await main(wrong)).toBe("REFUSED");
-          expect((await main(["OBSERVE",launch]))).toBe("REFUSED"); // no birth/job was minted
+          expect((await main(["OBSERVE",launch]))).toBe("REFUSED");
         }
         const started = (await main(launchFields)).split(" ");
         if (scenario === "revoke" || scenario === "wait_cancel" || scenario === "launch_mismatch" || scenario.startsWith("data_") || scenario==="bind_data_ancestor" || outerRefused) expect(started).toEqual(["REFUSED"]);
@@ -98,8 +97,6 @@ test.skipIf(process.platform !== "win32").each(["transfer", "outer_transfer", "o
         }
       }
     }
-    // The native test desktop checks actual SHUTDOWN=CLOSED and awaits its retained
-    // helper child before returning. It never substitutes its own exit for that proof.
     child.stdin.end(); expect(await withTimeout(5, () => child.exited)).toBe(0); closed = true;
     if(publisherOuter&&scenario!=="outer_transfer"){expect(await withTimeout(3,()=>publisherOuter!.exited)).toBe(1);const text=await new Response(publisherOuter.stderr).text();output.push(text);expect(text.trim()).toBe("acceptance_outer_refused");}
     for (const text of [...output, ...readdirSync(deployment).filter(name => name.endsWith(".birth")).map(name => readFileSync(join(deployment, name), "utf8"))]) {

@@ -4,12 +4,9 @@ import type { LayoutDoc } from "./Layout";
 import { flipSplit, joinPane, movePaneToNewGroup, rotateGroups, swapPanes } from "./PaneMoves";
 import { PRESET_LABELS, applyPreset, equalize, nextPreset, resizeFocused } from "./Presets";
 
-// The one table of the layout commands (D13): the palette, the "+" menu and the keymap all read it. Each command is a pure function of the doc (`Presets.ts`, `PaneMoves.ts`); pure here,
-// no store: `useDockKeys.ts` applies one to the layout of a scope (`runLayoutCommand`), and writes nothing when the doc comes back unchanged.
 
 export type LayoutCommandDef = { readonly id: LayoutCommand; readonly label: string; readonly run: (doc: LayoutDoc) => LayoutDoc };
 
-/** Why the layout commands have nothing to do: they arrange groups, and there is one. */
 export const ONE_GROUP_REASON = "Open a second pane to arrange";
 export const SINGLE_TAB_REASON = "Needs a group with two or more tabs";
 
@@ -28,7 +25,6 @@ const PRESET_COMMANDS: readonly (readonly [LayoutCommand, LayoutPreset])[] = [
   [LayoutCommand.PresetTiled, LayoutPreset.Tiled],
 ];
 
-/** The preset the groups of a doc are in now, or null: the one that `applyPreset` leaves unchanged (the main presets depend on the focus, so they are tried on the doc itself). */
 export const currentPreset = (doc: LayoutDoc): LayoutPreset | null => PRESET_COMMANDS.map(([, preset]) => preset).find((preset) => applyPreset(doc, preset) === doc) ?? null;
 
 const focusedId = (doc: LayoutDoc): string | null => doc.active;
@@ -51,7 +47,6 @@ const BY_ID = new Map(LAYOUT_COMMANDS.map((def) => [def.id, def]));
 export const isLayoutCommand = (id: string): id is LayoutCommand => BY_ID.has(id as LayoutCommand);
 export const layoutLabel = (id: LayoutCommand): string => BY_ID.get(id)?.label ?? id;
 
-/** Why a command cannot do anything on this doc (shown disabled in the "+" menu), or null. */
 export function layoutUnavailable(id: LayoutCommand, doc: LayoutDoc): string | null {
   if (groupsOf(doc.dock).length < 2) {
     return id === LayoutCommand.BreakOut ? SINGLE_TAB_REASON : ONE_GROUP_REASON;
@@ -59,5 +54,4 @@ export function layoutUnavailable(id: LayoutCommand, doc: LayoutDoc): string | n
   return null;
 }
 
-/** The doc a command gives (the same object when it changes nothing). */
 export const layoutResult = (id: LayoutCommand, doc: LayoutDoc): LayoutDoc => BY_ID.get(id)?.run(doc) ?? doc;

@@ -14,7 +14,6 @@ import {
 import type { Progress, TestLine } from "../../scripts/golden/Progress";
 import type { GoldenReport } from "../../scripts/Golden";
 
-// The rows are real lines of work/golden/report/*.log (G05, G00-bdd, G00-guards, G00-unit) and of `bun test` outside an agent.
 const LINES: [string, string, TestLine | undefined][] = [
   ["bun pass", "(pass) one [0.06ms]", { kind: "test", outcome: "pass", name: "one" }],
   ["bun pass, no time", "(pass) Feature: x > Scenario: y", { kind: "test", outcome: "pass", name: "Feature: x > Scenario: y" }],

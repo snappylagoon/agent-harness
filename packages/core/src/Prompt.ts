@@ -2,19 +2,11 @@ import { z } from "zod";
 
 import { repr } from "./Base";
 
-/**
- * `AiPrompt`: authored, parameterised text. Not part of a call; every layer renders from one.
- *
- * Template syntax is Python's `string.Template`: `$name` or `${name}`, with `$$` for a literal dollar. Chosen over
- * `{}` formatting because prompts are full of JSON examples, and braces stay literal here.
- */
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-// string.Template's pattern: escaped `$$`, named `$name`, braced `${name}`, or an invalid `$` (the empty alternative).
 const PLACEHOLDER = /\$(?:(?<escaped>\$)|(?<named>[_a-z][_a-z0-9]*)|\{(?<braced>[_a-z][_a-z0-9]*)\}|(?<invalid>))/gi;
 
-/** The render inputs do not match the prompt's declared interface. */
 export class AiPromptError extends Error {
   constructor(message: string) {
     super(message);
@@ -51,7 +43,6 @@ function substitute(template: string, values: Readonly<Record<string, string>>):
   });
 }
 
-/** One declared input a prompt interpolates. */
 export const AiPromptParameterSchema = z
   .strictObject({
     name: z.string(),
@@ -66,10 +57,6 @@ export const AiPromptParameterSchema = z
   .readonly();
 export type AiPromptParameter = z.infer<typeof AiPromptParameterSchema>;
 
-/**
- * A template plus a declared interface, so two prompts declaring the same parameters are interchangeable in a slot. The
- * declaration is the contract: every placeholder is declared and every declared parameter is used.
- */
 export const AiPromptSchema = z
   .strictObject({
     name: z.string().min(1),
@@ -107,10 +94,6 @@ export const AiPromptSchema = z
   .readonly();
 export type AiPrompt = z.infer<typeof AiPromptSchema>;
 
-/**
- * Interpolate `inputs`. Unknown names and missing required ones are refused; a missing optional parameter renders as the
- * empty string.
- */
 export function renderPrompt(prompt: AiPrompt, inputs: Readonly<Record<string, string>> = {}): string {
   const declared = new Map(prompt.parameters.map((parameter) => [parameter.name, parameter]));
   const unknown = Object.keys(inputs)

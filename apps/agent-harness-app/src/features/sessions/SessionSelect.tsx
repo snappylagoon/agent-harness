@@ -1,7 +1,6 @@
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { useSessionList } from "../pickers/Hooks";
 
-// The session picker of the screens that work on one session at a time (attachments, memory, cost). It shares the sessions list query.
 
 export function SessionSelect({ value, onChange, label = "Session" }: { value: string | null; onChange: (id: string) => void; label?: string }) {
   return (
@@ -14,7 +13,6 @@ export function SessionSelect({ value, onChange, label = "Session" }: { value: s
   );
 }
 
-/** The chosen session, else the one the address names, else the first of the list. */
 export function useChosenSession(chosen: string | null, fromAddress: string | null): string | null {
   const sessions = useSessionList();
   return chosen ?? fromAddress ?? sessions.data?.[0]?.id ?? null;

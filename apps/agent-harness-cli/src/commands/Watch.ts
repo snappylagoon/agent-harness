@@ -1,15 +1,3 @@
-/**
- * The watch and wait commands: they follow a subscription of the server (or poll, where the push is not enough) and print what happens.
- *
- * The watches are views over the host's event bus: every notification's cursor is the seq of its event, and every watch takes `after`.
- * `approvals.watch` sends the CURRENT waiting items first (without `after`), then pushes the asks and the turns that start waiting, live;
- * `approvals wait` still polls `approvals.waiting` every `--interval` seconds. A `{ kind: "gap", floor, head }` event means the
- * subscriber fell below the bus's retention floor: events were lost. `host.events` needs the scope admin.operator
- * (the inventory also names it `admin events`; Admin.ts is not ours, so it is registered only as `host events`).
- *
- * Exit codes: 0 done, 130 Ctrl+C, 3 connection lost for good (see `watch()` in ../Watch.ts), and `WAIT_TIMEOUT_EXIT` (124, the code of
- * timeout(1)) when a `wait` ran out of time.
- */
 import { TERMINAL_TURN_STATES } from "@agent-harness/protocol";
 import type { EventStream } from "@agent-harness/client-sdk";
 
@@ -23,20 +11,16 @@ import { inline, orNone, renderTable, shorten } from "../Format";
 import { WATCH_FLAGS, watch } from "../Watch";
 import type { WatchEvent } from "../Watch";
 
-/** What `approvals wait`, `jobs wait` exit with when the time given by `--timeout` ran out: not 1, 2, 3 or 130. */
 export const WAIT_TIMEOUT_EXIT = 124;
 
-/** How many times a dropped connection is answered with a new subscription unless `--reconnect-attempts` says otherwise. */
 export const DEFAULT_RECONNECT_ATTEMPTS = 3;
 
-/** Seconds between two polls of `approvals wait`. */
 export const DEFAULT_POLL_SECONDS = 3;
 
 const WAIT_EXIT_HELP = `Exit 0 when done, ${WAIT_TIMEOUT_EXIT} when --timeout ran out, 130 on Ctrl+C.`;
 
 const TERMINAL: ReadonlySet<string> = new Set(TERMINAL_TURN_STATES);
 
-/** The SDK stream as the `watch()` helper reads it: each event with the cursor of the stream at that moment; closed at the end. */
 async function* wrap(stream: EventStream<unknown>): AsyncGenerator<WatchEvent> {
   try {
     for await (const event of stream) {
@@ -47,10 +31,8 @@ async function* wrap(stream: EventStream<unknown>): AsyncGenerator<WatchEvent> {
   }
 }
 
-/** A source that opens a new stream from the last cursor, so a dropped connection resumes. */
 const reopening = (open: (cursor: string | null) => EventStream<unknown>) => (cursor: string | null): AsyncIterable<WatchEvent> => wrap(open(cursor));
 
-/** `--reconnect-attempts <n>` / `--no-reconnect`. */
 function reconnectAttempts(ctx: Context): number {
   if (ctx.flags.bool("no-reconnect")) {
     return 0;
@@ -62,7 +44,6 @@ function reconnectAttempts(ctx: Context): number {
   return attempts;
 }
 
-/** A positive number of seconds from a flag. */
 function seconds(ctx: Context, name: string): number | undefined {
   const value = ctx.flags.number(name);
   if (value !== undefined && !(value > 0)) {
@@ -122,7 +103,6 @@ const approvalsWatch: Command = {
 
 type WaitingItem = { readonly sessionId: string; readonly turnId: string; readonly askId: string; readonly kind: string; readonly tool: string; readonly title: string };
 
-/** Sleeps `ms`, or until Ctrl+C. */
 const sleep = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
   new Promise((resolve) => {
     if (signal?.aborted === true) {
@@ -163,7 +143,6 @@ const approvalsWait: Command = {
     const deadline = timeout === undefined ? Infinity : Date.now() + timeout * 1000;
     const seen = new Set<string>();
     const found: WaitingItem[] = [];
-    // The push does not carry a turn's own asks (see the file header), so the waiting list is polled: first page, oldest first.
     while (found.length < count) {
       const page = await ctx.client.approvals.waiting({ limit: 500 }, signal === undefined ? {} : { signal });
       for (const item of page.items as readonly WaitingItem[]) {
@@ -207,7 +186,6 @@ const sessionsWatch: Command = {
   async run(ctx) {
     const sessionId = ctx.args[0];
     const after = ctx.flags.string("after");
-    // a reconnect passes the cursor of the last event; the first open passes --after
     const open = (cursor: string | null) => {
       const resume = cursor ?? after;
       return ctx.client.sessions.watch({ ...(sessionId === undefined ? {} : { sessionId }), ...(resume === undefined ? {} : { after: resume }) });
@@ -216,7 +194,6 @@ const sessionsWatch: Command = {
   },
 };
 
-/** The line a person reads for one feed event, or null for one not worth a line. */
 function feedLine(event: FeedEvent): string | null {
   switch (event.kind) {
     case FEED.appended: {
@@ -253,11 +230,9 @@ const sessionsTail: Command = {
   async run(ctx) {
     const sessionId = ctx.args[0]!;
     const fromStart = ctx.flags.bool("from-start");
-    // kept across a reconnect: the turns that are done, and where the turn in flight stopped
     const done = new Set<string>();
     const resume = new Map<string, string>();
     let first = true;
-    // `sessions.watch` says the session changed (a turn started); `turns.list` says which turn, `turns.follow` is its feed.
     async function* tail(): AsyncGenerator<WatchEvent> {
       const changes = ctx.client.sessions.watch({ sessionId });
       try {
@@ -335,7 +310,6 @@ const jobsWait: Command = {
       ctx.print(running, () => "no running jobs");
       return EXIT.ok;
     }
-    // A job that settled between the list and the subscription is not seen again: --timeout bounds the wait.
     const pending = new Set<string>(running.items.map((job) => job.id));
     let settled = false;
     const code = await watch(ctx, reopening(() => ctx.client.jobs.watch({ sessionId })), {

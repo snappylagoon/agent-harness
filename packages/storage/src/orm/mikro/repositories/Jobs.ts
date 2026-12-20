@@ -1,9 +1,3 @@
-/**
- * `MikroSessionJobRepository`: `ISessionJobRepository` over MikroORM (all eleven methods).
- *
- * `finish`, `markLost` and `claimDelivery` are each one conditional `UPDATE` (`em.nativeUpdate` with a where clause) whose
- * count says who won, never a read, a change and a flush through an identity map.
- */
 
 import { type SessionJob, type SessionJobDelivery, deliveryLeaseCutoff } from "@agent-harness/sessions";
 import type { ISessionJobRepository } from "@agent-harness/sessions/repositories/Jobs";
@@ -16,7 +10,6 @@ import { without } from "./Support";
 
 const KIND = "job";
 
-/** job.* and, for a sub-agent job, delegate.* of the same change. */
 async function emitJob(unit: MikroUnit, job: SessionJob, started: boolean): Promise<void> {
   const done = !started;
   const jobType = started ? EventType.JobStarted : job.state === AiJobState.Succeeded || job.state === AiJobState.Canceled ? EventType.JobFinished : EventType.JobFailed;
@@ -34,7 +27,6 @@ async function emitJob(unit: MikroUnit, job: SessionJob, started: boolean): Prom
 export class MikroSessionJobRepository implements ISessionJobRepository {
   constructor(private readonly unit: MikroUnit) {}
 
-  /** The loaded job, if there is one, shows what an atomic update wrote. */
   private async changed(happened: boolean, jobId: string): Promise<boolean> {
     if (happened) {
       this.unit.refresh(KIND, jobId, await this.unit.one<SessionJob>(SessionJobEntity, { id: jobId }));
@@ -48,7 +40,6 @@ export class MikroSessionJobRepository implements ISessionJobRepository {
     this.unit.remember(KIND, job.id, job);
   }
 
-  /** `lock` is `FOR UPDATE` over PostgreSQL, a no-op over SQLite (one writer). */
   async get(jobId: string, options: { readonly lock?: boolean } = {}): Promise<SessionJob | null> {
     const found = await this.unit.one<SessionJob>(SessionJobEntity, { id: jobId }, options.lock === true ? "update" : undefined);
     return found === null ? null : this.unit.remember(KIND, jobId, found);
@@ -109,7 +100,6 @@ export class MikroSessionJobRepository implements ISessionJobRepository {
   async claimDelivery(jobId: string, at: Date): Promise<boolean> {
     const changed = await this.unit.race(
       SessionJobEntity,
-      // never claimed, or claimed and abandoned (the lease lapsed with no delivery recorded): the claim is one conditional update
       {
         id: jobId,
         state: { $ne: AiJobState.Running },

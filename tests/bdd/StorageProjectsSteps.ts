@@ -5,7 +5,6 @@ import { inUnit, storeOf } from "./StorageSteps";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// The conformance steps of the projects tables: what every database must do the same (the two unique indexes, the compare-and-set).
 
 const answerOf = async (work: () => Promise<unknown>): Promise<string> => await work().then(() => "accepted", () => "refused");
 

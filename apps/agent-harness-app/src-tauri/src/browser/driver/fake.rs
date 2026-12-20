@@ -1,4 +1,4 @@
-//! Scripted engine for tests: outcome queue, call log, fault injection.
+
 use super::engine::*;
 use std::collections::VecDeque;
 
@@ -15,7 +15,7 @@ impl FakeEngine {
     pub fn push(&mut self, outcome: ScriptOutcome) {
         self.outcomes.push_back(Ok(outcome));
     }
-    /// Queue an `Ok` outcome carrying an observation.
+
     pub fn push_observed(&mut self, mut outcome: ScriptOutcome, observation: Observation) {
         outcome.observation = Some(observation);
         self.outcomes.push_back(Ok(outcome));

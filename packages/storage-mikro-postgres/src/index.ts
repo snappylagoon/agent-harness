@@ -1,4 +1,3 @@
-/** `storage-mikro-postgres`: the `mikro` ORM adapter over PostgreSQL (`@mikro-orm/postgresql`). Loaded by `openStorage` by name. */
 
 import type { IStorageAdapter, IStorage, StorageOptions } from "@agent-harness/storage";
 import { open } from "./Storage";

@@ -6,7 +6,6 @@ import type { BranchEvent, BranchRepo, BranchViewModel } from "@agent-harness/ap
 import { TASK_FOLDER_REQUIRED_TEXT, conflictMessage } from "@agent-harness/app/features/changes/Changes";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
-// The Branch view of the Changes pane: the reducer's transitions, the summary text and the refusal of a restore without a task folder.
 
 const repo = (files: BranchRepo["files"], extra: Partial<BranchRepo> = {}): BranchRepo => ({ repo: "web", branch: "feat", base: "main", files, truncated: false, omitted: 0, ...extra });
 const file = (path: string, added: number | null = 1, removed: number | null = 0): BranchRepo["files"][number] => ({ path, status: "modified", added, removed });

@@ -4,7 +4,6 @@ import { ClampedContent } from "@agent-harness/app/components/ui/clamped-content
 import type { ClampMeasure } from "@agent-harness/app/components/ui/clamped-content";
 import { EXPANDED_MAX_HEIGHT, MAX_EXPANDED_CHARS, resetClamps } from "@agent-harness/app/lib/Clamp";
 
-// happy-dom has no layout, so the read of the layout is injected: a box of `lines` lines of 20px, shown in a box of `boxHeight` px (the scroll box's height read).
 releaseDom();
 beforeEach(resetClamps);
 afterEach(cleanup);
@@ -76,7 +75,6 @@ test.each([
   expect(view.getByRole("button", { name: "Show less" }).className).toContain(className);
 });
 
-// The expanded state: tool text and agent blocks scroll in a box of EXPANDED_MAX_HEIGHT, the person's bubble does not.
 const expandedBody = (props: { readonly expandedScroll?: boolean; readonly count: number }) => {
   const view = render(<ClampedContent messageKey="exp" expandedScroll={props.expandedScroll} bleed="0.5rem" measure={lines(props.count)}>{text(props.count)}</ClampedContent>);
   fireEvent.click(view.getByRole("button", { name: "Show full message" }));

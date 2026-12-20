@@ -6,16 +6,12 @@ import { afterAll, describe, expect, test } from "bun:test";
 
 import { openStorage } from "@agent-harness/storage/Storage";
 
-// A store made by an older build has the tables but not the columns a newer build added (`session_turns.trigger` and `job_id`):
-// the first turn then failed with "internal error". Opening the store adds the missing columns and keeps the rows.
 
 const dir = mkdtempSync(join(tmpdir(), "agh-columns-"));
 afterAll(() => {
-  // Windows keeps a store file open a moment after `close`: the folder is a temp one, so a leftover is harmless.
   try {
     rmSync(dir, { recursive: true, force: true });
   } catch {
-    // left for the OS temp cleanup
   }
 });
 

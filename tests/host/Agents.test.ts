@@ -10,8 +10,6 @@ import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "./QuietChat";
 
-// `agents.list` and `agents.get` on a host: the catalogue with, for each agent, what it requires and what this host lacks (skills not mounted, tools not
-// mounted, MCP servers not connected).
 
 const hosts: IHost[] = [];
 const dirs: string[] = [];
@@ -21,7 +19,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds
     }
   }
 });
@@ -149,7 +146,6 @@ describe("agents.save, agents.delete, agents.import and agents.export", () => {
     expect(inlined.inlined).toEqual(["agha-add-mcp"]);
     expect(inlined.omitted).toEqual([{ name: "ghost-skill", reason: "not on this host" }]);
     expect(inlined.yaml).toContain("body:");
-    // read where the skill is not mounted, the inlined skill is not missing and the one left as a reference is reported
     expect((await host.importAgent({ yaml: inlined.yaml })).preview?.missing.skills).toEqual(["ghost-skill"]);
   });
 

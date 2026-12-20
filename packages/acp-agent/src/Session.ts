@@ -4,37 +4,6 @@ import { assertNever } from "@agent-harness/core";
 import { permissionAnswerOf, type PermissionAnswer } from "./Constants.ts";
 import { stopReasonOf, TurnEndResultKind, type TurnEndResult } from "./StopReason.ts";
 
-/**
- * The `AcpAgentSession` machine: ONE pure reducer, `reduceSession(state, event) -> { state, effects }`. The host (the CLI
- * command, step a3) turns events from stdin, `turns.follow` and `approvals.watch` into `SessionEvent`s, runs the effects
- * and feeds the results back as events.
- *
- * | From | Event | To | Effects |
- * |---|---|---|---|
- * | idle | PromptReceived | prompting (turn not known yet) | StartTurn |
- * | prompting, waiting_permission, canceling | PromptReceived | same | RefusePrompt (the new request) |
- * | prompting | TurnStarted (first) | prompting (turnId set) | none |
- * | prompting, waiting_permission | FeedEvent (current turn) | same | SendUpdate per update |
- * | prompting | ApprovalRequested (current turn) | waiting_permission | RequestPermission |
- * | waiting_permission | ClientAnswered (the pending ask) | prompting | AnswerApproval |
- * | prompting, waiting_permission | CancelReceived | canceling | CancelTurn, and CancelPermissionRequest when waiting |
- * | prompting, waiting_permission | TurnEnded (a stop) | idle | AnswerPrompt (+ CancelPermissionRequest when waiting) |
- * | prompting, waiting_permission, canceling | TurnEnded `suspended` | same | none (a suspension is not an end) |
- * | canceling | TurnEnded (any end) | idle | AnswerPrompt `cancelled` |
- * | idle, prompting, waiting_permission, canceling | StdinClosed | closed | CancelTurn when a turn is open |
- * | closed | anything | closed | none |
- *
- * Dropped, with no effect and the state unchanged: an event of another turn than the current one (stale), an answer to an
- * ask that is not the pending one (unknown, or already answered), `CancelReceived` in idle (a notification: no error), a
- * feed, approval or answer event in canceling, and every event in closed.
- *
- * Race, cancel against completion: when the turn ended `completed` just as the cancel arrived, the state is already
- * canceling, so the prompt is answered `cancelled`. The client asked to cancel and gets the reason it expects.
- *
- * Contracts for the host: it sends `TurnStarted` before any event of that turn; while the state is waiting_permission it
- * holds a second `ApprovalRequested` until the first is answered (one pending ask at a time); a `CancelReceived` before
- * `TurnStarted` is remembered: `CancelTurn` goes out when the turn id arrives.
- */
 export const AcpAgentPhase = {
   Idle: "idle",
   Prompting: "prompting",
@@ -46,7 +15,6 @@ export type AcpAgentPhase = (typeof AcpAgentPhase)[keyof typeof AcpAgentPhase];
 
 export type SessionState =
   | { readonly phase: typeof AcpAgentPhase.Idle }
-  /** `turnId` is `null` until `turns.start` answered. */
   | { readonly phase: typeof AcpAgentPhase.Prompting; readonly turnId: string | null; readonly promptRequestId: string | number }
   | {
       readonly phase: typeof AcpAgentPhase.WaitingPermission;
@@ -82,7 +50,6 @@ export type SessionEvent =
       readonly kind: typeof SessionEventKind.ApprovalRequested;
       readonly turnId: string;
       readonly askId: string;
-      /** The JSON-RPC id the host chose for the `session/request_permission` request. */
       readonly permissionRequestId: RequestId;
       readonly toolCall: AcpToolCallUpdateFields;
     }
@@ -103,7 +70,6 @@ export const SessionEffectKind = {
 } as const;
 export type SessionEffectKind = (typeof SessionEffectKind)[keyof typeof SessionEffectKind];
 
-/** How an open prompt is answered: a stop reason, or a JSON-RPC error. */
 export type PromptAnswer =
   | { readonly kind: typeof TurnEndResultKind.Stop; readonly stopReason: AcpStopReason }
   | { readonly kind: typeof TurnEndResultKind.Error; readonly message: string };
@@ -117,12 +83,10 @@ export type SessionEffect =
       readonly askId: string;
       readonly toolCall: AcpToolCallUpdateFields;
     }
-  /** The agent cancels its own `session/request_permission` (`$/cancel_request`); the client then answers cancelled. */
   | { readonly kind: typeof SessionEffectKind.CancelPermissionRequest; readonly permissionRequestId: RequestId }
   | ({ readonly kind: typeof SessionEffectKind.AnswerApproval; readonly askId: string } & PermissionAnswer)
   | { readonly kind: typeof SessionEffectKind.CancelTurn; readonly turnId: string }
   | { readonly kind: typeof SessionEffectKind.AnswerPrompt; readonly requestId: RequestId; readonly answer: PromptAnswer }
-  /** A second prompt while one is open: this request is answered with an error. */
   | { readonly kind: typeof SessionEffectKind.RefusePrompt; readonly requestId: RequestId; readonly message: string };
 
 export type Reduction = { readonly state: SessionState; readonly effects: readonly SessionEffect[] };
@@ -268,7 +232,6 @@ function fromCanceling(state: Extract<SessionState, { phase: typeof AcpAgentPhas
     case SessionEventKind.PromptReceived:
       return refuse(state, event.requestId);
     case SessionEventKind.TurnStarted:
-      // the cancel came before the turn id: send it now
       return state.turnId === null ? to({ ...state, turnId: event.turnId }, { kind: SessionEffectKind.CancelTurn, turnId: event.turnId }) : DROP(state);
     case SessionEventKind.FeedEvent:
     case SessionEventKind.ApprovalRequested:
@@ -279,19 +242,16 @@ function fromCanceling(state: Extract<SessionState, { phase: typeof AcpAgentPhas
       if (event.turnId !== state.turnId) {
         return DROP(state);
       }
-      // whatever the end was (a completion that raced the cancel too), the client asked to cancel: `cancelled`
       return stopReasonOf(event.end).kind === TurnEndResultKind.Suspended
         ? DROP(state)
         : to(IDLE_STATE, answerPrompt(state.promptRequestId, { kind: TurnEndResultKind.Stop, stopReason: AcpStopReason.Cancelled }));
     case SessionEventKind.StdinClosed:
-      // CancelTurn was already issued (or goes out never: there is no turn id to cancel)
       return to(CLOSED);
     default:
       return assertNever(event);
   }
 }
 
-/** What the client may do now, derived from the state (no second copy of the lifecycle). */
 export function availableActions(state: SessionState): { readonly prompt: boolean; readonly cancel: boolean; readonly answerPermission: boolean } {
   return {
     prompt: state.phase === AcpAgentPhase.Idle,

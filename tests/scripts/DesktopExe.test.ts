@@ -25,7 +25,6 @@ function targetWith(...kinds: string[]): string {
 
 const exe = (target: string, kind: string): string => join(target, kind, `${HARNESS_NAME}-app.exe`);
 
-// A `tauri dev` run leaves a debug exe that loads http://localhost:1420 (no embedded UI): it must never win over a packaged release exe.
 test("the release exe wins over a debug exe", () => {
   const target = targetWith("debug", "release");
   expect(desktopExe(target)).toBe(exe(target, "release"));
@@ -46,7 +45,6 @@ test.each([
   expect(managedDesktopExe(target)).toBe(want === null ? null : exe(target, want));
 });
 
-// The runner gate per spec: a UI Automation spec needs the managed build, every other spec the CDP exe.
 test.each([
   ["PluginData.webview2.ts", { cdp: "a", managed: null }, MANAGED_BUILD_HINT],
   ["PluginData.webview2.ts", { cdp: null, managed: "b" }, null],

@@ -6,7 +6,6 @@ import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { BrowserAccessProfileMode } from "../../packages/core/src/BrowserProfiles";
 
-// The Browser profiles tab (docs/APP.md, "Browser profiles tab") on the demo world: the list, the editor, its inline checks and preview, and Delete.
 
 releaseDom();
 beforeEach(() => {

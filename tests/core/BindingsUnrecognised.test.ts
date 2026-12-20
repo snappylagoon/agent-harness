@@ -21,7 +21,6 @@ describe("the stream assembler keeps unrecognised frames out of the message and 
 describe("Ollama: every content part is mapped or deliberately ignored", () => {
   const sent = (...parts: Record<string, unknown>[]) =>
     ollamaChatRequest(textContext({ modelId: "qwen3:8b", messages: [userMessage(...(parts as never[]))] }), { stream: false, contextTokens: 4096 });
-  // the message schema already keeps embeddings and tool results out of a user message, so the switch's refusal is a backstop
   test("a text part is sent, and a cache point is a hint that costs nothing", () => {
     const built = sent(text("hi"), { kind: "cache_point" });
     expect(isAiCallError(built)).toBe(false);

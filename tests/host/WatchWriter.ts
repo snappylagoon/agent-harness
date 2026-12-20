@@ -2,9 +2,6 @@ import { newSessionApprovalAsk } from "@agent-harness/sessions";
 import { MULTI_PROCESS, openStorage } from "@agent-harness/storage/Storage";
 import { seedSession } from "../db/support";
 
-// Another process writing to a host's store through the real repositories, one unit of work per step; prints JSON when done.
-//   bun tests/host/WatchWriter.ts <url>
-// A session is created, saved, given an approval ask, and a second one is created and deleted (a session the host never listed).
 const [url = ""] = process.argv.slice(2);
 const storage = await openStorage(url, MULTI_PROCESS);
 

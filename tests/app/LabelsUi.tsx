@@ -8,7 +8,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The labels manager of the Memory screen and the pickers that use the registry, in the DOM on the demo world. Registered by `Ui.test.tsx`.
 
 const connect = (options: { operator?: boolean } = {}): Connection => {
   const demo = createDemoBackend({ validate: true, ...options });
@@ -24,7 +23,6 @@ async function openLabels(connection: Connection = connect()) {
 
 const row = (view: ReturnType<typeof render>, name: string): HTMLElement => view.container.querySelector(`tr[data-label="${name}"]`) as HTMLElement;
 
-/** A session with one fact that has the category `infra` as its kind; `ops` is a tag nothing carries yet. */
 async function carried(connection: Connection) {
   const client = connection.client;
   await client.memory.labels.create({ name: "infra", purpose: "category" });

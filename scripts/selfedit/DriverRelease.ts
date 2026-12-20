@@ -1,4 +1,3 @@
-/** Fixed admission release. A terminal result or private stop payload alone never opens the engine. */
 import { randomUUID, createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -23,14 +22,12 @@ export { releaseScopeSchema as driverReleaseScopeSchema };
 const intentSchema = z.strictObject({ scope: releaseScopeSchema, commandId: z.string().uuid() });
 export const DriverReleaseIntent = { Missing: "missing", Matching: "matching", Mismatched: "mismatched" } as const;
 export const DriverReleaseDecision = { Dispatch: "dispatch", Confirmed: "confirmed", Unknown: "unknown" } as const;
-/** Decision only; the binding obtains this observation from the actual native owner. */
 export function driverReleaseDecision(intent: (typeof DriverReleaseIntent)[keyof typeof DriverReleaseIntent], observed: Awaited<ReturnType<NativeManagedOwner["observeDesktop"]>>): (typeof DriverReleaseDecision)[keyof typeof DriverReleaseDecision] {
   if (intent === DriverReleaseIntent.Matching && observed.phase === "open" && observed.releaseConfirmed) return DriverReleaseDecision.Confirmed;
   if (intent === DriverReleaseIntent.Missing && observed.phase === "probation" && !observed.acceptedUserWrites && !observed.releaseConfirmed) return DriverReleaseDecision.Dispatch;
   return DriverReleaseDecision.Unknown;
 }
 
-/** Native objects originate in the supervisor/recovery owner. No boolean permission callback or caller endpoint. */
 export function bindDriverRelease(input: { configuration: { path: string; digest: string }; runtimeWorker: { path: string; digest: string };
   context(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverStopContext> }): SelfEditDriverPorts["release"] {
   const runtimeWorker = sourceWorkerFileReferenceSchema.parse(input.runtimeWorker), configuration = sourceWorkerFileReferenceSchema.parse(input.configuration), acquire = input.context;
@@ -49,7 +46,6 @@ export function bindDriverRelease(input: { configuration: { path: string; digest
       const context = { native: acquired.native, fence: acquired.fence, source: structuredClone(acquired.source),
         sourceIntent: sourceWorkerFileReferenceSchema.parse(acquired.sourceIntent), request: structuredClone(acquired.request) };
       const assertStopped = bindDriverStopped({ context: async () => context });
-      // Both private packet chains and actual all-consumer accounting are checked without opening storage.
       await assertStopped(plan.committed, signal);
       const verified = await assertStopped(read, signal);
       if (!isDeepStrictEqual(verified, stopped)) throw new Error();

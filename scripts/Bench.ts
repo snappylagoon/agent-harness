@@ -1,13 +1,3 @@
-/**
- * The FreeHand bench (docs/GOLDEN.md, "Benchmark"; plan: docs/specs/FREEHAND_ADOPTION_PLAN.md, F0).
- *
- * `bun scripts/Bench.ts [--arms=A0,A1] [--n=5] [--models=<addr,addr>] [--tasks=<ids>] [--max-usd=<n>] [--report=<path>] [--fake]`
- *
- * Same model, same seed, same tasks across arms, trials interleaved. One progress line per run on stdout and in work/bench/bench.log;
- * a log that does not grow for 2 minutes ends the run with `STALE: <step>` (exit 3); `--max-usd` stops new runs at the cap (exit 4)
- * and still writes the partial report. `--fake` runs the whole loop on scripted outcomes: no host, no network, no credential.
- * Everything above `main` is pure or injected; the live path needs `LIVE=1` (else exit 2). The lock is work/bench/.lock.
- */
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -25,23 +15,19 @@ export type Runner = (spec: RunSpec) => Promise<RunResult>;
 
 export type BenchDeps = {
   now: () => number;
-  /** One line to stdout and to the log file. */
   log: (line: string) => void;
   error: (line: string) => void;
   writeFile: (path: string, text: string) => void;
-  /** The live runner (loaded on demand); `--fake` never touches it. */
   liveRunner: () => Promise<Runner>;
   env: Readonly<Record<string, string | undefined>>;
   commit: string;
   date: string;
   runTimeoutMs: number;
   staleLimitMs: number;
-  /** How often the stale watcher looks at the log. */
   watchMs: number;
   lock: { acquire: () => boolean; release: () => void };
 };
 
-/** A deterministic scripted outcome: A1 loses the tasks whose number is above 6 on odd trials; nothing random, nothing slow. */
 export const fakeRunner: Runner = async (spec) => {
   const n = parseInt(spec.task.slice(1, 3), 10);
   const success = !(spec.arm === "A1" && n > 6 && spec.trial % 2 === 1);

@@ -1,14 +1,11 @@
 import { type PluginChangeOp, type PluginReactionAction, type PluginReactionFilter, DEFAULT_REACTION_BACKOFF_SECONDS, DEFAULT_REACTION_MAX_ATTEMPTS, PluginDataState, PluginDataTier, PluginDataVectorMetric, PluginDataVectorState, PluginReactionDeliveryState } from "@agent-harness/core";
 import type { Init } from "./Init";
 
-/** A plugin collection's ledger row (docs/PLUGIN_DATA.md): its tier, applied schema version and lifecycle state (`PluginDataState`). */
-/** When a row was created and last changed; the repository stamps them, null before. */
 export type RecordStamps = {
   createdAt: Date | null;
   updatedAt: Date | null;
 };
 
-/** The one change stamp of a row that has no creation time of its own. */
 export type UpdatedStamp = { updatedAt: Date | null };
 
 export type PluginCollectionRecord = RecordStamps & {
@@ -25,7 +22,6 @@ export function newPluginCollection(init: Init<PluginCollectionRecord, "tenant" 
   return { tier: PluginDataTier.Document, schemaVersion: 1, state: PluginDataState.Declared, checksum: "", createdAt: null, updatedAt: null, ...init };
 }
 
-/** One applied schema version of a collection, with the checksum of the migration that made it. */
 export type PluginMigrationRecord = {
   tenant: string;
   plugin: string;
@@ -39,7 +35,6 @@ export function newPluginMigration(init: Init<PluginMigrationRecord, "tenant" | 
   return { appliedAt: null, ...init };
 }
 
-/** One document of the document tier. The scope is data: `scopeKind` and `scopeId` are columns. A delete is soft (`deletedAt`). */
 export type PluginRecord = {
   tenant: string;
   plugin: string;
@@ -47,13 +42,11 @@ export type PluginRecord = {
   scopeKind: string;
   scopeId: string;
   id: string;
-  /** Starts at 1; every update and delete adds 1. */
   version: number;
   data: Record<string, unknown>;
   createdAt: Date | null;
   updatedAt: Date | null;
   deletedAt: Date | null;
-  /** Hidden: set by the vector writer only. When, with which model and from which source-text hash the record was last embedded. */
   embeddedAt: Date | null;
   embeddedModel: string | null;
   embeddedHash: string | null;
@@ -63,7 +56,6 @@ export function newPluginRecord(init: Init<PluginRecord, "tenant" | "plugin" | "
   return { version: 1, data: {}, createdAt: null, updatedAt: null, deletedAt: null, embeddedAt: null, embeddedModel: null, embeddedHash: null, ...init };
 }
 
-/** One vector of a record of a collection (`plugin_vectors`). `generation` is the build it belongs to (a model or dimension change makes a new one); a record may have several chunks. */
 export type PluginVectorRecord = {
   tenant: string;
   plugin: string;
@@ -74,7 +66,6 @@ export type PluginVectorRecord = {
   model: string;
   generation: number;
   chunkIndex: number;
-  /** Must equal `vector.length`: a vector is never truncated or padded. */
   dimensions: number;
   vector: readonly number[];
   embeddedAt: Date | null;
@@ -86,8 +77,6 @@ export function newPluginVector(
   return { chunkIndex: 0, dimensions: init.vector.length, embeddedAt: null, ...init };
 }
 
-/** The vector lifecycle of one collection (`plugin_vector_states`; `PluginDataVectorState`): which generation serves, which is built, and what they are made with. */
-/** The generations of a collection's vectors: the one that serves and the one being built; null while there is none. */
 export type PluginVectorGenerationsRecord = {
   activeGeneration: number | null;
   buildingGeneration: number | null;
@@ -108,7 +97,6 @@ export function newPluginVectorState(init: Init<PluginVectorStateRecord, "tenant
   return { state: PluginDataVectorState.Empty, activeGeneration: null, buildingGeneration: null, metric: PluginDataVectorMetric.Cosine, reason: null, updatedAt: null, ...init };
 }
 
-/** The metadata of one file attached to a document field; the bytes live in the files seam under `sha256`. One row per field of a record and hash. */
 export type PluginFileRecord = {
   tenant: string;
   plugin: string;
@@ -120,7 +108,6 @@ export type PluginFileRecord = {
   sha256: string;
   bytes: number;
   mediaType: string;
-  /** The original file name. */
   name: string;
   createdAt: Date | null;
 };
@@ -131,11 +118,8 @@ export function newPluginFile(
   return { mediaType: "application/octet-stream", name: "", createdAt: null, ...init };
 }
 
-/** One change of a document (`plugin_events`), written with the row in one unit. `before` and `after` have the `secret` fields redacted; both are null past the size cap. */
 export type PluginEventRecord = {
-  /** The order, and the replay cursor. Given by the store on insert. */
   seq: number;
-  /** A id (a UUID, newId): the dedupe key of a consumer. */
   id: string;
   tenant: string;
   plugin: string;
@@ -144,7 +128,6 @@ export type PluginEventRecord = {
   op: PluginChangeOp;
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
-  /** The names of the fields that differ (secret ones included, no values). */
   changed: string[] | null;
   version: number;
   schemaVersion: number;
@@ -156,7 +139,6 @@ export type PluginEventRecord = {
   depth: number;
 };
 
-/** A reaction binding (`plugin_reactions`): a change of a collection bound to an action. A null scope is every scope of the collection. */
 export type PluginReactionRecord = {
   id: string;
   tenant: string;
@@ -172,7 +154,6 @@ export type PluginReactionRecord = {
   backoffSeconds: number[];
   createdBy: string;
   createdAt: Date | null;
-  /** The seq of the last event the dispatcher looked at. */
   cursorSeq: number;
 };
 
@@ -190,8 +171,6 @@ export function newPluginReaction(init: Init<PluginReactionRecord, "id" | "tenan
   };
 }
 
-/** One event for one reaction (`plugin_reaction_deliveries`); `(reactionId, eventId)` is the dedupe key `reaction:event`. */
-/** The retry bookkeeping of a delivery row: when the next attempt is due and why the last one failed. */
 export type PluginReactionRetryRecord = {
   nextAttemptAt: Date | null;
   lastError: string | null;

@@ -1,7 +1,3 @@
-/**
- * JSON-RPC 2.0 message types, error codes and the classifier for one decoded frame.
- * Wire spelling follows the JSON-RPC and ACP specs (third-party wire format, like OpenRouter's).
- */
 
 export type JsonRpcId = number | string;
 
@@ -32,7 +28,6 @@ export interface JsonRpcResultResponse {
 
 export interface JsonRpcErrorResponse {
   jsonrpc: "2.0";
-  /** `null` when the peer could not read the id of the request (parse error). */
   id: JsonRpcId | null;
   error: JsonRpcErrorObject;
 }
@@ -40,7 +35,6 @@ export interface JsonRpcErrorResponse {
 export type JsonRpcResponse = JsonRpcResultResponse | JsonRpcErrorResponse;
 export type JsonRpcMessage = JsonRpcRequest | JsonRpcNotification | JsonRpcResponse;
 
-/** Standard JSON-RPC 2.0 error codes. ACP adds its own codes in `Methods.ts` (`AcpErrorCode`). */
 export const JsonRpcErrorCode = {
   ParseError: -32700,
   InvalidRequest: -32600,
@@ -49,7 +43,6 @@ export const JsonRpcErrorCode = {
   InternalError: -32603,
 } as const;
 
-/** Why a frame could not become a message. */
 export const FrameErrorKind = {
   Parse: "parse",
   NotObject: "not_object",
@@ -80,13 +73,11 @@ function isId(v: unknown): v is JsonRpcId {
   return typeof v === "number" || typeof v === "string";
 }
 
-/** Check one decoded JSON value against the JSON-RPC 2.0 shapes. */
 export function classifyMessage(value: unknown, line: string, options: { headerOptional?: boolean } = {}): FrameEvent {
   const bad = (kind: FrameErrorKind, detail: string): FrameEvent => ({ ok: false, error: { kind, line, detail } });
   if (Array.isArray(value)) return bad(FrameErrorKind.Batch, "batches are not supported");
   if (value === null || typeof value !== "object") return bad(FrameErrorKind.NotObject, "frame is not a JSON object");
   const o = value as Record<string, unknown>;
-  // a peer that omits the header (Codex's app-server does) is read when `headerOptional`; a wrong version never is
   const headerOk = o.jsonrpc === "2.0" || (options.headerOptional === true && !("jsonrpc" in o));
   if (!headerOk) return bad(FrameErrorKind.InvalidMessage, 'missing "jsonrpc": "2.0"');
   if ("method" in o) {
@@ -109,7 +100,6 @@ export function classifyMessage(value: unknown, line: string, options: { headerO
   return { ok: true, message: o as unknown as JsonRpcMessage };
 }
 
-/** One line, no newline inside (JSON.stringify escapes newlines in strings). */
 export function serializeMessage(message: JsonRpcMessage): string {
   const line = JSON.stringify(message);
   if (line.includes("\n") || line.includes("\r")) throw new Error("serialized frame contains a raw newline");

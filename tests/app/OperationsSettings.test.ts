@@ -9,7 +9,6 @@ import { OperationField, addExecutor, applyDecisionPreset, aspectTakesDecision, 
 import { SessionsView, viewFromAddress, viewQueryValue } from "@agent-harness/app/features/operations/View";
 import { OPERATIONS } from "../../packages/core/src/operations/Names";
 
-// The pure edits of the operations value and the view of the Sessions page, against the catalogue the host serves (here the demo's, made from the core's table).
 
 const catalogue = demoCatalogue() as unknown as OperationCatalogue;
 const TITLE = { aspect: OPERATIONS["title.generate"].aspect };

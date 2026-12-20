@@ -28,10 +28,7 @@ import { DetailDialog } from "../inspect/DetailDialog";
 import { useDetail } from "../inspect/useDetail";
 import { repoDetailFields } from "./RepoDetail";
 
-// The Folders modal of the composer in a project: the project's own folders (`projects.repos.*`), the ones its sessions may reach besides the project folder.
-// There is no access to choose: a write in them asks first, as in the session's own folder. A chat has the chat list instead (`FoldersTab.tsx`).
 
-/** What a row says about the folder: the branch of a git repo, the kind otherwise. */
 const kindText = (repo: RepoView): string => (repo.kind === "git" ? branchLine(repo) : null) ?? REPO_KIND_LABEL[repo.kind];
 
 export function AddProjectFolderForm({ projectId, onAdded }: { projectId: string; onAdded: () => void }) {
@@ -122,7 +119,6 @@ function RemoveButton({ repo, busy, onRemove }: { repo: RepoView; busy: boolean;
 
 type Show = (repo: RepoView) => void;
 
-/** The path as the one tab stop of its row or card: Enter opens the detail, as a click on the rest of the row does. */
 function PathButton({ repo, onShow }: { repo: RepoView; onShow: Show }) {
   return (
     <button type="button" className="text-left font-mono text-xs font-medium break-all hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => onShow(repo)}>
@@ -187,7 +183,6 @@ export function ProjectFoldersTab({ projectId }: { projectId: string }) {
   const unavailable = list.isError && projectsNotConfigured(list.error);
   const all = list.data ?? [];
   const shown = all.filter((repo) => matchesSearch(search, repo.path, repo.name));
-  // a bounded column: the list scrolls in its own box (ScrollPages), so its header locks; the composer modal body around it would otherwise grow and scroll as a whole
   return (
     <section aria-label="Folders for this project" className="flex max-h-[min(60vh,28rem)] min-h-0 flex-col">
       <CollectionToolbar

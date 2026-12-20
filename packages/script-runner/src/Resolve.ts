@@ -5,13 +5,10 @@ import { posix, win32 } from "node:path";
 import { envValue, type EnvSource } from "./Env.ts";
 import { ScriptLanguage, ScriptRunnerError, ScriptRunnerErrorCode } from "./Types.ts";
 
-/** An interpreter ready to start: `argv` is the program and its fixed leading arguments. */
 export type ResolvedRuntime = {
   readonly language: ScriptLanguage;
   readonly argv: readonly string[];
-  /** Folders put on the script's PATH (the interpreter's own). */
   readonly pathDirs: readonly string[];
-  /** Variables the runner must set (`BUN_BE_BUN=1` when the host is the compiled sidecar). */
   readonly extraEnv: Readonly<Record<string, string>>;
 };
 
@@ -34,7 +31,6 @@ export const defaultRuntimeCache: RuntimeCache = new Map();
 const TTL_MS = 60_000;
 const DETECT_TIMEOUT_MS = 5_000;
 
-/** Run `command args` for detection: 5 s, hidden window, minimal environment, stdout and stderr together. */
 export const defaultExec: ExecFn = (command, args) =>
   new Promise((resolve) => {
     const env: Record<string, string> = {};
@@ -83,7 +79,6 @@ function processDeps(): ResolveDeps {
   };
 }
 
-/** Drop the cached runtime of a language (after a failed run) or all of them. */
 export function invalidateRuntime(language?: ScriptLanguage, cache: RuntimeCache = defaultRuntimeCache): void {
   if (language === undefined) {
     cache.clear();
@@ -92,7 +87,6 @@ export function invalidateRuntime(language?: ScriptLanguage, cache: RuntimeCache
   }
 }
 
-/** The runtime for `language`, detected once and kept for a short time; throws `runtime_missing` that says what to install. */
 export async function resolveRuntime(language: ScriptLanguage, overrides: Partial<ResolveDeps> = {}): Promise<ResolvedRuntime> {
   const deps = { ...processDeps(), ...overrides };
   const hit = deps.cache.get(language);
@@ -127,12 +121,10 @@ async function detectBun(deps: ResolveDeps): Promise<ResolvedRuntime> {
     return { language: ScriptLanguage.typescript, argv: [deps.execPath], pathDirs: [dirOf(deps.execPath, deps.platform)], extraEnv: none };
   }
   const found = deps.which("bun");
-  // an npm shim (bun.cmd) cannot be spawned without a shell on Windows (EINVAL): skip it and use the host
   if (found !== null && !SHIM.test(found)) {
     return { language: ScriptLanguage.typescript, argv: [found], pathDirs: [dirOf(found, deps.platform)], extraEnv: none };
   }
   if (deps.exists(deps.execPath) && typeof process.versions.bun === "string") {
-    // the compiled host is Bun itself: it runs a script when told so
     return { language: ScriptLanguage.typescript, argv: [deps.execPath], pathDirs: [dirOf(deps.execPath, deps.platform)], extraEnv: { BUN_BE_BUN: "1" } };
   }
   throw missing("TypeScript tools need Bun, and it was not found. Install Bun (https://bun.sh) and restart the app.");
@@ -148,14 +140,12 @@ async function detectBash(deps: ResolveDeps): Promise<ResolvedRuntime> {
       if (found === null) {
         continue;
       }
-      // dash and others have no --version: a found `sh` is taken as it is
       if (name === "sh" || (await deps.exec(found, ["--version"])).code === 0) {
         return { language, argv: [found], pathDirs: [posix.dirname(found)], extraEnv: {} };
       }
     }
     throw missing("Bash tools need bash or sh, and neither was found. Install bash.");
   }
-  // Windows: only Git Bash. Never PowerShell, never the WSL launcher in System32.
   const roots = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"].map((name) => envValue(deps.env, name, "win32")).filter((one): one is string => one !== undefined);
   const local = envValue(deps.env, "LOCALAPPDATA", "win32");
   const gitRoots = [...roots.map((root) => win32.join(root, "Git")), ...(local === undefined ? [] : [win32.join(local, "Programs", "Git")])];
@@ -190,7 +180,6 @@ async function detectPython(deps: ResolveDeps): Promise<ResolvedRuntime> {
     const found = deps.which(command);
     const program = found ?? command;
     const probe = await deps.exec(program, [...lead, "--version"]);
-    // the Microsoft Store stub exits non-zero or prints no Python 3 version
     if (probe.code === 0 && /^Python 3\./.test(probe.stdout.trim())) {
       return { language: ScriptLanguage.python, argv: [program, ...lead], pathDirs: found === null ? [] : [dirOf(found, deps.platform)], extraEnv: {} };
     }

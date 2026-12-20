@@ -5,19 +5,12 @@ import { checkPromptText, parsePrompt, serializePrompt } from "../features/setti
 import type { PromptForm } from "../features/settings/PromptCommands";
 import type { Command } from "./Commands";
 
-// The prompt commands of the person's own folder in the demo world (docs/COMMANDS.md, "Command files"): `commands.get`, `commands.save`, `commands.delete`,
-// `commands.import` and `commands.export`, with no host behind it. The commands live in memory, so a save or a delete shows in the next `commands.list`
-// (the list itself is in `Commands.ts`, which reads `own()` after the static ones). The checks are the app's own live check (`PromptCommands.ts`) put to the
-// use of a host: the same rules as the engine's file reader, not its code.
 
 export type CommandFilesHooks = {
-  /** The commands that are not the person's: a built-in, a plugin's example, a working folder's. */
   readonly fixed: () => readonly Command[];
-  /** A command as the list shows it. */
   readonly view: (command: Command, canEdit: boolean) => Record<string, unknown>;
 };
 
-/** The demo user's own prompts: one the demo has always had, which the Prompts tab can edit. */
 const SEED: readonly Command[] = [
   { name: "release-notes", description: "Draft release notes from the commits since the last tag", kind: "prompt", plugin: "commands-directory", origin: "user", requires: "run", access: "write", template: "Draft release notes from the commits since the last tag. $ARGUMENTS" },
 ];
@@ -70,7 +63,6 @@ export function createCommandFiles(hooks: CommandFilesHooks): { readonly script:
   };
   const detailOf = (command: Command): Record<string, unknown> => ({ ...hooks.view(command, own.includes(command)), template: command.template ?? "", fileText: command.kind === "prompt" ? serializePrompt(formOf(command)) : "" });
 
-  /** The form of a file the host would take, or the refusal with every reason. */
   const read = (text: string): { form: PromptForm } | { problems: string[] } => {
     const check = checkPromptText(text);
     const parsed = parsePrompt(text);

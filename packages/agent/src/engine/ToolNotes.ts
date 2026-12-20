@@ -1,7 +1,3 @@
-/**
- * What a runtime wrapper did to a call's outcome, announced before its `tool.result`: the graph's `run tools` and a
- * harness's `drive` both end a call through `announce`, so a subscriber hears the same either way.
- */
 
 import type { AiToolCall } from "../tools/Call";
 import type { AiToolCompleted, AiToolFailed } from "../tools/Contract";

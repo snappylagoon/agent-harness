@@ -3,14 +3,7 @@ import { isAbsolute, normalize } from "node:path";
 
 import { z } from "zod";
 
-/**
- * The manifest of a script tool (`tool.json` next to the entry script) and its hash.
- *
- * The file is a wire object, so its keys are snake_case. The hash covers the entry text and the manifest without its `sha256`, so an edit by hand, by
- * the model or by a sync shows as a changed hash and the tool is not run until it is accepted again.
- */
 
-/** The name of a tool: lowercase words joined by single hyphens (the rule of a skill name). */
 export const SKILL_NAME_RULE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 export const TOOL_INTERPRETERS = { bash: "bash", python: "python", typescript: "typescript" } as const;
@@ -27,7 +20,6 @@ export const TOOL_LIMITS = {
 
 export const TOOL_ACCESS = { read: "read", write: "write" } as const;
 
-/** A path inside the tool folder with `/` in it and no way out: the refusal, or null. */
 export function entryRefusal(path: string): string | null {
   const clean = normalize(path).replaceAll("\\", "/");
   if (path === "" || isAbsolute(path) || path.startsWith("/") || clean === ".." || clean.startsWith("../") || clean.split("/").includes("..")) {
@@ -62,10 +54,8 @@ export const ToolManifestSchema = z.object({
 
 export type ToolManifest = z.infer<typeof ToolManifestSchema>;
 
-/** A manifest without its hash: what a caller supplies and `createTool` completes. */
 export type ToolManifestFields = Omit<z.input<typeof ToolManifestSchema>, "sha256" | "version" | "created_at"> & { readonly created_at?: string };
 
-/** JSON with the keys of every object in order, so one manifest has one text. */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(canonical).join(",")}]`;
@@ -79,7 +69,6 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** The hash of a tool: sha256 hex over the entry text and the canonical manifest without its `sha256`. */
 export function toolHash(manifest: Omit<ToolManifest, "sha256"> | ToolManifest, entryText: string): string {
   const { sha256: _omitted, ...rest } = manifest as ToolManifest;
   return createHash("sha256").update(entryText, "utf8").update("\n").update(canonical(rest), "utf8").digest("hex");
@@ -89,7 +78,6 @@ export function verifyHash(manifest: ToolManifest, entryText: string): boolean {
   return manifest.sha256 === toolHash(manifest, entryText);
 }
 
-/** Parse the text of `tool.json`; throws with the reason when it is not a valid manifest. */
 export function parseManifest(text: string): ToolManifest {
   if (Buffer.byteLength(text, "utf8") > TOOL_LIMITS.manifestBytes) {
     throw new Error(`tool.json is over ${TOOL_LIMITS.manifestBytes} bytes`);

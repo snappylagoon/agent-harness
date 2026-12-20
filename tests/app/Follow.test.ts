@@ -4,7 +4,6 @@ import { followReducer } from "@agent-harness/app/features/chat/useFollow";
 import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 
-// The live view of a followed turn: a feed that failed clears it (the stored turn is shown instead) and says why; one behaviour per row.
 
 const running = { turnId: "t1", live: emptyLiveTurn("hello", "t1"), error: null };
 

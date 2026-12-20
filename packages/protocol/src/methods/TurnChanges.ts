@@ -5,17 +5,13 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Count, Id } from "../wire/Primitives";
 
-// What each turn changed in the session's working folder, its diff and its undo (docs/HOST.md, "Turn changes"). The host answers
-// `{ off: reason }` when there are no snapshots (no folder, snapshots disabled, a folder too large); that is a result, not an error.
 
 const str = z.string();
 
-/** Why there are no snapshots. */
 export const TurnChangesOff = z.object({ off: str.meta({ description: "The reason: no_folder, home_or_root, too_many_files, disabled, git_failed ..." }), detail: str.optional() });
 
 const ChangeStatus = z.enum(["added", "modified", "deleted", "renamed"]);
 
-/** A file a turn changed. */
 export const TurnChangeFile = z.object({
   path: str,
   status: ChangeStatus,
@@ -24,10 +20,8 @@ export const TurnChangeFile = z.object({
   removed: Count.nullable().meta({ description: "Lines removed; null for a binary file" }),
 });
 
-/** One line of a hunk: the `DiffLine` of the protocol (`kind`: same, removed, added). */
 const HunkLine = z.object({ kind: z.enum(["same", "removed", "added"]), text: str });
 
-/** A file of a turn with its unified hunks. */
 export const TurnChangeDiffFile = TurnChangeFile.extend({
   binary: z.boolean(),
   hunks: z.array(z.object({ header: str.meta({ description: "The `@@ -a,b +c,d @@` line" }), lines: z.array(HunkLine) })),

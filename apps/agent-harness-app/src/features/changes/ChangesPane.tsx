@@ -13,9 +13,6 @@ import { useChangesTarget } from "./Focus";
 import { useTurnChanges } from "./useTurnChanges";
 import type { DiffAnswer } from "./useTurnChanges";
 
-// The Changes pane of the dock (docs/APP.md, "Changes pane"): the turns of a session, newest first, with the files each changed and the lines added and removed. A file
-// opens its diff; a turn can be put back (or it and every later turn) after a confirmation that names the files. A refusal (a file changed since, another session in the
-// folder) is shown and changes nothing; a folder with no snapshots says why.
 
 type Shown = { readonly turnId: string; readonly path: string };
 type Asked = { readonly turnId: string; readonly after: boolean };
@@ -33,7 +30,6 @@ function FileRow({ file, shown, onOpen }: { file: ChangedFile; shown: boolean; o
   );
 }
 
-/** The diff of the file that is open, read when it opens (the answer for a turn that has ended does not change). */
 function OpenedDiff({ turnId, path, diff }: { turnId: string; path: string; diff: (turnId: string, path?: string) => Promise<DiffAnswer> }) {
   const [opened, setOpened] = useState<Opened>(null);
   useEffect(() => {
@@ -60,7 +56,6 @@ export function ChangesPane({ sessionId }: { sessionId: string | null }) {
   const [mode, setMode] = useState<ChangesMode>(ChangesMode.Turns);
   const root = useRef<HTMLDivElement>(null);
 
-  // the chip of a turn card asks for its turn: scroll to it
   useEffect(() => {
     if (target === null || target.sessionId !== sessionId || changes.state !== "ready") {
       return;

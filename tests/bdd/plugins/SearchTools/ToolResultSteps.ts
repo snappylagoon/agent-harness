@@ -3,17 +3,14 @@ import { expect } from "bun:test";
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import type { StepRegistry } from "../../Gherkin";
 
-/** The last tool call of a scenario: its outcome, and its output as JSON (null for a failure or an output with no body). */
 export type Called = { readonly outcome: AiToolOutcome; readonly json: unknown };
 
-/** What the result steps need of a world: the last call, and the substitution of `$name` in a feature's text. */
 export type ToolCallWorld = {
   called: Called | null;
   fill(text: string): string;
   specOf(tenant: string, tool: string): Promise<Record<string, unknown>>;
 };
 
-/** The body of a tool's output: after the first blank line. */
 export function parsed(output: string): unknown {
   const start = output.indexOf("\n\n");
   return start < 0 ? null : JSON.parse(output.slice(start + 2));
@@ -26,7 +23,6 @@ export function calledOf(world: ToolCallWorld): Called {
   return world.called;
 }
 
-/** The value at a dotted path of the last result. */
 export function resultAt(world: ToolCallWorld, path: string): unknown {
   let node: unknown = calledOf(world).json;
   for (const key of path === "" ? [] : path.split(".")) {
@@ -35,13 +31,11 @@ export function resultAt(world: ToolCallWorld, path: string): unknown {
   return node;
 }
 
-/** The text of the last result: empty for a failure. */
 export function outputOf(world: ToolCallWorld): string {
   const outcome = calledOf(world).outcome;
   return outcome.kind === "completed" ? outcome.output : "";
 }
 
-/** The `enum` values the `mode` property of a tool's input schema offers. */
 export function modesOf(schema: Record<string, unknown>): string[] {
   const found: string[] = [];
   const walk = (node: unknown): void => {
@@ -59,7 +53,6 @@ export function modesOf(schema: Record<string, unknown>): string[] {
   return found;
 }
 
-/** The steps that read the last tool call, for every world that keeps one: written once, registered on each registry. */
 export function registerToolResultSteps<W extends ToolCallWorld>(steps: StepRegistry<W>): void {
   steps.step("the call completed", (world: W) => {
     const outcome = calledOf(world).outcome;

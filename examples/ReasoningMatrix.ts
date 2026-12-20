@@ -13,16 +13,6 @@ import {
 } from "@agent-harness/core";
 import type { AiCallError, AiTurn, AiMessage } from "@agent-harness/core";
 
-// The live reasoning matrix: for every chat offering of the catalogue, (A) one tiny call at each reasoning level it declares,
-// (B) a two-turn conversation with a tool call, and (C) the cross-model switch: turn 1 on model A, turn 2 on model B with
-// turn 1's reasoning in the history. Every cell is `ok`, `refused` (with the provider's own words) or `skipped` (the account
-// cannot call that model). Sequential, tiny prompts, a pause between calls; each call has its own timeout and the run a total
-// one: a call that does not answer prints `STALE: <step>` and the run exits non-zero. Needs credentials (AWS_PROFILE, default root-dev).
-//
-//   AWS_PROFILE=root-dev bun run reasoning:matrix                  everything
-//   bun run reasoning:matrix -- --only switch                      one section: levels | tools | switch
-//   bun run reasoning:matrix -- --keys haiku55,glm53               only the offerings with these keys
-//   bun run reasoning:matrix -- --json out.json                    the cells as JSON too
 
 const CALL_TIMEOUT_MS = 90_000;
 const TOTAL_TIMEOUT_MS = 20 * 60_000;
@@ -130,7 +120,6 @@ async function turn(section: string, step: string, to: string, messages: readonl
   return result as AiTurn;
 }
 
-// A. every level, one tiny call each
 if (only === null || only === "levels") {
   for (const chat of selected) {
     const levels: (string | undefined)[] = chat.efforts.length > 0 ? [...chat.efforts, ...(chat.mandatory ? [] : ["off"])] : [undefined];
@@ -144,7 +133,6 @@ if (only === null || only === "levels") {
   }
 }
 
-// B. two turns with a tool call, on each model that takes tools and reasons (or all, without reasoning)
 if (only === null || only === "tools") {
   for (const chat of selected) {
     const level = chat.efforts.includes("medium") ? "medium" : chat.efforts[0];
@@ -170,11 +158,9 @@ if (only === null || only === "tools") {
   }
 }
 
-// C. the model switch: turn 1 on A, then turn 2 on B with A's answer (reasoning included) in the history
 const SWITCHES: readonly [string, string | undefined, string, string | undefined][] = [
   ["glm53", undefined, "haiku55", "medium"],
   ["haiku55", "medium", "glm53", undefined],
-  // Claude thinks reliably only at the top efforts (or on the older generations): these cells carry a signed block across.
   ["haiku55", "max", "glm53", undefined],
   ["sonnet55", "max", "kimik3", undefined],
   ["sonnet55", "max", "grok47", undefined],
@@ -217,8 +203,6 @@ if (only === null || only === "switch") {
   }
 }
 
-// D. Claude's signed thinking is bound to the system prompt and tools it was written under (Pi's Bedrock notes): a second turn
-// that changes either, with the first turn's thinking in the history.
 if (only === null || only === "binding") {
   for (const [key, level] of [["haiku45", "high"], ["sonnet46", "high"], ["haiku55", "max"]] as const) {
     const to = address.get(key);
@@ -238,13 +222,11 @@ if (only === null || only === "binding") {
   }
 }
 
-// Control: the reported bug, sent as it was before the adapters, straight to Bedrock with the unsigned block put back in.
 if ((only === null || only === "control") && address.has("glm53") && address.has("haiku55")) {
   const first = await turn("control", "glm53 turn 1", address.get("glm53")!, [aiMessageFromText(AiRole.USER, ASK)], undefined);
   const block = first?.message.content.find((part) => part.kind === "reasoning" && part.text !== "");
   if (first !== null && block !== undefined && block.kind === "reasoning") {
     const sdk = bedrockRuntimeClient("eu-west-1", { profile: process.env["AWS_PROFILE"] ?? null });
-    // the SDK lives in core's own node_modules
     const sdkModule = "../packages/core/node_modules/@aws-sdk/client-bedrock-runtime";
     const { ConverseCommand } = (await import(sdkModule)) as { ConverseCommand: new (input: unknown) => unknown };
     try {

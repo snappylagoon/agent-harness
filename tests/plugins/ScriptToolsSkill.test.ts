@@ -16,7 +16,6 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 const STATE_FOLDER = `.${HARNESS_NAME}`;
 
-// `script-tools` and `skills-authored` mounted together: the tool half of "Skills and tools in sync" (docs/SCRIPT_TOOLS.md, "Skill link").
 
 let kernel: IKernel;
 let work = "";
@@ -52,7 +51,6 @@ const turnTools = async (sessionId = "00000000-0000-0000-0000-000000000001") => 
   return (await row.entry.factory({ id: sessionId }, undefined as never, new AbortController().signal))?.tools;
 };
 const userRoots = (): { userDir: string; projectRoot: string | null } => ({ userDir: join(work, "tools"), projectRoot: null });
-/** The trust file's verdict on the user tool "say-hi" as it is on disk now; null when the tool is gone. */
 const userVerdict = (): string | null => {
   const file = join(toolDir("user"), "tool.json");
   return existsSync(file) ? new ToolTrust(join(work, "trust.json")).trustOf(ToolScope.user, null, "say-hi", (JSON.parse(readFileSync(file, "utf8")) as { sha256: string }).sha256) : null;
@@ -83,7 +81,7 @@ describe("the pair", () => {
 
 describe("all or nothing", () => {
   test("a skill half that fails removes the tool again and revokes its trust", async () => {
-    mkdirSync(skillDir("user"), { recursive: true }); // a folder the writer refuses to replace, though no skill is registered there
+    mkdirSync(skillDir("user"), { recursive: true });
     await expect(pair()).rejects.toThrow("the tool was removed again");
     expect(existsSync(toolDir("user"))).toBe(false);
     expect(existsSync(join(skillDir("user"), "SKILL.md"))).toBe(false);

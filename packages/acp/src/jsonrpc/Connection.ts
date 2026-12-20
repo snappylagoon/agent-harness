@@ -17,13 +17,6 @@ import {
 } from "./Messages.ts";
 import type { AcpDuplex } from "./Transport.ts";
 
-// ---- connection state: one pure reducer --------------------------------------------------------
-//
-// | state   | close_requested | transport_closed |
-// |---------|-----------------|------------------|
-// | open    | closing         | closed           |
-// | closing | closing         | closed           |
-// | closed  | closed          | closed           |
 
 export const AcpConnectionPhase = {
   Open: "open",
@@ -63,9 +56,7 @@ export function reduceAcpConnection(state: AcpConnectionState, event: AcpConnect
   }
 }
 
-// ---- errors -------------------------------------------------------------------------------------
 
-/** A JSON-RPC error: thrown by a handler to choose the reply code, and the rejection of a request the peer answered with an error. */
 export class AcpRpcError extends Error {
   constructor(
     readonly code: number,
@@ -96,7 +87,6 @@ export class AcpCancelledError extends Error {
   }
 }
 
-// ---- diagnostics --------------------------------------------------------------------------------
 
 export const AcpDiagnosticKind = {
   FrameError: "frame_error",
@@ -115,12 +105,10 @@ export type AcpDiagnostic =
   | { kind: typeof AcpDiagnosticKind.HandlerError; method: string; error: unknown }
   | { kind: typeof AcpDiagnosticKind.UnhandledNotification; method: string };
 
-// ---- the connection -----------------------------------------------------------------------------
 
 export interface AcpRequestContext {
   id: JsonRpcId;
   method: string;
-  /** Aborted when the peer sends `$/cancel_request` for this request. */
   signal: AbortSignal;
 }
 export type AcpRequestHandler = (params: unknown, ctx: AcpRequestContext) => unknown | Promise<unknown>;
@@ -128,12 +116,7 @@ export type AcpNotificationHandler = (params: unknown) => void | Promise<void>;
 
 export interface AcpConnectionOptions {
   onDiagnostic?: (d: AcpDiagnostic) => void;
-  /** Called once when the connection reaches `closed`. */
   onClosed?: (reason: string) => void;
-  /**
-   * The peer's dialect has no `"jsonrpc": "2.0"` member (Codex's app-server): none is sent, and frames without it are read.
-   * Default false: the header is sent and required.
-   */
   omitJsonRpcHeader?: boolean;
 }
 
@@ -153,7 +136,6 @@ export class AcpConnection {
   private current: AcpConnectionState = OPEN_STATE;
   private nextId = 1;
   private readonly pending = new Map<JsonRpcId, Pending>();
-  /** Ids already answered or cancelled: a second reply is a duplicate (answered) or silently late (cancelled). */
   private readonly settled = new Map<JsonRpcId, "answered" | "cancelled">();
   private readonly inbound = new Map<JsonRpcId, AbortController>();
   private readonly requestHandlers = new Map<string, AcpRequestHandler>();
@@ -207,7 +189,6 @@ export class AcpConnection {
     });
   }
 
-  /** Send a notification. Returns false (and sends nothing) when the connection is not open. */
   notify(method: string, params?: unknown): boolean {
     if (this.current.phase !== AcpConnectionPhase.Open) return false;
     try {
@@ -218,18 +199,15 @@ export class AcpConnection {
     }
   }
 
-  /** Close: reject pending requests, close the duplex. */
   close(reason = "closed by owner"): void {
     this.dispatch({ kind: AcpConnectionEventKind.CloseRequested, reason });
     try {
       this.duplex.close();
     } catch {
-      // already closed
     }
     this.dispatch({ kind: AcpConnectionEventKind.TransportClosed, reason });
   }
 
-  // ---- internals ----
 
   private dispatch(event: AcpConnectionEvent): void {
     const before = this.current;
@@ -258,7 +236,6 @@ export class AcpConnection {
     try {
       this.options.onDiagnostic?.(d);
     } catch {
-      // a diagnostic sink must not break the stream
     }
   }
 
@@ -284,7 +261,6 @@ export class AcpConnection {
     try {
       this.send(message);
     } catch {
-      // the peer is gone; the close event follows
     }
   }
 

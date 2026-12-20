@@ -1,7 +1,5 @@
 import { formatCacheHit, formatTokens, formatUsd } from "../../lib/Format";
 
-// The cells of one model call in the message options: a title and four aligned figures (the request's context, tokens in, tokens out, the share
-// served from the cache) and the cost. Plain data, so the layout (a grid of equal columns) never depends on the text.
 
 export type CallRowInput = {
   readonly purpose: string;
@@ -17,7 +15,6 @@ export type CallRowInput = {
 
 export type CallRowCells = {
   readonly title: string;
-  /** Four cells, always in this order: context, in, out, cached. A cell that has no value is "-". */
   readonly figures: readonly (readonly [label: string, value: string])[];
   readonly cost: string;
 };

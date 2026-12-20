@@ -17,13 +17,11 @@ const STATES: readonly string[] = SessionState.options;
 
 type TranscriptItems = readonly Awaited<ReturnType<AgentClient["sessions"]["transcript"]>>["items"][number][];
 
-/** The `--label k=v` items as a map; undefined when none is given. */
 function labelsOf(ctx: Context): Record<string, string> | undefined {
   const labels = parsePairs(ctx.flags.list("label"), "label");
   return Object.keys(labels).length === 0 ? undefined : labels;
 }
 
-/** The `sessions.create` input of the flags `run`, `chat`, `attach` and `sessions new` share. */
 function createInput(ctx: Context, defaults: { readonly title?: string; readonly idempotencyKey?: string }): Parameters<AgentClient["sessions"]["create"]>[0] {
   const agent = ctx.flags.string("agent");
   const agentRef = ctx.flags.string("agent-ref");
@@ -46,14 +44,12 @@ function createInput(ctx: Context, defaults: { readonly title?: string; readonly
   };
 }
 
-/** A new session from the flags `run`, `chat` and `attach` share; returns its id. */
 export async function newSession(ctx: Context, defaults: { readonly title?: string } = {}): Promise<string> {
   const created = await ctx.client.sessions.create(createInput(ctx, defaults));
   ctx.note(`new session ${created.session.id}`);
   return created.session.id;
 }
 
-/** A date or an instant as the ISO instant the server filters on. */
 function instantOf(value: string, flagName: string): string {
   const time = new Date(value);
   if (Number.isNaN(time.getTime())) {
@@ -64,7 +60,6 @@ function instantOf(value: string, flagName: string): string {
 
 const textOf = (parts: readonly { readonly kind: string }[]): string => parts.map((part) => ("text" in part && typeof part.text === "string" ? part.text : `<${part.kind}>`)).join(" ");
 
-/** The turns of a transcript: each with its messages (their ids are what `branch` takes), and with `tools` its tool calls. */
 function renderTranscript(items: TranscriptItems, options: { readonly full: boolean; readonly tools: boolean }): string[] {
   const cut = (text: string): string => (options.full ? text : shorten(text, 160));
   return items.flatMap((item) => [
@@ -219,7 +214,6 @@ const transcriptCommand: Command = {
   },
 };
 
-/** What `sessions update` and its shorthands send; `labels` replaces, so the caller passes the whole map. */
 type Change = { readonly title?: string | null; readonly state?: "active" | "closed"; readonly activeTimelineId?: string; readonly labels?: Record<string, string> };
 
 async function update(ctx: Context, sessionId: string, change: Change, verb: string): Promise<void> {
@@ -255,7 +249,6 @@ const updateCommand: Command = {
     if (title === undefined && !noTitle && timeline === undefined && set === undefined && unset.length === 0) {
       throw new UsageError("nothing to change: pass --title, --no-title, --timeline, --label or --unset-label");
     }
-    // labels are replaced as a whole on the server: merge into what the session has
     let labels: Record<string, string> | undefined;
     if (set !== undefined || unset.length > 0) {
       const current = (await ctx.client.sessions.get({ sessionId })).session.labels ?? {};
@@ -336,7 +329,6 @@ const useTimeline: Command = {
 type Tree = Record<string, unknown>;
 const isTree = (value: unknown): value is Tree => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** `[dotted key, value]` of every leaf of a settings object. */
 function leaves(tree: Tree, prefix = ""): [string, unknown][] {
   return Object.entries(tree).flatMap(([key, value]) => (isTree(value) && Object.keys(value).length > 0 ? leaves(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value] as [string, unknown]]));
 }
@@ -345,7 +337,6 @@ function pathValue(tree: Tree, key: string): unknown {
   return key.split(".").reduce<unknown>((node, part) => (isTree(node) ? node[part] : undefined), tree);
 }
 
-/** `from` with the keys of `over` laid on it, objects merged key by key. */
 function merged(from: Tree, over: Tree): Tree {
   const result: Tree = { ...from };
   for (const [key, value] of Object.entries(over)) {
@@ -771,7 +762,6 @@ const FOLLOW_FLAGS = [
   flag("on-approval", "string", "When the turn asks: ask (terminal), yes, no, fail (cancel the turn, exit 10) or wait", { value: "<mode>" }),
 ];
 
-/** Follows the turn a regenerate or an edit started (or only prints its id), and gives the exit code of the turn. */
 async function followNew(ctx: Context, sessionId: string, result: { readonly turn: { readonly id: string }; readonly timeline: { readonly id: string } }): Promise<number> {
   if (ctx.flags.bool("no-follow")) {
     ctx.print(result, () => result.turn.id);

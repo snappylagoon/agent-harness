@@ -8,18 +8,6 @@ import type { PepperSource } from "./Pepper";
 import { refusal } from "./Refusal";
 import { LAUNCH_TOKEN_ID, STATIC_HASH_PREFIX, TOKEN_PREFIX, parseApiToken, parseStaticHash, verifyTokenSecret } from "./Token";
 
-/**
- * A token listed in a plugins file, as its hash, never plaintext:
- *
- *     - id: auth
- *       module: "@agent-harness/plugin-auth/Auth"
- *       options:
- *         static:
- *           - { id: Ab12Cd34Ef56, hash: "hmac:v1:<hex>", caller: { id: ci, kind: service }, tenant: acme, scopes: ["sessions:read"] }
- *
- * `id` is the token's public id, `hash` the line `hashStaticToken` prints. A row whose `hash` is not that line is refused when the
- * options are parsed, with a plain token above all.
- */
 export const StaticRowSchema = z.strictObject({
   id: z
     .string()
@@ -54,7 +42,6 @@ export type StaticAuthenticatorInit = {
   readonly clock: Pick<IClock, "now">;
 };
 
-/** The `static` authenticator: tokens from a plugins file, held as hashes. */
 export class StaticAuthenticator implements IAuthenticator {
   readonly name = "static";
 
@@ -64,7 +51,6 @@ export class StaticAuthenticator implements IAuthenticator {
     this.byId = new Map(init.rows.map((row) => [row.id, row]));
   }
 
-  /** The ids of the rows whose `expires_at` has passed (what `doctor` warns of). */
   expiredIds(): string[] {
     const now = this.init.clock.now().getTime();
     return this.init.rows.filter((row) => row.expires_at !== undefined && Date.parse(row.expires_at) <= now).map((row) => row.id);

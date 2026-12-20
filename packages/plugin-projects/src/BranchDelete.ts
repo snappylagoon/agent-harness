@@ -8,7 +8,6 @@ import { listWorktrees } from "./Worktrees";
 export type BranchDeleteOutcome = { readonly deleted: true } | { readonly kept: true; readonly reason: TaskFolderErrorReason };
 
 export interface IBranchDeleteOptions {
-  /** The default branch of the repo: the target when the recorded base is missing or does not resolve. */
   readonly defaultBranch?: string | null;
 }
 
@@ -20,18 +19,11 @@ function tryGit(repoPath: string, args: readonly string[], git: GitRunner): stri
   }
 }
 
-/** The tip of a branch (a commit id), or null when the branch is gone. */
 export function branchTip(repoPath: string, branch: string, git: GitRunner = runGit): string | null {
   const out = tryGit(repoPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`], git);
   return out === null || out === "" ? null : out;
 }
 
-/**
- * Deletes `branch` only when it is proven merged. `expectedOid` is the tip read before the worktree was removed. The branch is
- * kept when its tip moved (`head_moved`), is checked out in another worktree (`in_use`), is not an ancestor of the recorded base
- * (`unmerged`), or no base nor default branch resolves (`base_missing`). A branch that is already gone counts as deleted. The
- * delete is a compare-and-delete (`update-ref -d <ref> <oid>`): never `branch -d` and never `branch -D`. The caller holds the repo lock.
- */
 export function deleteBranchIfMerged(
   repoPath: string,
   branch: string | null,

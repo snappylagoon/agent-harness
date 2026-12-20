@@ -4,16 +4,9 @@ import { join } from "node:path";
 
 import { createHost } from "@agent-harness/host";
 
-// A consumer of the packages, through the host only (docs/GETTING_STARTED.md; the same run is tests/host/Consumer.test.ts):
-// boot from a plugins file of package specifiers, create a session, run a scripted turn with a tool call, search memory and
-// history, read a turn back. Offline: a scripted model, a libSQL file in a temp folder. `none` (the default) searches by words;
-// `fake` embeds with the scripted embedder (hybrid and semantic modes).
-//
-//   bun examples/consumer-sessions.ts [none|fake]
 const mode = process.argv[2] ?? "none";
 const work = mkdtempSync(join(tmpdir(), "consumer-sessions-"));
 mkdirSync(join(work, "data"));
-// the plugins file names its store as ./data/consumer.db, relative to where the process runs
 process.chdir(work);
 
 const host = await createHost({
@@ -33,7 +26,6 @@ try {
   console.log("turn 2", second.turn.state);
 
   await host.addMemory({ caller, sessionId: session.id, kind: "preference", statement: "The user likes pelicans" });
-  // what the turns queued for embedding is embedded now (a long-running host would call start() instead)
   console.log("drained", JSON.stringify((await host.drain())?.claimed ?? null));
 
   const history = await host.searchHistory({ caller, query: "pelicans" });
@@ -44,6 +36,5 @@ try {
   console.log("read", read.turns.length, "turn");
   console.log("explain embedding:", JSON.stringify(await host.explain("embedding")));
 } finally {
-  // the unit first, then the kernel
   await host.dispose();
 }

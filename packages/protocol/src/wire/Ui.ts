@@ -3,21 +3,14 @@ import { z } from "zod";
 import { OpenMap } from "./Primitives";
 import { verbatim } from "./Verbatim";
 
-// The UI contribution manifest (docs/specs/UI_SLOTS.md): what a plugin or a `config/ui/` file hands the desktop app to put in a slot. It is
-// data, never code: the app maps each `kind` to a renderer it owns. The one validator below (`UiEntry`) is what the host runs when an
-// entry is registered, so the app receives only entries that passed it (and still ignores anything it does not know).
 
-/** The manifest version this build serves. An entry written for a higher one is not served; a client that knows less skips what it cannot read. Contract 8 is add-only: an `app.pane` entry may declare `replaces` (one of `UI_REPLACEABLE_PANES`) to draw a built-in pane kind; contract 7 entries still validate. Contract 7 added the slot `app.pane` (a pane of the dock) and `api.pane` to a module in it; contract 6 entries still validate. Contract 6 added `api.composer` and `api.chat` to a module (the composer host API). */
 export const UI_CONTRACT = 8;
 
-/** The built-in pane kinds an `app.pane` entry may replace (`replaces`, contract 8): the same strings as the dock's pane kinds. */
 export const UiReplaceablePane = { Chat: "chat", Terminal: "terminal", Browser: "browser", Tasks: "tasks" } as const;
 export type UiReplaceablePane = (typeof UiReplaceablePane)[keyof typeof UiReplaceablePane];
 export const UI_REPLACEABLE_PANES = Object.values(UiReplaceablePane) as [UiReplaceablePane, ...UiReplaceablePane[]];
-/** The first contract that takes `replaces` on an `app.pane` entry. */
 export const UI_PANE_REPLACES_SINCE = 8;
 
-/** The slots: the six of contract 1, the chat's own places of contracts 2 and 3, and the right sidebar, the floating surface, the composer and the palette of contract 4, and the dock's plugin pane of contract 7 (`UI_SLOT_SINCE`). The chat's places of contracts 2 and 3 are add-only; the composer is the one a plugin may replace. */
 export const UiSlotId = {
   AppNavItem: "app.nav.item",
   TurnAssistantActions: "chat.turn.assistant.actions",
@@ -71,7 +64,6 @@ const DATA_KINDS: readonly UiKind[] = [UiKind.KeyValue, UiKind.Table, UiKind.Mar
 const TURN_KINDS: readonly UiKind[] = [...DATA_KINDS, UiKind.Button];
 const THREAD_KINDS: readonly UiKind[] = [...TURN_KINDS, UiKind.Link];
 
-/** The kinds each slot accepts. */
 export const UI_SLOT_KINDS: Readonly<Record<UiSlotId, readonly UiKind[]>> = {
   [UiSlotId.AppNavItem]: [UiKind.Link, UiKind.Panel, UiKind.Screen, UiKind.Command, UiKind.Module],
   [UiSlotId.TurnAssistantActions]: [UiKind.Button],
@@ -101,7 +93,6 @@ export const UI_SLOT_KINDS: Readonly<Record<UiSlotId, readonly UiKind[]>> = {
   [UiSlotId.AppPane]: [UiKind.Panel, UiKind.Module],
 };
 
-/** The manifest contract each slot first appeared in. An entry for a slot is not served to a host or read by an app older than that. */
 export const UI_SLOT_SINCE: Readonly<Record<UiSlotId, number>> = {
   [UiSlotId.AppNavItem]: 1,
   [UiSlotId.TurnAssistantActions]: 1,
@@ -131,7 +122,6 @@ export const UI_SLOT_SINCE: Readonly<Record<UiSlotId, number>> = {
   [UiSlotId.AppPane]: 7,
 };
 
-/** The bindings (`${name}`) a slot's context offers; `tool.input.<path>` and `tool.output.<path>` read JSON by path (`TOOL_BINDING`). */
 const SESSION = ["session.id", "session.type"] as const;
 const TURN = ["turn.id", "turn.state", ...SESSION] as const;
 export const UI_SLOT_BINDINGS: Readonly<Record<UiSlotId, readonly string[]>> = {
@@ -164,36 +154,28 @@ export const UI_SLOT_BINDINGS: Readonly<Record<UiSlotId, readonly string[]>> = {
 };
 export const TOOL_BINDING = /^tool\.(?:input|output)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*$/;
 
-/** How many entries a slot shows: `many` sorts them by `order`; `one` takes a single entry per cell, and a second at the same order is a conflict (refused when registered). */
 export const UiCardinality = { Many: "many", One: "one" } as const;
 export type UiCardinality = (typeof UiCardinality)[keyof typeof UiCardinality];
 
-/** The area that owns a slot: the app shell, the chat, or the settings screen. */
 export const UiSlotScope = { App: "app", Chat: "chat", Settings: "settings" } as const;
 export type UiSlotScope = (typeof UiSlotScope)[keyof typeof UiSlotScope];
 
-/** The cardinality of each slot: `many`, except the composer, which shows one entry (the winner by `priority`). */
 export const UI_SLOT_CARDINALITY: Readonly<Record<UiSlotId, UiCardinality>> = Object.fromEntries(
   UI_SLOT_IDS.map((slot) => [slot, slot === UiSlotId.ChatComposer ? UiCardinality.One : UiCardinality.Many]),
 ) as Record<UiSlotId, UiCardinality>;
 
-/** The area of each slot, from the first segment of its id (`app.*`, `settings.*`; the rest are the chat's). */
 export const UI_SLOT_SCOPE: Readonly<Record<UiSlotId, UiSlotScope>> = Object.fromEntries(
   UI_SLOT_IDS.map((slot) => [slot, slot.startsWith("app.") ? UiSlotScope.App : slot.startsWith("settings.") ? UiSlotScope.Settings : UiSlotScope.Chat]),
 ) as Record<UiSlotId, UiSlotScope>;
 
-/** Where entries sort when they say nothing: an entry's `order` is its priority (lower first). The built-ins register with source `builtin` and sit below this band. */
 export const UI_SLOT_PRIORITY = { defaultOrder: 100, sources: ["builtin", "plugin"] } as const;
 
 const REPLACEABLE_SLOTS: readonly UiSlotId[] = [UiSlotId.ChatComposer, UiSlotId.AppNavItem, UiSlotId.SettingsTab, UiSlotId.PaletteItem, UiSlotId.AppPane];
 
-/** Whether a plugin may replace or hide what the app puts in the slot itself (`replaces`, `hidden`): the composer, the nav, settings and palette built-ins, and the dock's built-in pane kinds (`app.pane` names a kind of `UI_REPLACEABLE_PANES`, not an `app/` id). */
 export const UI_SLOT_REPLACEABLE: Readonly<Record<UiSlotId, boolean>> = Object.fromEntries(UI_SLOT_IDS.map((slot) => [slot, REPLACEABLE_SLOTS.includes(slot)])) as Record<UiSlotId, boolean>;
 
-/** The built-ins no entry may replace or hide, whatever the slot: the surfaces that keep the person in control (UI_SLOTS.md, "Protected surfaces"). */
 export const UI_PROTECTED_BUILTINS = ["app/approval", "app/send", "app/stop", "app/settings"] as const;
 
-/** One row of the slot catalogue: what an author (or the agent) needs to know about a slot before writing for it. */
 export const UiSlotCatalogRow = z.object({
   id: z.string().meta({ description: "The slot id" }),
   since: z.number().int().meta({ description: "The manifest contract the slot first appeared in" }),
@@ -206,7 +188,6 @@ export const UiSlotCatalogRow = z.object({
 });
 export type UiSlotCatalogRow = z.infer<typeof UiSlotCatalogRow>;
 
-/** The slot catalogue, built from the tables above (never written by hand): one row per slot. */
 export function uiSlotCatalog(): UiSlotCatalogRow[] {
   return UI_SLOT_IDS.map((id) => ({
     id,
@@ -232,7 +213,6 @@ function distance(a: string, b: string): number {
   return row[b.length] ?? 0;
 }
 
-/** The name closest to `wanted` by edit distance when it is near enough to be a typo, or undefined. The one home of "did you mean". */
 export function uiClosest(wanted: string, names: readonly string[]): string | undefined {
   const lower = wanted.toLowerCase();
   let best: string | undefined;
@@ -247,31 +227,25 @@ export function uiClosest(wanted: string, names: readonly string[]): string | un
   return best !== undefined && bestDistance <= Math.max(2, Math.floor(Math.max(wanted.length, best.length) / 3)) ? best : undefined;
 }
 
-/** `; did you mean "x"?` when one name is close to what was written, else an empty string. */
 export function uiDidYouMean(wanted: unknown, names: readonly string[]): string {
   const near = typeof wanted === "string" || typeof wanted === "number" ? uiClosest(String(wanted), names) : undefined;
   return near === undefined ? "" : `; did you mean "${near}"?`;
 }
 
-/** `available: a, b, c` and, when one is close, `did you mean "x"?`: the tail of a refusal that names an unknown member. */
 export function uiAvailable(wanted: unknown, names: readonly string[]): string {
   return `available: ${names.join(", ")}${uiDidYouMean(wanted, names)}`;
 }
 
-/** The message for a slot that is not in the tables: it names the plugin and the slot, and lists every valid id. */
 export function uiUnknownSlotProblem(owner: string, slot: unknown): string {
   const wanted = String(slot);
   const near = [...UI_SLOT_IDS].sort((x, y) => distance(x, wanted) - distance(y, wanted)).slice(0, 3);
   return `plugin "${owner}" names slot "${wanted}", which does not exist (nearby: ${near.join(", ")}; ${uiAvailable(wanted, UI_SLOT_IDS)}; \`ui.slots.list\` lists them all)`;
 }
 
-/** Slots with no session in their context. Only a screen and a palette item may still run a command there: it runs in the session the person has open. */
 const NO_SESSION_SLOTS: readonly UiSlotId[] = [UiSlotId.AppNavItem, UiSlotId.SettingsTab, UiSlotId.AppFloating, UiSlotId.PaletteItem, UiSlotId.AppPane];
 
-/** Slots whose context holds a session: only there (or in a screen or palette item) may an action run a command. */
 const SESSION_SLOTS: readonly UiSlotId[] = UI_SLOT_IDS.filter((slot) => !NO_SESSION_SLOTS.includes(slot));
 
-/** What an `app` action may name: navigation and the menus, not the acts that send, change or delete. */
 export const UI_APP_ACTIONS = [
   "new_session",
   "open_session",
@@ -289,13 +263,10 @@ export const UI_APP_ACTIONS = [
   "show_help",
 ] as const;
 
-/** The read-only methods a badge may count. They run with the viewer's own token. */
 export const UI_BADGE_METHODS = ["plugins.list", "skills.list", "tools.list", "commands.list"] as const;
 
-/** The read-only methods a block's `source` may call (the badge methods and more). They run with the viewer's own token. */
 export const UI_DATA_METHODS = [...UI_BADGE_METHODS, "sessions.list", "projects.list", "files.tree"] as const;
 
-/** The icons an entry may name (lucide, kebab-case). The app has one component for each; anything else is refused. */
 export const UI_ICONS = [
   "bell", "book-open", "bookmark", "bug", "chart-bar", "circle-help", "clock", "code", "copy", "database", "download", "external-link", "file-text", "flag", "folder",
   "globe", "info", "layout-dashboard", "lightbulb", "link", "list", "pencil", "pin", "play", "plus", "puzzle", "search", "settings", "share", "sparkles", "star", "tag",
@@ -309,7 +280,6 @@ const label = str.min(1).max(UI_LIMITS.label);
 const cell = str.max(UI_LIMITS.cell);
 const icon = z.enum(UI_ICONS);
 
-// ── when ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type UiWhen =
   | { readonly route?: string; readonly session_type?: string; readonly tool?: string }
@@ -332,13 +302,11 @@ const whenDepth = (when: UiWhen): number => {
   return "not" in when ? 1 + whenDepth(when.not) : 1;
 };
 
-// ── actions ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const args = z.record(str.min(1).max(60), str.max(UI_LIMITS.arg)).refine((record) => Object.keys(record).length <= UI_LIMITS.args, `at most ${UI_LIMITS.args} arguments`);
 const params = z.record(str.min(1).max(60), z.union([str.max(UI_LIMITS.arg), z.number(), z.boolean()])).refine((record) => Object.keys(record).length <= UI_LIMITS.args, `at most ${UI_LIMITS.args} params`);
 const routePath = str.regex(/^\/[A-Za-z0-9/_$.{}:-]*$/).max(200);
 
-/** What a button or a form does: an app act from a short list, a move to an app route (`navigate`), or a command run in the session (so it goes through the commands' own approval and confirmation). */
 export const UiActionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("app"), id: z.enum(UI_APP_ACTIONS), args: args.optional() }),
   z.strictObject({ type: z.literal("navigate"), to: routePath }),
@@ -346,9 +314,7 @@ export const UiActionSchema = z.discriminatedUnion("type", [
 ]);
 export type UiAction = z.infer<typeof UiActionSchema>;
 
-// ── blocks and kinds ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Where a block reads its data from: one read-only method, its parameters, and when to read again (`on_change` follows the app's own events). */
 const dataSource = z.strictObject({
   method: str.refine((method) => (UI_DATA_METHODS as readonly string[]).includes(method), {
     error: (found) => `method "${String(found.input)}" is not a data method (allowed: ${UI_DATA_METHODS.join(", ")}; ${uiAvailable(found.input, UI_DATA_METHODS)})`,
@@ -356,7 +322,6 @@ const dataSource = z.strictObject({
   params: z.record(str, str.max(200)).optional(),
   refresh: z.union([z.literal("on_change"), z.number().int().min(UI_LIMITS.refresh.min).max(UI_LIMITS.refresh.max)]).optional(),
 });
-/** A dotted path into one item of a result (`title`, `workspace.path`). */
 const fieldPath = str.regex(/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/).max(120);
 
 const KeyValueBlock = z.strictObject({
@@ -456,7 +421,6 @@ const Screen = z.strictObject({
   layout: z.enum(["stack", "columns", "tabs"]),
   sections: z.array(z.strictObject({ title: label.optional(), blocks: z.array(AnyBlock).min(1).max(UI_LIMITS.blocks) })).min(1).max(UI_LIMITS.sections),
 });
-/** The one command record: the app projects it into the palette and, in `app.nav.item`, into the nav. */
 const Command = z.strictObject({
   ...base,
   kind: z.literal(UiKind.Command),
@@ -466,13 +430,11 @@ const Command = z.strictObject({
   shortcut: str.regex(/^(?:(?:mod|ctrl|alt|shift)\+)*[a-z0-9]$/).optional(),
 });
 
-/** A path inside the plugin folder: relative, no `..`, no leading or doubled slash, one extension. */
 const moduleFile = (extension: string) =>
   str
     .regex(new RegExp(`^[A-Za-z0-9_./-]+\\.${extension}$`))
     .max(120)
     .refine((path) => !path.startsWith("/") && !path.includes("//") && !path.split("/").includes(".."), "a module file is a relative path inside the plugin folder (no leading slash, no `..`)");
-/** A module: code the plugin ships (a built `.js`), rendered by the app inside the slot. The data kinds stay the default; this is the escape hatch. */
 const Module = z.strictObject({
   ...base,
   kind: z.literal(UiKind.Module),
@@ -498,7 +460,6 @@ const UiShapes = z.discriminatedUnion("kind", [
   z.strictObject({ ...base, ...MarkdownBlock.shape }),
 ]);
 
-/** Every string in a value, depth first, with the path that reaches it. */
 function* strings(value: unknown, path: string): Generator<{ path: string; text: string }> {
   if (typeof value === "string") {
     yield { path, text: value };
@@ -513,7 +474,6 @@ function* strings(value: unknown, path: string): Generator<{ path: string; text:
   }
 }
 
-/** The actions an entry holds, wherever it holds them (a button, a form's submit in a block, a form that is the entry). */
 function actionsOf(entry: { readonly [key: string]: unknown }): UiAction[] {
   const found: UiAction[] = [];
   const visit = (value: unknown): void => {
@@ -533,7 +493,6 @@ function actionsOf(entry: { readonly [key: string]: unknown }): UiAction[] {
 
 type Block = z.infer<typeof AnyBlock>;
 
-/** The reasons one block is malformed beyond its shape: a block holds its data or a `source` with the fields that map it, never both. */
 function blockProblems(block: Block): string[] {
   const found: string[] = [];
   const has = (...names: string[]): boolean => names.some((name) => (block as Record<string, unknown>)[name] !== undefined);
@@ -594,7 +553,6 @@ function blockProblems(block: Block): string[] {
   return found;
 }
 
-/** The blocks an entry holds directly (a panel's, a screen's sections', or the entry itself when it is a bare block). */
 function blocksOf(entry: UiEntryShape): { block: Block; path: (string | number)[] }[] {
   if (entry.kind === UiKind.Panel) {
     return entry.blocks.map((block, index) => ({ block, path: ["blocks", index] }));
@@ -610,7 +568,6 @@ function blocksOf(entry: UiEntryShape): { block: Block; path: (string | number)[
 
 type UiEntryShape = z.infer<typeof UiShapes>;
 
-/** A manifest entry: one contribution to one slot. Everything the host will serve passed this. */
 export const UiEntry = UiShapes.superRefine((entry, context) => {
   const issue = (message: string, path: (string | number)[] = []): void => context.addIssue({ code: "custom", message, path });
   if (!UI_SLOT_KINDS[entry.slot].includes(entry.kind)) {
@@ -697,13 +654,11 @@ export const UiEntry = UiShapes.superRefine((entry, context) => {
 });
 export type UiEntry = z.infer<typeof UiEntry>;
 
-/** The result of `ui.slots.list`: the catalogue and the contract served. */
 export const UiSlotsResult = z.object({
   contract: z.number().int().meta({ description: "The manifest contract this host serves" }),
   slots: z.array(UiSlotCatalogRow),
 });
 
-// The parts of a zod schema the refusal walker reads (zod 4 keeps them under `_zod.def`).
 interface SchemaNode {
   _zod: { def: { type: string; innerType?: SchemaNode; in?: SchemaNode; element?: SchemaNode; shape?: Record<string, SchemaNode>; options?: SchemaNode[]; getter?: () => SchemaNode; discriminator?: string }; values?: Set<unknown> };
 }
@@ -714,7 +669,6 @@ const unwrap = (node: SchemaNode): SchemaNode => {
   return inner === undefined ? node : unwrap(inner);
 };
 
-/** The union options whose object shape fits the input (the discriminator value matches), or every option when none says. */
 function fittingOptions(union: SchemaNode, input: unknown): SchemaNode[] {
   const { options = [], discriminator } = union._zod.def;
   const value = discriminator === undefined || typeof input !== "object" || input === null ? undefined : (input as Record<string, unknown>)[discriminator];
@@ -722,7 +676,6 @@ function fittingOptions(union: SchemaNode, input: unknown): SchemaNode[] {
   return fit.length > 0 ? fit : options;
 }
 
-/** The schema nodes a path reaches in the input (several when a union does not say which option applies). */
 function nodesAt(roots: SchemaNode[], path: readonly PropertyKey[], input: unknown): SchemaNode[] {
   let nodes = roots.map(unwrap);
   let value = input;
@@ -747,12 +700,10 @@ function nodesAt(roots: SchemaNode[], path: readonly PropertyKey[], input: unkno
 
 const valueAt = (input: unknown, path: readonly PropertyKey[]): unknown => path.reduce<unknown>((value, key) => (typeof value === "object" && value !== null ? (value as Record<PropertyKey, unknown>)[key] : undefined), input);
 
-/** The keys the object at a path of the input may have, read from the schema that enforces them (never listed by hand). */
 function keysAt(schema: unknown, path: readonly PropertyKey[], input: unknown): string[] {
   return [...new Set(nodesAt([schema as SchemaNode], path, input).flatMap((node) => Object.keys(node._zod.def.shape ?? {})))];
 }
 
-/** Zod's issues as `path: message` lines. An unknown member (slot, kind, field, icon, method, block kind, key) ends with `available: ...` and, when one is close, `did you mean "x"?`. */
 export function uiSchemaProblems(schema: unknown, input: unknown, issues: readonly z.core.$ZodIssue[], root: string): string[] {
   return issues.map((found) => {
     const where = found.path.join(".") || root;
@@ -777,15 +728,12 @@ export function uiSchemaProblems(schema: unknown, input: unknown, issues: readon
   });
 }
 
-/** The reasons an entry is refused, one line each (`path: message`), or an empty list. */
 export function uiEntryProblems(entry: unknown): string[] {
   const parsed = UiEntry.safeParse(entry);
   return parsed.success ? [] : uiSchemaProblems(UiEntry, entry, parsed.error.issues, "(entry)");
 }
 
-// ── the wire view ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** One served entry. The manifest keeps the keys its author wrote (`session_type`, `key_value`), so it is `verbatim`. */
 export const UiContributionView = z.object({
   id: str.meta({ description: "`<owner>/<id>`: the owner is the plugin row that registered it" }),
   owner: str,
@@ -802,7 +750,6 @@ export const UiContributionView = z.object({
     .meta({ description: "Only for a `module` entry: where the app loads its code from" }),
 });
 
-/** The version of the served-list shape (`items`, `owners`, `refusals`) an app can rely on. */
 export const UI_MANIFEST_VERSION = 1;
 
 export const UiContributionsResult = z.object({

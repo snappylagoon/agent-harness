@@ -10,8 +10,6 @@ import type { HostOptions, IHost } from "@agent-harness/host";
 import { projectsBaseOf } from "@agent-harness/host/methods/Projects";
 import { runGit } from "@agent-harness/plugin-projects";
 
-// The projects methods of the host over a temporary projects base and temporary git repositories: the service's own rules are in
-// tests/sessions/Projects.test.ts; this proves the host runs it committed, with the access policy, the base and the folder list.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -39,7 +37,6 @@ async function open(extra: Partial<HostOptions> = {}) {
   return { host, dir };
 }
 
-/** A git repository with one commit, in a folder of its own. */
 function gitRepo(dir: string, name: string): string {
   const path = join(dir, name);
   mkdirSync(path, { recursive: true });
@@ -54,7 +51,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -69,7 +65,6 @@ describe("a project over its life", () => {
 
     const repo = await host.addProjectRepo({ caller: ann, projectId: made.project.id, path: gitRepo(dir, "web") });
     expect(repo).toMatchObject({ name: "web", kind: "git" });
-    // the repo stays in the project: it is not written into the library of workspace folders (tests/host/LibraryLeak.test.ts)
     expect(host.listWorkspaceFolders().items).toEqual([]);
     const got = await host.getProject({ caller: ann, projectId: "my-app" });
     expect(got.project.kind).toBe(ProjectKind.Coding);

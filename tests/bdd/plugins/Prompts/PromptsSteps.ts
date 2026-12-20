@@ -34,7 +34,6 @@ async function eventually(check: () => void, ms = 4000): Promise<void> {
   }
 }
 
-/** One scenario: a kernel with a scripted model and our loop, a prompts folder in a temp dir, and an agent built from the registries. */
 export class PromptsWorld {
   kernel: IKernel | undefined;
 
@@ -42,7 +41,6 @@ export class PromptsWorld {
 
   readonly refusals: IPromptRefusal[] = [];
 
-  /** The operations' settings of the session type, as the agent is given them. */
   settings: Record<string, unknown> = {};
 
   get live(): IKernel {
@@ -56,7 +54,6 @@ export class PromptsWorld {
     return join(this.dir, "prompts");
   }
 
-  /** What the scripted model was sent, request by request, as text. */
   get requests(): string[] {
     const binding = this.live.root.providers.require("fake").factory() as unknown as FakeBinding;
     return binding.requests.map((request) => textOfRequest(request));
@@ -112,7 +109,6 @@ steps.step("I unmount the prompts plugin", async (world: PromptsWorld) => {
 });
 
 steps.step("the session type sets the {string} prompt to {string}", (world: PromptsWorld, operation: string, text: string) => {
-  // `operation` is the table's id (`decisions.decide`): the prompt is that operation's own override
   const [aspect, name] = operation.split(".") as [string, string];
   world.settings = { operations: { [aspect]: { operations: { [name]: { prompt: text } } } } };
 });

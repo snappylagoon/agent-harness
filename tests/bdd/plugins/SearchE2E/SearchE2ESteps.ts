@@ -26,7 +26,6 @@ import { outputOf, parsed, registerToolResultSteps, resultAt } from "../SearchTo
 import type { Called } from "../SearchTools/ToolResultSteps";
 import { SearchJournalWorld, searchJournalSteps } from "../SearchJournal/SearchJournalSteps";
 
-/** The team policy of a scenario: a session is its owner's, and its team's (the label `team`). */
 class TeamPolicy extends OwnerOnly {
   constructor(readonly teams: Map<string, string>) {
     super();
@@ -43,17 +42,14 @@ class TeamPolicy extends OwnerOnly {
   }
 }
 
-/** A policy that lets people view what the owner-only one does, and read edges and summaries, never whole turns. */
 class NoFullReads extends OwnerOnly {
   override canReadFull(): boolean {
     return false;
   }
 }
 
-/** What a session owned, noted before it is deleted: every owner a vector, a summary or a job can hang from. */
 type Noted = { readonly sessionId: string; readonly tenant: string; readonly turnIds: string[]; readonly summaryIds: string[]; readonly factIds: string[] };
 
-/** A word that the hashing embedder puts in the same dimension as `word` and that is not `word`: its synonym, by construction. */
 function twinOf(word: string, dimensions: number): string {
   const target = embeddingBucketOf(word, dimensions);
   for (let index = 0; index < 1_000_000; index += 1) {
@@ -65,25 +61,20 @@ function twinOf(word: string, dimensions: number): string {
   throw new Error(`no twin of ${word}`);
 }
 
-/** Scenarios that cross the packages: a real session of turns, the journal, the embedder, the four tools, one store. */
 export class SearchE2EWorld extends SearchJournalWorld {
-  /** The embedding models' input window in tokens, and inputs per call. */
   window = 8000;
 
   batch = 64;
 
-  /** A narrower fake embedding model: its id and size. */
   narrow: { readonly model: string; readonly dimensions: number } | null = null;
 
 
-  /** How many steps a turn may take; none: the default. */
   maxSteps: number | null = null;
 
   policy: IAccessPolicy = new OwnerOnly();
 
   readonly teams = new Map<string, string>();
 
-  /** The most of the facts a call may reach (the agent's scope). */
   scope: Record<string, unknown> = {};
 
   called: Called | null = null;
@@ -137,18 +128,15 @@ export class SearchE2EWorld extends SearchJournalWorld {
     await super.openNamed(name, owner, tenant);
   }
 
-  /** The host's search model changes: new turns queue for it, and a search embeds the query with it. */
   async switchModel(model: string | null): Promise<void> {
     await this.useEmbedder(model);
   }
 
-  /** The turns of a session, in the order they were told. */
   turnsOf(name: string) {
     const one = this.sessionOf(name);
     return this.outputs.filter((out) => out.turn.sessionId === one.id).map((out) => out.turn);
   }
 
-  /** `$sid_s1` is the id of the session `s1`, `$turn_s1_2` of its second turn, `$twin_word` a word the hashing embedder cannot tell from `word`, `$hit_turn_1`/`$hit_session_1` what the last search found. */
   override fill(text: string): string {
     return super
       .fill(text)
@@ -175,7 +163,6 @@ export class SearchE2EWorld extends SearchJournalWorld {
     this.outputs.push(out);
   }
 
-  /** A turn of `name` with these messages written straight to the store, its edges made and queued as the journal would: for what the turn runner cannot take in (a message holding a file, see the known bug in WholePath.feature). */
   async storeTurn(name: string, messages: readonly AiMessage[]): Promise<void> {
     const one = this.sessionOf(name);
     const uow = this.sessionEnv.uow;
@@ -216,7 +203,6 @@ export class SearchE2EWorld extends SearchJournalWorld {
     return this.drains[this.drains.length - 1]!;
   }
 
-  /** The four tools of a tenant, over this world's store, policy and embedding. */
   runtimes(tenant: string): IAiToolRuntime[] {
     const world = this;
     return searchTools({
@@ -251,7 +237,6 @@ const steps = searchE2ESteps;
 
 const words = (count: number, prefix: string): string => Array.from({ length: count }, (_, index) => `${prefix}${index}`).join(" ");
 
-// ── the deployment ──
 
 steps.step("the host embeds with {string}", async (world: SearchE2EWorld, model: string) => {
   await world.useEmbedder(model);
@@ -282,7 +267,6 @@ steps.step("{string} is in the team {string}", (world: SearchE2EWorld, person: s
 });
 
 steps.step("the session {string} is of the team {string}", async (world: SearchE2EWorld, name: string, team: string) => {
-  // the way a person labels a session: through the service, which also hands the labels to the sub-agents' sessions
   const one = world.sessionOf(name);
   const current = (await world.sessionEnv.uow.sessions.get(one.id))!;
   await updateSession(one.tenant === world.hostTenant ? world.sessionEnv : { ...world.sessionEnv, access: new OwnerOnly(one.tenant) }, {
@@ -301,7 +285,6 @@ steps.step("the agent may reach only the facts of the agents {string}", (world: 
   world.scope = { agentRefs: agents.split(",").map((one) => one.trim()) };
 });
 
-// ── what people say ──
 
 steps.step("the session {string} is told {string} within {int} steps", async (world: SearchE2EWorld, name: string, text: string, steps: number) => {
   world.maxSteps = steps;
@@ -339,7 +322,6 @@ steps.step("a turn is stored in the session {string} asking {string} with a pict
   await world.storeTurn(name, [asked, aiMessageFromText(AiRole.ASSISTANT, answer, { id: crypto.randomUUID() })]);
 });
 
-// ── the embedder ──
 
 steps.step("the embedder drains every kind", async (world: SearchE2EWorld) => {
   await world.drainAll();
@@ -440,7 +422,6 @@ steps.step("the edges of the turn {int} of the session {string} are {string}", a
   expect(edges.map((edge) => `${edge.edge}:${edge.role}`).join(", ")).toBe(expected);
 });
 
-// ── calling the tools ──
 
 steps.step("{string} of tenant {string} calls {string} with", async (world: SearchE2EWorld, person: string, tenant: string, tool: string, text: string) => {
   const runtime = await world.runtimeOf(world.fill(tenant), tool);
@@ -496,9 +477,7 @@ steps.step("the fact {int} of the result says {string}", (world: SearchE2EWorld,
   expect((at(world, "facts") as { statement: string }[])[number - 1]!.statement).toBe(statement);
 });
 
-// ── schemas ──
 
-// ── deletion, sub-agents ──
 
 steps.step("what the session {string} owns is noted", async (world: SearchE2EWorld, name: string) => {
   const one = world.sessionOf(name);
@@ -559,7 +538,6 @@ steps.step("the sub-agent session of {string} is called {string}", async (world:
   const children = await listSubAgentSessions(world.sessionEnv, { caller: AiCallerSchema.parse({ id: one.owner }), sessionId: one.id });
   await world.sessionEnv.uow.commit();
   world.named.set(as, { id: children[0]!.id, owner: one.owner, tenant: one.tenant });
-  // its turns are those the store holds: the world lists a turn of the lead's own only, so keep the child's turn ids by name
   const turns = await world.sessionEnv.uow.turns.onTimeline(children[0]!.activeTimelineId!);
   await world.sessionEnv.uow.commit();
   for (const turn of turns) {

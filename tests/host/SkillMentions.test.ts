@@ -13,8 +13,6 @@ import { SessionEventKind } from "@agent-harness/sessions";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "./QuietChat";
 
-// `$skill` mentions through the host's message gate and `commands.run` (docs/COMMANDS.md, "Skill mentions"): the registered skills a message names
-// are appended as blocks, the hook records each, and nothing happens without `expandCommands`.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -60,19 +58,16 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
 
-/** What the model is sent as the user's message of a turn: its stored text, once the turn has ended. */
 async function sentText(host: IHost, sessionId: string, turnId: string): Promise<string> {
   const stop = Date.now() + 20_000;
   for (;;) {
     const got = await host.getTurn({ caller: ann, sessionId, turnId });
     if (!["pending", "running"].includes(got.turn.state)) {
       const message = got.messages.find((stored) => stored.message.role.value === "user")?.message;
-      // the line typed for a prompt command is shown to the person, never sent: the model reads its expansion
       return (message?.content ?? []).flatMap((part) => (part.kind === "text" && part.source?.kind !== "command_line" ? [part.text] : [])).join("");
     }
     if (Date.now() > stop) {
@@ -82,7 +77,6 @@ async function sentText(host: IHost, sessionId: string, turnId: string): Promise
   }
 }
 
-/** The user message as stored: its text parts, with their source. */
 async function storedParts(host: IHost, sessionId: string, turnId: string): Promise<{ text: string; source?: { kind: string; name: string } }[]> {
   await sentText(host, sessionId, turnId);
   const message = (await host.getTurn({ caller: ann, sessionId, turnId })).messages.find((stored) => stored.message.role.value === "user")?.message;
@@ -97,7 +91,6 @@ const send = async (host: IHost, message: string, expandCommands: boolean | "uns
 
 type Reference = { kind: string; id: string };
 
-/** A message sent with typed references: what the model is sent, what the host did not take, and the `skill.loaded` event of the turn. */
 const sendWith = async (host: IHost, message: string, references: Reference[], expandCommands?: boolean) => {
   const sessionId = (await host.createSession({ caller: ann })).session.id;
   const started = await host.startTurn({ caller: ann, sessionId, message, references: references as never, ...(expandCommands === undefined ? {} : { expandCommands }) });

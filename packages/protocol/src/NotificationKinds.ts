@@ -28,6 +28,5 @@ export const SESSION_HOOK_NOTICES = [
 ] as const;
 export type SessionHookNotice = (typeof SESSION_HOOK_NOTICES)[number];
 
-// These choice keys fit the existing per-person, per-channel preference store.
 export const HookSound = { Off: "off", Chime: "sound_chime", Bell: "sound_bell" } as const;
 export type HookSound = (typeof HookSound)[keyof typeof HookSound];

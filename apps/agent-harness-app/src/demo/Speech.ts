@@ -5,10 +5,6 @@ import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
 import type { DemoContext } from "./Context";
 
-// The dictation of the demo world, in memory with a scripted engine (what `speech.*` does on a host, docs/DICTATION.md; the audio frames carry PCM16 little-endian base64, the demo does not decode them): four local models, each starting not downloaded;
-// `speech.download` starts one (default parakeet-tdt-v3) and every `speech.status` after that advances each running download by half until it is ready (no timers, so a test sees each step); `speech.model_remove` deletes a ready one;
-// `speech.start` is refused for a remote address without a `speech.consent` (speech_consent_required), for the local one until the model is ready, and while a session is open; the second audio frame yields one partial draft (phraseSeq 1) and the third one scripted phrase, and
-// `speech.stop` sends its `final` (or `empty` when no frame was heard, or nothing with `cancel`) and then `ended`. Every event carries the client's run.
 
 const localId = (address: string): string => address.slice(address.indexOf(":") + 1);
 

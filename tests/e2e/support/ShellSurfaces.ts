@@ -1,5 +1,3 @@
-/** Geometry of the real shell/body owners, including Dockview's overlay panes.
- * Runs in a browser: DOM emulators cannot prove allocation or breakpoints. */
 export const inspectShellSurfaces = `(() => {
   const problems = [];
   const visible = el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden';

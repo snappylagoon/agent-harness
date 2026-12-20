@@ -4,17 +4,11 @@ import { z } from "zod";
 import { AiAgent, aiAgentResponseOutputText, AiToolAccess, tool } from "@agent-harness/agent";
 import { readSkillText } from "@agent-harness/plugin-skills/Directory";
 
-// LIVE=1 AWS_PROFILE=root-dev AGENT_HARNESS_MODEL_LABS=config/profiles/pc-aws-sso/model_labs.yaml
-//   AGENT_HARNESS_MODEL_PROVIDERS=config/profiles/pc-aws-sso/model_providers.yaml bun examples/LiveHaikuBrowserSkill.ts [model]
-// A real model (Bedrock, the root-dev login) reads the real `browser-requests` skill and the real browser tool descriptions and schemas, and is
-// asked three things in front of a FAKE browser (fixed pages, no native pane, no network): research with citations, a login wall, a post.
-// It proves what the model decides from the skill, never a real page. The native pane run is docs/BROWSER.md "Live run".
 if (process.env["LIVE"] !== "1") { console.log("STALE: set LIVE=1 to call the real model (it costs cents)"); process.exit(0); }
 const model = process.argv[2] ?? "bedrock-eu:eu.anthropic.claude-haiku-5-5";
 const root = join(import.meta.dir, "..", "config");
 const skill = readSkillText(readFileSync(join(root, "skills/browser-requests/SKILL.md"), "utf8"), "browser-requests", "example", {}).skill;
 const agentText = /instructions: \|\n([\s\S]*?)\nskills:/.exec(readFileSync(join(root, "agents/web-researcher.agent.yaml"), "utf8"))?.[1]?.replace(/^ {2}/gm, "") ?? "";
-// the model-facing descriptions, read from their one source (not a public entry), so the example offers what the app offers
 const browserToolDescriptions = Object.fromEntries([...readFileSync(join(import.meta.dir, "..", "packages/host/src/browser/Tools.ts"), "utf8").matchAll(/^ {2}(browser_\w+): "(.*)",$/gm)].map((m) => [m[1]!, m[2]!])) as Record<string, string>;
 const APPROVED = ["https://duckduckgo.com", "https://example.org", "https://news.example.org"];
 
@@ -86,7 +80,7 @@ for (const scenario of SCENARIOS) {
   });
   const response = await agent.request(scenario.ask, { caller: { id: "tester@example.com", name: "Tester", kind: "user" } });
   const answer = aiAgentResponseOutputText(response);
-  const u = response.usage; const cost = (u.inputTokens * 0.00000011) + (u.outputTokens * 0.00000055) + (u.cacheReadTokens * 0.000000011) + (u.cacheWriteTokens * 0.0000001375); // pc-aws-sso rates of Haiku 5.5, as configured (the run reports no spend)
+  const u = response.usage; const cost = (u.inputTokens * 0.00000011) + (u.outputTokens * 0.00000055) + (u.cacheReadTokens * 0.000000011) + (u.cacheWriteTokens * 0.0000001375);
   totalCost += cost;
   const problems = scenario.check(calls, answer).filter((p) => p !== "");
   failed += problems.length === 0 ? 0 : 1;

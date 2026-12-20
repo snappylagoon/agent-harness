@@ -18,8 +18,6 @@ import { openSession } from "./BackButton";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { useScopedSessions } from "../sidebar/ScopedSessions";
 
-// The session selector of the chat header: the current session's title as a button, a popover with a search box and the sessions (the
-// current one marked), and the way to the full list. It lists what the sidebar lists (the selected project's chats in Projects, the chats with no project in Chats); the open session is the title either way.
 
 export function SessionPicker({ currentId, title }: { currentId: string; title: string }) {
   const [open, setOpen] = useState(false);
@@ -28,7 +26,6 @@ export function SessionPicker({ currentId, title }: { currentId: string; title: 
   const own = useQuery({ queryKey: keys.sessions.get(currentId), queryFn: () => client.sessions.get({ sessionId: currentId }), retry: false });
   const parentId = own.data?.session.parentSessionId ?? null;
   const parentSession = useQuery({ queryKey: keys.sessions.get(parentId ?? ""), queryFn: () => client.sessions.get({ sessionId: parentId as string }), enabled: parentId !== null, retry: false });
-  // A sub-agent lists its siblings; a root chat its own children.
   const subAgents = useSubAgents(parentId ?? currentId);
   const { parent, subAgents: children } = pickerGroups({
     currentId,

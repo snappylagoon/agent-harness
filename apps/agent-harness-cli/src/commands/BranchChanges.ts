@@ -2,7 +2,6 @@ import { flag } from "../Command";
 import type { Command } from "../Command";
 import { orNone, renderTable } from "../Format";
 
-// What the branch of each repo of a session's task folder changed since its recorded base (`sessions.branch_changes.*`).
 
 const offLine = (off: { readonly off: string }): string => `no branch changes: ${off.off}`;
 

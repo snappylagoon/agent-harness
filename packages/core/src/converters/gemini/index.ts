@@ -1,4 +1,3 @@
-// The Google Gemini converter: `generateContent` and `streamGenerateContent`, from and to the OpenRouter chat shape.
 import type { ProviderConverter } from "../Converter";
 import { geminiCapabilities } from "./Capabilities";
 import { geminiError } from "./Errors";

@@ -6,7 +6,6 @@ import {
   DEFAULT_VOICE_PREFS, LEGACY_DEFAULT_DICTATION_MODEL, VOICE_PREFS_VERSION, languageForWire, readVoicePrefs, resetVoicePrefs, setVoicePrefs, type PrefsStore,
 } from "@agent-harness/app/features/dictation/VoicePrefs";
 
-// The voice preferences: defaults, junk in the storage, each shortcut mode, and a store that refuses.
 
 const memory = (initial?: string): PrefsStore & { value: string | null } => {
   const store = { value: initial ?? null, getItem: () => store.value, setItem: (_key: string, value: string) => void (store.value = value) };
@@ -83,7 +82,6 @@ describe("writing", () => {
   });
 });
 
-// The stored model is a choice, not a copy of the default: a change of the default reaches everyone who never chose, and the old code's pin of the old default is dropped once.
 describe("the model choice", () => {
   test("the default is Parakeet TDT v3", () => {
     expect(DEFAULT_DICTATION_MODEL).toBe("local:parakeet-tdt-v3");

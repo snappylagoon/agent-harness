@@ -1,7 +1,3 @@
-/**
- * The mikro adapter's schema, part: the lineage of task folders (`task_lineage`). Same rules as `EntitiesCore.ts`. No foreign key:
- * a row stays when its parent or child is removed.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -33,10 +29,8 @@ export const LineageEntity: EntitySchema<any> = table(
   },
 );
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const LINEAGE_ENTITIES: readonly EntitySchema<any>[] = [LineageEntity];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const LINEAGE_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   Lineage: {
     entity: LineageEntity,

@@ -1,7 +1,3 @@
-/**
- * The host's operation methods: the runs of a session's operations and starting one by hand. One-line wrappers over
- * `sessions/services/SessionOperationRuns.ts`; the catalogue is `OperationCatalogue.ts` (pure data, no unit of work).
- */
 
 import { getOperationRun, listOperationRuns, runSessionOperation } from "@agent-harness/sessions/services";
 import type {

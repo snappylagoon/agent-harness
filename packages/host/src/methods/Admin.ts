@@ -1,9 +1,3 @@
-/**
- * Admin (operator actions on the host as a whole): `collectFiles` and `drain` take no tenant, so a tenant admin is not enough.
- *
- * `isOperator` reads the same decision as `canConfigureTypes` (the policy's own answer, else "sees every session of every tenant"):
- * a type is shared by every tenant, and so is the work these two do. A host that later has a role of its own replaces this one function.
- */
 
 import type { AiCaller } from "@agent-harness/core";
 import { AiErrorCode } from "@agent-harness/core";
@@ -24,9 +18,8 @@ function requireOperator(host: Pick<OpsHost, "kernel">, caller: AiCaller): void 
   }
 }
 
-export type AdminCollectFilesInput = { readonly caller: AiCaller; /** Blobs a pass takes: 1 to 1000, 100 when left out. */ readonly limit?: number };
+export type AdminCollectFilesInput = { readonly caller: AiCaller;  readonly limit?: number };
 
-/** Delete the blobs no live file references, once, now. `files_not_configured` with no file store. */
 export async function hostAdminCollectFiles(host: OpsHost, input: AdminCollectFilesInput): Promise<FileBlobReport> {
   requireOperator(host, input.caller);
   const limit = input.limit;
@@ -42,7 +35,6 @@ export async function hostAdminCollectFiles(host: OpsHost, input: AdminCollectFi
 
 export type AdminDrainInput = { readonly caller: AiCaller };
 
-/** Extract and embed what is queued, once, now. Null when the host has neither an embedding nor extractors. */
 export async function hostAdminDrain(host: OpsHost, input: AdminDrainInput): Promise<BackgroundDrain | null> {
   requireOperator(host, input.caller);
   return await host.drain();

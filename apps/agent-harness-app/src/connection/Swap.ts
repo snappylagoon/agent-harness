@@ -1,23 +1,14 @@
 import type { Endpoint, EndpointRef } from "@agent-harness/client-sdk";
 
-// The handover of the engine to an updated one, seen from the app: a flag "a swap is pending" and a way to wait for the new endpoint. The
-// supervisor's event (native code) calls `provide`; the bus and the boot screen only read the flag and wait. `provide` also moves the endpoint
-// ref, so the SDK client, its sockets and the model client follow without being rebuilt and the screens keep their state.
 
 export type SwapEvent = "pending" | "provided";
 
 export type SwapChannel = {
-  /** True from `markPending` until `provide`. */
   pending(): boolean;
-  /** The engine said it is about to be replaced (`host.restarting`); a dropped connection is then expected. */
   markPending(): void;
-  /** The new endpoint, when `provide` is called; rejects after `timeoutMs`. */
   waitForEndpoint(timeoutMs: number): Promise<Endpoint>;
-  /** The updated engine is up: point the client at it, clear the flag, wake the waiters. */
   provide(next: Endpoint): void;
-  /** The endpoint the client points at now (the app asks the sidecar for its web bundle there). */
   endpoint?(): Endpoint;
-  /** Be told when the flag is set or cleared; the returned function stops it. */
   onChange(listener: (event: SwapEvent) => void): () => void;
 };
 
@@ -80,5 +71,4 @@ export function createSwapChannel(ref: EndpointRef, timers: SwapTimers = realTim
   };
 }
 
-/** How long the app shows the restarting screen before it gives up and shows the failure. */
 export const RESTARTING_TIMEOUT_MS = 120_000;

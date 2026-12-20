@@ -18,12 +18,8 @@ import { ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
 import { Tip } from "./Tip";
 
-// The project selector at the bottom of the sidebar (docs/specs/PROJECT_WORKSPACE_PLAN.md, 3.1): the current project's name and repo count, a
-// New project opens the creation modal, followed by every project, with Manage projects last. There is
-// no "No project" choice: chats with none are the Chats segment. The choice is `useCurrentProject()`.
 
 
-/** "2 repos", "1 repo". */
 export const repoCountLine = (count: number, translate = createLocalization().t): string => translate("app.projects.repoCount", { count });
 
 export function ProjectSelector() {
@@ -36,7 +32,6 @@ export function ProjectSelector() {
   useTaskFolderFocusRefresh(projectId);
   const projects = useQuery({ queryKey: keys.projects.list, queryFn: async () => (await client.projects.list({})).items, retry: false });
   const current = projects.data?.find((project) => project.id === projectId) ?? null;
-  // The repo count is on the detail, as the old Projects segment read it.
   const detail = useQuery({ queryKey: keys.projects.get(current?.id ?? ""), queryFn: () => client.projects.get({ projectId: current?.id as string }), enabled: current !== null, retry: false });
   const hasProject = current !== null;
   useEffect(() => {
@@ -47,7 +42,6 @@ export function ProjectSelector() {
   const name = current?.name ?? engine.t("app.projects.select");
   const repos = detail.data === undefined ? null : repoCountLine(detail.data.repos.length, engine.t);
   return (
-    // One state (`useRowReveal`) drives both animations: the selector's column shrinks while the button's column opens and the button fades in, with the same duration and easing.
     <div
       data-slot="project-selector-row"
       {...reveal.rowProps}

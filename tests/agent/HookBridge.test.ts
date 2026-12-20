@@ -23,13 +23,8 @@ import { AT, ScriptedGenerator, answer, toolCall } from "./EngineSupport";
 import { FakeRuntime, runDefault } from "./DefaultSupport";
 import { approverSaying } from "./harnessSupport";
 
-/** The events that already have an emitter: the ones the bridge fires. */
 const EMITTED = HOOK_EVENT_NAMES.filter((name) => HOOK_EVENTS[name].status === HookStatus.Emitted && HOOK_EVENTS[name].source.kinds.length > 0);
 
-/**
- * An emitter whose events go through the bridge into a dispatcher with one observer per emitted event: `fired` is what those
- * observers were given, `events` what the turn recorded (the `hook.*` events included).
- */
 function bridged() {
   const clock = new ManualClock(AT);
   const events: AiAgentEvent[] = [];
@@ -52,7 +47,6 @@ function bridged() {
     hooks,
     events,
     dispatcher,
-    /** What the observers of `event` were given, after the queued deliveries ran. */
     async firedFor(event: HookEventName): Promise<HookPayload[]> {
       await dispatcher.idle("t1", 2000);
       return fired.filter((payload) => payload.event === event);
@@ -174,7 +168,6 @@ describe("the bridge fires the events that have an emitter, with the real fields
     const [payload, ...more] = await world.firedFor(name as HookEventName);
     expect(more).toEqual([]);
     expect(payload).toMatchObject({ event: name, ...base, seq: 1, ...fields });
-    // the instant and the number are the loop event's own
     expect(payload?.["at"]).toBe(AT.toISOString());
   });
 

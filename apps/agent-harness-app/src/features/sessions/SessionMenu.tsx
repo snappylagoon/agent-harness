@@ -14,13 +14,10 @@ import type { SessionRef } from "./SessionDialogs";
 import { SessionSettingsDialog } from "./SessionSettingsDialog";
 import { useOpenAutomation } from "../automation/AutomationProvider";
 
-// The "More options" menu of a session and the dialogs it opens. `useSessionMenu` gives the menu of a row (`menu(row)`) and the dialogs to
-// render once (`dialogs`): the sidebar and "All sessions" use the same. A live session offers Rename, Settings and Archive; an archived one
-// Restore and Delete (Delete asks first). Restore acts at once.
 
 export type SessionMenuRow = SessionRef & { readonly state: string };
 
-export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) => void } = {}): { menu: (row: SessionMenuRow, options?: { className?: string; onOpenChange?: (open: boolean) => void }) => ReactNode; /** The same actions as plain handlers, for the row's context menu. */ handlers: (row: SessionMenuRow) => SessionMenuHandlers; dialogs: ReactNode } {
+export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) => void } = {}): { menu: (row: SessionMenuRow, options?: { className?: string; onOpenChange?: (open: boolean) => void }) => ReactNode;  handlers: (row: SessionMenuRow) => SessionMenuHandlers; dialogs: ReactNode } {
   const actions = useSessionActions();
   const openAutomation = useOpenAutomation();
   const [dialog, send] = useReducer(reduceSessionDialog, CLOSED_SESSION_DIALOG);
@@ -54,10 +51,6 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
 
 export type SessionMenuHandlers = { onRename: () => void; onSettings: () => void; onAutomation: () => void; onArchive: () => void; onRestore: () => void; onDelete: () => void };
 
-/**
- * The ellipsis button. The row reveals it (`sidebar/RowReveal.ts`: on hover, keyboard focus and while its menu is open, always on touch) in a column
- * of its own that pushes the row's content aside. A sibling of the row's link, so opening it never navigates; it is always in the DOM.
- */
 function SessionMenu({ row, className, onOpenChange, onRename, onSettings, onAutomation, onArchive, onRestore, onDelete }: { row: SessionMenuRow; className?: string; onOpenChange?: (open: boolean) => void } & SessionMenuHandlers) {
   const archived = isArchived(row);
   const name = sessionName(row.title);

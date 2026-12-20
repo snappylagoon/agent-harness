@@ -1,15 +1,3 @@
-/**
- * Live gate for the antigravity harness: the real `agy acp`, if the person has it installed and signed in. A PENDING GATE: not run
- * in the fast tier, not a golden step, and never run by the author of the change (no vendor login was available). It skips unless
- * `AGH_LIVE_ANTIGRAVITY=1` is set AND `agy` is on the PATH, and it uses only the person's own cached Google sign-in, never a key.
- *
- * What a green run settles, and what the code marks UNCONFIRMED until then:
- * - the `agy` version to record (`recordedVersion` and `minimumVersion` of the descriptor in `availability/Descriptors.ts` are placeholders);
- * - the `authMethods` ids `agy acp` advertises (the dialect calls no `authenticate`: `authenticateMethodId` is `null`);
- * - that a write is asked with `session/request_permission` before it happens (the `approvals: "hold"` capability);
- * - whether `agentCapabilities.loadSession` is true (`options.resume`), what `--gemini-dir` does, and any version quirk
- *   (`ANTIGRAVITY_VERSION_GATES`, empty until then). Record the findings in docs/ACP.md.
- */
 import { describe, expect, test } from "bun:test";
 
 import { AcpClient, ANTIGRAVITY_DIALECT, descriptorOf, resolveExecutable } from "@agent-harness/harnesses";

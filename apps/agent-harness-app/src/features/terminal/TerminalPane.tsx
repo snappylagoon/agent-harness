@@ -19,12 +19,7 @@ import { isResizeHolding } from "../../lib/ResizeHold";
 import { createHoldGate } from "../../lib/ResizeHoldGate";
 import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 
-// A terminal pane (renderer `always`: it stays mounted while hidden, so the screen and the stream are not lost). It saves only `{terminalId, cwd, title}` in
-// its layout ref. A pane restored after a restart attaches again; when the host no longer knows the terminal, or the shell ended, a banner says so, the screen
-// stays, and Respawn opens a new shell in the same folder in this same pane. Keys: the terminal gets them first, apart from the documented escape set
-// (`TerminalKeys.ts`). The pane shows a focus ring while the terminal has the keyboard.
 
-/** The pane's frame, with the hook a WebView2 spec reads the screen through. */
 type TextReadable = HTMLElement & { aghText?: () => string; aghSize?: () => { cols: number; rows: number }; aghRepaint?: () => void };
 
 type Phase = { readonly name: "connecting" } | { readonly name: "live" } | { readonly name: "ended"; readonly note: string };
@@ -49,12 +44,10 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
     const element = mountRef.current;
     let disposed = false;
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
-    // The PTY size is sent once the size settles, and never during a panel drag (lib/ResizeHold.ts): the screen is refitted locally (cheap), the host hears of the final size after the drag.
     const sendSize = (): void => {
       clearTimeout(resizeTimer);
       const next = handleRef.current?.fit();
       if (next !== undefined) {
-        // a person changed the pane: the pane's size wins over whoever set the size before
         probeCount(ProbeCounter.PtyResize);
         streamRef.current?.resize(next.cols, next.rows, "claim");
       }
@@ -86,7 +79,6 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
       handle.onData((data) => stream.send(data));
       const size = handle.fit();
       stream.resize(size.cols, size.rows, "claim");
-      // a new size of the pane (a split, a drag, maximise, restore) refits and tells the host once the size settles
       if (typeof ResizeObserver !== "undefined") {
         observer = new ResizeObserver(() => {
           clearTimeout(resizeTimer);
@@ -110,14 +102,12 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
     };
   }, [client, terminalId]);
 
-  // the pane that gets the keyboard hands it to its shell
   useEffect(() => {
     if (focused && !searching) {
       handleRef.current?.focus();
     }
   }, [focused, searching, phase.name]);
 
-  // The terminal owns the keyboard: a key stops here, except the escape set, which goes on to the dock's window listener.
   useEffect(() => {
     const element = mountRef.current;
     if (element === null) {
@@ -169,7 +159,7 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
       data-terminal-phase={phase.name}
       className="group/terminal relative flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground outline-none"
     >
-      {/* The one focus indicator: an overlay above the header and the screen (an inset ring on the frame is painted under its opaque children, so only the transparent header showed it) */}
+      { }
       <span
         aria-hidden
         data-slot="terminal-focus"
@@ -185,8 +175,8 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
         />
       ) : null}
       {terminalId === undefined ? null : <TerminalHeader terminalId={terminalId} />}
-      {/* The padding is a margin of the element xterm opens in: the fit measures that element, so its size is exactly the room the grid has. `overflow-clip` (not `hidden`): a grid wider than
-          the pane must never be scrolled sideways by the browser (it scrolls a hidden box to show the cursor, which cut the first columns off). xterm's scrolled-back inset shadow is black by default, here the border colour. */}
+      {
+}
       <div aria-label="Terminal" data-slot="terminal-screen" className="relative min-h-0 flex-1 overflow-clip bg-background text-foreground">
         <div ref={mountRef} className="absolute inset-1 overflow-clip bg-background text-foreground [--vscode-scrollbar-shadow:var(--border)]" />
       </div>

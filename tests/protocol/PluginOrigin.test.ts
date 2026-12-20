@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { PluginOrigin, pluginOriginOf } from "@agent-harness/protocol/wire";
 import type { PluginOriginFacts } from "@agent-harness/protocol/wire";
 
-// The three origins of the plugin manager (docs/specs/PLUGINS_MANAGER_PLAN.md): one rule, shared by the host and the clients.
 describe("pluginOriginOf", () => {
   test.each<[string, PluginOriginFacts, PluginOrigin]>([
     ["an installed UI plugin is the person's", { kind: "installed" }, PluginOrigin.User],

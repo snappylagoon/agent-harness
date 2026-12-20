@@ -19,10 +19,6 @@ import { assertJournal } from "../support/JournalVerifier";
 import { defineManifest } from "../support/Manifest";
 import { makeRepo } from "./Repos";
 
-// G62: the orchestrator's issue flow on a real model. A project chat bound to the shipped orchestrator gets a request that needs one
-// explorer job. Structure only (tool calls and their arguments, issue states and events): the orchestrator files an issue, delegates
-// with its number, the delegate tool returns a handle at once and the chat turn ends, then the child's result moves the issue to
-// `in_review` with a comment. A delegation naming an unknown issue is refused, and one with no issue goes on, by `plugin:issue-gate:issue_before_delegation` (the bundled plugin issue-gate; a decision check, no model).
 
 export const manifest = defineManifest({ id: "G62", tier: "live", cost: "cents", lane: "parallel", events: [{ kind: AiAgentEventKind.TurnEnded, min: 1 }] });
 export const manifests = [manifest] as const;
@@ -45,7 +41,6 @@ afterAll(() => {
   }
 });
 
-/** Registers the shipped agents the flow needs, read from config/agents as the host's catalog would. */
 function registerShipped(world: LiveHost): void {
   for (const id of ["orchestrator", "explorer"]) {
     const parsed = parseAgentYaml(readFileSync(join(import.meta.dir, "..", "..", "..", "config", "agents", `${id}.agent.yaml`), "utf8"));
@@ -84,7 +79,6 @@ describe.skipIf(!live)(goldenLabel("G62"), () => {
     const asked = await askAndWait(live, sessionId, "Use one explorer to read readme.txt in the repo and tell me what it says. Make an issue for the job first. Do not read the file yourself.");
     expect(asked.state).toBe(FINAL_ANSWER);
 
-    // the issue exists on the chat's board, and the delegate call carried its number
     const board = await host.listIssues({ caller, sessionId });
     expect(board.length).toBeGreaterThanOrEqual(1);
     const calls = await toolCalls(live, sessionId);
@@ -93,11 +87,9 @@ describe.skipIf(!live)(goldenLabel("G62"), () => {
     expect(delegation).toBeDefined();
     expect(board.map((view) => view.issue.number)).toContain(delegation!.args["issue"] as number);
 
-    // the delegate tool returned at once (a handle, no result) and the chat turn ended while the child may still run
     expect(delegation!.state).toBe(AiToolCallState.Succeeded);
     expect(delegation!.resulted).toBe(true);
 
-    // the child's result arrives: the issue goes to review with a comment of the result
     const number = delegation!.args["issue"] as number;
     const started = Date.now();
     let state: string = IssueState.Open;

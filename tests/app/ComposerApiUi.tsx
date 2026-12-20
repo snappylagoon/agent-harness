@@ -20,8 +20,6 @@ import type { AnyContribution, ComposerSlotContext } from "@agent-harness/app/sl
 
 import { cleanup, fireEvent, render, waitFor } from "./Dom";
 
-// api.composer in the app (docs/specs/UI_PLUGINS_PLAN.md P8.1): a module in the slot `chat.composer` sends and stops through the slot context, keeps its draft in the
-// host, cannot answer an approval, and a call that throws counts as a plugin crash. Registered by `Ui.test.tsx`.
 
 const FIXTURE = pathToFileURL(join(import.meta.dir, "fixtures", "composer-module.js")).href;
 const WAIT = { timeout: 3000 };

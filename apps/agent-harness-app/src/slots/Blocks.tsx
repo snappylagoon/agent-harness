@@ -13,11 +13,7 @@ import { LIMITS, UiKind, asText, bind, fieldOf, isAppPath } from "./Narrow";
 import type { Bindings, Block, FormBlock, KeyValueBlock, LeafBlock, ListBlock, Source, StatBlock, TableBlock, TabsBlock } from "./Narrow";
 import { useSource } from "./Source";
 
-// The blocks of a manifest: what a panel or a screen is made of and what a tool renderer shows. Every string a manifest carries is text: it goes
-// through React (escaped) or `Markdown` (no raw HTML), never `innerHTML`; bindings are substituted into text, never evaluated (docs/APP.md,
-// "Untrusted text"). A block with a `source` shows what the host method answers (slots/Source.ts), mapped by field paths, capped by the limits.
 
-/** What a sourced block shows while its data is not rows: loading, a failure, or nothing. */
 function Notice({ state, message }: { state: "loading" | "error" | "empty"; message?: string }) {
   const text = state === "loading" ? "Loading…" : state === "empty" ? "Nothing to show." : `The data could not be read${message === undefined || message === "" ? "." : `: ${message}`}`;
   return (
@@ -27,7 +23,6 @@ function Notice({ state, message }: { state: "loading" | "error" | "empty"; mess
   );
 }
 
-/** A block's own rows when it has no source; else the source's rows (capped) or the state that stands in for them. */
 function Sourced({ source, given, children }: { source: Source | null; given: Bindings; children: (rows: readonly unknown[]) => ReactNode }) {
   const state = useSource(source, given);
   if (source === null) {
@@ -207,7 +202,6 @@ function StatView({ block, given }: { block: StatBlock; given: Bindings }) {
   );
 }
 
-/** One button per title, and the open one's content under them (a tabs block, and a screen laid out as tabs). */
 export function TabStrip({ titles, children }: { titles: readonly string[]; children: readonly ReactNode[] }) {
   const [open, setOpen] = useState(0);
   return (
@@ -266,7 +260,6 @@ export function BlockView({ block, given }: { block: Block; given: Bindings }) {
   }
 }
 
-/** The blocks of a panel, one under the other. */
 export function PanelBody({ blocks, given }: { blocks: readonly (Block | LeafBlock)[]; given: Bindings }) {
   return (
     <div className="flex flex-col gap-4">

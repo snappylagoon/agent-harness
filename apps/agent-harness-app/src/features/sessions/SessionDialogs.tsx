@@ -13,12 +13,9 @@ import { messageOf } from "../../lib/Errors";
 import { notifySuccess } from "../../lib/Toast";
 import { sessionName, titleProblem } from "./Edit";
 
-// The three small dialogs of a session's menu. Each takes the session it is about (null while closed) and keeps the last one for the closing
-// animation, so its text does not blank out. Rename shows a refusal in place; Archive and Delete confirm, and their failure is a toast (Actions.ts).
 
 export type SessionRef = { readonly id: string; readonly title: string | null };
 
-/** The last non-null value: a dialog keeps naming its session while it fades out. */
 export function useLast<T>(value: T | null): T | null {
   const last = useRef<T | null>(value);
   if (value !== null) {

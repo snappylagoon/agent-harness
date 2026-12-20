@@ -8,8 +8,6 @@ import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
 import type { DemoContext } from "./Context";
 
-// The projects of the demo world (docs/APP.md, "Projects"): in memory, with the host's refusals (a path that is not absolute, a whole drive, a folder of keys,
-// a path the project holds already) and nothing behind it: no folder is looked at. What git would say about a path is decided by its name (`probeDemoPath`).
 
 type Detail = MethodResult<"projects.get">;
 type Repo = Detail["repos"][number];
@@ -23,13 +21,10 @@ const ABSOLUTE = /^([A-Za-z]:[\\/]|\/|\\\\)/;
 const DRIVE_ROOT = /^([A-Za-z]:[\\/]?|\/)$/;
 const SECRET = /(^|[\\/])\.(ssh|aws|gnupg|kube|docker|git)([\\/]|$)/i;
 
-/** The projects base of the demo world. */
 export const DEMO_PROJECTS_BASE = String.raw`C:\Demo\projects`;
 
-/** The commit id every demo worktree reports as HEAD. */
 const DEMO_HEAD_ID = "0123456789abcdef0123456789abcdef01234567";
 
-/** The folder names the demo world takes for git working trees, besides any name that ends in `-git` or `repo`. */
 const GIT_NAMES: ReadonlySet<string> = new Set(["agent-harness", "atlas"]);
 
 const FORGES: Readonly<Record<string, NonNullable<Remote["forge"]>>> = {
@@ -40,7 +35,6 @@ const FORGES: Readonly<Record<string, NonNullable<Remote["forge"]>>> = {
 
 const lastPart = (path: string): string => path.split(/[\\/]/).filter((part) => part !== "").pop() ?? path;
 
-/** A remote url as the host reads it: `https://host/owner/repo(.git)` or `git@host:owner/repo(.git)`; the forge is set for a known host. */
 export function parseRemote(name: string, url: string): Remote {
   const match = /^(?:[a-z+]+:\/\/(?:[^@/]+@)?|[^@/]+@)([^/:]+)[/:]([^/]+)\/(.+?)(?:\.git)?\/?$/i.exec(url);
   if (match === null) {
@@ -50,7 +44,6 @@ export function parseRemote(name: string, url: string): Remote {
   return { name, url, host, owner: match[2]!, repo: match[3]!, forge: FORGES[host] ?? null };
 }
 
-/** What the demo world says git found at a path: a working tree on `main` with two remotes, or a plain folder. */
 export function probeDemoPath(path: string): Probe {
   const name = lastPart(path).toLowerCase();
   if (!(GIT_NAMES.has(name) || name.endsWith("-git") || name.endsWith("repo"))) {
@@ -72,44 +65,35 @@ export function probeDemoPath(path: string): Probe {
 
 type Person = MethodResult<"projects.people.add">;
 
-// Not `setupHash` of `@agent-harness/sessions` (node:crypto): the same sha256 hex through SubtleCrypto.
 const sha256Hex = async (text: string): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-// The role a person added to a project gets. Not imported from `@agent-harness/core`: its barrel pulls Node's crypto into the browser build.
 const VIEWER: Person["role"] = "viewer";
 
-/** The repo name a url gives: its last segment without `.git`. */
 const urlName = (url: string): string => lastPart(url.replace(/:(?=[^/])/, "/").replace(/\.git\/?$/i, ""));
 const URL_OK = /^([a-z][a-z0-9+.-]*:\/\/\S+|[^@/\\\s]+@[^:/\\\s]+:\S+)$/i;
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
 const keyOf = (path: string): string => path.replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
 
-/** The project script. */
 export type DemoProjects = { script: Script };
 
 const demoDirty = (name: string): boolean => name.startsWith("dirty-");
-// a demo task folder named external-* is a git worktree made outside the project (not a task folder): the list shows it under `external`
 const demoExternal = (name: string): boolean => name.startsWith("external-");
 const demoBusy = (name: string): boolean => name.startsWith("busy-");
-// a demo folder named missing-* is gone from the disk: the list and the status say `missing`
 const demoPhase = (name: string): TaskFolderPhase => (name.startsWith("missing-") ? TaskFolderPhase.Missing : TaskFolderPhase.Ready);
 
 export function createProjects(context: DemoContext): DemoProjects {
-  // the views read task folders again on these facts, as they do from the host
   const folderFact = (type: typeof EventType.TaskFolderCreated | typeof EventType.TaskFolderRemoved, projectId: string, folder: { name: string; repos: { name: string; branch: string | null }[] }): void => {
     const data = type === EventType.TaskFolderRemoved ? { project_id: projectId, name: folder.name } : { project_id: projectId, name: folder.name, repos: folder.repos.map((repo) => repo.name), branches: Object.fromEntries(folder.repos.map((repo) => [repo.name, repo.branch])), phase: TaskFolderPhase.Ready };
     context.publish?.(type, null, data);
   };
   const projects: Stored[] = [];
   const people = new Map<string, Person[]>();
-  // approved setup commands, keyed project id / repo name / sha256 of the trimmed text
   const approvedSetups = new Set<string>();
   const workspaces = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
   const external = new Map<string, MethodResult<"projects.workspaces.list">["external"]>();
   const lineage = new Map<string, MethodResult<"projects.workspaces.lineage">["items"]>();
   const bindings = new Map<string, { projectId: string; workspace: string | null }>();
-  // task folders removed from the demo: what `projects.workspaces.recreate` brings back
   const vanished = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
   const kindOf = (project: Stored): Kind => project.pinned ?? (project.repos.some((repo) => repo.kind === "git") ? "coding" : "folder");
   const detail = (project: Stored): Detail => {
@@ -232,7 +216,6 @@ export function createProjects(context: DemoContext): DemoProjects {
     const folder = (workspaces.get(binding.projectId) ?? []).find((one) => one.name === binding.workspace);
     return { name: binding.workspace, repos: folder === undefined ? null : folder.repos.map(({ name, path, branch }) => ({ name, path, branch })) };
   };
-  // the git repos of a project (its root repos, or one task folder's repos); the same rows back `workspaces.status` and session branches, so a switch shows everywhere
   const projectGitRepoRows = (projectId: string, workspace: string | null) => {
     const project = find(projectId);
     if (workspace !== null) {
@@ -277,7 +260,6 @@ export function createProjects(context: DemoContext): DemoProjects {
     const project = projects.find((one) => one.id === binding.projectId);
     throw fail(AiErrorCode.TaskFolderMissing, `The workspace '${binding.workspace}' is missing: recreate or unbind`, { project: project?.slug ?? binding.projectId, name: binding.workspace });
   };
-  // the writer of a task folder: the earliest created bound session that is not closed (as the host decides it)
   const writerOf = (projectId: string, workspace: string | null): string | null => {
     if (workspace === null) {
       return null;
@@ -384,7 +366,6 @@ export function createProjects(context: DemoContext): DemoProjects {
       touch(project);
       return {};
     },
-    // people: the owner is implicit (not a row) and keeps the owner role
     "projects.people.list": (params) => ({ items: (people.get(find((params as { projectId: string }).projectId).id) ?? []).map((one) => ({ ...one })), nextCursor: null }),
     "projects.people.add": (params) => {
       const { projectId, person, role } = params as { projectId: string; person: string; role?: Person["role"] };
@@ -415,8 +396,6 @@ export function createProjects(context: DemoContext): DemoProjects {
       touch(project);
       return { ...repo };
     },
-    // a demo folder named dirty-* has uncommitted changes and busy-* has a session: the Remove dialog can show both refusals
-    // task folders: in memory, one fake worktree per git repo on the branch of the folder's name (nothing on disk)
     "projects.workspaces.create": async (params) => {
       const { projectId, name, repos, branch, base, parent, origin, setup } = params as { projectId: string; name: string; repos?: string[]; branch?: string; base?: string; parent?: { kind: "task_folder" | "session"; id: string }; origin?: "orchestrator" | "cli" | "manual"; setup?: string; sharedDirectories?: string[] };
       const project = find(projectId);
@@ -481,7 +460,6 @@ export function createProjects(context: DemoContext): DemoProjects {
       }));
       return { items, nextCursor: null, external: [...(external.get(project.id) ?? [])], warnings: [] };
     },
-    // the git state of the fake worktrees: clean, level with the base, always live (`refresh` changes nothing in a world with no git)
     "projects.workspaces.status": (params) => {
       const { projectId, name } = params as { projectId: string; name?: string };
       const project = find(projectId);

@@ -28,18 +28,13 @@ import { SessionSelect, useChosenSession } from "../../features/sessions/Session
 import { messageOf } from "../../lib/Errors";
 import { formatUsd } from "../../lib/Format";
 
-// Screen 7: what the models cost (price lists), what a session and each of its turns cost, and the usage report of the caller. Each table is a `ScrollPages` box of its own
-// (docs/APP.md, "Settings collections"): the screen holds three tables, so each is bounded (`Bounded`), its header stays locked while its rows scroll, and the page scrolls between them.
 
-// Recharts is a chunk of its own: loaded when a report has rows to draw, never in the first load.
 const UsageChart = lazy(() => import("../../features/cost/UsageChart"));
 
-/** The bound that makes a table's box scroll by itself: a box with no height to fill would grow with its rows and lock nothing. */
 const Bounded = ({ empty, children }: { empty: boolean; children: ReactNode }) => (empty ? null : <div className="flex max-h-[60vh] min-h-0 flex-col">{children}</div>);
 
 const Heading = ({ children }: { children: string }) => <h3 className="mb-2 text-base font-medium">{children}</h3>;
 
-/** What the detail of a model says: the address, the name, what it can do, its prices per million tokens, the discount and its state. */
 function offeringFields(offering: Offering) {
   const rows = priceRows(offering.pricing);
   return [

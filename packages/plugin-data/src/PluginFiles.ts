@@ -18,14 +18,12 @@ import { SessionConflict } from "@agent-harness/sessions/services";
 
 import { quotaError } from "./Budget";
 
-/** Where a file lives: the scope of its record. */
 type Scope = { readonly kind: string; readonly id: string };
 
 export type PluginFileInput = {
   readonly data: Uint8Array | ReadableStream<Uint8Array>;
   readonly name: string;
   readonly mediaType: string;
-  /** The SHA-256 (lower-case hex) the caller expects: another one refuses the put. */
   readonly sha256?: string;
 };
 
@@ -38,7 +36,6 @@ export type PluginFileMeta = {
   readonly name: string;
 };
 
-/** What a presign names: the token verifies to this, never to more. */
 export type PluginFileTarget = {
   readonly tenant: string;
   readonly plugin: string;
@@ -56,13 +53,10 @@ const DEFAULT_PRESIGN_SECONDS = 300;
 const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}, code: string = AiErrorCode.InvalidInput): SessionConflict =>
   new SessionConflict(code, message, detail);
 
-/** The store tenant of one collection: a blob key names the tenant, the plugin and the collection, so no plugin can name another's blob. */
 export const scopedTenant = (tenant: string, plugin: string, collection: string): string => `${tenant}~${plugin}~${collection}`;
 
-/** A blob that lost its last metadata row, waiting for the sweep (in memory: see docs/PLUGIN_DATA.md, "Files"). */
 export type FileCandidate = PluginDataCollectionKey & { readonly sha256: string; readonly droppedAt: number };
 
-/** The shared state of the file scope of one `DataService`: candidates for the sweep, reserved bytes, the presign secret. */
 export class FileRuntime {
   readonly candidates = new Map<string, FileCandidate>();
   readonly reserved = new Map<string, number>();
@@ -93,7 +87,6 @@ export class FileRuntime {
     return `${body}.${createHmac("sha256", this.secret).update(body).digest("base64url")}`;
   }
 
-  /** The target a token names, or null when it is forged, malformed or expired. */
   verify(token: string): PluginFileTarget | null {
     const [body, mac, extra] = typeof token === "string" ? token.split(".") : [];
     if (body === undefined || mac === undefined || extra !== undefined) {
@@ -120,7 +113,6 @@ export interface PluginFilesHost {
   readonly tenant: () => string;
   readonly key: (scope: Scope) => PluginDataKey;
   readonly run: <T>(work: (uow: ISessionUnitOfWork) => Promise<T>) => Promise<T>;
-  /** The repository of the record rows of the collection's tier (the file metadata rows are always in `uow.pluginData`). */
   readonly records: (uow: ISessionUnitOfWork) => Pick<IPluginDataRepository, "get">;
 }
 
@@ -141,11 +133,6 @@ const metaOf = (row: PluginFileRecord): PluginFileMeta => ({
   name: row.name,
 });
 
-/**
- * The file scope of one collection handle. Bytes go to the `files` seam under a store tenant of their own (tenant, plugin and
- * collection); the metadata is one `plugin_files` row per (record, field, hash). Nothing here deletes a blob: a dropped hash goes
- * to the candidate list and the sweep (`sweepFiles`) is the only deleter.
- */
 export class PluginFiles {
   constructor(private readonly host: PluginFilesHost) {}
 
@@ -175,7 +162,6 @@ export class PluginFiles {
     }
   }
 
-  /** Stores the bytes, then writes the metadata row in one unit of work. A non-`multiple` field keeps one file: the new one replaces the old row. */
   async put(recordId: string, field: string, scope: Scope, input: PluginFileInput): Promise<PluginFileMeta> {
     this.declared(field);
     const key = this.host.key(scope);
@@ -266,7 +252,6 @@ export class PluginFiles {
     return (sha256 === undefined ? rows[rows.length - 1] : rows.find((row) => row.sha256 === sha256)) ?? null;
   }
 
-  /** The metadata and the bytes of a file (the newest of the field when `sha256` is left out), or null. */
   async get(recordId: string, field: string, scope: Scope, sha256?: string): Promise<{ readonly meta: PluginFileMeta; readonly stream: ReadableStream<Uint8Array> } | null> {
     const meta = await this.pick(recordId, field, scope, sha256);
     if (meta === null) {
@@ -277,7 +262,6 @@ export class PluginFiles {
     return stream === null ? null : { meta, stream };
   }
 
-  /** Removes metadata rows only (one hash, or every file of the field); the blob stays for the sweep. How many rows went. */
   async delete(recordId: string, field: string, scope: Scope, sha256?: string): Promise<number> {
     const key = this.host.key(scope);
     const rows = (await this.list(recordId, field, scope)).filter((row) => sha256 === undefined || row.sha256 === sha256);
@@ -293,7 +277,6 @@ export class PluginFiles {
     return removed;
   }
 
-  /** The metadata rows of a deleted record go with it, in the caller's unit; their blobs become candidates. */
   async dropRecord(uow: ISessionUnitOfWork, key: PluginDataKey, recordId: string): Promise<void> {
     for (const row of await uow.pluginData.listFiles(key, recordId)) {
       this.host.runtime.drop(this.collectionKey(), row.sha256);
@@ -301,7 +284,6 @@ export class PluginFiles {
     await uow.pluginData.deleteFilesOfRecord(key, recordId);
   }
 
-  /** A short-lived signed token for the file, and the store's own URL when it has one (S3). Verify it with `DataService.verifyPresign`. */
   async presign(recordId: string, field: string, scope: Scope, options: { readonly expiresSeconds?: number; readonly sha256?: string } = {}): Promise<PluginFilePresign | null> {
     const meta = await this.pick(recordId, field, scope, options.sha256);
     if (meta === null) {
@@ -319,11 +301,6 @@ export class PluginFiles {
   }
 }
 
-/**
- * The mark and sweep: the ONLY code that deletes a plugin blob. For each candidate older than `graceSeconds` it reads the
- * referenced hashes in its own short unit of work (closed before the delete), and deletes only a hash no metadata row names. A
- * candidate that became referenced again is dropped from the list and kept. Returns how many blobs went.
- */
 export async function sweepFiles(
   runtime: FileRuntime,
   open: () => Promise<ISessionUnitOfWork>,

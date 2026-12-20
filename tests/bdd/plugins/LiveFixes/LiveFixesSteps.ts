@@ -8,9 +8,7 @@ import type { CliHarness } from "@agent-harness/agent/harness/cli/index";
 import { StepRegistry } from "../../Gherkin";
 import { SearchE2EWorld, searchE2ESteps } from "../SearchE2E/SearchE2ESteps";
 
-/** The world of the live-check fixes: the search end-to-end world plus what each fix needs to observe. */
 export class LiveFixesWorld extends SearchE2EWorld {
-  /** The agent a step built, or the error building it gave. */
   built: Awaited<ReturnType<SearchE2EWorld["agentFor"]>> | undefined;
 
   buildError: Error | undefined;
@@ -20,7 +18,6 @@ export const liveFixesSteps = new StepRegistry<LiveFixesWorld>();
 liveFixesSteps.use(searchE2ESteps as unknown as StepRegistry<LiveFixesWorld>);
 const steps = liveFixesSteps;
 
-// ── 1. the agent's model reaches the CLI harness ──
 
 steps.step("the agent is built", async (world: LiveFixesWorld) => {
   try {
@@ -53,9 +50,7 @@ steps.step("the router is asked for the harness {string} with no model", async (
   }
 });
 
-// ── 2. one embedding setting for facts, edges and summaries ──
 
-// ── 4. dense text and the adaptive split ──
 
 steps.step("the fake embedder counts {int} thousandths of a token a character and refuses an input over {int} tokens", (world: LiveFixesWorld, per: number, limit: number) => {
   const embedder = world.binding("fake").embedding;

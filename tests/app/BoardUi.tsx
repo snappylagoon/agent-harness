@@ -10,17 +10,13 @@ import { IssueLinkRole } from "@agent-harness/core/Issues";
 
 import { cleanup, fireEvent, pressTab, render, waitFor, within } from "./Dom";
 
-// The Tasks board in the DOM, on the demo backend: create, move, edit, comment, the conflict refresh, the filters, and the two scopes (a chat's
-// board and the project's). The pure rules are in BoardLogic.test.ts. Registered by `Ui.test.tsx`, which owns the one DOM.
 
 const GIT = String.raw`C:\Work\shop-git`;
 const PROJECT_KEY = "agent-harness-app.sidebar.project";
 
 const body = () => within(document.body);
-// `expect(element).toBeNull()` formats the element when it fails, which hangs on a DOM: compare a boolean.
 const has = (selector: string): boolean => document.querySelector(selector) !== null;
 
-/** A demo world with a project "Shop" and a chat in it; the project is the selected one. */
 async function world() {
   const demo = createDemoBackend({ validate: true });
   const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
@@ -92,7 +88,6 @@ export function boardTests(): void {
     });
 
     describe("links", () => {
-      /** A task with its origin in a chat and a worker, and an old one with no links. */
       async function linked() {
         const made = await world();
         const task = await made.client.issues.create({ title: "Linked task", projectId: made.project.id, assignee: { kind: "agent", ref: "orchestrator" } });

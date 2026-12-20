@@ -24,7 +24,6 @@ const answer = (text: string): ChatResult =>
 const chunk = (delta: Record<string, unknown>, finish: string | null = null, usage?: Record<string, number>): ChatStreamChunk =>
   ({ id: "r", object: "chat.completion.chunk", created: 0, model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...(usage === undefined ? {} : { usage }) }) as ChatStreamChunk;
 
-/** A chat binding that records what it is sent, and answers from a script, one entry per call. */
 class Chat implements IAiBinding {
   readonly shape = BINDING_SHAPE_CHAT;
   readonly requests: ChatRequest[] = [];
@@ -50,7 +49,6 @@ class Chat implements IAiBinding {
   }
 }
 
-// SEED: the card `sonnet` is offered by cloud-a (a.sonnet-v1:0) then cloud-b (sonnet); its other offerings are disabled or do not resolve
 const catalogue = () => new InMemoryCatalogue(SEED);
 const A = "cloud-a:a.sonnet-v1:0";
 const ASK = { maxOutputTokens: 100 };

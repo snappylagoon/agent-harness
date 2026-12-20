@@ -1,4 +1,3 @@
-/** What the memory services share: input checks, a fact a caller wrote, the change record, the kinds a session allows. */
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { checkedTags, MAX_TAGS } from "@agent-harness/core/MemoryTags";
 import { SessionAction } from "../Access";
@@ -11,7 +10,6 @@ import type { Session, SessionMemory } from "../records";
 import { loadSession } from "./Support";
 import type { SessionEnv } from "./Support";
 
-/** What pydantic refused on the Python inputs. */
 export function invalid(message: string): SessionRefused {
   return new SessionRefused("invalid_input", message);
 }
@@ -33,7 +31,6 @@ export function tagsChecked(tags: readonly string[]): readonly string[] {
   }
 }
 
-/** A fact a caller wrote, with what it copies of its session: the boundary and the filters of a search. */
 export function factOf(
   session: Session,
   fields: {
@@ -44,7 +41,6 @@ export function factOf(
     readonly at: Date;
     readonly origin: MemoryOrigin;
     readonly by: AiCaller;
-    /** `effectiveAgentRef` of the session: the bound agent's id, else the session's `agentRef`. */
     readonly agentRef: string;
   },
 ): SessionMemory {
@@ -92,13 +88,6 @@ export async function changed(
   );
 }
 
-/**
- * The fact and its session, when the caller may do `action` to the session. A fact of a session the caller may not view
- * (another tenant's, someone else's) is not found, like the session.
- *
- * `lock: true` locks the session, then the fact, read again under its lock: the first read only finds the session, and a
- * concurrent edit may have superseded (or a removal taken) the fact while this one waited for the session.
- */
 export async function memoryAndSession(
   env: SessionEnv,
   caller: AiCaller,

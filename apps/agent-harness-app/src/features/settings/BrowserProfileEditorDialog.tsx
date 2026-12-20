@@ -20,8 +20,6 @@ import {
 } from "./BrowserProfileEditor";
 import type { BrowserProfileEditorState, BrowserProfileEvent, ProfileDraft } from "./BrowserProfileEditor";
 
-// The dialog that makes or changes one browser access profile (docs/BROWSER_PROFILES.md): a name, a description, a mode and the host patterns, one per line, with a live preview of
-// what the draft would do with a URL. The state is the reducer's (BrowserProfileEditor.ts), held by the tab; what is drawn and whether Save is offered is read from it.
 
 const MODE_LABEL: Readonly<Record<BrowserAccessProfileMode, string>> = {
   [BrowserAccessProfileMode.AllowList]: "Allow list: only these sites",
@@ -43,7 +41,6 @@ function Preview({ draft }: { readonly draft: ProfileDraft }) {
   );
 }
 
-/** The editor of the tab: shown while the state holds a draft; `current` is not needed here, the tab marks the draft outdated. */
 export function BrowserProfileEditorDialog({ state, dispatch }: { readonly state: BrowserProfileEditorState; readonly dispatch: Dispatch<BrowserProfileEvent> }) {
   const client = useClient();
   const queries = useQueryClient();

@@ -16,14 +16,7 @@ import { HARNESS_PREFIX } from "@agent-harness/protocol";
 import { Frames, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// Live proof of dictation with the REAL engine and the REAL pinned model (docs/specs/reports/2026-12-16-dictation-live-proof.md).
-// Opt-in: it runs only when AGENT_HARNESS_LIVE_SPEECH_SAMPLE names a 16 kHz mono PCM16 WAV of the JFK sample; the model download (one
-// free public file, with consent) is the only network use. A temp data folder, never the person's real one. Not a golden tier.
-//   AGENT_HARNESS_LIVE_SPEECH_SAMPLE=<path to jfk.wav> bun test tests/api/SpeechLive.test.ts
-// AGENT_HARNESS_LIVE_SPEECH_MODEL names the catalogue model to run (default whisper-tiny). Another sample is judged with AGENT_HARNESS_LIVE_SPEECH_REFERENCE
-// (the reference text) and AGENT_HARNESS_LIVE_SPEECH_PHRASE (a normalised phrase every text must contain, the session texts too).
 
-// The development lookup resolves from the working folder, and the engine packages are installed under packages/host (not hoisted), so the test resolves from there.
 const HOST_DIR = join(import.meta.dir, "..", "..", "packages", "host");
 const fromHost = (name: string): string => {
   Bun.resolveSync(`${name}/package.json`, HOST_DIR);
@@ -37,7 +30,6 @@ const OWN_SAMPLE = REFERENCE !== JFK_REFERENCE;
 const PHRASE = process.env["AGENT_HARNESS_LIVE_SPEECH_PHRASE"] ?? "ask not what your country can do for you";
 const MODEL_ID = process.env["AGENT_HARNESS_LIVE_SPEECH_MODEL"] ?? "whisper-tiny";
 const MODEL_ENTRY = MODEL_CATALOGUE.find((candidate) => candidate.id === MODEL_ID)!;
-// A session cuts the audio at pauses (the 0.6 s hangover of the energy cutter): the clip is split inside "ask not | what your country", and the engine hears "ask not" alone as "As not!". The sessions are held to the same WER and to the second half of the phrase; the finding is in the report.
 const PHRASE_IN_SESSION = OWN_SAMPLE ? PHRASE : "what your country can do for you";
 const MAX_WER = 0.2;
 const MODEL = `local:${MODEL_ID}`;
@@ -50,10 +42,8 @@ const temp = mkdtempSync(join(tmpdir(), "api-speech-live-"));
 const started = performance.now();
 const log = (line: string): void => console.log(`[live ${((performance.now() - started) / 1000).toFixed(1)}s] ${line}`);
 
-/** Lower case, no punctuation, single spaces. */
 const normalise = (text: string): string => text.toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
 
-/** Word error rate: the word-level Levenshtein distance over the number of reference words. */
 function wer(reference: string, hypothesis: string): number {
   const r = normalise(reference).split(" ");
   const h = normalise(hypothesis).split(" ").filter((word) => word !== "");
@@ -70,7 +60,6 @@ function wer(reference: string, hypothesis: string): number {
   return row[h.length]! / r.length;
 }
 
-/** Peak working set in MB of the engine child (a child process of this one), by PowerShell; null when none is found or the platform is not Windows. */
 function childPeakMb(): number | null {
   if (process.platform !== "win32") {
     return null;
@@ -113,7 +102,6 @@ async function open(name: string, options: { transcriber: LocalTranscriber; mode
   });
 }
 
-/** The sample as 100 ms frames, then one second of silence so the cutter closes the last phrase. */
 function sampleFrames(): Uint8Array[] {
   const samples = float32ToPcm16(decodeWav(new Uint8Array(readFileSync(SAMPLE))));
   const pcm = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
@@ -137,7 +125,6 @@ async function dictate(running: Running, model: string, run: number): Promise<{ 
   frames.send({ id: 1, method: "speech.follow", params: { session_id: sessionId } });
   const seen: any[] = [];
   for (const [seq, bytes] of sampleFrames().entries()) {
-    // A real engine is slower than the audio: the host queue is bounded (SPEECH_MAX_QUEUED_FRAMES), so a frame refused with speech_backpressure is sent again.
     for (let attempt = 0; ; attempt += 1) {
       const id = 1000 * (attempt + 1) + seq;
       frames.send({ id, method: "speech.audio", params: { session_id: sessionId, run, seq, pcm_b64: frame(bytes) } });
@@ -195,12 +182,11 @@ beforeAll(async () => {
   log(`model state: ${sharedModels.status().state}; download ${downloadSeconds.toFixed(1)}s, ${(MODEL_ENTRY.sizeBytes / 1_048_576 / downloadSeconds).toFixed(1)} MB/s (size and sha256 checked against the catalogue by the manager)`);
   expect(sharedModels.status().state).toBe(SpeechModelState.Ready);
 
-  const second = createLocalSpeech({ dataDir: shared, child: { resolvePackage: fromHost } }); // host B's own engine child over the same verified file
+  const second = createLocalSpeech({ dataDir: shared, child: { resolvePackage: fromHost } });
   engines.push(first.transcriber, second.transcriber);
   one = await open("one", { transcriber: first.transcriber, models: first.models });
   hostB = await open("b", { transcriber: second.transcriber, models: second.models });
 
-  // host A has no usable engine of its own: a transcriber that fails if it is ever called, so the text can only come from host B.
   process.env[TOKEN_ENV] = TOKEN;
   const aDir = join(temp, "a");
   const ready = { ...MODEL_ENTRY, fileName: "ready.gguf", revision: "r1", sizeBytes: 4 };
@@ -236,12 +222,10 @@ afterAll(async () => {
   for (const engine of engines) {
     await engine.dispose().catch(() => undefined);
   }
-  // a model file of 700 MB is not left behind: the child ended above, but Windows can hold its files a moment longer
   await new Promise((resolve) => setTimeout(resolve, 1000));
   try {
     rmSync(temp, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
   } catch {
-    // a file the OS still holds is a temp file: left for it
   }
 });
 

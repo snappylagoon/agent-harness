@@ -6,8 +6,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The session menu: the "More options" button of a row (Rename, Settings, Archive), the dialogs it opens, the archived sessions (no row in the list: Settings has them),
-// the settings button of the chat header and the archived banner. Registered by `Ui.test.tsx`.
 
 const demoConnection = (options: { operator?: boolean } = {}): Connection => {
   const demo = createDemoBackend({ validate: true, ...options });
@@ -21,7 +19,6 @@ const open = (hash: string, connection: Connection) => {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Sessions `Alpha` and `Beta`, and `Old` archived when asked. */
 async function seed(archived = false, options: { operator?: boolean } = {}): Promise<{ connection: Connection; ids: Record<string, string> }> {
   const connection = demoConnection(options);
   const ids: Record<string, string> = {};
@@ -41,7 +38,6 @@ const body = () => within(document.body);
 const moreOptions = (title: string) => within(sidebar()).findByLabelText(`More options for ${title}`);
 const listed = (): string[] => [...sidebar().querySelectorAll("li a .truncate.text-sm")].map((node) => node.textContent ?? "");
 
-/** Opens the menu of a row and chooses an item. */
 async function choose(title: string, item: string): Promise<void> {
   fireEvent.click(await moreOptions(title));
   fireEvent.click(await waitFor(() => body().getByRole("menuitem", { name: item })));
@@ -60,7 +56,7 @@ export function sessionMenuTests(): void {
       const { connection } = await seed();
       open("#/models", connection);
       const button = await moreOptions("Alpha");
-      expect(button.closest("a")).toBeNull(); // a sibling of the link: opening it never follows it
+      expect(button.closest("a")).toBeNull();
       fireEvent.click(button);
       const items = await waitFor(() => body().getAllByRole("menuitem"));
       expect(items.map((item) => item.textContent)).toEqual(["Automation scripts", "Rename", "Settings", "Archive"]);
@@ -143,7 +139,6 @@ export function sessionMenuTests(): void {
       expect(await sessionOf(connection, ids["Beta"]!)).toMatchObject({ title: "Gamma" });
     });
 
-    /** The chat of a session with its settings dialog open, the type's step limit being 5. */
     async function settingsOf(title: string, options: { operator?: boolean } = {}, typed = true) {
       const { connection, ids } = await seed(false, options);
       if (typed) {
@@ -185,18 +180,17 @@ export function sessionMenuTests(): void {
       fireEvent.change(dialog.getByRole("textbox", { name: "Title" }), { target: { value: "Gamma" } });
       fireEvent.click(dialog.getByRole("button", { name: "Save" }));
       await waitFor(() => dialog.getByText(/the title could not be saved/));
-      expect((await connection.client.sessions.settings.get({ sessionId: ids["Alpha"]! })).settings.version).toBe(1); // the first call went through
+      expect((await connection.client.sessions.settings.get({ sessionId: ids["Alpha"]! })).settings.version).toBe(1);
       failing = false;
       fireEvent.click(dialog.getByRole("button", { name: "Save" }));
       await waitUntilGone(() => body().queryByRole("dialog"));
       expect(await sessionOf(connection, ids["Alpha"]!)).toMatchObject({ title: "Gamma" });
-      expect((await connection.client.sessions.settings.get({ sessionId: ids["Alpha"]! })).settings.version).toBe(1); // not written a second time
+      expect((await connection.client.sessions.settings.get({ sessionId: ids["Alpha"]! })).settings.version).toBe(1);
     });
 
     test("Reset to inherited drops the override from the layer", async () => {
       const { connection, ids, dialog, steps } = await settingsOf("Alpha");
       await connection.client.sessions.settings.update({ sessionId: ids["Alpha"]!, config: { agent: { budget: { maxSteps: 30 } } } });
-      // the dialog was opened before the write: close and open it again to read the layer
       fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
       await waitUntilGone(() => body().queryByRole("dialog"));
       fireEvent.click(await within(main()).findByRole("button", { name: "Session settings" }));
@@ -216,7 +210,6 @@ export function sessionMenuTests(): void {
       const widest = await waitFor(() => body().getByRole("option", { name: "Run every tool without asking" }));
       expect(widest.getAttribute("aria-disabled")).toBe("true");
       fireEvent.keyDown(widest, { key: "Escape" });
-      // a document typed in Advanced is not stopped by the form, so the engine's refusal is what the person reads
       fireEvent.change(plain.dialog.getByRole("textbox", { name: "Settings" }), { target: { value: '{"agent":{"approvals":{"autoApprove":"delete"}}}' } });
       fireEvent.click(plain.dialog.getByRole("button", { name: "Save" }));
       await waitFor(() => plain.dialog.getByText(/more permissive than its type/));

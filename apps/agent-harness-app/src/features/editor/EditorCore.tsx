@@ -1,5 +1,3 @@
-// The editor core: one CodeMirror view in a React component, kept in step with a controlled value, shaped by a profile. Reached only through `LazyEditor`
-// (a dynamic import), because it is the module that loads CodeMirror for the composer.
 import { Annotation, Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { language } from "@codemirror/language";
@@ -14,30 +12,22 @@ import type { EditorCommands } from "./Extensions";
 import { drawnPills, removeDrawnPill } from "./Pills";
 import type { EditorProfile } from "./Profiles";
 
-/** A change that came from the `value` prop: it is not the person's, so it is not reported back and not put in the undo history. */
 const External = Annotation.define<boolean>();
 
 export type EditorCoreProps = {
   readonly value: string;
-  /** The document changed by the person (typing, paste, undo, `replaceRange`): the new text and the caret. */
   readonly onChange: (value: string, caret: number) => void;
-  /** The caret moved without a change of the text (a click or an arrow): the text and the caret. */
   readonly onCaret?: (value: string, caret: number) => void;
   readonly profile: EditorProfile;
-  /** The commands the host handles; read when a key is pressed, so a new object each render is fine. */
   readonly commands?: EditorCommands;
-  /** Extensions of the host (a facet value, a theme), on top of the profile's. */
   readonly extras?: readonly Extension[];
-  /** Attributes of the editable element: the accessible name, aria state, the slot the frame styles. */
   readonly attributes?: Readonly<Record<string, string>>;
   readonly autoFocus?: boolean;
-  /** Receives the handle once the view exists (null when it is gone). */
   readonly handleRef?: MutableRefObject<ComposerBoxHandle | null>;
   readonly className?: string;
   readonly style?: CSSProperties;
 };
 
-/** The smallest single replacement that turns `from` into `to`: the common head and tail stay, so a caret inside them does not move. */
 export function minimalChange(from: string, to: string): { readonly from: number; readonly to: number; readonly insert: string } {
   let head = 0;
   const shortest = Math.min(from.length, to.length);
@@ -47,7 +37,6 @@ export function minimalChange(from: string, to: string): { readonly from: number
   return { from: head, to: from.length - tail, insert: to.slice(head, to.length - tail) };
 }
 
-/** The extensions a profile asks for (the language comes later, in its own slot). */
 export function profileExtensions(profile: EditorProfile, commands: EditorCommands): Extension[] {
   return [
     colours(),
@@ -70,7 +59,6 @@ export function EditorCore({ value, onChange, onCaret, profile, commands, extras
   const profileSlot = useRef(new Compartment());
   const languageSlot = useRef(new Compartment());
   const extrasSlot = useRef(new Compartment());
-  // Keys call the host's commands as they are now; the profile never holds a stale one.
   const stable: EditorCommands = useMemo(
     () => ({
       onSubmit: () => latest.current.commands?.onSubmit?.(),
@@ -131,17 +119,14 @@ export function EditorCore({ value, onChange, onCaret, profile, commands, extras
       view.destroy();
       viewRef.current = null;
     };
-    // The view is made once; everything that changes later goes through the slots below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The controlled value: a text that is not the document's replaces the difference only (the caret stays where it was), out of the undo history.
   useEffect(() => {
     const view = viewRef.current;
     if (view === null) return;
     const doc = view.state.doc.toString();
     if (doc === value) return;
-    // a text put into an empty box (a restored draft) has the caret at its end, as a typed one would
     view.dispatch({ changes: minimalChange(doc, value), ...(doc === "" ? { selection: EditorSelection.cursor(value.length) } : {}), annotations: [External.of(true), Transaction.addToHistory.of(false)] });
   }, [value]);
 
@@ -154,7 +139,6 @@ export function EditorCore({ value, onChange, onCaret, profile, commands, extras
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [extras, JSON.stringify(attributes ?? {})]);
 
-  // The language loads on its own; an older load that ends after a newer request is dropped.
   useEffect(() => {
     let current = true;
     void languageLoader(profile.language)().then(

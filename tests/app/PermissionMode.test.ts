@@ -3,9 +3,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { PERMISSION_MODES, PERMISSION_ORDER, PermissionChoice, choiceOfConfig, configOf, folderAccessFor, loadPermissionChoice, permissionsOf, savePermissionChoice } from "@agent-harness/app/features/chat/PermissionMode";
 
-// The mapping between the composer's three choices and the engine's permission settings, and the choice the app remembers.
 
-// the store is a plain in-memory one: this file needs no DOM, and touches no global
 const store = new Map<string, string>();
 const fake = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) };
 

@@ -5,8 +5,6 @@ import { WireErrorCode } from "@agent-harness/client-sdk";
 import type { MethodResult } from "@agent-harness/client-sdk";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
-// The harnesses of the demo world (what `harnesses.status` does on a host, docs/HARNESSES.md): nothing is probed. The four harnesses show four of the five states
-// (Claude Code ready, Codex signed out, Grok missing, Antigravity outdated); `refresh` only raises `probeId`, so a test sees that the host was asked again.
 
 type Row = MethodResult<"harnesses.status">["harnesses"][number];
 type Seed = Pick<Row, "name" | "state" | "version" | "minimumVersion" | "installHint" | "installCommand" | "loginCommand" | "docsUrl">;
@@ -20,7 +18,6 @@ const SEEDS: Readonly<Record<HarnessId, Seed>> = {
 
 type ModelsRow = MethodResult<"harnesses.models">["harnesses"][number];
 
-/** The models the demo lists for a ready harness (what `harnesses.models` answers from the descriptors on a host); any other state lists none. */
 const DEMO_MODELS: Readonly<Partial<Record<HarnessId, ModelsRow["models"]>>> = {
   [HarnessId.ClaudeCode]: [
     { id: "sonnet", name: "Sonnet", isDefault: true },
@@ -29,7 +26,6 @@ const DEMO_MODELS: Readonly<Partial<Record<HarnessId, ModelsRow["models"]>>> = {
   ],
 };
 
-/** What the demo harnesses need from the world: a terminal to show, and the bus. */
 export type HarnessesDeps = {
   readonly openTerminal: () => { readonly id: string };
   readonly publish: (type: string, subject: string | null, data: Record<string, unknown>) => void;
@@ -79,7 +75,6 @@ export function createHarnesses(deps: HarnessesDeps): Script {
       if (seed === undefined) throw fail(WireErrorCode.InvalidParams, `No harness ${id}`);
       if (stateOf(id) !== HarnessAvailability.SignedOut) throw fail("harness_not_signed_out", `${seed.name} is not signed out`);
       const terminal = deps.openTerminal();
-      // The demo login ends at once: the harness becomes ready and the host tells the list.
       states.set(id, HarnessAvailability.Ready);
       probeId += 1;
       deps.publish(EventType.HarnessAvailabilityChanged, id, { harness_id: id, state: HarnessAvailability.Ready, previous_state: HarnessAvailability.SignedOut, probe_id: probeId });

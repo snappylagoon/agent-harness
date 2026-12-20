@@ -6,7 +6,6 @@ import { pathToFileURL } from "node:url";
 
 import { bootHarness } from "@agent-harness/kernel";
 
-// A new bundle hash tells the grant source once (`code_changed`); the same hash does not.
 
 const project = mkdtempSync(join(tmpdir(), "kernel-hash-"));
 afterAll(() => rmSync(project, { recursive: true, force: true }));

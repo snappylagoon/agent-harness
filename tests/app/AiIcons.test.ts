@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { aiIconFor, iconOf, labsOfModelId } from "@agent-harness/app/features/models/AiIcons";
 import type { AiIconManifest, AiIconQuery } from "@agent-harness/app/features/models/AiIcons";
 
-// Which icon a provider, lab or model gets: the order of the rule, on a small manifest (no network, no files).
 
 const manifest: AiIconManifest = {
   icons: {

@@ -8,8 +8,6 @@ import { MarketplaceAdmin, MarketplaceError, MarketplaceKind, MarketplaceStore, 
 import { readBundle } from "@agent-harness/plugin-marketplace/Bundle";
 import { cleanTemp, put, temp } from "./Support";
 
-// Importing skills from a zip, and from a folder or a zip the app uploads (docs/MARKETPLACE.md, "Skill repositories"): the zip is untrusted bytes, read with limits
-// into a folder it cannot leave.
 
 afterEach(cleanTemp);
 
@@ -171,7 +169,7 @@ describe("an upload (a zip chosen in the app, or a folder it zipped)", () => {
     expect(importedBundleFolders(state)).toEqual([]);
     expect([...admin.inspect({ kind: MarketplaceKind.Skills, ref: kept.ref }).skillNames].sort()).toEqual(["deploy", "notes"]);
     expect(codeOf(() => admin.add({ kind: MarketplaceKind.Skills, ref: kept.ref }))).toBe("needs_trust");
-    expect(existsSync(kept.ref)).toBe(true); // asked about, not yet imported: still there to be trusted
+    expect(existsSync(kept.ref)).toBe(true);
     expect(admin.add({ kind: MarketplaceKind.Skills, ref: kept.ref, trusted: true })).toMatchObject({ name: "my-skills" });
     expect(existsSync(kept.ref)).toBe(false);
     expect(readdirSync(uploads(state))).toEqual([]);

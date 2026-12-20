@@ -1,20 +1,3 @@
-// `bun run test:agent-session-live`: the live proof of `agent_session` (docs/specs/2026-12-17-agent-session-plan.md, report docs/specs/reports/2026-12-17-agent-session.md).
-// Opt-in: no golden tier, no default gate. A real model (Claude Haiku 5.5 on Bedrock, profile pc-aws-sso, AWS profile root-dev), a host of its own.
-//
-//   bun scripts/AgentSessionLive.ts [--direct-only] [--live-only] [--model <provider:offering>] [--sleep <seconds>]
-//
-// Live: checks `aws sts get-caller-identity --profile root-dev` first and stops with exit 2 when the login is not valid (this script never runs `aws sso login`, never uses another
-// profile). It starts the standalone host from the sources (apps/agent-harness-api/src/Sidecar.ts, the plugins file config/plugins.desktop.yaml, the shipped agents of config/agents),
-// on a temp data folder, a free port and a launch token. It stops only that process, by pid (a process tree), and removes the temp folder, in every case.
-// To run no approval prompt, the PROOF HOST writes `agent.permissions.mode = bypass_permissions` to every session type of its own temp database (a person's host is never changed).
-//
-// Scenario (every fact is read from the host's SQLite file, opened read only; never from the agent's words):
-//   1 an orchestrator session is asked to start a builder on a slow task (three files, each followed by `sleep`); the builder session exists, `parent_session_id` is the orchestrator, and it is working.
-//   2 while it works, the same orchestrator session is asked "How is the builder doing right now?" (no tool name). The tool calls, `detail`, `last`, the result and the answer are compared with the builder's real transcript.
-//   3 the orchestrator is asked "show me exactly which commands it ran" (the `full` detail); then, when the builder has finished, whether it is done.
-//   4 (only when the model did not choose agent_session in step 2) the message "Use agent_session to check on the builder" proves the tool path.
-//   5 a direct check with no model: an in-process host and the tool runtime of the plugin `delegate-talk`: a session of the same person is readable (any-session rule); an unknown id is `session_not_found`.
-// Every step prints START and END with seconds; a step over its limit prints `STALE: <step>` and fails. Exit 0: every fact held. A finding (the model chose another tool) is printed, not hidden.
 import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -90,7 +73,6 @@ async function exec(command: string[], limitMs: number): Promise<{ code: number;
   return { code, out: out + err };
 }
 
-// ---- the wire (routes from the protocol catalogue) ----
 
 const methodDef = (name: string): MethodDef | undefined => METHOD_LIST.find((method) => method.method === name);
 type Wire = { readonly base: string; readonly token: string };
@@ -106,7 +88,6 @@ async function rest(wire: Wire, name: string, params: Record<string, string>, bo
   return { status: response.status, json: await response.json().catch(() => null) };
 }
 
-// ---- the database, read only ----
 
 type Part = { kind: string; text?: string; signature?: string | null; redactedData?: string | null; name?: string; input?: Record<string, unknown>; output?: string; isError?: boolean; toolUseId?: string };
 type Msg = { turnId: string; turnState: string; sequence: number; role: string; parts: Part[]; createdAt: number };
@@ -126,7 +107,6 @@ function dbOf(file: string): Db {
   };
 }
 
-/** The messages of a session, oldest first (turn depth, then sequence). */
 function messagesOf(db: Db, sessionId: string): Msg[] {
   const rows = db.query<{ turn_id: string; state: string; sequence: number; message: string; created_at: number }>(
     "select m.turn_id, t.state, m.sequence, m.message, m.created_at from session_messages m join session_turns t on t.id = m.turn_id where t.session_id = ? order by t.depth, m.sequence",
@@ -153,7 +133,6 @@ const tokensOf = (db: Db, sessionId: string): { input: number; output: number; c
   return { input: row.i ?? 0, output: row.o ?? 0, cacheRead: row.c ?? 0, cost: row.usd ?? 0, steps: row.n };
 };
 
-// ---- the live run ----
 
 const BUILD_TASK = (seconds: number): string =>
   "Hand this task to a builder agent now, in the background, with this brief, and then end your turn. Brief: " +
@@ -231,7 +210,6 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
       await waitUntil(what, ms, () => (turnsOfOrch().length > 0 && idle(db, orchId) ? true : null), 1000);
     };
 
-    // 1 the builder starts
     let builderId = "";
     await step("1 orchestrator starts the builder", 240_000, async () => {
       await say(BUILD_TASK(args.sleepSeconds));
@@ -243,14 +221,12 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
       fact("1 builder", "the builder is working (a turn not terminal)", states.length > 0 && states.some((state) => !TERMINAL.has(state)), `builder turn states ${states.join(",")} at ${secondsNow()}s`);
     });
 
-    // wait until the builder has run at least one tool, so there is something to name
     await step("1b builder has run a tool", 150_000, async () => {
       await waitUntil("the builder ran no tool", 140_000, () => (toolUses(messagesOf(db, builderId)).length >= 1 ? true : null), 1000);
     });
     const builderMarkAt = secondsNow();
     log(`builder has ${toolUses(messagesOf(db, builderId)).length} tool call(s) at ${builderMarkAt}s; states ${turnStates(db, builderId).join(",")}`);
 
-    // 2 the progress question
     const orchStart2 = messagesOf(db, orchId).length;
     let turn2Began = 0;
     await step("2 ask how the builder is doing", 240_000, async () => {
@@ -279,7 +255,6 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
       fact(label, "agent_session was called (the first call)", first !== undefined, first === undefined ? `the model called nothing` : `detail=${JSON.stringify(first.input["detail"] ?? "(default)")} last=${JSON.stringify(first.input["last"] ?? "(default)")} wait=${JSON.stringify(first.input["wait"] ?? "(none)")} target=${first.input["target"] === builderId ? "builder session id" : String(first.input["target"]).slice(0, 12)}`);
       if (first === undefined) return;
       fact(label, 'the tool result shows state="working"', /state="working"/.test(firstOut), shortText(firstOut.split("\n")[0] ?? "", 250));
-      // reasoning of the builder must not appear in any agent_session result
       const allReasoning = builder.flatMap((m) => m.parts.filter((p) => p.kind === "reasoning"));
       log(`${label}: the builder stored ${allReasoning.length} reasoning part(s); text lengths ${allReasoning.map((p) => (p.text ?? "").length).join(",") || "-"}; signature lengths ${allReasoning.map((p) => (p.signature ?? "").length).join(",") || "-"}; redacted lengths ${allReasoning.map((p) => (p.redactedData ?? "").length).join(",") || "-"}`);
       const reasoning = builder.flatMap((m) => m.parts.filter((p) => p.kind === "reasoning").flatMap((p) => [p.text, p.signature, p.redactedData].filter((v): v is string => typeof v === "string" && v.trim().length >= 12).map((v) => v.trim())));
@@ -292,19 +267,16 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
       const builderOuts = toolResults(builder).map((r) => r.output.trim()).filter((o) => o.length >= 4);
       const builderIns = builderUses.flatMap((u) => Object.values(u.input).filter((v): v is string => typeof v === "string" && v.length >= 8));
       const names = [...new Set(builderUses.map((u) => u.name))];
-      // the messages level: a call with detail messages (the default) or status
       const level = calls.find((c) => (c.input["detail"] ?? "messages") === "messages");
       if (level === undefined) fact(label, "the messages-level result has tool names and no tool input or output text", "skip", `the model chose detail ${calls.map((c) => JSON.stringify(c.input["detail"] ?? "(default)")).join(",")} for its calls; no messages-level call to check`);
       else {
         const out = outputOf(level.id);
         const hasName = names.some((n) => out.includes(n));
         const leaks = [...builderIns, ...builderOuts].filter((s) => out.includes(s));
-        // text the builder itself wrote in a message is allowed to show; only tool input and output are checked, and a string that also stands in a text message (the brief, or the builder's own words) is excluded
         const saidInText = builder.map(text).join("\n");
         const realLeaks = leaks.filter((s) => !saidInText.includes(s));
         fact(label, "the messages-level result has tool names and no tool input or output text", hasName && realLeaks.length === 0 && !/\n\s+\S+ (in|out)( \(error\))?:/.test(out), `tool names seen: ${hasName}; ${realLeaks.length} tool input/output string(s) leaked of ${builderIns.length + builderOuts.length} compared${realLeaks.length > 0 ? `: ${shortText(realLeaks[0]!, 80)}` : ""}`);
       }
-      // the answer names something real
       const files = [...new Set(builderUses.flatMap((u) => Object.values(u.input).filter((v): v is string => typeof v === "string").flatMap((v) => v.match(/\b[a-z]+\.txt\b/g) ?? [])))];
       const named = [...files, ...names].filter((word) => answer.toLowerCase().includes(word.toLowerCase()));
       fact(label, "the answer names a file or a tool that is really in the builder's messages", named.length > 0, `real files ${files.join(",") || "none"}; real tools ${names.join(",")}; named in the answer: ${named.join(",") || "nothing"}`);
@@ -314,7 +286,6 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
     else {
       fact("2 progress", "agent_session was called unprompted", false, `the model called: ${calls2.map((c) => c.name).join(",") || "nothing"}`);
       finding(`the model did not choose agent_session for "${ASK_PROGRESS}"; it did: ${calls2.map((c) => `${c.name}${JSON.stringify(c.input).slice(0, 120)}`).join(" | ") || "(no tool, it answered from context)"}; answer: ${shortText(answer2, 300)}`);
-      // 6: the tool path with a named tool
       const at = messagesOf(db, orchId).length;
       await step("2b ask with the tool named", 240_000, async () => {
         await say(ASK_TOOL);
@@ -327,7 +298,6 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
       log(`turn 2b answer: ${shortText(answer, 900)}`);
       checkProgress("2b progress (tool named)", calls, toolResults(after), answer, messagesOf(db, builderId));
     }
-    // 2c: when the model chose only `status`, the messages level is proven with the tool named (the model's own choice stays a finding)
     const chosen = sessionCalls2.map((c) => c.input["detail"] ?? "messages");
     if (!chosen.includes("messages")) {
       if (sessionCalls2.length > 0) finding(`for "${ASK_PROGRESS}" the model chose detail ${chosen.map((d) => JSON.stringify(d)).join(",")} (last ${sessionCalls2.map((c) => JSON.stringify(c.input["last"] ?? "(default)")).join(",")}): its answer had no file or tool name; the messages level was then asked for by name`);
@@ -342,14 +312,11 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
       log(`turn 2c answer: ${shortText(answer, 900)}`);
       checkProgress("2c messages level (tool named)", toolUses(after).filter((c) => c.name === TOOL), toolResults(after), answer, messagesOf(db, builderId));
     }
-    // the unprompted flag is a fact too
     if (sessionCalls2.length > 0) fact("2 progress", "agent_session was called unprompted (no tool name in the message)", true);
 
-    // the real transcript of the builder as the database holds it, for the report
     const transcript = messagesOf(db, builderNow.length > 0 ? builderId : builderId);
     log(`builder transcript so far (${transcript.length} messages): ${transcript.map((m) => `${m.role}:${m.parts.map((p) => (p.kind === "tool_use" ? `tool_use ${p.name}` : p.kind === "tool_result" ? "tool_result" : p.kind)).join("+")}`).join(" ; ")}`);
 
-    // 3 the full detail
     const at3 = messagesOf(db, orchId).length;
     await step("3 ask for the exact commands", 240_000, async () => {
       await say(ASK_COMMANDS);
@@ -370,7 +337,6 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
     if (full === undefined && calls3.length > 0) finding(`for "${ASK_COMMANDS}" the model called ${TOOL} with ${calls3.map((c) => JSON.stringify(c.input)).join(" | ")} (not detail full)`);
     if (calls3.length === 0) finding(`for "${ASK_COMMANDS}" the model did not call ${TOOL}`);
 
-    // 4 the builder finishes
     await step("4 builder finishes", 300_000, async () => {
       await waitUntil("the builder did not finish", 280_000, () => (idle(db, builderId) ? true : null), 2000);
     });
@@ -424,12 +390,10 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
     try {
       rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 }
 
-// ---- the direct check: no model, the tool runtime of the plugin on a real store ----
 
 async function runDirect(): Promise<void> {
   const { createHost } = await import("@agent-harness/host");
@@ -470,7 +434,6 @@ async function runDirect(): Promise<void> {
     fact("6 direct", "an unrelated session of the same person is readable by another session (any-session rule)", readable.kind === "completed" && readable.output.includes(`session="${other.id}"`) && /state="done"/.test(readable.output) && readable.output.includes("an unrelated question"), `${readable.kind}: ${shortText(readable.output.split("\n")[0] ?? "", 200)}`);
     const missing = await invoke({ target: "s_does_not_exist" });
     fact("6 direct", "a session id that does not exist is refused session_not_found", missing.kind !== "completed" && JSON.stringify(missing).includes("session_not_found"), `${missing.kind}: ${shortText(missing.output, 200)}`);
-    // a session of ANOTHER person gives the same refusal, not a different one (no existence leak)
     const bob = AiCallerSchema.parse({ id: "bob" });
     const { session: secret } = await host.createSession({ caller: bob });
     const hidden = await invoke({ target: secret.id });
@@ -480,7 +443,6 @@ async function runDirect(): Promise<void> {
     try {
       rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 }

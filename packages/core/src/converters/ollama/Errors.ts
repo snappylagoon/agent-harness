@@ -1,7 +1,3 @@
-/**
- * Ollama failures to OpenRouter errors. An Ollama body is `{"error": "..."}`; the status says the rest: 404 is a model that
- * is not pulled, 429 and 5xx are worth another attempt, and a refusal that reads like a size limit is a context overflow.
- */
 
 import { AiErrorCode } from "../../ErrorCodes";
 import { isContextOverflow } from "../../bindings/Errors";
@@ -23,7 +19,6 @@ const CLIENT_TYPES: Readonly<Record<number, ApiErrorType>> = {
   422: ChatErrorType.Unprocessable,
 };
 
-/** The text of an Ollama error body: its `error`, or the body itself when it is not JSON. */
 export function ollamaErrorDetail(text: string): string {
   try {
     const parsed: unknown = JSON.parse(text);

@@ -1,6 +1,3 @@
-// Spike 4: the sidecar shape in one program: the host (libSQL file store, local file store, the shipped extractors, the fake provider),
-// the server (REST and WebSocket on a random loopback port) and the token check.
-//   SPIKE_TOKEN=secret [SPIKE_DATA=folder] bun sidecar.ts
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,7 +79,6 @@ const server = startServer({
       try {
         rmSync(data, { recursive: true, force: true });
       } catch {
-        // the db file stays locked on Windows until the process ends
       }
     }
   },

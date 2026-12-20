@@ -22,11 +22,8 @@ import { ScreenBody } from "./Screens";
 import type { AnyContribution, Contribution, PaletteSlotContext, SlotContexts, SlotPosition } from "./Slots";
 import { UiSlot } from "./Slots";
 
-// A served manifest entry as a contribution (docs/specs/UI_SLOTS.md). The entry is read defensively (`readEntry`), then one renderer per kind,
-// each on the app's own components. What a slot hands a contribution (`SlotContexts`) becomes the bindings its text may use.
 
-/** The served shape: an id, the plugin that registered it, and the entry as its author wrote it. */
-export type UiView = { readonly id: string; readonly owner: string; readonly entry: unknown; /** Only a `module` entry has one: which plugin file the code is in (contract 5). */ readonly module?: unknown };
+export type UiView = { readonly id: string; readonly owner: string; readonly entry: unknown;  readonly module?: unknown };
 
 type AnyContext = Partial<SlotContexts[UiSlot]> & { readonly sessionId?: string; readonly projectId?: string; readonly turnId?: string; readonly turnState?: string; readonly toolName?: string; readonly input?: unknown; readonly output?: unknown; readonly sessionType?: string | null };
 
@@ -41,10 +38,8 @@ const bindingsOf = (ctx: AnyContext): Bindings => ({
   output: ctx.output,
 });
 
-/** The panel screen of a nav item or a tab: `/x/<owner>/<id>`. */
 export const panelPath = (id: string): string => `/x/${id}`;
 
-// â”€â”€ renderers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function ManifestButton({ entry, ctx, labeled = false }: { entry: ButtonEntry; ctx: AnyContext; labeled?: boolean }) {
   const given = bindingsOf(ctx);
@@ -65,7 +60,6 @@ function ManifestButton({ entry, ctx, labeled = false }: { entry: ButtonEntry; c
   );
 }
 
-/** A link in a note around the thread: an app route, or an https address the person confirms before it opens outside the app. */
 function ManifestLink({ entry, ctx }: { entry: LinkEntry; ctx: AnyContext }) {
   const Icon = iconFor(entry.icon);
   const body = (
@@ -86,7 +80,6 @@ function ManifestLink({ entry, ctx }: { entry: LinkEntry; ctx: AnyContext }) {
   );
 }
 
-/** What a note slot (around the thread, a turn or a message) shows: a block, a labelled button or a link, in a wrapper the slot's site does not add. */
 function NoteEntry({ entry, ctx }: { entry: Entry; ctx: AnyContext }) {
   switch (entry.kind) {
     case UiKind.Button:
@@ -102,7 +95,6 @@ function NoteEntry({ entry, ctx }: { entry: Entry; ctx: AnyContext }) {
   }
 }
 
-/** The side panel's entry: its title and its blocks, in a section of its own. */
 function AsideEntry({ entry }: { entry: PanelEntry }) {
   return (
     <section data-ui-aside={entry.title} className="flex flex-col gap-2 rounded-lg border p-3">
@@ -138,7 +130,6 @@ function ManifestBadge({ entry }: { entry: BadgeEntry }) {
   );
 }
 
-/** The external address button: the person confirms before it opens outside the app (as a link in a message does). */
 function openOutside(url: string): void {
   const safe = httpsUrl(url);
   if (safe !== null && window.confirm(`Open this link outside the app?\n\n${safe}`)) {
@@ -146,13 +137,11 @@ function openOutside(url: string): void {
   }
 }
 
-// â”€â”€ one contribution per slot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 type NavKind = LinkEntry | PanelEntry | ScreenEntry | CommandEntry | ModuleEntry;
 
 const navLabel = (entry: NavKind): string => (entry.kind === UiKind.Link ? entry.label : entry.title);
 
-/** Where a nav entry goes when pressed: its screen, its route, or nothing (an address or a command is run instead). */
 const navTarget = (entry: NavKind, id: string): string | null => (entry.kind === UiKind.Panel || entry.kind === UiKind.Screen || entry.kind === UiKind.Module ? panelPath(id) : entry.kind === UiKind.Link ? entry.route : null);
 
 function NavEntry({ entry, id, position }: { entry: NavKind; id: string; position: SlotPosition }) {
@@ -170,7 +159,6 @@ function NavEntry({ entry, id, position }: { entry: NavKind; id: string; positio
   );
 }
 
-/** The same entry as an item of the Options menu (`place: "options"`). */
 function OptionsEntry({ entry, id }: { entry: NavKind; id: string }) {
   const path = useHashPath().split("?")[0];
   const { run, confirm } = useManifestActions({ sessionId: useResolvedSession() });
@@ -190,7 +178,6 @@ function OptionsEntry({ entry, id }: { entry: NavKind; id: string }) {
   );
 }
 
-/** What every entry passes to the registry besides its slot, id and order: the contract's rules for who wins, what hides and where it sits. */
 const placement = (entry: Entry): Omit<Contribution, "slot" | "id" | "order" | "render"> => ({
   ...(entry.key === null ? {} : { key: entry.key }),
   ...(entry.when === undefined ? {} : { when: entry.when }),
@@ -204,7 +191,6 @@ const placement = (entry: Entry): Omit<Contribution, "slot" | "id" | "order" | "
 
 const bodyOf = (entry: PanelEntry | ScreenEntry, given: Bindings = {}) => (entry.kind === UiKind.Screen ? <ScreenBody entry={entry} given={given} /> : <PanelBody blocks={entry.blocks} given={given} />);
 
-/** What a module entry draws: its code, loaded on first render, from the plugin the served view names. */
 const moduleBody = (entry: ModuleEntry, module: ModuleView, id: string) => <ModuleBody title={entry.title} view={module} exportName={entry.exportName} entryId={id} slot={entry.slot} />;
 
 const navItem = (entry: NavKind, id: string, module: ModuleView | null): Contribution<typeof UiSlot.AppNavItem> => ({
@@ -219,7 +205,6 @@ const navItem = (entry: NavKind, id: string, module: ModuleView | null): Contrib
   render: (_ctx, position) => <NavEntry entry={entry} id={id} position={position} />,
 });
 
-/** A command in the palette: one row that runs its action in the session the person has open. */
 function PaletteCommand({ entry, ctx }: { entry: CommandEntry; ctx: PaletteSlotContext }) {
   const { run, confirm } = useManifestActions({ sessionId: useResolvedSession() });
   const Icon = iconFor(entry.icon);
@@ -246,7 +231,6 @@ const paletteItem = (entry: CommandEntry, id: string): Contribution<typeof UiSlo
 
 const common = <S extends UiSlot>(slot: S, entry: Entry, id: string): Omit<Contribution<S>, "render"> => ({ ...placement(entry), slot, id, order: entry.order }) as Omit<Contribution<S>, "render">;
 
-/** A panel's own section, as the side surfaces draw it: its title and its blocks. */
 function SurfacePanel({ entry, given }: { entry: PanelEntry; given: Bindings }) {
   return (
     <section data-ui-surface={entry.title} className="flex flex-col gap-2">
@@ -256,7 +240,6 @@ function SurfacePanel({ entry, given }: { entry: PanelEntry; given: Bindings }) 
   );
 }
 
-/** A module entry as the contribution of the slot it names (the slots that take the kind), or null. */
 function buildModule(entry: ModuleEntry, id: string, module: ModuleView): AnyContribution | null {
   const body = moduleBody(entry, module, id);
   switch (entry.slot) {
@@ -282,7 +265,6 @@ function buildModule(entry: ModuleEntry, id: string, module: ModuleView): AnyCon
   }
 }
 
-/** One entry as the contribution of the slot it names, or null when that slot does not take this kind. */
 function build(entry: Entry, id: string, module: ModuleView | null): AnyContribution | null {
   if (entry.kind === UiKind.Module) {
     return module === null ? null : buildModule(entry, id, module);
@@ -326,7 +308,6 @@ function build(entry: Entry, id: string, module: ModuleView | null): AnyContribu
       return entry.kind === UiKind.Panel || entry.kind === UiKind.Screen
         ? ({ ...common(entry.slot, entry, id), label: entry.title, panel: () => bodyOf(entry), render: () => bodyOf(entry) } as unknown as AnyContribution)
         : null;
-    // the right column (another surface hosts it), the floating layer (it places and drags the window) and the composer's replacement
     case UiSlot.AppSidebarRight:
     case UiSlot.ChatComposer:
       return entry.kind === UiKind.Panel
@@ -349,10 +330,6 @@ function build(entry: Entry, id: string, module: ModuleView | null): AnyContribu
   }
 }
 
-/**
- * A view as its contributions: one, or two for a command in the nav (the same record is also a palette item, under the id `<id>.palette`).
- * Empty (with a warning) when this app cannot show it. Never throws.
- */
 export function contributionsOf(view: UiView): readonly AnyContribution[] {
   const entry = readEntry(view.entry);
   if (entry === null || !/^[a-z0-9_-]+\/[a-z0-9_.-]+$/.test(view.id)) {
@@ -365,5 +342,4 @@ export function contributionsOf(view: UiView): readonly AnyContribution[] {
   return entry.kind === UiKind.Command && entry.slot === UiSlot.AppNavItem ? [main, paletteItem(entry, `${view.id}.palette`) as unknown as AnyContribution] : [main];
 }
 
-/** The first (the nav or the slot's own) contribution of a view, or null. */
 export const contributionOf = (view: UiView): AnyContribution | null => contributionsOf(view)[0] ?? null;

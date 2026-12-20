@@ -72,7 +72,6 @@ describe("separatorsFor", () => {
     expect(separatorsFor(before, now, null, "UTC")).toEqual(expected as never);
   });
 
-  // a day is the local calendar's: the zone names where midnight is
   const day = (fromDay: string, toDay: string, days: number) => [{ kind: SeparatorKind.DayGap, fromDay, toDay, days }];
   test.each([
     ["Tokyo: 23:30 and 00:30 local, the same UTC day, are the next day", "Asia/Tokyo", "2026-02-11T14:30:00Z", "2026-02-11T15:30:00Z", day("2026-02-11", "2026-02-12", 1)],
@@ -124,7 +123,6 @@ describe("separatorsFor, folders and branches", () => {
 
 const model = (name: string, reasoning?: string): AiAgentConfig => ({ generation: { text: { model: name, ...(reasoning === undefined ? {} : { reasoning }) } } }) as AiAgentConfig;
 
-/** A session whose model answers "one", "two", ...; every turn is traced. */
 async function world(timeZone = "UTC", workspaceProbe: IWorkspaceProbe | null = null) {
   const made = fresh();
   const seeded = await seedSession(made.uow, { ownerId: "ann" });
@@ -211,7 +209,6 @@ describe("a turn's separators in a running session", () => {
     const timeline = (await w.env.uow.timelines.get(session.activeTimelineId as string))!;
     const again = new SessionRun<void>(async function* () {});
     for await (const _item of executeClaimed(w.env, session, timeline, turn, { run: again, delegates: delegatesOf })) {
-      // the loop's events: not looked at
     }
     const told = (await w.traced(id, second)).filter((e) => e["kind"] === SessionEventKind.TurnSeparator);
     expect(told).toHaveLength(1);

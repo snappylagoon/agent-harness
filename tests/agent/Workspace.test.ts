@@ -51,7 +51,6 @@ describe("a working folder per session", () => {
     expect(textOf(await call(runtime, "file_write", { op: "write", path: "a.txt", content: "two" }, B))).toContain("wrote 3");
     expect(readFileSync(join(base, A, "a.txt"), "utf8")).toBe("one");
     expect(readFileSync(join(base, B, "a.txt"), "utf8")).toBe("two");
-    // a call outside a session works in `shared`
     await call(runtime, "file_write", { op: "write", path: "n.txt", content: "x" }, null);
     expect(existsSync(join(base, "shared", "n.txt"))).toBe(true);
   });
@@ -125,11 +124,10 @@ describe("the guard keeps every path inside the session's folder", () => {
     try {
       symlinkSync(outside, join(base, A, "link"), "junction");
     } catch {
-      return; // no permission to make a link here
+      return;
     }
     expect(codeOf(await call(runtime, "file_read", { op: "read", path: "link/secret.txt" }))).toBe("outside_root");
     expect(codeOf(await call(runtime, "grep", { pattern: "secret", path: "link" }))).toBe("outside_root");
-    // a walk follows no link either
     expect(textOf(await call(runtime, "grep", { pattern: "secret" }))).toBe("(no match)");
   });
 
@@ -267,7 +265,6 @@ describe("glob and grep", () => {
     const outcome = await call(runtime, tool, input);
     clearInterval(beat);
     expect(outcome.kind).toBe("completed");
-    // 650 files are 3 yields (every 200); the timer got turns while the walk ran
     expect(turns).toBeGreaterThanOrEqual(1);
   });
 

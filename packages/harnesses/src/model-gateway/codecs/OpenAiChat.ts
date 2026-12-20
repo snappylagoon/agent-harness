@@ -7,22 +7,6 @@ import { Conversation, GatewayRequestError, argumentsOf, isRecord, promptTokens,
 import type { EncodeOptions, GatewayFailure, GatewayRequest, IGatewayCodec } from "../Codec";
 import { imagePart, limitOf, openAiFailure, openAiRequestError, openAiStatus, samplingKnobs, textOf, toolChoiceOf, toolOf } from "./OpenAiCommon";
 
-/**
- * OpenAI's Chat Completions API as Agent Harness types (`POST /v1/chat/completions`): what an OpenAI-compatible client
- * sends, decoded to the canonical request, and a model's stream encoded as `chat.completion.chunk` events.
- *
- * Notes (sources in `docs/MODEL_GATEWAY.md`):
- *
- * - `system` and `developer` messages are the context's system text (one that is not first is user text where it stands);
- *   the `function` role (deprecated) is refused.
- * - An assistant message's `tool_calls` are `tool_use` parts, a `tool` message is a `tool_result`; parallel calls are
- *   several `tool_calls` and several `tool` messages, which become one assistant and one tool message.
- * - Streaming: a first chunk with `delta.role`, text as `delta.content`, a tool call as `delta.tool_calls[index]` (id and
- *   name on the first chunk of a call, its arguments as string fragments after), a last chunk with `finish_reason`, a usage
- *   chunk (empty `choices`) only when `stream_options.include_usage` was asked for, then `data: [DONE]`.
- * - Reasoning has no place in this format: a model's reasoning is not sent.
- * - Only function tools are taken; any other tool type is left out.
- */
 
 const FINISH_REASONS: Readonly<Record<string, string>> = {
   [AiStopReason.EndTurn]: "stop",
@@ -34,9 +18,7 @@ const FINISH_REASONS: Readonly<Record<string, string>> = {
   [AiStopReason.Refusal]: "content_filter",
 };
 
-// ── request ────────────────────────────────────────────────────────────────────
 
-/** A Chat Completions request as the canonical form. Throws `GatewayRequestError` for one that is not a request. */
 export function decodeChatRequest(body: unknown): GatewayRequest {
   try {
     return decode(body);
@@ -169,7 +151,6 @@ function* toolsOf(tools: unknown): Generator<AiTool> {
   }
 }
 
-// ── response ───────────────────────────────────────────────────────────────────
 
 function usageOf(usage: AiUsage | null | undefined): Record<string, unknown> {
   const input = usage === null || usage === undefined ? 0 : promptTokens(usage);
@@ -183,9 +164,7 @@ function usageOf(usage: AiUsage | null | undefined): Record<string, unknown> {
   };
 }
 
-/** Our deltas as `chat.completion.chunk` events; the encoder holds only what the next chunk needs. */
 export class ChatStreamEncoder {
-  // our block index -> the tool call's index among the message's tool calls
   private readonly calls = new Map<number, number>();
   private stop: string | null = null;
   private usage: AiUsage | null = null;
@@ -239,7 +218,6 @@ export class ChatStreamEncoder {
       case "reasoning":
       case "content_stop":
       case "unrecognised":
-        // reasoning has no place in this format; a content stop closes nothing here; an unrecognised frame has no wire form
         return [];
       default:
         return assertNever(event, "stream event");
@@ -266,10 +244,6 @@ export class ChatStreamEncoder {
   }
 }
 
-/**
- * The model's stream as Chat Completions events, to `data: [DONE]`. A failure after it began is a `data: {"error": ...}`
- * event, and the stream ends there (no `[DONE]`).
- */
 export async function* encodeChatStream(
   events: AsyncIterable<AiStreamEvent>,
   options: EncodeOptions,
@@ -295,7 +269,6 @@ export async function* encodeChatStream(
   }
 }
 
-/** A whole answer, for a request that did not ask for a stream. */
 export function encodeChatMessage(generation: AiTurn, options: EncodeOptions): Record<string, unknown> {
   const text = generation.message.content.flatMap((part) => (part.kind === "text" && part.text ? [part.text] : [])).join("");
   const calls = generation.message.content.flatMap((part) =>
@@ -317,7 +290,6 @@ export function encodeChatMessage(generation: AiTurn, options: EncodeOptions): R
   };
 }
 
-/** The Chat Completions codec: `POST /v1/chat/completions`. */
 export const openAiChatCodec: IGatewayCodec = {
   name: "openai-chat",
   paths: ["/v1/chat/completions"],

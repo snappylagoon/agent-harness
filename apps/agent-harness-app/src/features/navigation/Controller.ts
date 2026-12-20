@@ -18,7 +18,6 @@ import type { NavigationState } from "./State";
 import { CHATS_PATH, GLOBAL_WORKSPACE, GRID_PARAM, PROJECTS_PATH, SessionPlacement, WorkspaceRouteKind, newSessionPath, panePath, parseWorkspaceRoute, sessionPath, workspacePath } from "./Routes";
 import type { ParsedWorkspaceRoute, WorkspaceScope } from "./Routes";
 
-/** Background refresh: the quiet time that joins a burst of invalidations, and the pauses before the (at most two) retries of a failed refresh. */
 export const refreshTiming = { debounceMs: 1_500, retryMs: [1_000, 3_000] as readonly number[] };
 const RESUME_KEY = "navigation.last_route";
 export type HistoryMode = "push" | "replace" | "observed";
@@ -33,11 +32,10 @@ export function resumePath(): string {
   try {
     const project = localStorage.getItem("agent-harness-app.sidebar.project");
     if (localStorage.getItem("agent-harness-app.sidebar.segment") === "projects") return project ? workspacePath({ kind: LayoutScopeKind.Project, id: project }) : PROJECTS_PATH;
-  } catch { /* blocked storage has a working default */ }
+  } catch {  }
   return CHATS_PATH;
 }
 
-/** Owns route resolution and every route -> layout / user layout -> route transition. */
 export function createWorkspaceNavigation(client: AgentClient, queries: QueryClient, commit: (path: string, replace: boolean) => void) {
   let state: NavigationState = { phase: NavigationPhase.Resolving, requestId: 0, target: CHATS_PATH, previous: null };
   const listeners = new Set<() => void>();
@@ -58,14 +56,12 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     if (next !== state) { state = next; listeners.forEach((listener) => listener()); }
   };
   const resolveSession = async (sessionId: string, refresh: boolean, signal: AbortSignal) => {
-    // A session the client made and the host has not confirmed (the optimistic first message) is read from the caches `seedSession` filled: the host does not know it yet.
     const seeded = isPending(sessionId) ? { detail: queries.getQueryData<{ session: { title: string | null } }>(keys.sessions.get(sessionId)), root: queries.getQueryData<{ rootId: string; projectId: string | null }>(keys.sessions.root(sessionId)) } : null;
     if (seeded?.detail !== undefined && seeded.root !== undefined) {
       const scope: WorkspaceScope = seeded.root.projectId === null ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: seeded.root.projectId };
       return { sessionId, title: seeded.detail.session.title ?? "Untitled session", rootId: seeded.root.rootId, scope };
     }
     const detail = await activeResult(queries.fetchQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
-    // the root walk starts from the session just read: it must not read it a second time
     const known = { sessions: { get: (params: { sessionId: string }) => (params.sessionId === sessionId ? Promise.resolve(detail) : client.sessions.get(params)), project: client.sessions.project } };
     const root = await activeResult(queries.fetchQuery({ ...rootScopeQuery(known, sessionId), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
     const scope: WorkspaceScope = root.projectId === null ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: root.projectId };
@@ -78,17 +74,11 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     emit({ kind: NavigationEventKind.Resolved, requestId, target, route, rootId });
     if (route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New || route.kind === WorkspaceRouteKind.Projects) writePluginState("app", RESUME_KEY, target);
   };
-  /**
-   * A session address whose tab is already open needs no host answer: the tab is focused and the address and the sidebar row follow in the same step. The lookup that
-   * follows only refreshes what the host knows (the title, the root); it never moves focus. Returns whether the fast path took the request.
-   * Transitions: tab open -> Ready at once (this function); no tab, a placement, a grid or a refresh -> the full resolution in request().
-   */
   const activateOpenTab = (requestId: number, target: string, route: ParsedWorkspaceRoute, mode: HistoryMode, signal: AbortSignal): boolean => {
     const sessionId = route.kind === WorkspaceRouteKind.LegacySession ? route.sessionId : route.kind === WorkspaceRouteKind.Workspace && route.selection.kind === "session" ? route.selection.sessionId : null;
     const shown = displayedNavigation(state)?.route;
     const near = shown !== undefined && (shown.kind === WorkspaceRouteKind.Workspace || shown.kind === WorkspaceRouteKind.New) ? shown.scope : undefined;
     const scope = sessionId === null ? null : route.kind === WorkspaceRouteKind.Workspace ? route.scope : near ?? null;
-    // a legacy address (a sidebar row) names no scope: the tab is looked for in the layout on screen only; a tab in another layout goes through the full resolution, which knows where the session belongs
     if (sessionId === null || scope === null || sessionPaneOf(getLayout(scope), sessionId) === undefined) return false;
     applying = true;
     try { updateLayout(scope, (doc) => activateSession(doc, sessionId).doc); } finally { applying = false; }
@@ -98,7 +88,6 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     void refreshOpenTab(requestId, sessionId, scope, signal);
     return true;
   };
-  /** The background half of the fast path: the answers of the host change the title and the root, and (rarely) the scope the session belongs to. Never the focus of a tab the person chose since. */
   const refreshOpenTab = async (requestId: number, sessionId: string, scope: WorkspaceScope, signal: AbortSignal): Promise<void> => {
     const abort = new AbortController();
     const stop = (): void => abort.abort(signal.reason);
@@ -113,27 +102,20 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         const now = state;
         if (now.phase === NavigationPhase.Ready && now.rootId !== resolved.rootId) emit({ kind: NavigationEventKind.Resolved, requestId, target: now.target, route: now.route, rootId: resolved.rootId });
       } else if (sessionOfFocused(scope) === sessionId) {
-        // the tab sits in a layout the session no longer belongs to: only now the full resolution moves it, and only while the person is still looking at it
         void request(sessionPath(resolved.scope, sessionId), "replace");
       }
     } catch (error) {
       if (!current()) return;
       const missing = isAgentError(error) && (error.code === AiErrorCode.ProjectNotFound || error.code === "session_not_found");
-      // a session or project the host no longer knows is handled as a refresh handles it (its tabs close); any other failure leaves the tab on screen and is only logged
       if (missing) void request(state.target, "replace", true);
       else console.error(`[navigation] background lookup failed (session ${sessionId}): ${error instanceof Error ? error.message : String(error)}`);
     } finally { clearTimeout(timer); signal.removeEventListener("abort", stop); }
   };
   const sessionOfFocused = (scope: WorkspaceScope): string | null => { const doc = getLayout(scope); return doc.active === null ? null : doc.panes[doc.active]?.sessionId ?? null; };
-  /** The doc for a resolved session address. A refresh of an open tab only retitles it: the focus is the person's, a late answer never takes it back. */
   const keepFocus = (doc: LayoutDoc, sessionId: string, title: string, refresh: boolean): LayoutDoc => {
     const opened = activateSession(doc, sessionId, title);
     return refresh && opened.outcome !== SessionActivation.Opened ? (opened.doc.panes === doc.panes ? doc : { ...doc, panes: opened.doc.panes }) : opened.doc;
   };
-  /**
-   * The project of a new-session landing, resolved after the landing is on screen (it used to gate the commit with two round trips while the old page stayed frozen): the project is
-   * read, a project that is gone sends the person to the project list, and the first time per project its orchestrator chat is ensured and opened as a tab (not selected).
-   */
   const settleProject = async (scope: LayoutScope, requestId: number): Promise<void> => {
     const live = (): boolean => !stopped && state.requestId === requestId;
     try {
@@ -157,7 +139,6 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   const request = async (target: string, mode: HistoryMode = "push", refresh = false, attempt = 0): Promise<void> => {
     const requestId = ++serial;
     clearTimeout(refreshTimer);
-    // A refresh re-resolves the address the person is on: if they move on while it resolves (a hashchange is delivered after the write), its stale answer must not write the old address back.
     const hashNow = (): string => typeof window === "undefined" ? "" : window.location.hash;
     const hashAtStart = refresh ? hashNow() : null;
     const movedOn = (): boolean => hashAtStart !== null && hashNow() !== hashAtStart;
@@ -169,9 +150,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     const deadline = setTimeout(() => requestResolution.abort(new Error("Workspace lookup timed out; retry to continue.")), 15_000);
     if (target === "/") { target = resumePath(); mode = "replace"; }
     const previous = displayedNavigation(state);
-    // A refresh with a view on screen is background work: it never replaces that view with an error.
     const background = refresh && displayedNavigation(state) !== null;
-    // A refresh of the address on screen is a Refreshing phase: the view stays interactive. Any other request resolves a new target.
     const sameTarget = background && displayedNavigation(state)?.target === target;
     emit(sameTarget ? { kind: NavigationEventKind.Requested, requestId, target, refresh: true } : { kind: NavigationEventKind.Requested, requestId, target });
     let route = parseWorkspaceRoute(target);
@@ -202,13 +181,10 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         target = canonical;
         route = { kind: WorkspaceRouteKind.Workspace, scope, selection: { kind: "session", sessionId } };
       }
-      // The new-session landing commits at once: its project is resolved in the background (`settleProject`), not on the click.
       if (route.kind === WorkspaceRouteKind.Workspace && route.scope.kind === LayoutScopeKind.Project) {
         const projectId = route.scope.id;
         await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(projectId), queryFn: () => client.projects.get({ projectId }), staleTime: refresh ? 0 : 5_000, retry: false }), requestResolution.signal);
       }
-      // Setup is a command during route resolution, never a render effect. The saved
-      // marker survives tab closure; obsolete requests cannot write any layout.
       const setupScope = route.kind === WorkspaceRouteKind.Workspace && route.scope.kind === LayoutScopeKind.Project ? route.scope : null;
       const setup = setupScope !== null && getLayout(setupScope).projectSetup === undefined
         ? await activeResult(client.projects.orchestrator.ensure({ projectId: setupScope.id }, { signal: requestResolution.signal }), requestResolution.signal)
@@ -227,7 +203,6 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         });
       }
       if (route.kind === WorkspaceRouteKind.New) {
-        // "New session" is a tab of the dock (a draft chat pane), never a page that replaces it: the open tabs stay.
         const { scope } = route;
         applying = true;
         try { updateLayout(scope, openDraftPane); } finally { applying = false; }
@@ -238,7 +213,6 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
           const paneId = route.selection.kind === "pane" && doc.panes[route.selection.paneId] !== undefined ? route.selection.paneId : doc.active ?? groupsOf(doc.dock).find((group) => group.active !== null)?.active ?? null;
           const restored = paneId === null ? undefined : doc.panes[paneId];
           if (restored?.kind === PaneKind.Chat && restored.sessionId !== undefined) {
-            // A saved selection is a hint, so resolve its existence/membership like a direct session link.
             await request(sessionPath(route.scope, restored.sessionId), "replace", refresh);
             return;
           }
@@ -255,7 +229,6 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         try {
           const { scope, selection } = route;
           if (selection.kind === "session" && requestParams.get(GRID_PARAM) === "1") {
-            // the sub-agents' split: one region beside the focused chat, laid out as a grid; open chats are focused, not opened again
             updateLayout(scope, (doc) => openGrid(doc, [{ sessionId: selection.sessionId, title: sessionTitle ?? "Untitled session" }, ...beside.map((extra) => ({ sessionId: extra.sessionId, title: extra.title }))]).doc);
           } else if (selection.kind === "session") {
             updateLayout(scope, (doc) => {
@@ -307,7 +280,6 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         if (pause !== undefined) refreshTimer = setTimeout(() => { if (!stopped && state.phase === NavigationPhase.Ready) void request(state.target, "replace", true, attempt + 1); }, pause);
         return;
       }
-      // Failed direct URLs remain addressable and retryable; never create a placeholder layout.
       commit(target, mode !== "push");
       emit(missing ? { kind: NavigationEventKind.Missing, requestId } : { kind: NavigationEventKind.Failed, requestId, error });
     } finally {
@@ -316,7 +288,6 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   };
   const stopLayouts = observeLayouts(() => {
     if (applying || relocating > 0) return;
-    // The person is looking at the displayed view even while a lookup runs: a tab they focus then wins over the lookup (the lookup is cancelled, its late answer is dropped by its request id).
     const shown = displayedNavigation(state);
     if (shown === null || (shown.route.kind !== WorkspaceRouteKind.Workspace && shown.route.kind !== WorkspaceRouteKind.New)) return;
     const doc = getLayout(shown.route.scope);
@@ -332,10 +303,8 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     }
     const previousSelection = shown.route.selection;
     const closed = previousSelection.kind === "session" ? !Object.values(doc.panes).some((ref) => ref.kind === PaneKind.Chat && ref.sessionId === previousSelection.sessionId) : previousSelection.kind === "pane" && doc.panes[previousSelection.paneId] === undefined;
-    // Same-owner synchronous focus/close; no bus round trip or async metadata lookup.
     accept(state.requestId, target, parseWorkspaceRoute(target), state.rootId, closed ? "replace" : "push");
   });
-  // The route depends on these keys only; any other sessions/projects invalidation cannot change it.
   const dependsOn = (queryKey: readonly unknown[]): boolean => {
     if (state.phase !== NavigationPhase.Ready) return false;
     const route = state.route;
@@ -349,7 +318,6 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   let debounce: ReturnType<typeof setTimeout> | undefined;
   const stopQueries = queries.getQueryCache().subscribe((event) => {
     if (event.type !== "updated" || event.action.type !== "invalidate" || !dependsOn(event.query.queryKey)) return;
-    // Trailing debounce. A lookup in flight already reads fresh data, so the timer skips while one runs and the next invalidation re-arms it.
     clearTimeout(debounce);
     debounce = setTimeout(() => { if (!stopped && state.phase === NavigationPhase.Ready) void request(state.target, "replace", true); }, refreshTiming.debounceMs);
   });

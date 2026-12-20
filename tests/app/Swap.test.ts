@@ -6,7 +6,6 @@ import type { Endpoint } from "@agent-harness/client-sdk";
 import { createSwapChannel } from "@agent-harness/app/connection/Swap";
 import type { SwapEvent, SwapTimers } from "@agent-harness/app/connection/Swap";
 
-// The app's handover channel with a fake clock: the flag, the waiters woken by `provide`, the timeout.
 
 const first: Endpoint = { baseUrl: "http://127.0.0.1:1", token: "a" };
 const second: Endpoint = { baseUrl: "http://127.0.0.1:2", token: "b" };

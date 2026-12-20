@@ -27,19 +27,15 @@ import { requestCancel } from "@agent-harness/sessions/services/SessionCancel";
 import { executeTurn } from "@agent-harness/sessions/services/SessionTurns";
 import { sourceOf } from "./ServicesCSupport";
 
-// An attachment from the store to the model: the reference a message holds, what the model is sent in its place (and what it is not),
-// the refusals of the resolver, the copy on branching, and the embedding of an edge that holds a stored image.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 const PNG = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
-/** What a chat request holds for the PNG: an image part with the bytes as a data URI. */
 const PNG_PART = { type: "image_url" as const, image_url: { url: `data:image/png;base64,${Buffer.from(PNG).toString("base64")}` } };
 
 const TEXT_ONLY = textInTextOut({ contextTokens: 100_000, outputTokens: 4000 });
 const IMAGES = multimodalInTextOut({ contextTokens: 100_000, outputTokens: 4000, modalities: [AiFileMedium.Image] });
 
-/** A scripted model with the capabilities it is given; it records every request it receives. */
 class Model extends ScriptedGenerator {
   constructor(
     private readonly caps: AiModelCapabilities,
@@ -64,7 +60,6 @@ async function world(caps: AiModelCapabilities = IMAGES, tenant = "acme", embedd
   });
   const attach = (name: string, mediaType: string, data: Uint8Array = bytes("hello"), sessionId: string = seeded.session.id) =>
     attachFile(env, { caller: ann, sessionId, name, mediaType, data });
-  // a turn with a message carrying the files: its output, and every event of the loop on the way
   const send = async (...files: ReturnType<typeof fileRefOf>[]) => {
     const events: { kind?: string; error?: unknown; context?: unknown }[] = [];
     let out: { turn: { id: string; state: string } } | null = null;
@@ -84,7 +79,6 @@ async function world(caps: AiModelCapabilities = IMAGES, tenant = "acme", embedd
   return { ...made, ...seeded, env, store, model, attach, send };
 }
 
-/** The second part of the first user message the model was sent (a chat part: an `image_url` or a `text`). */
 const sentFile = (model: Model, call = 0): Record<string, unknown> | undefined => {
   const user = model.requests[call]?.messages.find((message) => message.role === "user") as { content: Record<string, unknown>[] } | undefined;
   return user?.content[1];
@@ -161,7 +155,6 @@ describe("what the model is sent for an attachment", () => {
     const user = (await w.uow.messages.ofTurns([out.turn.id])).map((row) => row.message).find((message) => message.role === AiRole.USER)!;
     expect(user.content[1]).toMatchObject({ source: { kind: "stored_file", fileId: file.id, sha256: file.sha256 } });
     expect(JSON.stringify(out.events)).not.toContain('"bytes"');
-    // the second turn resolves it again from the same reference
     await generate(w.env, { caller: ann, sessionId: w.session.id, message: "and again?" });
     expect(sentFile(w.model, 1)).toEqual(PNG_PART);
   });
@@ -215,21 +208,17 @@ describe("branching keeps the files of the copied messages", () => {
     const reply = (await w.uow.messages.ofTurns([out.turn.id])).map((row) => row.message).find((message) => message.role === AiRole.ASSISTANT)!;
     const branched = await branchFromMessage(w.env, { caller: ann, sessionId: w.session.id, messageId: reply.id! });
     const copy = (await listSessionFiles(w.env, { caller: ann, sessionId: branched.session.id }))[0]!;
-    // a row of its own: a new id, the same blob, name and type
     expect(copy).toMatchObject({ name: "cat.png", mediaType: "image/png", sha256: file.sha256, storeKey: file.storeKey, sessionId: branched.session.id });
     expect(copy.id).not.toBe(file.id);
     expect(await w.uow.sessionFiles.countRefs("acme", file.sha256)).toBe(2);
-    // the messages (and the turn's request) of the copy name the copy
     const copied = (await w.uow.messages.ofTurns([(await w.uow.turns.onTimeline(branched.timeline.id))[0]!.id])).map((row) => row.message);
     expect(JSON.stringify(copied)).toContain(copy.id);
     expect(JSON.stringify(copied)).not.toContain(file.id);
-    // the original is untouched, and then gone
     expect((await listSessionFiles(w.env, { caller: ann, sessionId: w.session.id })).map((row) => row.id)).toEqual([file.id]);
     const handles = await deleteSession(w.env, { caller: ann, sessionId: w.session.id });
     expect(handles).toBeDefined();
     await collectFileBlobs(w.env, { limit: 10 });
     expect(await new Response((await readSessionFile(w.env, { caller: ann, fileId: copy.id })).stream).arrayBuffer()).toEqual(PNG.buffer);
-    // and it still reaches a model from the branch
     w.model.requests.length = 0;
     await generate(w.env, { caller: ann, sessionId: branched.session.id, message: "again" });
     expect(sentFile(w.model)).toEqual(PNG_PART);
@@ -239,7 +228,6 @@ describe("branching keeps the files of the copied messages", () => {
 describe("the embedder and a stored image", () => {
   const EMBEDDING = MemoryEmbeddingSchema.parse({ model: "fake:multi", maxAttempts: 3 });
 
-  /** A client that embeds each input as [1, 0], and takes the media it is given. */
   const client = (modalities: string[]) => {
     const inputs: unknown[] = [];
     return {

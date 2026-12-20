@@ -206,7 +206,6 @@ describe("linkFolder", () => {
   test("the marker file keeps the target", () => {
     const base = scratch();
     const link = join(base, "nolink");
-    // a link inside a folder that does not exist cannot be made: the marker is written next to it
     writeFileSync(`${link}.link.json`, JSON.stringify({ target: base }));
     expect(linkTarget(link)).toBe(base);
     expect(JSON.parse(readFileSync(`${link}.link.json`, "utf8")).target).toBe(base);

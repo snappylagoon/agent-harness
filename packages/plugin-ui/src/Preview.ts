@@ -10,23 +10,6 @@ import type { UiPluginPreviewResult } from "@agent-harness/protocol/wire";
 
 import { UI_PLUGINS_DIR_ENV } from "./Store";
 
-/*
- * Source preview, mode B of `ui_plugin_write` op `preview` (docs/specs/UI_PLUGINS_PLAN.md, 6.2, 6.3): the agent edited the app's source (or a manifest plugin) in a
- * worktree and wants to see it, without touching the running app or the person's data.
- *
- * Facts (the docs page of the tools subtask restates them):
- * - the tool asks a person every call (access `write`): it spawns processes. Input `{ target: "app", folder, workspace?, action?: "start" | "stop" }`.
- * - start: a free port by bind 0; the Vite dev server of `<workspace>/apps/agent-harness-app` with `AGENT_HARNESS_DEV_PORT=<port>`, process name
- *   `agent-harness-preview-<id>-vite`; a second engine (`apps/agent-harness-api/src/Sidecar.ts --port 0`), process name `agent-harness-preview-<id>-engine`, with
- *   `AGENT_HARNESS_DATA_DIR=<tmp>/agent-harness-preview-<id>/data` (never the real app data), a fresh launch token in `AGENT_HARNESS_LAUNCH_TOKEN`,
- *   `AGENT_HARNESS_PLUGINS` = a copy of `config/plugins.desktop.yaml` in the temp folder and `AGENT_HARNESS_UI_PLUGINS_DIR` = `<tmp>/.../ui-plugins` holding a copy
- *   of the plugin folder `folder`. The engine's real port is read from its log line `{"event":"listening",...}`.
- * - result: `http://localhost:<port>/?api=<engine url>&token=<token>` and the log paths. Browser mode loads NO modules: a module is previewed in the desktop app
- *   with `ui_plugin_write` op `install` status `preview`; this mode proves the app source, the manifest plugins and the data-dir isolation.
- * - every wait has a timeout; a step that hangs writes `STALE: <step>` into the logs and fails the start.
- * - cleanup is mandatory: on a failed start, a timeout, `action: "stop"` and process exit only the processes THIS run started are killed (Windows: `taskkill /T /F <pid>`,
- *   others the process group) and the temp folder is removed. A registry of running previews serves `stop`.
- */
 
 export const PREVIEW_PREFIX = "agent-harness-preview-";
 export const PREVIEW_STALE = "STALE: ";
@@ -47,7 +30,6 @@ export interface IProcessSpec {
 export interface IProcess {
   readonly name: string;
   readonly pid: number;
-  /** Resolves with the exit code once the process is gone. */
   readonly exited: Promise<number>;
 }
 export interface IPreviewDeps {
@@ -57,15 +39,12 @@ export interface IPreviewDeps {
   readonly now: () => number;
   readonly kill: (process: IProcess) => void;
   readonly wait: (ms: number) => Promise<void>;
-  /** Whether the dev server answers on this url. */
   readonly ready: (url: string) => Promise<boolean>;
   readonly readLog: (path: string) => string;
   readonly removeDir: (path: string) => void;
 }
 export interface IPreviewOptions {
-  /** The worktree (or checkout) holding `apps/` and `config/`. */
   readonly workspace: string;
-  /** The plugin folder (`.../<plugin_id>`, with a `ui.plugin.json`) to mount. */
   readonly folder: string;
   readonly timeoutMs?: number;
 }
@@ -79,20 +58,17 @@ export interface IRunningPreview {
 const running = new Map<string, IRunningPreview>();
 export const runningPreviews = (): readonly IRunningPreview[] => [...running.values()];
 
-/** Kill what one preview started and remove its temp folder. */
 export function stopPreview(preview: IRunningPreview, deps: Pick<IPreviewDeps, "kill" | "removeDir">): void {
   running.delete(preview.id);
   for (const one of preview.processes) {
     try {
       deps.kill(one);
     } catch {
-      // already gone
     }
   }
   try {
     deps.removeDir(preview.tempDir);
   } catch {
-    // a log still open on Windows: the temp folder is left for the system cleanup
   }
 }
 
@@ -100,11 +76,9 @@ const stamp = (path: string, line: string): void => {
   try {
     appendFileSync(path, `${line}\n`);
   } catch {
-    // the log may be gone with the folder
   }
 };
 
-/** Start a preview; every process it starts is killed again when a step fails. */
 export async function startPreview(options: IPreviewOptions, deps: IPreviewDeps): Promise<IRunningPreview> {
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const id = randomBytes(4).toString("hex");
@@ -204,11 +178,9 @@ export async function startPreview(options: IPreviewOptions, deps: IPreviewDeps)
   }
 }
 
-// ── the real dependencies ───────────────────────────────────────────────────────────────────────────────────────────
 
 const killTree = (one: IProcess): void => {
   if (process.platform === "win32") {
-    // async and not waited for: a sync taskkill froze the host event loop for as long as the tree took to die
     const killer = nodeSpawn("taskkill", ["/T", "/F", "/PID", String(one.pid)], { windowsHide: true, stdio: "ignore" });
     killer.on("error", () => undefined);
     killer.unref();
@@ -216,7 +188,6 @@ const killTree = (one: IProcess): void => {
     try {
       process.kill(-one.pid, "SIGKILL");
     } catch {
-      // not a group leader or gone
     }
   }
 };
@@ -283,20 +254,14 @@ const hookExit = (): void => {
   });
 };
 
-// ── the tool ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface IRegisterPreviewOptions {
-  /** The worktree used when the input names no `workspace` (default: the current folder). */
   readonly workspace?: string;
   readonly deps?: IPreviewDeps;
 }
 
 const text = (input: Readonly<Record<string, unknown>>, key: string): string => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
-/**
- * The handler of `ui_plugin_write` op `preview`. The op spawns processes, so the tool's access is `write` (a person approves every call, and the install gate does not apply to it).
- * Inputs: `target` (`app`), `folder`, `workspace`, `action` (`start` or `stop`).
- */
 export function previewHandler(options: IRegisterPreviewOptions = {}): (input: Readonly<Record<string, unknown>>) => Promise<string> {
   const deps = options.deps ?? realDeps;
   return async (input) => {

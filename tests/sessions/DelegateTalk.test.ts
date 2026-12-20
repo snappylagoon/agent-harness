@@ -15,7 +15,6 @@ import { sourceOf } from "./ServicesCSupport";
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { START, fresh, seedSession, seedTurn, userMessage } from "../db/support";
 
-// The three talk tools as a model calls them: a lead to its own delegates, a delegate to its lead.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const NO_SESSION = "session_not_found";
@@ -47,7 +46,6 @@ async function world(hooks: HookDispatcher | null = null) {
     expect(outcome.kind === "completed" ? "completed" : JSON.stringify(outcome)).toBe("completed");
     return (outcome as { output: string }).output;
   };
-  /** A turn on a session's timeline; `running` ones can take a steer. */
   const turnOn = async (who: typeof lead, depth: number, init: Partial<SessionTurn> = {}) => {
     const turn = await seedTurn(made.uow, who.session, who.timeline, depth, {
       request: turnRequestStored(newTurnRequest({ caller: ann, message: "work" })),
@@ -136,7 +134,6 @@ let nextId = 0;
 const said = (role: AiRole, ...content: object[]) => AiMessageSchema.parse({ id: `m-${nextId++}`, role, content });
 const THOUGHT = "SECRET-THOUGHT";
 
-/** A turn of `who` with a user message, an assistant message (reasoning, text, a tool call) and the tool's result. */
 const workedOn = async (w: World, who: typeof w.lead, state: SessionTurnState = SessionTurnState.FinalAnswer) => {
   const turn = await w.turnOn(who, 1, { state, endedAt: state === SessionTurnState.Running ? null : START });
   const rows = [

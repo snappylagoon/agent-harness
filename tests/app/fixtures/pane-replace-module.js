@@ -1,5 +1,3 @@
-// A pane module that replaces a built-in kind: it shows the context the host gives it (the text, and data attributes for the rest), a button that sets the pane's address
-// to `__REPLACE_URL__`, and throws while rendering when the test asks.
 const { react: React } = globalThis.__AGENT_HARNESS_UI__;
 const h = React.createElement;
 

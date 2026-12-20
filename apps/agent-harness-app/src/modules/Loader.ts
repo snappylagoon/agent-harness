@@ -1,13 +1,8 @@
 import type { ModuleView } from "../slots/Narrow";
 import { uiOriginFor } from "./UiOrigin";
 
-// Loads a plugin's code module (docs/specs/UI_PLUGINS_PLAN.md 4.3). The file is served by the shell's `agh-ui` scheme; the app imports it as an ES module and
-// links its stylesheet. The import is cached by `plugin|file|hash`: a changed file has a new hash, so it is imported again and the old module's state is
-// not reused. Only the desktop app loads modules; a browser window shows a notice (the web build has no scheme handler).
 
-/** The module as imported: its exports. */
 export type ModuleNamespace = Readonly<Record<string, unknown>>;
-/** What a module's factory is: it takes the entry's `api` and returns a node or a component. */
 export type ModuleFactory = (api: never) => unknown;
 
 type Runtime = { importer: (url: string) => Promise<ModuleNamespace>; desktop: () => boolean };
@@ -18,7 +13,6 @@ const defaults = (): Runtime => ({
 });
 let runtime = defaults();
 
-/** Tests replace the importer and the desktop check. */
 export const configureLoader = (given: Partial<Runtime>): void => void (runtime = { ...runtime, ...given });
 export const resetLoader = (): void => {
   runtime = defaults();
@@ -27,7 +21,6 @@ export const resetLoader = (): void => {
 
 export const isDesktop = (): boolean => runtime.desktop();
 
-/** The address of a module file: `<origin>/<plugin>/<file>?v=<hash>`. */
 export const moduleUrl = (view: ModuleView, file: string): string => `${uiOriginFor(navigator.userAgent)}/${view.plugin}/${file}?v=${view.hash}`;
 
 const imports = new Map<string, Promise<ModuleNamespace>>();
@@ -35,12 +28,10 @@ const bundled = new Map<string, () => Promise<ModuleNamespace>>();
 const keyOf = (view: ModuleView): string => `${view.plugin}|${view.file}|${view.hash}`;
 const bundledKeyOf = (plugin: string, file: string): string => `${plugin}|${file}`;
 
-/** Register a bundled core plugin's isolated UI module loader so it loads without the desktop `agh-ui://` scheme. */
 export function registerBundledUiModule(plugin: string, file: string, load: () => Promise<ModuleNamespace>): void {
   bundled.set(bundledKeyOf(plugin, file), load);
 }
 
-/** True when `view` is served by a registered bundled core plugin UI module. */
 export function hasBundledUiModule(view: Pick<ModuleView, "plugin" | "file">): boolean {
   return bundled.has(bundledKeyOf(view.plugin, view.file));
 }
@@ -67,7 +58,6 @@ function ensureCss(view: ModuleView): void {
   }
 }
 
-/** The factory the module exports as `exportName`: the import runs once for each file and hash; a failed import is forgotten so Retry tries again. */
 export async function loadUiModule(view: ModuleView, exportName = "default"): Promise<ModuleFactory> {
   const key = keyOf(view);
   let pending = imports.get(key);
@@ -96,7 +86,6 @@ function forgetAll(): void {
   }
 }
 
-/** Keep only what `current` still serves: the css of a plugin that left, and imports of files or hashes that are gone, are dropped. */
 export function retainModules(current: readonly ModuleView[]): void {
   const keys = new Set(current.map(keyOf));
   for (const key of [...imports.keys()]) {

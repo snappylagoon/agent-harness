@@ -11,7 +11,6 @@ import { usageTotals } from "@agent-harness/sessions/repositories/Usage";
 import { offeringPricesOf, priceUsage, recordUsage, settleTurn } from "@agent-harness/sessions/Usage";
 import type { OfferingPrices } from "@agent-harness/sessions/Usage";
 
-// A call is priced by the RESOLVED OFFERING's pricing (the files' `pricing`, `discount`), through core's `priceUsage`.
 
 const LABS = `labs:
   - id: acme
@@ -58,7 +57,6 @@ if (prices === null) {
 }
 const offering: OfferingPrices = prices;
 
-/** The part of a unit of work the usage ledger touches, in memory. */
 class FakeUnit {
   readonly headers: SessionMessageUsage[] = [];
   readonly items: SessionUsageItem[] = [];
@@ -96,20 +94,15 @@ async function cost(address: string, parts: Parameters<typeof usage>[0]): Promis
 
 describe("a priced offering gives the call its exact cost", () => {
   test("input and output tokens at the card's list price", async () => {
-    // 1000 x 0.000003 + 100 x 0.000015
     expect(await cost("bedrock-eu:priced", { inputTokens: 1000, outputTokens: 100 })).toBe("0.0045");
   });
 
   test("cache reads and writes at their own prices", async () => {
-    // 1000 x 0.000003 + 100 x 0.000015 + 5000 x 0.0000003 + 2000 x 0.00000375
     expect(await cost("bedrock-eu:priced", { inputTokens: 1000, outputTokens: 100, cacheReadTokens: 5000, cacheWriteTokens: 2000 })).toBe("0.0135");
   });
 
   test("a prompt above the override threshold bills at the override's prices, per key; the keys it leaves out keep the base", async () => {
-    // total prompt 150000 + 100000 = 250000 > 200000: prompt 0.000006, completion 0.0000225, cache read 0.0000006
-    // 150000 x 0.000006 + 1000 x 0.0000225 + 100000 x 0.0000006
     expect(await cost("bedrock-eu:priced", { inputTokens: 150000, outputTokens: 1000, cacheReadTokens: 100000 })).toBe("0.9825");
-    // exactly at the threshold does not apply it (strictly greater)
     expect(await cost("bedrock-eu:priced", { inputTokens: 200000, outputTokens: 0 })).toBe("0.6");
   });
 
@@ -118,7 +111,6 @@ describe("a priced offering gives the call its exact cost", () => {
   });
 
   test("the offering's own price replaces the card's key by key", async () => {
-    // prompt 0.000001 (the offering's), completion 0.000015 (the card's)
     expect(await cost("bedrock-eu:cheaper", { inputTokens: 1000, outputTokens: 100 })).toBe("0.0025");
   });
 
@@ -190,7 +182,6 @@ describe("what is recorded, and the turn's total", () => {
     await settleTurn(unit as unknown as ISessionUnitOfWork, turn, { spent: null, at, offering });
     expect(turn.unpricedMessages).toBe(0);
     expect(turn.costUsd).toBe("0.00675");
-    // the same sum by core's exact adder
     expect(sumUsd(["0.0045", "0.00225"])).toBe("0.00675");
 
     await record(unit, "bedrock-eu:bare", "m3", { inputTokens: 10, outputTokens: 10 });

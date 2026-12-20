@@ -1,17 +1,13 @@
-// What a version snapshot may hold: never a secret value. Pure helpers; the name heuristic mirrors the MCP manager's (it is not imported: this package
-// does not depend on a plugin).
 import { MCP_HEADER_ALLOWLIST, REDACTED } from "./Names";
 
 const SECRET_NAME = /authorization|token|key|secret|password|cookie|credential/i;
 const REFERENCE = /^secret:[a-z][a-z0-9_-]*:.+$/;
-// A `name: value`, `name=value` or `"name": "value"` pair whose name looks secret.
 const PAIR = /(["']?[\w.-]*(?:authorization|token|key|secret|password|cookie|credential)[\w.-]*["']?\s*[:=]\s*)(["']?)([^\s"',;]+)(["']?)/gi;
 const BEARER = /\b(Bearer\s+)([^\s"']+)/g;
 const TOKEN = /[A-Za-z0-9_\-+/=]{24,}/g;
 
 export type Scrubbed = { readonly text: string; readonly redacted: boolean };
 
-/** A secret reference (`secret:<scheme>:<name>`), alone or after `Bearer `. */
 export const isSecretReference = (value: string): boolean => REFERENCE.test(value.replace(/^Bearer\s+/i, "").trim());
 
 const entropyOf = (value: string): number => {
@@ -27,7 +23,6 @@ const entropyOf = (value: string): number => {
   return bits;
 };
 
-/** Whether a string is a long run of mixed characters that reads as a credential (not a word, a slug or a path). */
 export function looksLikeToken(value: string): boolean {
   if (value.length < 24 || !/^[A-Za-z0-9_\-+/=.]+$/.test(value) || isSecretReference(value)) {
     return false;
@@ -36,7 +31,6 @@ export function looksLikeToken(value: string): boolean {
   return classes >= 2 && entropyOf(value) >= 3.5;
 }
 
-/** `text` with each literal secret value replaced by `<redacted>`; a `secret:<scheme>:<name>` reference stays as written. */
 export function scrubText(text: string): Scrubbed {
   let redacted = false;
   const mark = (): string => {
@@ -50,14 +44,12 @@ export function scrubText(text: string): Scrubbed {
   return { text: out, redacted };
 }
 
-/** An environment variable of an MCP server: kept when it is a reference, else redacted. */
 export function scrubMcpEnvValue(value: string): Scrubbed {
   return isSecretReference(value) ? { text: value, redacted: false } : { text: REDACTED, redacted: true };
 }
 
 const ALLOWED = new Set(MCP_HEADER_ALLOWLIST.map((name) => name.toLowerCase()));
 
-/** The headers of an MCP server: a value stays only when it is a secret reference or the header is on the allowlist. */
 export function scrubMcpHeaders(headers: Readonly<Record<string, string>>): { readonly headers: Record<string, string>; readonly redacted: boolean } {
   const out: Record<string, string> = {};
   let redacted = false;
@@ -72,7 +64,6 @@ export function scrubMcpHeaders(headers: Readonly<Record<string, string>>): { re
   return { headers: out, redacted };
 }
 
-/** An MCP server URL without userinfo, query and fragment. */
 export function scrubUrl(url: string): Scrubbed {
   try {
     const parsed = new URL(url);

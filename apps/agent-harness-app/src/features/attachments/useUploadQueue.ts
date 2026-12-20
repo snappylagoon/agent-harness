@@ -10,13 +10,10 @@ import type { Drain } from "./Drain";
 import { progressOf, splitPicked, uploadsReducer } from "../files/Uploads";
 import type { UploadItem } from "../files/Uploads";
 
-// The upload queue of one session: files go up one at a time with `files.attach`. The screen and the chat's attachments dialog both use it; the
-// dialog keeps its queue while it is closed, so a close in the middle of an upload loses nothing.
 
 export type UploadQueue = {
   readonly uploads: readonly UploadItem[];
   readonly progress: ReturnType<typeof progressOf>;
-  /** A path the page cannot read (the desktop picker gives paths), said to the person; null when there is none. */
   readonly notice: string | null;
   readonly upload: (picked: readonly (File | string)[]) => Promise<void>;
   readonly clear: () => void;
@@ -55,7 +52,6 @@ export function useUploadQueue(sessionId: string | null): UploadQueue {
     setNotice(unreadable.length === 0 ? null : `This build cannot read a file from its path (${unreadable.join(", ")}). Drop the file on the zone instead.`);
     const items = files.map((file) => ({ id: `u${(counter.current += 1)}`, name: file.name, size: file.size, file, sessionId }));
     dispatch({ type: "add", items: items.map(({ id, name, size }) => ({ id, name, size })) });
-    // one drain loop for the queue: a second drop joins it, so files still go up one at a time
     await drain.current.push(items);
   };
 

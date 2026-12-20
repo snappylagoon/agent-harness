@@ -29,7 +29,6 @@ import { AiRead } from "./Read";
 
 const SEPARATOR = "___";
 
-/** The note: one `name: description` line per pick, and where to look for more. Names and descriptions only, never a body. */
 export function skillsNote(skills: readonly AiSkill[]): string {
   const lines = skills.map((skill) => `- ${skill.name}: ${skillSummary(skill)}`);
   return [
@@ -40,22 +39,8 @@ export function skillsNote(skills: readonly AiSkill[]): string {
   ].join("\n");
 }
 
-/** What the call found, with the skills note it leaves (or none: the same picks as the latest turn's, or no skill). */
 type CheckRecord = AiCatalogSelected | AiToolsLoaded | AiSkillsSuggested;
 
-/**
- * Check the incoming request against what the model could load and has not (docs/specs/LAZY_CATALOG_PLAN.md, section 4), before
- * the turn's first model call: `graph.prepend(new CatalogCheck())`.
- *
- * One side call on the `catalogue.select` operation, over the unloaded tools of the catalog and the unloaded on-demand skills.
- * - **Tools it picks join the loaded set** (`selectTools`: the same checks as `load_tools`, so nothing the model could not load
- *   itself), from the first model call of the turn. A stored `AiToolsLoaded` record keeps them for the next turn.
- * - **Skills it picks are only shown**: a stored note, "Skills that may fit this request", with the name and description of each.
- *   The body is never put in the turn by the check; the model calls `skills` for the one it wants. The note is not stored again
- *   when the picks are the latest turn's.
- * - **Skipped, with no call,** when nothing is unloaded or `mode` is `off`. **A failure does not end the turn** (not `required`):
- *   the model still has `load_tools` and `skills`.
- */
 export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection, CheckRecord> {
   protected readonly operationId = OPERATIONS["catalogue.select"].id;
   readonly mode: CatalogCheckMode;
@@ -67,7 +52,6 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
     this.guidance = init.guidance ?? "";
   }
 
-  /** The tools of the catalog that are not offered, and the on-demand skills whose body the model has not taken. */
   private unloaded(context: AiAgentContext, step: AiGraphStep): { tools: ReturnType<typeof catalogEntries>; skills: AiSkill[] } {
     const taken = skillsLoadedIn(context.messages);
     return {
@@ -77,7 +61,6 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
   }
 
   protected override skips(context: AiAgentContext, step: AiGraphStep): boolean {
-    // a turn resumed after an approval already has its record: the check is not run again
     if (this.mode === CATALOG_CHECK.Off || latest(context.turn.messages, AiCatalogSelectedExtension) !== null) {
       return true;
     }
@@ -92,7 +75,6 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
       return null;
     }
     const left = this.unloaded(context, step);
-    // how many messages before the incoming one it reads, and the most of each it is shown: the operation's options (the table's defaults)
     const options = this.optionsOf(context);
     const reads = (options["recent"] ?? OPERATIONS["catalogue.select"].optionDefaults.recent) as number;
     const chars = (options["recent_chars"] ?? OPERATIONS["catalogue.select"].optionDefaults.recent_chars) as number;
@@ -116,7 +98,6 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
     };
   }
 
-  /** The skills note to store for these picks: none when they are the latest turn's picks, and an empty one when a turn picks none after a turn that did. */
   private noteFor(context: AiAgentContext, skills: readonly string[]): AiSkillsSuggested | null {
     const picked = [...new Set(skills)].sort();
     const before = skillsSuggestedIn(context.messages);

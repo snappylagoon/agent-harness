@@ -4,7 +4,6 @@ import { paneReplacementsOf } from "@agent-harness/app/slots/Entries";
 import { isReplaceablePane, PaneKind } from "@agent-harness/app/features/layout/Constants";
 import { UI_REPLACEABLE_PANES } from "@agent-harness/protocol/wire/Ui";
 
-// Which plugin pane draws a replaced built-in kind: the first entry in the registry's order wins, the others are ignored.
 
 const entry = (id: string, replaces: string | undefined, source: "plugin" | "builtin" = "plugin") => ({ slot: "app.pane", id, order: 1, source, replaces, render: () => null }) as never;
 

@@ -2,9 +2,6 @@ import { z } from "zod";
 
 import { AiAgent, aiAgentResponseOutputText, AiToolAccess, tool } from "@agent-harness/agent";
 
-// Usage:  bun examples/LiveAgent.ts [model]
-//   Ollama : bun examples/LiveAgent.ts ollama:qwen3.5:9b
-//   Bedrock: AWS_PROFILE=root-dev AWS_REGION=eu-west-1 bun examples/LiveAgent.ts bedrock-eu:eu.anthropic.claude-haiku-4-5-20251001-v1:0
 const model = process.argv[2] ?? "ollama:qwen3.5:9b";
 
 const add = tool({

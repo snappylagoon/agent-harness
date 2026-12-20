@@ -1,31 +1,31 @@
-//! Computer use, takeover detection: the person's own input wins over the agent.
-//!
-//! Facts sent through the `computer_connect` channel (snake_case wire keys, one JSON object per fact):
-//!   `{ "kind": "takeover_detected" }`        a person input (any input without our `OWN_INPUT_TAG`) while a window is attached; once, until `resume`.
-//!   `{ "kind": "elevated_window_focused" }`  the foreground window belongs to an elevated process and the app is not elevated; once per focus.
-//!   `{ "kind": "stop_all" }`                 the person pressed Escape twice within 500 ms; every time.
-//! Command of `computer_command`: `{ "kind": "resume" }` re-arms the detector (the person gave the window back).
-//!
-//! The decisions are pure and tested below. The Windows layer (`win`) only LISTENS: its low-level hooks always call the next hook,
-//! never swallow and never inject, ignore our tagged input, and run on their own thread. They exist only while a window is attached.
+
+
+
+
+
+
+
+
+
+
 #![allow(dead_code)]
 use super::input::is_own_input;
 use serde_json::{json, Value};
 use std::sync::Mutex;
 
-/// Wire words of the facts. The one home on the native side.
+
 pub(crate) mod fact_kind {
     pub(crate) const TAKEOVER_DETECTED: &str = "takeover_detected";
     pub(crate) const ELEVATED_WINDOW_FOCUSED: &str = "elevated_window_focused";
     pub(crate) const STOP_ALL: &str = "stop_all";
 }
 
-/// Two Escape presses within this many milliseconds are a stop-all.
+
 pub(crate) const DOUBLE_ESC_MS: u64 = 500;
-/// Virtual key code of Escape.
+
 pub(crate) const VK_ESCAPE: u32 = 0x1B;
 
-/// What the OS reported, reduced to what the decisions need.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum InputKind {
     KeyDown { vk: u32 },
@@ -35,20 +35,20 @@ pub(crate) enum InputKind {
     MouseMove,
 }
 
-/// Who made an input event.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum InputSource {
-    /// Tagged with `OWN_INPUT_TAG`: ours, ignored.
+
     Own,
-    /// Not ours and a deliberate act (key press, button, wheel): the person.
+
     Person,
-    /// Not a deliberate act (key release, pointer move): no takeover on its own.
+
     Ignored,
 }
 
-/// Tagged input is ours. Everything else that is a deliberate act is the person, also an event the OS flags as injected:
-/// remote-desktop tools, the on-screen keyboard and assistive tools act for the person. `injected` is kept in the signature
-/// so that this decision stays in one place if that changes.
+
+
+
 pub(crate) fn classify_input(extra_info: usize, _injected: bool, kind: InputKind) -> InputSource {
     if is_own_input(extra_info) {
         return InputSource::Own;
@@ -59,14 +59,14 @@ pub(crate) fn classify_input(extra_info: usize, _injected: bool, kind: InputKind
     }
 }
 
-/// One edge of the Escape key.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum KeyEdge {
     Down,
     Up,
 }
 
-/// Double-Escape debounce. A key held down (repeat, no release between) is one press.
+
 #[derive(Debug, Default)]
 pub(crate) struct DoubleEsc {
     last_press_ms: Option<u64>,
@@ -74,7 +74,7 @@ pub(crate) struct DoubleEsc {
 }
 
 impl DoubleEsc {
-    /// True on the second press within `DOUBLE_ESC_MS`; the pair is then used up and the next press starts a new one.
+
     pub(crate) fn feed(&mut self, edge: KeyEdge, now_ms: u64) -> bool {
         match edge {
             KeyEdge::Up => {
@@ -99,8 +99,8 @@ impl DoubleEsc {
     }
 }
 
-/// States of the takeover detector.
-/// Detached --attach--> Armed --person input (fact)--> Tripped --resume--> Armed; detach from any state --> Detached.
+
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DetectorState {
     Detached,
@@ -123,20 +123,20 @@ impl TakeoverDetector {
     pub(crate) fn state(&self) -> DetectorState {
         self.state
     }
-    /// A window is attached: listen (also re-arms after a trip).
+
     pub(crate) fn attach(&mut self) {
         self.state = DetectorState::Armed;
     }
     pub(crate) fn detach(&mut self) {
         self.state = DetectorState::Detached;
     }
-    /// The person gave the window back.
+
     pub(crate) fn resume(&mut self) {
         if self.state == DetectorState::Tripped {
             self.state = DetectorState::Armed;
         }
     }
-    /// True exactly once per trip: a person input while armed.
+
     pub(crate) fn feed(&mut self, source: InputSource) -> bool {
         if self.state == DetectorState::Armed && source == InputSource::Person {
             self.state = DetectorState::Tripped;
@@ -146,7 +146,7 @@ impl TakeoverDetector {
     }
 }
 
-/// Edge trigger for the elevated focus: true when the foreground turns elevated, then quiet until it turns normal again.
+
 #[derive(Debug, Default)]
 pub(crate) struct ElevatedLatch {
     reported: bool,
@@ -163,7 +163,7 @@ impl ElevatedLatch {
     }
 }
 
-/// A fact for the app.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Fact {
     TakeoverDetected,
@@ -182,7 +182,7 @@ impl Fact {
     }
 }
 
-/// The three pieces together: what one input event or one timer tick turns into.
+
 #[derive(Debug, Default)]
 pub(crate) struct WatchCore {
     pub(crate) detector: TakeoverDetector,
@@ -209,13 +209,13 @@ impl WatchCore {
         self.detector.resume();
     }
 
-    /// One input event (outside Agent Harness). Nothing while detached. Our tagged input is ignored, also for the Escape count.
+
     pub(crate) fn on_input(&mut self, extra_info: usize, injected: bool, kind: InputKind, now_ms: u64) -> Vec<Fact> {
         self.on_input_for(extra_info, injected, kind, now_ms, false)
     }
 
-    /// One input event. `in_own_app` suppresses takeover (interacting with Agent Harness itself is not taking over the target window)
-    /// while still allowing Double-Escape `StopAll`. `detect_takeover` is false in observe mode (no input is driven).
+
+
     pub(crate) fn on_input_for(&mut self, extra_info: usize, injected: bool, kind: InputKind, now_ms: u64, in_own_app: bool) -> Vec<Fact> {
         let mut facts = Vec::new();
         if self.detector.state() == DetectorState::Detached {
@@ -241,7 +241,7 @@ impl WatchCore {
         facts
     }
 
-    /// One timer tick with the elevation of the foreground window. Nothing while detached.
+
     pub(crate) fn on_tick(&mut self, foreground_blocks: bool) -> Option<Fact> {
         if self.detector.state() == DetectorState::Detached {
             return None;
@@ -250,7 +250,7 @@ impl WatchCore {
     }
 }
 
-/// Window message numbers of the low-level hooks, mapped to an `InputKind` (pure, so it is tested).
+
 pub(crate) fn kind_from_key_message(message: u32, vk: u32) -> Option<InputKind> {
     match message {
         0x0100 | 0x0104 => Some(InputKind::KeyDown { vk }),
@@ -272,7 +272,7 @@ type Sink = Box<dyn Fn(Value) + Send>;
 
 static SINK: Mutex<Option<Sink>> = Mutex::new(None);
 
-/// Where the facts go: the `computer_connect` channel of the main shell. The latest connect wins.
+
 pub(crate) fn set_fact_sink(sink: impl Fn(Value) + Send + 'static) {
     if let Ok(mut slot) = SINK.lock() {
         *slot = Some(Box::new(sink));
@@ -290,7 +290,7 @@ pub(crate) fn emit(fact: Fact) {
 #[cfg(windows)]
 pub(crate) use win::InputWatch;
 
-/// The thin Windows layer: two low-level hooks and a timer on one thread with its own message loop.
+
 #[cfg(windows)]
 mod win {
     use super::*;
@@ -318,7 +318,7 @@ mod win {
         CORE.lock().ok().and_then(|mut core| core.as_mut().map(f))
     }
 
-    /// Hand facts to the forwarder: a hook callback must return fast, so it never calls the sink itself.
+
     fn send(facts: impl IntoIterator<Item = Fact>) {
         if let Ok(tx) = FACTS.lock() {
             if let Some(tx) = tx.as_ref() {
@@ -369,7 +369,7 @@ mod win {
         CallNextHookEx(None, code, wparam, lparam)
     }
 
-    /// The hook thread: install, loop until `WM_QUIT`, remove. Returns the thread id through `ready` (0 when a hook failed).
+
     fn hook_thread(ready: Sender<u32>) {
         unsafe {
             let keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), None, 0);
@@ -401,7 +401,7 @@ mod win {
         }
     }
 
-    /// Owner of the hook thread. `arm` starts it (once), `disarm` stops it; `Drop` disarms.
+
     #[derive(Default)]
     pub(crate) struct InputWatch {
         running: Option<(u32, JoinHandle<()>)>,
@@ -431,7 +431,7 @@ mod win {
             }
         }
 
-        /// Re-arm the detector after a trip.
+
         pub(crate) fn resume(&self) {
             with_core(|c| c.resume());
         }
@@ -447,7 +447,7 @@ mod win {
             self.stop_facts();
         }
 
-        /// Dropping the sender ends the forwarder thread.
+
         fn stop_facts(&self) {
             if let Ok(mut slot) = FACTS.lock() {
                 *slot = None;
@@ -603,17 +603,14 @@ mod tests {
     fn own_app_input_and_observe_mode_do_not_trip_takeover_but_double_esc_still_stops() {
         let mut core = WatchCore::default();
         core.attach_mode(true);
-        // Clicking inside Agent Harness itself does not trip takeover.
         assert!(core.on_input_for(0, false, InputKind::MouseButton, 10, true).is_empty());
         assert_eq!(core.detector.state(), DetectorState::Armed);
-        // Double Escape inside Agent Harness still emits StopAll.
         let esc_down = InputKind::KeyDown { vk: VK_ESCAPE };
         let esc_up = InputKind::KeyUp { vk: VK_ESCAPE };
         assert!(core.on_input_for(0, false, esc_down, 100, true).is_empty());
         assert!(core.on_input_for(0, false, esc_up, 150, true).is_empty());
         assert_eq!(core.on_input_for(0, false, esc_down, 200, true), vec![Fact::StopAll]);
 
-        // Observe mode (detect_takeover = false) never trips takeover even outside Agent Harness, while Double Escape still stops.
         core.attach_mode(false);
         assert!(core.on_input_for(0, false, InputKind::MouseButton, 300, false).is_empty());
         assert!(core.on_input_for(0, false, esc_down, 400, false).is_empty());

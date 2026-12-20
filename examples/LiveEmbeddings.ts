@@ -1,8 +1,5 @@
 import { defaultClient, chunkText, isAiCallError, aiMessageFromText, AiRole, roughTokenCounter } from "@agent-harness/core";
 
-// Live embedding check through `client.embed`: vector sizes, dimensions, purposes, usage, over-long input, chunking, images.
-// Usage: bun examples/LiveEmbeddings.ts <provider:model> [--dimensions N] [--purpose document|query] [--image <png>]
-// Bedrock needs `aws sso login --profile root-dev` and AWS_PROFILE=root-dev; Ollama needs the server and the model pulled.
 const address = process.argv[2] ?? "ollama:qwen3-embedding:latest";
 const flag = (name: string): string | undefined => {
   const at = process.argv.indexOf(name);
@@ -63,7 +60,6 @@ if (png) {
   show("image (4 bytes, media check)", isAiCallError(result) ? { error: result.code, kind: result.kind, message: result.message.slice(0, 200) } : { dims: vectorsOf(result).map((vector) => vector.length) });
 }
 
-// Over-long input: the real window against the model's own reported tokens.
 const window = caps.input?.maxTokens ?? 8192;
 const sentence = "The quarterly maintenance schedule for the east wing was moved because the contractor found corroded pipes. ";
 const sizeFor = (target: number): string => {
@@ -98,7 +94,6 @@ for (const factor of [0.5, 0.95, 1.1, 1.6]) {
   show(`chunked ${factor}`, { chunks: chunked.chunks.length, budget: chunked.budgetTokens, realTokensPerChunk: reals, worstReal: worst, totalReal: total, overlapChars: overlap, hardSplits: chunked.hardSplits });
 }
 
-// Dense text the rough token counter undercounts: chunks cut to the rough budget must still fit the model's real window.
 const dense: Record<string, string> = {
   cjk: "今日は天気がとても良いので、公園で友達と一緒にお弁当を食べました。".repeat(400),
   json: JSON.stringify(Array.from({ length: 400 }, (_, i) => ({ id: i, sku: `AB-${i * 7919}`, tags: ["x", "y"], price: i / 3 }))),

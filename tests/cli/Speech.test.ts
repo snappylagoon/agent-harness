@@ -6,7 +6,6 @@ import { SpeechDestination } from "@agent-harness/core/Speech";
 
 import { SERVER, cli } from "./Support";
 
-// `agha speech`: the wire params each command sends and what it prints.
 
 const model = { id: "whisper-tiny", name: "Whisper tiny", description: "d", quality: "poor", recommended: false, languages: ["en", "de"], size_bytes: 45981088, sha256: "x", revision: "r", licence: "MIT", source_url: "https://example.test/model" };
 const parakeet = { ...model, id: "parakeet-tdt-v3", name: "Parakeet TDT v3", quality: "good", recommended: true, size_bytes: 739508576 };

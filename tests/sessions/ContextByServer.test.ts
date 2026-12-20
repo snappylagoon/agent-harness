@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { serverSharesOf, toolServerOf } from "@agent-harness/sessions/services/SessionContext";
 
-// The tool definitions of a request, added up per MCP server (`server___tool`); the tools of no server are one row with a null server.
 
 const def = (name: string | null, tokens: number, costUsd: string | null = null) => ({ kind: "tool_definition", name, tokens, costUsd });
 

@@ -12,14 +12,12 @@ import { cleanup, fireEvent, releaseDom, render, within } from "./Dom";
 
 releaseDom();
 
-// The `@` popover drawn directly with fixed props: one visible thing per search state, one heading for each kind that shows, also when it is the only one, the file row's name then folder.
 
 const hit = (name: string, dir: string, kind: "file" | "folder" = "file") => ({ name, path: `/p/${dir}/${name}`, dir, kind, root: "/p" });
 const file = fileRow(hit("App.tsx", "src"));
 const folder = fileRow(hit("src", "", "folder"));
 const row = (kind: RowKind, name: string): PickerRow => ({ ...file, id: `${kind}:${name}`, kind, name, description: "", path: "", badge: "", origin: "" });
 
-// The popover shell (base-ui) is not under test; `PickerBody` is the frame inside it.
 function draw(rows: readonly PickerRow[], search: SearchView | null, onRetry: () => void = () => undefined) {
   render(
     createElement(PickerBody, {

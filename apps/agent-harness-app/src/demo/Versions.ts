@@ -5,9 +5,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import type { DemoContext } from "./Context";
 
-// The version history of the demo world (docs/PROTOCOL.md, "Version history"): one list of versions per (kind, key), kept in memory. The demo's agents,
-// prompts and MCP servers record into it when they are saved, reset or removed, and `versions.*` read it. A restore appends a new version (as the host
-// does) but does not rewrite the demo's own file: the demo has no write path to call back.
 
 type Json = Record<string, unknown>;
 
@@ -24,9 +21,7 @@ type Stored = {
 
 export type DemoVersions = {
   readonly script: Script;
-  /** Record a version (null content: a tombstone); the version of the latest when the content did not change. */
   record(kind: DocumentKind, key: string, content: Json | null, source?: VersionSource, note?: string | null): number;
-  /** The newest version of a key, or null when it has none. */
   latest(kind: DocumentKind, key: string): number | null;
 };
 
@@ -93,7 +88,6 @@ export function createVersions(context: DemoContext): DemoVersions {
     return found;
   };
 
-  /** A side of a diff: a version, or the shipped text of a prompt (`builtin`, here an empty document). */
   const sideOf = (kind: DocumentKind, key: string, ref: unknown): { label: number | "builtin"; content: Json | null } => {
     if (ref === "builtin") {
       return { label: "builtin", content: null };

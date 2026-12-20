@@ -25,7 +25,6 @@ export type RunDeps = {
   readonly platform?: NodeJS.Platform;
 };
 
-/** How long a killed script is waited for before its pipes are given up on. */
 const GRACE_MS = 2_000;
 const STDERR_TAIL_BYTES = 4_000;
 const BUNFIG_NAME = "empty.bunfig.toml";
@@ -35,7 +34,6 @@ export function clampTimeout(timeoutMs: number | undefined): number {
   return Math.min(MAX_TIMEOUT_MS, Math.max(1, Number.isFinite(value) ? value : DEFAULT_TIMEOUT_MS));
 }
 
-/** `{ ok, text, files }` from stdout, or null when stdout is not exactly that. */
 export function parseEnvelope(stdout: string): ScriptEnvelope | null {
   let value: unknown;
   try {
@@ -54,12 +52,10 @@ export function parseEnvelope(stdout: string): ScriptEnvelope | null {
   return { ok, text, files: list as string[] };
 }
 
-/** Kill `pid` and what it started: a process group on Unix (the child leads one), `taskkill /T /F` on Windows. */
 function killTree(pid: number, platform: NodeJS.Platform, parentEnv: Readonly<Record<string, string | undefined>>): void {
   try {
     if (platform === "win32") {
       const root = parentEnv.SystemRoot ?? parentEnv.SYSTEMROOT ?? "C:\\Windows";
-      // async and not waited for: a sync taskkill froze the host event loop for as long as the tree took to die
       const killer = spawn(win32.join(root, "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", timeout: 10_000 });
       killer.on("error", () => undefined);
       killer.unref();
@@ -67,11 +63,9 @@ function killTree(pid: number, platform: NodeJS.Platform, parentEnv: Readonly<Re
       process.kill(-pid, "SIGKILL");
     }
   } catch {
-    // gone already
   }
 }
 
-/** The flags and the file for each language. The bunfig is an empty file in the data folder, so a `bunfig.toml` in the working folder is never read. */
 function argvFor(runtime: ResolvedRuntime, request: RunRequest, bunfig: string): string[] {
   switch (request.language) {
     case ScriptLanguage.typescript:
@@ -83,7 +77,6 @@ function argvFor(runtime: ResolvedRuntime, request: RunRequest, bunfig: string):
   }
 }
 
-/** Run one script with its JSON input. Rejects with `ScriptRunnerError` only when the run cannot start (no runtime, a bad request). */
 export async function run(request: RunRequest, deps: RunDeps = {}): Promise<RunResult> {
   if (typeof request.input !== "object" || request.input === null || Array.isArray(request.input)) {
     throw new ScriptRunnerError(ScriptRunnerErrorCode.bad_request, "the input must be a JSON object");
@@ -137,7 +130,6 @@ export async function run(request: RunRequest, deps: RunDeps = {}): Promise<RunR
       if (child?.pid !== undefined) {
         killTree(child.pid, platform, parentEnv);
       }
-      // a grandchild that kept a pipe open must not hold the run
       grace = setTimeout(() => {
         child?.stdout?.destroy();
         child?.stderr?.destroy();
@@ -168,11 +160,9 @@ export async function run(request: RunRequest, deps: RunDeps = {}): Promise<RunR
       try {
         appendFileSync(stderrLog, chunk);
       } catch {
-        // no log is not a failed run
       }
     });
     child.stdin?.on("error", () => {
-      // the script closed stdin before reading it all
     });
     child.stdin?.end(JSON.stringify(request.input));
     child.on("error", (error) => {
@@ -203,7 +193,6 @@ export async function run(request: RunRequest, deps: RunDeps = {}): Promise<RunR
     case RunPhase.aborted:
       return { status: "aborted", ...common };
     default:
-      // the reducer reaches a terminal state before `done` resolves
       return { status: "failed", exitCode: null, message: `the run ended in state ${final.phase}`, ...common };
   }
 }

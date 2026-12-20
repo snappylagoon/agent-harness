@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { DEFAULT_LOCAL_SPEECH_MODEL_ID, SpeechQuality, speechQualityOf } from "@agent-harness/core/Speech";
 import { MODEL_CATALOGUE, modelEntry } from "@agent-harness/host/speech/Catalogue";
 
-// The catalogue's pins. The model cards of the `local` provider are built from it (tests/core/LocalSpeech.test.ts), not copied in yaml.
 
 describe("the model catalogue", () => {
   test("ids are unique and exactly one model is recommended", () => {

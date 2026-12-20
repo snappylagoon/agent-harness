@@ -1,16 +1,3 @@
-// Proof that dictation works in the engine BUNDLE exactly as the packaged desktop app runs it (docs/specs/reports/2026-12-16-compiled-dictation-proof.md).
-//
-//   bun scripts/CompiledDictationProof.ts --work <new or empty folder> --sample <jfk.wav> --model <catalogue id>=<gguf file> [--model ...] [--gpu on|off|both] [--bare-env] [--keep]
-//
-// What it does, all inside <work> (never src-tauri, never the person's app data, never a port or process it did not start):
-//   1. builds the engine bundle as PrepareManagedDesktop.ts does (`BuildSidecar --script --minify`), packs the speech engine (PackageEngine.ts), copies the Bun runtime;
-//      the layout is the managed one: <work>/build/{engine/engine.js, runtime/bun.exe, speech-engine/<platform>-<arch>};
-//   2. starts `runtime/bun.exe --no-env-file --no-install engine/engine.js --data <work>/data` with the environment of the native outer (SystemRoot, TEMP, TMP, APPDATA,
-//      LOCALAPPDATA, the data folder and a launch token: no PATH), on port 0;
-//   3. puts each --model file where the manager expects it (<data>/speech/models/<revision>/<file>) and drives the host's speech methods over HTTP and the socket:
-//      speech.status, a session of 100 ms PCM16 frames (speech.audio, speech.follow, stop) and the whole-file REST transcription, with the GPU on and off;
-//   4. judges every text (WER against the JFK reference, and the phrase) and prints `RESULT` lines; the exit code is non-zero when one fails.
-// A step that does not answer in its limit prints `STALE: <step>`. Only the process this script started is ever stopped (by its pid).
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -73,7 +60,6 @@ function judge(name: string, text: string, seconds: number, phrase = PHRASE): vo
   if (!ok) failures.push(name);
 }
 
-/** A step with a limit: `STALE: <step>` when it passes it. */
 async function within<T>(step: string, ms: number, work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stale = new Promise<never>((_, reject) => {
@@ -89,7 +75,6 @@ async function within<T>(step: string, ms: number, work: Promise<T>): Promise<T>
   }
 }
 
-// 1. the build, as the managed preparation does it
 async function buildBundle(): Promise<void> {
   if (existsSync(join(build, "engine/engine.js")) && existsSync(join(build, "runtime/bun.exe"))) {
     log("build: reusing the bundle in the work folder");
@@ -108,12 +93,10 @@ async function buildBundle(): Promise<void> {
   log(`build: speech engine packed at ${packed}`);
 }
 
-// 2. the engine, started as the native outer starts it
 type Engine = { readonly url: string; readonly pid: number; readonly stop: () => Promise<void> };
 async function startEngine(token: string): Promise<Engine> {
   const exe = join(build, "runtime/bun.exe");
   const env: Record<string, string> = { SystemRoot: process.env["SystemRoot"] ?? "C:/Windows", AGENT_HARNESS_DATA_DIR: data, AGENT_HARNESS_LAUNCH_TOKEN: token };
-  // --bare-env: only SystemRoot and AGENT_HARNESS_*, nothing else (stricter than the outer, which also passes APPDATA, LOCALAPPDATA, TEMP, TMP)
   for (const name of args.includes("--bare-env") ? [] : ["APPDATA", "LOCALAPPDATA", "TEMP", "TMP"]) if (process.env[name] !== undefined) env[name] = process.env[name]!;
   const child = Bun.spawn([exe, "--no-env-file", "--no-install", join(build, "engine/engine.js"), "--data", data], { cwd: dirname(exe), env, stdin: "pipe", stdout: "pipe", stderr: "pipe", windowsHide: true });
   log(`engine: pid ${child.pid}, environment keys ${Object.keys(env).join(",")}`);
@@ -140,7 +123,6 @@ async function startEngine(token: string): Promise<Engine> {
       try {
         child.stdin.end();
       } catch {
-        // already closed
       }
       const ended = await Promise.race([child.exited, new Promise<null>((resolveTimer) => setTimeout(() => resolveTimer(null), 10_000))]);
       if (ended === null) child.kill();
@@ -150,7 +132,6 @@ async function startEngine(token: string): Promise<Engine> {
   };
 }
 
-// 3. the calls
 const S = "/api/v1/harness/speech";
 const call = async (engine: Engine, token: string, verb: string, path: string, body?: unknown): Promise<{ status: number; json: any }> => {
   const response = await fetch(`${engine.url}${path}`, { method: verb, headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -205,7 +186,7 @@ class Socket {
 function sampleFrames(): Uint8Array[] {
   const samples = float32ToPcm16(decodeWav(new Uint8Array(readFileSync(sample!))));
   const pcm = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
-  const padded = new Uint8Array(pcm.length + 32_000); // one second of silence closes the last phrase
+  const padded = new Uint8Array(pcm.length + 32_000);
   padded.set(pcm);
   const frames: Uint8Array[] = [];
   for (let at = 0; at < padded.length; at += SPEECH_FRAME_BYTES) {
@@ -266,7 +247,6 @@ try {
     for (const useGpu of gpuModes) {
       const label = `${entry.id} gpu=${useGpu ? "on" : "off"}`;
       run += 1;
-      // speech.status over the socket: the same method the app calls
       const socket = await Socket.open(live.url, token);
       socket.send({ id: 7, method: "speech.status", params: { model } });
       const before = (await socket.until((reply) => reply.id === 7, 30_000)).pop();
@@ -274,14 +254,12 @@ try {
       const at = performance.now();
       const { phrases, final } = await within(`session ${label}`, 480_000, dictate(live, token, model, useGpu, run));
       log(`${label}: phrases ${JSON.stringify(phrases)}`);
-      // a session cuts at pauses: the first words can be heard alone; the session is held to the same WER and to the second half of the phrase
       judge(`session ${label}`, final, (performance.now() - at) / 1000, "what your country can do for you");
       socket.send({ id: 8, method: "speech.status", params: { model } });
       const after = (await socket.until((reply) => reply.id === 8, 30_000)).pop();
       const backend = after.result?.backend ?? after.data?.backend;
       log(`${label}: speech.status after: backend ${JSON.stringify(backend)}`);
       socket.socket.close();
-      // the whole file by REST multipart (the transcription route), the engine already loaded
       const form = new FormData();
       form.set("model", model);
       form.set("file", new Blob([wholeFile], { type: "audio/wav" }), "jfk.wav");

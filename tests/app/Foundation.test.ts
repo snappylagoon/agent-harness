@@ -10,7 +10,6 @@ import type { ToolStatus, ToolView } from "@agent-harness/app/feed/Reducer";
 import { errorMessage } from "@agent-harness/app/lib/Toast";
 import type { RouteDef } from "@agent-harness/app/router/Router";
 
-// The logic under the UI foundation as tables: the error to toast text, the theme, the palette's places and the chat adapter. The DOM side is FoundationUi.tsx.
 
 const fail = (code: string, message = "boom", status: number | null = null) => new AgentError({ code, message, status });
 

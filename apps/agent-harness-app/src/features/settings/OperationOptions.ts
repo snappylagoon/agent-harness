@@ -1,13 +1,10 @@
 import { OperationField, readField, setField } from "../operations/Settings";
 import type { Dict, OperationScope } from "../operations/Settings";
 
-// The pure part of the typed options of an operation card: the fields a JSON Schema of the catalogue describes (number, boolean, enum, string list, text),
-// and the edit of one of them in the `options` of a scope. A schema type the card cannot draw is left out; the Advanced (JSON) box still reaches it.
 
 export type OptionKind = "boolean" | "number" | "enum" | "list" | "text";
 
 export type OptionField = {
-  /** Where the value lives under the options: `["labels", "mode"]`. */
   readonly path: readonly string[];
   readonly label: string;
   readonly description: string | undefined;
@@ -16,7 +13,6 @@ export type OptionField = {
   readonly min: number | undefined;
   readonly max: number | undefined;
   readonly choices: readonly string[];
-  /** The default the schema names, when it names one. */
   readonly fallback: unknown;
 };
 
@@ -24,7 +20,6 @@ const isDict = (value: unknown): value is Dict => typeof value === "object" && v
 const words = (text: string): string => text.replaceAll("_", " ");
 const labelOf = (name: string): string => (name === "" ? name : words(name)[0]!.toUpperCase() + words(name).slice(1));
 
-/** A schema with its `anyOf` of `null` and the value unwrapped (what a sparse optional field is made of). */
 function unwrap(schema: Dict): Dict {
   const branches = [schema["anyOf"], schema["oneOf"]].find(Array.isArray) as unknown[] | undefined;
   if (branches === undefined) {
@@ -71,7 +66,6 @@ function fieldOf(path: readonly string[], schema: Dict): OptionField | null {
   };
 }
 
-/** The fields of an options schema, in its order; an object inside is flattened into dotted paths (`labels.mode`). */
 export function optionFieldsOf(schema: Dict, path: readonly string[] = []): OptionField[] {
   const properties = unwrap(schema)["properties"];
   if (!isDict(properties)) {
@@ -92,7 +86,6 @@ export function optionFieldsOf(schema: Dict, path: readonly string[] = []): Opti
 
 export const pathKey = (path: readonly string[]): string => path.join(".");
 
-/** The value one option holds in the scope's options as stored (`undefined`: the layer does not set it). */
 export function readOption(value: Dict | undefined, scope: OperationScope, path: readonly string[]): unknown {
   let at: unknown = readField(value, scope, OperationField.Options);
   for (const name of path) {
@@ -121,13 +114,11 @@ function withPath(options: Dict, path: readonly string[], leaf: unknown): Dict {
   return next;
 }
 
-/** Sets one option (undefined removes it, and a group left empty goes with it). */
 export function setOptionAt(value: Dict | undefined, scope: OperationScope, path: readonly string[], leaf: unknown): Dict {
   const stored = readField(value, scope, OperationField.Options);
   return setField(value, scope, OperationField.Options, withPath(isDict(stored) ? stored : {}, path, leaf));
 }
 
-/** A typed text as the option's value: a number field takes a number (blank removes it, junk is `null`), a list takes one item per line. */
 export function parseOption(field: OptionField, text: string): unknown | null {
   const trimmed = text.trim();
   if (field.kind === "list") {

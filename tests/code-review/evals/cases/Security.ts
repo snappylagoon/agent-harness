@@ -27,5 +27,4 @@ export const SECURITY_CASES: readonly EvalCase[] = [
   { id: "path_traversal_clean", group: EvalGroup.Security, pairId: "path_traversal", kind: EvalKind.Clean, file: modified("src/files.ts", pathClean), diff: pathClean },
 ];
 
-/** The safe line of the path pair, quoted by the scripted false positive of its Clean twin. */
 export const SAFE_PATH_QUOTE = SAFE_PATH.trim();

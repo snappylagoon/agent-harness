@@ -1,3 +1,4 @@
+// G30 (offline)
 import { goldenLabel } from "../support/Titles";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -9,8 +10,6 @@ import type { IKernel } from "@agent-harness/kernel";
 import { PLUGIN_EVENTS, collectPluginEvents } from "../support/PluginEvents";
 import type { PluginEventCollector } from "../support/PluginEvents";
 
-// G30 (offline): the skills hot-reload watcher. With `kernel.watch()` an edit, an addition or a removal of a skill folder is seen without a restart; a folder that
-// no longer loads is named in `skills/refused` and the last good set keeps serving; a loaded skill with something left out is named in `skills/warned`.
 
 const kernels: IKernel[] = [];
 const dirs: string[] = [];
@@ -28,7 +27,6 @@ const put = (directory: string, name: string, text: string): string => {
   return join(directory, name, "SKILL.md");
 };
 
-/** A watched kernel on a temp folder holding the skills `alpha` and `beta`; the collector starts after the first mount. */
 async function watched(): Promise<{ kernel: IKernel; directory: string; events: PluginEventCollector }> {
   const dir = mkdtempSync(join(tmpdir(), "golden-skills-"));
   dirs.push(dir);

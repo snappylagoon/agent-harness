@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { disabledReason, missingText, originLabel } from "@agent-harness/app/features/chat/AgentPicker";
 import type { AgentRow } from "@agent-harness/app/features/chat/AgentPicker";
 
-// The rows of the agent picker: what a row says of its origin and of what this machine lacks, and the chip's name.
 
 const none = { skills: [], mcp: [], tools: [] };
 const row = (id: string, name: string, missing: AgentRow["missing"] = none) => ({ id, name, missing }) as AgentRow;

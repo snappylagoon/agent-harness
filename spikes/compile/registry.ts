@@ -1,6 +1,3 @@
-// The plugin modules a compiled binary needs. The kernel imports a row's module by specifier at run time (`loader.import(row.module)`),
-// and `@agent-harness/storage` imports its driver by name (`import(packageName)`): a bundler cannot see those. So the entry imports every module
-// statically here and registers it as a virtual module under the specifier the kernel will ask for (Bun.plugin, `build.module`).
 import * as clock from "@agent-harness/plugin-clock/System";
 import * as storage from "@agent-harness/plugin-storage/Storage";
 import * as models from "@agent-harness/plugin-models/Inline";
@@ -35,7 +32,6 @@ const modules: Record<string, object> = {
   "@agent-harness/plugin-secrets": secrets,
 };
 
-/** Make `import(specifier)` find these modules, in a compiled binary as well as under `bun run`. */
 export function registerModules(extra: Record<string, object> = {}): void {
   const all = { ...modules, ...extra };
   Bun.plugin({

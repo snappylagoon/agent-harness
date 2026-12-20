@@ -8,7 +8,6 @@ import { bootHarness, PluginCapability, PluginTrust } from "@agent-harness/kerne
 import type { IBrowserAutomationPort, IKernel } from "@agent-harness/kernel";
 import { browserToolAccess, browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
 
-// `browser-tools` (bt1): the plugin mounts bundled with both capabilities, lists the eight tools, and is not offered while the core copy serves the names.
 
 const MODULE = "@agent-harness/plugin-browser-tools/Tools";
 const NAMES = Object.keys(browserToolDescriptions);

@@ -1,4 +1,3 @@
-/** `MikroSessionFolderRepository`: the folder list of a chat and its flag over MikroORM. */
 
 import type { ISessionFolderRepository, SessionFolder, SessionFolderPrefs } from "@agent-harness/sessions";
 import { EventType } from "@agent-harness/event-bus";
@@ -48,12 +47,10 @@ export class MikroSessionFolderRepository implements ISessionFolderRepository {
   }
 
   async seedOnce(sessionId: string, library: readonly SessionFolder[], now: Date): Promise<boolean> {
-    // Make sure the row exists, then claim the seed with a conditional update: of two concurrent seeds one wins (count 1), the other copies nothing.
     if ((await this.unit.one(SessionFolderPrefsEntity, { sessionId })) === null) {
       try {
         await this.unit.insert(SessionFolderPrefsEntity, { sessionId, projectFoldersEnabled: false, seededAt: null });
       } catch {
-        // another unit made the row first: the claim below decides
       }
     }
     if ((await this.unit.race(SessionFolderPrefsEntity, { sessionId, seededAt: null }, { seededAt: now })) === 0) return false;

@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-// The apron (the feather above the composer) must belong to its chat pane. happy-dom has no layout, so this reads the sources: the real width in a split
-// pane is a real-window check (not run).
 
 const APP = ["agent", "harness", "app"].join("-");
 const css = readFileSync(new URL(`../../apps/${APP}/src/screens/chat/chat-chrome.css`, import.meta.url), "utf8");

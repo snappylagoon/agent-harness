@@ -7,14 +7,12 @@ import type { TurnView } from "@agent-harness/app/feed/TurnView";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { ACTIVITY_MAX, ACTIVITY_THINKING, Placement, WorkPhase, activityOf, activityText, elapsedOf, finalTextOf, formatElapsed, workOf } from "@agent-harness/app/feed/TurnWork";
 
-// What folds into the "Worked for" drawer and what stays out (feed/TurnWork.ts): one row per kind of turn, then the activity line of a running turn, then the clock.
 
 const tool = (callId: string, change: Partial<ToolView> = {}): ToolView => ({ callId, toolUseId: callId, name: "bash", input: {}, status: "succeeded", output: "ok", isError: false, askId: null, access: null, decidedBy: null, reason: null, ...change });
 const handle = "Started job j1 for agent_builder. Its session is s2. It runs in the background.";
 
 type Spec = { readonly parts: string; readonly tools?: Record<string, Partial<ToolView>>; readonly change?: Partial<TurnView> };
 
-// The parts as a word each: r reasoning, t text, u a steer message, p a report, anything else (c1, c2) a tool call of that id.
 function build(spec: Spec): TurnView {
   const tools: Record<string, ToolView> = {};
   const parts = spec.parts.split(" ").filter((one) => one !== "").map((code): TurnView["parts"][number] => {
@@ -119,8 +117,6 @@ describe("the phase of a live turn", () => {
 });
 
 describe("the activity of a running turn", () => {
-  // Parts in order: the tools that run, named from the tool's name and input; then the table of names. Unless a row says otherwise it has one tool part
-  // `c1`, which runs the unknown tool `lookup`; a row that sets `tools` or `parts` replaces them.
   const a = (change: Partial<TurnView>): TurnView => build({ parts: "c1", tools: { c1: { name: "lookup", input: {}, status: "running" } }, ...change });
   const rows: readonly (readonly [string, Partial<TurnView>, readonly string[], number])[] = [
     ["no tool at all: Thinking", { parts: "", tools: {} }, [ACTIVITY_THINKING], 0],
@@ -131,7 +127,6 @@ describe("the activity of a running turn", () => {
     ["a running unknown tool", {}, ["Running lookup"], 0],
     ["bash with a command", { tools: { c1: { name: "bash", input: { command: "rg -n foo src" }, status: "running" } } }, ["Running rg -n foo src"], 0],
     ["bash with no command", { tools: { c1: { name: "bash", input: {}, status: "running" } } }, ["Running bash"], 0],
-    // bashTitle keeps the first 79 characters of the line and adds one character for the rest: "echo " (5) + 74 x is 79.
     ["bash command cut by bashTitle", { tools: { c1: { name: "bash", input: { command: `echo ${"x".repeat(100)}` }, status: "running" } } }, [`Running echo ${"x".repeat(74)}\u2026`], 0],
     ["file_read read", { tools: { c1: { name: "file_read", input: { op: "read", path: "src/app.ts" }, status: "running" } } }, ["Reading app.ts"], 0],
     ["file_read list", { tools: { c1: { name: "file_read", input: { op: "list", path: "src/features/chat" }, status: "running" } } }, ["Listing chat"], 0],

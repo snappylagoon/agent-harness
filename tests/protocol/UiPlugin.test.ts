@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { acceptsRisk, uiPluginProblems, uiPluginUnmet } from "@agent-harness/protocol/wire/UiPlugin";
 
-// The plugin manifest of docs/specs/UI_PLUGINS_PLAN.md (4.1, 6.4, 7.1): one row per rule, then the compatibility gate.
 
 const entry = { id: "acme.pin", slot: "app.nav.item", order: 1, kind: "link", label: "Pin", url: "https://example.com" };
 const good = { id: "acme", name: "Acme", version: "1.0.0", contract: 1, manifestVersion: 1, source: "local", entries: [entry] };

@@ -6,7 +6,6 @@ import { flag } from "../Command";
 import type { Command } from "../Command";
 import { orNone, renderPairs, renderTable } from "../Format";
 
-// The issues of a project board (the app calls them tasks). The wire says `issue`; so does the CLI.
 
 const STATES: readonly string[] = IssueState.options;
 const REASONS: readonly string[] = IssueCloseReason.options;
@@ -15,7 +14,6 @@ type IssueActorKind = (typeof IssueActorKindSchema.options)[number];
 type IssueStateName = (typeof IssueState.options)[number];
 type IssueCloseReasonName = (typeof IssueCloseReason.options)[number];
 
-// The state and its close reason are one type, the rest of the row another (a row is both).
 type IssueLifecycle = { state: string; closeReason: string | null };
 type IssueRow = IssueLifecycle & {
   id: string;
@@ -42,7 +40,6 @@ const stateOf = (i: IssueRow): string => (i.closeReason === null ? i.state : `${
 const issuesTable = (issues: readonly IssueRow[]): string =>
   orNone(renderTable(["id", "no", "state", "title", "assignee", "labels"], issues.map((i) => [i.id, `#${i.number}`, stateOf(i), i.title, assigneeOf(i), i.labels.join(",") || "-"])), issues.length, "issues");
 
-/** One line per link: role, session id, turn id, job id and agent. */
 const linkLine = (l: LinkRow): string => `${l.role} session=${l.sessionId} turn=${l.turnId} job=${l.jobId ?? "-"} agent=${l.agentRef ?? "-"}`;
 
 const issuePairs = (i: IssueRow): string =>
@@ -65,7 +62,6 @@ const issuePairs = (i: IssueRow): string =>
 const eventsTable = (events: readonly EventRow[]): string =>
   orNone(renderTable(["seq", "kind", "by", "data", "at"], events.map((e) => [String(e.seq), e.kind, `${e.actorKind}:${e.actorRef}`, e.data === null ? "-" : JSON.stringify(e.data), e.createdAt])), events.length, "events");
 
-/** `person:<id>` or `agent:<name>`. */
 function actorOf(text: string, name: string): { kind: IssueActorKind; ref: string } {
   const at = text.indexOf(":");
   const kind = at < 0 ? "" : text.slice(0, at);

@@ -1,5 +1,3 @@
-// Proof 1 (plan 8.0), live: a real agent replaces the chat composer. The request is the owner's sentence with the one hook the page needs to tell the agent's composer from the
-// built-in one (a visible label). Replaced means: the built-in composer's own parts (the permission selector) are gone and the label shows.
 import type { Page } from "playwright-core";
 
 import { assertLoop, connect, installed, manifestOnDisk, openProjectChat, runLiveSpec, toolRecords, trail, waitActive } from "./Live";
@@ -41,7 +39,6 @@ await runLiveSpec("composer", async (checks, live) => {
   });
   await checks.check("a message typed in the plugin composer starts a turn", async () => {
     const text = "hello from the e2e plugin composer 4242";
-    // The page may show a delegate's chat (the install step opens it): the message goes to the chat on screen, so read that one.
     const shown = (await sessionIdOf(page)) ?? session;
     await box(page).fill(text);
     await page.getByRole("button", { name: /send/i }).first().click();
@@ -54,7 +51,6 @@ await runLiveSpec("composer", async (checks, live) => {
     await app.client.ui.plugins.setStatus({ id, status: "disabled" });
     await builtIn(page).first().waitFor({ state: "visible", timeout: 60_000 });
     assert.equal(await page.getByRole("textbox", { name: "Message", exact: true }).inputValue(), draft);
-    // Not the label text: the chat on screen quotes the plugin's name too. The plugin's own box is what must be gone.
     assert.equal(await page.locator(`[data-ui-module="${id}"]`).count(), 0);
   });
   await checks.check("safe mode shows the built-in composer although the plugin is active", async () => {
@@ -67,9 +63,7 @@ await runLiveSpec("composer", async (checks, live) => {
     app = await connect(page);
     assert.equal((await installed(app)).find((one) => one.id === id)?.status, "active");
     await page.evaluate(`location.hash = ${JSON.stringify(`#/sessions/${session}`)}`);
-    // the dock may show several chat panes (every one has a composer): the first is enough, and the session is one of the panes
     await builtIn(page).first().waitFor({ state: "visible", timeout: 60_000 });
-    // Not the label text: the chat on screen quotes the plugin's name (the request is in the transcript). The plugin's own box is what must be absent.
     assert.equal(await page.locator(`[data-ui-module="${id}"]`).count(), 0);
     assert((await page.locator(`[data-pane-session="${session}"]`).count()) >= 1, "no pane shows the session");
   });

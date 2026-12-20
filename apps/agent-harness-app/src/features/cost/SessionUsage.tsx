@@ -7,10 +7,6 @@ import { ContextBreakdown } from "../chat/ContextMeter";
 import type { ContextMeasure } from "../chat/Adapter";
 import { costText } from "./Cost";
 
-// The two quantities of a session, each said by name (docs/specs/investigations/CONTEXT_ACCOUNTING.md): "Context now" is the size of the next
-// request (what the composer's meter shows: the same query), "Used in total" is every token the calls billed and what they cost. They are
-// different numbers on purpose: a session that has made many calls has used far more than it holds. They used to sit in the chat header; they
-// are in the session settings now, with the table of what the context is made of (the meter's own card, `ContextBreakdown`).
 
 export function SessionUsage({ sessionId, timelineId, window }: { sessionId: string; timelineId: string | null; window: number | null }) {
   const client = useClient();

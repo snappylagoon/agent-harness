@@ -3,17 +3,6 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { STATUS_WORKSPACE_CHIP } from "./ComposerCompact";
 import type { GitBranchList, GitBranchRow, GitRepoBranches } from "../../client/GitBranches";
 
-// The git branch chip of the composer status row (docs/APP.md, "Composer status row"). Pure state and view model, no React.
-//
-// States (one popover, one phase at a time):
-//   Closed    --Opened-->        Open{query}
-//   Open      --QueryChanged-->  Open{query}            --Closed--> Closed
-//   Open      --Picked-->        Switching{repo, branch, requestId}     (only when no turn runs and the row is free and not the current one)
-//   Switching --Switched-->      Closed                 (the newest request only: an older answer is stale and ignored)
-//   Switching --SwitchFailed-->  Failed{message}        (the newest request only)
-//   Switching --Closed-->        Switching              (the host call cannot be canceled: the popover closes when the call ends)
-//   Failed    --Picked-->        Switching              --QueryChanged--> Open   --Closed--> Closed
-// A running turn is not a phase: it comes in as a fact (`running`), and it turns every pick into nothing and every row off.
 
 export const GIT_BRANCH_CHIP_SIZE = STATUS_WORKSPACE_CHIP;
 export const WAIT_FOR_AGENT_TEXT = "Wait for the agent to finish.";
@@ -43,7 +32,6 @@ export type GitBranchEvent =
   | { readonly kind: typeof GitBranchEventKind.Switched; readonly requestId: number }
   | { readonly kind: typeof GitBranchEventKind.SwitchFailed; readonly requestId: number; readonly message: string };
 
-/** What the reducer reads and does not own: whether a turn runs, and whether a row may be picked (free and not the current one). */
 export type GitBranchFacts = { readonly running: boolean; readonly pickable: (repo: string, branch: string) => boolean };
 
 const queryOf = (state: GitBranchState): string => (state.phase === GitBranchPhase.Closed ? "" : state.query);
@@ -66,7 +54,6 @@ export function reduceGitBranch(state: GitBranchState, event: GitBranchEvent, fa
   }
 }
 
-/** What a refusal of `sessions.branches.switch` says; any other failure keeps the host's own message. */
 const REFUSALS: Readonly<Record<string, string>> = {
   [AiErrorCode.BranchNotFound]: "That branch no longer exists.",
   [AiErrorCode.BranchCheckedOutElsewhere]: "Another worktree has that branch checked out.",
@@ -84,7 +71,6 @@ export type GitBranchRowView = {
   readonly name: string;
   readonly current: boolean;
   readonly takenBy: string | null;
-  /** Written for a row another worktree holds. */
   readonly reason: string | null;
   readonly disabled: boolean;
   readonly switching: boolean;
@@ -95,7 +81,6 @@ export type GitBranchChipView = {
   readonly ariaLabel: string;
   readonly tip: string;
   readonly repos: readonly GitRepoView[];
-  /** A group header is drawn only when the session works in more than one repo. */
   readonly grouped: boolean;
   readonly info: string | null;
   readonly empty: boolean;
@@ -106,14 +91,12 @@ export type GitBranchChipView = {
 const labelOf = (repo: GitRepoBranches): string => repo.current ?? DETACHED_LABEL;
 const rank = (row: GitBranchRow): number => (row.current ? 0 : row.checkedOutIn === null ? 1 : 2);
 
-/** The branch the chip shows: the first repo's, and how many more repos the session works in. */
 export function gitBranchLabel(repos: readonly GitRepoBranches[]): string {
   const first = repos[0];
   if (first === undefined) return "";
   return repos.length === 1 ? labelOf(first) : `${labelOf(first)} +${repos.length - 1}`;
 }
 
-/** The chip, or null when the session works in no git repo. */
 export function gitBranchChipView(list: GitBranchList | undefined, state: GitBranchState, running: boolean): GitBranchChipView | null {
   if (list === undefined || list.repos.length === 0) return null;
   const needle = queryOf(state).trim().toLowerCase();
@@ -148,7 +131,6 @@ export function gitBranchChipView(list: GitBranchList | undefined, state: GitBra
   };
 }
 
-/** Whether a row may be picked: free of other worktrees and not the branch the repo is on. */
 export function pickableIn(list: GitBranchList | undefined): GitBranchFacts["pickable"] {
   return (repo, branch) => {
     const row = list?.repos.find((one) => one.path === repo)?.branches.find((one) => one.name === branch);

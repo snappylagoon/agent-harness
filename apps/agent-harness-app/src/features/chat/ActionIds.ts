@@ -1,5 +1,3 @@
-// THE ONE LIST of client action ids (docs/COMMANDS.md). The handlers are in ./ClientActions.ts (an exhaustive table over these ids); the engine's own
-// list is packages/plugin-commands/src/ClientActions.ts, which the app cannot import (tests/app/ClientActions.test.ts keeps them equal).
 
 export const ClientActionId = {
   NewSession: "new_session",
@@ -34,10 +32,6 @@ export type ClientActionId = (typeof ClientActionId)[keyof typeof ClientActionId
 const IDS: readonly string[] = Object.values(ClientActionId);
 export const isClientActionId = (value: string): value is ClientActionId => IDS.includes(value);
 
-/**
- * The subset a plugin manifest may name in an `app` action (the contract's `UI_APP_ACTIONS`; tests/app/UiManifest.test.ts keeps them equal).
- * A short list on purpose: no act that needs the composer, a theme or a sidebar in hand.
- */
 export const MANIFEST_ACTIONS: readonly ClientActionId[] = [
   ClientActionId.NewSession,
   ClientActionId.OpenSession,

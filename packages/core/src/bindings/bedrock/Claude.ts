@@ -1,21 +1,3 @@
-/**
- * Claude on Bedrock: what each generation can do, and how it is asked to think.
- *
- * Anthropic's models differ by generation, not by name, and the generation is in the model id. Every row below was
- * measured in eu-west-1 against the Anthropic inference profiles the platform can reach, one Converse call per cell:
- *
- * | Generation | Examples | Thinking is asked by | Efforts | Thinks when told nothing | Sampling |
- * |---|---|---|---|---|---|
- * | retired | Claude 3 | none | none | none | end of life: every call is rejected |
- * | budget | Sonnet 4, Haiku 4.5, Sonnet 4.5, Opus 4.5 | `thinking: {type: enabled, budget_tokens}` | off, low, medium, high | no | `temperature` 1 and `top_p` >= 0.95 while thinking |
- * | hybrid | Sonnet 4.6, Opus 4.6 | adaptive + `output_config.effort`, or a budget | off, low, medium, high, max | no | as budget |
- * | adaptive | Opus 4.7, Opus 4.8 | adaptive + `output_config.effort` only | off, low ... max, `xhigh` included | no | `temperature` and `top_p` deprecated |
- * | always | Sonnet 5, Opus 5, Sonnet 5.5, Opus 5.5 | adaptive + `output_config.effort` only | low ... max, `xhigh` included; no off | yes | deprecated |
- *
- * `thinking.type.disabled` is rejected by the `always` generation, and sending nothing still thinks, so `off` is not an
- * effort it can honour; it is refused rather than sent and ignored. Adaptive thinking hides its reasoning behind a
- * signature unless asked for a summary, so the binding asks for `display: summarized` by default.
- */
 
 import { AiCallErrorKind } from "../../Errors";
 import type { AiCallError } from "../../Errors";
@@ -26,15 +8,11 @@ import { AiErrorCode } from "../../ErrorCodes";
 
 const REGION_PREFIXES: readonly string[] = ["eu.", "us.", "us-gov.", "apac.", "global.", "jp.", "au.", "ca."];
 const E = AiReasoningEffort;
-// Old names put the version first (`claude-3-5-sonnet`), current ones put the family first
-// (`claude-sonnet-4-5-20250929`). A minor version is one digit ending the token: `-2025...` is a date.
 const OLD = /^anthropic\.claude-(?<major>\d)(?:-(?<minor>\d))?-(?<family>haiku|sonnet|opus)/;
 const NEW = /^anthropic\.claude-(?<family>haiku|sonnet|opus|fable)-(?<major>\d+)(?:-(?<minor>\d)(?=$|[-:]))?/;
 
-/** The budget a named effort gets on a generation that thinks in tokens, not efforts. */
 export const BUDGETS: Readonly<Record<string, number>> = { [E.Low]: 1024, [E.Medium]: 4096, [E.High]: 16384 };
 export const MIN_BUDGET = 1024;
-/** What a budget that collides with `maxOutputTokens` leaves for the answer once it is clamped. */
 export const ANSWER_FLOOR = 2048;
 
 export const ClaudeGeneration = {
@@ -46,20 +24,15 @@ export const ClaudeGeneration = {
 } as const;
 export type ClaudeGeneration = (typeof ClaudeGeneration)[keyof typeof ClaudeGeneration];
 
-/** What one Claude model can do, from its generation. */
 export type ClaudeProfile = {
-  /** `haiku`, `sonnet`, `opus` or `fable`. */
   readonly family: string;
   readonly generation: ClaudeGeneration;
   readonly version: readonly [number, number];
   readonly reasoningEfforts: ReadonlySet<AiReasoningEffort>;
-  /** Takes `reasoningBudgetTokens`. */
   readonly reasoningBudget: boolean;
-  /** Takes `temperature` and `topP` at all. */
   readonly sampling: boolean;
 };
 
-/** Whether the model thinks when told nothing. */
 export function thinksByDefault(profile: ClaudeProfile): boolean {
   return profile.generation === ClaudeGeneration.Always;
 }
@@ -73,11 +46,6 @@ const PROFILES: Readonly<Record<ClaudeGeneration, readonly [ReadonlySet<AiReason
   always: [new Set<AiReasoningEffort>(ADAPTIVE_EFFORTS), false, false],
 };
 
-/**
- * A Bedrock model id without what addresses it: a foundation-model or system inference-profile ARN ends in the id, and a
- * cross-region profile prefixes it (`eu.`, `global.` ...). An application inference-profile ARN ends in an opaque id,
- * which names no model and parses as none.
- */
 export function bareModelId(modelId: string): string {
   let id = modelId;
   if (id.startsWith("arn:")) {
@@ -87,12 +55,10 @@ export function bareModelId(modelId: string): string {
   return prefix === undefined ? id : id.slice(prefix.length);
 }
 
-/** Negative when `version` is below `major.minor`, zero when equal, positive when above. */
 function compareVersion(version: readonly [number, number], major: number, minor: number): number {
   return version[0] === major ? version[1] - minor : version[0] - major;
 }
 
-/** The profile of a Claude model id, with or without a cross-region prefix; `null` for anything that is not Claude. */
 export function claudeProfile(modelId: string): ClaudeProfile | null {
   const bare = bareModelId(modelId);
   const match = NEW.exec(bare) ?? OLD.exec(bare);
@@ -116,11 +82,6 @@ export function claudeProfile(modelId: string): ClaudeProfile | null {
   return { family: match.groups["family"] as string, generation, version, reasoningEfforts, reasoningBudget, sampling };
 }
 
-/**
- * A thinking budget that fits under `maxOutputTokens` (reasoning counts against it): `tokens` when it is below the cap,
- * else clamped so `ANSWER_FLOOR` is left for the answer, and never below `MIN_BUDGET`; `null` when not even the
- * smallest budget fits beside an answer. A setting that does not fit is adjusted, never refused.
- */
 export function fittedBudget(tokens: number, maxOutputTokens: number): number | null {
   if (tokens < maxOutputTokens) {
     return tokens;
@@ -133,15 +94,8 @@ function refused(message: string): AiCallError {
   return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.UnsupportedSetting, message, retryable: false });
 }
 
-/** `additionalModelRequestFields`: the wire's own field names. */
 export type RequestFields = Record<string, unknown>;
 
-/**
- * `additionalModelRequestFields` for this call's reasoning, or why the call cannot be made.
- *
- * Also enforces the sampling rules thinking imposes, because Bedrock only reports them after the call: an unsupported
- * knob is refused here, never dropped.
- */
 export function requestFields(
   profile: ClaudeProfile,
   settings: AiResolvedTextSettings,
@@ -171,7 +125,6 @@ export function requestFields(
     return refused(`${name} takes top_p >= 0.95 or none while thinking`);
   }
   if (effort === undefined || effort === AiReasoningEffort.Off) {
-    // The model's own default; for a generation with `off`, that is no thinking.
     return {};
   }
   const budgetForm =
@@ -190,7 +143,6 @@ export function requestFields(
       );
     }
     if (fitted === null) {
-      // No budget fits beside an answer: the call is made without thinking, never refused.
       return {};
     }
     return { thinking: { type: "enabled", budget_tokens: fitted } };

@@ -1,4 +1,3 @@
-// Experimental strict restricting-SID candidate. This is not a supported executor.
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
@@ -52,8 +51,6 @@ public static partial class PlaywrightAppContainerProbe {
         return error;
     }
     public static void VerifyRestrictedObjectAccess(string name, string root, string canary, int port) {
-        // Fixed trusted native calls under a restricted thread, not execution of
-        // user JS. Primary-token cold-load remains an independent failing gate.
         using (var context = new RestrictedLaunchContext(name)) {
             IntPtr data = Marshal.AllocHGlobal(512);
             IntPtr connection = new IntPtr(-1);
@@ -99,8 +96,6 @@ public static partial class PlaywrightAppContainerProbe {
     }
     public static void VerifyWindowStationControl(string name) {
         var attributes = new SecurityAttributes { Size = Marshal.SizeOf(typeof(SecurityAttributes)) };
-        // Microsoft permits explicit station names only for Administrators.
-        // CWF_CREATE_ONLY refuses an existing auto-named station; never take it over.
         IntPtr control = CreateWindowStation(null, 1, 0xf037f, ref attributes);
         if (control == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "Default-security empty window station control: " + Marshal.GetLastWin32Error());
         if (!CloseWindowStation(control)) throw new Win32Exception();

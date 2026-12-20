@@ -14,7 +14,6 @@ import { NoteName } from "@agent-harness/host/Notes";
 import type { SessionNoteContext } from "@agent-harness/host/Notes";
 import { GitError } from "@agent-harness/plugin-projects";
 
-// The git note: its text, the snapshot rule (a file edit tells nothing, a commit or branch switch does), redaction, which repos, the real reader.
 
 const repo = (over: Partial<GitRepoState> = {}): GitRepoState => ({
   root: "/r/api",
@@ -181,7 +180,6 @@ describe("the real reader on a temp repo", () => {
     git(dir, "commit", "-m", "first commit");
     return dir;
   };
-  // the reader runs git with the process environment: point it at the null config for the test
   const reader = () => {
     const saved = { g: process.env.GIT_CONFIG_GLOBAL, s: process.env.GIT_CONFIG_SYSTEM };
     process.env.GIT_CONFIG_GLOBAL = nullDevice;
@@ -202,7 +200,6 @@ describe("the real reader on a temp repo", () => {
       try {
         rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
       } catch {
-        // best effort: Windows may hold a handle
       }
     }
   });

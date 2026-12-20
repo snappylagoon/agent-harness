@@ -1,10 +1,3 @@
-// `bun run docs:check`: what the documentation says that is no longer true of the repository.
-//
-//   (a) a markdown link, or a backticked repository path, that names a file that does not exist;
-//   (b) a code block that imports a `@agent-harness/*` path that is not a public entry (docs/PUBLIC_API.md).
-//
-// It scans docs/*.md and README.md. docs/specs/investigations/ (dated reports) and docs/specs/references, docs/specs/research are not scanned.
-// It prints a table of the problems and exits non-zero when there is one.
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
@@ -14,7 +7,6 @@ import { ROOT } from "../tests/guards/SourceScan";
 
 type Problem = { readonly file: string; readonly line: number; readonly kind: string; readonly text: string };
 
-// Some specs describe paths that were cut or replaced. Other docs name paths as examples or record scripts since removed.
 const NAMES_OTHER_TREES = new Set(["docs/specs/CONSOLIDATION_PLAN.md", "docs/specs/MODEL_CATALOGUE_PLAN.md"]);
 const EXAMPLE_PATHS = new Set(["SAFETY.md", "summary.md", "memory.ts", "reloader.ts", "proof.md", "report.md", "calibration.md"]);
 
@@ -39,7 +31,6 @@ const trackedNames = new Set(
 
 const exists = (path: string): boolean => existsSync(join(ROOT, path));
 
-/** Whether a path written in a doc names a file: from the root, from the doc, under packages/, or under a package or its src. */
 function resolves(doc: string, path: string): boolean {
   const bases = ["", dirname(doc), "packages", ...packageFolders.flatMap((pkg) => [`packages/${pkg}`, `packages/${pkg}/src`])];
   const [first, ...rest] = path.split("/");
@@ -63,7 +54,6 @@ function linkProblems(doc: string, text: string, out: Problem[]): void {
 
 function pathProblems(doc: string, text: string, out: Problem[]): void {
   for (const match of text.matchAll(/`([^`\n]+)`/g)) {
-    // `path:12`, `path:12-30`, `path#anchor`
     const raw = match[1]!.trim().replace(/(:\d+(-\d+)?)+$/, "").replace(/#.*$/, "");
     if (/[\s*<>{}$|()=,]|\.\.\.|^https?:|^\.\.?$|^@/.test(raw) || !EXTENSIONS.some((ext) => raw.endsWith(ext))) {
       continue;
@@ -75,7 +65,7 @@ function pathProblems(doc: string, text: string, out: Problem[]): void {
     const known = path.includes("/") ? resolves(doc, path) : trackedNames.has(path) || exists(path) || exists(join(dirname(doc), path));
     if (!known && (path.includes("/") || path.endsWith(".ts") || path.endsWith(".md"))) {
       if (path.includes("/") && !TOP.some((top) => path.startsWith(top)) && !packageFolders.includes(path.split("/")[0]!)) {
-        continue; // a path inside some other project (an example, a user's folder)
+        continue;
       }
       out.push({ file: doc, line: lineOf(text, match.index), kind: "path", text: raw });
     }

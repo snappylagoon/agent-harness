@@ -2,13 +2,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Run the test suite N times, optionally several runs at once and under artificial CPU load, and print which tests failed and how
-// often. A test that fails some runs and passes the others is a flake; docs/TESTING.md ("Timing sensitivity") says what to do next.
-//   bun examples/FlakeLoop.ts [--runs 5] [--parallel 1] [--load 0] [--logs <dir>] [-- <bun test arguments>]
-// --parallel P  P loops of N runs at once (P x N runs in all): several `bun test` processes share the machine, as in CI
-// --load T      T busy threads for the duration of the loop (about the number of cores makes the machine feel full)
-// --logs <dir>  where each run's full output goes (default: a folder under the system temp folder); the failing runs are the ones to read
-// After `--` come the arguments of `bun test`, for example `tests/sessions --rerun-each 5` or `-t "two processes"`.
 const argv = process.argv.slice(2);
 const split = argv.indexOf("--");
 const own = split === -1 ? argv : argv.slice(0, split);
@@ -24,7 +17,6 @@ const load = Number(option("load", "0"));
 const logs = option("logs", join(tmpdir(), `flake-loop-${Date.now()}`));
 mkdirSync(logs, { recursive: true });
 
-// `bun test` prints "(fail) <describe> > <test> [<ms>]" for each failed test, and "(pass) ..." only on a terminal.
 const FAILED = /^\(fail\) (.+?)(?: \[[\d.]+ms\])?$/;
 
 const burners: Worker[] = [];

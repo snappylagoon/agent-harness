@@ -11,17 +11,11 @@ import { scriptedChatChunks, scriptedChatResult } from "@agent-harness/plugin-pr
 import type { ScriptedChatAnswer } from "@agent-harness/plugin-providers/ScriptedChat";
 import { modelAddress, modelEntry } from "@agent-harness/plugin-models/Entry";
 
-/**
- * A provider `rec` with one model `rec:m` that takes images, for a test that wants to see what a model receives and to have it use the file tools:
- * it records every request, asks `attachment_list`, then `attachment_read` of the first text file it was told of, then answers. Every request is in `seen`.
- */
-// on globalThis: the kernel loads a plugin module on its own, so a module-level array would be another one than the test's
 export const seen: ChatRequest[] = ((globalThis as { __recordedRequests?: ChatRequest[] }).__recordedRequests ??= []);
 
 class Reading implements IAiBinding {
   readonly shape = BINDING_SHAPE_CHAT;
 
-  /** The text of each tool message of the request, in order. */
   private toolReplies(request: ChatRequest): string[] {
     return request.messages.flatMap((message) => {
       if (message.role !== "tool") {

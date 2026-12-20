@@ -12,7 +12,6 @@ import { rootsOf } from "@agent-harness/host/methods/FilesTree";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { FILES } from "../support/FileTools";
 
-// The folders given for chats reach chat sessions only: a project-bound session reaches its own repos and refuses the chat folders and other projects' repos.
 
 const root = AiCallerSchema.parse({ id: "root" });
 const dirs: string[] = [];
@@ -24,7 +23,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -52,7 +50,6 @@ async function open(handHooks = true) {
         module: "@agent-harness/plugin-tools/Builtin",
         options: {
           tools: [...FILES],
-          // the hooks by hand (the project session has one ask repo), or none: then the host gives its own
           ...(handHooks
             ? {
                 sessionFolders: (context: { conversationId: string | null }) => [{ path: context.conversationId === PROJECT ? repo : chat, access: context.conversationId === PROJECT ? "ask" : "full" }],
@@ -75,7 +72,6 @@ async function open(handHooks = true) {
 }
 
 describe("what a session reaches of the folders", () => {
-  // scope x { chat folder reachable, own repo reachable, another project's repo reachable, a write in the chat full folder unasked }
   test.each<[string, string | null, boolean, boolean, boolean]>([
     ["a chat session", null, true, false, true],
     ["a project session", PROJECT, false, true, false],
@@ -88,7 +84,6 @@ describe("what a session reaches of the folders", () => {
   }, 60_000);
 });
 
-// session kind x chat-list content x project folders toggle -> the folder names every consumer reaches
 type Kind = "chat" | "chat with project" | "project session" | "no session";
 type Content = "seeded copy" | "chat-only folder" | "library change after the seed";
 const REACH: [Kind, Content, boolean, string[]][] = [
@@ -109,7 +104,7 @@ describe("the one reach every consumer reads", () => {
   test.each(REACH)("%s, %s, project folders %p", async (kind, content, toggle, names) => {
     const { host, chat, repo, mine, late, dir } = await open(false);
     const project = await host.createProject({ caller: root, name: "Shop", repos: [repo] });
-    host.removeWorkspaceFolder({ caller: root, path: repo }); // a project puts its repos in the library: the toggle is what is under test, not that
+    host.removeWorkspaceFolder({ caller: root, path: repo });
     const projectSession = (await host.createSession({ caller: root, project: project.project.id })).session.id;
     const id =
       kind === "project session"
@@ -121,7 +116,7 @@ describe("the one reach every consumer reads", () => {
             : "no-such-session";
     const real = kind !== "no session";
     if (real) {
-      await host.sessionReach(id); // the lazy seed: a copy of the library
+      await host.sessionReach(id);
       await host.setSessionProjectFolders({ caller: root, sessionId: id, enabled: toggle });
       if (content === "chat-only folder" && kind !== "project session") {
         await host.addSessionFolder({ caller: root, sessionId: id, scope: "chat" as never, path: mine, access: "ask" as never });

@@ -21,8 +21,6 @@ import type { AnyContribution } from "@agent-harness/app/slots/Slots";
 import { UI_SDK_COMPONENTS } from "../../packages/ui-sdk/src/Components";
 import { cleanup, render, waitFor } from "./Dom";
 
-// UI plugins' code modules in the app (docs/specs/UI_PLUGINS_PLAN.md 4.3): the host object, the loader, the entry and the crash count. The module files are
-// not served: the loader's importer is replaced by one that imports a fixture, and the window counts as the desktop app. Registered by `Ui.test.tsx`.
 
 const FIXTURE = pathToFileURL(join(import.meta.dir, "fixtures", "hello-module.js")).href;
 const WAIT = { timeout: 3000 };
@@ -143,7 +141,6 @@ export function modulesTests(): void {
 
     test("its stylesheet is linked once, and goes when the plugin leaves", async () => {
       desktop();
-      // happy-dom does not load files: it counts a stylesheet as loaded
       (window as unknown as { happyDOM: { settings: { handleDisabledFileLoadingAsSuccess: boolean } } }).happyDOM.settings.handleDisabledFileLoadingAsSuccess = true;
       const shown = render(
         <>

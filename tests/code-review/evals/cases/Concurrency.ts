@@ -4,7 +4,6 @@ import { EvalGroup, EvalKind } from "../Types";
 import type { EvalCase } from "../Types";
 import { hunk, modified } from "./Diff";
 
-// FindingCategory has no concurrency value: these bugs are filed as `bug`.
 const saveFlag = hunk(1, 1, [
   " export async function saveAll(items: Item[]): Promise<void> {",
   "   for (const item of items) {",

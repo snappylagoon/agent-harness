@@ -66,7 +66,6 @@ const traceSession: Command = {
       const children = new Map<string | null, Node[]>();
       const ids = new Set(result.nodes.map((n) => n.id));
       for (const node of result.nodes) {
-        // a node whose parent is not in the list is a root
         const key = node.parentId !== null && ids.has(node.parentId) ? node.parentId : null;
         children.set(key, [...(children.get(key) ?? []), node]);
       }
@@ -87,5 +86,4 @@ const traceSession: Command = {
   },
 };
 
-/** The trace commands. */
 export const TRACE_COMMANDS: readonly Command[] = [traceRead, traceShow, traceSession];

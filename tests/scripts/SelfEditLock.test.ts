@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import type { LockDeps } from "../../scripts/Golden";
 import { PromotionBusyError, withPromotionLock } from "../../scripts/selfedit/Lock";
 
-/** A fake disk: one map of files, a set of live pids. */
 function fake(files: Record<string, string> = {}, live: number[] = []): { deps: LockDeps; files: Record<string, string> } {
   const deps: LockDeps = {
     mkdir: () => undefined,

@@ -14,8 +14,6 @@ import { assertJournal } from "../support/JournalVerifier";
 import { defineManifest } from "../support/Manifest";
 import { git, makeRepo } from "../projects/Repos";
 
-// G61: the environment and git notes on a real model. A session on a project of one real repo, on a branch only the git note names,
-// with the default settings: the model names the branch and the shell from the notes alone, with no tool call.
 
 export const manifest = defineManifest({ id: "G61", tier: "live", cost: "cents", lane: "parallel", events: [{ kind: AiAgentEventKind.TurnEnded, min: 1 }] });
 export const manifests = [manifest] as const;
@@ -35,7 +33,6 @@ afterAll(() => {
   }
 });
 
-/** The text of every note of the given name stored in the session's messages, by turn. */
 async function notesNamed(world: LiveHost, sessionId: string, name: string): Promise<string[][]> {
   const { host, caller } = world;
   const open = `<note name="${name}">`;
@@ -89,7 +86,6 @@ describe.skipIf(!live)(goldenLabel("G61"), () => {
     expect(first.answer).toContain(branch);
     expect(first.answer.toLowerCase()).toContain(shell.toLowerCase());
 
-    // a second turn: nothing changed, so neither note is written again
     const second = await askAndWait(live, sessionId, "Say done.");
     expect(second.state).toBe(FINAL_ANSWER);
     for (const name of [NoteName.Environment, NoteName.Git]) {

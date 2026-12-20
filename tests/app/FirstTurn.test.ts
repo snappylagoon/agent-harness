@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { firstSlotKey, firstTurnId, firstTurnView, isFirstTurnId, slotOf, storedFirst } from "@agent-harness/app/features/chat/FirstTurn";
 
-// The first turn of a new session, drawn before the thread read holds it (FirstTurn.ts): the id merge.
 
 describe("the first turn's slot key", () => {
   const drawn = firstTurnId("r1");

@@ -1,4 +1,3 @@
-/** A way a notification reaches a person. The inbox is built in; the OS notice is shown by the one client the event names; a webhook channel registers here (E6). */
 
 import type { NotificationKind } from "@agent-harness/agent";
 
@@ -9,7 +8,6 @@ export const ChannelId = {
 } as const;
 export type ChannelId = (typeof ChannelId)[keyof typeof ChannelId];
 
-/** What a channel gets: ids, the kind and its fixed title. No content. */
 export type Notification = {
   id: string;
   kind: NotificationKind;
@@ -20,7 +18,6 @@ export type Notification = {
 };
 
 export interface Channel {
-  /** A `ChannelId`, or the id of an extra channel (`webhook`). */
   id: string;
   deliver(notification: Notification): Promise<void>;
 }

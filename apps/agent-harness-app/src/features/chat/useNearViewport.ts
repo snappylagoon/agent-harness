@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
-// True once the element has come within `MARGIN` of the visible part of its scroll container, and then for good (a card that was seen keeps what it read).
-// What a card needs only when it is seen (the caller's own rating of its answer, one call each) is read then, so opening a long thread asks for the cards
-// on screen and not for every turn of it. With no `IntersectionObserver` (a test DOM, an old webview) every element counts as near: nothing waits for an event that never comes.
 
 const MARGIN = "600px";
 

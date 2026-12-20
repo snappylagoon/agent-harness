@@ -1,8 +1,3 @@
-/**
- * The host methods of a session's agent binding (docs/AGENTS.md, "Binding"): get, bind, unbind, history. Functions over the host;
- * `Host.ts` delegates in one line each. The catalog bind reads is the host's (`hostAgentCatalog`, the `agents` registry); with no
- * agents plugin mounted nothing can be bound (`agent_not_found`).
- */
 
 import { bindSessionAgent, getSessionAgent, listSessionAgentHistory, unbindSessionAgent } from "@agent-harness/sessions/services";
 import type {

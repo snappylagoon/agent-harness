@@ -46,7 +46,6 @@ async function setupWorld() {
   mkdirSync(repoDir, { recursive: true });
   makeGitRepo(repoDir);
 
-  // Advance `dev` ahead of `main` so we verify task folders default to the live checked-out branch (`dev`).
   runGit(["checkout", "-b", "dev"], repoDir);
   writeFileSync(join(repoDir, "dev.txt"), "v1\n");
   runGit(["add", "."], repoDir);
@@ -91,7 +90,6 @@ describe("worktree_read and worktree_write tools", () => {
   test("create defaults to the live checked-out branch (dev, not stale main), syncs fast-forward, and removes cleanly", async () => {
     const { repoDir, devTip, invoke } = await setupWorld();
 
-    // 1. Create without explicit base -> branches from live `dev`
     const created = await invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Create, name: "feat-alpha" });
     expect(created.kind).toBe("completed");
     if (created.kind !== "completed") return;
@@ -101,7 +99,6 @@ describe("worktree_read and worktree_write tools", () => {
     const wtPath = createdJson.repos[0].path as string;
     expect(runGit(["rev-parse", "HEAD"], wtPath).trim()).toBe(devTip);
 
-    // 2. Read list & status & lineage
     const listed = await invoke(WORKTREE_READ, { op: WorktreeReadOp.List });
     expect(listed.kind).toBe("completed");
     if (listed.kind === "completed") {
@@ -112,7 +109,6 @@ describe("worktree_read and worktree_write tools", () => {
     const lineage = await invoke(WORKTREE_READ, { op: WorktreeReadOp.Lineage });
     expect(lineage.kind).toBe("completed");
 
-    // 3. Advance `dev` in the main repo and sync the clean worktree
     writeFileSync(join(repoDir, "dev.txt"), "v2\n");
     runGit(["add", "."], repoDir);
     runGit(["commit", "-m", "dev v2"], repoDir);
@@ -127,7 +123,6 @@ describe("worktree_read and worktree_write tools", () => {
     }
     expect(runGit(["rev-parse", "HEAD"], wtPath).trim()).toBe(devTip2);
 
-    // 4. Dirty worktree refuses sync
     writeFileSync(join(wtPath, "dirty.txt"), "wip\n");
     const dirtySync = await invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Sync, name: "feat-alpha" });
     expect(dirtySync.kind).toBe("failed");
@@ -136,7 +131,6 @@ describe("worktree_read and worktree_write tools", () => {
     }
     rmSync(join(wtPath, "dirty.txt"));
 
-    // 5. Remove cleans up worktree
     const removed = await invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Remove, name: "feat-alpha" });
     expect(removed.kind).toBe("completed");
   }, 20_000);

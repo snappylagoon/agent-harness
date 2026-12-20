@@ -9,26 +9,17 @@ import { withQuery } from "../../lib/Hash";
 import { ClientActionId, isClientActionId } from "./ActionIds";
 import type { ComposerModalKind } from "./ComposerModals";
 
-// What a `client` command asks of the app (docs/COMMANDS.md, "What a client command asks of the app"). The engine hands back an id
-// (`client_action`) and the parsed arguments; the table below maps every id to one small act, written on the capabilities the screen gives
-// (`ActionEnv`), so each is a line over an existing function. The ids are listed here because the app cannot import the engine's package;
-// tests/app/ClientActions.test.ts fails when the engine has an id this table does not. The list of ids itself is ./ActionIds.ts: the one list, from
-// which the subset a manifest may name is derived.
 
 export { ClientActionId, MANIFEST_ACTIONS, isClientActionId, isManifestAction } from "./ActionIds";
 
-/** The submenus of the "+" menu a command can open. */
 export type PlusSub = "skills" | "commands";
 
-/** The two screens that take a tab (and a setting key) from the address: Settings. */
 export const SETTINGS_PATH = "/settings";
 export const MODELS_PATH = "/models";
 export const SEARCH_PATH = "/search";
 
-/** What the screen lets a command do. Anything a screen cannot do (the landing has no queue) is left out and the act says so in a toast. */
 export type ActionEnv = {
   readonly sessionId: string | null;
-  /** The last turn of the shown branch, for the trace. */
   readonly lastTurnId: string | null;
   readonly go: (path: string) => void;
   readonly focusComposer: () => void;
@@ -40,21 +31,17 @@ export type ActionEnv = {
   readonly editLastMessage?: () => void;
   readonly attachFiles: () => void;
   readonly openPlus: (sub: PlusSub) => void;
-  /** Open one of the composer's modals (`ComposerModals`) over the chat. */
   readonly openModal: (kind: ComposerModalKind) => void;
   readonly showHelp: (search: string) => void;
   readonly setTheme: (choice: ThemeChoice) => void;
   readonly nextTheme: () => void;
   readonly toggleSidebar: () => void;
   readonly version: string;
-  /** The session's working folder, or null when there is none yet. */
   readonly workspace: () => Promise<string | null>;
-  /** Show the folder in the file manager; false when this build cannot (then the path is shown). */
   readonly showFolder: (path: string) => Promise<boolean>;
   readonly copy: (text: string) => void;
 };
 
-/** The sub-agents menu is built by the chat screen's graph (a later phase): it registers here, and until then the command says so. */
 let delegatesMenu: (() => void) | null = null;
 export function registerDelegatesMenu(open: () => void): () => void {
   delegatesMenu = open;
@@ -68,12 +55,9 @@ export function registerDelegatesMenu(open: () => void): () => void {
 type Args = Readonly<Record<string, unknown>>;
 type Handler = (env: ActionEnv, args: Args) => void | Promise<void>;
 
-// Actions a plugin names (docs/specs/UI_SLOTS.md, "Actions"): `<plugin>/<name>`, kept apart from the engine's ids so `HANDLERS` stays typed
-// and exhaustive. An id with no slash is an engine id; a namespaced id nobody registered is said, like an unknown engine id.
 const NAMESPACED_ACTION = /^[a-z0-9_-]+\/[a-z0-9_.-]+$/;
 const namespacedActions = new Map<string, Handler>();
 
-/** Register a plugin's action under `<plugin>/<name>`. Returns the remover; a bad or taken id is refused with a warning and a remover that does nothing. */
 export function registerAction(id: string, handler: Handler): () => void {
   if (!NAMESPACED_ACTION.test(id) || namespacedActions.has(id)) {
     console.warn(`Client action "${id}" refused: it is not a free <plugin>/<name> id`);
@@ -95,7 +79,6 @@ const text = (args: Args, name: string): string => {
 const unavailable = (what: string): void => notifyInfo(`${what} is not available here.`);
 const need = (env: ActionEnv): string | null => env.sessionId;
 
-/** The route of a session's page, or the list of sessions. */
 const sessionPath = (id: string): string => pathFor(SESSION_ROUTE, { id });
 
 export const HANDLERS: Readonly<Record<ClientActionId, Handler>> = {
@@ -152,7 +135,6 @@ export const HANDLERS: Readonly<Record<ClientActionId, Handler>> = {
   open_search: (env, args) => env.go(withQuery(SEARCH_PATH, { q: text(args, "query") === "" ? null : text(args, "query") })),
 };
 
-/** Do what the engine asked. An id this app does not know (a newer engine) is said, not guessed. */
 export async function performClientAction(id: string, args: Args, env: ActionEnv): Promise<void> {
   if (!isClientActionId(id)) {
     const registered = namespacedActions.get(id);

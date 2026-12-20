@@ -4,8 +4,6 @@ import { aiPermissionSettingsNarrowed } from "@agent-harness/agent";
 import { withLayerPermissions } from "@agent-harness/sessions/Runtime";
 import type { SessionConfig } from "@agent-harness/sessions/records/Settings";
 
-// The permissions a session's settings choose (the composer's Full access and Auto decide, or an older client's edit-tool allow rules) are laid over the agent's own, so the choice widens what the
-// agent asks; before that the agent's mode was a ceiling and the turn failed with `permissions_not_allowed`.
 
 const layer = (permissions: Record<string, unknown>): SessionConfig => ({ agent: { permissions } }) as SessionConfig;
 const permissionsOf = (own: unknown, config: SessionConfig): any => JSON.parse(JSON.stringify(withLayerPermissions(own, config).permissions ?? null));

@@ -5,9 +5,7 @@ import { join } from "node:path";
 import { UI_SDK_COMPONENTS } from "./Components.ts";
 
 export type BuildUiModuleOptions = {
-  /** The module's entry file (a `.ts`/`.tsx`/`.js` path). */
   readonly entry: string;
-  /** Where `module.js` (and `module.css`) are written. */
   readonly outDir: string;
 };
 
@@ -18,7 +16,6 @@ export type BuildUiModuleResult =
 const HOST = "globalThis.__AGENT_HARNESS_UI__";
 const NAMESPACE = "agh-host";
 
-/** Imports a module can never make, each with the teaching message of what to use instead. */
 const FORBIDDEN: readonly { readonly filter: RegExp; readonly why: string }[] = [
   { filter: /^@agent-harness\/client-sdk(\/|$)/, why: "the client is not available in a UI module: use api.client, the scoped client the host gives your factory" },
   { filter: /^@tauri-apps\//, why: "not available in a UI module: use the api object the host gives your factory (api.navigate, api.toast, api.store)" },
@@ -28,13 +25,11 @@ const FORBIDDEN: readonly { readonly filter: RegExp; readonly why: string }[] = 
 
 const isIdentifier = (name: string): boolean => /^[A-Za-z_$][\w$]*$/.test(name);
 
-/** `export const <name> = HOST.<member>.<name>` for every key, plus a default export of the whole object. */
 function shim(member: string, keys: readonly string[]): string {
   const lines = keys.filter((key) => key !== "default" && isIdentifier(key)).map((key) => `export const ${key} = ${HOST}.${member}.${key};`);
   return `${lines.join("\n")}\nexport default ${HOST}.${member};\n`;
 }
 
-/** The dev runtime's `jsxDEV(type, props, key, isStatic)` on top of the host's production `jsx`/`jsxs`. */
 const JSX_DEV_SHIM = `export const Fragment = ${HOST}.jsxRuntime.Fragment;
 export const jsxDEV = (type, props, key, isStatic) => (isStatic ? ${HOST}.jsxRuntime.jsxs : ${HOST}.jsxRuntime.jsx)(type, props, key);
 `;
@@ -72,10 +67,6 @@ async function hostPlugin(): Promise<Bun.BunPlugin> {
 
 const hashOf = (text: string | Uint8Array): string => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
-/**
- * Bundle a UI module against the host's React: `react`, the JSX runtimes and the SDK become reads of `__AGENT_HARNESS_UI__`, so
- * the bundle holds the plugin's own code only and shares the host's single React. Problems come back as strings, never thrown.
- */
 export async function buildUiModule(options: BuildUiModuleOptions): Promise<BuildUiModuleResult> {
   let result: Bun.BuildOutput;
   try {

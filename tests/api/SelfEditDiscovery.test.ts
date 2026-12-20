@@ -6,7 +6,6 @@ import { EventType } from "@agent-harness/event-bus";
 import { SelfEditJobsService } from "@agent-harness/sessions/services";
 import { ANN, cleanup, startServer } from "./Support";
 
-// The server fixture opens a database and a bus; that takes longer than the 5 s default under load.
 setDefaultTimeout(60_000);
 afterEach(cleanup);
 const directoryId = "a".repeat(48), deploymentId = selfEditDeploymentId(directoryId), capability = "b".repeat(64);
@@ -82,7 +81,6 @@ test("native revocation interrupts an idle iterator and cleans up its StoredBus 
   const f = await fixture(); await f.install();
   const bus = await f.running.host.bus(), subscribe = bus.subscribe.bind(bus);
   let opened = 0, closed = 0;
-  // Count only the stream of this request: the host runs other subscribers on the same bus.
   bus.subscribe = async function* (filter, options) { const ours = filter.includes(EventType.SelfEditJobChanged); if (ours) opened++; try { yield* subscribe(filter, options); } finally { if (ours) closed++; } };
   const pending = f.request(SelfEditDiscoveryPrivatePath.Events, { after: await bus.head() }).then(response => response.body!.getReader().read());
   const settled = Promise.allSettled([pending]);

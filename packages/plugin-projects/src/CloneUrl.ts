@@ -11,10 +11,6 @@ function lastSegment(path: string): string {
   return (parts[parts.length - 1] ?? "").replace(/\.git$/i, "");
 }
 
-/**
- * A url to clone, checked: https, ssh, scp-style (`git@host:owner/repo.git`) or an absolute local path (for tests). Refused: http, file,
- * git, `ext::`, a leading `-`, whitespace or control characters. Returns the text and the repo name (last segment without `.git`), or null.
- */
 export function parseCloneUrl(text: string): ParsedCloneUrl | null {
   if (text === "" || text.startsWith("-") || BAD_CHARS.test(text)) return null;
   let ok = false;
@@ -36,7 +32,6 @@ export function parseCloneUrl(text: string): ParsedCloneUrl | null {
   return { url: text, repoName };
 }
 
-/** Text with the credentials of any `scheme://user:token@host` removed and a query dropped: safe for a message or a log. */
 export function redactUrl(text: string): string {
   return text.replace(/([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/@\s]*@/g, "$1").replace(/(:\/\/[^\s?]+)\?\S*/g, "$1");
 }

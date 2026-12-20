@@ -4,11 +4,6 @@ import { basename, dirname, join, resolve } from "node:path";
 import { normalizePath, realKey } from "./Git";
 import type { IScannedWorktree, IWorktreeScan } from "./WorktreeScan";
 
-/**
- * The worktrees of a repository read from its files only, for the case that git cannot be run (docs/PROJECTS.md, "How worktrees are found").
- * It gives what `git worktree list --porcelain -z` gives: the main worktree first, then one entry per folder of `<commondir>/worktrees`
- * sorted by name. A linked worktree whose `gitdir` file is missing is left out, as git leaves it out.
- */
 
 const ZEROS = "0".repeat(40);
 
@@ -28,13 +23,11 @@ const isDir = (path: string): boolean => {
   }
 };
 
-/** A path as git prints it: no `\\?\`, forward slashes, no trailing slash (the drive letter keeps its case). */
 const spell = (path: string): string => {
   const text = path.replace(/^\\\\\?\\/, "").replace(/\\/g, "/");
   return text.length > 1 && !/^[A-Za-z]:\/$/.test(text) ? text.replace(/\/+$/, "") : text;
 };
 
-/** The values of a git config file as `section.key` (lower case) to the last value. A subsection is kept in the middle. */
 function configOf(text: string | null): Map<string, string> {
   const values = new Map<string, string>();
   let section = "";
@@ -50,7 +43,6 @@ function configOf(text: string | null): Map<string, string> {
   return values;
 }
 
-/** The sha a ref names: its loose file, else `packed-refs`; symbolic refs are followed. Null when the ref does not exist (unborn). */
 function resolveRef(commonDir: string, ref: string, depth = 0): string | null {
   if (depth > 8) return null;
   const loose = read(join(commonDir, ref))?.trim();
@@ -66,7 +58,6 @@ function resolveRef(commonDir: string, ref: string, depth = 0): string | null {
   return null;
 }
 
-/** The head of one worktree from its `HEAD` file. A reftable repository keeps refs elsewhere, so its head is unknown (null). */
 function headOf(adminDir: string, commonDir: string, reftable: boolean): Pick<IScannedWorktree, "head" | "branch" | "detached"> {
   const text = read(join(adminDir, "HEAD"))?.trim() ?? "";
   const ref = /^ref:\s*(.+)$/.exec(text)?.[1]?.trim();
@@ -75,7 +66,6 @@ function headOf(adminDir: string, commonDir: string, reftable: boolean): Pick<IS
   return { head: resolveRef(commonDir, ref) ?? ZEROS, branch: ref.replace(/^refs\/heads\//, ""), detached: false };
 }
 
-/** The git dir and the folder the search began in: a `.git` folder, a `.git` file (`gitdir: <p>`), or a bare repository folder. */
 function findGitDir(start: string): { readonly gitDir: string; readonly folder: string } | null {
   for (let at = resolve(start); ; ) {
     const dot = join(at, ".git");
@@ -89,7 +79,6 @@ function findGitDir(start: string): { readonly gitDir: string; readonly folder: 
   }
 }
 
-/** Lists the worktrees of the repository `start` is in without running git. Throws when `start` is in no repository. */
 export function listWorktreesFromFiles(start: string): IWorktreeScan & { readonly source: "files" } {
   const found = findGitDir(start);
   if (found === null) throw new Error(`no git repository found from ${start}`);
@@ -116,7 +105,6 @@ export function listWorktreesFromFiles(start: string): IWorktreeScan & { readonl
   try {
     names = readdirSync(join(commonDir, "worktrees")).sort();
   } catch {
-    // no linked worktree
   }
   for (const name of names) {
     const admin = join(commonDir, "worktrees", name);

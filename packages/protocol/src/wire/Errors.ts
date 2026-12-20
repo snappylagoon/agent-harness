@@ -1,24 +1,12 @@
-// The error table (docs/specs/PROTOCOL_CATALOGUE.md, section 1.7): every code a client can see, with its HTTP status.
-//
-// - A: request refusals raised by the session services (the class gives the default status; a few override it).
-// - B: protocol codes raised by the server and the SDK (not by a service).
-// - C: codes a client sees inside a turn (`AiErrorCode`, `AiCauseCode`): data on a 202 or in the feed, never an HTTP status.
-// - L: codes the catalogue names for methods that no other list holds (the `models.get` lookups, `unknown_setting`).
 
 export type ErrorGroup = "not_found" | "forbidden" | "conflict" | "refused" | "override" | "protocol" | "websocket" | "turn" | "lookup";
 
 export type ErrorInfo = {
   readonly code: string;
-  /** The HTTP status, or null for a code that is data in a turn or a WebSocket-only code. */
   readonly status: number | null;
   readonly group: ErrorGroup;
 };
 
-/**
- * The codes a server, a client or a UI names in code (as opposed to the `AiErrorCode` values of a turn): spelled once here,
- * every value a row of `ERROR_TABLE` (a test keeps it so). A raise site, a branch on a code and a UI that reacts to one import
- * the member; `tests/guards` fails on the literal outside this file.
- */
 export const WireErrorCode = {
   AskNotFound: "ask_not_found",
   ForbiddenScope: "forbidden_scope",
@@ -91,7 +79,6 @@ const REFUSED = [
   "tool_group_derived", "browser_profile_invalid_pattern", "computer_profile_invalid_pattern",
 ] as const;
 
-/** Overrides of the class default: `[status, codes]`. `file_limit_reached` is a refusal that answers 409. */
 const OVERRIDES: readonly (readonly [number, readonly string[]])[] = [
   [409, ["file_limit_reached", "terminal_not_shared"]],
   [413, ["file_too_large", "terminal_input_too_large"]],
@@ -102,7 +89,6 @@ const OVERRIDES: readonly (readonly [number, readonly string[]])[] = [
   [503, ["no_agent_source", "versions_not_configured", "version_record_failed", "terminals_not_configured", "speech_not_available"]],
 ];
 
-/** B: protocol codes. */
 const PROTOCOL: readonly (readonly [number, string])[] = [
   [400, "invalid_params"],
   [401, "unauthenticated"],
@@ -130,7 +116,6 @@ const PROTOCOL: readonly (readonly [number, string])[] = [
 
 const WEBSOCKET = ["subscription_not_found", "too_many_subscriptions"] as const;
 
-/** Codes the catalogue names in a method's errors that no other list holds (sections 4.8, 4.9 and 1.7 D). */
 const LOOKUP: readonly (readonly [number, string])[] = [
   [422, "malformed_address"],
   [404, "unknown_provider"],
@@ -142,7 +127,6 @@ const LOOKUP: readonly (readonly [number, string])[] = [
   [422, "unresolvable_settings"],
 ];
 
-/** `AiErrorCode` (core/src/ErrorCodes.ts), the values a turn's `error_code` carries. A test keeps this list equal to the core's. */
 export const AI_ERROR_CODES = [
   "self_edit_invalid", "self_edit_not_found", "self_edit_conflict",
   "automation_script_not_found", "automation_resource_not_found", "browser_resource_not_found", "automation_authorization_required", "invalid_input",
@@ -169,10 +153,8 @@ export const AI_ERROR_CODES = [
   "speech_not_available", "speech_consent_required", "speech_model_missing", "speech_engine_failed", "speech_session_busy", "speech_session_not_found", "speech_download_failed", "speech_backpressure", "unsupported_audio_format",
 ] as const;
 
-/** `AiCauseCategory`. */
 export const CAUSE_CATEGORIES = ["budget", "model", "approval", "ask", "tools", "runtime", "cancel", "request", "internal"] as const;
 
-/** `AiCauseCode`. */
 export const CAUSE_CODES = [
   "budget_steps", "budget_tokens", "budget_cost", "budget_seconds", "output_truncated", "context_window_exceeded", "content_filter",
   "model_refused_request", "model_throttled", "model_unavailable", "model_stream_incomplete", "approval_timeout", "approval_declined",
@@ -181,7 +163,6 @@ export const CAUSE_CODES = [
   "canceled_by_system", "invalid_request", "invalid_context", "harness_unsupported", "internal_error", "routing_failed",
 ] as const;
 
-/** The kind of an `AiCallError` inside an event. */
 export const CALL_ERROR_KINDS = ["transport", "throttle", "request", "content_filter", "canceled"] as const;
 
 function build(): Readonly<Record<string, ErrorInfo>> {
@@ -189,7 +170,6 @@ function build(): Readonly<Record<string, ErrorInfo>> {
   const put = (code: string, status: number | null, group: ErrorGroup): void => {
     table[code] = { code, status, group };
   };
-  // Turn codes first: a code that is also a request refusal (the file codes) takes the request status below.
   for (const code of AI_ERROR_CODES) {
     put(code, null, "turn");
   }
@@ -206,16 +186,12 @@ function build(): Readonly<Record<string, ErrorInfo>> {
   return table;
 }
 
-/** Every code with its status, by code. */
 export const ERROR_TABLE: Readonly<Record<string, ErrorInfo>> = build();
 
-/** Whether the table knows a code. */
 export const isKnownErrorCode = (code: string): boolean => Object.hasOwn(ERROR_TABLE, code);
 
-/** The HTTP status of a code: 500 for a code the table does not know, null for a turn or WebSocket code. */
 export function httpStatusOf(code: string): number | null {
   return Object.hasOwn(ERROR_TABLE, code) ? ERROR_TABLE[code]!.status : 500;
 }
 
-/** The HTTP status a response carries for a code: `httpStatusOf`, and 500 where the code has none (a turn code is data, never an HTTP status). */
 export const responseStatusOf = (code: string): number => httpStatusOf(code) ?? 500;

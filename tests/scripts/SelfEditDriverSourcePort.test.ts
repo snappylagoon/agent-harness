@@ -64,7 +64,6 @@ test("Source port detaches construction inputs and refuses a canonical revision 
     const registeredConfig = { path: configPath, digest: swapDigest(configPath) };
     const privateEnvelope = { ...structuredClone(envelope), config: registeredConfig, operation: { directory: root, intent: { path: operationPath, digest: swapDigest(operationPath) } } };
     const path = join(root, "envelope.json"); writeFileSync(path, JSON.stringify(privateEnvelope), { mode: 0o600 });
-    // Transport data is a simulated trusted port for this pre-launch test; no native completion is claimed.
     const read: DriverCanonicalRead = { job: structuredClone(job), reference: ref, terminalUsage: { state: "unavailable", reason: "read_unavailable" },
       completion: driverRuntimeCompletionSchema.parse({ version: 1, kind: "job_read", snapshot: { jobId: job.jobId, sessionId: job.sessionId, tenant: job.tenant, attempt: 1,
         revision: 1, leaseGeneration: 1, phase: job.phase, target: { deploymentId } }, process,

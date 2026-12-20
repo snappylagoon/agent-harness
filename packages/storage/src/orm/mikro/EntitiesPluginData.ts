@@ -1,4 +1,3 @@
-/** The mikro adapter's schema, part: plugin data (`plugin_collections`, `plugin_migrations`, `plugin_records`, `plugin_events`, `plugin_files`, `plugin_vectors`, `plugin_vector_states`, `plugin_reactions`, `plugin_reaction_deliveries`). Scope is data: two columns. */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -41,7 +40,6 @@ export const PluginRecordEntity: EntitySchema<any> = table(
     createdAt: epoch("created_at"),
     updatedAt: epoch("updated_at"),
     deletedAt: epoch("deleted_at"),
-    // hidden: set by the vector writer only (what the last embedding was made from); not part of the record
     embeddedAt: epoch("embedded_at"),
     embeddedModel: nullableText("embedded_model"),
     embeddedHash: nullableText("embedded_hash"),
@@ -69,7 +67,6 @@ export const PluginFileEntity: EntitySchema<any> = table(
   { indexes: [{ name: "ix_plugin_files_sha", properties: ["tenant", "plugin", "collection", "sha256"] }] },
 );
 
-// `seq` is an autoincrement integer key (AUTOINCREMENT on SQLite and libSQL, an identity sequence on PostgreSQL); a writer takes an advisory lock first on PostgreSQL.
 export const PluginEventEntity: EntitySchema<any> = table(
   "PluginEvent",
   "plugin_events",
@@ -99,7 +96,6 @@ export const PluginEventEntity: EntitySchema<any> = table(
   },
 );
 
-/** The vectors of the records: one row per chunk of a record in one generation. The scope is in the key because an id repeats across scopes. */
 export const PluginVectorEntity: EntitySchema<any> = table(
   "PluginVector",
   "plugin_vectors",
@@ -120,7 +116,6 @@ export const PluginVectorEntity: EntitySchema<any> = table(
   { indexes: [{ name: "ix_plugin_vectors_generation", properties: ["tenant", "plugin", "collection", "generation", "embeddedAt"] }] },
 );
 
-/** The vector lifecycle of a collection (`PluginDataVectorState`): one row. */
 export const PluginVectorStateEntity: EntitySchema<any> = table("PluginVectorState", "plugin_vector_states", {
   tenant: text("tenant", { primary: true }),
   plugin: text("plugin", { primary: true }),
@@ -134,7 +129,6 @@ export const PluginVectorStateEntity: EntitySchema<any> = table("PluginVectorSta
   reason: nullableText("reason"),
   updatedAt: epoch("updated_at"),
 });
-/** A reaction binding (docs/PLUGIN_DATA.md, "Reactions"): `ops`, `filter`, `action` and `backoff_seconds` are JSON. */
 export const PluginReactionEntity: EntitySchema<any> = table(
   "PluginReaction",
   "plugin_reactions",
@@ -158,7 +152,6 @@ export const PluginReactionEntity: EntitySchema<any> = table(
   { indexes: [{ name: "ix_plugin_reactions_collection", properties: ["tenant", "plugin", "collection"] }] },
 );
 
-/** One event for one reaction. The key `(reaction_id, event_id)` is the dedupe key `reaction:event`. */
 export const PluginReactionDeliveryEntity: EntitySchema<any> = table(
   "PluginReactionDelivery",
   "plugin_reaction_deliveries",
@@ -176,10 +169,8 @@ export const PluginReactionDeliveryEntity: EntitySchema<any> = table(
   { indexes: [{ name: "ix_plugin_reaction_deliveries_due", properties: ["state", "nextAttemptAt"] }] },
 );
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const PLUGIN_DATA_ENTITIES: readonly EntitySchema<any>[] = [PluginCollectionEntity, PluginMigrationEntity, PluginRecordEntity, PluginEventEntity, PluginFileEntity, PluginVectorEntity, PluginVectorStateEntity, PluginReactionEntity, PluginReactionDeliveryEntity];
 
-/** The records' fields, one by one. */
 export const PLUGIN_DATA_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   PluginCollectionRecord: {
     entity: PluginCollectionEntity,

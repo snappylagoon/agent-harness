@@ -1,7 +1,3 @@
-/**
- * The vocabularies of terminals on the wire. The contract is browser-safe and imports no other package (the core imports it), so the values
- * are spelled here and `tests/protocol/Terminals.test.ts` keeps them equal to the core's tables (`core/src/Terminals.ts`).
- */
 
 export const TERMINAL_STATUSES = ["running", "exited"] as const;
 export const TERMINAL_EVENT_KINDS = ["output", "resized", "exit"] as const;

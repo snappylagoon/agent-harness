@@ -1,8 +1,3 @@
-/**
- * The components the host gives a UI module (`ui` of `globalThis.__AGENT_HARNESS_UI__`). This is the one home of the list: the
- * app builds its `ui` object from it and the SDK re-exports exactly these names. Every name is an export of
- * `apps/agent-harness-app/src/components/ui/*` (a test reads the sources to keep that true).
- */
 export const UI_SDK_COMPONENTS: readonly string[] = [
   "Button",
   "Badge",

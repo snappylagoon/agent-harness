@@ -3,18 +3,10 @@ import { resolve } from "node:path";
 
 import { bootHarness, loadPluginsConfig } from "@agent-harness/kernel";
 
-// Boots the plugin kernel from a plugins file, with watching on, for manual development.
-//
-// Usage:  bun examples/Kernel.ts [plugins file] [--no-watch]        (default: config/plugins.yaml)
-//
-// Edit a plugin's source, a skill, the model catalogue or the plugins file while it runs and watch the log: each change is a
-// reload (applied, unchanged or rolled-back) or a sync of the file. The registries are printed at start and after every change.
-// Stop with Ctrl-C.
 const args = process.argv.slice(2);
 const watching = !args.includes("--no-watch");
 const file = resolve(args.find((arg) => !arg.startsWith("--")) ?? "config/plugins.yaml");
 
-// the default storage row writes a sqlite file under ./data
 mkdirSync("data", { recursive: true });
 if (!existsSync(file)) {
   throw new Error(`no plugins file at ${file}`);

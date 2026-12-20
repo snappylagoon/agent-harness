@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import type { ShellSpec } from "@agent-harness/agent/tools/Shell";
 import { failureHint, readOnlyRefusal, shellUnavailableText, withFailureHint } from "@agent-harness/agent/tools/ShellHints";
 
-// What the model reads after a shell call that failed in a known way, or was refused: the cause and the next step, never a hint on a command that worked.
 
 const ps5: ShellSpec = { kind: "powershell", executable: "powershell.exe", os: "Windows" };
 const ps7: ShellSpec = { kind: "pwsh", executable: "pwsh", os: "Windows" };

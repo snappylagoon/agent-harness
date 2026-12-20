@@ -2,7 +2,6 @@ import { defineConfig } from "@lingui/cli";
 import { formatter } from "@lingui/format-json";
 import { root, validateDescriptors } from "./scripts/Catalogs";
 
-/** Optional standard Lingui CLI interoperability; runtime output is build-owned by Catalogs.ts. */
 export default defineConfig({
   sourceLocale: "en",
   locales: ["en"],

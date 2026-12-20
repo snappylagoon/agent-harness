@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { countFound, scrubPatterns } from "@agent-harness/plugin-secrets";
 
-// Fake credentials are built in pieces so no scanner reads this file as a leak.
 const alnum = (length: number): string => "aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zC".repeat(4).slice(0, length);
 const AWS = `AKIA${"IOSFODNN7EXAMPLE"}`;
 const GITHUB = `ghp_${alnum(36)}`;

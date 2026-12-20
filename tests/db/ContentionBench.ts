@@ -5,9 +5,6 @@ import { join } from "node:path";
 import { openStorage } from "@agent-harness/storage/Storage";
 import { newSessionType } from "@agent-harness/sessions/records/index";
 
-// In-process contention on one file, measured. Prints one JSON line.
-//   bun tests/db/ContentionBench.ts <libsql|sqlite> <default|off> <connections> <tasks per connection> <rounds>
-// Every task does read, wait a few ms, write, commit (a turn, a job, an approval), `rounds` times, all tasks at once.
 const [database = "libsql", mode = "default", connections = "2", tasks = "5", rounds = "10"] = process.argv.slice(2);
 const options = mode === "off" ? { busyMs: 0, immediate: false } : {};
 const url = `${database}:${join(mkdtempSync(join(tmpdir(), "bench-")), "b.db").replaceAll("\\", "/")}`;

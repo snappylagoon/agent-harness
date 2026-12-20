@@ -1,4 +1,3 @@
-/** Schemas, types and ports of the reserved vision kinds. No implementations: a port is what a backend will provide. */
 import { z } from "zod";
 
 import { type JobAccepted, type Port, zBox, zJobAccepted, zKeypoint, zLabel, zMask, requestOf, resultOf } from "./Common";
@@ -54,12 +53,10 @@ export type ClassificationsPort = Port<ClassificationsRequest, ClassificationsRe
 export type DepthPort = Port<DepthRequest, DepthResult>;
 export type PosesPort = Port<PosesRequest, PosesResult>;
 export type SegmentationsPort = Port<SegmentationsRequest, SegmentationsResult>;
-/** A job: the port returns the accepted shape; the result is read from the job resource. */
 export type TracksPort = Port<TracksRequest, JobAccepted>;
 
 export { zJobAccepted };
 
-/** The request schema of each vision row, by the row's `schema` string. */
 export const VISION_SCHEMAS = Object.freeze({
   zOcrRequest,
   zDetectionsRequest,

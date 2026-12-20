@@ -1,26 +1,26 @@
-//! A scripted engine for tests: a fixed window list and tree, deterministic ids, failure injection.
-//! Drive actions run the real planner and `run_plan`; the executor records each step as text (typed text shows only as its length).
+
+
 use super::engine::*;
 use super::input::*;
 use std::sync::{Arc, Mutex};
 
-/// What the next call should do instead of its normal work.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Failure {
     Unavailable,
     StaleTarget,
 }
 
-/// A scripted fault of the next drive action.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DriveFault {
-    /// Every step that changes the target fails: the outcome is uncertain.
+
     DispatchFails,
-    /// The foreground is a secure desktop.
+
     SecureInput,
 }
 
-/// The size of the one fixed frame the fake engine returns.
+
 pub(crate) const FAKE_FRAME: (u32, u32) = (8, 6);
 
 pub(crate) struct FakeEngine {
@@ -40,23 +40,23 @@ impl FakeEngine {
         FakeEngine { own_process_id, windows, tree, attached: None, failure: None, drive_fault: None, patterns: false, held: HeldInput::default(), log: Arc::default() }
     }
 
-    /// Fail the next call once with this failure.
+
     pub(crate) fn inject(&mut self, failure: Failure) {
         self.failure = Some(failure);
     }
 
-    /// Make the next drive action fault once.
+
     pub(crate) fn inject_drive(&mut self, fault: DriveFault) {
         self.drive_fault = Some(fault);
     }
 
-    /// Elements have UI Automation patterns: invoke and set-value work, so input is not needed.
+
     pub(crate) fn with_patterns(mut self) -> Self {
         self.patterns = true;
         self
     }
 
-    /// The record of executed steps, shared so a test can read it after the engine moved into a controller.
+
     pub(crate) fn log(&self) -> Arc<Mutex<Vec<String>>> {
         self.log.clone()
     }

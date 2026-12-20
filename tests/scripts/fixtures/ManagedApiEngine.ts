@@ -1,4 +1,3 @@
-/** Disposable real API/libSQL control fixture. No providers are invoked, no ambient plugins/config read. */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHost } from "@agent-harness/host";

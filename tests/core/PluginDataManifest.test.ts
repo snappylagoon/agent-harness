@@ -36,7 +36,6 @@ describe("plugin data names", () => {
     expect(pluginTableName("my-plugin", "task-list")).toBe("plg_my_plugin__task_list");
   });
 
-  // "plg_" (4) + plugin + "__" (2) + collection
   test.each([
     [62, true],
     [63, true],

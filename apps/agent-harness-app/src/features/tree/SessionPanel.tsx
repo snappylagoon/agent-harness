@@ -13,8 +13,6 @@ import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { Markdown } from "../markdown/Markdown";
 import { SubAgentTree as SharedTree, useSubAgents } from "../subagents";
 
-// The panel beside a chat: the sub-agent sessions this one started (the tree of features/subagents, shared with the composer's sub-agent menu), the
-// branches of the conversation, and its summaries. Everything the agent or a tool wrote is shown through Markdown, which never renders markup.
 
 type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string };
 
@@ -27,7 +25,6 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** The sub-agent sessions of a lead, as the shared tree under the lead itself; says so when there are none. */
 export function SubAgentTree({ session }: { session: SessionRow }) {
   const found = useSubAgents(session.id);
   return (

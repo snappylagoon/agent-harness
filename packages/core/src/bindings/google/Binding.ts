@@ -1,9 +1,3 @@
-/**
- * `GoogleBinding`: the Gemini API over HTTP (`generateContent`, and `streamGenerateContent?alt=sse` for a stream). The key goes
- * as `x-goog-api-key`, never in the URL. Built from a provider's `connection`: `{"base_url":
- * "https://generativelanguage.googleapis.com/v1beta", "read_timeout": 300, "attempts": 3}`; the key is the row's `credentialRef`
- * (required). `GET /models` is the discovery (the models that can `generateContent`).
- */
 
 import { createGeminiSseDecoder, geminiConverter } from "../../converters/gemini";
 import type { GeminiBody, GeminiResponse, GeminiStreamEvent } from "../../converters/gemini";
@@ -20,7 +14,6 @@ const STREAM_GENERATE = "streamGenerateContent?alt=sse";
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 10;
 
-/** `models/gemini-2.5-pro` and `gemini-2.5-pro` are one model. */
 function bareId(id: string): string {
   return id.startsWith(MODEL_PREFIX) ? id.slice(MODEL_PREFIX.length) : id;
 }
@@ -43,7 +36,6 @@ export class GoogleBinding extends HttpChatBinding<GeminiBody, GeminiResponse, G
     return new GoogleBinding(httpOptionsOf(provider, GOOGLE_BASE_URL, deps));
   }
 
-  /** The models that generate content, page by page. */
   async discover(provider: AiProvider): Promise<AiProviderModel[]> {
     const models: AiProviderModel[] = [];
     let token: string | undefined;

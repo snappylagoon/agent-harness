@@ -25,7 +25,6 @@ function repo(): string {
   return dir;
 }
 
-/** Checkpoint 1 is the start of the turn, then the turn edits, then checkpoint 2. */
 function turn(dir: string): { from: string; to: string } {
   const from = takeCheckpoint({ repo: dir, sessionId: "s", turnId: "t.base" }).ref;
   writeFileSync(join(dir, "a.txt"), "changed\n");

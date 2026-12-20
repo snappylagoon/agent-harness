@@ -67,7 +67,6 @@ test("BrowserAutomation exact leaf bundles for browsers without launcher/native/
   expect(inputs.filter(path => /packages\/(host|sessions|storage|playwright-runner)|apps\//.test(path))).toEqual([]);
 });
 
-// Browser access profiles (docs/BROWSER_PROFILES.md): the pattern parser and the matcher the host applies.
 import { BROWSER_PROFILE_LIMITS, BrowserProfilePatternProblem, BrowserProfileVerdict, browserProfileVerdict, domainDenied, parseBrowserProfilePatterns } from "@agent-harness/protocol/BrowserAutomation";
 
 test.each([

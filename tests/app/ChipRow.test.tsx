@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { useState } from "react";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
 import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
 
 import { ChipRow } from "@agent-harness/app/features/models/ChipRow";
 import type { ChipSpec } from "@agent-harness/app/features/models/ChipRow";
 
-// happy-dom has no layout: the chip and row rects are mocked (a chip is 100px wide, the row is `ROW` wide, the row's scroll offset moves the chips).
 
 releaseDom();
 
@@ -28,7 +26,6 @@ beforeEach(() => {
   };
 });
 afterEach(() => {
-  // An own property left on HTMLElement.prototype would hide the Element.prototype stub of the files that run later in the process.
   if (ownOriginal) {
     proto.getBoundingClientRect = original;
   } else {
@@ -86,7 +83,7 @@ describe("ChipRow", () => {
     rowWidth = 300;
     const view = render(<Harness />);
     expect(view.getByRole("button", { name: /More providers/ }).textContent).toBe("3");
-    rowWidth = 100; // the row shrinks to one chip: five are cut off
+    rowWidth = 100;
     fireEvent.scroll(view.getByRole("group", { name: "Filter models" }).parentElement!);
     await waitFor(() => expect(view.getByRole("button", { name: /More providers/ }).textContent).toBe("5"));
   });

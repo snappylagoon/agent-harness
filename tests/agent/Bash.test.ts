@@ -13,7 +13,6 @@ import type { ShellKind, ShellSpec } from "@agent-harness/agent/tools/Shell";
 import { WorkspaceAccess, sessionWorkspaces } from "@agent-harness/agent/tools/Workspaces";
 import type { WorkspaceFolder } from "@agent-harness/agent/tools/Workspaces";
 
-// The `bash` tool: where it runs, what it refuses, what it says, and which calls need no asking.
 
 const SESSION = "33333333-3333-4333-8333-333333333333";
 const base = mkdtempSync(join(tmpdir(), "ah-bash-"));

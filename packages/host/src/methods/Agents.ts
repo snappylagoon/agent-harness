@@ -17,11 +17,6 @@ import type { IHost } from "../Host";
 import { versionsOf } from "./Versions";
 import type { VersionRecorded } from "./Versions";
 
-/**
- * The host's agent methods (docs/AGENTS.md): the catalogue the `agents-directory` plugin fills, with, for each agent, what it requires and what this host
- * does not have now; and the writing of user and project agents (`agents.save`, `agents.delete`, `agents.import`, `agents.export`). The file's own path never
- * leaves the engine.
- */
 
 export type AgentRequiresListed = {
   readonly skills: readonly { readonly name: string; readonly hash: string | null }[];
@@ -29,7 +24,6 @@ export type AgentRequiresListed = {
   readonly tools: readonly string[];
 };
 
-/** What an agent names that this host lacks: skills not in `skills`, MCP servers not connected, tools not in `tools`. */
 export type AgentMissing = { readonly skills: readonly string[]; readonly mcp: readonly string[]; readonly tools: readonly string[] };
 
 export type AgentListed = {
@@ -39,7 +33,6 @@ export type AgentListed = {
   readonly origin: string;
   readonly canEdit: boolean;
   readonly revision: string;
-  /** The revision number of the agent in this host's history; null for a shipped or bundle agent and for one never recorded. */
   readonly version: number | null;
   readonly model: string | null;
   readonly requires: AgentRequiresListed;
@@ -47,12 +40,10 @@ export type AgentListed = {
 };
 
 export type AgentDetailed = AgentListed & {
-  /** The normalised definition, keys as the file spells them. */
   readonly definition: Readonly<Record<string, unknown>>;
   readonly yaml: string;
 };
 
-/** The skills, servers and tools of `requires` this host does not have. A server counts as present only while it is connected: that is what a binding needs. */
 export function missingOf(host: IHost, requires: IAgentEntry["requires"]): AgentMissing {
   const { root } = host.kernel;
   const connected = new Set((root.get("mcp")?.servers.list() ?? []).filter((server) => server.status === McpStatus.Connected).map((server) => server.id));
@@ -65,7 +56,6 @@ export function missingOf(host: IHost, requires: IAgentEntry["requires"]): Agent
 
 type EntryLike = Pick<IAgentEntry, "definition" | "origin" | "canEdit" | "revision" | "requires">;
 
-/** The version of an agent as this process knows it: null for one that has no history key (shipped, bundle) or was never recorded. */
 function versionOfEntry(host: IHost, entry: Pick<IAgentEntry, "origin" | "definition">): number | null {
   const key = agentKeyOfEntry(entry);
   return key === null ? null : (versionsOf(host)?.latestOf("agent", key) ?? null);
@@ -91,12 +81,10 @@ const detailOf = (host: IHost, id: string, entry: EntryLike, version?: number | 
 
 const notFound = (id: string): SessionNotFound => new SessionNotFound(InspectErrorCode.AgentNotFound, `no agent named '${id}'`);
 
-/** `agents.list`: every agent of the catalogue, by id. */
 export function listAgents(host: IHost): { readonly items: readonly AgentListed[] } {
   return { items: host.kernel.root.agents.list().map(({ id, entry }) => listedOf(host, id, entry)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
 }
 
-/** `agents.get`: one agent in full; `agent_not_found` when the catalogue has none by that id. */
 export function getAgent(host: IHost, id: string): AgentDetailed {
   const entry = host.kernel.root.agents.get(id);
   if (entry === undefined) {
@@ -105,25 +93,19 @@ export function getAgent(host: IHost, id: string): AgentDetailed {
   return detailOf(host, id, entry);
 }
 
-// --- writing: agents.save, agents.delete, agents.import, agents.export ---
 
 export type AgentSourceInput = { readonly yaml?: string; readonly definition?: Readonly<Record<string, unknown>> };
 export type AgentCaller = { readonly id: string };
 export type SaveAgentInput = AgentSourceInput & {
   readonly agentId?: string;
   readonly scope?: "user" | "project";
-  /** The `revision` the caller read: when the file now has another, the save is `version_conflict`. Left out, the last write wins. */
   readonly expectedRevision?: string;
-  /** Free text kept with the new version. */
   readonly note?: string;
-  /** Who saves: the author of the version. */
   readonly caller?: AgentCaller;
-  /** Where the save comes from (default `api`; an import says `import`). */
   readonly source?: VersionSource;
 };
 export type SaveAgentOutput = {
   readonly agent: AgentDetailed;
-  /** The version this save recorded or found current; null when no history is kept or the content was too large. */
   readonly version: number | null;
   readonly history?: "skipped_too_large";
 };
@@ -143,7 +125,6 @@ const scopeOf = (scope: "user" | "project" | undefined): AgentScope => (scope ==
 
 type Source = { readonly ok: true; readonly parsed: AgentParsed } | { readonly ok: false; readonly errors: readonly AgentFileError[] };
 
-/** The definition a caller gave, as text or as an object (exactly one), checked with the rules of `scope`. A file that does not read is `ok: false`, never thrown. */
 function readSource(input: AgentSourceInput, scope: AgentScope): Source {
   if ((input.yaml === undefined) === (input.definition === undefined)) {
     throw new SessionRefused("invalid_input", "give the agent as `yaml` or as `definition`, one of the two");
@@ -154,7 +135,6 @@ function readSource(input: AgentSourceInput, scope: AgentScope): Source {
 
 const describe = (errors: readonly AgentFileError[]): string => errors.map((error) => (error.path === "" ? error.message : `${error.path}: ${error.message}`)).join("; ");
 
-/** `writeAgent` with its refusals as the host's errors: a slug that is taken is `agent_exists`, a definition that does not read is `agent_invalid`. */
 function writeAgentOrThrow(directory: string, definition: unknown, options: IAgentWriteOptions): IAgentWritten {
   try {
     return writeAgent(directory, definition, options);
@@ -168,7 +148,6 @@ function writeAgentOrThrow(directory: string, definition: unknown, options: IAge
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** The revision the file holds now, or null when it is gone or does not read. */
 function liveRevisionOf(path: string, scope: AgentScope): string | null {
   try {
     const parsed = parseAgentYaml(readFileSync(path, "utf8"), scope);
@@ -178,7 +157,6 @@ function liveRevisionOf(path: string, scope: AgentScope): string | null {
   }
 }
 
-/** The snapshot of the file as it is now, or null when it is gone or does not read. */
 function liveSnapshotOf(path: string, scope: AgentScope): Record<string, unknown> | null {
   try {
     const parsed = parseAgentYaml(readFileSync(path, "utf8"), scope);
@@ -188,15 +166,6 @@ function liveSnapshotOf(path: string, scope: AgentScope): Record<string, unknown
   }
 }
 
-/**
- * `agents.save`: write the definition as `<slug>.agent.yaml` (`writeAgent`). With `agentId` the agent is updated in the folder it came from (a changed slug
- * renames the file); only a user or project agent can be (`agent_read_only`). Without it a new one is made in the user's folder (or the project's), and a name
- * that is taken is `agent_exists`. A definition that does not read is `agent_invalid` with each key in `detail.errors`. With `expectedRevision` a file that
- * changed since the caller read it is `version_conflict`.
- *
- * The write is recorded in the history after it succeeded (best effort: a store that fails or content over the cap leaves `version` null, the save stands).
- * A slug rename writes a tombstone under the old key and version 1 under the new key (`renamed_from`).
- */
 export async function saveAgent(host: IHost, input: SaveAgentInput): Promise<SaveAgentOutput> {
   const files = filesOf(host);
   let scope = scopeOf(input.scope);
@@ -229,7 +198,6 @@ export async function saveAgent(host: IHost, input: SaveAgentInput): Promise<Sav
   const { definition, revision, requires } = source.parsed;
   const oldDefinition = replacing?.definition as AgentDefinition | undefined;
   const renamedFrom = oldDefinition !== undefined && oldDefinition.agent !== definition.agent ? agentKeyOf(scope, oldDefinition.agent) : null;
-  // the old content, taken before the old file goes (a rename keeps it restorable under the old key)
   const oldSnapshot = renamedFrom !== null && replacing !== undefined && oldDefinition !== undefined ? agentSnapshot(oldDefinition, scope, replacing.path) : null;
   const written = writeAgentOrThrow(directory, definition, { scope, ...(replacing === undefined ? {} : { replacing: replacing.path }) });
   const key = agentKeyOf(scope, definition.agent);
@@ -261,11 +229,6 @@ export async function saveAgent(host: IHost, input: SaveAgentInput): Promise<Sav
   };
 }
 
-/**
- * `agents.delete`: remove the file of a user or project agent. The history records first: the current content (when it is not recorded yet) and then a
- * tombstone, so the agent can be restored. A store that is kept and fails refuses the delete (`version_record_failed`) and the file stays; a host with no
- * store deletes and answers `version` null.
- */
 export async function deleteAgent(host: IHost, id: string, caller?: AgentCaller): Promise<{ readonly version: number | null }> {
   const entry = host.kernel.root.agents.get(id);
   if (entry === undefined) {
@@ -290,7 +253,6 @@ export async function deleteAgent(host: IHost, id: string, caller?: AgentCaller)
   return { version };
 }
 
-/** `agents.import`: check the text, say what it requires and what is missing here, and write it only when `save` is true. It creates no MCP server and runs nothing. */
 export async function importAgent(host: IHost, input: ImportAgentInput): Promise<ImportAgentOutput> {
   const scope = scopeOf(input.scope);
   const source = readSource(input, scope);
@@ -310,11 +272,6 @@ export async function importAgent(host: IHost, input: ImportAgentInput): Promise
   };
 }
 
-/**
- * The agents applier of the history (kind `agent`, key `<scope>:<slug>`): a restore re-applies the recorded definition through `writeAgent`, so the checks of a
- * save run again (`agent_invalid`, `agent_exists`, `agent_read_only`). It refuses when the file on disk is not what the latest version recorded
- * (`version_conflict`), and restoring a tombstone removes the file. A deleted agent is recreated; the instructions file named by the definition is written back.
- */
 export function agentsApplier(host: IHost): IVersionApplier {
   return {
     tombstones: true,
@@ -365,7 +322,6 @@ export function agentsApplier(host: IHost): IVersionApplier {
   };
 }
 
-/** What a skill of the host gives to be shared: its text, the text files it attaches and, when it has a folder, its `SKILL.md` as written. Undefined when the host has no such skill. */
 function skillSourceOf(host: IHost, name: string): IInlineSkillSource | undefined {
   const found = (host.kernel.root.skills.get(name) as { skill?: { description: string; template: string; files: Readonly<Record<string, string>>; directory?: string } } | undefined)?.skill;
   if (found === undefined) {
@@ -377,7 +333,6 @@ function skillSourceOf(host: IHost, name: string): IInlineSkillSource | undefine
 
 export type ExportSkillOutput = { readonly fileName: string; readonly format: SkillExportFormat; readonly text: string | null; readonly data: string | null };
 
-/** `skills.export`: a skill of this host to share, as a zip of its folder (`data`, base64) or in the inline form of an agent file (`text`). */
 export function exportSkillOf(host: IHost, name: string, format: SkillExportFormat): ExportSkillOutput {
   const source = skillSourceOf(host, name);
   if (source === undefined) {
@@ -392,7 +347,6 @@ export function exportSkillOf(host: IHost, name: string, format: SkillExportForm
   return { fileName: out.fileName, format: out.format, text: out.text, data: out.data === null ? null : Buffer.from(out.data).toString("base64") };
 }
 
-/** `agents.export`: the YAML text of an agent; with `includeSkills` the skills it names by reference that this host has are inlined, within the caps. */
 export function exportAgentOf(host: IHost, id: string, includeSkills: boolean): ExportAgentOutput {
   const entry = host.kernel.root.agents.get(id);
   if (entry === undefined) {

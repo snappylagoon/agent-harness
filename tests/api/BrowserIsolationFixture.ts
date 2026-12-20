@@ -14,7 +14,6 @@ import { ANN, Frames, cleanup, startServer } from "./Support";
 export type Observation = { phase: string; method: string; origin: string | null; host: string | null; path: string; query: string; status: number; destination: string | null; hasAuthorization: boolean; hasCookie: boolean };
 export type BrowserProbe = { method: string; verb: string; path: string; body?: unknown; raw?: boolean };
 
-/** Real API transports and dispatcher; only the auth/provider/pty adapters and data are synthetic. */
 export async function browserIsolationFixture(root: string) {
   mkdirSync(root, { recursive: true });
   const token = `agha_g1b_${crypto.randomUUID().replaceAll("-", "")}`;

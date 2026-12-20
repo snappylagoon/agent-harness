@@ -10,8 +10,6 @@ import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 
-// The issues methods of the host over a temporary database: the service's own rules are in tests/sessions/Issues.test.ts; this proves
-// the host runs it committed, with the access policy of the project, and that a chat's board is a subset of the project's.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -46,7 +44,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { schemaNote, schemaRows, typeLabel } from "@agent-harness/app/features/inspect/Schema";
 
-// How a JSON Schema is read for the person who inspects a tool: its type words, its rows, and what is said of a schema that has none.
 
 describe("typeLabel", () => {
   test.each([

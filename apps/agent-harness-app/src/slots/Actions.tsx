@@ -13,10 +13,6 @@ import { navigate } from "../router/Router";
 import { bind, bindArgs, isAppPath } from "./Narrow";
 import type { Bindings, UiAction } from "./Narrow";
 
-// What a manifest button or form does. An `app` action is one of the short list of app acts, run through `performClientAction` on a lean
-// environment (what is not here, such as the composer's menus, says it is not available). A `navigate` action moves to an app path, never to an address. A `command` action runs the session's command
-// through the same hook the composer uses, so its confirmation and its refusals are the ones a person already knows: it is never confirmed
-// for them, and its arguments become the text after the name.
 
 const RunConfirm = lazy(() => import("../features/chat/RunDialogs").then((module) => ({ default: module.RunConfirm })));
 
@@ -29,7 +25,6 @@ const leanEnv = (sessionId: string | null, lastTurnId: string | null): ActionEnv
   focusComposer: () => undefined,
   attachFiles: unavailable,
   openPlus: unavailable,
-  // a manifest button has no composer to show a modal over: the same list is the page of the settings
   openModal: (kind) => navigate(settingsAddress(kind)),
   showHelp: unavailable,
   setTheme: unavailable,
@@ -47,7 +42,6 @@ export function useManifestActions(given: Bindings): { readonly run: (action: Ui
   const turnId = given.turnId ?? null;
   const env = useMemo(() => leanEnv(sessionId, turnId), [sessionId, turnId]);
   const perform = useCallback((id: string, args: Readonly<Record<string, unknown>>) => performClientAction(id, args, env), [env]);
-  // A prompt command started a turn: the chat reads it from the session lists, so they are refreshed.
   const runner = useRunCommand({ sessionId: sessionId ?? "", onStarted: () => void queries.invalidateQueries({ queryKey: keys.sessions.all }), perform });
   const { feedback } = runner;
   useEffect(() => {
@@ -60,7 +54,6 @@ export function useManifestActions(given: Bindings): { readonly run: (action: Ui
   const run = useCallback(
     (action: UiAction, extra: Readonly<Record<string, string>> = {}): void => {
       if (action.type === "navigate") {
-        // an app path only: a bound value may not turn it into an address
         const to = bind(action.to, given);
         if (isAppPath(to)) {
           navigate(to);

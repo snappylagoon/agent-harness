@@ -1,4 +1,3 @@
-/** Steps ④ to ⑧: claim, prepare, build the agent, run the loop and close the turn (`runTurn` is a whole turn in one call). */
 
 import { type AiAgent, type AiAgentConfig, operationSettings, type AiAgentResponse, type AiAgentRun } from "@agent-harness/agent";
 import type { IAiDelegateRunner } from "@agent-harness/agent/Delegates";
@@ -46,16 +45,8 @@ import { extractionLabelsOf } from "./SessionMemoryLabels";
 import { type SkillLoad, createTurn, loadRunSettings, turnSettings, withFactLabels } from "./TurnStart";
 import { INLINE, type TurnResult } from "./TurnTypes";
 
-/**
- * Makes what runs a delegate of the agent: a child session of the turn (`SessionSubAgents.ts`). Injected, so the turn runner
- * does not import the sub-agent runner, which starts and executes turns itself. `explicit` is the approver the host gave
- * the lead's run, before the session approver below.
- */
-/** The `wake` option of `agentFor` for a turn a reaction woke; nothing for any other turn. */
-/** The workspace probe's answer; null when there is no probe or it failed (a separator is only a label: it never fails a turn). */
 async function probeFolders(env: SessionEnv, sessionId: string): Promise<readonly WorkspaceFolderFact[] | null> {
   try {
-    // through the turn's own unit: a unit of its own would wait for the lease the turn holds
     return env.workspaceProbe === undefined || env.workspaceProbe === null ? null : await env.workspaceProbe.folders(sessionId, env.uow);
   } catch (error) {
     hostLog(HostLogLevel.Warn, HostLogKind.WorkspaceProbe, { sessionId, error: error instanceof Error ? error.message : String(error) });
@@ -76,7 +67,6 @@ export type DelegateRunnerFactory = (
   permissions: AiPermissionSettings,
 ) => IAiDelegateRunner;
 
-/** Start a turn and execute it here, in one call: yields the loop's events and, last, a `TurnResult`. */
 export async function* runTurn(
   env: SessionEnv,
   session: Session,
@@ -105,14 +95,12 @@ export async function* runTurn(
     claimFor: INLINE,
     activate: options.activate ?? false,
   });
-  // the turn exists, and `inFlight` guards the session from here
   await env.uow.commit();
   for await (const item of executeClaimed(env, session, timeline, turn, { run: options.run, delegates: options.delegates })) {
     yield item;
   }
 }
 
-/** Steps ⑤ to ⑧ for a turn that is `running` and claimed by the caller: prepare, build, run the loop, close the turn. */
 export async function* executeClaimed(
   env: SessionEnv,
   session: Session,
@@ -126,10 +114,8 @@ export async function* executeClaimed(
   const ran = await loadRunSettings(env, session);
   let config = withTrustedWake(ran.config, request.metadata);
   const runtime = ran.runtime;
-  // the spec the agent source builds the turn from
   const spec = request.agent ?? (await latestSpec(uow, session));
   if (spec !== null && !spec.remembers) {
-    // the client turned memory off: no recall, no facts kept, no tool
     config = withoutMemory(config);
   }
   const policy = {
@@ -137,21 +123,15 @@ export async function* executeClaimed(
     memoryTags: turnMemoryTags(request),
   };
 
-  // ⑤ the turns before this one
   const turns = [...(await uow.turns.onTimeline(timeline.id, { throughDepth: turn.depth - 1 }))];
   const grouped = hydrateTurns(turns, await uow.messages.ofTurns(turns.map((earlier) => earlier.id)));
-  // what the turn is handed: their facts are in context already
   const handed = fittedTurns(grouped, operationSettings(config.operations, OPERATIONS["summaries.session"].id).options);
   const history = handed.flatMap(([, group]) => [...group]);
 
-  // a turn taken up again after it waited for a person
   const resumed = sessionTurnResuming(turn);
-  // without a trace there are no spans to count: a resume is a second run
   let attempt = resumed ? 2 : 1;
   let span: SessionTurnTrace | null = null;
   if (env.trace !== null) {
-    // the span is in the manifest from the start, so a turn that dies still has one, open; a resume is a new span: the
-    // first ended when the turn suspended
     attempt = (await uow.traces.ofTurn(turn.id)).length + 1;
     span = newSessionTurnTrace({
       sessionId: session.id,
@@ -164,12 +144,10 @@ export async function* executeClaimed(
     await uow.traces.add(span);
   }
   await uow.turns.save(turn);
-  // what the claim wrote, and the span, are there for everyone from here
   await uow.commit();
 
   const sessionId = session.id;
   const turnId = turn.id;
-  // the run's own claim: a turn taken over meanwhile is no longer its to close
   const holder = turn.claimedBy;
   let response: AiAgentResponse | null = null;
   let journal: SessionJournal | null = null;
@@ -179,14 +157,12 @@ export async function* executeClaimed(
     env.trace !== null && traceSettings(env.trace).write && span !== null ? traceWriterFor(env.trace, span.blobRef) : null;
   const spanId = span !== null ? span.id : null;
   const publish = env.feed !== null ? env.feed.publisher(turnId) : null;
-  // what the session layer writes before the loop that is a hook event (`session_start`), told to the run
   const hookEvents = env.hooks !== null ? new SessionHookEvents() : null;
   const events = new TurnEvents(session, turn, {
     caller: request.caller,
     now: () => env.clock.now(),
     sinks: [tracer?.sink, publish, hookEvents?.sink].filter((sink) => sink !== null && sink !== undefined),
     tracer,
-    // a resume numbers on from where the turn stopped
     seq: resumed ? Number(turn.suspension["seq"] ?? 0) : 0,
   });
   let handled = false;
@@ -206,7 +182,6 @@ export async function* executeClaimed(
       attempt,
       inline: turn.claimedBy === INLINE,
     });
-    // ⑥
     journal = new SessionJournal(uow, session, turn, policy, {
       edges: true,
       embeddingModel: sessionEmbeddingOf(env)?.model ?? null,
@@ -215,11 +190,9 @@ export async function* executeClaimed(
       hooks: env.hooks,
     });
     const sourceJournal = journal;
-    // the tools of this turn read through its unit: one of their own would wait for the lease this one holds
     releaseUnit = holdTurnUnit(sessionId, uow);
     services = turnServices(env, sourceJournal, sessionId, turnId);
     if (env.agents === null) {
-      // `ensureCanRun` refused a run without one
       throw new SessionRefused("no_agent_source", "this environment has no agent source: nothing can run a turn");
     }
     const built = await env.agents.agentFor(session, config, {
@@ -233,13 +206,10 @@ export async function* executeClaimed(
     const made: AiAgent = isBuiltAgent(built) ? built.agent : built;
     agent = made;
     if (env.files !== null) {
-      // a reference to one of this session's files is followed when a call goes out, never stored
       made.resolveFilesWith(sessionFileResolver(env, session));
     }
-    // every call priced at the tenant's prices, as the ledger prices it
     made.priceWith(journal);
     if (env.hooks !== null) {
-      // the deployment's hooks run before the agent's own, for every turn of the session
       made.useHooks(env.hooks);
     }
     const extraTools = builtAgentValue?.extraTools ?? [];
@@ -258,20 +228,16 @@ export async function* executeClaimed(
         : config;
     let effective = await turnSettings(env, session, turnConfig, request);
     if (policy.memory) {
-      // the label registry as the extraction operation's own argument: it chooses among them (`FactExtraction`)
       effective = withFactLabels(effective, await extractionLabelsOf(uow, session.tenant, policy.memoryLabelsMode));
     }
-    // the approver the host gave this run, before the session approver below: what its delegates are lent (SessionSubAgents.ts)
     const explicitApprover = made.approver;
     let approver: SessionApprover | null = null;
     const suspends = made.settings.wait?.suspend === true || effective.wait?.suspend === true;
     if (made.approver === null && !suspends) {
-      // a person answers a held call from anywhere (`answerTurn`)
       const sessionApprover = new SessionApprover();
       approver = sessionApprover;
       made.approveWith(async (ask) => await sessionApprover.respond(ask));
     }
-    // what a resumed turn recalled is on its record: it never looks again
     let recall: AiRecall | null = null;
     const recalling = !resumed ? recallPolicy(config, runtime) : null;
     if (recalling !== null) {
@@ -282,15 +248,12 @@ export async function* executeClaimed(
         boostTags: policy.memoryTags,
       });
       if (recall !== null && !made.harness.capabilities.graph) {
-        // a harness with its own loop (a CLI) has no `memory_recall` node to judge and cut them: every fact it is
-        // handed is given (`drive.recallInto`), so the budget is applied here, best first
         const kept = budgeted(recall.candidates, recalling.maxItems, recalling.maxTokens);
         recall = { ...recall, candidates: kept };
       }
     }
     turn.agentRevision = builtAgentValue !== null ? builtAgentValue.revision : null;
     const model = effective.generation?.text?.model ?? made.defaults.model;
-    // the model of the turn against the session's previous turn's: a switch only when there is one and it differs
     const earlier = turns.findLast((each) => each.model !== null)?.model ?? null;
     const apply = (): void => {
       turn.model = model;
@@ -306,10 +269,7 @@ export async function* executeClaimed(
       apply();
     }
     turn.harness = made.harness.name;
-    // what changed since the timeline's previous turn: decided once (a turn taken up again keeps what it had), and told
-    // in the trace on its first run only
     const decided = turn.snapshot["separators"];
-    // the git folders and their branches, read once at the turn's first start and kept (a retry reads what was written)
     const keptFolders = workspaceOfTurn(turn);
     const folders = keptFolders ?? (await probeFolders(env, sessionId));
     const separators: TurnSeparator[] = Array.isArray(decided)
@@ -320,7 +280,6 @@ export async function* executeClaimed(
           resumed || attempt > 1 ? null : branchedFromOf(session, turns),
           clockTimeZone(env.clock),
         );
-    // what the message loaded, put on the row by `createTurn`: kept, and told with the separators
     const skillLoaded = turn.snapshot["skill_loaded"] as SkillLoad | undefined;
     turn.snapshot = {
       separators,
@@ -335,7 +294,6 @@ export async function* executeClaimed(
       definition: builtAgentValue !== null ? { ...builtAgentValue.definition } : {},
     };
     await uow.turns.save(turn);
-    // what the turn ran with is on its row before the loop starts, and before the beat does
     await uow.commit();
     if (!Array.isArray(decided)) {
       for (const separator of separators) {
@@ -356,7 +314,6 @@ export async function* executeClaimed(
       memories: recall !== null ? recall.candidates.length : 0,
       settings: turn.snapshot["settings"],
     });
-    // a cancel, or a steer, asked for elsewhere reaches this run (at once, when this process is poked)
     const answering = approver;
     journal.startHeartbeat(env.heartbeatSeconds, () => env.clock.now(), {
       onCancel: (reason) => run.cancel(reason),
@@ -368,7 +325,6 @@ export async function* executeClaimed(
     const hookScope = hookEvents !== null ? hookEvents.scope(session) : null;
     let agentRun: AiAgentRun;
     if (resumed) {
-      // ⑦ the turn goes on from where it stopped: the transcript it stopped with, and what arrived for it
       agentRun = (await resumption(env, made, turn, history, request, effective, events.seq, hookScope)).run;
     } else {
       let context = null;
@@ -379,8 +335,6 @@ export async function* executeClaimed(
         }
         context = rebuilt;
       }
-      // ⑦
-      // Invalid permission requests are still refused by the run's ordinary validation, before any delegation can happen.
       const permissions = aiPermissionSettingsNarrowed(made.defaults.permissions, effective.permissions);
       agentRun = made.request(request.message, {
         context,
@@ -390,11 +344,8 @@ export async function* executeClaimed(
         stream: request.stream,
         metadata: request.metadata,
         settings: effective,
-        // background tools start their jobs here: stored, run in this process, and delivered by `deliverJob`
         jobs: new SessionJobHost(env, sessionId, turnId, env.worker),
-        // a delegate of the agent runs in a child session of this turn
         ...(typeof permissions === "string" ? {} : { delegateRunner: options.delegates(env, sessionId, turnId, explicitApprover, permissions) }),
-        // the loop's events are this turn's, numbered on after the session layer's
         turnId,
         seq: events.seq,
         traceparent: request.traceparent,
@@ -402,14 +353,11 @@ export async function* executeClaimed(
         hooks: hookScope,
       });
     }
-    // the last number the loop used: the session layer goes on after it
     agentRun.onEvent(events.saw);
     if (tracer !== null) {
-      // every event, commit and observe, in order
       agentRun.onEvent(tracer.sink);
     }
     if (publish !== null) {
-      // and the readers of the feed see the same
       agentRun.onEvent(publish);
     }
     run.attach(agentRun);
@@ -424,7 +372,6 @@ export async function* executeClaimed(
     if (response === null) {
       throw new Error("the loop ended without a response");
     }
-    // the loop is over: the unit of work is the runner's again
     services.close();
     await journal.stopHeartbeat();
     if (env.wakeups !== null) {
@@ -440,7 +387,6 @@ export async function* executeClaimed(
     releaseUnit?.();
     services?.close();
     if (!handled && !loopEnded) {
-      // the consumer stopped iterating (the Python `GeneratorExit`): the turn is closed as canceled
       await failed(env, new StoppedIterating(), { turnId, journal, events, holder, spanId, tracer });
     }
   }
@@ -449,19 +395,16 @@ export async function* executeClaimed(
   }
   const done: AiAgentResponse = response;
   if (done.suspension !== null) {
-    // ⑧ it waits for a person: nothing is closed, and the turn is not ended
     const waiting = await suspend(env, sessionId, turnId, done, events, holder);
     await finishTrace(env, spanId, tracer);
     endFeed(env, turnId, waiting.state);
     yield { kind: "turn_result", turn: waiting, response: done, nextTurn: null } satisfies TurnResult;
     return;
   }
-  // ⑧
   const [closed, nextTurn] = await closeOnceMore(env, sessionId, turnId, done, events, holder);
   await finishTrace(env, spanId, tracer);
   endFeed(env, turnId, closed.state);
   if (!agent.harness.capabilities.graph) {
-    // no nodes ran, so what they would have made is made now
     await runAfterTurn(env, agent, done.context, session, policy, journal, turnId);
   }
   await endEdges(env, turnId);

@@ -3,9 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// One compiled hello, end to end (docs/COMPILED_BUILD.md). It compiles a 120 MB executable, so it runs only when asked:
-// COMPILED_BUILD=1 bun test tests/host/CompiledBuild.test.ts. The first run of a new executable can wait on antivirus: a step that
-// passes its limit prints STALE and is stopped.
 const enabled = process.env["COMPILED_BUILD"] === "1";
 const root = join(import.meta.dir, "../..");
 
@@ -40,7 +37,6 @@ describe.skipIf(!enabled)("compiled build", () => {
       try {
         rmSync(dir, { recursive: true, force: true });
       } catch {
-        // the executable may still be held
       }
     }
   }, 120_000);

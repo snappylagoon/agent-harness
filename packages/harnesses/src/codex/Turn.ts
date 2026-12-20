@@ -1,21 +1,3 @@
-/**
- * The life of one app-server turn: one pure reducer over a discriminated union.
- *
- * | State \ event        | spawned | thread_started | turn_started | approval_requested | approval_answered | interrupt_requested | turn_completed (this turn) | turn_failed | process_exited |
- * |----------------------|---------|----------------|--------------|--------------------|-------------------|---------------------|----------------------------|-------------|----------------|
- * | idle                 | initializing | .         | .            | .                  | .                 | .                   | .                          | .           | closed         |
- * | initializing         | .       | thread_ready   | .            | .                  | .                 | .                   | .                          | failed      | failed         |
- * | thread_ready         | .       | .              | turn_running | .                  | .                 | .                   | .                          | failed      | failed         |
- * | turn_running         | .       | .              | . (stale id) | awaiting_approval  | .                 | interrupting        | completed / failed         | failed      | failed         |
- * | awaiting_approval    | .       | .              | .            | + id               | - id (none left: turn_running) | interrupting | completed / failed       | failed      | failed         |
- * | interrupting         | .       | .              | .            | .                  | .                 | .                   | completed                  | failed      | closed         |
- * | completed            | .       | .              | .            | .                  | .                 | .                   | .                          | .           | closed         |
- * | failed               | .       | .              | .            | .                  | .                 | .                   | .                          | .           | .              |
- * | closed               | .       | .              | .            | .                  | .                 | .                   | .                          | .           | .              |
- *
- * `.` is no change. `delta`, `item_started`, `item_completed`, `usage_updated` and `initialized` never change the state:
- * they are facts the reader reports. A `turn_completed` for another turn id is stale and ignored.
- */
 
 import { CodexTurnStatus } from "./Protocol";
 
@@ -83,12 +65,10 @@ export type CodexTurnEvent =
 
 export const IDLE: CodexTurnState = { phase: CodexPhase.Idle };
 
-/** The turn is on the server and can be interrupted. */
 export function isInFlight(state: CodexTurnState): state is Extract<CodexTurnState, { phase: "turn_running" | "awaiting_approval" }> {
   return state.phase === CodexPhase.TurnRunning || state.phase === CodexPhase.AwaitingApproval;
 }
 
-/** No event moves the turn any more (a process exit may still close it). */
 export function isSettled(state: CodexTurnState): boolean {
   return state.phase === CodexPhase.Completed || state.phase === CodexPhase.Failed || state.phase === CodexPhase.Closed;
 }
@@ -137,11 +117,10 @@ export function reduceTurn(state: CodexTurnState, event: CodexTurnEvent): CodexT
 type Running = Extract<CodexTurnState, { phase: "turn_running" }>;
 type Awaiting = Extract<CodexTurnState, { phase: "awaiting_approval" }>;
 
-/** What ends a turn that is on the server, for both of its phases. */
 function ending(state: Running | Awaiting, event: CodexTurnEvent): CodexTurnState | null {
   switch (event.kind) {
     case CodexEventKind.TurnCompleted:
-      if (event.turnId !== state.turnId) return state; // stale: another turn's end
+      if (event.turnId !== state.turnId) return state;
       if (event.status === CodexTurnStatus.Failed) return { phase: CodexPhase.Failed, reason: "the turn failed" };
       return { phase: CodexPhase.Completed, threadId: state.threadId, turnId: state.turnId };
     case CodexEventKind.TurnFailed:
@@ -172,7 +151,7 @@ function awaiting(state: Awaiting, event: CodexTurnEvent): CodexTurnState {
   }
   if (event.kind === CodexEventKind.ApprovalAnswered) {
     const left = state.requestIds.filter((id) => id !== event.requestId);
-    if (left.length === state.requestIds.length) return state; // an answer to nothing we asked: stale
+    if (left.length === state.requestIds.length) return state;
     return left.length === 0
       ? { phase: CodexPhase.TurnRunning, threadId: state.threadId, turnId: state.turnId }
       : { ...state, requestIds: left };

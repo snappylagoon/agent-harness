@@ -8,8 +8,6 @@ import { AttachmentsPanel } from "./AttachmentsPanel";
 import { FilePanel } from "./FilePanel";
 import type { UploadQueue } from "./useUploadQueue";
 
-// The body of the chat's attachments dialog (its own chunk, loaded when the dialog first opens): the session's files, or one of them open at a part
-// with a Back button. Which file and part is open is state here, so nothing navigates and the chat stays where it is.
 
 export function AttachmentsBody({ sessionId, queue }: { sessionId: string; queue: UploadQueue }) {
   const [open, setOpen] = useState<{ fileId: string; unit: number } | null>(null);

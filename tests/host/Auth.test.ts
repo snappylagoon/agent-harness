@@ -11,8 +11,6 @@ import type { AuthAuditEvent } from "@agent-harness/plugin-auth";
 import { OWNER_ONLY, createVisibility } from "@agent-harness/sessions/Access";
 import { SecretError } from "@agent-harness/sessions/secrets/SecretStore";
 
-// The auth seam end to end, through the host only: an admin makes a token, a call authenticates with it, and what is stored and what
-// the stream says never hold the token.
 
 const root = AiCallerSchema.parse({ id: "root" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -20,7 +18,6 @@ const admin = { caller: root, tenant: "acme" };
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** `root` administers the tenant acme; everyone else is an owner of their own sessions only. */
 const policy = Object.assign(Object.create(OWNER_ONLY) as typeof OWNER_ONLY, {
   visibility: (caller: { id: string }) => (caller.id === "root" ? createVisibility({ everything: true, tenant: "acme" }) : createVisibility({ ownerIds: new Set([caller.id]) })),
 });
@@ -59,7 +56,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

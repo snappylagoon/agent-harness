@@ -10,7 +10,6 @@ import { SpeechState, hostSpeechStart } from "@agent-harness/host/methods/Speech
 import { WHISPER_TINY } from "@agent-harness/host/speech/Catalogue";
 import { ModelLibrary } from "@agent-harness/host/speech/ModelLibrary";
 
-// The warm start: `speech.start` of a local address loads the model in the background; a remote address never does; a failure is left to the first decode.
 
 const CALLER = { caller: {} as never };
 const LOCAL = `local:${WHISPER_TINY.id}`;
@@ -107,7 +106,6 @@ describe("hostSpeechStart and the warm start", () => {
     try {
       hostSpeechStart(state, { ...CALLER, run: 1, model });
     } catch {
-      // the refusal is the expected end of the first row
     }
     await settle();
     expect(log).toEqual([]);

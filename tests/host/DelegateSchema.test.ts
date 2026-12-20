@@ -12,7 +12,6 @@ import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 
 import { pluginDelegateOptions } from "../../packages/host/src/PluginDelegates";
 
-// The delegate tool the model is offered: the bundled issue-gate plugin adds `issue` and `task_folder` only in a project chat, and only with the delegate_options grant.
 
 const dir = mkdtempSync(join(tmpdir(), "host-delegate-schema-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -23,7 +22,6 @@ const IN_PROJECT = { sessionId: "s1", projectId: "p1", leadId: "orchestrator" };
 const NO_PROJECT = { ...IN_PROJECT, projectId: null };
 const BOTH = [PluginCapability.HooksGate, PluginCapability.DelegateOptions];
 
-/** The argument names of the `reviewer` delegate tool for a chat scope and a grant. */
 async function argumentsOf(scope: typeof IN_PROJECT | typeof NO_PROJECT, grant: string[]): Promise<string[]> {
   const host = await createHost({
     plugins: [

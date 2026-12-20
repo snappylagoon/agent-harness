@@ -22,7 +22,6 @@ import { fresh, seedSession, seedTurn } from "../db/support";
 
 const S = SessionTurnState;
 
-/** state, class, terminal, held, suspended, waiting, cancellable */
 const TABLE: readonly (readonly [SessionTurnState, TurnStateClass, boolean, boolean, boolean, boolean, boolean])[] = [
   [S.Pending, TurnStateClass.Queued, false, false, false, false, false],
   [S.Running, TurnStateClass.Running, false, true, false, false, true],
@@ -68,7 +67,6 @@ describe("turn state classes", () => {
     const waits = [S.AwaitingApproval, S.AwaitingInput, S.AwaitingTool, S.Running] as const;
     const made = new Map<string, SessionTurnState>();
     for (const [index, state] of waits.entries()) {
-      // one open turn per session is the rule: each wait is a session of its own
       const own = index === 0 ? { session, timeline } : await seedSession(uow);
       const turn = await seedTurn(uow, own.session, own.timeline, 0, { state, startedAt: new Date(Date.UTC(2026, 0, 1, 12, index)) });
       made.set(turn.id, state);

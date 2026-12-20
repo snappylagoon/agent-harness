@@ -5,8 +5,6 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { usePluginList } from "../chat/Menus";
 
-// Descendants of the established plugin query key receive committed plugin-data events,
-// reconnect recovery and replay invalidation from the app's single bus subscription.
 export const councilKeys = {
   presets: [...keys.commands.plugins, COUNCIL_ID, CouncilCollection.Presets] as const,
   runs: (sessionId: string) => [...keys.commands.plugins, COUNCIL_ID, CouncilCollection.Runs, sessionId] as const,
@@ -15,8 +13,6 @@ export const councilKeys = {
 
 export function useCouncilAvailable(sessionId: string | null = null) {
   const client = useClient();
-  // Plugin lifecycle events invalidate this prefix too, so disabling/re-enabling
-  // Council immediately rereads its registration without a per-component subscription.
   const commands = useQuery({
     queryKey: [...keys.commands.plugins, COUNCIL_ID, "availability", sessionId],
     queryFn: async () => (await client.commands.list(sessionId === null ? {} : { sessionId })).items,

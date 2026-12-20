@@ -13,7 +13,6 @@ beforeAll(() => {
   spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
-/** A judge that finds every fact different, and bills 12 tokens a call. */
 class Judge extends ScriptedGenerator {
   constructor() {
     super(answer(JSON.stringify({ same: [], updates: [], contradicts: [] }), { usage: AiUsageSchema.parse({ inputTokens: 12, outputTokens: 0 }) }));
@@ -24,7 +23,6 @@ class Judge extends ScriptedGenerator {
   }
 }
 
-/** A kept fact and two unresolved ones near it (a cosine of 0.8: the judge is asked), all in one boundary. */
 async function nearby(visibility: "owner" | "tenant") {
   const world = await factWorld();
   await world.uow.sessionTypes.addSettings(newSessionTypeSettings({ sessionType: "chat", version: 1, config: { operations: { memory: { options: { visibility }, operations: { resolve: { executors: [{ endpoint: "chat", model: "judge:m" }], budget: { max_tokens: 10 } } } } } } as never }));

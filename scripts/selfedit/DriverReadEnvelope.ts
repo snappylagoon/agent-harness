@@ -1,4 +1,3 @@
-/** Fixed private metadata construction; installation supplies scope/custody, never a request-selected closure. */
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +19,6 @@ export class DriverReadEnvelopeRefused extends Error {
   constructor(readonly stage: (typeof Stage)[keyof typeof Stage]) { super("driver_read_envelope_unconfirmed"); }
 }
 
-/** No Host/storage opens here. Actual controller membership precedes even operation-intent creation. */
 export function createDriverReadEnvelope(input: { configuration: Reference; tenant: string; deploymentId: string; workingDirectory: string;
   context(signal: AbortSignal): Promise<{ custody: Custody; engine: Engine }> }): (jobId: string, signal: AbortSignal, request: DriverReadRequest) => Promise<Reference> {
   const configuration = sourceWorkerFileReferenceSchema.parse(input.configuration), context = input.context;
@@ -41,7 +39,6 @@ export function createDriverReadEnvelope(input: { configuration: Reference; tena
       stage = Stage.Custody; const native = await verifySourceWorkerCustody({ custody, workingDirectory: fixed.workingDirectory, signal });
       stage = Stage.Membership;
       await native.driverEndpoint(engine.launchId, engine, signal);
-      // Capture/pin the fixed registered bytes before creating any per-request metadata. No inherited config source.
       stage = Stage.Config; sourceWorkerOwnedPath(custody.roots.deploymentRoot, configuration.path);
       await native.pin(configuration.path, signal);
       const config = sourceWorkerConfigSchema.parse(await readSourceWorkerReference(configuration));

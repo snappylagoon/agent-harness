@@ -1,5 +1,3 @@
-// `bun scripts/StateMachineReport.ts`: how many hits each state machine rule has today, per package (optional, to measure the
-// progress of the refactor waves). The guards in `tests/guards/StateMachineGuards.test.ts` are the gate; this only counts.
 import { RULES, scanProduction } from "../tests/guards/StateMachine";
 
 const counts = scanProduction();

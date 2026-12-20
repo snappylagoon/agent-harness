@@ -9,8 +9,6 @@ import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { cleanWorkspaceFolderLibrary } from "@agent-harness/host/methods/WorkspaceFolders";
 
-// The library of workspace folders is not written by projects: a repo added to or removed from a project, or a project removed, leaves the library file as it was.
-// The one-time cleanup removes what the earlier version wrote (a path a project repo holds, with ask access) and sets a marker.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];
@@ -49,7 +47,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -64,7 +61,6 @@ describe("a project never changes the library", () => {
     const repo = folder("repo");
     const other = folder("other");
     const made = await host.createProject({ caller: ann, name: "P", repos: action === "repo add" ? [] : [repo] });
-    // the library is set after the project exists, as a person would
     if (library === "same ask") await host.addWorkspaceFolder({ caller: ann, path: repo, access: "ask" });
     if (library === "same full") workspaceFolderStore(list).add(repo, WorkspaceAccess.Full);
     if (library === "other") await host.addWorkspaceFolder({ caller: ann, path: other, access: "ask" });
@@ -85,7 +81,6 @@ describe("a project never changes the library", () => {
 });
 
 describe("the one-time cleanup of the library", () => {
-  /** A project holds `repo`; a second host over the same data starts with the file the earlier version wrote. */
   async function second() {
     const first = await open();
     const repo = first.folder("repo");

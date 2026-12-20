@@ -8,7 +8,6 @@ import { createComputerAutomationPort, type ComputerPortDeps } from "../../packa
 const answerOf = (text: string) => ({ message: { role: "assistant", content: [{ kind: "text", text }] }, stopReason: "end_turn", usage: {}, caller: null });
 const errorOf = () => ({ code: "x", retryable: false, kind: "provider", message: "down" });
 
-/** A fake AiClient: `generate` returns a thenable that settles as the case says. */
 function client(behaviour: () => Promise<unknown> | unknown) {
   const seen: { request?: unknown; canceled: boolean } = { canceled: false };
   const fake = { generate: (request: unknown) => { seen.request = request; return { then: (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve().then(behaviour).then(ok, bad), cancel: () => { seen.canceled = true; return true; } }; } };
@@ -63,7 +62,6 @@ describe("the computer action decider, rule 3", () => {
   });
 });
 
-/** The port over fakes, with a spy decider. */
 function portWith(decider: ComputerPortDeps["decider"]) {
   const seen: unknown[] = [];
   const session = { id: "s1", tenant: "t", sessionType: "chat" };

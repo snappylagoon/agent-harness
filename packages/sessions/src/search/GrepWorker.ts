@@ -1,7 +1,3 @@
-/**
- * The worker a pattern runs in (`search/Grep.ts`): a regular expression a model wrote can backtrack without end, and a running
- * match cannot be interrupted in the thread that runs it. Here it can: the caller terminates this worker when the time is up.
- */
 
 declare const self: {
   onmessage: ((event: { data: unknown }) => void) | null;

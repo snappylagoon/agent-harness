@@ -7,7 +7,6 @@ import {
 } from "@agent-harness/plugin-code-review";
 import { gatesManifest } from "../../packages/plugin-code-review/src/Manifest";
 
-// The manifests of the four collections and the enums that name their values.
 
 const MANIFESTS = [
   { name: "reviews", manifest: reviewsManifest(), version: 2 },

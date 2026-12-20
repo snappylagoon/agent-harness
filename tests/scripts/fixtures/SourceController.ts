@@ -71,7 +71,6 @@ try {
         consumersStopped: async jobId => host.withEnv(async env => {
           const current = await env.uow.selfEditJobs.get(host.tenant, jobId);
           if (!current || current.attempt !== 1 || ![SelfEditPhase.Preparing, SelfEditPhase.Editing].some(phase => phase === current.phase)) return false;
-          // This is the first source invocation only: the durable unbound slot cannot have authorized a child.
           const unbound = current.phase === SelfEditPhase.Preparing || current.phase === SelfEditPhase.Editing && current.builder.state === "unbound";
           return unbound && (await env.uow.sessions.childrenOf(current.sessionId)).length === 0;
         }),

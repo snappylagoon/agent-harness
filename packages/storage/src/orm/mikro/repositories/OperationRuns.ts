@@ -1,4 +1,3 @@
-/** `MikroSessionOperationRunRepository`: `ISessionOperationRunRepository` over MikroORM (the run record). */
 
 import {
   agreementOf,
@@ -23,9 +22,9 @@ export class MikroSessionOperationRunRepository implements ISessionOperationRunR
 
   async insertRun(run: SessionOperationRun, attempts: readonly SessionOperationAttempt[]): Promise<boolean> {
     if ((await this.unit.one<SessionOperationRun>(SessionOperationRunEntity, { id: run.id })) !== null) {
-      return false; // recorded before
+      return false;
     }
-    await this.unit.insert(SessionOperationRunEntity, run); // the run before its attempts
+    await this.unit.insert(SessionOperationRunEntity, run);
     for (const attempt of attempts) {
       await this.unit.insert(SessionOperationAttemptEntity, attempt);
     }
@@ -84,7 +83,6 @@ export class MikroSessionOperationRunRepository implements ISessionOperationRunR
     return await this.unit.update(SessionOperationAttemptEntity, { runId: { $in: runs.map((run) => run.id) }, features: { $ne: null } }, { features: null });
   }
 
-  /** The shadow attempts of `operation` (of `model` when given) that have a decided attempt in their run, with the run's decided answer. */
   private async samples(operation: OperationId, model: string | undefined, since: Date | undefined): Promise<CalibrationSample[]> {
     const where: Record<string, unknown> = { operation };
     if (since !== undefined) {

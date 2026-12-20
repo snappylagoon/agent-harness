@@ -1,26 +1,3 @@
-/**
- * `run tools`: dispatch every runnable call of the batch, collect each result, and append them together.
- *
- * Each call that may run is recorded as one `AiToolDispatched`, reported `-> running`, and invoked as a task, at most
- * `maxConcurrentTools` at once. The tasks are not values, so they never leave this node. Their outcomes are collected as
- * they arrive, in any order: `succeeded` with its output, or `failed` with its error, an `AiToolErrored` beside the error
- * result the model reads, `tool.started` and `tool.result`. Then every result goes into **one** `tool` message, in call
- * order, a denied call's error result among them, so the conversation never shows half a batch.
- *
- * A cancel asked for before dispatch stops here with nothing sent. A cancel while results are coming in stops the rest at
- * once (`canceled`): what arrived is appended, and the closer answers the others. A deferred outcome needs phase 5's
- * suspend, so until then it fails the call.
- *
- * A call whose tool needs approval and that no person approved is never sent, whatever graph led here: it fails `denied`,
- * so a graph that skips the approval node fails closed and the human-in-the-loop rule holds.
- *
- * **A call whose input does not fit its tool is asked about again.** When a call fails with `kind = input` and attempts
- * remain, the error result is appended as for any failure, and one `user` message follows it, last: it names the tool,
- * shows the input and the error, and asks for the same tool again corrected (`AiRepairRequested` records it). The model's
- * answer is the next ordinary pass. When that corrected call works, `AiToolRepaired` records which messages of the failed
- * attempt `toContext()` leaves out from then on; the transcript and the events keep them. Only `input` is repaired, and
- * only a whole failed batch is hidden.
- */
 
 import { AiMessageSchema, AiRole, AiToolResultSchema, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiExtension, AiFile, AiMessage, AiToolResult } from "@agent-harness/core/Messages";
@@ -68,7 +45,6 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 const C = AiToolCallState;
 
 export class RunTools extends AiNode {
-  /** Its tasks are in flight until it returns; it races the cancel itself. */
   override readonly interruptible: boolean = false;
 
   constructor(name?: string | null) {
@@ -84,9 +60,7 @@ export class RunTools extends AiNode {
     const now = aiGraphStepNow(step);
     const recorded: AiExtension[] = [];
     const results = new Map<string, AiToolResult>();
-    // the files a call's tool gave the model to read, said after the results
     const files = new Map<string, readonly AiFile[]>();
-    // each call as this node left it: what a repair reads
     const settled = new Map<string, AiToolCall>();
     const answers = answersOf(input.context.turn.messages);
 
@@ -106,7 +80,6 @@ export class RunTools extends AiNode {
     try {
       for (const call of calls) {
         if ((call.state === C.Denied || call.state === C.Failed) && call.error !== null) {
-          // ended before this node ran
           results.set(call.toolUseId, aiToolCallErrorResult(call, aiToolErrorForModel(call.error)));
           continue;
         }
@@ -115,7 +88,6 @@ export class RunTools extends AiNode {
         }
         const spec = step.toolset.specs.get(call.name);
         if (spec !== undefined && spec.location === "client") {
-          // a person answers it, not a runtime
           const done = asked(call, answers, resultId, now);
           if (done.result === null) {
             throw new Error("an asked call ends with a result");
@@ -148,15 +120,12 @@ export class RunTools extends AiNode {
         batch.dispatch(running);
       }
     } catch (error) {
-      // a throw (a refused commit, say) leaves no tool running behind it
       batch.close();
       throw error;
     }
 
     try {
-      // raced, so a cancel ends the wait now, and so does a person's message: the commands in flight are stopped and it is said right away
       for await (const [running, outcome] of batch.results(Promise.race([step.cancellation.wait(), step.steering.waitInject()]))) {
-        // `post_tool_use`: after the runtime's redaction, so a hook never sees what the redactor scrubbed
         const raw = answeredBy(outcome);
         const answered = raw.kind === "completed" ? await postToolUse(step, running, raw) : raw;
         const done = ended(running, answered, { resultId, now: aiGraphStepNow(step) });
@@ -175,10 +144,8 @@ export class RunTools extends AiNode {
         await emitEvent(step, AiToolResultEvent, { call: done, why: null });
       }
     } finally {
-      // a throw (a refused commit, say) leaves no tool running behind it
       batch.close();
     }
-    // stopped with no cancel asked: a person's message interrupted the batch; the turn goes on
     const interrupted = batch.stopped && step.cancellation.requested === null;
     const canceled = batch.stopped && !interrupted;
     if (interrupted) {
@@ -202,20 +169,14 @@ export class RunTools extends AiNode {
       messages.push(stepMessage(recorded));
     }
     if (request !== null) {
-      // last, so the model's next pass answers it
       messages.push(request);
     }
     return canceled ? AiNodeOutput.canceled(null, { messages }) : AiNodeOutput.success(messages);
   }
 }
 
-/** What the model reads for a command a person's message stopped. */
 const INTERRUPTED = "interrupted: the person sent a new message, so this call was stopped before it finished; read the message and answer it";
 
-/**
- * A person's message stopped the batch: each call with no result yet (running, or waiting for a slot) is answered with an error the model
- * reads and moves `-> canceled`, so every `tool_use` has its result and the turn goes on to say the message.
- */
 async function interruptOpen(
   step: AiGraphStep,
   calls: readonly AiToolCall[],
@@ -237,10 +198,6 @@ async function interruptOpen(
   }
 }
 
-/**
- * What this batch means for a repair: record the failed attempt a corrected call just replaced, and, for a call that failed
- * with an input that does not fit, the request for a new one. Returns that request, or null.
- */
 async function repairs(
   context: AiAgentContext,
   step: AiGraphStep,
@@ -263,11 +220,9 @@ async function repairs(
   const inputFailed = final.filter((call) => call.state === C.Failed && call.error !== null && aiToolErrorRepairable(call.error));
   const attempt = answers !== null ? answers.attempt + 1 : 1;
   if (inputFailed.length === 0 || attempt >= step.maxToolAttempts) {
-    // nothing to ask, or attempts are spent: the errors are carried, and nothing is hidden
     return null;
   }
   const requestId = step.ids();
-  // an assistant message is hidden whole, or not at all
   const whole = inputFailed.length === calls.length;
   const chain = [...(answers !== null ? answers.chain : []), first.sourceMessageId, resultId, requestId];
   recorded.push(
@@ -283,10 +238,6 @@ async function repairs(
   return aiMessageFromText(AiRole.USER, inputFailed.map((call) => aiToolCallRepairRequest(call)).join("\n"), { id: requestId });
 }
 
-/**
- * The model answered a repair request: each failed call whose tool a call of this batch now ran well is repaired. When
- * every failed call is, the failed attempt is left out of what the model sees.
- */
 async function repaired(
   step: AiGraphStep,
   answers: AiRepairRequested,
@@ -319,7 +270,6 @@ async function repaired(
   }
 }
 
-/** A call a person answers, ended: its result is what they answered, or why there is none. */
 function asked(call: AiToolCall, answers: ReadonlyMap<string, AiAnswered>, resultId: string, now: Date): AiToolCall {
   let outcome: AiToolCompleted | AiToolFailed;
   try {
@@ -328,7 +278,6 @@ function asked(call: AiToolCall, answers: ReadonlyMap<string, AiAnswered>, resul
     if (call.state === C.Replied && answered !== undefined) {
       outcome = aiToolCompleted(answerResult(ask, answered.answer));
     } else {
-      // a graph with no `ask` node: nobody was asked, and it fails closed
       outcome = aiToolFailed(
         AiToolErrorSchema.parse({
           kind: AiToolErrorKind.Denied,
@@ -342,22 +291,16 @@ function asked(call: AiToolCall, answers: ReadonlyMap<string, AiAnswered>, resul
     if (!(error instanceof AiAskInputInvalid)) {
       throw error;
     }
-    // an input that does not fit: the model is asked to correct it
     outcome = aiToolFailed(error.error);
   }
   return ended(aiToolCallMoved(call, C.Running, { dispatchedAt: now }), outcome, { resultId, now });
 }
 
-/** A call whose tool needs approval and that nobody approved: the approval node never saw it. */
 function needsApproval(step: AiGraphStep, call: AiToolCall): boolean {
   const spec = step.toolset.specs.get(call.name);
   return spec !== undefined && aiToolSpecNeedsApproval(spec) && call.state !== C.Replied;
 }
 
-/**
- * What a runtime answered, as one this loop can wait for: a deferral needs phase 5's suspend, so until then it fails the
- * call.
- */
 function answeredBy(outcome: AiToolOutcome): AiToolCompleted | AiToolFailed {
   if (outcome.kind === "deferred") {
     return aiToolFailed(

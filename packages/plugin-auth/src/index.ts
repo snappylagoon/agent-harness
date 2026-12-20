@@ -1,7 +1,3 @@
-/**
- * `plugin-auth`: the `auth` seam (docs/AUTH.md). The token format and its keyed hash, the pepper, the database, static and launch
- * authenticators, the chain with its failure counting, and the audit events. The plugin a plugins file names is `./Auth`.
- */
 export { default as authSeam, AuthOptionsSchema, AuthService, liveAuth } from "./Auth";
 export type { AuthFacts, AuthInjected, AuthOptions, AuthPluginOptions, AuthRuntime, IssueApiTokenInput } from "./Auth";
 export { AuthAuditKind } from "./Audit";

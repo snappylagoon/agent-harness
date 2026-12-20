@@ -1,13 +1,3 @@
-/**
- * The history of the file-backed documents (agents, prompts, skills, MCP servers): `recordVersion`, `listVersions`, `getVersion`,
- * `diffVersions`, `restoreVersion`, `purgeVersion`, `pruneVersions`, `versionKeys`.
- *
- * Files stay the source of truth; this is the append-only history beside them. A version holds the full content, scrubbed of secret
- * values, with every text over 4 KiB held once by hash in `document_blobs` (the document carries `{ $blob: hash }`). It is written
- * only when the content hash changes. Restore never rewrites history: the kind's registered applier re-applies the old content
- * through the normal write path and the result is a new version. Host-wide: no tenant, no caller check (who may read is the
- * controller's: ConfigAdmin). No plugin is imported: a kind brings its applier, scrub and hash through `VersionKinds`.
- */
 
 import { createHash } from "node:crypto";
 import { AUTOMATION_DOCUMENT_KIND } from "@agent-harness/core";
@@ -19,9 +9,7 @@ import type { DocumentVersion, DocumentVersionSummary, DocumentKeySummary } from
 import { newDocumentVersion } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 
-// ── the environment and the kinds ──────────────────────────────────────────────
 
-/** What a kind registers: structurally the kernel's `IVersionRegistration` (this package does not depend on the kernel). */
 export type VersionKindHandlers = {
   readonly applier: {
     readonly tombstones?: boolean;
@@ -44,11 +32,9 @@ export type VersionKindHandlers = {
 export type VersionKinds = { get(kind: DocumentKind): VersionKindHandlers | undefined };
 
 export type VersionsEnv = {
-  /** Null: the host has no store; every function answers `versions_not_configured`. */
   readonly uow: Pick<ISessionUnitOfWork, "documentVersions"> | null;
   readonly clock: { now(): Date };
   readonly kinds?: VersionKinds | null;
-  /** `versions.keep` and `versions.max_age_days`; the defaults of `VERSION_RETENTION` when left out. */
   readonly retention?: { readonly keep: number; readonly maxAgeDays: number };
 };
 
@@ -59,7 +45,6 @@ function storeOf(env: VersionsEnv): ISessionUnitOfWork["documentVersions"] {
   return env.uow.documentVersions;
 }
 
-// ── content: canonical form, hash, scrub, blobs ────────────────────────────────
 
 type Json = Record<string, unknown>;
 
@@ -80,7 +65,6 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-/** The default hash: sha256 of the canonical JSON of the fully inlined content (null for a tombstone). */
 export const defaultContentHash = (content: Readonly<Json> | null): string => sha256(canonical(content));
 
 function mapStrings(value: unknown, fn: (text: string) => unknown): unknown {
@@ -158,12 +142,10 @@ async function inflated(env: VersionsEnv, content: Json | null): Promise<Json | 
   return inflate(content, blobs) as Json;
 }
 
-// ── record ─────────────────────────────────────────────────────────────────────
 
 export type RecordVersionInput = {
   readonly kind: DocumentKind;
   readonly key: string;
-  /** The document as the kind writes it; null records a tombstone (the document was deleted or reset). */
   readonly content: Readonly<Json> | null;
   readonly author?: string | null;
   readonly source: VersionSource;
@@ -174,7 +156,6 @@ export type RecordVersionInput = {
 };
 
 export type RecordVersionOutput = {
-  /** The stored version, or null: unchanged (`changed` false) or skipped (`history`). */
   readonly version: DocumentVersionSummary | null;
   readonly changed: boolean;
   readonly history?: "skipped_too_large";
@@ -185,11 +166,6 @@ function summaryOf(v: DocumentVersion): DocumentVersionSummary {
   return summary;
 }
 
-/**
- * Record `content` as the next version of the document when its hash differs from the latest. Content over the caps is not stored and
- * does not fail the caller (`history: "skipped_too_large"`): the live save is the caller's and has already succeeded. A prune failure
- * never fails the record.
- */
 export async function recordVersion(env: VersionsEnv, input: RecordVersionInput): Promise<RecordVersionOutput> {
   requireConfigKind(input.kind);
   const repo = storeOf(env);
@@ -238,12 +214,10 @@ export async function recordVersion(env: VersionsEnv, input: RecordVersionInput)
   try {
     await pruneVersions(env, { kind: input.kind, key: input.key });
   } catch {
-    // retention is best effort: the record stands
   }
   return { version: summaryOf(appended), changed: true };
 }
 
-// ── read ───────────────────────────────────────────────────────────────────────
 
 export type VersionRef = number | "latest";
 
@@ -266,7 +240,6 @@ async function rowOf(env: VersionsEnv, kind: DocumentKind, key: string, ref: Ver
   return found;
 }
 
-/** One version with its content, the blobs put back as text. */
 export async function getVersion(env: VersionsEnv, input: { readonly kind: DocumentKind; readonly key: string; readonly version: VersionRef }): Promise<VersionDocument> {
   requireConfigKind(input.kind);
   const row = await rowOf(env, input.kind, input.key, input.version);
@@ -276,9 +249,7 @@ export async function getVersion(env: VersionsEnv, input: { readonly kind: Docum
 export type DiffVersionsInput = {
   readonly kind: DocumentKind;
   readonly key: string;
-  /** A number, `latest`, or for a prompt `builtin` (the implicit version 0: no override, compared as empty). Default: `to - 1`. */
   readonly from?: VersionRef | "builtin";
-  /** Default: `latest`. */
   readonly to?: VersionRef | "builtin";
 };
 
@@ -305,13 +276,11 @@ export async function diffVersions(env: VersionsEnv, input: DiffVersionsInput): 
   return { from: from.label, to: to.label, ...diffDocuments(from.content, to.content) };
 }
 
-// ── restore ────────────────────────────────────────────────────────────────────
 
 export type RestoreVersionInput = {
   readonly kind: DocumentKind;
   readonly key: string;
   readonly version: number;
-  /** The latest version the caller saw; another latest is `version_conflict`. */
   readonly expectedVersion?: number;
   readonly author?: string | null;
   readonly note?: string | null;
@@ -319,7 +288,6 @@ export type RestoreVersionInput = {
 
 export type RestoreVersionOutput = {
   readonly restoredFrom: number;
-  /** The new version; the latest itself (nothing written) when `changed` is false; null when the record was skipped. */
   readonly version: DocumentVersionSummary | null;
   readonly changed: boolean;
   readonly history?: "skipped_too_large";
@@ -369,9 +337,7 @@ export async function restoreVersion(env: VersionsEnv, input: RestoreVersionInpu
   return { restoredFrom: target.version, ...recorded };
 }
 
-// ── purge, prune, keys ─────────────────────────────────────────────────────────
 
-/** Hard-delete the content of one version (an accidental secret). The latest is refused. */
 export async function purgeVersion(env: VersionsEnv, input: { readonly kind: DocumentKind; readonly key: string; readonly version: number }): Promise<{ readonly purged: boolean }> {
   requireConfigKind(input.kind);
   const repo = storeOf(env);
@@ -383,7 +349,6 @@ export async function purgeVersion(env: VersionsEnv, input: { readonly kind: Doc
   return { purged: await repo.purgeContent(input.kind, input.key, input.version) };
 }
 
-/** Apply the retention policy (all documents, or one when `kind` and `key` are given), then drop unreferenced blobs. */
 export async function pruneVersions(env: VersionsEnv, input: { readonly kind?: DocumentKind; readonly key?: string } = {}): Promise<{ readonly versions: number; readonly blobs: number }> {
   const retention = env.retention ?? VERSION_RETENTION;
   return storeOf(env).prune({
@@ -405,7 +370,6 @@ export async function versionKeys(env: VersionsEnv, input: VersionKeysInput): Pr
   });
 }
 
-/** The hash `recordVersion` stores for `content` of a kind that has no scrub or hash of its own (a live document compared with the latest version). */
 export const scrubbedContentHash = (content: Readonly<Json> | null): string => defaultContentHash(content === null ? null : defaultScrub(content).content);
 
 function requireConfigKind(kind: DocumentKind): void {

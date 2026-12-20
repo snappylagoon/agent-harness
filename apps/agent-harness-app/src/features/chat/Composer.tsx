@@ -80,12 +80,8 @@ import type { ReferenceCatalogue } from "../editor/ReferenceTokens";
 import type { ComposerSlotContext } from "../../slots/Slots";
 import { queueTiming, useQueue } from "./useQueue";
 
-// The Prompt Input pattern (Input Group): the message, attachment chips, the "+" menu (the file picker `native.pickFiles`, skills, commands) and drag and drop, the
-// Model Selector, and Send, Queue and Stop (ComposerState says which show). Enter sends, or queues while a turn runs. The files go to the session when the message is sent (`onSend`); a failed send gives the text and chips back.
 
-// The dialogs a command can raise load when one does.
 const RunConfirm = lazy(() => import("./RunDialogs").then((module) => ({ default: module.RunConfirm })));
-// The CodeMirror message box (the `composerCodemirror` flag) loads when it is on (the default); off keeps the textarea.
 const ComposerCodeMirror = lazy(() => import("./ComposerCodeMirror"));
 const HelpDialog = lazy(() => import("./RunDialogs").then((module) => ({ default: module.HelpDialog })));
 
@@ -93,50 +89,32 @@ type Chip = { readonly id: string; readonly file: File };
 
 
 export type ComposerProps = {
-  /** Null on the new-session landing: the session does not exist yet, the model is `draftModel`'s. */
   readonly sessionId: string | null;
-  /** The branch the chat shows (the meter measures it); null for the session's active one. */
   readonly timelineId?: string | null;
-  /** The model's context window in tokens, or null when it does not say. */
   readonly contextWindow?: number | null;
   readonly labels: Readonly<Record<string, string>> | undefined;
-  /** The agent is working: Stop shows, and a message is queued behind the turn instead of starting one. */
   readonly running: boolean;
-  /** Send the message and upload the files (the server starts a turn or queues it); rejects when it failed (the call has already reported why). */
   readonly onSend: ComposerSlotContext["send"];
-  /** Cancel the running turn. Without it (the landing) there is no Stop. */
   readonly onStop?: () => void;
-  /** Open the chat header's attachments dialog (the "+" menu's View attachments). */
   readonly onViewAttachments?: () => void;
-  /** A prompt command (`/review`) started a turn, or queued behind the running one: follow it as a send is followed. */
   readonly onStarted?: (started: Started) => void;
-  /** Open the session settings dialog (`/settings`). */
   readonly onOpenSettings?: () => void;
-  /** The last turn of the shown branch (`/trace`), and the edit of the last message (`/edit`). */
   readonly lastTurnId?: string | null;
   readonly onTestChatMessages?: () => void;
   readonly onEditLast?: () => void;
   readonly draftModel?: DraftModel;
-  /** The harness for the session the landing will create ("" is the default loop); held by the caller like `draftModel`. */
   readonly draftHarness?: DraftHarness;
-  /** Likewise the agent chosen on the new-session landing (null: no agent). */
-  /** Put the cursor in the message box when it appears. */
   readonly autoFocus?: boolean;
-  /** The approval or question the turn waits on, or null. The context menu shows it above the box. */
   readonly ask?: OpenAsk | null;
-  /** Send the person's answer to the ask. A rejection is shown in the ask and what was picked stays. */
   readonly onAnswer?: (ask: OpenAsk, answer: AskAnswer) => Promise<void>;
-  /** The session's type, for what a plugin's entry in the context menu may read. */
   readonly sessionType?: string | null;
 };
 
-/** The note of a composer that cannot send because another pane has the same session. */
 export const READ_ONLY_NOTE = "Read-only: this session is focused in another pane";
 
 export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
   const { engine } = useLocalization();
   const display = useDisplayFormat();
-  // The draft is the host's (modules/ComposerApi), per session: a replacement composer shares it, so it is still here when the plugin goes away.
   const boxId = boxKey(sessionId ?? undefined);
   const hostBox = useBox(boxId);
   const draft = hostBox.draft;
@@ -150,7 +128,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   };
   const imageUrls = useAttachmentUrls(chips);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
-  // folder paths in what is pasted or sent are given to the model's file tools, with a notice and an undo (FolderPaths.ts)
   const folderPaths = useFolderPaths(sessionId);
   const forgetFolderNotices = folderPaths.reset;
   const [previewState, setPreview] = useState<Preview>({ kind: PreviewKind.Closed });
@@ -177,7 +154,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const client = useClient();
   const theme = useTheme();
   const sidebar = useSidebar();
-  // One popup at a time: the "+" menu (its own machine, wrapped), the context meter or the help dialog.
   const [popup, sendPopup] = useReducer(reducePopup, NO_POPUP);
   const plus = plusOf(popup);
   const dispatchPlus = (event: PlusEvent): void => sendPopup({ type: PopupEventType.Plus, event });
@@ -196,14 +172,13 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const controls = controlsOf(phase, running);
   const editing = edit.kind === EditKind.Editing ? edit : null;
 
-  /** The edit is over: the box gets back what it held (or, when the lease was lost, keeps the edited text with the old draft after it). */
   const endEdit = (end: Exclude<EditEventType, typeof EditEventType.Begin | typeof EditEventType.Request | typeof EditEventType.Refused>): void => {
     if (editing === null) {
       return;
     }
     const currentEdit = readBoxEdit(boxId);
     if (currentEdit.kind !== EditKind.Editing || currentEdit.leaseId !== editing.leaseId) return;
-    if (activeBox.current === boxId) sendBanner({ type: BannerEventType.Cleared }); // a notice belongs to its origin
+    if (activeBox.current === boxId) sendBanner({ type: BannerEventType.Cleared });
     const current = readBox(boxId);
     writeBox(boxId, { draft: textAfterEnd(end, current.draft, editing.stash.text), files: [...editing.stash.files, ...current.files] });
     dispatchEdit({ type: end });
@@ -226,7 +201,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       await queue.cancel(requestId, started.leaseId).catch(() => undefined);
       return;
     }
-    // what the box holds now, when the lease is granted, is what the edit gives back (the person may have typed while it was asked for)
     const current = readBox(boxId);
     dispatchEdit({ type: EditEventType.Begin, requestId, leaseId: started.leaseId, stash: { text: current.draft, files: current.files } });
     setDraft(started.text);
@@ -262,21 +236,17 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     try {
       await queue.cancel(editing.requestId, editing.leaseId);
     } catch {
-      // the lease is gone already: the queue is free either way
     }
     endEdit(EditEventType.Cancelled);
   };
 
-  // While a queued message is edited the lease is renewed; if the server says it is gone, the text stays in the box and an alert says so.
   const leaseKey = editing === null ? null : `${editing.requestId}/${editing.leaseId}`;
-  // the /delegates command (client action open_delegates) opens the sub-agent menu of the chat on screen
   useEffect(() => registerDelegatesMenu(openSubAgentMenu), []);
 
   useEffect(() => {
     if (editing === null) {
       return undefined;
     }
-    // renewals can overlap when the app is slow: the loss of one lease ends the edit once, or the old draft would be put back twice
     let lostHandled = false;
     const timer = setInterval(() => {
       queue.renew(editing.requestId, editing.leaseId).then(() => sendBanner({ type: BannerEventType.Renewed }), (error: unknown) => {
@@ -293,17 +263,14 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       });
     }, queueTiming.renewMs);
     return () => clearInterval(timer);
-    // The lease is what the timer is for; completions read the origin box and check its current lease.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leaseKey]);
 
-  // In a dock, a pane whose session another pane has precedence on shows it but cannot send.
   const readOnly = usePane().readOnly;
   const dictation = useDictation(sessionId, box, { draft, getDraft: () => readBox(boxId).draft, setDraft, readOnly, ...(onOpenSettings === undefined ? {} : { onOpenSettings }) });
 
   const openModal = (modal: ComposerModalKind, adding = false): void => openPopup({ kind: PopupKind.Modal, modal, ...(adding ? { adding } : {}) });
 
-  /** What a client command may do from here: each is one existing function of the app. */
   const env: ActionEnv = {
     sessionId,
     lastTurnId,
@@ -337,7 +304,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   envRef.current = env;
   const perform = useCallback((action: string, args: Readonly<Record<string, unknown>>) => performClientAction(action, args, envRef.current), []);
   const runner = useRunCommand({ sessionId, onStarted: (started) => onStarted?.(started), perform });
-  // One alert above the box: the lost edit, else a command problem, else a failed renew.
   const alert = visibleAlert(banner, runner.feedback.kind === FeedbackKind.Problem ? { title: runner.feedback.title, message: runner.feedback.message } : null);
 
   const add = (picked: readonly (File | string)[]): void => {
@@ -349,13 +315,11 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     const staged = files.map(stageFile);
     const numbers = codemirror ? imageNumbers(readBox(boxId).files.length, staged) : [];
     setChips((current) => [...current, ...staged.map((file) => ({ id: fileKey(file), file }))]);
-    // an image gets its token at the caret of the CodeMirror box
     const placed = placeTokens(box.current, readBox(boxId).draft, numbers);
     if (placed !== null) setDraft(placed);
     if (editing !== null && files.length > 0) setPasteNotice("Files are kept with your normal draft when this queued-message edit ends; Save changes only its text.");
   };
 
-  /** An attachment leaves the row; with the CodeMirror box its token leaves the text and the numbers above it move down. */
   const removeChip = (id: string): void => {
     const current = readBox(boxId);
     const position = current.files.findIndex((file) => fileKey(file) === id);
@@ -363,7 +327,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     writeBox(boxId, { draft: codemirror ? removeAttachmentToken(current.draft, position + 1) : current.draft, files: current.files.filter((_, at) => at !== position) });
   };
 
-  /** The person changed the text of the CodeMirror box. A pill deleted by hand takes its attachment with it, and the numbers above it move down. */
   const onEditorText = (text: string, caret: number): void => {
     runner.clearFeedback();
     const current = readBox(boxId);
@@ -379,7 +342,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     if (sameBox(boxId, lifetime)) add(picked);
   };
 
-  /** Enter and Send, and a command chosen in a picker (`override`: its line). A command line runs as a send in flight; anything else is sent. */
   const submit = async (override?: string, keepDraft = false): Promise<void> => {
     if (readOnly || (editing === null && blocked !== undefined)) {
       return;
@@ -410,7 +372,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
         end = await runner.run(line);
         if (decision.line.name === "council" && end === RunEnd.Done && activeBox.current === boxId) council.reset();
       } finally {
-        // the pending state always ends, whatever the run did
         if (activeBox.current === boxId) dispatch({ type: end === RunEnd.Done ? PendingEventType.Answered : PendingEventType.Failed });
       }
       if (end === RunEnd.Done) {
@@ -419,11 +380,10 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
         }
         return;
       }
-      return; // A command never falls through to the message path.
+      return;
     }
     dispatch({ type: PendingEventType.Begin, running });
     try {
-      // a folder named in the message is given before it goes, so the model can reach it on this turn; it never fails the send
       if (folderPaths.waits(text)) await folderPaths.link(text, false);
       const drawnSkills = box.current?.editor?.pills(PillKind.Skill).map((pill) => pill.id) ?? [];
       const references = referencesForSend(text, known, drawnSkills);
@@ -445,7 +405,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   };
 
   const picker = usePicker({ sessionId, box, anchor, draft, setDraft, run: (line: string, keepDraft: boolean) => void submit(line, keepDraft) });
-  // What the reference pills validate against: the skills of the list, and the paths this box picked. `submit` reads `known` when it runs.
   const skillList = useSkillList(true);
   const pickedPaths = picker.picked;
   const skillNames = skillList.data;
@@ -454,7 +413,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
 
   const placeholder = readOnly ? READ_ONLY_NOTE : editing !== null ? engine.t("app.composer.editHint") : running ? engine.t("app.composer.queueHint") : engine.t("app.composer.sendHint");
 
-  /** The plain message box: the one when the CodeMirror flag is off, and the fallback while its chunk loads, so the composer takes typing at once (`withRef` false: the editor's handle is the ref then). */
   const messageTextarea = (withRef: boolean) => (
     <InputGroupTextarea
       aria-label={engine.t("app.composer.message")}
@@ -479,7 +437,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       onPaste={handlePaste}
       onKeyDown={(event) => {
         if (onBoxKey(event)) return;
-        // Enter sends (or queues); Shift+Enter is a new line; Ctrl or Cmd+Enter is an alias. Never while an IME is composing (keyCode 229 is Safari's).
         if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
           event.preventDefault();
           void submit();
@@ -488,7 +445,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     />
   );
 
-  /** The keys the composer takes before the box does: an open picker, and Escape to cancel an edit. True when one was taken. */
   const onBoxKey = (event: KeyboardEvent<HTMLElement>): boolean => {
     if (picker.onKeyDown(event)) {
       return true;
@@ -506,14 +462,13 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     const decision = classifyPaste(snapshotPaste(event.clipboardData), readBox(boxId).files.map((file) => file.name), composing.current || editing !== null);
     if (decision.kind === PasteDecisionKind.Attachments) {
       event.preventDefault();
-      event.stopPropagation(); // the CodeMirror box must not insert it too
+      event.stopPropagation();
     }
     if (decision.files.length > 0) add(decision.files);
     if (decision.notice !== null) setPasteNotice(decision.notice);
     void folderPaths.link(event.clipboardData.getData("text/plain"), true);
   };
 
-  // The context menu above the box holds one thing at a time: a waiting ask, or the picker opened over it (ComposerContextMenuState).
   const [menu, sendMenu] = useReducer(reduceMenu, MENU_IDLE);
   const askKey = ask === null ? null : ask.askId;
   useEffect(() => {
@@ -522,14 +477,12 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     } else {
       sendMenu({ type: MenuEventType.AskRaised, ask });
     }
-    // The ask is its id: a new object for the same ask changes nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askKey]);
   useEffect(() => {
     sendMenu({ type: picker.open ? MenuEventType.PickerOpened : MenuEventType.PickerClosed });
   }, [picker.open]);
 
-  /** A row chosen in the "+" menu: a skill goes into the message at the caret; a command becomes its first word, or runs when it needs nothing. */
   const chooseFromMenu = (row: PickerRow): void => {
     dispatchPlus({ type: PlusEventType.Closed });
     if (row.kind === RowKind.Skill) {

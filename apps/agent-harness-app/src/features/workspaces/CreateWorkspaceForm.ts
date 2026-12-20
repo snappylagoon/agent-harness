@@ -2,20 +2,12 @@ import { TaskFolderErrorReason } from "@agent-harness/protocol/TaskFolderErrorRe
 
 import { TASK_FOLDER_REASON_MESSAGES } from "./WorkspaceMessages";
 
-/**
- * The form of the Create dialog. The name rules mirror `workspaceFolderName` in packages/sessions (ProjectWorkspaces.ts) and
- * `WORKTREE_PATH_LIMIT_WINDOWS` in plugin-projects. Those files import node modules, so the app keeps this small pure copy.
- * The host stays the judge: it checks the same rules again.
- */
 export interface CreateWorkspaceForm {
   readonly name: string;
-  /** Selected repo names. */
   readonly repos: readonly string[];
-  /** Empty: the host default. */
   readonly base: string;
   readonly includeFolders: boolean;
   readonly sharedDirectories: readonly string[];
-  /** Empty: no setup. */
   readonly setup: string;
   readonly approveSetup: boolean;
 }
@@ -26,7 +18,6 @@ export function initialCreateForm(repoNames: readonly string[]): CreateWorkspace
 
 const NAME_FORBIDDEN = /[\\/:*?"<>|\u0000-\u001f]/;
 const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
-/** Same as WORKTREE_PATH_LIMIT_WINDOWS: a worktree path over this is refused on Windows. */
 export const WORKSPACE_PATH_LIMIT = 240;
 
 export const NAME_RULE_MESSAGES = {
@@ -38,7 +29,6 @@ export const NAME_RULE_MESSAGES = {
   tooLong: "The folder path is too long. Use a shorter name.",
 } as const;
 
-/** The first broken rule as a message, or null when the name is usable. `taken` are the names that exist. `rootLength` is the length of the project folder path plus a separator, when known. */
 export function validateWorkspaceName(name: string, taken: readonly string[], rootLength = 0): string | null {
   if (name.trim() === "") return NAME_RULE_MESSAGES.empty;
   if (name !== name.trim()) return NAME_RULE_MESSAGES.edgeSpace;
@@ -50,7 +40,6 @@ export function validateWorkspaceName(name: string, taken: readonly string[], ro
   return null;
 }
 
-/** The params of `projects.workspaces.create`. Empty optional fields are left out; all repos selected means the host default. */
 export interface CreateWorkspaceParams {
   readonly projectId: string;
   readonly name: string;
@@ -77,7 +66,6 @@ export function createParams(form: CreateWorkspaceForm, projectId: string, allRe
   };
 }
 
-/** The form can be sent: a valid name, and at least one repo when the project has repos to pick. */
 export function canSubmitCreate(form: CreateWorkspaceForm, taken: readonly string[], rootLength = 0): boolean {
   return validateWorkspaceName(form.name, taken, rootLength) === null;
 }

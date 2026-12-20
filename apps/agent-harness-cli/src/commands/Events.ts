@@ -1,10 +1,3 @@
-/**
- * `events tail`: the event log of the host (docs/EVENT_BUS.md). It follows `events.subscribe` (one line per event: seq, time, type, subject), or with
- * `--once` / `--limit` reads one page with `events.read` and ends. `--type` is a topic pattern (repeatable; `*` is one word, `**` the rest; default `**`),
- * `--after` a seq to continue after. A dropped connection reopens the stream after the last seq. A `{ kind: "gap", floor, head }` item says events were
- * lost (the cursor was older than the log keeps): it prints a line telling you to refetch from a list call and continue after `head`.
- * Needs the scope events:read.
- */
 import { UsageError } from "../Args";
 import { flag } from "../Command";
 import type { Command, Context } from "../Command";
@@ -13,12 +6,10 @@ import { renderTable } from "../Format";
 import { WATCH_FLAGS, watch } from "../Watch";
 import type { WatchEvent } from "../Watch";
 
-/** `events.read` pages this long unless `--limit` says otherwise. */
 export const DEFAULT_PAGE = 100;
 
 type Item = { readonly kind?: string; readonly floor?: number; readonly head?: number; readonly seq?: number; readonly time?: string; readonly type?: string; readonly subject?: string | null };
 
-/** The line for one event, or for the gap marker. */
 export const eventLine = (event: unknown): string => {
   const e = event as Item;
   if (e.kind === "gap") {
@@ -27,7 +18,6 @@ export const eventLine = (event: unknown): string => {
   return `${e.seq}  ${e.time}  ${e.type}  ${e.subject ?? "-"}`;
 };
 
-/** `--after <seq>`: a whole number, 0 or more. */
 function afterOf(ctx: Context): number | undefined {
   const after = ctx.flags.number("after");
   if (after !== undefined && (!Number.isInteger(after) || after < 0)) {

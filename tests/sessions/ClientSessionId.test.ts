@@ -5,7 +5,6 @@ import { createSession } from "@agent-harness/sessions/services/Sessions";
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { fresh, seedSession } from "../db/support";
 
-// A client-made session id (`session_id` of `sessions.create`): the first call makes the session with that id, a repeat returns it, and nobody else can take it.
 
 const ann: AiCaller = { id: "ann", name: null, kind: "user" };
 const bob: AiCaller = { id: "bob", name: null, kind: "user" };

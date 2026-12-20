@@ -6,14 +6,11 @@ import { METHODS, Scope } from "@agent-harness/protocol";
 import { closeHistoryWorlds, openHistoryWorld, versionsOf, yamlOf } from "../agents/HistoryHost";
 import type { HistoryWorld } from "../agents/HistoryHost";
 
-// The version history of the agents on a real host (docs/AGENTS.md, "Version history"; docs/STORAGE.md): what a save, a delete and a restore record,
-// and the `versions.*` methods over it.
 
 afterEach(closeHistoryWorlds);
 
 const KEY = "user:made";
 
-/** An agent saved twice: v1 "Do it.", v2 "Changed.". */
 async function twoVersions(options: { readonly versions?: false } = {}): Promise<HistoryWorld> {
   const world = await openHistoryWorld(options);
   await world.host.saveAgent({ yaml: yamlOf("made"), caller: { id: "ann" }, note: "first" });
@@ -31,7 +28,6 @@ describe("what a save records", () => {
     const versions = await world.host.listVersions({ kind: "agent", key: KEY });
     expect(versions.items.map((one) => [one.version, one.parentVersion, one.source, one.author, one.note])).toEqual([[2, 1, "api", "ann", null], [1, null, "api", "ann", "first"]]);
     expect(world.host.getAgent("made").version).toBe(2);
-    // Only the saved agent has a version; every other listed agent (the built-in ones, however many) has none.
     const listed = world.host.listAgents().items;
     expect(listed.filter((one) => one.version !== null).map((one) => [one.id, one.version])).toEqual([["made", 2]]);
     expect(listed.some((one) => one.id === "researcher" && one.version === null)).toBe(true);

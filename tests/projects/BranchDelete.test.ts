@@ -22,7 +22,6 @@ function gitRepo(): string {
   return dir;
 }
 
-// A repo with a worktree on `task` (base main), removed again; the tip is read before the removal like the service does.
 function removed(commitOnTask: boolean) {
   const repo = gitRepo();
   const dest = join(repo, "..", "wt");

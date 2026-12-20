@@ -31,8 +31,6 @@ import { OperationAttemptStatus, OperationRunStatus } from "@agent-harness/core/
 import { ScriptedGenerator, answer, chatToolNames, eventsOf, toolCall } from "./EngineSupport";
 import { AT } from "./support";
 
-// A real turn with a fake decision model on `permission.check` and a fake reranker on `catalogue.select`, wired through the nodes'
-// `executors`. Two worlds: the entries live (they decide), and the entries in shadow (they are recorded and never decide).
 
 const { Chat, Decision, Rerank } = ENDPOINT_KINDS;
 const PERMISSION = OPERATIONS["permission.check"].id;
@@ -50,7 +48,6 @@ const servers: CatalogServer[] = [
   { id: "notes", status: "connected", loading: MCP_LOADING.Always, tools: [{ name: "notes___save", access: AiToolAccess.Write, description: "save tool." }] },
 ];
 
-/** A reranker that scores the unloaded candidates (docs read, docs write) in order. */
 function reranker(scores: readonly number[]) {
   const requests: RerankRequest[] = [];
   return {
@@ -62,7 +59,6 @@ function reranker(scores: readonly number[]) {
   };
 }
 
-/** A decision model that says yes with `confidence`, and keeps the calls it was given. */
 function decider(confidence: number): IOperationExecutor<never, unknown> & { readonly calls: ExecutorCall<never>[] } {
   const calls: ExecutorCall<never>[] = [];
   return {
@@ -131,7 +127,6 @@ const automatic = (events: readonly AiAgentEvent[]): [string, boolean][] => even
 describe("a turn with the decision models live", () => {
   test("the reranker loads the tool and the decision model allows the call, with no side call to the LLM", async () => {
     const w = await turnOf([toolCall("notes___save"), answer("Saved.")], { shadow: false });
-    // the model's own two calls only
     expect(w.generator.calls).toBe(2);
     expect(w.ranker.requests).toHaveLength(1);
     expect(w.fake.calls).toHaveLength(1);
@@ -149,12 +144,9 @@ describe("a turn with the decision models in shadow", () => {
     const pickWrite = answer(JSON.stringify({ skills: [], tools: [{ server: "docs", name: "write" }], reason: "r" }));
     const yes = answer(JSON.stringify({ answer: "yes", reason: "it is what was asked" }));
     const w = await turnOf([pickWrite, toolCall("notes___save"), yes, answer("Saved.")], { shadow: true });
-    // the catalogue pick, the model's call, the permission check, the final answer
     expect(w.generator.calls).toBe(4);
-    // the shadow ran beside the live chain
     expect(w.ranker.requests).toHaveLength(1);
     expect(w.fake.calls).toHaveLength(1);
-    // the LLM's pick is the loaded set, not the reranker's
     expect(loaded(w.generator.requests[1])).toEqual(["docs___write"]);
     expect(automatic(w.events)).toEqual([["auto:test:m", true]]);
     expect(w.asked).toEqual([]);

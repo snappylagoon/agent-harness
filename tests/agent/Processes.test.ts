@@ -10,7 +10,6 @@ import { AiToolInvocationSchema, aiToolListOf } from "@agent-harness/agent/tools
 import { PROCESS_NAME_PREFIX } from "@agent-harness/agent/tools/Processes";
 import { sessionWorkspaces } from "@agent-harness/agent/tools/Workspaces";
 
-// The process tools: a process that outlives the call, is stopped by closing stdin, then by killing its tree, and belongs to its session.
 
 const A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -22,7 +21,6 @@ process.stdin.on("end", () => { console.log("bye"); process.exit(0); });
 console.log("ready");
 setInterval(() => {}, 1000);`;
 const SLEEPER = `setInterval(() => {}, 1000);`;
-// ignores its stdin, and starts a child that does the same: both must die
 const STUBBORN = `const child = Bun.spawn(["bun", ${JSON.stringify(slashed(join(base, "sleeper.ts")))}], { stdio: ["ignore", "ignore", "ignore"] });
 console.log("child:" + child.pid);
 console.log("ready");

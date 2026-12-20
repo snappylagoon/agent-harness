@@ -3,9 +3,7 @@ import type { InboundHookRecord, IWebhookStore } from "@agent-harness/storage";
 import { type SecretPort, WEBHOOK_SOURCE_PREFIX } from "./Service";
 import { DEFAULT_TOLERANCE_SECONDS, generateSecret, verify } from "./Signature";
 
-/** The largest body an inbound hook takes (bytes); a larger one is refused with 413. */
 export const INBOUND_MAX_BODY_BYTES = 65536;
-/** How long a `webhook-id` is remembered: far longer than twice the timestamp window, so a replay inside the window is always caught. */
 export const INBOUND_SEEN_TTL_MS = 24 * 60 * 60 * 1000;
 export const INBOUND_HOOK_NAME = /^[a-z0-9_-]{1,64}$/;
 
@@ -15,7 +13,6 @@ export const InboundHeader = {
   Signature: "webhook-signature",
 } as const;
 
-/** What `receive` decided, with the HTTP status the API answers. */
 export const InboundOutcome = {
   Accepted: "accepted",
   NotFound: "not_found",
@@ -46,7 +43,6 @@ export type InboundWebhooksOptions = {
   toleranceSeconds?: number;
 };
 
-/** A header value by name, whatever the case of the key (a plain record or `Headers`). */
 export type InboundHeaders = Headers | Record<string, string | undefined>;
 
 function header(headers: InboundHeaders, name: string): string | undefined {
@@ -61,7 +57,6 @@ function header(headers: InboundHeaders, name: string): string | undefined {
   return undefined;
 }
 
-/** The body as the event's `data`: the parsed JSON object, or `{ raw }` when it is not a JSON object. */
 function bodyData(body: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(body) as unknown;
@@ -69,12 +64,10 @@ function bodyData(body: string): Record<string, unknown> {
       return parsed as Record<string, unknown>;
     }
   } catch {
-    // not JSON: kept as text
   }
   return { raw: body };
 }
 
-/** Inbound hooks: `POST /api/v1/hooks/<name>` verified by its signature, published once on the bus. */
 export class InboundWebhooks {
   private readonly now: () => number;
 
@@ -86,7 +79,6 @@ export class InboundWebhooks {
     return new Date(at).toISOString();
   }
 
-  /** The secret is returned here once; only its reference is stored. */
   async create(input: { name: string; enabled?: boolean }): Promise<{ hook: InboundHookRecord; secret: string }> {
     if (!INBOUND_HOOK_NAME.test(input.name)) {
       throw new InboundHookNameError(input.name);
@@ -121,10 +113,6 @@ export class InboundWebhooks {
     return true;
   }
 
-  /**
-   * One delivery. The signature is checked before the seen-id table is touched, so a forger cannot burn ids; the event
-   * carries the body (already capped) and nothing of the secret.
-   */
   async receive(name: string, headers: InboundHeaders, rawBody: Uint8Array | string): Promise<InboundResult> {
     const { store } = this.options;
     const hook = await store.getInboundHook(name);

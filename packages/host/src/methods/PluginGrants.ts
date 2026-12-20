@@ -1,7 +1,3 @@
-/**
- * `plugins.grants.approve`, `plugins.grants.deny` and `plugins.grants.revoke` (docs/PLUGIN_CAPABILITIES.md, "Grants"): a person changes a
- * plugin's grant. The agent never can: a service caller is refused here, and the plugin ctx has no such call.
- */
 
 import { AiCallerKind, AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
@@ -24,7 +20,6 @@ const person = (caller: AiCaller): string => {
   return caller.id;
 };
 
-/** Put the plugin back through its mount so what the grant changed takes effect (a non-bundled plugin only; a failed remount shows in its row). */
 async function remount(host: GrantHost, id: string): Promise<PluginListed> {
   const plugin = host.kernel.snapshot().plugins.find((row) => row.id === id);
   if (plugin !== undefined && plugin.trust !== PluginTrust.Bundled && plugin.enabled) {
@@ -33,7 +28,6 @@ async function remount(host: GrantHost, id: string): Promise<PluginListed> {
   return listPlugins(host).items.find((row) => row.id === id) as PluginListed;
 }
 
-/** `plugins.grants.approve`: a capability that needs two approvals takes a `confirmationId` and stays requested after the first. */
 export async function approvePluginGrant(host: GrantHost, input: Named & { readonly confirmationId?: string; readonly expiry?: GrantExpiry }): Promise<PluginListed> {
   const grantedBy = person(input.caller);
   const outcome = await host.pluginGrants.approve(input.id, input.capability, {

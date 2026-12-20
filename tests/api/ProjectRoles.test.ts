@@ -10,7 +10,6 @@ import type { Bus } from "@agent-harness/event-bus";
 import { ANN, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// `sessions.watch` admits a subscriber per event through `canViewSession`: a project's viewer is told of its bound session, a non-member is not.
 
 const VERA = AiCallerSchema.parse({ id: "vera" });
 const OUT = AiCallerSchema.parse({ id: "out" });
@@ -21,7 +20,6 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(cleanup);
 
-/** The `sessions.watch` items `who` gets from `after` until `ms` pass (a test never waits for ever). */
 async function watched(who: typeof ANN, after: number, ms = 1500): Promise<StreamItem[]> {
   const abort = new AbortController();
   const context = { host: running.host, caller: { caller: who, tenant: "default", scopes: ["*"] }, signal: abort.signal } as unknown as CallContext;

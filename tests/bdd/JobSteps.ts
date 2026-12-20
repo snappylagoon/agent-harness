@@ -6,9 +6,7 @@ import type { AiJobRecord } from "@agent-harness/agent/tools/Jobs";
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// ── background jobs, on our own loop with a scripted model ──────────────────
 
-/** Everything the model was sent, as text: each message's text, and each request's messages as JSON (tool results are blocks). */
 const sentToModel = (world: World): string[] =>
   (world.generator?.requests ?? []).flatMap((request) => [
     ...chatSaid(request).map((said) => said.text),
@@ -16,7 +14,6 @@ const sentToModel = (world: World): string[] =>
   ]);
 
 const handleOf = (world: World): string => {
-  // the job's own announcement is the id on every harness and provider; a scripted model's requests are the fallback
   const started = world.events.find((event) => event.kind === "job.started") as { jobId?: string } | undefined;
   if (started?.jobId !== undefined) {
     return started.jobId;

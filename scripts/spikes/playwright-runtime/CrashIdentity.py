@@ -59,7 +59,6 @@ with binary.open('rb') as image:
     print(json.dumps(result, indent=2))
 
 if '--check-symbols' in sys.argv:
-    # Explicit public HEAD requests only; never download or auto-run debugger tools.
     symbol_id = result['pdb_guid'].replace('-', '').upper() + str(result['pdb_age'])
     prefix = 'https://chromium-browser-symsrv.commondatastorage.googleapis.com/' + result['pdb'] + '/' + symbol_id + '/'
     start = time.monotonic()

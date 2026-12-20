@@ -1,5 +1,3 @@
-// Refreshes the vendored spec: bun packages/openrouter/scripts/UpdateSpec.ts <path-or-url>
-// Reads (or fetches, with a timeout) the full OpenRouter spec, prunes it, writes spec/ and its meta.
 import { readFileSync } from "node:fs";
 import { SPEC_DIR, SPEC_SOURCE_URL, writePruned } from "./Prune.ts";
 

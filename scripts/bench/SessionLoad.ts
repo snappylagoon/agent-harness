@@ -1,9 +1,3 @@
-/**
- * Session load bench (docs/STORAGE.md, "Session load"): a long session on a temporary SQLite/libSQL file, then the read the chat makes
- * when a session opens (`getTranscript`), counted in storage operations and timed. Never touches the app's data folder.
- *
- *   bun scripts/bench/SessionLoad.ts [turns=300] [calls=3] [outputBytes=2000]
- */
 
 import { MikroUnit } from "../../packages/storage/src/orm/mikro/Unit";
 import { getTranscript, listTimelines } from "../../packages/sessions/src/services/SessionReads";

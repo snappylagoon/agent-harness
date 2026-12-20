@@ -5,7 +5,6 @@ import { RowIndicator, SortMode, groupSessions, matchesQuery, ownerLabel, rowInd
 import type { AttentionItem, SessionRow } from "@agent-harness/app/features/sidebar/Grouping";
 import { formatShort } from "@agent-harness/app/lib/Format";
 
-// The sidebar's session list as data: the filter, the two groups, the order, the short time.
 
 const NOW = Date.parse("2026-05-10T12:00:00Z");
 const ago = (seconds: number): string => new Date(NOW - seconds * 1000).toISOString();
@@ -88,14 +87,14 @@ describe("rowIndicatorOf", () => {
 });
 
 describe("matchesQuery", () => {
-  const item = row("session-7", "Budget review", 5, "agent-harness", "demo:fast");
+  const item = row("session-7", "Budget review", 5, "example-project", "demo:fast");
 
   test.each([
     ["", true],
     ["budget", true],
     ["REVIEW budget", true],
     ["demo:fast", true],
-    ["atlas", true],
+    ["example", true],
     ["session-7", true],
     ["budget travel", false],
   ])("%j gives %p", (query, fits) => {

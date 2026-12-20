@@ -7,8 +7,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { closeInspect } from "@agent-harness/app/features/inspect/Inspect";
 import { SkillReferenceSource, SkillReferenceStatus } from "../../packages/core/src/SkillReferences";
 
-// What a skill refers to, in the app (docs/TOOL_GROUPS.md, "Skill references in the app") on the demo world: the badge of a skill row, the References section of its
-// inspect dialog and the "Used by skills" line of the Tools tab.
 
 releaseDom();
 beforeEach(() => {

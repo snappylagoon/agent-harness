@@ -48,7 +48,6 @@ import { AT, SETTINGS, answering, assistant, asking, contextOf, user } from "./s
 const usage = (inputTokens: number, outputTokens: number): object => ({ inputTokens, outputTokens });
 
 describe("AiLoopBudget", () => {
-  // every limit is unset until a person or an agent file sets it: unset and null are both "no limit", a number is a limit
   test.each(["maxSteps", "maxTotalTokens", "maxSeconds", "maxCostUsd", "maxOperationTokens"] as const)("%s: unset is no limit, null is no limit, a number is kept", (key) => {
     const read = (input: Record<string, unknown>): unknown => (AiLoopBudgetSchema.parse(input) as Record<string, unknown>)[key];
     expect([read({}), read({ [key]: null }), read({ [key]: 7 })]).toEqual([null, null, 7]);
@@ -310,7 +309,6 @@ describe("the step records", () => {
       { id: "g" },
     );
     const context = contextOf([user("u1"), assistant("a1"), generated, user("u2", "x".repeat(40))], 4);
-    // 40 letters are 10 tokens, and the message has its framing (core `Tokens`)
     expect(aiAgentContextEstimatedTokens(context)).toBe(120 + 10 + 4);
   });
 
@@ -332,7 +330,6 @@ describe("the step records", () => {
     const history = [user("u0"), earlier, user("u1"), turnOnly, callOnly];
     expect(standingApproval(history, history.slice(2), "write", "ada")?.toolUseId).toBe("c1");
     expect(standingApproval(history, history.slice(2), "write", "bob")).toBeNull();
-    // the turn's approval does not outlive its turn
     expect(standingApproval(history, history.slice(4), "write", "ada")?.toolUseId).toBe("c0");
   });
 });
@@ -427,7 +424,6 @@ describe("AiTurnCause", () => {
     expect(cause.code).toBe("model_throttled");
     expect(cause.detail).toEqual({ error_kind: "throttle", provider_code: "ThrottlingException" });
     expect(cause.message).toBe("slow down");
-    // a loop code is kept as error_code
     const loop = causeOfError({ ...error, kind: AiCallErrorKind.Transport, code: "timeout", retryable: false }, { source: "node" });
     expect(loop.detail.error_code).toBe("timeout");
     expect(loop.retryable).toBe(false);
@@ -610,7 +606,6 @@ describe("AiAgentConfig", () => {
     expect(aiAgentConfigOverriddenBy(agent, null)).toBe(agent);
   });
 
-  // [limit, the agent's, the request's, what the turn gets]
   const narrowing: readonly (readonly [string, number | undefined, number | null, number | null])[] = [
     ["maxSteps", 8, 20, 8],
     ["maxSteps", 8, 3, 3],
@@ -694,7 +689,6 @@ describe("the operations settings", () => {
     const recall = operationSettings(settings, "memory.recall");
     const resolve = operationSettings(settings, "memory.resolve");
     expect([extract.enabled, extract.options.max_items, extract.budget]).toEqual([true, 50, { max_tokens: 900 }]);
-    // the aspect options belong to the operation that inherits them: recall has its own
     expect([recall.enabled, recall.options.max_items, recall.budget]).toEqual([true, 3, { max_tokens: 900 }]);
     expect([resolve.enabled, resolve.budget]).toEqual([true, { max_tokens: 100 }]);
   });

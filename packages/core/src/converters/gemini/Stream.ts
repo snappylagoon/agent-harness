@@ -1,5 +1,3 @@
-// The `streamGenerateContent?alt=sse` stream -> ChatStreamChunk. Each SSE event is a whole `GenerateContentResponse` whose parts are
-// deltas. `createGeminiSseDecoder` turns bytes into events, `createGeminiStream` events into chunks.
 import type { ChatStreamChunk } from "@agent-harness/openrouter";
 
 import { ChatErrorType, ChatFinishReason, ReasoningDetailType } from "../Converter";
@@ -10,7 +8,6 @@ import { blockedPromptError, geminiError } from "./Errors";
 import { GEMINI_REASONING_FORMAT, GENERATED_CALL_PREFIX, SIGNATURE_ON_TEXT, SIGNATURE_ON_THOUGHT, SUMMARY_INDEX, finishOf, geminiUsage } from "./Response";
 import type { GeminiAnswer, GeminiResponse, GeminiResponseContext, GeminiUsage } from "./Response";
 
-/** One decoded event: an answer, or the `{error}` payload Gemini sends in place of one. */
 export type GeminiStreamEvent = GeminiResponse;
 
 export type GeminiSseDecoder = {
@@ -20,7 +17,6 @@ export type GeminiSseDecoder = {
 
 const UNREADABLE: GeminiStreamEvent = { error: { code: 502, message: "the stream carried an event that is not JSON", status: "INTERNAL" } };
 
-/** SSE bytes -> events. A chunk may end inside a line; an event whose data is not a JSON object becomes an `error` event. */
 export function createGeminiSseDecoder(): GeminiSseDecoder {
   const sse = createSseDecoder();
   const read = (events: ReturnType<typeof sse.push>): GeminiStreamEvent[] =>
@@ -54,7 +50,6 @@ export function createGeminiStream(ctx: GeminiResponseContext): StreamTranslator
     return chunk([{ index: 0, delta: {}, finish_reason: ChatFinishReason.Error }], { error: { code: error.status, message: error.body.error.message, metadata: error.body.error.metadata } });
   };
 
-  /** One part as one delta: its text or reasoning, its function call, its signature. */
   const onPart = (part: NonNullable<NonNullable<GeminiAnswer["candidates"]>[number]["content"]>["parts"] extends (infer P)[] | undefined ? P : never): ChatStreamChunk[] => {
     const piece: Delta = {};
     const details: NonNullable<Delta["reasoning_details"]> = [];
@@ -116,7 +111,6 @@ export function createGeminiStream(ctx: GeminiResponseContext): StreamTranslator
         return [];
       }
       if (phase !== StreamPhase.Finished) {
-        // The connection ended before a finish reason: the answer is incomplete, never a quiet success.
         return [errorChunk(statusError(502, "the stream ended before the answer was complete", ChatErrorType.Server))];
       }
       phase = StreamPhase.Done;

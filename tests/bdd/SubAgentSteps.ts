@@ -5,7 +5,6 @@ import { steps } from "./Steps";
 import type { SubAgentKind } from "./World";
 import { World } from "./World";
 
-// ── setting up sub-agents ────────────────────────────────────────────────────
 
 const WHAT: Readonly<Record<SubAgentKind, string>> = {
   files: "Reads files in the working folder and reports what they say. Give it the file name and what to find.",
@@ -52,7 +51,6 @@ steps.step("building a lead with {int} sub-agents stacked under it", (world: Wor
   world.buildChain(levels);
 });
 
-// ── what the sub-agents did ──────────────────────────────────────────────────
 
 steps.step("the lead called the sub-agent {string}", (world: World, name: string) => {
   const names = [...world.calls.values()].map((call) => call.name);

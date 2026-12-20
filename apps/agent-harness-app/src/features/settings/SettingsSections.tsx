@@ -53,23 +53,12 @@ import {
 import { DEFAULT_CHOICE } from "./TypeSettings";
 import type { ChoiceSpec, Dict, LimitField, LimitState } from "./TypeSettings";
 
-// The sections of a settings document, shared by the session types editor (the type's layer) and the session settings dialog (a session's own
-// layer over its type's): the same `SessionConfig` shape, so the same fields. Both edit a draft of the whole sparse `config`; the "Advanced
-// (JSON)" box shows that draft and edits it too, so a key the form does not know is never out of reach.
-//
-// A layer that sits over another one gives an `Origin`: what each field shows is the draft laid over the effective value, with a small badge
-// saying where the value comes from (overridden here, inherited from the type, or a default) and a "Reset to inherited" button on an override.
 
-/** What a layer over another one knows about the layers below it. */
 export type Origin = {
-  /** What the session runs with now (its saved layer laid over `inherited`), nested as the schema spells it. */
   readonly effective: Dict;
-  /** What it would run with if the layer set nothing: the type's, else the code's. */
   readonly inherited: Dict;
-  /** The layer each dotted key of `effective` came from: session, type, file or code. */
   readonly sources: Readonly<Record<string, string>>;
   readonly typeCode: string;
-  /** Whether the caller may make the layer more permissive than the one below it (an operator). */
   readonly canWiden: boolean;
 };
 
@@ -79,11 +68,9 @@ export const OriginProvider = OriginContext.Provider;
 export type SectionName = "model" | "approvals" | "tasks" | "automations" | "memory" | "limits" | "tools" | "browser" | "advanced";
 
 
-// ── the draft ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type SettingsForm = ReturnType<typeof useSettingsForm>;
 
-/** The state of one edit of a layer: the draft document, the JSON box that mirrors it, and what is wrong with a field. */
 export function useSettingsForm(stored: Dict | undefined) {
   const start = stored ?? {};
   const [draft, setDraft] = useState<Dict>(start);
@@ -107,9 +94,7 @@ export function useSettingsForm(stored: Dict | undefined) {
   return { draft, setDraft, edit, advanced, setAdvanced, advancedError, setAdvancedError, report, blocked: Object.keys(errors).length > 0 || advancedError !== null };
 }
 
-// ── the pieces ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A category of the form: its title and help, then its settings joined in one group of rows (`Group.tsx`). */
 function Section({ title, help, children }: { title: string; help: string; children: ReactNode }) {
   return (
     <SettingsCategory title={title} description={help}>
@@ -118,7 +103,6 @@ function Section({ title, help, children }: { title: string; help: string; child
   );
 }
 
-/** Where one field's value comes from, and how to give up an override. Nothing in the types editor, which has no layer below it. */
 function Source({ path, draft, edit }: { path: string; draft: Dict; edit: (next: Dict) => void }) {
   const origin = useContext(OriginContext);
   if (origin === null) {
@@ -126,7 +110,6 @@ function Source({ path, draft, edit }: { path: string; draft: Dict; edit: (next:
   }
   const overridden = getIn(draft, path) !== undefined;
   const from = origin.sources[path];
-  // a key the saved layer sets and the draft no longer does: reset, and given back when saved
   const text = overridden ? "Overridden for this session" : from === "type" ? `Inherited from ${origin.typeCode}` : from === "agent" ? "From the bound agent" : from === "session" ? "Inherited (reset, not saved yet)" : "Default";
   return (
     <span className="flex flex-wrap items-center gap-2 text-xs" data-source={overridden ? "session" : (from ?? "code")} data-path={path}>
@@ -140,7 +123,6 @@ function Source({ path, draft, edit }: { path: string; draft: Dict; edit: (next:
   );
 }
 
-/** Says in place that the profile named does not exist (it then adds no restriction); nothing while the list is not loaded. */
 function MissingProfile({ name }: { name: string }) {
   const list = useBrowserProfileList();
   const missing = missingProfileName(name, list.data);
@@ -151,13 +133,11 @@ function MissingProfile({ name }: { name: string }) {
   );
 }
 
-/** One limit: the number, and where the field allows it a "No limit" switch. A number that cannot be saved is said in place and blocks Save. */
 function LimitRow({ field, state, onChange, onError, source }: { field: LimitField; state: LimitState; onChange: (state: LimitState) => void; onError: (error: string | null) => void; source: ReactNode }) {
   const [text, setText] = useState(limitText(field, state));
   const parsed = parseLimit(field, text);
   const off = isNoLimit(field, state);
   const stateKey = state.kind === "value" ? `value:${state.value}` : state.kind;
-  // the draft changed from elsewhere (the Advanced box, a reset): show it
   useEffect(() => {
     const typed = parseLimit(field, text);
     if (!typed.ok || !sameLimit(typed.state, state)) {
@@ -220,8 +200,7 @@ function LimitRow({ field, state, onChange, onError, source }: { field: LimitFie
   );
 }
 
-/** A whole number of at least 1, or blank for the engine's own. */
-function CountRow({ label, help, value, fallback, onChange, onError, source }: { label: string; help: string; value: number | undefined; /** What the engine uses when blank: shown in the box, marked as the default. */ fallback: number; onChange: (value: number | undefined) => void; onError: (error: string | null) => void; source: ReactNode }) {
+function CountRow({ label, help, value, fallback, onChange, onError, source }: { label: string; help: string; value: number | undefined;  fallback: number; onChange: (value: number | undefined) => void; onError: (error: string | null) => void; source: ReactNode }) {
   const [text, setText] = useState(value === undefined ? "" : String(value));
   const parsed = parseCount(label, text);
   useEffect(() => {
@@ -280,10 +259,6 @@ function Choose({ label, help, value, choices, onChange, source }: { label: stri
 
 const LABEL_WIDTH: Readonly<Record<MemoryLabelsMode, number>> = { off: 0, existing: 1, create: 2 };
 
-/**
- * What the model may do with labels: three radio choices, each with what it means, and a way to the labels themselves. A session may not allow
- * more than its type does unless the caller is an operator (`held` is what it inherits; the wider choices are disabled).
- */
 function LabelsChoice({ value, onChange, disabled, held, source }: { value: MemoryLabelsMode; onChange: (mode: MemoryLabelsMode) => void; disabled: boolean; held: MemoryLabelsMode | undefined; source: ReactNode }) {
   return (
     <SettingsRow
@@ -315,12 +290,7 @@ function LabelsChoice({ value, onChange, disabled, held, source }: { value: Memo
   );
 }
 
-// ── the sections ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * The sections of a settings form over `form`'s draft. `without` leaves sections out (the session dialog keeps the model to the selector that
- * the composer shares). With an `OriginProvider` above, every field shows the draft over the effective value, with its source.
- */
 export function SettingsSections({ form, without = [], subject = "this type" }: { form: SettingsForm; without?: readonly SectionName[]; subject?: string }) {
   const origin = useContext(OriginContext);
   const tasksAvailable = useTaskBoardAvailable();

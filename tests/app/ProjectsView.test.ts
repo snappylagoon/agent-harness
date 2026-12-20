@@ -18,7 +18,6 @@ import {
 import type { ProjectsViewEvent, ProjectsViewState, ProjectSummaryView } from "@agent-harness/app/features/projects/ProjectsView";
 import type { ProjectView } from "@agent-harness/app/features/settings/Projects";
 
-// The Projects page's view state (features/projects/ProjectsView.ts): the reducer's transitions, the filter, search and sort over the rows, and the body's state.
 
 const start = initialState("list");
 const settings = { kind: DialogKind.Settings, projectId: "p1" } as const;

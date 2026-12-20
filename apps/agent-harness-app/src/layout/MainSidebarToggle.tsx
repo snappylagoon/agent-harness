@@ -3,7 +3,6 @@ import { cn } from "cn";
 
 import { Tip, TooltipGroup } from "../features/sidebar/Tip";
 
-/** One sidebar control for the owner's main header or workspace tab band at every width. */
 export function MainSidebarToggle({ className }: { className?: string }) {
   return (
     <TooltipGroup>

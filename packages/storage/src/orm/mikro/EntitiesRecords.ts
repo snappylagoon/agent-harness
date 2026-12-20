@@ -1,11 +1,3 @@
-/**
- * The mikro adapter's schema, part: messages, tool calls, feedback, summaries, traces (and, beside them, the usage
- * ledger). Same rules as `EntitiesCore.ts`: one `EntitySchema` per table (`Columns.ts`),
- * property for property the record's fields.
- *
- * Declared here: message feedback's composite foreign key onto its message and a tool call's `repairOf` self reference onto the
- * call it repaired (both `constraint`, `Columns.ts`), and the rating checks.
- */
 
 import { hotIndexesFor } from "./Indexes";
 import type { EntitySchema } from "@mikro-orm/core";
@@ -69,7 +61,6 @@ export const SessionToolCallEntity: EntitySchema<any> = table(
     state: text("state"),
     deadline: epoch("deadline"),
     repairOf: nullableText("repair_of"),
-    // the foreign key onto the call this one repairs, in the same turn (shares turn_id and repair_of: no column of its own)
     fk_repaired: constraint(() => SessionToolCallEntity, ["turn_id", "repair_of"], ["turn_id", "call_id"]),
     parkedToken: text("parked_token", { nullable: true, unique: true }),
     call: typedJson(AiToolCallSchema, "call"),
@@ -129,7 +120,6 @@ export const SessionSummaryEntity: EntitySchema<any> = table(
   },
 );
 
-/** The rating fields every feedback record has, as fresh properties for each feedback table. */
 const rating = (): Record<string, Record<string, unknown>> => ({
   reviewedBy: text("reviewed_by", { primary: true }),
   rating: integer("rating"),
@@ -140,7 +130,6 @@ const rating = (): Record<string, Record<string, unknown>> => ({
   updatedAt: epoch("updated_at"),
 });
 
-/** A rating is 1, 2 or 3 (`SessionRating`): the database says so too. */
 const ratingCheck = (name: string): Record<string, unknown> => ({ checks: [{ name, expression: "rating in (1, 2, 3)" }] });
 
 export const SessionTurnFeedbackEntity: EntitySchema<any> = table(
@@ -159,14 +148,12 @@ export const SessionMessageFeedbackEntity: EntitySchema<any> = table(
   {
     turnId: text("turn_id", { primary: true }),
     messageId: text("message_id", { primary: true }),
-    // the foreign key onto the message the rating is about (shares turn_id and message_id: no column of its own)
     fk_message: constraint(() => SessionMessageEntity, ["turn_id", "message_id"], ["turn_id", "id"]),
     ...rating(),
   },
   ratingCheck("ck_session_message_feedback_rating"),
 );
 
-// What each generated message used and cost: a ledger with no foreign keys (what was spent stays spent when a session goes).
 export const SessionMessageUsageEntity: EntitySchema<any> = table(
   "SessionMessageUsage",
   "session_message_usage",
@@ -212,8 +199,6 @@ export const SessionUsageItemEntity: EntitySchema<any> = table("SessionUsageItem
   costUsd: nullableText("cost_usd"),
 });
 
-// What each generated message's request was made of: beside the usage ledger, in a table of its own so a store made before it gets it
-// from `createSchema` (which adds missing tables, never columns). No foreign keys, like the ledger.
 export const SessionMessageContextEntity: EntitySchema<any> = table(
   "SessionMessageContext",
   "session_message_context",
@@ -238,7 +223,6 @@ export const SessionMessageContextEntity: EntitySchema<any> = table(
   { indexes: [{ name: "ix_session_message_context_session", properties: ["sessionId"] }] },
 );
 
-//** This group's entities, in the order `createSchema` may make them. */
 export const RECORDS_ENTITIES: readonly EntitySchema<any>[] = [
   SessionMessageEntity,
   SessionTurnTraceEntity,
@@ -253,7 +237,6 @@ export const RECORDS_ENTITIES: readonly EntitySchema<any>[] = [
   SessionMessageContextEntity,
 ];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const RECORDS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   SessionMessage: { entity: SessionMessageEntity, fields: ["turnId", "id", "sequence", "message", "createdAt"] },
   SessionTurnTrace: {

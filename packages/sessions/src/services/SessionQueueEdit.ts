@@ -1,22 +1,3 @@
-/**
- * Changing what waits in the queue: `promoteRequest`, and the edit lease (`beginQueueEdit`, `commitQueueEdit`,
- * `cancelQueueEdit`), plus `releaseExpiredLeases` for the sweep.
- *
- * **Promote** turns a queued `message` into a `steer` (`inject`) of the turn in flight, in one step. The row is **reused**: its
- * `kind` and `disposition` change and `options.promoted_at` says so; the id, the author, the text, the idempotency key and the
- * place in the queue stay. Nothing is deleted and nothing is created, so there is no instant at which the message is in
- * neither group or in both, and a retry finds the same request (it is already a queued steer: it is returned as it is). The turn
- * takes it up as it takes any steer; if the turn ends first, the drain makes it the next turn's message again.
- *
- * **Edit lease.** A person edits a queued message's text in place: `beginQueueEdit` takes the session's one lease (or renews
- * it, for the holder that shows its lease id), `commitQueueEdit` replaces the text and releases it, `cancelQueueEdit`
- * releases it. While a lease is live the drain is held (`QueueDrain.ts`), so the message cannot become a turn under the
- * editor. The lease lasts `queue.editLeaseSeconds` (120) from the clock; one past its time holds nothing and its commit is
- * refused (`queue_lease_expired`: the text is the caller's to keep). A queue that waited out an edit drains right after the
- * release, and the sweep (`releaseExpiredLeases`) drains the sessions whose lease ran out with nobody looking.
- *
- * Who may: the request's author, or whoever may administer the session (as `withdrawRequest`). Nothing here commits.
- */
 
 import type { AiCaller } from "@agent-harness/core";
 import { assertNever } from "@agent-harness/core";
@@ -52,7 +33,6 @@ import { loadRunSettings } from "./TurnRunner";
 const requestMissing = (requestId: string): SessionNotFound =>
   new SessionNotFound("request_not_found", `no request ${requestId} in this session`);
 
-/** The session (locked) and the request (locked) the caller may change: its author, or whoever may administer the session. */
 async function loadOwned(
   env: SessionEnv,
   caller: AiCaller,
@@ -70,7 +50,6 @@ async function loadOwned(
   return { session, request };
 }
 
-/** A change of the queue is a change of the session: its `updatedAt` moves, so a `sessions.watch` listener looks again. */
 async function touch(env: SessionEnv, session: Session): Promise<void> {
   session.updatedAt = env.clock.now();
   await env.uow.sessions.save(session);
@@ -83,20 +62,13 @@ export type PromoteRequestInput = {
 };
 
 export type PromoteRequestOutput = {
-  /** The request as it is now: a queued steer (`kind: steer`, `disposition: inject`). */
   readonly request: SessionRequest;
 };
 
-/**
- * Make a queued message a steer of the turn in flight. Refused: `request_not_queued` (it is not waiting, or is not a
- * message), `queue_locked` (it is being edited), `nothing_to_steer` (no turn is running: it will simply be the next turn),
- * `not_steerable` (the running turn's harness takes no message before it ends). A request already promoted is returned as it is.
- */
 export async function promoteRequest(env: SessionEnv, input: PromoteRequestInput): Promise<PromoteRequestOutput> {
   const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
   requireState(session, [SessionState.Active, SessionState.Suspended], "take a steer");
   if (request.state === SessionRequestState.Queued && request.kind === SessionRequestKind.Steer && requestPromotedAt(request) !== null) {
-    // a retry: it is a steer already
     return { request };
   }
   if (request.state !== SessionRequestState.Queued || request.kind !== SessionRequestKind.Message) {
@@ -126,14 +98,12 @@ export type BeginQueueEditInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;
   readonly requestId: string;
-  /** The lease the caller holds: shown to renew it; left out to take one. */
   readonly leaseId?: string | null;
 };
 
 export type BeginQueueEditOutput = {
   readonly leaseId: string;
   readonly expiresAt: Date;
-  /** The request as it is now (its text is what the editor loads). */
   readonly request: SessionRequest;
 };
 
@@ -142,12 +112,6 @@ async function leaseSeconds(env: SessionEnv, session: Session): Promise<number> 
   return queue.editLeaseSeconds || DEFAULT_QUEUE_EDIT_LEASE_SECONDS;
 }
 
-/**
- * Take the session's edit lease on a queued message, or renew it (the holder shows its `leaseId`). Refused:
- * `request_not_queued` (not waiting), `not_editable` (a steer: only a queued message is edited), `queue_locked` (another editor
- * holds the queue, or this caller has no lease id for it), `queue_lease_expired` and `queue_lease_lost` (a renewal of a lease
- * that ran out, or that is gone).
- */
 export async function beginQueueEdit(env: SessionEnv, input: BeginQueueEditInput): Promise<BeginQueueEditOutput> {
   const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
   if (request.state !== SessionRequestState.Queued) {
@@ -173,7 +137,6 @@ export async function beginQueueEdit(env: SessionEnv, input: BeginQueueEditInput
       if (asked !== null) {
         throw new SessionConflict(asked === state.lease.id ? "queue_lease_expired" : "queue_lease_lost", "the edit lease ran out");
       }
-      // nobody holds it any more: it is removed and a new one taken, in this step
       await releaseLease(env, state.lease, QueueEditOutcome.Expired);
       break;
     }
@@ -198,22 +161,14 @@ export type CommitQueueEditInput = {
   readonly sessionId: string;
   readonly requestId: string;
   readonly leaseId: string;
-  /** The new text. */
   readonly message: string;
 };
 
 export type CommitQueueEditOutput = {
   readonly request: SessionRequest;
-  /** The `pending` turn the release let the queue start, if any: run it. */
   readonly turn: SessionTurn | null;
 };
 
-/**
- * Replace a queued message's text in place and release the lease. The request keeps its id, its place and its key; `edited_at`
- * says when. The text is checked as a send's is (not empty; the deployment's `user_prompt_submit` gate). Refused:
- * `queue_lease_lost` (no such lease), `queue_lease_expired` (it ran out: nothing is changed, the text is the caller's),
- * `request_not_queued`. A retry with the lease that did it returns the request as it is.
- */
 export async function commitQueueEdit(env: SessionEnv, input: CommitQueueEditInput): Promise<CommitQueueEditOutput> {
   const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
   const state = await leaseState(env, session.id);
@@ -245,8 +200,6 @@ export async function commitQueueEdit(env: SessionEnv, input: CommitQueueEditInp
   if (input.message.trim() === "") {
     throw new SessionRefused("empty_user_message", "a message cannot be empty");
   }
-  // the text is replaced; what else the message carries stays: its files and the skill bodies it was sent with (the edit does not read the new text for skills again)
-  // a command's two parts (the typed line, the expansion) are not kept: a message that was a command is expanded again from the new line
   const wasCommand = request.content.content.some((block) => block.kind === "text" && block.source?.kind === TextSourceKind.CommandLine);
   const kept = request.content.content.filter((block) => block.kind !== "text" || block.source?.kind === TextSourceKind.Skill);
   let content = AiMessageSchema.parse({ ...request.content, content: [{ kind: "text", text: input.message }, ...kept] });
@@ -254,7 +207,6 @@ export async function commitQueueEdit(env: SessionEnv, input: CommitQueueEditInp
     content = (await expandCommandMessage(env, session, content, input.caller)).message;
   }
   content = await gateUserPrompt(env, session, content);
-  // the lease that committed is kept on the request, so a retried commit finds its work done; a text that did not change sets no `edited_at`
   const changed = aiMessageText(content) !== aiMessageText(request.content);
   request.options = { ...request.options, [EDIT_LEASE]: input.leaseId, ...(changed ? { [EDITED_AT]: env.clock.now().toISOString() } : {}) };
   if (changed) {
@@ -278,13 +230,10 @@ export type CancelQueueEditInput = {
 };
 
 export type CancelQueueEditOutput = {
-  /** False: there was no such live lease (it ran out, or was released): nothing to do. */
   readonly released: boolean;
-  /** The `pending` turn the release let the queue start, if any: run it. */
   readonly turn: SessionTurn | null;
 };
 
-/** Give an edit up: the lease is released and the queue drains. Idempotent: a lease that is gone is not an error. */
 export async function cancelQueueEdit(env: SessionEnv, input: CancelQueueEditInput): Promise<CancelQueueEditOutput> {
   const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
   const state = await leaseState(env, session.id);
@@ -297,11 +246,9 @@ export async function cancelQueueEdit(env: SessionEnv, input: CancelQueueEditInp
 }
 
 export type ReleaseExpiredLeasesOutput = {
-  /** The `pending` turns the sweep let queues start. */
   readonly turns: readonly SessionTurn[];
 };
 
-/** The sweep: every lease past its time is removed, and the session's queue drains (the drain meets a lease on its own, but only when something asks). */
 export async function releaseExpiredLeases(env: SessionEnv, options: { readonly limit?: number } = {}): Promise<ReleaseExpiredLeasesOutput> {
   const turns: SessionTurn[] = [];
   for (const found of await env.uow.queueLeases.expired(env.clock.now(), { limit: options.limit ?? 200 })) {
@@ -310,7 +257,6 @@ export async function releaseExpiredLeases(env: SessionEnv, options: { readonly 
       await env.uow.queueLeases.delete(found.sessionId);
       continue;
     }
-    // read again, under the lock: a renewal may have come first
     const state = await leaseState(env, session.id);
     if (state.kind !== LeaseKind.Expired) {
       continue;

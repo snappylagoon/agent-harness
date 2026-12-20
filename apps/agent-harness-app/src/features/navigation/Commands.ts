@@ -10,7 +10,6 @@ export function parseWorkspaceCommand(data: Record<string, unknown>): WorkspaceC
     : null;
 }
 
-/** App-local existing bus: live commands, bounded retention, no durable host publication/replay. */
 export function createNavigationCommands(apply: (command: WorkspaceCommand) => void, bus: Bus = new MemoryBus({ retention: { maxEvents: 64 } })) {
   const abort = new AbortController();
   const seen = new Set<string>();

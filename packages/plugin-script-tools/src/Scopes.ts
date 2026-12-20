@@ -4,10 +4,6 @@ import { join, resolve } from "node:path";
 import { readToolFolder } from "./Store";
 import type { ToolRead } from "./Store";
 
-/**
- * Where script tools live. The user scope is the app data `tools` folder; the project scope is `<project root>/.agent-harness/tools`. The project root is plain
- * data from the caller (the host binds a session to its project); it is null when the session has no project.
- */
 
 export const ToolScope = { user: "user", project: "project" } as const;
 export type ToolScope = (typeof ToolScope)[keyof typeof ToolScope];
@@ -19,7 +15,6 @@ export interface IToolRoots {
 
 export const PROJECT_TOOLS_SUBDIR = [".agent-harness", "tools"] as const;
 
-/** The tools folder of a scope; throws a clear refusal for the project scope without a project. */
 export function toolsDirOf(scope: ToolScope, roots: IToolRoots): string {
   if (scope === ToolScope.user) {
     return resolve(roots.userDir);
@@ -34,7 +29,6 @@ export interface IToolEntry {
   readonly name: string;
   readonly scope: ToolScope;
   readonly folder: string;
-  /** The tool, or null when the folder did not load. */
   readonly tool: ToolRead | null;
   readonly error: string | null;
 }
@@ -67,7 +61,6 @@ function readScope(scope: ToolScope, dir: string): IToolEntry[] {
   return entries;
 }
 
-/** Both scopes through the real loader. A project tool of the same name wins; the shadowed user tool is named in a warning. Never throws. */
 export function listTools(roots: IToolRoots): IToolListing {
   const warnings: string[] = [];
   const byName = new Map<string, IToolEntry>();

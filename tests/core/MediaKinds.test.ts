@@ -37,7 +37,6 @@ const catalogue = new InMemoryCatalogue({
 const failing = (retryable: boolean): AiCallError => aiCallError({ kind: AiCallErrorKind.Transport, code: "boom", message: "down", retryable });
 const file: MediaBytes = { bytes: new Uint8Array([1, 2]), contentType: "audio/mpeg" };
 
-/** A binding that records `<method>@<provider>:<model-or-job>` for every call and answers per provider. */
 class FakeMedia implements IAiBinding {
   readonly shape = BINDING_SHAPE_CHAT;
   readonly sent: string[] = [];
@@ -83,7 +82,6 @@ const clientOf = (binding: IAiBinding) => new AiClient(catalogue, () => binding)
 const bare: IAiBinding = { shape: BINDING_SHAPE_CHAT, async *stream() {} };
 const upload = (model: string): TranscribeRequest => ({ kind: "multipart", model, file: { ...file, filename: "a.mp3" }, fields: { model, language: "en" } });
 
-/** One call per client method, with the card and the address of a model that serves it. */
 const calls = [
   ["image", "painter", (c: AiClient, model: string) => c.imageWire({ model, prompt: "x" })],
   ["imageJobCreate", "painter", (c: AiClient, model: string) => c.imageJobCreate({ model, prompt: "x" })],

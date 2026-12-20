@@ -11,7 +11,6 @@ import type { TextEmbedder, VectorSpec } from "@agent-harness/plugin-data";
 import { storageOf } from "@agent-harness/plugin-storage/Storage";
 import type { Context } from "@agent-harness/kernel";
 
-// The vector port and the per-collection drain over a real libSQL file (brute-force adapter), with a fake embedder: no live model.
 
 const dir = mkdtempSync(join(tmpdir(), "plugin-vec-"));
 let host: IHost | undefined;
@@ -20,14 +19,12 @@ afterAll(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds
   }
 });
 
 const scope = { kind: "user", id: "u1" };
 const spec = (extra: Partial<VectorSpec> = {}): VectorSpec => ({ model: "m1", dimension: 4, metric: "cosine", ...extra });
 
-/** A deterministic vector: the words hashed into `dim` buckets. `skew` makes a model that answers a wrong size. */
 const fake = (dim: number, skew = 0): TextEmbedder => ({
   maxAttempts: 2,
   batch: 8,

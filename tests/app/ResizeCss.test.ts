@@ -6,7 +6,6 @@ const apps = join(import.meta.dir, "../../apps");
 const src = join(apps, readdirSync(apps).find((name) => name.endsWith("-app"))!, "src");
 const read = (file: string): string => readFileSync(join(src, file), "utf8");
 
-// Rules of the live resize: the drag path writes widths only; it never changes how a descendant wraps its text, and the titles keep their own single line.
 describe("resize CSS", () => {
   test.each(["index.css", "layout/shell-surfaces.css", "features/layout/dock-theme.css", "screens/chat/chat-chrome.css"])("%s: no rule in the drag path sets text-wrap or white-space", (file) => {
     const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
@@ -17,7 +16,6 @@ describe("resize CSS", () => {
     }
   });
 
-  // The fade masks pause for the drag only: the resizing rules sit under the attribute, the rest rule keeps its mask.
   const blocks = (file: string): { selector: string; body: string }[] =>
     read(file)
       .replace(/\/\*[\s\S]*?\*\//g, "")

@@ -6,7 +6,6 @@ import type { LayoutScope } from "@agent-harness/app/features/layout/Layout";
 import { closeSessionPanes, getLayout, resetLayouts, setLayout } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 
-// An archived session has no tab: closeSessionPanes closes its chat tabs in every layout (global and project) and leaves the others alone.
 
 const GLOBAL: LayoutScope = { kind: LayoutScopeKind.Global, id: "" };
 const PROJECT: LayoutScope = { kind: LayoutScopeKind.Project, id: "p1" };

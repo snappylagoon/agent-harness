@@ -8,7 +8,6 @@ import type { Frame, ServerSocket } from "./Stubs";
 
 const FAST = { initialMs: 1, maxMs: 2, jitter: 0 };
 
-/** A server that follows `turns.follow`: it pushes the log after the cursor, drops the first connection after `dropAfter` events, and replays one event too many on a resume. */
 function feedServer(log: Frame[], dropAfter: number | null = null) {
   const subscribes: Frame[] = [];
   const net = fakeWebSocket((socket: ServerSocket, frame) => {
@@ -19,7 +18,6 @@ function feedServer(log: Frame[], dropAfter: number | null = null) {
       subscribes.push(params);
       socket.send({ id: frame.id, result: { sub: `sub-${socket.index}`, cursor: params.after ?? "0" } });
       const from = Number(params.after ?? "0");
-      // a resume replays from one earlier than asked: the client must drop what it already has
       const lines = log.filter((line) => (line.e as { seq: number }).seq > (socket.index === 0 ? from : from - 1));
       const limit = socket.index === 0 && dropAfter !== null ? dropAfter : lines.length;
       for (const line of lines.slice(0, limit)) {

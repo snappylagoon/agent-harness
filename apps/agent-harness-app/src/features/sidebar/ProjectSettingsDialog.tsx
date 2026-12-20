@@ -19,11 +19,7 @@ import { ProjectRepos } from "../settings/ProjectsTab";
 import { SETTINGS_PATH } from "../settings/SettingsNav";
 import { useLast } from "../sessions/SessionDialogs";
 
-// The settings of one project, in a modal opened by the Settings button of the sidebar's project selector row (docs/APP.md, "Sidebar"). The same
-// grouped rows as the session settings dialog (`SettingsCategory`, `SettingsGroup`, `SettingsRow`), over what the engine offers for a project today:
-// its name and kind (`projects.update`), its folder, its repos (`projects.repos.*`) and its people (`projects.people.*`). Nothing else is stored.
 
-/** The kind select's value that gives the pin up, so the kind follows the repos again. */
 const FOLLOW_REPOS = "auto";
 const KIND_CHOICES = Object.keys(KIND_LABEL) as ProjectKind[];
 
@@ -154,7 +150,6 @@ function Body({ projectId, onClose }: { projectId: string; onClose: () => void }
         {detail.isError ? <ProblemAlert message={messageOf(detail.error)} /> : null}
         {detail.isPending ? <Skeleton className="h-32 w-full" aria-label="Loading project" role="status" /> : null}
         {detail.isSuccess ? (
-          // keyed by the stored copy so a save (or another writer) resets the draft to what is stored
           <>
             <GeneralSection key={detail.data.updatedAt} project={detail.data} />
             <SettingsCategory title="Repos" description="The folders this project keeps together.">
@@ -175,7 +170,6 @@ function Body({ projectId, onClose }: { projectId: string; onClose: () => void }
   );
 }
 
-/** The modal. `projectId` null is closed; the last project stays rendered while the dialog fades out. */
 export function ProjectSettingsDialog({ projectId, onClose }: { projectId: string | null; onClose: () => void }) {
   const shown = useLast(projectId);
   return (

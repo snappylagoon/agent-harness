@@ -4,7 +4,6 @@ import { PaneKind } from "@agent-harness/app/features/layout/Constants";
 import { parseLayout } from "@agent-harness/app/features/layout/Layout";
 import { syncDock } from "@agent-harness/app/features/layout/PaneHost";
 
-// A restored layout is drawn pane by pane: the library activates a new panel unless told not to, which moved a group to its Tasks tab on every restart.
 const scope = { kind: "global", id: "" } as const;
 const doc = parseLayout(
   {

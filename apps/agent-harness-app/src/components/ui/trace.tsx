@@ -109,7 +109,6 @@ function TraceCollapsibleTrigger({
   chevron,
   ...props
 }: React.ComponentProps<typeof CollapsibleTrigger> & {
-  /** Where the chevron sits: after the title, or at the end of the full-row trigger (the default). */
   chevron?: "after-title"
 }) {
   return (
@@ -132,7 +131,6 @@ function TraceCollapsibleTrigger({
   )
 }
 
-/** The chevron of a trace trigger placed after its title (`chevron="after-title"`), at the end of the label instead of the full row. */
 function TraceChevron() {
   return (
     <TraceIcon className="transition-transform group-aria-expanded/trace-collapsible-trigger:rotate-90">

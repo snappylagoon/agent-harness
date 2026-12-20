@@ -4,17 +4,11 @@ import { ComputerShellFactKind } from "./Shell";
 import type { ComputerShellPort } from "./Shell";
 import { firstActiveStatus } from "./StopState";
 
-/** The reason each shell fact reports to the host. `stop_all` reports no takeover: it revokes. */
 const REPORT_OF = {
   [ComputerShellFactKind.TakeoverDetected]: ComputerTakeoverReport.UserTakeover,
   [ComputerShellFactKind.ElevatedWindowFocused]: ComputerTakeoverReport.ElevatedWindow,
 } as const;
 
-/**
- * The person's controls on the native facts: a takeover or an elevated window is reported for the attached target; a double Escape revokes every active grant
- * of the sessions on screen and releases the held input. Every call is best effort: the shell holds the window and the host is the authority, so a failed
- * report leaves the host as it is and the next status shows the truth.
- */
 export function connectComputerFacts(client: AgentClient, shell: ComputerShellPort, sessionIds: () => readonly string[], changed: () => void = () => undefined): () => void {
   const statuses = (): Promise<Awaited<ReturnType<AgentClient["computer"]["status"]>>[]> =>
     Promise.all(sessionIds().map((sessionId) => client.computer.status({ sessionId }).catch(() => null))).then((all) => all.filter((s) => s !== null));

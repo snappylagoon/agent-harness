@@ -11,7 +11,6 @@ import { DEMO_PROMPT_ID } from "@agent-harness/app/lib/Wire";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The history panel (list, compare, restore dialog) in the DOM, on the demo world: a prompt saved three times. Registered by `Ui.test.tsx`.
 
 async function mount(disabledReason?: (row: HistoryRow) => string | null) {
   const demo = createDemoBackend({ validate: true });
@@ -87,7 +86,7 @@ export function historyTests(): void {
     test("a stale version shows the host's refusal in the dialog and keeps it open", async () => {
       const ui = await mount();
       const dialog = await ui.openRestore(1);
-      await ui.demo.client.prompts.set({ id: DEMO_PROMPT_ID, text: ui.base.replace("Aim for about", "Aim near") }); // another writer: v4
+      await ui.demo.client.prompts.set({ id: DEMO_PROMPT_ID, text: ui.base.replace("Aim for about", "Aim near") });
       fireEvent.click(await waitFor(() => within(dialog).getByRole("button", { name: "Restore" })));
       const alert = await waitFor(() => within(dialog).getByRole("alert"));
       expect(alert.textContent).toContain("(version_conflict)");

@@ -14,12 +14,10 @@ import { isOperationId, OPERATIONS, selfEditTerminal, SelfEditPhase, OperationAt
 export const SelfEditUsageState = { Priced: "priced", Unavailable: "unavailable" } as const;
 export const SelfEditUsageUnavailable = { Fence: "fence_changed", Parent: "parent_provenance", History: "history_incomplete", Descendant: "descendant_provenance", Unsettled: "descendant_unsettled", Ledger: "ledger_incomplete", Unpriced: "unpriced_usage", Bounds: "enumeration_bound", Read: "read_unavailable" } as const;
 type Reason = (typeof SelfEditUsageUnavailable)[keyof typeof SelfEditUsageUnavailable];
-/** Actual original binding input and env.worker; never a client-selected/latest-turn scope. */
 export interface SelfEditUsageContext { readonly parentTurnId: string; readonly startAttempt: number; readonly worker: string }
 export const SelfEditUsageScope = { AsOf: "as_of", Terminal: "terminal" } as const;
 export type SelfEditUsageResult = { readonly state: typeof SelfEditUsageState.Priced; readonly costUsd: string; readonly totals: UsageTotals; readonly turnIds: readonly string[]; readonly asOfParentTurnId: string; readonly asOfParentSeq: number }
   | { readonly state: typeof SelfEditUsageState.Unavailable; readonly reason: Reason };
-/** Settled database ledger evidence only; never proof that native consumers stopped. */
 export type SelfEditTerminalUsageResult = { readonly state: typeof SelfEditUsageState.Priced; readonly scope: typeof SelfEditUsageScope.Terminal; readonly costUsd: string; readonly totals: UsageTotals; readonly turnIds: readonly string[]; readonly turnSequences: readonly { readonly turnId: string; readonly seq: number }[] }
   | { readonly state: typeof SelfEditUsageState.Unavailable; readonly reason: Reason };
 type UsageRead = { readonly scope: typeof SelfEditUsageScope.AsOf; readonly context: SelfEditUsageContext } | { readonly scope: typeof SelfEditUsageScope.Terminal };
@@ -34,13 +32,11 @@ function jsonObject(text: unknown): Record<string, unknown> | null {
   try { const parsed = z.record(z.string(), z.unknown()).safeParse(JSON.parse(text)); return parsed.success ? parsed.data : null; } catch { return null; }
 }
 
-/** Committed ledger snapshot only. Caller owns the short reader UoW; no commit, pricing or budget decisions here. */
 export async function readSelfEditUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob, context: SelfEditUsageContext): Promise<SelfEditUsageResult> {
   const result = await readUsage(unit, expectedJob, { scope: SelfEditUsageScope.AsOf, context });
   return result.state === SelfEditUsageState.Unavailable || "asOfParentTurnId" in result ? result : { state: SelfEditUsageState.Unavailable, reason: SelfEditUsageUnavailable.Read };
 }
 
-/** All canonical parents and descendants, after ledger-settled job completion. Caller owns the short reader UoW. */
 export async function readSelfEditTerminalUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob): Promise<SelfEditTerminalUsageResult> {
   const result = await readUsage(unit, expectedJob, { scope: SelfEditUsageScope.Terminal });
   return result.state === SelfEditUsageState.Unavailable || "turnSequences" in result ? result : { state: SelfEditUsageState.Unavailable, reason: SelfEditUsageUnavailable.Read };
@@ -112,8 +108,6 @@ async function readUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob, mod
       requireProof(depth < 64 && selected.size < 16384, SelfEditUsageUnavailable.Bounds);
       requireProof(!selected.has(turn.id) && turn.sessionId === session.id && turn.tenant === job.tenant && callerMatches(turn, job), SelfEditUsageUnavailable.Descendant);
       if (!rootParent || !held) requireProof(sessionTurnStateTerminal(turn.state) && turn.endedAt !== null, SelfEditUsageUnavailable.Unsettled);
-      // A model failure may have an unreported attempted call. Priced earlier rows
-      // prove only a partial amount, never that the failed attempt was free.
       requireProof(turn.causeCode !== AiCauseCode.ModelUnavailable && turn.errorCode !== AiCauseCode.ModelUnavailable, SelfEditUsageUnavailable.Ledger);
       const seq = await unit.events.last(turn.id);
       requireProof(seq > 0, SelfEditUsageUnavailable.History); sequences.set(turn.id, seq);
@@ -181,8 +175,6 @@ async function readUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob, mod
     for (const turn of selected.values()) {
       const rows = ledger.filter(row => row.turnId === turn.id);
       requireProof(rows.every(row => row.tenant === job.tenant && row.sessionId === turn.sessionId), SelfEditUsageUnavailable.Ledger);
-      // Operation attempts have their own journal/ledger identity, including on
-      // the live parent whose terminal usage projection does not exist yet.
       const runs = await unit.operationRuns.list({ sessionId: turn.sessionId, turnId: turn.id, limit: 4097 });
       requireProof(runs.length <= 4096, SelfEditUsageUnavailable.Bounds);
       const attemptSnapshots = new Map<string, SessionOperationAttempt[]>();

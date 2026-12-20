@@ -1,12 +1,3 @@
-/**
- * Run a command against a real PostgreSQL that lives only as long as the command:
- *
- *     bun examples/WithPostgres.ts bun test tests/sessions
- *
- * It starts the `embedded-postgres` server of the storage tests (tests/bdd/storage/postgres.ts, or the one `STORAGE_PG_URL`
- * names), makes a database for the run, sets `STORAGE_URL` for the command, and stops the
- * server when the command ends. The kept unit tests (tests/db/support.ts) and the scenarios then run on PostgreSQL.
- */
 
 import { provision, shutdown } from "../tests/bdd/storage/postgres";
 

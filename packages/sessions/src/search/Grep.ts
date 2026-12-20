@@ -1,10 +1,3 @@
-/**
- * `grep` mode: a model-supplied regular expression, run in code over text a search has read. A model writes the pattern, so it
- * is bounded three ways: a length cap, a scan budget (rows) and a wall-clock timeout. A match that is running
- * cannot be interrupted in its own thread, so the pattern runs in a worker that is terminated when the time is up
- * (`grepScan`); each text is also cut at `GREP_MAX_TEXT` characters first.
- * What was not scanned is reported (`SearchBound`), never silently left out.
- */
 
 import { GREP_MAX_PATTERN, compileRegex } from "@agent-harness/core";
 import { WorkerId, workerUrl } from "@agent-harness/core/Workers";
@@ -12,19 +5,14 @@ import { refused } from "./Refused";
 import { SCAN_BOUND } from "./Rank";
 
 export { GREP_MAX_PATTERN };
-/** The most of one text a pattern is run over. */
 export const GREP_MAX_TEXT = 100_000;
-/** The longest a scan may run unless the host says, in milliseconds. */
 export const DEFAULT_SCAN_TIMEOUT_MS = 2000;
 
-/** Why a search did not look at everything it reaches, and the bound that stopped it. */
 export type SearchBound = {
   readonly reason: "scan_bound" | "scan_budget" | "timeout";
-  /** Rows for `scan_bound` and `scan_budget`, milliseconds for `timeout`. */
   readonly limit: number;
 };
 
-/** The pattern as JavaScript compiles it, case-insensitive. `SessionRefused`: `pattern_too_long`, `bad_pattern`, `invalid_input`. */
 export function compileGrep(pattern: string | null | undefined): RegExp {
   try {
     return compileRegex(pattern, "i");
@@ -34,10 +22,8 @@ export function compileGrep(pattern: string | null | undefined): RegExp {
 }
 
 export type ScanBudget = {
-  /** The most rows looked at. */
   readonly rows: number;
   readonly timeoutMs: number;
-  /** Milliseconds, monotonic; tests give their own. */
   readonly now?: () => number;
 };
 
@@ -45,13 +31,10 @@ export const DEFAULT_SCAN_BUDGET: ScanBudget = { rows: SCAN_BOUND, timeoutMs: DE
 
 export type Scanned<T> = {
   readonly matches: readonly { readonly item: T; readonly index: number; readonly length: number }[];
-  /** Null: the scan ended because every row was looked at, or `limit` matched. */
   readonly stopped: SearchBound | null;
 };
 
-/** The most rows sent to the worker in one message. */
 const BATCH_ROWS = 200;
-/** The most characters sent to the worker in one message. */
 const BATCH_CHARS = 2_000_000;
 
 type WorkerAnswer = {
@@ -60,14 +43,6 @@ type WorkerAnswer = {
   readonly error?: string;
 };
 
-/**
- * `items` (newest first) tested one by one with `pattern`, until `limit` matched, the row budget is spent or the time is: the
- * match of each (where it starts and how long), and what stopped the scan when it did not reach the end.
- *
- * The pattern runs in a worker, so that the time is a real bound: a pattern that backtracks without end is stopped by
- * terminating the worker when `budget.timeoutMs` has passed, and the scan reports `timeout` with what it had found. It serves
- * a grep's pattern and a glob's alike (a glob compiles to a regular expression too).
- */
 export async function grepScan<T>(
   items: readonly T[],
   textOf: (item: T) => string,
@@ -82,12 +57,12 @@ export async function grepScan<T>(
   if (items.length === 0 || limit <= 0) {
     return { matches, stopped: null };
   }
-  const url = workerUrl(WorkerId.Grep, import.meta.url); // a missing file is a WorkerMissingError naming it (docs/BUNDLE_CONTRACT.md), not a hang
+  const url = workerUrl(WorkerId.Grep, import.meta.url);
   const worker = new Worker(url);
-  (worker as Worker & { unref(): void }).unref(); // Bun's Worker has `unref`; the DOM lib's (the app's tests compile this file with it) does not
+  (worker as Worker & { unref(): void }).unref();
   const waiting: ((answer: WorkerAnswer) => void)[] = [];
   worker.onmessage = (event: MessageEvent): void => waiting.shift()?.(event.data as WorkerAnswer);
-  let failure: string | null = null; // the worker could not start or crashed: remembered, because the error can come before anything waits
+  let failure: string | null = null;
   worker.onerror = (event: ErrorEvent): void => {
     failure = `${event.message} (worker ${url})`;
     for (const wake of waiting.splice(0)) {

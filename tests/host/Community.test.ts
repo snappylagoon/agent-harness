@@ -14,8 +14,6 @@ import type { FetchLike } from "@agent-harness/plugin-marketplace";
 
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 
-// Community plugins on the host (docs/PLUGINS.md, "Community plugins"): the catalogue, the install state, the gate, and the mount of the enabled ones.
-// No network: the engine installer reads releases from a table. The state lives in a temporary folder.
 
 const dirs: string[] = [];
 const hosts: IHost[] = [];
@@ -26,7 +24,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds
     }
   }
 });
@@ -41,7 +38,6 @@ interface IRelease {
   readonly source?: string;
 }
 
-/** The release table: `latest` is whatever `releases.latest` names, and every tag is served by its tag. */
 function releases(table: Record<string, IRelease>, latest: { tag: string }): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [tag, release] of Object.entries(table)) {
@@ -55,7 +51,6 @@ function releases(table: Record<string, IRelease>, latest: { tag: string }): Rec
   return out;
 }
 
-/** The table is read on every call, so a test can add a release after the host is open. */
 const fetchOf =
   (tableOf: () => Record<string, string>): FetchLike =>
   async (url) => {
@@ -122,7 +117,6 @@ const codeOf = async (work: () => unknown): Promise<string | undefined> => {
   return undefined;
 };
 
-/** Install and turn on. */
 async function installed(host: IHost): Promise<void> {
   await allow(host);
   await host.communityInstall({ id: "clock", trusted: true });

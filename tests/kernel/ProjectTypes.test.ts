@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { bootHarness, detectProjectType, REGISTRY_KEYS } from "@agent-harness/kernel";
 import type { IKernel, IProjectTypeEntry } from "@agent-harness/kernel";
 
-// The `projectTypes` registry and `detectProjectType`: types are asked in priority order, the first match wins, a throwing type is skipped.
 
 let kernel: IKernel | undefined;
 afterEach(async () => {

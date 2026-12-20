@@ -26,10 +26,6 @@ function describe(node: ITraceNode): string {
   return `${node.title}${tokens}${timing(node)}${served(node.provenance)}`;
 }
 
-/**
- * A readable rendering of a trace: one line per step, indented under the step it hangs from, with the plugin that served it
- * (row, bundle hash, version), the tokens and the time. Everything in it is in the structured trace; nothing is added.
- */
 export function renderSessionTrace(trace: ISessionTrace): string {
   const children = new Map<string | null, ITraceNode[]>();
   for (const node of trace.nodes) {

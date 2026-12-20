@@ -10,11 +10,6 @@ import type { IHarnessPluginOptions } from "./Support";
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type Resolve = (reference: string) => Promise<string>;
 
-/**
- * `AcpHarness` for Grok. On the API-key route the key is resolved when a turn starts (never when the harness is built, so it is not
- * held while idle), given to the child's environment as `XAI_API_KEY`, and forgotten when the turn ends. A reference that names nothing
- * ends the turn failed (`secret_not_found`); the message names the reference, never a value.
- */
 class GrokHarness extends AcpHarness {
   constructor(
     private readonly keyed: Mutable<AcpHarnessOptions>,
@@ -40,7 +35,6 @@ class GrokHarness extends AcpHarness {
   }
 }
 
-/** The resolver for a plugin row: the `secrets` service when it is mounted, else `secret:env:NAME` from the process environment. */
 function resolverOf(services: Readonly<Record<string, unknown>>): Resolve {
   const store = (services.secrets as { store?: { resolve(ref: string, scope: { tenant: string; callerId: null }): Promise<string> } } | undefined)?.store;
   if (store === undefined) {
@@ -50,12 +44,6 @@ function resolverOf(services: Readonly<Record<string, unknown>>): Resolve {
   return (reference) => store.resolve(reference, { tenant, callerId: null });
 }
 
-/**
- * The Grok harness from a turn's options. Routes:
- * - the person's own login (`grok login`, cached by the CLI): the ambient route, so it needs `allowAmbientLogin: true` on the row;
- * - an API key: `apiKeySecret` names a `secret:` reference; no flag needed.
- * With neither the harness refuses to be built. The agent's model is not forwarded (the CLI picks its own).
- */
 export function grokHarness(options: Readonly<Record<string, unknown>>, plugin: IHarnessPluginOptions): AcpHarness {
   if (plugin.allowAmbientLogin !== true && plugin.apiKeySecret === undefined) {
     throw new HarnessRouteError(
@@ -74,7 +62,6 @@ export function grokHarness(options: Readonly<Record<string, unknown>>, plugin: 
   return new GrokHarness(config, reference === undefined ? null : () => resolverOf(services)(reference));
 }
 
-/** The grok CLI as the loop over ACP (`grok agent stdio`), registered as `grok`. Needs the person's own `grok` install and login. */
 export default harnessPlugin({
   name: GROK_DIALECT.harness,
   description: "the grok CLI as the loop, over ACP, on the person's own login",

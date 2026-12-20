@@ -17,12 +17,6 @@ import type { IProbeResult } from "../../packages/plugin-capability-sample/src/P
 import { SamplePlugin } from "../../packages/plugin-capability-sample/src/Names";
 import { Scope, eventTypeScope } from "@agent-harness/protocol";
 
-// The denial path of the capability sample (docs/specs/2026-12-18-plugin-sample-proof-plan.md, "The denial path"): the probe is bundled and
-// declares only hooks_observe; a bundled fixture declares no capabilities (the legacy rule). One boot, read many ways.
-// Seam difference 2: a refusal during `apply` is recorded before the host holds its kernel (`kernelRef` is set after boot), so the fact has an empty
-// `tier` and `code_hash`; the test does not assert them.
-// Seam difference from the plan: a booted plugin's ctx is not wrapped for `ctx.pluginEvents` and `ctx.data` (`guardCtx` is not applied by the
-// kernel), so those two tries are not refused with `capability_denied` and the probe leaves two audit facts, not four.
 
 const Probe = SamplePlugin.ProbeName;
 const LEGACY = "capability-sample-legacy";
@@ -47,7 +41,6 @@ beforeAll(async () => {
       { id: LEGACY, module: "held:legacy" },
     ],
     modules: { "held:legacy": legacy },
-    // the probe is a file row: the tier is bundled because the host names it so (a workspace specifier is how the app mounts it)
     grants: { get: (id, hash, wire) => grants.get(id, hash, wire), trust: () => PluginTrust.Bundled },
     onCapabilityDenied: audit.denied,
     baseUrl: pathToFileURL(`${import.meta.dir}/`).href,

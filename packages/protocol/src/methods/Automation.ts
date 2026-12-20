@@ -8,7 +8,6 @@ import { page, limitParam, cursorParam } from "../wire/Pagination";
 const id = z.string().min(1);
 const revision = z.number().int().min(1);
 const name = z.string().min(1).max(200);
-// UTF-8 bytes are checked by the service too, including direct host calls.
 const source = z.string().max(AUTOMATION_SOURCE_MAX_BYTES);
 const manifest = z.strictObject({ api_version: z.literal(1), language: z.enum(["javascript", "typescript"]) });
 const summary = z.object({ id, session_id: id, name, revision, source_sha256: z.string().regex(/^[a-f0-9]{64}$/), manifest, created_at: z.iso.datetime(), updated_at: z.iso.datetime() });

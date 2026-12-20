@@ -6,12 +6,9 @@ import { leaseOf } from "../../../db/support";
 import { StepRegistry } from "../../Gherkin";
 import { MemoryWorld, memorySteps } from "../Memory/MemorySteps";
 
-/** A scenario of search writes: the memory world, with a turn summary switched on per session type and a host's screen. */
 export class SearchJournalWorld extends MemoryWorld {
-  /** `operations.summaries.operations.turn.enabled` of the session type. */
   summaries = false;
 
-  /** The text the host's screen hides; none: the host has no screen. */
   hide: string | null = null;
 
   override hostOptions(): Partial<HostOptions> {
@@ -55,7 +52,6 @@ steps.step("the host screens text by hiding {string}", (world: SearchJournalWorl
   world.hide = text;
 });
 
-// ── what was written ──
 
 async function turnSummariesOf(world: SearchJournalWorld, name: string) {
   const rows = await world.sessionEnv.uow.summaries.turnSummariesOf(world.sessionOf(name).id);

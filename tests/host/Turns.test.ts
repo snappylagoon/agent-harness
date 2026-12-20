@@ -21,12 +21,10 @@ const bob = AiCallerSchema.parse({ id: "bob" });
 const dirs: string[] = [];
 const hosts: IHost[] = [];
 
-/** A model that holds every call until `release()`: a turn that stays running for as long as a test needs it. */
 class GatedModel extends ScriptedGenerator {
   private open: () => void = () => undefined;
   private markReached: () => void = () => undefined;
   private readonly gate = new Promise<void>((resolve) => (this.open = resolve));
-  /** Resolves when the first call is waiting at the gate. */
   readonly reached = new Promise<void>((resolve) => (this.markReached = resolve));
 
   release(): void {
@@ -46,7 +44,6 @@ class GatedModel extends ScriptedGenerator {
   }
 }
 
-/** A host on a libSQL file whose one agent answers from `model`, with `extra` options on the agent. */
 async function open(model: ScriptedGenerator, options: HostOptions = {}, extra: Partial<AiAgentOptions> = {}): Promise<IHost> {
   const dir = mkdtempSync(join(tmpdir(), "host-turns-"));
   dirs.push(dir);
@@ -73,7 +70,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });
@@ -173,7 +169,6 @@ describe("the queue editor through the host", () => {
     expect((await host.listQueue({ caller: ann, sessionId })).lease).toMatchObject({ requestId, holder: "ann" });
     model.release();
     await until(async () => (await host.listTurns({ caller: ann, sessionId })).items.every((turn) => turn.state === "final_answer"), "the first turn ends");
-    // held: the message did not become a turn
     expect((await host.listTurns({ caller: ann, sessionId })).items).toHaveLength(1);
     const done = await host.commitQueueEdit({ caller: ann, sessionId, requestId, leaseId, message: "later, edited" });
     expect(done.request.id).toBe(requestId);
@@ -218,7 +213,6 @@ describe("one unit of work on libSQL: reading a turn from the moment it starts",
 
 describe("turns: cancel and steer", () => {
   test("cancel of a running turn marks it, is idempotent, and the turn ends canceled", async () => {
-    // the first reply asks for a tool: the loop looks for the cancel before it goes on, and never reaches the second
     const model = new GatedModel(toolCall("echo", { input: { text: "x" } }), answer("never"));
     const host = await open(model, {}, { tools: runtimeWithRuns().runtime });
     const { sessionId, turnId } = await started(host);
@@ -226,7 +220,6 @@ describe("turns: cancel and steer", () => {
     await until(async () => (await stateOf(host, sessionId, turnId)) === "running", "the turn runs");
     expect(await host.cancelTurn({ caller: ann, sessionId, turnId })).toMatchObject({ changed: true, cancelling: true });
     expect(await host.cancelTurn({ caller: ann, sessionId })).toMatchObject({ cancelling: true });
-    // the turn's process looks for the mark every polling.cancelSeconds (0.05 here): let it see it before the model answers
     await new Promise((resolve) => setTimeout(resolve, 400));
     model.release();
     await until(async () => (await stateOf(host, sessionId, turnId)) !== "running", "the turn ends");

@@ -1,8 +1,3 @@
-/**
- * The plugin data filter language (docs/PLUGIN_DATA.md, "Filter and query"): plain JSON, so it also travels over the wire.
- * A leaf is `{ field, op, value }`; `and`, `or` and `not` combine nodes. Only declared fields (and the built-ins) may be named.
- * `parsePluginFilter` and `parsePluginOrder` never throw: they return the typed form the storage compiles, or the errors.
- */
 
 import type { PluginCollectionManifest } from "./Manifest";
 import { PluginDataFieldType } from "./Names";
@@ -20,13 +15,11 @@ export const PluginDataFilterOp = {
 } as const;
 export type PluginDataFilterOp = (typeof PluginDataFilterOp)[keyof typeof PluginDataFilterOp];
 
-/** The combinator keys of a node. */
 export const PluginDataFilterCombinator = { And: "and", Or: "or", Not: "not" } as const;
 
 export const PluginDataOrderDirection = { Asc: "asc", Desc: "desc" } as const;
 export type PluginDataOrderDirection = (typeof PluginDataOrderDirection)[keyof typeof PluginDataOrderDirection];
 
-/** The fields every record has, with the type their values are compared as (the times are epoch milliseconds). */
 export const PLUGIN_DATA_BUILTIN_FIELDS = {
   id: PluginDataFieldType.Text,
   version: PluginDataFieldType.Int,
@@ -38,7 +31,6 @@ export const PLUGIN_DATA_FILTER_LIMITS = { maxDepth: 8, maxNodes: 64, maxInList:
 
 export type PluginDataScalar = string | number | boolean;
 
-/** A parsed leaf: `type` is the declared type of `field`, so the storage can compare it without the manifest. */
 export type PluginDataFilterLeaf = {
   readonly field: string;
   readonly op: PluginDataFilterOp;
@@ -68,7 +60,6 @@ const OPS: ReadonlySet<string> = new Set(Object.values(PluginDataFilterOp));
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The type a field is compared as, or null when it is not filterable (undeclared, or json, vector, file). */
 export function pluginFieldType(manifest: Pick<PluginCollectionManifest, "fields">, field: string): PluginDataFieldType | null {
   if (Object.hasOwn(PLUGIN_DATA_BUILTIN_FIELDS, field)) {
     return PLUGIN_DATA_BUILTIN_FIELDS[field as keyof typeof PLUGIN_DATA_BUILTIN_FIELDS];
@@ -164,7 +155,6 @@ export function parsePluginFilter(raw: unknown, manifest: Pick<PluginCollectionM
   return filter === null || errors.length > 0 ? { ok: false, errors } : { ok: true, value: filter };
 }
 
-/** `[{ field, dir }]` over the same fields as the filter; `dir` defaults to asc. The storage adds the id as the last key. */
 export function parsePluginOrder(raw: unknown, manifest: Pick<PluginCollectionManifest, "fields">): PluginDataFilterParse<readonly PluginDataOrder[]> {
   const errors: PluginDataFilterError[] = [];
   if (!Array.isArray(raw) || raw.length > PLUGIN_DATA_FILTER_LIMITS.maxOrderFields) {
@@ -186,7 +176,6 @@ export function parsePluginOrder(raw: unknown, manifest: Pick<PluginCollectionMa
   return errors.length > 0 ? { ok: false, errors } : { ok: true, value: order };
 }
 
-/** The opaque cursor: the last row's sort values (one per order field) and its id. */
 export type PluginDataCursor = { readonly values: readonly (PluginDataScalar | null)[]; readonly id: string };
 
 export function encodePluginCursor(cursor: PluginDataCursor): string {
@@ -198,7 +187,6 @@ export function encodePluginCursor(cursor: PluginDataCursor): string {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
-/** Null when `text` is not a cursor this module made. */
 export function decodePluginCursor(text: string): PluginDataCursor | null {
   try {
     const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));

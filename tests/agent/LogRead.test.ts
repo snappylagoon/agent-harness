@@ -9,7 +9,6 @@ import type { BuiltinRuntime } from "@agent-harness/agent/tools/Builtin";
 import { AiToolInvocationSchema, aiToolListOf } from "@agent-harness/agent/tools/Contract";
 import { sessionWorkspaces } from "@agent-harness/agent/tools/Workspaces";
 
-// `log_read`: the tail, a page from an offset, the level and time filters, and which files it may read.
 
 const SESSION = "cccccccccccccccccccccccccccccccc";
 const base = mkdtempSync(join(tmpdir(), "ah-log-"));

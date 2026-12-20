@@ -1,13 +1,3 @@
-// `bun scripts/ToolsGeometry.ts [--url http://localhost:14871]`: the rows of the grouped Tools tab keep the shared chrome sizes (`--chrome-height`, `--chrome-control-height` in
-// `apps/agent-harness-app/src/theme/tokens.css`), measured in headless Edge against the demo backend (`?demo`), at three window heights and in list and grid view.
-//
-// Start the app first, on a port of your own (the script starts and stops nothing but its own browser), as in scripts/SettingsScrollGeometry.ts:
-//   AGENT_HARNESS_DEV_PORT=14871 bun run --cwd apps/agent-harness-app dev      (in the background, with a log)
-//   bun scripts/ToolsGeometry.ts --url http://localhost:14871
-//
-// In the page it checks that: the toolbar row and the filters row (with the group switcher in it) are `--chrome-height` tall; the switcher is `--chrome-control-height` tall;
-// every section heading row is `--chrome-control-height` tall and does not wrap or overflow (its text truncates); and the scroll box still ends at the card's inner bottom edge.
-// Exit 0 when every check holds, 1 otherwise; the run has a 3 minute limit (`STALE: ...`) and always closes its browser.
 import { existsSync } from "node:fs";
 
 import { chromium } from "playwright-core";
@@ -18,7 +8,6 @@ const EDGE = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C
 const TOLERANCE = 1;
 const LIMIT_MS = 3 * 60_000;
 
-/** Runs in the page: the measured sizes and the two tokens they are held to. */
 const PROBE = `(() => {
   const token = (name) => { const probe = document.createElement("div"); probe.style.height = "var(" + name + ")"; document.body.appendChild(probe); const h = probe.getBoundingClientRect().height; probe.remove(); return h; };
   const region = document.querySelector("section[aria-label='Tool catalogue']");
@@ -42,7 +31,6 @@ const PROBE = `(() => {
 
 type Probe = { region: boolean; chrome?: number; control?: number; toolbar: number | null; filters: number | null; select: number | null; heads: { height: number; overflow: number }[]; gap: number | null };
 
-/** The failures of one probe, as words; none when every row keeps its size. */
 export function problemsOf(probe: Probe): string[] {
   if (!probe.region) return ["no Tools tab"];
   const near = (value: number | null, want: number): boolean => value !== null && Math.abs(value - want) <= TOLERANCE;

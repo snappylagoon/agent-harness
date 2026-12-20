@@ -4,12 +4,6 @@ import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";
 import { harnessPlugin } from "./Support";
 import type { IHarnessPluginOptions } from "./Support";
 
-/**
- * The Antigravity harness from a turn's options. The only credential is the person's own cached Google sign-in (`agy acp --login`
- * or an interactive `agy` session), so the row needs `allowAmbientLogin: true`; there is no API-key route. Without it the harness
- * refuses to be built. Native model ids discovered from `session/new` are forwarded via `session/set_config_option`.
- * `geminiDir` (off by default) adds `--gemini-dir <path>` to the argv.
- */
 export function antigravityHarness(
   options: Readonly<Record<string, unknown>>,
   plugin: IHarnessPluginOptions,
@@ -36,7 +30,6 @@ export function antigravityHarness(
   return new AcpHarness(config);
 }
 
-/** The Antigravity CLI as the loop over ACP (`agy acp`), registered as `antigravity`. Needs the person's own `agy` install and sign-in. */
 export default harnessPlugin({
   name: ANTIGRAVITY_DIALECT.harness,
   description: "the Antigravity CLI (agy) as the loop, over ACP, on the person's own Google sign-in",

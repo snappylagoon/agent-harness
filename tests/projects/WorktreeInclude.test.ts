@@ -1,6 +1,3 @@
-// Observed with Bun on Windows: lstatSync() of an NTFS junction reports
-// isSymbolicLink() true and isDirectory() false, and realpathSync() gives the
-// source. So lstat is enough to detect a junction (Worktrees.ts linkTarget is fine).
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -131,7 +128,6 @@ describe("linkSharedDirectories", () => {
     const result = linkSharedDirectories(repo, dest, ["node_modules"], runGit);
     expect(result).toEqual({ linked: ["node_modules"], warnings: [] });
     const link = join(dest, "node_modules");
-    // Junction on win32, symlink elsewhere: lstat reports a link on both.
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
     expect(realpathSync(link)).toBe(realpathSync(join(repo, "node_modules")));
     expect(readFileSync(join(link, "p", "i.js"), "utf8")).toBe("x");
@@ -161,7 +157,6 @@ describe("linkSharedDirectories", () => {
 
   test("a failing link is a warning, not a throw", () => {
     const { repo, dest } = repoWith("", { "cache/a/b": "b" });
-    // The parent of the link is a file, so creating it fails.
     writeFileSync(join(dest, "cache"), "file");
     rmSync(join(dest, "cache"));
     writeFileSync(join(dest, "blocker"), "file");

@@ -17,15 +17,9 @@ import { statusServiceOf } from "./ProjectWorkspaceStatus";
 import { worktreeWatchOf } from "./ProjectWorktreeWatch";
 import type { WorkspaceStatusView } from "./ProjectWorkspaceStatus";
 
-/**
- * The host's methods of projects (docs/PROJECTS.md): a named folder under the projects base that holds one or many repos. They are the
- * `ProjectService` run in a unit of work that is committed when the method returns. The service asks the access policy; a repo stays in the project (`project_repos`)
- * and is never written into the list of workspace folders (the library, docs/PLUGINS.md).
- */
 
 type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces" | "listProjectExternalWorktrees">;
 
-/** The projects base: the host's option, else the environment variable, else `projects` in the working directory. Absolute. */
 export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
   const named = option ?? (env[PROJECTS_ENV] === "" ? undefined : env[PROJECTS_ENV]);
   return resolve(named ?? "projects");
@@ -34,7 +28,6 @@ export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEn
 const SETUP_APPROVALS_FILE = "workspace-setup-approvals.json";
 const memoryApprovals = new WeakMap<object, ISetupApprovalStore>();
 
-/** The approved setup commands: a JSON file next to the workspace folders file, else one in-memory store per host. */
 function approvalsOf(host: ProjectsHost): ISetupApprovalStore {
   const file = host.workspaceFoldersFile;
   if (file !== null) return setupApprovalStore(join(dirname(file), SETUP_APPROVALS_FILE));
@@ -46,10 +39,6 @@ function approvalsOf(host: ProjectsHost): ISetupApprovalStore {
   return store;
 }
 
-/**
- * The runner the sync paths (add, clone, remove, create) get: the host's own runner, or none (the service then uses its sync runner) when the host
- * runs the async default. The async default serves the git phases that run outside the lease (`listFromPlan`).
- */
 function syncGitOf(host: ProjectsHost): GitRunner | undefined {
   return host.projectsGit === runGitAsync ? undefined : (host.projectsGit as GitRunner);
 }
@@ -60,12 +49,10 @@ async function run<T>(host: ProjectsHost, work: (service: ProjectService) => Pro
 
 export type CallerInput = { readonly caller: AiCaller };
 
-/** The project a session works in and its task folder (`project` null when bound to none). */
 export async function hostGetSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<SessionProjectView> {
   return await host.withEnv(async (env) => await withWriter(env, await getSessionProject(env, input)));
 }
 
-/** What the project methods of a session answer: the binding and the writer of its task folder (null with no task folder or no open writer). */
 export type SessionProjectView = GetSessionProjectOutput & { readonly writer: string | null };
 
 async function withWriter(env: { readonly uow: ISessionUnitOfWork }, out: GetSessionProjectOutput): Promise<SessionProjectView> {
@@ -141,11 +128,6 @@ export async function hostRedetectProjectRepo(host: ProjectsHost, input: CallerI
 
 const TASK_FOLDER_EVENT = { [TaskFolderPublishKind.Created]: EventType.TaskFolderCreated, [TaskFolderPublishKind.Removed]: EventType.TaskFolderRemoved } as const;
 
-/**
- * The task folders of a project (docs/PROJECTS.md, "Task folders and worktrees"): the `ProjectWorkspaceService` over the same project service.
- * A setup command is never run here. Each repo reports its `setup` as approved, needs_approval or refused, from the approval store
- * (`approvalsOf`); the app runs an approved command in a terminal pane.
- */
 async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorkspaceService) => Promise<T>): Promise<T> {
   return await host.withEnv((env) => work(workspaceServiceOf(host, env)));
 }
@@ -164,20 +146,17 @@ export async function hostCreateProjectWorkspace(host: ProjectsHost, input: Call
   return created;
 }
 
-/** The git state of the task folders of a project (one, or all), from the host's watched snapshot; `refresh` reads git now. */
 export async function hostProjectWorkspaceStatus(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name?: string | undefined; readonly refresh?: boolean | undefined }): Promise<WorkspaceStatusView[]> {
   return await statusServiceOf(host).status(input);
 }
 
 export async function hostListProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
-  // the database phase holds the lease and commits; the git phase (scan, probe) runs after it, with the host's async runner and no lease
   const { service, plan } = await host.withEnv(async (env) => {
     const one = workspaceServiceOf(host, env, host.projectsGit as GitRunner);
     return { service: one, plan: await one.listPlan(input.caller, input.projectId) };
   });
   const moved: { repo: ProjectRepo; root: string }[] = [];
   const states = await service.listFromPlan(plan, async (repo, root) => void moved.push({ repo, root }));
-  // a moved git root is stored in a short lease of its own; a failure is ignored (the next call probes again)
   if (moved.length > 0) {
     await host.withEnv(async (env) => {
       for (const { repo, root } of moved) {
@@ -190,7 +169,6 @@ export async function hostListProjectWorkspaces(host: ProjectsHost, input: Calle
 
 export async function hostListProjectExternalWorktrees(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<{ external: ExternalWorktree[]; warnings: string[] }> {
   const { external, warnings, commonDirs } = await runWorkspaces(host, (service) => service.discoverExternal(input.caller, input.projectId));
-  // the repositories that were read are watched, so a worktree made or removed outside the app is announced
   worktreeWatchOf(host).watch(input.projectId, commonDirs);
   return { external, warnings };
 }
@@ -205,7 +183,6 @@ export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: Call
   return removed;
 }
 
-/** Make a task folder that is gone again, on the branches it had. */
 export async function hostApproveProjectWorkspaceSetup(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly repo: string; readonly command: string }): Promise<{ readonly repo: string; readonly hash: string }> {
   return await runWorkspaces(host, (service) => service.approveSetup(input.caller, input.projectId, { repo: input.repo, command: input.command }));
 }
@@ -214,7 +191,6 @@ export async function hostRecreateProjectWorkspace(host: ProjectsHost, input: Ca
   return await runWorkspaces(host, (service) => service.recreate(input.caller, input.projectId, input.name));
 }
 
-/** Clear the task folder of a session: it works in the project root. The caller refreshes the host's folder map. */
 export async function hostUnbindSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<SessionProjectView> {
   return await host.withEnv(async (env) => await withWriter(env, await unbindSessionWorkspace(env, input)));
 }

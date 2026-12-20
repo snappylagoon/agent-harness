@@ -9,7 +9,6 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { body, chat, press, type } from "./ComposerUi";
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The permission selector of the composer: one choice for how the session's approvals are answered, kept in its settings and remembered for the next session.
 
 const [ASK, AUTO, FULL] = PERMISSION_MODES;
 const labelOf = (choice: PermissionChoice): string => permissionModeOf(choice).label;
@@ -21,7 +20,6 @@ const settingsOf = async (client: Connection["client"], sessionId: string) => (a
 const permissionsIn = (config: unknown): unknown => (config as { agent?: { permissions?: unknown } }).agent?.permissions;
 const connectionOf = (client: Connection["client"]): Connection => ({ mode: "demo", client, label: "Demo", dispose: async () => undefined });
 
-// the default mode is marked "(default)" in the menu
 const itemName = (label: string): string => (label === ASK!.label ? withDefaultText(label) : label);
 
 async function pick(form: ReturnType<typeof within>, label: string): Promise<void> {
@@ -159,7 +157,7 @@ export function permissionTests(): void {
     test("the folder form offers full access to someone who works in full access, ask otherwise", async () => {
       const ui = await chat(false);
       const offered = async (): Promise<string> => {
-        await waitFor(() => expect(window.location.hash).toStartWith("#/chats/")); // the booting app canonicalises its route: a hash set before that is replaced
+        await waitFor(() => expect(window.location.hash).toStartWith("#/chats/"));
         window.location.hash = "#/settings?tab=folders";
         const add = await waitFor(() => body().getByRole("button", { name: "Add folder" }));
         fireEvent.click(add);
@@ -169,7 +167,7 @@ export function permissionTests(): void {
       expect(await offered()).toBe("ask");
       cleanup();
       window.localStorage.setItem(KEY, "full_access");
-      window.location.hash = `#/sessions/${ui.sessionId}`; // the first visit left the folders address: open the chat as `chat` does, so the next visit is a change
+      window.location.hash = `#/sessions/${ui.sessionId}`;
       const second = render(<App connection={connectionOf(ui.client)} />);
       await waitFor(() => second.getByLabelText("Message"));
       expect(await offered()).toBe("full");

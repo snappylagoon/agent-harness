@@ -1,7 +1,3 @@
-// Compile a program with the recipe that works (spikes/compile/README.md):
-//   bun build.ts <entry.ts> <out.exe> [--minify] [--sourcemap] [--worker <file.ts>]... [--target bun-windows-x64]
-// The build plugin rewrites the one computed require of the `libsql` package (`require(`@libsql/${target}`)`) into a literal require of
-// the platform's .node file, so the bundler embeds the addon in the executable.
 import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 

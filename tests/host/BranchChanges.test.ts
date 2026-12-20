@@ -11,9 +11,7 @@ import type { BranchChangesHost } from "@agent-harness/host/methods/BranchChange
 import { SnapshotOff } from "@agent-harness/host/Snapshots";
 import { BRANCH_DIFF_MAX_FILES, runGit } from "@agent-harness/plugin-projects";
 
-// `sessions.branch_changes.*`: the host side, over real temp git repos.
 
-// each test runs real git processes: slow on a loaded machine
 setDefaultTimeout(60_000);
 
 const ann = AiCallerSchema.parse({ id: "ann" });
@@ -43,13 +41,11 @@ afterAll(async () => {
   try {
     rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // left for the OS
   }
 });
 
 const call = { caller: ann, get sessionId() { return sessionId; } };
 
-/** A repo on branch `feat` that forked from `main` with a recorded base, and `extra` more files committed on it. */
 function repo(name: string, extra = 0): string {
   const dir = join(mkdtempSync(join(base, "r-")), name);
   mkdirSync(dir);

@@ -6,10 +6,6 @@ import { buildUiModule } from "./Build.ts";
 import { sdkHint } from "./Members.ts";
 import { UI_MODULE_PROBLEM_PREFIX, UI_MODULE_SOURCE_ENTRIES } from "./Template.ts";
 
-/**
- * `bun BuildCli.ts <plugin folder>`: build the module into `module.js` (and `module.css`) in that folder, then typecheck its sources against the SDK.
- * Runs in a child process of the tools (never inside the compiled sidecar). Every problem is a line `problem: <sentence>`; the exit code is 1 when there is one.
- */
 const sdkRoot = resolve(import.meta.dir, "..");
 
 const problem = (message: string): void => {
@@ -18,7 +14,6 @@ const problem = (message: string): void => {
   }
 };
 
-/** A tsconfig in a temporary folder: strict, JSX, and `@agent-harness/ui-sdk` (and React's types) mapped to the SDK. */
 function writeTsconfig(folder: string, dir: string): string {
   const react = join(sdkRoot, "node_modules", "@types", "react");
   const paths: Record<string, string[]> = { "@agent-harness/ui-sdk": [join(sdkRoot, "src", "index.ts")] };

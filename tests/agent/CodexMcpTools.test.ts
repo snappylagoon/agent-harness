@@ -14,9 +14,6 @@ import { startModelGateway } from "@agent-harness/harnesses/model-gateway/index"
 import type { GatewayRequestLog } from "@agent-harness/harnesses/model-gateway/index";
 import { GatewayModel } from "../bdd/plugins/ModelGateway/GatewaySteps";
 
-// The live check (docs/specs/reports/LIVE_SEARCH_CHECK.md, 7): the real codex never called one of our MCP tools. Two causes, both ours: the gateway dropped
-// the `namespace` tools Codex offers an MCP server's tools in, and an MCP call that is not pre-approved is refused. This runs the
-// real codex (skipped when it is not installed) against our gateway and our MCP endpoint, on a scripted model that calls the tool.
 
 const usage = { kind: "usage", usage: { inputTokens: 11, outputTokens: 3, cacheReadTokens: 0, cacheWriteTokens: 0, units: [] } };
 const script = [
@@ -43,7 +40,6 @@ test.skipIf(Bun.which("codex") === null)("the real codex is offered our MCP tool
     const token = (headers["Authorization"] as string).replace("Bearer ", "");
     const binding = new CodexBinding();
     const channel = binding.hostArgv({ config: "", allowed: ["mcp__agha__session_search"], approvalTool: null, directory: home, url, token, tools: [] } as never);
-    // the app-server, as CodexAppServerHarness starts it: JSON-RPC on stdio, no jsonrpc member
     const { command, args } = launchable(Bun.which("codex") as string, ["app-server", "-c", "web_search=disabled", "-c", "model=test:m", ...channel]);
     const child = spawn(command, [...args], {
       env: { ...globalThis.process.env, CODEX_HOME: home, AGHA_GATEWAY_TOKEN: gateway.token, AGHA_MCP_TOKEN: token },
@@ -69,7 +65,6 @@ test.skipIf(Bun.which("codex") === null)("the real codex is offered our MCP tool
     } finally {
       clearTimeout(timer);
       connection.close();
-      // the whole tree, so nothing holds the home open
       await stopProcess(child, () => child.exitCode !== null);
     }
     const out = said;

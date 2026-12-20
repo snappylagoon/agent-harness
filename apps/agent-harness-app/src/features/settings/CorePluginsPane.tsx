@@ -19,9 +19,6 @@ import type { CorePlugin } from "./PluginManager";
 import { rowActivates } from "./RowActivation";
 import { settingsAddress } from "./SettingsNav";
 
-// The Core plugins settings page (docs/specs/2026-12-18-core-community-plugins-plan.md, 5.4): the plugins that ship with the host, grouped by category.
-// A row has the title and one line, a switch (a lock when the plugin must stay on), a gear when the plugin adds a tab to Settings, and, for a plugin the
-// person switched against what ships, a "Changed from default" badge with Reset.
 
 function CoreRow({ plugin, settingsTab, onShow }: { plugin: CorePlugin; settingsTab: string | undefined; onShow: (id: string) => void }) {
   const client = useClient();

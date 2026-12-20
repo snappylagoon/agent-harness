@@ -8,11 +8,6 @@ import { AspectNode } from "./AspectNode";
 import type { AspectInit } from "./AspectNode";
 import { AiRead } from "./Read";
 
-/**
- * Choose one of `labels` for what is read (the latest user message, unless `of` says otherwise): the `decisions.classify`
- * operation. A label outside `labels` is never a decision (the chain hands over). The run is on the `operation.*` event; the
- * label is the node's `AiClassified` record.
- */
 export class Classify extends AspectNode<ClassifyInput, AiClassification, AiClassified> {
   protected readonly operationId = OPERATIONS["decisions.classify"].id;
   private readonly labels: readonly string[];

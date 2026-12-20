@@ -10,7 +10,6 @@ import { memoryResolve } from "@agent-harness/core/operations/Resolve";
 import { summarize } from "@agent-harness/core/operations/Summarize";
 import { ScriptedGenerator, answer, chatSaid, chatSystemText } from "../agent/EngineSupport";
 
-// The live check (docs/specs/reports/LIVE_SEARCH_CHECK.md, 2): small models wrote `keep_messages` as the transcript line, not the bare id.
 
 const say = (id: string, text: string): AiMessage => aiMessageFromText(AiRole.USER, text, { id });
 const heard = (id: string, text: string): AiMessage => aiMessageFromText(AiRole.ASSISTANT, text, { id });

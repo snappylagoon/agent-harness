@@ -1,24 +1,3 @@
-/**
- * Actions: `act(request, ctx)` performs one action on the element a ref names, inside the actionability loop, and answers `{ status, code?, mutated }`.
- * Synthetic events follow the browser's own order so framework handlers see what a person would cause. Nothing here is trusted input
- * (`isTrusted` is false); an engine with trusted input (`EngineCapability.TrustedInput`) does not need this module for pointer and key actions.
- *
- * Kinds: click (pointerover/enter, mouseover/enter, pointerdown, mousedown, focus, pointerup, mouseup, click at the element centre or `interior`),
- * hover, type (per character keydown, keypress, beforeinput, native insert, input, keyup, honouring the selection), fill (native value setter from the
- * prototype, so a React-controlled input notices, then input and change; clears first), contenteditable (focus + `execCommand("insertText")`, else input
- * events), select (option by value, else by label), check (a click only when the state differs), press (a key name, optionally with modifiers; Enter
- * submits the form through its default button, Space clicks buttons and checkboxes, Tab moves focus), scroll, drag, upload, focus, wait (settle only).
- *
- * Limits of the wire contract (the request has no second ref and no scroll text): `interior` is a point as fractions (0..1) of the element box:
- * where a click lands; for `scroll` the fraction of the scrollable range of the element (else the element is scrolled into view); for `drag` the drop
- * point inside the same element (a drag to another element needs a contract change). Password and file inputs are never typed or filled
- * (`unsupported_kind`, as on the CDP path). File bytes arrive in `ctx.files`, not in the request.
- *
- * A result is `refused` when nothing was dispatched, `uncertain` (mutated true) when the script threw after dispatch or, with `strictLegacy`, when the element
- * no longer passes after the act (a normal click may remove its own element, so the default engine does not revalidate).
- *
- * Exports: `UPLOAD_MAX_BYTES`, `UploadFile`, `ActContext`, `act`.
- */
 import { BrowserDriverActionKind, BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverCodes";
 import type { BrowserDriverActRequest } from "@agent-harness/protocol/BrowserDriverScript";
 import { failure, inputType, pointIn, REAL_ACTION_ENV, runActionability, success, type ActionEnv, type ActionOptions, type ActResult } from "./Actionability";
@@ -35,7 +14,6 @@ export interface ActContext {
   readonly env?: ActionEnv;
   readonly options?: ActionOptions;
   readonly files?: readonly UploadFile[];
-  /** `wait` calls this; the page's own settle by default. */
   readonly settle?: () => Promise<SettleResult>;
 }
 
@@ -43,7 +21,6 @@ const apply = Reflect.apply;
 const focusFn = typeof HTMLElement === "undefined" ? undefined : HTMLElement.prototype.focus;
 const K = BrowserDriverActionKind;
 
-/** The element's own `dispatchEvent` (not a captured primordial: DOM emulations implement activation behaviour such as checkbox toggling in subclass overrides, and the page sees every event anyway). */
 const fire = (target: EventTarget, event: Event): boolean => target.dispatchEvent(event);
 const focusElement = (element: Element): void => {
   if (focusFn !== undefined) apply(focusFn, element, []);
@@ -95,7 +72,6 @@ const inputEvent = (type: string, data: string | null, inputType: string, cancel
 const plainEvent = (type: string): Event => new Event(type, { bubbles: true, composed: true });
 const isEditingHost = (element: Element): boolean => localName(element) !== "input" && localName(element) !== "textarea";
 
-/** Rich editors: `execCommand("insertText")` keeps the editor's own undo stack and framework handlers; without it, beforeinput + textContent + input. */
 function insertRich(element: HTMLElement, text: string, replace: boolean): void {
   focusElement(element);
   const selection = element.ownerDocument.defaultView?.getSelection();
@@ -129,7 +105,6 @@ function typeChars(element: Element, text: string): void {
         if (setRange === undefined) throw new Error("no setRangeText");
         apply(setRange, field, [char, start, end, "end"]);
       } catch {
-        // Input types without a selection (email, number): replace the value as a whole.
         setValue(element, before.slice(0, start) + char + before.slice(end));
       }
       fire(element, inputEvent("input", char, "insertText"));

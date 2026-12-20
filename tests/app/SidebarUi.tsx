@@ -10,8 +10,6 @@ import { routes } from "@agent-harness/app/routes";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The sidebar: the search box and new-session button, the session list, the icon bar, and the skeleton's gutters. One DOM per
-// process: registered by Ui.test.tsx, which owns that file. The logic (groups, filter, short time) is in SidebarLogic.test.ts.
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });
@@ -26,7 +24,6 @@ const open = (hash: string, connection = demoConnection()) => {
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Sessions `Alpha`, `Beta` and `Waiting one`, the last with a pending approval. */
 async function seed(): Promise<{ connection: Connection; ids: Record<string, string> }> {
   const connection = demoConnection();
   const ids: Record<string, string> = {};
@@ -69,10 +66,9 @@ export function sidebarTests(): void {
     test.each(["Chats", "Projects"])("%s leaves settings and selects the real sidebar segment", async (name) => {
       open("#/settings");
       fireEvent.click(await within(document.body).findByRole("button", { name }));
-      // Chats lists the sessions; Projects with none chosen opens the project list, whose sidebar has no session search
       if (name === "Chats") await waitFor(() => within(sidebar()).getByLabelText("Search session list"));
       await waitFor(() => expect(within(navigation()).getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true"));
-      expect(window.location.hash.startsWith(`#/${name.toLowerCase()}`)).toBe(true); // the segment is the route, not a stored choice
+      expect(window.location.hash.startsWith(`#/${name.toLowerCase()}`)).toBe(true);
       expect(within(sidebar()).queryByLabelText("Search session list") !== null).toBe(name === "Chats");
     });
 
@@ -171,7 +167,6 @@ export function sidebarTests(): void {
       const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
       expect(titles(list)).toEqual(["Waiting one", "Beta", "Alpha"]);
       expect(within(list).getAllByText("Needs approval")).toHaveLength(1);
-      // every row names its model: Alpha its label, the two with no label the model their settings resolve (no migration for a session made before the stamp)
       await waitFor(() => expect(within(sidebar()).getAllByText("demo:fast")).toHaveLength(3));
       expect(within(sidebar()).queryByText("Settled")).toBeNull();
     });
@@ -215,7 +210,6 @@ export function sidebarTests(): void {
       const betaRow = () => within(list).getByText("Beta").closest("a")!;
       await waitFor(() => expect(betaRow().querySelector("[data-slot=session-working]")).not.toBeNull());
       expect(alphaRow().querySelector("[data-attention-dot=done_unseen]")).not.toBeNull();
-      // Opening Alpha marks it seen and clears the dot; switching to Beta keeps Alpha cleared while Beta still spins.
       fireEvent.click(alphaRow());
       await waitFor(() => expect(alphaRow().getAttribute("aria-current")).toBe("page"));
       await waitFor(async () => expect((await baseAttention({})).items.find((item) => item.sessionId === ids["Alpha"])?.tier).toBe("idle"));
@@ -280,7 +274,7 @@ export function sidebarTests(): void {
         const ui = open("#/models");
         fireEvent.click(await ui.view.findByLabelText("Toggle sidebar"));
         const sheet = await waitFor(() => within(document.body).getByRole("dialog"));
-        await new Promise((resolve) => setTimeout(resolve, 100)); // a moment later it must still be there
+        await new Promise((resolve) => setTimeout(resolve, 100));
         expect(within(sheet).getByLabelText("Search session list")).toBeTruthy();
         fireEvent.click(within(sheet).getByLabelText("Settings"));
         await waitUntilGone(() => document.body.querySelector("[role=dialog]"));
@@ -338,7 +332,7 @@ export function sidebarTests(): void {
       open("#/models");
       const first = await within(document.body).findByLabelText("Settings");
       hover(first);
-      await waitFor(() => expect(tooltips()).toEqual(["Settings"])); // after the normal delay
+      await waitFor(() => expect(tooltips()).toEqual(["Settings"]));
       fireEvent.pointerLeave(first, { pointerType: "mouse" });
       fireEvent.mouseLeave(first);
       hover(within(document.body).getByLabelText("Home"));
@@ -368,7 +362,7 @@ export function sidebarTests(): void {
       fireEvent.pointerDown(rail(), { clientX: 256, button: 0, pointerId: 1 });
       fireEvent.pointerMove(rail(), { clientX: 320, pointerId: 1 });
       await nextFrame();
-      expect([gapInlineWidth(), containerInlineWidth(), wrapperWidth()]).toEqual(["320px", "320px", "256px"]); // inline width on the two boxes; the wrapper variable waits for the release
+      expect([gapInlineWidth(), containerInlineWidth(), wrapperWidth()]).toEqual(["320px", "320px", "256px"]);
       expect(document.querySelector("[data-slot=sidebar-wrapper]")!.hasAttribute("data-resizing")).toBe(true);
       fireEvent.pointerMove(rail(), { clientX: 2000, pointerId: 1 });
       await nextFrame();
@@ -379,7 +373,6 @@ export function sidebarTests(): void {
       await waitFor(() => expect(rail().getAttribute("aria-valuenow")).toBe("330"));
       expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBe("330");
       await waitUntilGone(() => document.querySelector("[data-resizing]"));
-      // At rest: no inline width on the gap or the container, so the gap, the container and the variable are one width (no stale strip beside the center).
       expect([gapInlineWidth(), containerInlineWidth(), wrapperWidth()]).toEqual(["", "", "330px"]);
     });
 
@@ -405,12 +398,12 @@ export function sidebarTests(): void {
         resizeProbe.arm();
         fireEvent.pointerDown(rail(), { clientX: 256, button: 0, pointerId: 1 });
         for (const x of [260, 270, 280, 290, 300, 310]) fireEvent.pointerMove(rail(), { clientX: x, pointerId: 1 });
-        expect(gapInlineWidth()).toBe(""); // nothing is written before the frame
+        expect(gapInlineWidth()).toBe("");
         await nextFrame();
-        expect(gapInlineWidth()).toBe("310px"); // then one write, of the latest x (not of a step on the way)
+        expect(gapInlineWidth()).toBe("310px");
         const counters = resizeProbe.disarm().counters;
         expect(counters[ProbeCounter.SidebarRender] ?? 0).toBe(0);
-        expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBeNull(); // the storage waits for the release
+        expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBeNull();
         fireEvent.pointerUp(rail(), { clientX: 310, pointerId: 1 });
         expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBe("310");
         expect(wrapperWidth()).toBe("310px");
@@ -460,10 +453,9 @@ export function sidebarTests(): void {
       throw new Promise(() => undefined);
     };
     const suspended = routes.map((route) => ({ ...route, element: () => <Never /> }));
-    // workspace routes resolve their session and project before they render, so the params name real ones
     const paths = (path: string, ids: { project: string; chat: string; projectChat: string }): string => path.replace(/:projectId/g, ids.project).replace(/:sessionId/g, path.includes("/projects/") ? ids.projectChat : ids.chat);
 
-    test.each(routes.filter((route) => route.id !== "sessions-all" && route.id !== "chat") /* the legacy /sessions/:id address redirects to its workspace and never renders */.map((route) => [route.id, route.fullBleed === true, route.path] as const))("the %s route (full bleed: %p) has the page gutters around its skeleton, once", async (_id, _fullBleed, path) => {
+    test.each(routes.filter((route) => route.id !== "sessions-all" && route.id !== "chat") .map((route) => [route.id, route.fullBleed === true, route.path] as const))("the %s route (full bleed: %p) has the page gutters around its skeleton, once", async (_id, _fullBleed, path) => {
       const connection = demoConnection();
       const { client } = connection;
       const project = (await client.projects.create({ name: "Gutters" })).id;
@@ -498,7 +490,7 @@ export function sidebarTests(): void {
       const { connection, ids } = await seed();
       open("#/models", connection);
       await waitFor(() => rowOf("Alpha"));
-      expect(fireEvent.contextMenu(within(rowOf("Alpha")).getByRole("link"), { clientX: 40, clientY: 60 })).toBe(false); // default prevented
+      expect(fireEvent.contextMenu(within(rowOf("Alpha")).getByRole("link"), { clientX: 40, clientY: 60 })).toBe(false);
       expect(await menuItems()).toEqual(["Open", "Open in split", "Rename", "Settings", "Automation scripts", "Copy session id", "Archive"]);
       expect(within(document.body).getByRole("menu", { name: "Actions for Alpha" })).toBeTruthy();
       fireEvent.click(within(document.body).getByRole("menuitem", { name: "Open" }));
@@ -581,7 +573,6 @@ export function sidebarTests(): void {
       expect(disclosure.closest("li") === nested.closest("li")).toBe(true);
       const strip = nested.parentElement!.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
       expect(within(strip).getByRole("button", { name: /researcher:/ })).toBeTruthy();
-      // The sub-agent toggle stays visible outside the hover-reveal cell; the reveal grid wraps the row and the section container wraps both the row and NestedChildren.
       const revealRow = disclosure.parentElement!;
       expect(revealRow.getAttribute("data-reveal")).not.toBeNull();
       expect(revealRow.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)_var(--chrome-control-height)_0px]");
@@ -590,13 +581,11 @@ export function sidebarTests(): void {
       expect(section.getAttribute("data-slot")).toBe("session-section");
       expect(section.contains(strip)).toBe(true);
       expect(section.contains(nested)).toBe(true);
-      // The expanded toggle does not tint the section: only the More options menu trigger (aria-haspopup=menu) opens the section by aria-expanded.
       expect(section.className.split(" ")).toContain("hover:bg-sidebar-accent/50");
       expect(section.className.split(" ")).toContain("has-[[aria-current=page]]:bg-sidebar-accent");
       expect(section.className.split(" ")).toContain("has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent");
       expect(section.className).not.toContain("has-[[aria-expanded=true]]");
       expect(disclosure.getAttribute("aria-expanded")).toBe("true");
-      // More options follows the toggle in its own reveal cell.
       const more = within(revealRow).getByRole("button", { name: "More options for Lead" });
       expect(more.parentElement!.className.split(" ")).toContain("data-[reveal=true]:opacity-100");
       expect(disclosure.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -616,7 +605,7 @@ export function sidebarTests(): void {
       expect(within(row).getByText(/Done|Idle|Working/)).toBeTruthy();
       fireEvent.click(within(row).getByRole("button"));
       await waitFor(() => expect(within(sidebar()).getByRole("list", { name: "Sub-agents" }).querySelector("[aria-current=page]")).not.toBeNull());
-      expect(window.location.hash).toBe(`#${base}/sessions/${child}`); // on the dock the address follows the focused pane, the agent's
+      expect(window.location.hash).toBe(`#${base}/sessions/${child}`);
     });
 
     test("with the sub-agent's tab shown, the chat's own row is selectable again: a click shows its Chat tab and marks it, not the sub-agent", async () => {
@@ -641,7 +630,7 @@ export function sidebarTests(): void {
     const state = () => sidebar().getAttribute("data-state");
     const toggle = () => fireEvent.keyDown(window, { key: "b", ctrlKey: true });
     const categories = () => within(sidebar()).getAllByRole("tab").length;
-    const leave = async () => fireEvent.click(await within(document.body).findByLabelText("Home")); // a link; the rail Chats button opens the sidebar itself
+    const leave = async () => fireEvent.click(await within(document.body).findByLabelText("Home"));
 
     test("collapsed, then settings opens it with the categories, and leaving collapses it again", async () => {
       open("#/chats");

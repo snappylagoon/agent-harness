@@ -1,7 +1,3 @@
-/**
- * `webhooks`: the outbound webhook subscriptions of the host (docs/EVENT_BUS.md). `add` prints the signing secret once; it is never shown again.
- * `ls` and `deliveries` need the scope webhooks:read, `add`, `rm` and `test` webhooks:write. `webhooks inbound ls|add|rm` are the inbound hooks (`POST /api/v1/hooks/<name>`), with the same scopes.
- */
 import { UsageError } from "../Args";
 import { flag } from "../Command";
 import type { Command } from "../Command";

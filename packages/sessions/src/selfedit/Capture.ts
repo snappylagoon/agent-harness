@@ -11,7 +11,6 @@ const captureSchema = z.strictObject({ jobId: name, projectId: z.string().min(1)
 const schema = z.strictObject({ version: z.literal(1), capture: captureSchema, sha256: z.string().regex(/^[a-f0-9]{64}$/) });
 const digest = (capture: CapturedPreparation) => createHash("sha256").update(JSON.stringify(capture)).digest("hex");
 
-/** Private immutable path/name metadata. Native serialization belongs to the calling job owner. */
 export class SelfEditCaptureStore {
   constructor(private readonly root: string) { if (!isAbsolute(root)) throw new Error("Private capture root must be absolute"); }
   async write(input: CapturedPreparation): Promise<void> {

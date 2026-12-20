@@ -11,8 +11,6 @@ import type { IHost } from "@agent-harness/host";
 import type { FakeBinding } from "@agent-harness/plugin-providers/Fake";
 import { quietChat } from "./QuietChat";
 
-// docs/CACHING.md: the request of turn N+1 starts with the request of turn N and the answer it got. This runs the real path (a host, the
-// session's history, the system text, the tools, the turn note) with a scripted model, and changes what must not move the prefix between the turns.
 
 const caller = AiCallerSchema.parse({ id: "quiet-chat" });
 const dirs: string[] = [];
@@ -24,7 +22,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds: left for it
     }
   }
 });
@@ -63,10 +60,8 @@ test("turn N+1 starts with turn N's request and its answer, though another sessi
   const [first, second] = sent as [ChatRequest, ChatRequest];
   const json = (value: unknown) => JSON.stringify(value);
 
-  // the system block is the first message of a chat request
   expect(json(second.messages[0])).toBe(json(first.messages[0]));
   expect(json(second.tools)).toBe(json(first.tools));
-  // the history, the answer the model gave, and only then what the turn adds: the given folder, told in the new message
   expect(json(second.messages.slice(0, first.messages.length))).toBe(json(first.messages));
   expect(second.messages).toHaveLength(first.messages.length + 2);
   expect(JSON.stringify(second.messages.at(-1))).toContain(given.replaceAll("\\", "\\\\"));

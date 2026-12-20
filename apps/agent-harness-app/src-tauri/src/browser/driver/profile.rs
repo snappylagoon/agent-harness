@@ -1,14 +1,14 @@
-//! Per-site persistent agent profile: pure, platform-independent custody rules.
-//!
-//! | mode  | created             | on page cleanup | deleted by              |
-//! |-------|---------------------|-----------------|-------------------------|
-//! | Fresh | per page            | root deleted    | page cleanup            |
-//! | Site  | first open per site | released only   | `forget_site_profile`   |
-//!
-//! A site profile lives under `<agent_root>/browser-agent-profiles/<site dir>`, a directory the
-//! agent owns. It may never equal, contain or sit inside a protected root (the person's workspace
-//! or ordinary browser profile). One advisory file lock per site (`<site dir>.lock`, beside the
-//! profile) keeps two panes from sharing a profile; the OS releases it if the process dies.
+
+
+
+
+
+
+
+
+
+
+
 use serde::{Deserialize, Serialize};
 use std::{
     fmt,
@@ -16,10 +16,10 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-/// Directory under the agent root that holds every site profile.
+
 pub(crate) const SITE_PROFILES_DIR: &str = "browser-agent-profiles";
 
-/// Profile lifetime for an agent page. Wire values `fresh` and `site` (protocol `BrowserProfileMode`).
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ProfileMode {
@@ -27,14 +27,14 @@ pub(crate) enum ProfileMode {
     Site,
 }
 
-/// What page cleanup does with the profile root.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CleanupAction {
     DeleteRoot,
     ReleaseOnly,
 }
 
-/// Fresh roots are deleted at close; site roots are only released, never deleted by cleanup.
+
 pub(crate) fn cleanup_action(mode: ProfileMode) -> CleanupAction {
     match mode {
         ProfileMode::Fresh => CleanupAction::DeleteRoot,
@@ -72,7 +72,7 @@ impl fmt::Display for ProfileError {
     }
 }
 
-/// A validated site identity: lowercase host plus a path-safe, hash-suffixed directory name.
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct SiteKey {
     host: String,
@@ -103,9 +103,9 @@ fn valid_label(label: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// Derive the site identity from an origin URL. Only the host is identity: scheme (http or https),
-/// port and path are ignored. IP literals, single-label and loopback hosts, credentialed URLs and
-/// non-ASCII hosts (callers pass punycode) are refused.
+
+
+
 pub(crate) fn site_key(origin_url: &str) -> Result<SiteKey, ProfileError> {
     let (scheme, rest) = origin_url
         .split_once("://")
@@ -149,7 +149,6 @@ pub(crate) fn site_key(origin_url: &str) -> Result<SiteKey, ProfileError> {
     }
     let tld = labels[labels.len() - 1];
     if !tld.as_bytes()[0].is_ascii_alphabetic() {
-        // all-numeric and 0x-style hosts are IP spellings
         return Err(ProfileError::IpHost);
     }
     if labels.len() < 2 {
@@ -165,7 +164,7 @@ pub(crate) fn site_key(origin_url: &str) -> Result<SiteKey, ProfileError> {
     Ok(SiteKey { host, dir })
 }
 
-/// Lexical, case-insensitive component list; `None` for relative paths or `.`/`..` components.
+
 fn components(path: &Path) -> Option<Vec<String>> {
     if !path.is_absolute() {
         return None;
@@ -205,8 +204,8 @@ fn validated_base(agent_root: &Path, protected: &[PathBuf]) -> Result<PathBuf, P
     Ok(base)
 }
 
-/// Directory of one site's persistent profile. Refuses `Fresh` mode and any agent root that
-/// equals, contains or sits inside a protected root (workspace, ordinary browser profile).
+
+
 pub(crate) fn site_profile_root(
     agent_root: &Path,
     mode: ProfileMode,
@@ -219,7 +218,7 @@ pub(crate) fn site_profile_root(
     Ok(validated_base(agent_root, protected)?.join(site.dir_name()))
 }
 
-/// Exclusive hold on one site profile. Dropping it releases the lock; the profile stays on disk.
+
 pub(crate) struct SiteProfileLease {
     root: PathBuf,
     _lock: File,
@@ -228,7 +227,7 @@ impl SiteProfileLease {
     pub(crate) fn root(&self) -> &Path {
         &self.root
     }
-    /// Release the lock without touching the profile.
+
     pub(crate) fn release(self) {}
 }
 
@@ -247,8 +246,8 @@ fn lock_site(base: &Path, site: &SiteKey) -> Result<File, ProfileError> {
     }
 }
 
-/// Create (if missing) and exclusively lock the site profile; a second open while held returns
-/// `ProfileError::Locked`. The caller still runs `preflight` and attests the view against `root()`.
+
+
 pub(crate) fn open_site_profile(
     agent_root: &Path,
     site: &SiteKey,
@@ -260,7 +259,7 @@ pub(crate) fn open_site_profile(
     Ok(SiteProfileLease { root, _lock: lock })
 }
 
-/// The only way a site profile is deleted: needs the lock (so it is refused while a pane holds it).
+
 pub(crate) fn forget_site_profile(
     agent_root: &Path,
     site: &SiteKey,

@@ -25,7 +25,6 @@ afterAll(async () => await store.close());
 
 type Seeded = Awaited<ReturnType<typeof seedSession>>;
 
-/** A committed session with its timeline; a turn and the like are made by the row. */
 async function open(): Promise<{ uow: ISessionUnitOfWork; seeded: Seeded; head: () => Promise<number> }> {
   const uow = await store.storage.unitOfWork();
   const seeded = await seedSession(uow);

@@ -13,8 +13,6 @@ import { provision } from "../bdd/storage/postgres";
 import { START } from "../db/support";
 import { EMBEDDING, embedderEnv, factWorld, fakeModel } from "./MemorySupport";
 
-// What only a PostgreSQL server shows (every lock is a no-op on SQLite): the embedder holds nothing across a model call, and no
-// pair of units that touch one boundary waits on the other in a cycle. Two or three units each, on an embedded server.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 let storage: IStorage;
@@ -29,11 +27,9 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  // the units the scenarios opened are not released one by one: dropping the database ends their connections
   await stop?.();
 }, 60_000);
 
-/** A store of its own for one scenario: a session type that shares its facts across the tenant, and a unit of work to use. */
 async function world() {
   const clock = new ManualClock(START);
   const uow = await storage.unitOfWork();
@@ -47,7 +43,6 @@ async function world() {
   return { ...made, other: async () => await storage.unitOfWork() };
 }
 
-/** A bounded wait: a unit blocked by another must fail the scenario, not hang it. */
 async function within<T>(ms: number, what: string, work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
@@ -60,7 +55,6 @@ async function within<T>(ms: number, what: string, work: Promise<T>): Promise<T>
   }
 }
 
-/** A promise and the function that settles it. */
 function gate(): { readonly open: () => void; readonly closed: Promise<void> } {
   let open = (): void => undefined;
   const closed = new Promise<void>((resolve) => {
@@ -84,7 +78,6 @@ describe("the embedder holds nothing across a model call", () => {
     const pass = embedPending(embedderEnv(w, model), EMBEDDING);
     await until(() => model.calls > 0);
     const op = await w.other();
-    // what startTurn, the queue and every memory op ask first: the session's row for update
     await within(3000, "the session's lock", op.sessions.get(w.session.id, { lock: true }));
     await op.commit();
     held.open();
@@ -122,7 +115,6 @@ describe("two embedders never embed one owner", () => {
 });
 
 describe("units on one boundary never wait on each other in a cycle", () => {
-  /** A cluster of two facts, in two sessions of one owner, and two embedded facts the embedder has not resolved. */
   async function boundary() {
     const w = await world();
     const second = await factWorld({ clock: w.clock, uow: w.uow }, { sessionType: w.session.sessionType, tenant: w.session.tenant });
@@ -170,14 +162,12 @@ describe("units on one boundary never wait on each other in a cycle", () => {
     const { w } = await boundary();
     const [current] = await w.uow.memories.clusterMembers(["shared"]);
     const editor = await w.other();
-    // the editor holds the cluster's current fact for update (an edit in progress)
     await editor.memories.get(current!.id, { lock: true });
     const [unresolved] = await w.uow.memories.claimUnresolved(1);
     const vector = (await w.uow.vectors.ofOwner("memory_fact", unresolved!.id))[0] ?? null;
     await w.uow.commit();
     const env = embedderEnv(w, fakeModel());
     await within(5000, "the resolution", resolveMemory(env, unresolved!, { vector }));
-    // the editor finishes: its tags are what stand
     await editor.memories.setTags(current!.id, ["edited"]);
     await editor.commit();
     expect((await w.uow.memories.get(current!.id))?.tags).toEqual(["edited"]);

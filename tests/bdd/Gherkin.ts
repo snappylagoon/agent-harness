@@ -1,14 +1,3 @@
-/**
- * A small Gherkin runner on `bun:test`.
- *
- * Cucumber's own runner is not reliable under Bun, so this reads `.feature` files with the official parser
- * (`@cucumber/gherkin`: backgrounds, outlines, examples and tags are compiled exactly as Cucumber does) and matches steps
- * with Cucumber Expressions (`@cucumber/cucumber-expressions`). Each scenario, and each row of an outline's examples, is
- * one `test(...)`, so a failure names the scenario and the row, and `bun test --test-name-pattern` selects them.
- *
- * Steps are registered on a `StepRegistry`; a step is `(world, ...arguments) => void | Promise<void>`. A docstring or a
- * data table under a step arrives as the last argument (`string`, `string[][]`).
- */
 
 import { AstBuilder, GherkinClassicTokenMatcher, Parser, compile } from "@cucumber/gherkin";
 import { IdGenerator } from "@cucumber/messages";
@@ -27,19 +16,16 @@ export class StepRegistry<W> {
 
   private readonly parameters = new ParameterTypeRegistry();
 
-  /** Define a step. Given, When and Then are one namespace, as in Cucumber. */
   step(pattern: string, run: StepFunction<W>): this {
     this.definitions.push({ pattern, expression: new CucumberExpression(pattern, this.parameters), run });
     return this;
   }
 
-  /** Take over every step of `other` (a feature that builds on another feature's world). */
   use(other: StepRegistry<never> | StepRegistry<W>): this {
     this.definitions.push(...(other as StepRegistry<W>).definitions);
     return this;
   }
 
-  /** The one definition that matches `text`, with its arguments; none or several is an error that says so. */
   find(text: string): { readonly run: StepFunction<W>; readonly args: unknown[] } {
     const found = this.definitions.flatMap((definition) => {
       const matched = definition.expression.match(text);
@@ -57,22 +43,14 @@ export class StepRegistry<W> {
 }
 
 export type RunOptions<W> = {
-  /** A folder of `.feature` files, read recursively. */
   readonly dir: string;
   readonly registry: StepRegistry<W>;
   readonly world: () => W;
-  /** Runs after every scenario, passed or failed (cleanup). */
   readonly after?: (world: W) => Promise<void> | void;
-  /** A reason to skip a scenario, from its tags; `null` runs it. */
   readonly skip?: (tags: readonly string[]) => string | null;
   readonly timeoutMs: number;
 };
 
-/**
- * A scenario tagged `@slow` gets this many times the feature's timeout. Its time is mostly processes starting and sharing a
- * CPU (two real OS processes on one file), which stretches 3 to 6 times on a loaded machine: the timeout is a ceiling for
- * a hung scenario, not something the scenario asserts.
- */
 export const SLOW_FACTOR = 4;
 
 function featureFiles(dir: string): string[] {
@@ -92,10 +70,6 @@ function argumentOf(step: PickleStep): unknown[] {
   return [];
 }
 
-/**
- * Register every scenario under `dir` as a test. `FILTER` (an environment variable, a regular expression) keeps the
- * scenarios whose `<feature> <scenario>` name matches, so one harness or one feature can be run alone.
- */
 export function runFeatures<W>(options: RunOptions<W>): void {
   const filter = process.env["FILTER"] ? new RegExp(process.env["FILTER"], "i") : null;
   type Planned = { readonly feature: string; readonly pickle: Pickle; readonly name: string; readonly skip: string | null; readonly slow: boolean };
@@ -121,8 +95,6 @@ export function runFeatures<W>(options: RunOptions<W>): void {
     }
   }
 
-  // Progress, as it happens, on stderr: a scenario's start and its end with the running totals. `bun test` itself prints
-  // a passed test only on a terminal, so this is what a redirected log shows while a long run is under way.
   const toRun = plan.filter((item) => item.skip === null).length;
   const width = String(toRun).length;
   const counts = { done: 0, passed: 0, failed: 0 };

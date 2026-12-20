@@ -8,16 +8,12 @@ import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/Un
 import { steps } from "./Steps";
 import { World } from "./World";
 
-// The conformance steps of storage: what every ORM adapter over every database must do the same (packages/storage/src/Storage.ts). A
-// scenario names an `orm` (always mikro) and a `database`; the database is provisioned by `tests/bdd/storage/<database>.ts` (a
-// fresh, empty store, and how to stop it) and `openStorage(url)` picks the driver from the URL.
 
 type Provision = { readonly url: string; readonly stop?: () => Promise<void> };
 
 export type Store = {
   readonly orm: string;
   readonly url: string;
-  /** The connection that writes; and a second, on the same store, that reads and races it. */
   readonly first: IStorage;
   second: IStorage | null;
   session: Session | null;
@@ -28,7 +24,6 @@ export type Store = {
 
 const stores = new WeakMap<World, Store>();
 
-/** `work` in a unit of the first connection, committed; rolled back when it throws. */
 export async function inUnit<T>(store: Store, work: (uow: ISessionUnitOfWork) => Promise<T>): Promise<T> {
   const uow = await store.first.unitOfWork();
   try {
@@ -54,7 +49,6 @@ export async function secondOf(store: Store): Promise<IStorage> {
   return store.second;
 }
 
-// ── a store, provisioned and opened ────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("a {string} store through the {string} ORM", async (world: World, database: string, orm: string) => {
   const provisioned = (await import(`./storage/${database}`)) as { provision(): Promise<Provision> };
@@ -76,7 +70,6 @@ steps.step("a second connection to the same store", async (world: World) => {
   await secondOf(storeOf(world));
 });
 
-// ── what is written, and read back ───────────────────────────────────────────────────────────────────────────────────
 
 const TITLE = "Zażółć gęślą jaźń 🚀 日本語 — “quotes” and a newline\nand a tab\t";
 const SNAPSHOT = { nested: { list: [1, 2, 3], flag: true, nothing: null, text: "x".repeat(2000) }, number: 3.5 };
@@ -150,9 +143,7 @@ steps.step("the second connection does not see the session", async (world: World
   expect(found).toBeNull();
 });
 
-// ── two connections at once ──────────────────────────────────────────────────────────────────────────────────────────
 
-/** Both connections do `work` and commit: truly at once where the combination allows it, one after the other where it does not. */
 export async function race<T>(store: Store, work: (uow: ISessionUnitOfWork, who: number) => Promise<T>): Promise<unknown[]> {
   const second = await secondOf(store);
   const units = [await store.first.unitOfWork(), await second.unitOfWork()];
@@ -211,7 +202,6 @@ steps.step("exactly one delivery was claimed", (world: World) => {
   expect(results.filter((one) => one === true)).toHaveLength(1);
 });
 
-// ── a tree of sessions ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("a session with two child sessions is committed", async (world: World) => {
   const store = storeOf(world);
@@ -246,7 +236,6 @@ steps.step("the turn of that session is gone", async (world: World) => {
   expect(turn).toBeNull();
 });
 
-// ── constraints the schema declares ────────────────────────────────────────────────────────────────────────────────────
 
 steps.step("storing a rating of {int} on the turn is refused, and a rating of {int} is kept", async (world: World, bad: number, good: number) => {
   const store = storeOf(world);

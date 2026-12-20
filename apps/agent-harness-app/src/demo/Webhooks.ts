@@ -5,8 +5,6 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 
 import type { DemoContext } from "./Context";
 
-// The webhooks of the demo world (docs/EVENT_BUS.md): in memory. A subscription is checked for an https or http url; nothing is ever sent. A `webhooks.test` makes
-// one delivered row, so the history of the page has something to show.
 
 type Subscription = MethodResult<"webhooks.list">["subscriptions"][number];
 type Delivery = MethodResult<"webhooks.test">["delivery"];

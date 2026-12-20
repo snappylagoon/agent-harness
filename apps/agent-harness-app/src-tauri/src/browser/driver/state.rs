@@ -1,17 +1,17 @@
-//! Pure operation state machine.
-//!
-//! | state      | event          | next / outcome                                              |
-//! |------------|----------------|-------------------------------------------------------------|
-//! | Reserved   | Dispatch       | Dispatched, NoChange                                        |
-//! | Reserved   | Cancel         | Done, refused cancelled_before_dispatch                     |
-//! | Reserved   | StaleRef       | Done, refused stale_element                                 |
-//! | Reserved   | Navigated      | Done, refused stale_page                                    |
-//! | Reserved   | Expired        | Done, refused expired                                       |
-//! | Reserved   | LeaseRevoked   | Done, refused lease_revoked                                 |
-//! | Reserved   | EngineFault    | Done, refused native_unavailable                            |
-//! | Dispatched | Complete       | Done, Success                                               |
-//! | Dispatched | Cancel/Expired/LeaseRevoked/EngineFault | Done, uncertain mutation_outcome_unknown (read-only + Unavailable: refused native_unavailable); never replayed |
-//! | Done       | any            | Done, NoChange (absorbing)                                  |
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 use super::engine::{code, EngineFault};
 use std::collections::HashMap;
 
@@ -41,7 +41,7 @@ pub(crate) enum Phase {
 }
 
 impl Page {
-    /// Navigation starts a new document: Ready(n)/Loading(n) -> Loading(n + 1). Revoked is terminal.
+
     pub fn navigated(self) -> Page {
         match self {
             Page::Loading(n) | Page::Ready(n) => Page::Loading(n + 1),
@@ -56,7 +56,7 @@ impl Page {
     }
 }
 
-/// Snapshot id and element refs; navigation clears it.
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RefTable {
     pub snapshot_id: Option<u64>,
@@ -97,7 +97,7 @@ pub(crate) enum Outcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct OperationState {
     pub phase: Phase,
-    /// A read-only operation cannot have changed the page once dispatched.
+
     pub read_only: bool,
 }
 impl OperationState {

@@ -13,7 +13,6 @@ const agent: AiCaller = { id: "ann", name: null, kind: AiCallerKind.Service };
 const window = { windowId: "w1", processId: 7, processCreationTime: 100 } satisfies ComputerWindowIdentity;
 const operation = { signal: new AbortController().signal, assertCurrent: async () => undefined };
 
-/** A PNG with a real signature and IHDR, 3 x 2 pixels; the rest is filler (the service never decodes pixels). */
 function png(width = 3, height = 2): Uint8Array {
   const data = Buffer.alloc(40);
   Buffer.from("89504e470d0a1a0a", "hex").copy(data, 0);
@@ -39,7 +38,6 @@ function repository(): IComputerAutomationRepository {
   };
 }
 
-/** A session, a ready target, and a screenshot action that has reported its receipt for `shot`: the PNG is awaited. */
 async function waiting(shot: Uint8Array = png()) {
   const repo = repository();
   const blobs = new Map<string, Uint8Array>();

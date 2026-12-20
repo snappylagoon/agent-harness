@@ -22,13 +22,7 @@ import { AiIconScope, iconOf } from "./AiIcons";
 import type { AiIconQuery } from "./AiIcons";
 import { useOfferings } from "./Offerings";
 
-// The model picker: a list of the enabled models (search, filter chips, rows grouped by maker, favourites, Ctrl+1 to Ctrl+4) that answers an ADDRESS
-// (`provider:model`, "" for the empty row). `ModelSelector` (the composer's popover) and the form fields of the settings screens use it.
-// `variant="field"` is a full-width form trigger and draws the list INLINE (under the trigger, in the flow of the form), never as a nested popover:
-// inside a Dialog a floating popover cannot be tested on happy-dom and fights the dialog's focus trap.
 
-/** The chip row of the form fields keeps its own key: a form does not overwrite (or adopt) the chip the composer remembers. Favourites are SHARED
- *  by design (one star list for every picker of the browser, `loadFavorites`), so there is no key for them. */
 export const FIELD_STORAGE_KEY = "models.field";
 
 export type ReasoningProp = { readonly value: string; readonly onChange: (level: string) => void };
@@ -38,36 +32,25 @@ export type ModelListProps = {
   readonly entries: readonly ModelEntry[];
   readonly value: string;
   readonly onChoose: (address: string) => void;
-  /** The row that clears the choice; without it the list has no such row. */
   readonly emptyLabel?: string;
-  /** The address that runs when none is chosen. With it, the clearing row names that model (marked as the default) instead of `emptyLabel`, and its own row is marked too. */
   readonly defaultAddress?: string;
   readonly filter?: (entry: ModelEntry) => boolean;
-  /** Only when given the reasoning footer shows (the agent form omits it). */
   readonly reasoning?: ReasoningProp;
-  /** A section pinned under the list, above the reasoning footer (the composer's Harness section). */
   readonly pinned?: ReactNode;
   readonly variant?: "popover" | "field";
-  /** Namespaces the remembered chip; unset = the composer's own key. */
   readonly storageKey?: string;
 };
 
-/** The mark of a model: its maker's icon when one is known (`icon`, docs/AI_ICONS.md), else a letter, in the same square. */
 export function Mark({ name, icon, className }: { readonly name: string; readonly icon?: AiIconQuery; readonly className?: string }) {
   return <AiMark name={name} {...icon} {...(className === undefined ? {} : { className })} />;
 }
 
-/**
- * The list drawn inline in the flow of a form (a Dialog's body): a bordered panel that closes on Escape without closing the Dialog. The entity
- * picker reuses it.
- */
 export function InlinePanel({ onClose, children, className }: { readonly onClose: () => void; readonly children: ReactNode; readonly className?: string }) {
   return (
     <div
       data-slot="inline-picker"
       className={cn("overflow-hidden rounded-md border bg-popover text-popover-foreground", className)}
       onKeyDown={(event) => {
-        // an Escape from a floating list portaled out of the panel (the chip row's overflow list) closes that list only
         if (event.key === "Escape" && event.currentTarget.contains(event.target as Node)) {
           event.stopPropagation();
           event.preventDefault();
@@ -84,7 +67,6 @@ export type ModelPickerProps = {
   readonly value: string;
   readonly onChange: (address: string) => void;
   readonly emptyLabel: string;
-  /** The model that runs when none is chosen: an empty value then shows its name, marked as the default (the mark also shows on it when chosen). */
   readonly defaultAddress?: string;
   readonly filter?: (entry: ModelEntry) => boolean;
   readonly reasoning?: ReasoningProp;
@@ -95,7 +77,6 @@ export type ModelPickerProps = {
   readonly storageKey?: string;
 };
 
-/** The label of a trigger: the human name, the empty label, or (an address no enabled offering has) the raw address. */
 export function labelOf(entries: readonly ModelEntry[], value: string, emptyLabel: string): { readonly text: string; readonly offered: boolean } {
   if (value === "") {
     return { text: emptyLabel, offered: true };
@@ -175,7 +156,6 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
 
-  // an inline list opens with the search focused (a popover is focused by its own `initialFocus`)
   useEffect(() => {
     if (field) {
       input.current?.focus();
@@ -205,11 +185,9 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
     saveChip(next, storageKey);
   };
 
-  // Ctrl+1 to Ctrl+4 choose one of the first four rows as drawn; the arrows walk the rows (ArrowRight and ArrowLeft go between a row and its
-  // star, ArrowDown from a chip enters the list); Enter in the search chooses the first row.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (!event.currentTarget.contains(event.target as Node)) {
-      return; // a key from a floating list portaled out of this one (the chip row's overflow list)
+      return;
     }
     if (event.ctrlKey && !event.altKey && !event.metaKey) {
       const index = shortcutIndex(event.key, rows.length);
@@ -256,7 +234,6 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
     }
   };
 
-  // the heading of a group is redundant under a chip of one provider
   const headings = activeChip === FAVORITES_CHIP || activeChip === ALL_CHIP;
   let position = 0;
   return (
@@ -272,7 +249,6 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
       <ChipRow chips={chips} value={activeChip} onSelect={choose} marks={!field} chipClassName={CHIP} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto border-t px-2 pb-2">
         {unknown ? (
-          // an address no enabled offering has stays as the value, savable as it is (never blank, never reset)
           <button
             type="button"
             data-unknown
@@ -376,14 +352,11 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
   );
 }
 
-/** The provider that serves a group: every entry of a group has the same one. */
 const providerOfGroup = (group: ModelGroup): string | null => group.entries[0]?.providerId ?? null;
 
-/** The chip row of an inline list (`field`) sizes the panel in a form, so its chips carry no mark: the group headings below do. */
 const CHIP = FILTER_CHIP;
 
 
-/** The level of the chosen model as a slider pinned under the list: a step per level it honours, the names under the track. */
 function ReasoningControl({ selected, modelName, effort, onChange, stable = false }: { selected: ModelEntry | undefined; modelName: string; effort: string; onChange: (effort: string) => void; stable?: boolean }) {
   const levels = selected?.efforts ?? [];
   const at = Math.max(0, levels.findIndex((level) => level === effort));

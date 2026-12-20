@@ -4,11 +4,8 @@ import { join } from "node:path";
 
 import { closeHistoryWorlds, openHistoryWorld, until, versionsOf, yamlOf } from "./HistoryHost";
 
-// each test boots a host (kernel and a libSQL file): 9 s on a loaded machine against bun's 5 s; a ceiling for a hang, not an assertion
 setDefaultTimeout(30_000);
 
-// The agents directory hands what it reloads to the history (docs/AGENTS.md, "Version history"): a hand edit is a version with source `file`, an
-// unchanged reload writes nothing, the text of the instructions file is part of the snapshot, and a slug rename moves the history to the new key.
 
 afterEach(closeHistoryWorlds);
 

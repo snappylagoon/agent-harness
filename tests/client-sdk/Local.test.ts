@@ -6,8 +6,6 @@ import { createFakeLocal, fail } from "@agent-harness/client-sdk/testing";
 
 import { envelope, errorEnvelope, feedEnd, feedLine, routeOf, stubFetch } from "./Stubs";
 
-// One stub server (a table of logical methods) behind both clients: over REST through a stub fetch that reads the request back
-// through the registry's routes, and in process through a dispatch. The same calls must give the same results and the same errors.
 
 const table: Record<string, (params: Record<string, unknown>) => unknown> = {
   "sessions.create": (params) => ({ id: "s1", session_type: params.session_type ?? "chat", created_at: "2026-12-02T09:30:00.000Z" }),

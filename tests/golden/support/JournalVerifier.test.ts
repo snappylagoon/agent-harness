@@ -23,14 +23,12 @@ const OP_A = OPERATION_IDS[0]!;
 const SESSION = "s1";
 const TURN = "t1";
 
-// ── builders ────────────────────────────────────────────────────────────────────
 
 const classOf = (kind: string): string => ((Object.values(S) as string[]).includes(kind) ? "session" : EVENT_CLASS[kind as AiAgentEventKind]);
 const line = (kind: string, seq: number, extra: Record<string, unknown> = {}): JournalLine => ({ c: classOf(kind), e: { kind, seq, turnId: TURN, ...extra } });
 const call = (id: string, state: string) => ({ call: { toolUseId: id, state } });
 const modelStep = { step: 1, purpose: "turn", node: null };
 
-/** A clean turn: seq 1..9, one tool call, ended completed, persisted, state changed. */
 function cleanLines(): JournalLine[] {
   return [
     line(S.SessionCreated, 1),
@@ -65,14 +63,12 @@ function journal(lines: readonly JournalLine[] = cleanLines(), extra: Partial<Jo
   return { sessions: [session], plugin, strict: false };
 }
 
-/** The clean lines with one edit. */
 const edited = (change: (lines: JournalLine[]) => JournalLine[]): JournalData => journal(change(cleanLines()));
 const without = (kind: string) => (lines: JournalLine[]): JournalLine[] => lines.filter((one) => one.e.kind !== kind);
 
 const manifest = (extra: Partial<GoldenManifest> = {}): GoldenManifest => defineManifest({ id: "G00", tier: "offline", cost: "free", ...extra });
 const rules = (data: JournalData, mf = manifest(), allow: AllowEntry[] = []): string[] => checkJournal(data, mf, allow).findings.map((finding) => finding.rule);
 
-// ── the verifier fails what it must ─────────────────────────────────────────────
 
 describe("JournalVerifier passes a clean journal", () => {
   test("no findings", () => {
@@ -149,7 +145,6 @@ describe("JournalVerifier fails a bad journal", () => {
   });
 });
 
-// ── the allow-list ──────────────────────────────────────────────────────────────
 
 describe("JournalVerifier allow-list", () => {
   const escalated = runOf(OP_A, OperationRunStatus.Escalated);
@@ -180,7 +175,6 @@ describe("JournalVerifier allow-list", () => {
 
   test("an entry that matches a field value allows the event", () => {
     const failedTurn = edited((l) => l.map((one) => (one.e.kind === K.TurnEnded ? line(K.TurnEnded, 8, { state: AiTurnOutcome.Canceled }) : one)));
-    // turn.ended is forbidden by state only; the entry names the state, so a different state is not allowed.
     const entry = (value: string): AllowEntry => ({ kind: K.TurnEnded, field: "state", value, session: SESSION, reason: "the test cancels the turn" });
     expect(checkJournal(failedTurn, manifest(), [entry(AiTurnOutcome.Canceled)]).findings).toEqual([]);
     expect(rules(failedTurn, manifest(), [entry(AiTurnOutcome.Failed)])).toContain(RULE.Forbidden);
@@ -191,7 +185,6 @@ describe("JournalVerifier allow-list", () => {
   });
 });
 
-// ── drainAndRead ────────────────────────────────────────────────────────────────
 
 describe("drainAndRead", () => {
   const caller = { id: "ann" } as never;

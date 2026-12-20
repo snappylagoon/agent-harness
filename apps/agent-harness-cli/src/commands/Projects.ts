@@ -10,7 +10,6 @@ const KINDS: readonly string[] = ProjectKind.options;
 type ProjectRoleName = (typeof ProjectRole.options)[number];
 const ROLES: readonly string[] = ProjectRole.options;
 
-// A remote url form: scheme://..., or user@host:path (anything else is a path).
 const URL_FORM = /^([a-z][a-z0-9+.-]*:\/\/|[^@/\\\s]+@[^:/\\\s]+:)/i;
 
 type PersonRow = { projectId: string; person: string; role: string };
@@ -19,7 +18,6 @@ const peopleTable = (people: readonly PersonRow[]): string => orNone(renderTable
 type RepoRow = { id: string; name: string; path: string; source: string; kind: string; detected: { branch: string | null; probe?: string; warning?: string } | null };
 type ProjectRow = { id: string; name: string; slug: string; kind: string; rootPath: string; ownerId: string | null; createdAt: string; updatedAt: string };
 
-// a repo read from its .git files (git could not run) has `*` after its branch and its reason below the table
 const reposTable = (repos: readonly RepoRow[]): string => {
   const table = orNone(renderTable(["id", "name", "kind", "source", "branch", "path"], repos.map((r) => [r.id, r.name, r.kind, r.source, `${r.detected?.branch ?? "-"}${r.detected?.probe === "marker" ? "*" : ""}`, r.path])), repos.length, "repos");
   const notes = repos.flatMap((r) => (r.detected?.probe === "marker" ? [`* ${r.name}: read from the .git files (${r.detected.warning ?? "git could not be run"}); redetect when git works`] : []));
@@ -29,7 +27,6 @@ const reposTable = (repos: readonly RepoRow[]): string => {
 type WorkspaceRepoRow = { name: string; kind: string; path: string; branch: string | null; mode?: string; dirty?: boolean; setup?: { state: string } };
 type WorkspaceRow = { name: string; phase?: string; repos: readonly WorkspaceRepoRow[] };
 
-// One row per repo of each task folder; `mode` and `setup` are what create did, `dirty` what list found (each shown where the result has it).
 const workspacesTable = (workspaces: readonly WorkspaceRow[]): string =>
   orNone(
     renderTable(
@@ -42,7 +39,6 @@ const workspacesTable = (workspaces: readonly WorkspaceRow[]): string =>
 
 type ExternalRow = { repo: string; path: string; branch: string | null; head: string; detached: boolean; locked: boolean; prunable: boolean; main?: boolean; bare?: boolean };
 
-// The worktrees git lists that this app did not make: one row each, with what is special about it (main checkout, bare, detached, locked, prunable).
 const externalTable = (rows: readonly ExternalRow[]): string =>
   renderTable(
     ["repo", "branch", "head", "notes", "path"],
@@ -51,7 +47,6 @@ const externalTable = (rows: readonly ExternalRow[]): string =>
 
 type LineageRow = { parent: { kind: string; id: string }; child: { kind: string; id: string }; origin: string; createdBy: string; createdAt: string };
 
-// One row per lineage row: the child task folder, the parent that made it, how, who asked, when.
 const lineageTable = (rows: readonly LineageRow[]): string =>
   orNone(
     renderTable(["child", "parent", "origin", "created by", "created at"], rows.map((r) => [r.child.id, `${r.parent.kind}:${r.parent.id}`, r.origin, r.createdBy, r.createdAt])),
@@ -59,7 +54,6 @@ const lineageTable = (rows: readonly LineageRow[]): string =>
     "lineage rows",
   );
 
-// `<kind>:<id>` as a lineage side; the id may hold colons.
 const parentOf = (text: string): { kind: (typeof LINEAGE_KINDS)[number]; id: string } => {
   const at = text.indexOf(":");
   const kind = LINEAGE_KINDS.find((k) => k === text.slice(0, at));

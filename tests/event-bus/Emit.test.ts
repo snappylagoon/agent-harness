@@ -11,7 +11,6 @@ afterEach(async () => {
   for (const store of stores.splice(0)) await store.close();
 });
 
-/** Emits one event through `emitEvent` in a unit, commits, and returns the data of the stored event. */
 async function emitted(data: Record<string, unknown>, options?: EmitOptions): Promise<Record<string, unknown>> {
   const store = await openTestStore();
   stores.push(store);

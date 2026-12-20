@@ -1,4 +1,4 @@
-//! Trusted main-webview transport to a previously bootstrapped native owner. No public spawn/adoption/release command.
+
 use serde::{Deserialize, Serialize};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
@@ -75,7 +75,7 @@ pub(crate) struct Registration {
     pub deployment_directory_file_id:String,
     pub deployment_id:String,
 }
-/// Only the native reviewed-artifact bootstrap can populate this state. JavaScript has no registration setter.
+
 #[derive(Default)]
 enum DesktopState {
     #[default]
@@ -163,7 +163,7 @@ impl NativeDesktopState {
             _ => Ok(None),
         }
     }
-    /// Called only by reviewed installer/native fixture provisioning; no renderer setter or environment switch.
+
     #[cfg(windows)]
     pub(crate) fn reviewed(
         installation: crate::desktop_bootstrap::DesktopInstall,
@@ -316,7 +316,6 @@ pub(crate) fn current_at(
     registration: &Registration,
     deadline: std::time::Instant,
 ) -> Result<(Registration, Offer), String> {
-    // Both are read-only observations, allowed across a generation rotation under this same OS owner.
     let roots = request_at(registration, &["ROOTS".into()], deadline)?;
     let roots: Vec<_> = roots.split(' ').collect();
     if roots.len() != 5
@@ -571,8 +570,6 @@ pub async fn managed_desktop_connect(
                         }
                         cursor = revision;
                         if let DesktopEvent::Released { offer, .. } = &event {
-                            // New renderer/rebind rotates the native-only capability. Missing host relay
-                            // leaves browser automation unavailable; it cannot grant an ordinary token.
                             let mut scoped = registration.clone();
                             scoped.source_generation = offer.source_generation;
                             scoped.generation = offer.lease_generation;
@@ -634,7 +631,6 @@ pub async fn managed_desktop_bootstrap(
     window: WebviewWindow,
     state: State<'_, NativeDesktopState>,
 ) -> Result<Offer, String> {
-    // No installation means no helper, driver or previous engine is started; never fall back to an unmanaged spawn.
     blocking(window, state, |registration| {
         #[cfg(windows)]
         {

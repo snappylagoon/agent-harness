@@ -14,8 +14,6 @@ import type { GitBranchTarget } from "./useGitBranches";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { Tip } from "../sidebar/Tip";
 
-// The git branch chip of the composer status row, beside the task folder chip: the branch the session (or the project / picked task folder of a new session) works on, and a popover to switch it (docs/APP.md, "Composer status row").
-// Only shown when the session or project reaches a git repo; a host that cannot list branches (older than the picker) answers unsupported and the chip is not there. While a turn runs the rows are off and the popover says to wait. The state and the texts are in `GitBranchChipState.ts`.
 
 export function GitBranchChip({ sessionId, running }: { sessionId: string | null; running: boolean }) {
   const projectId = useSidebarProject();

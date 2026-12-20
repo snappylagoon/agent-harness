@@ -82,7 +82,6 @@ describe("S3 credentials by reference", () => {
   ])("%s resolve through the secrets seam when the store is first used", async (_name, fields) => {
     const kernel = await boot(secretsRow({ env: { KID: KEY, SEC: "wJalr-example-secret-5678" } }), filesRow(s3(fields)));
     expect(await credentials(kernel)).toEqual({ accessKeyId: KEY, secretAccessKey: "wJalr-example-secret-5678" });
-    // what was resolved is scrubbed from then on
     expect(liveRedactor(kernel.root)?.scrub(`id ${KEY}`)).toBe("id [secret:env:KID]");
   });
 

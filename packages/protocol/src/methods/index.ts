@@ -55,10 +55,8 @@ export { TOKENS_COUNT_MAX_CHARS, TOKENS_COUNT_MAX_TEXTS } from "./Tokens";
 export { InboundHook, WebhookDelivery, WebhookDeliveryStatus, WebhookSubscription } from "./Webhooks";
 export { automation };
 
-/** The domains, in the order of the catalogue (section 4). `search` holds `history.*` and `memory.search`; `memory` the facts and admin. */
 export const DOMAINS = { client, browser, computer, selfEdit, automation, meta, sessions, turns, turnChanges, branches, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, toolGroups, tokens, browserProfiles, computerProfiles, traces, jobs, issues, pluginData, terminals, speech, harnesses, projects, admin, subscriptions, events, notifications, webhooks, workspace, sessionFolders } as const;
 
-/** Every method of the catalogue, by dotted name. */
 export const METHODS = {
   ...client,
   ...browser,
@@ -108,12 +106,10 @@ export const METHODS = {
 export type Methods = typeof METHODS;
 export type MethodName = keyof Methods;
 
-/** The methods as a list, in catalogue order. */
 export const METHOD_LIST: readonly MethodDef[] = Object.values(METHODS);
 
 export const methodNames = (): readonly string[] => Object.keys(METHODS);
 
-/** One method by its dotted name, or undefined. */
 export function methodOf(name: string): MethodDef | undefined {
   return Object.hasOwn(METHODS, name) ? (METHODS as Record<string, MethodDef>)[name] : undefined;
 }

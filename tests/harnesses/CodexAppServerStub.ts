@@ -1,6 +1,3 @@
-// A stand-in for `codex app-server`: newline-delimited JSON-RPC without the `jsonrpc` member, as the real one speaks it.
-// Arguments: the mode (`text`, `approve`, `die`), then a file to write the decision it was answered with. `--version` prints
-// a version the binding was recorded against. Shapes follow packages/harnesses/src/codex/Protocol.ts.
 import { writeFileSync } from "node:fs";
 
 const argv = process.argv.slice(2);

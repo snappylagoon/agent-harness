@@ -1,9 +1,3 @@
-/**
- * OpenAI chat-completion chunks (the parsed `data:` payloads of the event stream; `[DONE]` is the transport's) to
- * `ChatStreamChunk`s. The chunks are already the right shape; what the translator guarantees is that the usage is always
- * the last chunk, on its own (some servers put it on the final choice chunk, some send it after), that `id`, `created` and
- * `model` are filled, and that a server's own reasoning field is `reasoning` with its detail.
- */
 
 import { ChatErrorType, chatError } from "../Converter";
 import type { ChatError, ChatStreamChunk, ResponseContext, StreamTranslator } from "../Converter";
@@ -14,7 +8,6 @@ import type { OpenAiWire } from "./OpenAiWire";
 
 const CHUNK_OBJECT = "chat.completion.chunk";
 
-/** Open until a choice finishes or an error arrives. */
 const StreamPhase = { Open: "open", Finished: "finished", Failed: "failed" } as const;
 type StreamPhase = (typeof StreamPhase)[keyof typeof StreamPhase];
 
@@ -57,7 +50,6 @@ export function createOpenAiStream(ctx: ResponseContext, flavour: OpenAiFlavour)
         const mapped = flavour === OpenAiFlavour.OpenAi ? { ...rest, ...(reasoning === undefined ? {} : openAiReasoningFields(reasoning)) } : delta;
         const finish = choice["finish_reason"] === null || choice["finish_reason"] === undefined ? null : openAiFinishReason(choice["finish_reason"]);
         const index = typeof choice["index"] === "number" ? choice["index"] : position;
-        // OpenRouter repeats the terminal choice on its trailing usage frame. It carries no new content.
         if (event["usage"] !== undefined && finish !== null && finishedChoices.get(index) === finish &&
             Object.entries(delta).every(([key, value]) => key === "role" || value === null || value === "")) {
           return [];

@@ -7,16 +7,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 import { useFadeScroll } from "../../lib/useFadeScroll";
 
-// A read-only detail of one row of a settings collection (docs/APP.md, "Settings collections"): a title, badges, label/value fields and long texts. The header stays put and
-// the body scrolls inside the dialog with the same edge fade as the lists. Skills, Tools and MCP servers keep `InspectDialog`.
 
 export type DetailField = {
   readonly label: string;
   readonly value: ReactNode;
-  /** A path, id or command: monospace, and `copy` adds a button that copies it (a string value only). */
   readonly mono?: boolean;
   readonly copy?: boolean;
-  /** Spans both columns. */
   readonly wide?: boolean;
 };
 export type DetailBlock = { readonly label: string; readonly text: string; readonly language?: string };
@@ -38,7 +34,6 @@ function CopyButton({ text, label }: { readonly text: string; readonly label: st
   );
 }
 
-/** The scrolling part. Its own component, so the scroll hook mounts with the dialog content (a portal, drawn after the dialog opens), not with the page. */
 function DetailBody({ fields, blocks }: { readonly fields: readonly DetailField[]; readonly blocks: readonly DetailBlock[] | undefined }) {
   const fade = useFadeScroll();
   return (
@@ -75,7 +70,6 @@ export function DetailDialog({ open, onOpenChange, title, icon, description, bad
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly title: string;
-  /** A mark in front of the title (the icon of a lab or a provider); decorative. */
   readonly icon?: ReactNode;
   readonly description?: ReactNode;
   readonly badges?: ReactNode;

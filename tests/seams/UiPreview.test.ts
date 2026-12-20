@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { PREVIEW_PREFIX, PREVIEW_STALE, previewHandler, runningPreviews, startPreview, stopPreview } from "@agent-harness/plugin-ui";
 import type { IPreviewDeps, IProcess, IProcessSpec } from "@agent-harness/plugin-ui";
 
-// Source preview (mode B) with a fake spawner: no process, no port, no network.
 
 const made: string[] = [];
 const workspace = mkdtempSync(join(tmpdir(), "up-ws-"));
@@ -31,7 +30,6 @@ interface IFake {
   dirs: string[];
 }
 
-/** `listens`: the engine prints its listening line; `viteUp`: the dev server answers; `dies`: the process named dies at spawn. */
 function fake(options: { listens?: boolean; viteUp?: boolean; dies?: string } = {}): IFake {
   const { listens = true, viteUp = true } = options;
   const out: IFake = { deps: undefined as never, specs: [], killed: [], ports: [], dirs: [] };

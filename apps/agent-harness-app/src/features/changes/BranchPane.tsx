@@ -11,8 +11,6 @@ import { DiffView } from "./DiffView";
 import { useBranchChanges } from "./useBranchChanges";
 import type { BranchDiffAnswer } from "./useBranchChanges";
 
-// The Branch view of the Changes pane (docs/APP.md, "Changes pane"): what the branch of each repo of the task folder changed since its base, one list per repo, each
-// with a summary. A file opens its diff on demand. Four states: Loading, Ready, Truncated (the host cut the list: the marker says how many files are not shown), Error.
 
 type Opened = { readonly file: DiffFile } | { readonly message: string } | null;
 type Shown = { readonly repo: string; readonly path: string };
@@ -29,7 +27,6 @@ function BranchFileRow({ row, shown, onOpen }: { row: BranchRow; shown: boolean;
   );
 }
 
-/** The diff of the file that is open, read when it opens. */
 function OpenedBranchDiff({ repo, path, diff }: { repo: string; path: string; diff: (path: string, repo?: string) => Promise<BranchDiffAnswer> }) {
   const [opened, setOpened] = useState<Opened>(null);
   useEffect(() => {

@@ -2,8 +2,6 @@ import { UiSlotId } from "@agent-harness/protocol/wire";
 
 import { BROKEN_SLOT, EntryId, FUTURE_ENGINES_RANGE, NavTitle, PluginId } from "./Names";
 
-// The manifest plugins of the deterministic loop checks, as file maps (`relative path -> text`) handed to `ui.plugins.validate` and `ui.plugins.install`
-// inline. A manifest plugin is data only: no build, no module.
 
 export type PluginFiles = Readonly<Record<string, string>>;
 
@@ -30,12 +28,9 @@ const navPlugin = (nav: Nav): PluginFiles => ({
 
 const base = { id: PluginId.nav, entryId: EntryId.nav } as const;
 
-/** Version 1 of the nav plugin, and the upgrade a rollback goes back from. */
 export const navPluginV1: PluginFiles = navPlugin({ ...base, version: "1.0.0", title: NavTitle.v1 });
 export const navPluginV2: PluginFiles = navPlugin({ ...base, version: "2.0.0", title: NavTitle.v2 });
 
-/** A manifest the validator refuses: an entry for a slot that does not exist. */
 export const brokenPlugin: PluginFiles = navPlugin({ ...base, version: "1.0.0", title: NavTitle.v1, slot: BROKEN_SLOT });
 
-/** A good plugin that needs a newer host (`engines.harness`): install refuses it as incompatible. */
 export const incompatiblePlugin: PluginFiles = navPlugin({ id: PluginId.incompatible, entryId: EntryId.incompatible, version: "1.0.0", title: "E2E future", engines: FUTURE_ENGINES_RANGE });

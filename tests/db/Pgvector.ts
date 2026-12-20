@@ -8,13 +8,6 @@ import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/Un
 import type { IClock } from "@agent-harness/core/Clock";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
-/**
- * A PostgreSQL with the pgvector extension for the pgvector index tests: the `pgvector/pgvector` image, run through Docker (`docker`,
- * or `wsl docker` on a Windows machine whose Docker lives in WSL). `PGVECTOR_URL` (`postgres://user:pw@host:port/postgres`) names a
- * server that is already running (nothing is started or stopped). With neither, `pgvectorServer()` is null and the tests skip.
- * The container is named `<project name>-test-pgvector-<pid>` and is removed by `stop()` and when the process exits; no other
- * container is ever touched.
- */
 export type PgvectorServer = { readonly admin: string; readonly stop: () => Promise<void> };
 
 const PASSWORD = "pgvector-test-pw";
@@ -30,7 +23,6 @@ function docker(args: readonly string[]): { readonly ok: boolean; readonly out: 
   return { ok: false, out: "" };
 }
 
-/** Which way reaches Docker, or null. */
 function dockerPrefix(): readonly string[] | null {
   for (const prefix of [["docker"], ["wsl", "docker"]] as const) {
     const [command, ...front] = prefix;
@@ -109,7 +101,6 @@ export function pgvectorServer(): Promise<PgvectorServer | null> {
 
 let databases = 0;
 
-/** A unit of work on a new database of the server, with the tables made and the pgvector index installed. */
 export async function pgvectorUnit(server: PgvectorServer, clock: IClock, dimensions: readonly number[] = []): Promise<ISessionUnitOfWork> {
   const name = `vi_${process.pid}_${Date.now().toString(36)}_${(databases += 1)}`;
   const admin = new SQL(server.admin);

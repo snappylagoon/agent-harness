@@ -9,8 +9,6 @@ import { AI_PREFIX } from "@agent-harness/client-sdk/index";
 
 import { call, cleanup, startServer } from "./Support";
 
-// The local speech models are served whichever model files the deployment uses: the shipped ones and every profile (the pc-aws-sso profile
-// was copied before the `local` provider existed and listed none, so Settings > Voice offered nothing). `GET .../audio/transcriptions/models`.
 
 const CONFIG = join(import.meta.dir, "..", "..", "config");
 const PROFILES = readdirSync(join(CONFIG, "profiles"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);

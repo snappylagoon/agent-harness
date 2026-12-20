@@ -26,7 +26,6 @@ export class MikroBrowserAutomation implements IBrowserAutomationRepository {
     await this.changed(record); await this.handoff(before, record); return true;
   }
   async deleteForSession(sessionId: string): Promise<void> { await this.unit.delete(BrowserAutomationRecordEntity, { sessionId }); }
-  /** Login handoff facts: a page entering or leaving awaiting_person (a cancelled or closed page is not a resume). */
   private async handoff(before: BrowserAutomationRecord | null, record: BrowserAutomationRecord): Promise<void> {
     if (record.kind !== "page" || before?.kind !== "page") return;
     const waiting = record.state.phase === "awaiting_person" ? record.state : null, was = before.state.phase === "awaiting_person" ? before.state : null;

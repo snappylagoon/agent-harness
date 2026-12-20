@@ -4,7 +4,6 @@ import type { ISecretRedactor } from "../secrets/SecretStore";
 import type { SelfEditPreparationReceipt } from "./Prepare";
 import { noLinks, trustedSecretFiles } from "./SecretFiles";
 
-/** Values stay in the trusted owner; only an explicitly named operation receives its permitted subset. */
 export class SelfEditCredentials {
   private constructor(private readonly permitted: ReadonlyMap<string, string>, private readonly redactor: ISecretRedactor) {}
   static screenOnly(redactor: ISecretRedactor): SelfEditCredentials { return new SelfEditCredentials(new Map(), redactor); }

@@ -11,7 +11,6 @@ import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { fresh, seedSession } from "../db/support";
 import { ann, sourceOf } from "./ServicesCSupport";
 
-/** A session of tenant `acme` whose env has a dispatcher (or none); `gate` registers a gate of `user_prompt_submit`. */
 async function world(withHooks = true) {
   const made = fresh();
   const seeded = await seedSession(made.uow, { ownerId: "ann", tenant: "acme" });

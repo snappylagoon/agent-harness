@@ -17,7 +17,6 @@ export function assertSwapFile(path: string): void { assertSwapPath(path, "file"
 export function assertSwapDirectory(path: string): void { assertSwapPath(path, "directory"); if (!existsSync(path)) throw new Error("swap_directory_missing"); }
 export function swapDigest(path: string): string {
   assertSwapFile(path);
-  // Bound memory and close the read handle before activation or replacement.
   const fd = openSync(path, "r");
   const hash = createHash("sha256"); const buffer = Buffer.allocUnsafe(64 * 1024);
   try { for (;;) { const size = readSync(fd, buffer, 0, buffer.length, null); if (size === 0) break; hash.update(buffer.subarray(0, size)); } }
@@ -28,7 +27,6 @@ export function flushSwapFile(path: string): void {
   const fd = openSync(path, "r+");
   try { fsyncSync(fd); } finally { closeSync(fd); }
 }
-/** Native owner must hold the restricted deployment root/lease across each operation. */
 export function publishSwapFile(path: string, bytes: string | Buffer): void {
   assertSwapFile(path);
   const temporary = `${path}.${randomUUID()}.partial`;
@@ -50,7 +48,6 @@ export function placeSwapArtifact(source: string, destination: string, digest: s
   renameSync(temporary, destination);
 }
 
-/** Immutable per-operation intent/result files. Unknown/torn files are never overwritten as successful facts. */
 export class SwapFacts {
   constructor(readonly root: string, private readonly planDigest: string, private readonly assertRestricted: () => void) {}
   read<T>(operation: string, stage: "intent" | "result", schema: z.ZodType<T>): T | null {

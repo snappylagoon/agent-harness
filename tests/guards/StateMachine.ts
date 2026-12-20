@@ -4,15 +4,6 @@ import ts from "typescript-ast";
 
 import { ROOT } from "./SourceScan";
 
-// The state machine scan (docs/specs/investigations/STATE_MACHINE_REVIEW.md, "Guards worth adding"): one pass of the TypeScript
-// compiler's parser over the production sources (`.ts` and `.tsx` under `packages/*/src` and `apps/*/src`) that finds the shapes
-// which usually hide a hand-made state machine. `tests/guards/StateMachineGuards.test.ts` ratchets each rule (today's hits are
-// recorded in `ratchet-exceptions.json`, the list may only shrink) and `bun scripts/StateMachineReport.ts` prints the counts.
-//
-// How to fix a hit: model the states as one `as const` enum plus a discriminated union, one step function (state, event) to
-// state, and an exhaustive `switch` that ends in `assertNever` (`@agent-harness/core`, or `@agent-harness/client-sdk` in the
-// app). Booleans that can contradict each other (started and stopped, loading and failed) become one value of that enum.
-// (`typescript-ast` is TypeScript 5 under an alias: the TypeScript 7 package has no JavaScript parser API.)
 
 export const RULES = ["lifecycleFlags", "statusNullable", "loadingFailed", "unclosedSwitch", "nullableUseState"] as const;
 export type Rule = (typeof RULES)[number];
@@ -27,7 +18,6 @@ const LIFECYCLE = new Set([
 
 const FAILED = new Set(["failed", "errored", "failure", "error", "iserror", "haserror"]);
 
-/** `isOpen` and `open` are one lifecycle word. */
 const lifecycleWord = (name: string): string => name.replace(/^(is|has|was|did)(?=[A-Z])/, "").toLowerCase();
 
 const SUBJECT = /(?:\.|\?\.)(?:kind|ctl|reason|status|state|phase|outcome|type)$/;
@@ -70,8 +60,6 @@ function memberOfSignature(member: ts.TypeElement | ts.ClassElement): Member | u
   return {
     name,
     isBoolean: type !== undefined ? isBooleanType(type) : isBooleanLiteral(initializer),
-    // an optional `?` member is not counted: records and option bags are full of them; an explicit `| null` is a state in disguise.
-    // A member that is only `null` is the other way round: the absent field of one member of a discriminated union, not a state.
     nullable: type !== undefined && isNullish(type) && !isOnlyNull(type),
   };
 }
@@ -94,7 +82,6 @@ const typeLabel = (node: ts.Node): string => (ts.isTypeAliasDeclaration(node.par
 
 type Container = { readonly members: readonly Member[]; readonly isType: boolean; readonly label: string };
 
-/** The members of a type literal, an interface, a class or a zod object, and whether it is a type (not a class or zod object). */
 function containerOf(node: ts.Node): Container | undefined {
   if (ts.isTypeLiteralNode(node) || ts.isInterfaceDeclaration(node)) {
     const label = ts.isInterfaceDeclaration(node) ? node.name.text : typeLabel(node);
@@ -124,7 +111,6 @@ const isFunctionLike = (node: ts.Node): node is ts.FunctionLikeDeclaration =>
 const isLoop = (node: ts.Node): boolean =>
   ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node);
 
-/** A function that tsc cannot hold to exhaustiveness by its return type: no annotation or `void`, and no case that returns a value. */
 function isVoidLike(fn: ts.FunctionLikeDeclaration | undefined, node: ts.SwitchStatement): boolean {
   const returnsValue = node.caseBlock.clauses.some((clause) => {
     let found = false;
@@ -165,14 +151,12 @@ function hasAncestor(node: ts.Node, stop: ts.Node, test: (candidate: ts.Node) =>
   return false;
 }
 
-/** Every hit of the five rules in one source text. `fileName` decides `.tsx` parsing only. */
 export function findHits(fileName: string, text: string): Hit[] {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, fileName.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const hits: Hit[] = [];
   const add = (rule: Rule, node: ts.Node, what: string): void => {
     hits.push({ rule, line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, what });
   };
-  // `let` flags and nullable `useState` calls are counted per nearest function (or the file)
   const lets = new Map<ts.Node, { node: ts.Node; names: string[] }>();
   const states = new Map<ts.Node, { node: ts.Node; count: number }>();
 
@@ -242,7 +226,6 @@ export type SourceText = { readonly path: string; readonly text: string };
 
 let cached: readonly SourceText[] | null = null;
 
-/** The production sources, `.ts` and `.tsx`, read once per process (generated shadcn components are not ours). */
 export function productionSources(): readonly SourceText[] {
   if (cached === null) {
     const glob = new Bun.Glob("{packages,apps}/*/src/**/*.{ts,tsx}");
@@ -259,7 +242,6 @@ export type Counts = Readonly<Record<Rule, Readonly<Record<string, number>>>>;
 
 let scanned: Counts | null = null;
 
-/** Per rule, per file: how many hits. One parse of every file, shared by the five guards and the report. */
 export function scanProduction(): Counts {
   if (scanned === null) {
     const found: Record<Rule, Record<string, number>> = { lifecycleFlags: {}, statusNullable: {}, loadingFailed: {}, unclosedSwitch: {}, nullableUseState: {} };

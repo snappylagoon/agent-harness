@@ -1,11 +1,3 @@
-/**
- * The pieces a stream delivers, and `StreamAssembler`, which adds them up to one `AiTurn`.
- *
- * A stream is not a different result type: these deltas are how the same value arrives in pieces. Their shapes are the
- * intersection of what providers emit: a block opens at an `index`, grows by deltas, closes, then the message stops and
- * one authoritative usage frame arrives last. Every binding translates its wire frames into these deltas and lets the
- * one assembler judge them.
- */
 
 import { z } from "zod";
 import { assertNever } from "@agent-harness/protocol/Never";
@@ -45,7 +37,6 @@ export const AiReasoningDeltaSchema = z
   .readonly();
 export type AiReasoningDelta = z.infer<typeof AiReasoningDeltaSchema>;
 
-/** A `tool_use` block opening. Its input follows as partial JSON that only parses once complete. */
 export const AiToolUseStartSchema = z
   .strictObject({
     kind: z.literal("tool_use_start").default("tool_use_start"),
@@ -81,7 +72,6 @@ export const AiMessageStopSchema = z
   .readonly();
 export type AiMessageStop = z.infer<typeof AiMessageStopSchema>;
 
-/** Arrives last and is authoritative. A stream that ends without one is incomplete. */
 export const AiUsageFrameSchema = z
   .strictObject({
     kind: z.literal("usage").default("usage"),
@@ -90,17 +80,10 @@ export const AiUsageFrameSchema = z
   .readonly();
 export type AiUsageFrame = z.infer<typeof AiUsageFrameSchema>;
 
-/**
- * A frame the binding did not recognise: the provider sent something this version knows nothing of (a new event kind, a new
- * delta type). It is recorded, never dropped without a trace, and it adds nothing to the message: the assembler keeps it in
- * `unrecognised`, where a call's record can read it, as the CLI bindings record an `unrecognised` event.
- */
 export const AiUnrecognisedSchema = z
   .strictObject({
     kind: z.literal("unrecognised").default("unrecognised"),
-    /** The binding that met it (`bedrock`, `ollama`). */
     source: z.string(),
-    /** What it was: the event's name or the delta's type. */
     what: z.string(),
   })
   .readonly();
@@ -118,19 +101,12 @@ export const AiDeltaSchema = z.discriminatedUnion("kind", [
 ]);
 export type AiDelta = z.infer<typeof AiDeltaSchema>;
 
-/**
- * What `AiGenerator.stream` yields: deltas, then exactly one terminal value, the same `AiTurn` or `AiCallError`
- * that `generate` would have returned.
- */
 export type AiStreamEvent = AiDelta | AiTurn | AiCallError;
 
-// ── the assembler: deltas in, the one terminal value out ──────────────────────
 
-/** Whether a block is still being filled; a closed one takes nothing more. */
 const BlockPhase = { Open: "open", Closed: "closed" } as const;
 type BlockPhase = (typeof BlockPhase)[keyof typeof BlockPhase];
 
-/** One content block while the stream is still filling it. */
 class Block {
   readonly pieces: string[] = [];
   signature: string | null = null;
@@ -144,11 +120,6 @@ class Block {
   ) {}
 }
 
-/**
- * Where a stream is, in the one order it may go: `open` (blocks arrive), `stopped` (`message_stop` came, only usage may
- * follow), `finished` (the usage frame came, nothing may), and `failed` (the first error: it spends the assembler). A delta
- * out of that order is one `stream_out_of_order` failure, written in `outOfOrder` and nowhere else.
- */
 const AssemblyPhaseKind = { Open: "open", Stopped: "stopped", Finished: "finished", Failed: "failed" } as const;
 type AssemblyPhase =
   | { readonly kind: typeof AssemblyPhaseKind.Open }
@@ -156,24 +127,10 @@ type AssemblyPhase =
   | { readonly kind: typeof AssemblyPhaseKind.Finished; readonly stopReason: AiStopReason; readonly usage: AiUsage }
   | { readonly kind: typeof AssemblyPhaseKind.Failed; readonly error: AiCallError };
 
-/**
- * Adds a stream's deltas up to the `AiTurn` that `generate` would have returned.
- *
- * Pure: no provider and no I/O, so every binding's stream is judged by the same rules. A `tool_use` block's input is
- * buffered as fragments and parsed only when the block closes. A block that never closes, a stream without
- * `message_stop`, and a stream without its usage frame are each a `transport` error, never a generation with guessed
- * parts. The first error spends the assembler: a partially assembled message is discarded, never returned.
- *
- * Two stops are never a generation either, and say which cap was hit: a `tool_use` cut off by `max_tokens` is
- * `output_truncated` (naming `maxOutputTokens`, the call's cap, when the binding gives it), and a `context_window` stop
- * is `context_window_exceeded`, whatever arrived before it.
- */
 export class StreamAssembler {
   private readonly blocks = new Map<number, Block>();
   private phase: AssemblyPhase = { kind: AssemblyPhaseKind.Open };
-  /** The frames the binding did not recognise, in order. They are no part of the message. */
   readonly unrecognised: AiUnrecognised[] = [];
-  // What the call asked for, for the truncation's message only.
   private readonly cap: number | null;
 
   constructor(options: { readonly maxOutputTokens?: number | null } = {}) {
@@ -184,12 +141,10 @@ export class StreamAssembler {
     return this.phase.kind === AssemblyPhaseKind.Failed ? this.phase.error : null;
   }
 
-  /** Why the stream stopped, once `message_stop` has come. */
   private get stopReason(): AiStopReason | null {
     return this.phase.kind === AssemblyPhaseKind.Stopped || this.phase.kind === AssemblyPhaseKind.Finished ? this.phase.stopReason : null;
   }
 
-  /** Fold one delta in. Returns the error that spent the assembler, if there is one. */
   add(delta: AiDelta): AiCallError | null {
     switch (this.phase.kind) {
       case AssemblyPhaseKind.Failed:
@@ -274,7 +229,6 @@ export class StreamAssembler {
     return this.error;
   }
 
-  /** The terminal value: the assembled generation, or why there is none. */
   finish(): AiTurn | AiCallError {
     switch (this.phase.kind) {
       case AssemblyPhaseKind.Failed:
@@ -327,10 +281,6 @@ export class StreamAssembler {
     }
   }
 
-  /**
-   * What arrived before the stream stopped short: its text and reasoning, in order, or `null` when there is none. A tool
-   * call is left out, since half of one cannot be run or replayed.
-   */
   partial(): AiMessage | null {
     const content: AiContent[] = [];
     for (const [, block] of [...this.blocks].sort(([a], [b]) => a - b)) {
@@ -368,7 +318,6 @@ export class StreamAssembler {
     }
     if (block.kind === "reasoning") {
       if (!joined && block.redactedData === null && block.signature === null) {
-        // An empty block with nothing to replay is no block at all.
         return null;
       }
       return AiReasoningSchema.parse({ text: joined, signature: block.signature, redactedData: block.redactedData });
@@ -395,12 +344,6 @@ export class StreamAssembler {
     return AiToolUseSchema.parse({ toolUseId: block.toolUseId, name: block.name, input: parsed });
   }
 
-  /**
-   * A tool call the output cap cut off. Not retryable: the same call under the same cap is cut off the same way, and
-   * reasoning counts against the cap, so the budget can be gone before the call's input starts. The message names the
-   * tokens spent, the cap and whether the model reasoned first; `partial` is the cut-off call with an empty input (its
-   * name and id, never half an input), so a loop can answer it.
-   */
   private truncated(block: Block): AiCallError {
     if (this.phase.kind === AssemblyPhaseKind.Failed) {
       return this.phase.error;
@@ -428,12 +371,10 @@ export class StreamAssembler {
     );
   }
 
-  /** A delta that came in the wrong order or place: the one `stream_out_of_order` failure. */
   private outOfOrder(message: string): AiCallError {
     return this.fail(AiErrorCode.StreamOutOfOrder, message);
   }
 
-  /** The assembler is spent by its first error: later ones are not recorded. */
   private failWith(error: AiCallError): AiCallError {
     if (this.phase.kind !== AssemblyPhaseKind.Failed) {
       this.phase = { kind: AssemblyPhaseKind.Failed, error };
@@ -450,10 +391,6 @@ function isError(value: AiContent | AiCallError): value is AiCallError {
   return "code" in value && "retryable" in value;
 }
 
-/**
- * A call the model's context window stopped: what was sent and what it had said filled it. Not retryable as it stands,
- * and a larger `maxOutputTokens` does not help: only sending less does.
- */
 export function contextWindowExceeded(usage: AiUsage | null): AiCallError {
   const counted = usage !== null ? ` (${usage.inputTokens} input and ${usage.outputTokens} output tokens)` : "";
   return aiCallError({
@@ -466,7 +403,6 @@ export function contextWindowExceeded(usage: AiUsage | null): AiCallError {
   });
 }
 
-/** Fold a whole delta sequence at once, for fixtures and for bindings that buffer. */
 export function assemble(deltas: Iterable<AiDelta>): AiTurn | AiCallError {
   const assembler = new StreamAssembler();
   for (const delta of deltas) {

@@ -8,13 +8,6 @@ import { Id } from "../wire/Primitives";
 import { SPEECH_BACKENDS, SPEECH_DESTINATIONS, SPEECH_DOWNLOAD_FAILURES, SPEECH_EVENT_KINDS, SPEECH_MODEL_STATES, SPEECH_QUALITIES, SPEECH_EARLIES, SPEECH_VADS } from "../wire/Speech";
 import { WatchGap } from "./Subscriptions";
 
-// The speech domain (docs/specs/2026-12-16-dictation-transcription-client-plan.md): dictation into the composer. The host cuts the audio
-// into phrases and sends each one to a transcription client: the local engine on the device, or a remote model whose address the person
-// consented to (`speech.consent`). `speech.status` says whether the local engine can run, where the model stands and where the audio
-// would go, `speech.download` fetches the pinned local model (only with consent), `speech.start` opens the one dictation session,
-// `speech.audio` sends 100 ms frames of 16 kHz mono PCM16 (little-endian, base64) over the socket, `speech.follow` pushes the phrases,
-// `speech.stop` ends the session. The client's `run` counter is echoed on every event so a
-// late event of an older run is dropped.
 
 const str = z.string();
 const int = z.number().int();
@@ -25,7 +18,6 @@ const modelAddress = str.min(1).meta({ description: "A transcription model addre
 
 const NEW = { host: "NEW", hostStatus: "NEW" } as const;
 
-/** Whether the host can dictate on this device, and why not. */
 export const SpeechAvailability = z.object({
   available: z.boolean(),
   reason: str.nullable().meta({ description: "Why not, when `available` is false (for example no engine for this platform and architecture); null when available" }),
@@ -33,7 +25,6 @@ export const SpeechAvailability = z.object({
   arch: str.meta({ description: "The host's architecture: x64 or arm64" }),
 });
 
-/** One local model: what is downloaded, from where, under which licence, and how good it is. */
 export const SpeechModelEntry = z.object({
   id: str.meta({ description: "The catalogue id; the address of the model is local:<id>" }),
   name: str,
@@ -48,7 +39,6 @@ export const SpeechModelEntry = z.object({
   source_url: str,
 });
 
-/** Where the model stands: `percent` while downloading, `error` (an error code) when failed. */
 export const SpeechModelStatus = z.object({
   state: z.enum(SPEECH_MODEL_STATES),
   percent: z.number().min(0).max(100).nullable().meta({ description: "The download progress while `state` is downloading, else null" }),
@@ -56,7 +46,6 @@ export const SpeechModelStatus = z.object({
   reason: z.enum(SPEECH_DOWNLOAD_FAILURES).nullable().meta({ description: "Why a failed download failed (network, checksum, disk_full, unknown), else null" }),
 });
 
-/** A catalogue model with where its download stands: a row of the model table. */
 export const SpeechModelListing = SpeechModelEntry.extend({ status: SpeechModelStatus });
 
 export const SpeechStatus = z.object({
@@ -80,13 +69,11 @@ export const SpeechStatus = z.object({
     .meta({ description: "Where the audio of a dictation with this model goes: local, remote_needs_consent or remote" }),
 });
 
-/** One vocabulary entry of a session. */
 export const SpeechVocabularyEntry = z.strictObject({
   term: str.min(1).max(100).meta({ description: "The word or phrase as the person wants it written" }),
   heard_as: str.max(100).optional().meta({ description: "What the engine tends to write instead: whole-word, case-insensitive occurrences of it become the term. Absent: the term is only a spelling hint for the engine" }),
 });
 
-/** What `speech.follow` pushes (the gap marker first: a loose event object must not swallow it). */
 export const SpeechStreamEvent = z.union([
   WatchGap,
   z.object({ kind: z.literal("partial"), run, text: str, phrase_seq: z.number().int().min(1).meta({ description: "The number the open phrase will get; the next `phrase` replaces this draft" }) }),

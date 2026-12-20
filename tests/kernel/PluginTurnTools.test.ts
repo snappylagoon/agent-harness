@@ -7,7 +7,6 @@ import { pathToFileURL } from "node:url";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 
-// registerTurnTools: the id is `plugin:<row>:<id>`, the `turn_tools` grant is needed (default closed), an unmount removes the entries.
 
 const project = mkdtempSync(join(tmpdir(), "kernel-turntools-"));
 afterAll(() => rmSync(project, { recursive: true, force: true }));

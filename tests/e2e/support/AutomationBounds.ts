@@ -1,4 +1,3 @@
-/** Run in a real browser with a saved automation script selected; also run while delete confirmation is open. */
 export const inspectAutomationBounds = `async () => {
   const popup = document.querySelector('.automation-dialog');
   if (!popup) return { problems: ['missing popup'], viewport: [innerWidth, innerHeight] };

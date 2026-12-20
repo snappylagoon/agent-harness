@@ -1,16 +1,3 @@
-/**
- * The golden gate runner (docs/specs/GOLDEN_TESTS_PLAN.md, section 5).
- *
- * `bun scripts/Golden.ts [--tier=fast|live|app|all] [--skip-ollama] [--skip-live] [--only=<id>]
- *  [--report=<dir>] [--jobs=<n>] [--live-jobs=<n>] [--max-usd=<n>] [--calibrate <n>]`
- * `--only` takes one id or a comma list (`--only=G01,G02`). `--from-diff=<base>` (or `--from-diff <base>`) runs only the ids
- * scripts/golden/path-map.json maps the changed paths of `git diff <base>...HEAD` to (never the full suite).
- *
- * Everything above `main` is pure (clock, timers, logger and runners are injected), so the tests
- * need no process spawning. The real steps are built in scripts/golden/Steps.ts, the report and
- * calibration files are written by scripts/golden/Report.ts; `main` loads both on demand.
- * The runner never kills by image name and never touches a process it did not start.
- */
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -18,9 +5,6 @@ import { descriptionText, stepTitles, titleText } from "../tests/golden/support/
 import { advance, expectedTotals, formatFinal, formatHeartbeat, formatOverall, overallOf, startProgress } from "./golden/Progress";
 import type { Progress } from "./golden/Progress";
 
-// ---------------------------------------------------------------------------------------------
-// Exit codes
-// ---------------------------------------------------------------------------------------------
 
 export const ExitCode = {
   Pass: 0,
@@ -36,9 +20,6 @@ export const HEARTBEAT_MS = 30 * 1000;
 export const LIVE_ENV = { LIVE: "1", AWS_PROFILE: "root-dev", AWS_REGION: "eu-west-1" } as const;
 export const PROCESS_PREFIX = "agent-harness-golden-";
 
-// ---------------------------------------------------------------------------------------------
-// Arguments
-// ---------------------------------------------------------------------------------------------
 
 export type Tier = "fast" | "live" | "app";
 export type TierFlag = Tier | "all";
@@ -47,15 +28,12 @@ export type GoldenArgs = {
   tier: TierFlag;
   skipOllama: boolean;
   skipLive: boolean;
-  /** Ids to run (`--only`, or the result of `--from-diff`); a step matches by its id or an id it covers. */
   only: string[] | undefined;
-  /** `--from-diff`: the git base ref whose diff to HEAD selects the ids. */
   fromDiff: string | undefined;
   report: string;
   jobs: number;
   liveJobs: number;
   maxUsd: number | undefined;
-  /** Run the live tier this many times and write calibration.md and calibration.json (never a gate). */
   calibrate: number | undefined;
 };
 
@@ -110,28 +88,19 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   return { ok: true, args };
 }
 
-// ---------------------------------------------------------------------------------------------
-// STALE, allow list
-// ---------------------------------------------------------------------------------------------
 
-/** True when the log has not grown for `limitMs`. */
 export function staleOf(lastGrowthMs: number, nowMs: number, limitMs: number = STALE_LIMIT_MS): boolean {
   return nowMs - lastGrowthMs >= limitMs;
 }
 
-/** Same text as scripts/EvaluateDecisions.ts. */
 export function printStale(step: string, error: (line: string) => void): void {
   error(`STALE: ${step}`);
 }
 
-/** The lines of `lines` that no pattern of `allow` covers (a pattern is a RegExp or a plain substring). */
 export function unallowed(lines: readonly string[], allow: readonly (RegExp | string)[]): string[] {
   return lines.filter((line) => !allow.some((p) => (typeof p === "string" ? line.includes(p) : p.test(line))));
 }
 
-// ---------------------------------------------------------------------------------------------
-// SSO pre-flight
-// ---------------------------------------------------------------------------------------------
 
 export type CommandOutput = { exitCode: number; stdout: string; stderr: string };
 export type CommandRunner = (command: readonly string[]) => Promise<CommandOutput>;
@@ -151,7 +120,6 @@ export function classifyCaller(out: CommandOutput): Preflight {
       const account = (JSON.parse(out.stdout) as { Account?: unknown }).Account;
       if (typeof account === "string" && account !== "") return { ok: true, account };
     } catch {
-      // falls through to the unknown answer
     }
     return { ok: false, reason: "unreadable_identity" };
   }
@@ -168,13 +136,9 @@ export async function ssoPreflight(run: CommandRunner): Promise<Preflight> {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// LiveHost shell
-// ---------------------------------------------------------------------------------------------
 
 export type LiveRun<T> = { ran: true; value: T } | { ran: false; status: "SKIP"; reason: string };
 
-/** Live steps run only when the owner opted in with LIVE=1; they then get the live environment. */
 export class LiveHost {
   constructor(private readonly env: Readonly<Record<string, string | undefined>>) {}
 
@@ -192,12 +156,8 @@ export class LiveHost {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Lane scheduler
-// ---------------------------------------------------------------------------------------------
 
 export type Lane = "static" | "full" | "live" | "app";
-/** PRECONDITION: a credential or tool the step needs is missing (exit 2), never a test failure. */
 export type StepStatus = "PASS" | "FAIL" | "SKIP" | "STALE" | "PRECONDITION";
 export type TestCounts = { passed: number; failed: number; skipped: number };
 
@@ -205,17 +165,14 @@ export type StepResult = {
   status: StepStatus;
   tests?: TestCounts;
   usd?: number;
-  /** Cost per model, summed into the report. */
   usdPerModel?: Record<string, number>;
   reason?: string;
-  /** The step was run a second time after a provider throttle. */
   retried?: boolean;
 };
 
 export type StepContext = {
   id: string;
   logPath: string;
-  /** Appends a line to the step log; growth of the log is what the stale rule watches. */
   log: (line: string) => void;
   signal: AbortSignal;
 };
@@ -226,9 +183,7 @@ export type Step = {
   lane: Lane;
   command: string;
   alone?: boolean;
-  /** Runs and is reported, but its failure never fails the gate. */
   advisory?: boolean;
-  /** Other ids this step answers to for `--only` (a file holding several manifests). */
   covers?: readonly string[];
   timeoutMs: number;
   costUsd?: (result: StepResult) => number;
@@ -237,7 +192,6 @@ export type Step = {
 
 export type StepRecord = {
   id: string;
-  /** Titles and descriptions of the golden ids the step answers to (tests/golden/support/Titles.ts); empty for an unknown id. */
   title?: string;
   description?: string;
   tier: Tier;
@@ -256,9 +210,7 @@ export type StepRecord = {
 
 export type SchedulerDeps = {
   now: () => number;
-  /** Repeating timer; returns the stop function. */
   every: (fire: () => void, ms: number) => () => void;
-  /** One-shot timer; returns the cancel function. */
   after: (fire: () => void, ms: number) => () => void;
   log: (line: string) => void;
   error: (line: string) => void;
@@ -267,11 +219,10 @@ export type SchedulerDeps = {
 
 export type SchedulerHooks = {
   preflight?: () => Promise<Preflight>;
-  /** Always runs, in a finally. */
   cleanup?: () => Promise<void> | void;
 };
 
-export type SchedulerOptions = { jobs: number; liveJobs: number; maxUsd: number | undefined; reportDir: string; heartbeatMs?: number; staleMs?: number; /** Tests per step in the previous report: the `~N` of the progress lines. */ expected?: Readonly<Record<string, number>> };
+export type SchedulerOptions = { jobs: number; liveJobs: number; maxUsd: number | undefined; reportDir: string; heartbeatMs?: number; staleMs?: number;  expected?: Readonly<Record<string, number>> };
 
 export type RunOutcome = {
   records: StepRecord[];
@@ -286,7 +237,6 @@ export type RunOutcome = {
 
 const NO_TESTS: TestCounts = { passed: 0, failed: 0, skipped: 0 };
 
-/** Runs `items` with at most `limit` at once; a throwing worker never stops the others. */
 export async function runPool<T>(items: readonly T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
   const lane = async (): Promise<void> => {
@@ -309,7 +259,6 @@ export async function runSchedule(steps: readonly Step[], options: SchedulerOpti
   const outcome = { usd: 0, budgetExceeded: false, precondition: undefined as string | undefined, account: undefined as string | undefined };
   const t0 = deps.now();
   const expected = options.expected ?? {};
-  /** `[steps k/N] tests done X of ~N`: the whole run, as of now. */
   const overall = (): string =>
     formatOverall(
       overallOf(
@@ -452,9 +401,6 @@ export function exitCodeOf(outcome: Pick<RunOutcome, "records" | "budgetExceeded
   return ExitCode.Pass;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Report
-// ---------------------------------------------------------------------------------------------
 
 export type ReportMeta = {
   commit: string;
@@ -464,9 +410,7 @@ export type ReportMeta = {
   models: string[];
   usdPerModel: Record<string, number>;
   warnings: string[];
-  /** The tiers the run was asked for. */
   tiers: Tier[];
-  /** False when --skip-live (or LIVE unset) left the live tier out. */
   gate: boolean;
 };
 
@@ -484,7 +428,6 @@ export type GoldenReport = {
   exitCode: ExitCodeValue;
 };
 
-/** A tier that did not run is NOT RUN, never PASS; a failed advisory step does not fail its tier. */
 export function tierStatusOf(tier: Tier, requested: readonly Tier[], steps: readonly StepRecord[]): TierStatus {
   const mine = steps.filter((s) => s.tier === tier);
   if (!requested.includes(tier) || mine.length === 0) return "NOT RUN";
@@ -532,15 +475,11 @@ export function renderReport(report: GoldenReport): string {
   return `${lines.join("\n")}\n`;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Step selection, lock, processes, main
-// ---------------------------------------------------------------------------------------------
 
 export function selectSteps(steps: readonly Step[], args: Pick<GoldenArgs, "tier" | "only" | "skipLive">): Step[] {
   return steps.filter((s) => (args.tier === "all" || s.tier === args.tier) && (!args.only || args.only.some((id) => s.id === id || !!s.covers?.includes(id))) && !(args.skipLive && s.tier === "live"));
 }
 
-/** The processes the runner itself started; cleanup stops only these. */
 export class ProcessRegistry {
   private readonly pids = new Map<number, string>();
 
@@ -556,7 +495,6 @@ export class ProcessRegistry {
     this.pids.delete(pid);
   }
 
-  /** Stops each registered pid by its own pid (never by image name). */
   stopAll(stop: (pid: number) => void): number {
     const count = this.pids.size;
     for (const pid of this.pids.keys()) stop(pid);
@@ -577,10 +515,8 @@ export function pidAlive(pid: number): boolean {
   }
 }
 
-/** The disk and process calls of the lock, injectable so a test needs no disk and no real pid. */
 export type LockDeps = {
   mkdir: (dir: string) => void;
-  /** Creates the file with the pid text; throws when it exists. */
   create: (path: string, text: string) => void;
   read: (path: string) => string;
   remove: (path: string) => void;
@@ -597,7 +533,6 @@ export const REAL_LOCK_DEPS: LockDeps = {
   pid: process.pid,
 };
 
-/** Takes the lock file. A lock whose recorded pid is not running (an interrupted run) is stale: it is removed and taken over. */
 export function acquireLock(path: string = LOCK_FILE, deps: LockDeps = REAL_LOCK_DEPS): boolean {
   deps.mkdir(dirname(path));
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -609,7 +544,6 @@ export function acquireLock(path: string = LOCK_FILE, deps: LockDeps = REAL_LOCK
       try {
         holder = Number.parseInt(deps.read(path).trim(), 10);
       } catch {
-        // the file vanished between the two calls: take it again
       }
       if (deps.alive(holder)) return false;
       deps.remove(path);
@@ -638,10 +572,6 @@ async function gitOut(args: string[]): Promise<string> {
 
 const LOG_FLUSH_MS = 200;
 
-/**
- * Step logs are buffered and written in batches. One synchronous append per line cost about 0.6 ms on Windows, so a step that prints
- * a million lines (a failing test with a huge diff) blocked the event loop for minutes: no heartbeat, no stale check.
- */
 export function createLogAppender(
   write: (path: string, text: string) => void,
   schedule: (flush: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms).unref(),
@@ -727,7 +657,6 @@ export async function main(argv: readonly string[]): Promise<ExitCodeValue> {
   const dirty = (await gitOut(["status", "--porcelain"])) !== "";
   const tiers: Tier[] = tier === "all" ? ["fast", "live", "app"] : [tier];
   let spent = 0;
-  // read before the run: the previous report says how many tests each step had; absent or old is no estimate
   const expected = expectedTotals(reportModule.readReport(args.report));
   const runOnce = async (reportDir: string, calibration: boolean): Promise<GoldenReport> => {
     const remaining = args.maxUsd === undefined ? undefined : Math.max(0.000001, args.maxUsd - spent);
@@ -766,7 +695,6 @@ export async function main(argv: readonly string[]): Promise<ExitCodeValue> {
       const calibration = reportModule.calibrate(reports);
       reportModule.writeCalibration(args.report, calibration);
       console.log(`calibration: ${calibration.runs} run(s), flake rate ${(calibration.flakeRate * 100).toFixed(1)}%, advisory ${calibration.advisory.join(", ") || "(none)"}`);
-      // A failing test is data for the calibration, not a failed command; the gate is never green.
       const worst = Math.max(...reports.map((r) => r.exitCode));
       return worst === ExitCode.Fail ? ExitCode.Pass : (worst as ExitCodeValue);
     }

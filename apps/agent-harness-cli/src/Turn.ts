@@ -13,27 +13,17 @@ import type { Io } from "./Io";
 export type TurnResult = {
   readonly sessionId: string;
   readonly turnId: string | null;
-  /** The state the turn ended in; null when the message was queued behind a turn in flight (or `--detach`). */
   readonly state: string | null;
   readonly queued: boolean;
-  /** The answer's text as it was written to standard output (empty when there was none). */
   readonly text: string;
-  /** An approval or a question nobody could answer (`--on-approval fail`, or no terminal): the turn was canceled. */
   readonly unanswered: boolean;
-  /** `--timeout` ran out: the turn was canceled. */
   readonly timedOut: boolean;
-  /** `--detach`: the turn was started and not followed. */
   readonly detached: boolean;
 };
 
-/** What to do when a turn asks for a yes or a question: `ask` in the terminal, `yes` once, `no`, `fail` (cancel the turn, exit 10), `wait` for someone else to answer. */
 export const APPROVAL_MODES = ["ask", "yes", "no", "fail", "wait"] as const;
 export type ApprovalMode = (typeof APPROVAL_MODES)[number];
 
-/**
- * The approval policy of a run: `--yes` is `yes`; `--on-approval` says one; without either it is `ask` when a person is at the terminal
- * (standard input is a terminal and not `--no-input`) and `fail` when not, so a script never hangs on a prompt nobody reads.
- */
 export function approvalPolicy(flags: Pick<Flags, "string" | "bool">, io: Pick<Io, "interactive">): ApprovalMode {
   const given = flags.string("on-approval");
   if (given !== undefined && !(APPROVAL_MODES as readonly string[]).includes(given)) {
@@ -51,7 +41,6 @@ export function approvalPolicy(flags: Pick<Flags, "string" | "bool">, io: Pick<I
   return io.interactive && !flags.bool("no-input") ? "ask" : "fail";
 }
 
-/** `k=v` items to a map of strings; an item without `=` or with an empty key is a `UsageError`. */
 export function parsePairs(items: readonly string[], flagName: string): Record<string, string> {
   const result: Record<string, string> = {};
   for (const item of items) {
@@ -64,7 +53,6 @@ export function parsePairs(items: readonly string[], flagName: string): Record<s
   return result;
 }
 
-/** A value of `--set`: a number, a boolean, null or JSON when it reads as one, else the text itself. */
 function typed(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -73,7 +61,6 @@ function typed(text: string): unknown {
   }
 }
 
-/** The `settings` of one turn: the `--set key=value` items (a dotted key nests: `generation.text.temperature=0.2`), then `--model` and `--reasoning` at `generation.text`. Undefined when none is given. */
 export function settingsOf(set: readonly string[], model: string | undefined, reasoning: string | undefined): Record<string, unknown> | undefined {
   const root: Record<string, unknown> = {};
   const put = (path: readonly string[], value: unknown): void => {
@@ -99,7 +86,6 @@ export function settingsOf(set: readonly string[], model: string | undefined, re
   return Object.keys(root).length === 0 ? undefined : root;
 }
 
-/** What a command passes to `runTurn`: the per-turn flags every command that starts a turn shares. */
 export type TurnOptions = {
   readonly onApproval: ApprovalMode;
   readonly timeline?: string;
@@ -113,7 +99,6 @@ export type TurnOptions = {
   readonly timeoutSeconds?: number;
 };
 
-/** Reads `--on-approval`, `--yes`, `--timeline`, `--model`, `--reasoning`, `--set`, `--instructions`, `--idempotency-key`, `--metadata`, `--detach` and `--timeout`. */
 export function turnOptionsOf(flags: Flags, io: Pick<Io, "interactive">): TurnOptions {
   const timeoutSeconds = flags.number("timeout");
   if (timeoutSeconds !== undefined && timeoutSeconds <= 0) {
@@ -124,7 +109,6 @@ export function turnOptionsOf(flags: Flags, io: Pick<Io, "interactive">): TurnOp
     return value === undefined ? {} : { [name]: value };
   };
   const key = flags.string("idempotency-key");
-  // a bad pair is a usage error before a session is made or a message is sent
   settingsOf(flags.list("set"), undefined, undefined);
   parsePairs(flags.list("metadata"), "metadata");
   return {
@@ -143,7 +127,6 @@ export function turnOptionsOf(flags: Flags, io: Pick<Io, "interactive">): TurnOp
 
 type StartInput = Parameters<AgentClient["turns"]["start"]>[0];
 
-/** The `turns.start` input of a message and the per-turn options; `expandCommands` stays on (a `/name` line is a command). */
 export function startInputOf(sessionId: string, message: string, options: Partial<TurnOptions>): StartInput {
   const settings = settingsOf(options.set ?? [], options.model, options.reasoning);
   const metadata = parsePairs(options.metadata ?? [], "metadata");
@@ -163,7 +146,6 @@ type Decision = { readonly approved: boolean; readonly duration?: "once" | "turn
 
 const DURATIONS: Readonly<Record<string, "once" | "turn" | "session">> = { y: "once", yes: "once", t: "turn", turn: "turn", s: "session", session: "session" };
 
-/** Asks the person whether a tool may run. Nothing typed, or the end of input, is a no. */
 export async function askApproval(ctx: Context, title: string, detail: string, yes: boolean): Promise<Decision> {
   if (yes) {
     ctx.note(`approved (--yes): ${title}`);
@@ -180,7 +162,6 @@ export async function askApproval(ctx: Context, title: string, detail: string, y
 
 type Question = { readonly id: string; readonly title: string; readonly description?: string; readonly multiple?: boolean; readonly options?: readonly { readonly id: string; readonly label?: string; readonly title?: string }[] };
 
-/** Asks the questions of a turn one by one; a number picks an option (`1,3` for several), any other text is the person's own answer. */
 async function askQuestions(ctx: Context, questions: readonly Question[]): Promise<{ questionId: string; chosen: string[]; custom?: string }[]> {
   const replies: { questionId: string; chosen: string[]; custom?: string }[] = [];
   for (const question of questions) {
@@ -196,27 +177,17 @@ async function askQuestions(ctx: Context, questions: readonly Question[]): Promi
 }
 
 
-/** Text of the text parts of an assistant message. */
 const textOf = (message: { readonly content?: readonly { readonly kind: string; readonly text?: string }[] }): string =>
   (message.content ?? []).filter((part) => part.kind === "text").map((part) => part.text ?? "").join("");
 
 export type FollowOptions = {
-  /** Shorthand for `onApproval: "yes"`. */
   readonly yes?: boolean;
   readonly onApproval?: ApprovalMode;
-  /** Resume the feed after this cursor (a seq). */
   readonly after?: string;
-  /** Leave out the model's token stream: the answer prints whole when its message lands. */
   readonly noDeltas?: boolean;
-  /** Cancel the turn when this many seconds have passed without its end. */
   readonly timeoutSeconds?: number;
 };
 
-/**
- * Follows a turn that exists to its end: the answer streams to standard output as it is written, tool calls and approvals go to standard
- * error, an ask is answered by the approval policy. With `--json` every feed line is printed as one JSON line and nothing else. Ctrl+C
- * cancels this turn only and raises the SDK's `aborted` error; `timeoutSeconds` cancels it and returns with `timedOut`.
- */
 export async function followTurn(ctx: Context, sessionId: string, turnId: string, options: FollowOptions = {}): Promise<TurnResult> {
   const { client, json, io } = ctx;
   const mode: ApprovalMode = options.yes === true ? "yes" : (options.onApproval ?? "ask");
@@ -239,7 +210,6 @@ export async function followTurn(ctx: Context, sessionId: string, turnId: string
     }
   };
 
-  // Ctrl+C and the timeout both end the follow through one signal of our own, so only this turn is canceled
   const guard = new AbortController();
   const relay = (): void => guard.abort();
   if (io.signal?.aborted === true) {
@@ -303,7 +273,6 @@ export async function followTurn(ctx: Context, sessionId: string, turnId: string
   ctx.note(`session ${sessionId}  turn ${turnId}  ${state}`);
   return { sessionId, turnId, state, queued: false, text, unanswered, timedOut, detached: false };
 
-  /** One feed event; returns the turn's state when it is the end. */
   async function react(event: FeedEvent): Promise<string | undefined> {
     switch (event.kind) {
       case FEED.delta:
@@ -342,7 +311,6 @@ export async function followTurn(ctx: Context, sessionId: string, turnId: string
         }
         return undefined;
       case FEED.turnEnded:
-        // the host's turn.ended carries the outcome (`completed`), not a turn state: only a turn state counts, else the record is read
         return typeof event.state === "string" && TurnState.safeParse(event.state).success ? event.state : undefined;
       default:
         return undefined;
@@ -384,7 +352,6 @@ export async function followTurn(ctx: Context, sessionId: string, turnId: string
     }
   }
 
-  /** A question can only be answered by a person: `ask` prompts, `wait` leaves it, any other policy cannot answer it. */
   async function question(askId: string, questions: readonly Question[]): Promise<void> {
     if (handled.has(askId)) {
       return;
@@ -402,10 +369,6 @@ export async function followTurn(ctx: Context, sessionId: string, turnId: string
   }
 }
 
-/**
- * Sends one message and follows the turn to its end (`followTurn`). `--detach` prints the turn and returns at once. A message that starts
- * with /name is a command when one has that name (docs/COMMANDS.md): the engine expands a prompt command.
- */
 export async function runTurn(ctx: Context, sessionId: string, message: string, options: Partial<TurnOptions> & { readonly yes?: boolean } = {}): Promise<TurnResult> {
   const started = await ctx.client.turns.start(startInputOf(sessionId, message, options));
   const turnId = started.turn?.id ?? null;

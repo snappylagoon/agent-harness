@@ -20,23 +20,19 @@ import { parsed, registerToolResultSteps, resultAt } from "./ToolResultSteps";
 import type { Called } from "./ToolResultSteps";
 import { SearchQueryWorld, searchQuerySteps, writeTurn } from "../SearchQuery/SearchQuerySteps";
 
-/** A policy that lets people view what the owner-only one does, and read edges and summaries, never whole turns. */
 class NoFullReads extends OwnerOnly {
   override canReadFull(): boolean {
     return false;
   }
 }
 
-/** The store world of the four tools: sessions, turns, facts as the search scenarios seed them, and the tools called as a person of a tenant. */
 export class SearchToolsWorld extends SearchQueryWorld {
   called: Called | null = null;
 
-  /** `$turn_s1_2` is the id of the turn at position 2 of the session `s1`, in anything a feature writes. */
   override fill(text: string): string {
     return super.fill(text.replace(/\$turn_(\w+?)_(\d+)/g, (_whole, name: string, position: string) => this.turnOf(name, Number(position)).id));
   }
 
-  /** The four tools of a tenant, over this world's store, policy and embedding. */
   runtimes(tenant: string): IAiToolRuntime[] {
     const world = this;
     return searchTools({
@@ -52,7 +48,6 @@ export class SearchToolsWorld extends SearchQueryWorld {
   scope: Record<string, unknown> = {};
 
   clientOf(): unknown {
-    // the environment's own client: a hashing fake of 1024 dimensions
     return this.env.client;
   }
 
@@ -76,7 +71,6 @@ export const searchToolsSteps = new StepRegistry<SearchToolsWorld>();
 searchToolsSteps.use(searchQuerySteps as unknown as StepRegistry<SearchToolsWorld>);
 const steps = searchToolsSteps;
 
-// ── what the store holds, beyond the search scenarios' ──
 
 steps.step("the type {string} keeps its facts for their owner", async (world: SearchToolsWorld, type: string) => {
   await world.uow.sessionTypes.addSettings(
@@ -173,7 +167,6 @@ steps.step("the fact {string} is an edit of the session {string} written at {str
   await world.uow.commit();
 });
 
-// ── calling the tools ──
 
 steps.step("{string} of tenant {string} calls {string} with", async (world: SearchToolsWorld, person: string, tenant: string, tool: string, text: string) => {
   const runtime = await world.runtimeOf(tenant, tool);
@@ -189,7 +182,6 @@ steps.step("{string} of tenant {string} calls {string} with", async (world: Sear
   );
   const json = outcome.kind === "completed" ? parsed(outcome.output) : null;
   world.called = { outcome, json };
-  // a page's cursor is `$cursor` in the next call
   const next = (json as { next_cursor?: unknown } | null)?.next_cursor;
   if (typeof next === "string") {
     world.names.set("cursor", next);
@@ -204,7 +196,6 @@ steps.step("every text of the result is at most {int} characters in all", (world
   expect(total).toBeLessThanOrEqual(limit);
 });
 
-// ── schemas ──
 
 steps.step("the tool {string} of tenant {string} has the arguments {string}", async (world: SearchToolsWorld, tool: string, tenant: string, names: string) => {
   const properties = (await world.specOf(tenant, tool))["properties"] as Record<string, unknown>;

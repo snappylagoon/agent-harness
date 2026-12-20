@@ -1,10 +1,8 @@
-// Pure audio helpers for dictation: downmix, resample to 16 kHz mono, PCM16 conversion, meter level, 100 ms framing.
 
 export const SAMPLE_RATE_HZ = 16000;
 export const FRAME_MS = 100;
 export const FRAME_SAMPLES = (SAMPLE_RATE_HZ * FRAME_MS) / 1000;
 
-/** Averages interleaved channels into one. */
 export function downmixToMono(input: Float32Array, channels: number): Float32Array {
   if (channels <= 1) return input;
   const frames = Math.floor(input.length / channels);
@@ -18,11 +16,9 @@ export function downmixToMono(input: Float32Array, channels: number): Float32Arr
 }
 
 export interface Resampler {
-  /** Mono samples in, 16 kHz mono samples out; the fractional position carries across calls. */
   push(mono: Float32Array): Float32Array;
 }
 
-/** Linear interpolation resampler; streaming and one-shot give the same samples. */
 export function createResampler(inputRate: number): Resampler {
   const step = inputRate / SAMPLE_RATE_HZ;
   let tail = new Float32Array(0);
@@ -52,7 +48,6 @@ export function resampleToMono16k(input: Float32Array, inputRate: number, channe
   return createResampler(inputRate).push(downmixToMono(input, channels));
 }
 
-/** Clamps to [-1, 1] and scales to signed 16 bit. */
 export function floatToPcm16(input: Float32Array): Int16Array {
   const out = new Int16Array(input.length);
   for (let i = 0; i < input.length; i++) {
@@ -62,7 +57,6 @@ export function floatToPcm16(input: Float32Array): Int16Array {
   return out;
 }
 
-/** RMS level 0..1 of a PCM16 frame, for the meter. */
 export function pcm16Level(frame: Int16Array): number {
   if (frame.length === 0) return 0;
   let sum = 0;
@@ -71,13 +65,10 @@ export function pcm16Level(frame: Int16Array): number {
 }
 
 export interface Chunker {
-  /** Returns every complete frame now available. */
   push(samples: Int16Array): Int16Array[];
-  /** The remainder zero-padded to one full frame, or null when nothing is pending. Resets the buffer. */
   flush(): Int16Array | null;
 }
 
-/** Regroups arbitrary-size pushes into exact frames (default 1600 samples = 100 ms at 16 kHz). */
 export function createChunker(frameSamples: number = FRAME_SAMPLES): Chunker {
   let pending = new Int16Array(0);
   return {

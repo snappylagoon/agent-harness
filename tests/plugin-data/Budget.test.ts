@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 
 import { WriteRate, checkSize, effectiveLimits } from "@agent-harness/plugin-data";
 
-// The pure budget rules: row and byte ceilings, the manifest over the defaults, and the per-plugin write window.
 
 test("size checks refuse past a ceiling and the manifest wins over the default", () => {
   const cases: readonly [Parameters<typeof effectiveLimits>, { rows: number; bytes: number }, number, number, "rows" | "bytes" | null][] = [

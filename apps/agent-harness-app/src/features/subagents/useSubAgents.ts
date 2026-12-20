@@ -7,15 +7,10 @@ import { DelegateState } from "@agent-harness/client-sdk";
 import { isFinished, partitionArchived, rollup, stateOf } from "./States";
 import type { AgentView, SubAgent } from "./States";
 
-// The sub-agents of one session as the composer and the tree see them: `sessions.children` (each child with its latest turn's state, its
-// turns and cost). Not polled: the bus events of a turn, a job and a delegate invalidate `keys.tree` (`useBusInvalidation`).
 
 export type SubAgentsOf = {
-  /** The live ones (not archived), oldest first. */
   readonly children: readonly SubAgent[];
-  /** How many of them are in each state. */
   readonly counts: Readonly<Record<DelegateState, number>>;
-  /** What the group shows as one: null when there are none. */
   readonly state: AgentView | null;
   readonly loaded: boolean;
   readonly error: unknown;
@@ -23,7 +18,6 @@ export type SubAgentsOf = {
 
 export const ALL_STATES: readonly DelegateState[] = Object.values(DelegateState);
 
-/** The children of `sessionId`; null reads nothing. */
 export function useSubAgents(sessionId: string | null): SubAgentsOf {
   const client = useClient();
   const query = useQuery({

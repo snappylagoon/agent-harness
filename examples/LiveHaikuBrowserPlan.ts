@@ -1,9 +1,6 @@
 import { z } from "zod";
 import { AiAgent, aiAgentResponseOutputText, AiToolAccess, tool } from "@agent-harness/agent";
 
-// bun examples/LiveHaikuBrowserPlan.ts [model]  (LIVE=1, AWS_PROFILE=root-dev, AGENT_HARNESS_MODEL_* of pc-aws-sso)
-// The tool schemas and descriptions are the real ones; the BROWSER is a fake fixture (fixed result titles), so this proves the
-// model's tool-call plan only, not a real page.
 const model = process.argv[2] ?? "bedrock-eu:eu.anthropic.claude-haiku-5-5";
 const log: string[] = [];
 const id = z.string(); const epoch = z.number().int();

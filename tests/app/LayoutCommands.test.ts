@@ -6,7 +6,6 @@ import type { DockTree, LayoutDoc } from "@agent-harness/app/features/layout/Lay
 import { LAYOUT_COMMANDS, ONE_GROUP_REASON, SINGLE_TAB_REASON, currentPreset, layoutLabel, layoutResult, layoutUnavailable } from "@agent-harness/app/features/layout/LayoutCommands";
 import { applyPreset } from "@agent-harness/app/features/layout/Presets";
 
-// The table of layout commands (D13): every id once, the labels the palette shows, and each command's result on four panes.
 
 const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const group = (id: string, tabs: string[]): DockTree => ({ type: "group", id, tabs, active: tabs[0] ?? null });

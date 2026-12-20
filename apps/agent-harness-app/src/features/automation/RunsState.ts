@@ -15,7 +15,6 @@ type Event =
   | { type: typeof RunsEvent.Cancel; request: number }
   | { type: typeof RunsEvent.Cancelled | typeof RunsEvent.Failed; request: number; message?: string };
 
-/** Cancel replies need the matching request serial; a stale reply never changes the view. */
 export function runsTransition(state: RunsState, event: Event): RunsState {
   switch (event.type) {
     case RunsEvent.Select: return state.phase === RunsPhase.Cancelling ? state : { phase: RunsPhase.Selected, runId: event.runId };
@@ -31,7 +30,6 @@ const PHASE_LABEL = { queued: "Queued", starting: "Starting", running: "Running"
 const OUTCOME_LABEL = { succeeded: "Succeeded", failed: "Failed", cancelled: "Cancelled", timed_out: "Timed out", lost: "Lost", rejected: "Rejected" } as const;
 
 export const canCancel = (run: AutomationRun): boolean => run.state.phase === "queued" || run.state.phase === "starting" || run.state.phase === "running";
-/** Retry is only ever an explicit act on a terminal run with a fresh approval, never automatic. */
 export const canRetry = (run: AutomationRun): boolean => run.state.phase === "terminal";
 export const runtimeUnavailable = (run: AutomationRun): boolean => run.state.phase === "terminal" && run.state.outcome === "rejected" && run.state.reason === ExecutorRefusalReason.RuntimeUnavailable;
 export function runLabel(run: AutomationRun): string {

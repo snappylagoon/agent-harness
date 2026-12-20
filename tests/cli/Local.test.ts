@@ -5,12 +5,9 @@ import { join } from "node:path";
 
 import { cli } from "./Support";
 
-// The real thing with nothing scripted: `--local` builds a host from a plugins file (the fake provider, a libSQL file, a file store),
-// the API app's dispatcher answers for it, and the commands run through the SDK's local client. Only the methods the API app binds answer.
 
 const dir = mkdtempSync(join(tmpdir(), "agha-local-"));
-// libSQL keeps its file open until the process ends (Windows refuses to delete it), so a failed clean-up is not a failure
-afterAll(() => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* the temp folder is cleaned by the OS */ } });
+afterAll(() => { try { rmSync(dir, { recursive: true, force: true }); } catch {  } });
 const slash = dir.replaceAll("\\", "/");
 const plugins = join(dir, "plugins.yaml");
 writeFileSync(

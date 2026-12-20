@@ -25,7 +25,6 @@ function fixture(overrides: Partial<SelfEditPreparationPorts> = {}) {
   runGit(["config", "user.name", "synthetic"], base); runGit(["config", "user.email", "synthetic@example.test"], base);
   writeFileSync(join(base, ".gitignore"), ".env\n");
   runGit(["add", ".gitignore"], base); runGit(["commit", "-qm", "fixture"], base);
-  // Synthetic bytes, including NUL and non-UTF8. No actual user env is opened.
   const bytes = Buffer.from([65, 61, 255, 0, 10, 68, 65, 84, 65, 66, 65, 83, 69, 95, 85, 82, 76, 61, 108, 105, 118, 101]);
   writeFileSync(join(base, ".env"), bytes);
   const request: SelfEditPreparationRequest = { jobId: "fixture1", projectId: "project1", repoName: "repo", baseCheckout: base, baseRef: "refs/heads/main", workspacesRoot: workspaces, envSource: join(base, ".env"), permittedCredentialNames: ["A"], sameUserExposureAccepted: true, syncedExposureAccepted: false, executionMode: SelfEditExecutionMode.TrustedSameUser };
@@ -80,8 +79,6 @@ test("Windows administrative path budget refuses before reservation or Git mutat
   expect(runGit(["worktree", "list", "--porcelain"], f.base)).toBe(worktrees);
   expect(runGit(["status", "--porcelain"], f.base)).toBe("");
   expect(readFileSync(f.request.envSource)).toEqual(f.bytes);
-  // Independent actual Git capability probe follows the adapter's no-mutation assertions.
-  // This version-specific failure is evidence, not the definition of the adapter budget.
   if (runGit(["--version"], f.base) === "git version 2.45.2.windows.1") {
     const invocation = prepareTrustedWorktreeGit(["worktree", "add", "-b", "raw-long-probe", join(workspacesRoot, "raw-repo"), shortCapture.capturedBaseSha], f.base);
     expect(() => executeGit(invocation.args, invocation.cwd, invocation.options)).toThrow("too big");
@@ -258,7 +255,6 @@ test("Windows cancellation during native copying confirms helper exit before sec
   const fd = openSync(f.request.envSource, "w");
   try { const chunk = Buffer.alloc(1024 * 1024, 66); for (let i = 0; i < 256; i++) writeSync(fd, chunk); } finally { closeSync(fd); }
   const controller = new AbortController(); const pending = f.adapter.prepare(capture, controller.signal);
-  // Observe rejection immediately so abort cannot create an unhandled rejection.
   const result = pending.then(() => "unexpected success", (error: Error) => error.message);
   const start = Date.now(); let cancelled = false;
   while (Date.now() - start < 15_000) {

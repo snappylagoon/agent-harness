@@ -13,7 +13,6 @@ export type HostResult = {
   readonly error?: string;
 };
 
-/** The host process, in the background: what it printed, and what it said on stderr. */
 export class Host {
   readonly lines: string[] = [];
 
@@ -32,12 +31,10 @@ export class Host {
     void this.readLines();
     void this.readStderr();
     this.exited = this.child.exited.then((code) => {
-      // a host that died before it printed these must not leave the test waiting for them
       this.root.reject(new Error(`the host process ended (exit ${code}) before printing ROOT_SESSION\n${this.diagnostics()}`));
       this.result.reject(new Error(`the host process ended (exit ${code}) before printing RESULT\n${this.diagnostics()}`));
       return code;
     });
-    // the two promises may be rejected with nobody waiting
     this.root.promise.catch(() => undefined);
     this.result.promise.catch(() => undefined);
   }
@@ -52,7 +49,6 @@ export class Host {
 
   kill(): void {
     if (this.alive && this.child.pid !== undefined) {
-      // the whole tree: a coding CLI may have children of its own
       spawnSync("taskkill", ["/PID", String(this.child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
       this.child.kill();
     }

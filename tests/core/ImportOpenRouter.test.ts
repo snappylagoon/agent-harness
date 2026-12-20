@@ -6,10 +6,8 @@ import { InMemoryCatalogue, isResolvedModel, resolveAddress } from "@agent-harne
 import { parseModelFiles } from "@agent-harness/core/models/File";
 import { cardOf, documentsOf, endpointsOf, offeringOf, parseArguments, yamlOf } from "../../examples/ImportOpenRouter";
 
-// The mapping is tested offline, against the real JSON of docs/specs/research/openrouter-model-card.md (tests/fixtures/openrouter/).
 const fixture = (name: string): unknown => JSON.parse(readFileSync(join(import.meta.dir, "..", "fixtures", "openrouter", name), "utf8"));
 
-/** The two documents as our two files, with a provider row of a protocol, parsed by the real parser. */
 function parsed(documents: ReturnType<typeof documentsOf>) {
   const providers = documents.providers as { providers: { id: string; models: unknown[] }[] };
   const row = providers.providers[0]!;
@@ -28,7 +26,6 @@ describe("the card", () => {
     });
     expect(card["top_provider"]).toMatchObject({ is_moderated: expect.any(Boolean) });
     expect(card["supported_parameters"]).toContain("tools");
-    // the model-level price is an aggregate of the endpoints: it is not a lab fact
     expect(card).not.toHaveProperty("pricing");
   });
 

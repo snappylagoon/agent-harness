@@ -1,18 +1,11 @@
 import type { AiCaller } from "@agent-harness/core/Caller";
 import type { IHost } from "@agent-harness/host";
 
-/**
- * The asks a person has to answer in a session, from one place. `host.listPendingApprovals` lists only what a sub-agent raised below the
- * session; the session's own turn waits on a person as `host.listWaiting` says and is answered with `host.answerTurn`. A golden test that
- * auto-answers (or denies on purpose) reads both through these two functions.
- */
 export type Ask = {
   readonly askId: string;
   readonly tool: string;
   readonly input: Readonly<Record<string, unknown>>;
-  /** The turn that holds the ask. */
   readonly turnId: string;
-  /** Set for an ask a sub-agent raised (answered with `answerApproval`); undefined for the session's own turn. */
   readonly raisedSessionId?: string;
 };
 

@@ -1,4 +1,3 @@
-/** `MikroSessionAgentRepository`: `ISessionAgentRepository` over MikroORM. */
 
 import type { AgentRole } from "@agent-harness/core";
 import type { ISessionAgentRepository, SessionAgent } from "@agent-harness/sessions";
@@ -14,7 +13,6 @@ export class MikroSessionAgentRepository implements ISessionAgentRepository {
 
   async history(sessionId: string): Promise<readonly SessionAgent[]> {
     const rows = await this.unit.rows<SessionAgent>(SessionAgentEntity, { sessionId });
-    // newest binding first; a tie in the clock puts the active one first
     return rows.sort((a, b) => (b.boundAt?.getTime() ?? 0) - (a.boundAt?.getTime() ?? 0) || Number(a.endedAt !== null) - Number(b.endedAt !== null));
   }
 

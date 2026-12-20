@@ -5,7 +5,6 @@ import type { EscapeState } from "@agent-harness/app/features/terminal/TerminalK
 import { windowsBuildOf } from "@agent-harness/app/features/terminal/Xterm";
 import { DOCK_KEYMAP } from "@agent-harness/app/features/layout/Keymap";
 
-// Who gets a key while a terminal has the keyboard: the terminal, except the documented escape set (docs/APP.md).
 
 const key = (key: string, mods: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean } = {}) => ({ key, ctrlKey: !!mods.ctrl, altKey: !!mods.alt, shiftKey: !!mods.shift, metaKey: !!mods.meta });
 

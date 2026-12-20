@@ -12,7 +12,6 @@ import type { Context } from "@agent-harness/kernel";
 import type { IFileStore } from "@agent-harness/sessions/FileStores";
 import { blobKey } from "@agent-harness/sessions/files/Layout";
 
-// The file scope of a collection (docs/PLUGIN_DATA.md, "Files"): the metadata in plugin_files, the bytes in a local files seam.
 
 const dir = mkdtempSync(join(tmpdir(), "plugin-files-"));
 const hosts: IHost[] = [];
@@ -23,7 +22,6 @@ afterAll(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds
   }
 });
 
@@ -75,9 +73,7 @@ describe("plugin files", () => {
     const one = await docs.files.put("a", "attachment", user, input("one"));
     expect(one).toMatchObject({ bytes: 3, name: "one.txt" });
     expect(await read((await docs.files.get("a", "attachment", user))!.stream)).toBe("one");
-    // the same bytes for another record: one blob, two rows
     await docs.files.put("b", "attachment", user, input("one"));
-    // a second file on a single field replaces the metadata row
     await docs.files.put("a", "attachment", user, input("two"));
     expect((await docs.files.list("a", "attachment", user)).map((f) => f.name)).toEqual(["two.txt"]);
     expect(await docs.files.get("a", "other", user).catch((e) => e.code)).toBe(AiErrorCode.InvalidInput);
@@ -117,11 +113,11 @@ describe("plugin files", () => {
 
     await docs.delete("a", { scope: user });
     await docs.files.delete("c", "attachment", user);
-    expect(await data.sweepFiles({ graceSeconds: 3600 })).toBe(0); // too young
+    expect(await data.sweepFiles({ graceSeconds: 3600 })).toBe(0);
     expect(await has(lonely.sha256)).toBe(true);
     expect(await data.sweepFiles({ graceSeconds: 0 })).toBe(1);
     expect(await has(lonely.sha256)).toBe(false);
-    expect(await has(shared.sha256)).toBe(true); // record b still names it
+    expect(await has(shared.sha256)).toBe(true);
   });
 
   test("a presign token verifies, and an expired or forged one does not", async () => {

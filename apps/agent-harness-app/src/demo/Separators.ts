@@ -1,5 +1,3 @@
-// The demo's separators: the same rules as the engine's (`packages/sessions/src/Separators.ts`), so the chat has what a real host sends. A
-// day is a day of the local calendar (`timeZone`, else the machine's); `days` is the whole days between the two.
 
 export type DemoSeparator =
   | { kind: "settings_changed"; model: { from: string | null; to: string | null } | null; reasoning: { from: string | null; to: string | null } | null }
@@ -8,12 +6,10 @@ export type DemoSeparator =
   | { kind: "folder_added"; path: string; branch: string | null }
   | { kind: "branch_changed"; path: string; from: string | null; to: string | null };
 
-/** What the demo keeps of a turn to decide the next one's separators. */
 export type DemoFacts = {
   readonly model: string;
   readonly reasoning: string | null;
   readonly arrivedAt: string;
-  /** The git folders the session worked in, by path, with their branch (null: a detached head); left out when the session has none. */
   readonly folders?: Readonly<Record<string, string | null>>;
 };
 
@@ -42,7 +38,6 @@ export function demoSeparators(previous: DemoFacts | null, now: DemoFacts, branc
       reasoning: reasoning ? { from: previous.reasoning, to: now.reasoning } : null,
     });
   }
-  // a folder the session did not have before, and a branch that is not the one of the previous turn: one separator each, in path order
   const before = previous.folders ?? {};
   for (const [path, branch] of Object.entries(now.folders ?? {})) {
     if (!(path in before)) {
@@ -54,7 +49,6 @@ export function demoSeparators(previous: DemoFacts | null, now: DemoFacts, branc
   return out;
 }
 
-/** A separator in words, for the demo's trace step. */
 export function demoSeparatorTitle(separator: DemoSeparator): string {
   if (separator.kind === "branched") {
     return `branched from session ${separator.sessionId}, timeline ${separator.timelineId}, at message ${separator.messageId}`;
@@ -71,7 +65,6 @@ export function demoSeparatorTitle(separator: DemoSeparator): string {
   return [separator.model === null ? null : `model changed from ${separator.model.from} to ${separator.model.to}`, separator.reasoning === null ? null : `reasoning changed from ${separator.reasoning.from ?? "default"} to ${separator.reasoning.to ?? "default"}`].filter((part) => part !== null).join(", ");
 }
 
-/** The model and reasoning of a call's `settings` (`generation.text`); the demo's default model when it names none. */
 export function demoChoiceOf(settings: unknown): { model: string; reasoning: string | null } {
   const text = (settings as { generation?: { text?: { model?: unknown; reasoning?: unknown } } } | null | undefined)?.generation?.text;
   return { model: typeof text?.model === "string" && text.model !== "" ? text.model : "demo:fast", reasoning: typeof text?.reasoning === "string" && text.reasoning !== "" ? text.reasoning : null };

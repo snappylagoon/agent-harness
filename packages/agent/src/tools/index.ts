@@ -1,25 +1,3 @@
-/**
- * `tools/`: the tool runtimes: who runs a tool call, and how the answer gets back.
- *
- * Not a layer: it implements the loop's tool port, for the API process and for a pod alike. Nothing here may import
- * `agent/` or `sessions/`, so the contract cannot learn the loop.
- *
- * - `Ask.ts`: `ask_user_question`: the tool the model calls to put questions to a person; the person's answer is its result
- * - `Memory.ts`: `memory`: the tool the model calls to search (and read) kept facts; its host's `lookup` answers, as data
- * - `Approval.ts`: `AiApprover`: the port a person approves a write-capable call through
- * - `Call.ts`: `AiToolCall`, `AiToolCallState`: one call, its states and the rule for moving between them
- * - `Contract.ts`: the port: `IAiToolRuntime`, `AiToolSpec`, `AiToolList`, `AiToolInvocation`, the three outcomes, `AiToolError`
- * - `Execution.ts`: `AiToolBatch`, `ended`, `invokeSafely`: a batch of calls run with a bound, each outcome as it arrives;
- *   and the one place a runtime that throws, defers or is missing becomes a result
- * - `Toolset.ts`: `AiToolSet`, `resolveTools`: what a runtime serves of the enabled list, for one run
- * - `Router.ts`: `AiToolRouter`: one runtime over many, one `mount___tool` namespace, so the loop holds a single runtime
- * - `Compose.ts`: `runtimeOf`: what an agent is given as tools (functions, runtimes, named groups) as the one runtime it holds
- * - `Local.ts`: `LocalRuntime`: functions registered as tools; `AiToolFailure` for a failure they know
- * - `Builtin.ts`: `builtinTools(root)`: the time, files under one folder, and HTTP GET to allowed hosts
- *
- * `McpRuntime` and its transports live in `Mcp.ts`, `Transports.ts`, `Content.ts` (another port); import them from
- * there.
- */
 export { AiApprovalHasNoOne, AiNotAnswerable, attributed, askToolApproval, autoApproved, offeredDuration } from "./Approval";
 export type { AiApprover } from "./Approval";
 export {

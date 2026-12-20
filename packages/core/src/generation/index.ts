@@ -1,4 +1,3 @@
-/** One generation: what goes in (settings, a chat request), what comes out (result, deltas) and its lifecycle (call). */
 
 export { AiCall, announceRetry, acloseQuietly, log } from "./Call";
 export type { AiCallRetrying, AiCallRun, AiCallStarted, Hook } from "./Call";

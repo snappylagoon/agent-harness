@@ -1,4 +1,3 @@
-/** Identity: a model asked for by its card id (the OpenRouter form `vendor/slug`) and a provider preference, or by a `<provider>:<wire id>` shorthand. */
 
 import { systemClock } from "../Clock";
 import { AiCallErrorKind } from "../Errors";
@@ -8,7 +7,6 @@ import type { AiProviderModel, AiResolvedModel } from "./Cards";
 import { isResolvedModel, resolveAddress } from "./Lookup";
 import type { IAiCatalogue } from "./Lookup";
 
-/** The OpenRouter `provider` preferences this resolution honours (`only`, `order`, `allow_fallbacks`); wire names, snake_case. */
 export type ModelProviderPreference = {
   readonly only?: readonly string[];
   readonly order?: readonly string[];
@@ -16,7 +14,6 @@ export type ModelProviderPreference = {
 };
 
 export type ModelRequest = {
-  /** A card id (`vendor/slug`), or the shorthand `<provider>:<wire id>`. A card id wins when both read. */
   readonly model: string;
   readonly provider?: ModelProviderPreference;
 };
@@ -25,10 +22,6 @@ function refused(code: string, message: string): AiCallError {
   return aiCallError({ kind: AiCallErrorKind.Request, code, message, retryable: false });
 }
 
-/**
- * The links to try, in order: `provider.only` restricts, `provider.order` ranks first (names not listed follow in catalogue
- * order, unless `allow_fallbacks` is false, which keeps only the listed ones), then catalogue order.
- */
 function candidates(links: readonly AiProviderModel[], preference: ModelProviderPreference | undefined): AiProviderModel[] {
   let list = [...links];
   if (preference?.only !== undefined) {
@@ -43,17 +36,9 @@ function candidates(links: readonly AiProviderModel[], preference: ModelProvider
     const position = order.indexOf(link.providerId);
     return position < 0 ? order.length : position;
   };
-  // Array.prototype.sort is stable: equal ranks keep catalogue order
   return list.sort((a, b) => rank(a) - rank(b));
 }
 
-/**
- * What `request` means in `catalogue`: the first usable link of the card, or the request error that says why none is.
- *
- * A usable link is one whose provider and offering are enabled and that resolves. When no candidate is usable the error
- * is the first candidate's (its own `model_disabled`, `provider_disabled`, ...), so the cause is named. `<provider>:<wire id>`
- * resolves through `resolveAddress`, unchanged, and ignores `provider`.
- */
 export async function resolveModelRequest(
   catalogue: IAiCatalogue,
   request: ModelRequest,

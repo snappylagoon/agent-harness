@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { BundleRefused, bundleContents, readBundle } from "@agent-harness/plugin-marketplace";
 import { bundle, cleanTemp, put, temp } from "./Support";
 
-// Plugin bundles (docs/MARKETPLACE.md, S5): the manifest, what loads, what is named and left out, what a person is told before trusting one.
 
 afterEach(cleanTemp);
 

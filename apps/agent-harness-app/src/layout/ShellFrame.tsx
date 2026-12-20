@@ -6,10 +6,6 @@ import { useHashPath } from "../router/Router";
 import { takeSheetKeep } from "./SheetKeep";
 import "./shell-surfaces.css";
 
-/**
- * The sheet (under 768 px) closes when the path changes, whichever sidebar is drawn (a route may bring its own). Not on mount (the sidebar mounts as the sheet
- * opens), and not on a change of the setter (it changes with the open state): only the path is compared.
- */
 function CloseSheetOnNavigate() {
   const path = useHashPath();
   const { setOpenMobile } = useSidebar();
@@ -25,7 +21,6 @@ function CloseSheetOnNavigate() {
   return null;
 }
 
-/** The frame of the shell: the sidebar provider, the left sidebar slot, the main area, the right sidebar slot, and the overlays (children) after them. */
 export function ShellFrame({ before, navigation, navigationWidth = 0, settingsActive = false, left, main, right, children }: { before?: ReactNode; navigation?: ReactNode; navigationWidth?: number; settingsActive?: boolean; left: ReactNode; main: ReactNode; right: ReactNode; children?: ReactNode }) {
   return (
     <SidebarProvider settingsActive={settingsActive} className="desktop-shell h-svh min-h-0 overflow-hidden" style={{ "--shell-navigation-width": `${navigationWidth}px` } as CSSProperties}>

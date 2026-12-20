@@ -7,13 +7,12 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { SCHEMA_VERSION, SchemaTooNewError, preflightSchema } from "@agent-harness/storage";
 import { openStorage } from "@agent-harness/storage/Storage";
 
-setDefaultTimeout(30_000); // the first open loads the storage driver
+setDefaultTimeout(30_000);
 const dir = mkdtempSync(join(tmpdir(), "agh-schemaver-"));
 afterAll(() => {
   try {
     rmSync(dir, { recursive: true, force: true });
   } catch {
-    // left for the OS temp cleanup
   }
 });
 

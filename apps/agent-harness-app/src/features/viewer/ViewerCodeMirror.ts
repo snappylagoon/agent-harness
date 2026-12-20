@@ -1,5 +1,3 @@
-// The read-only file viewer adapter, reached through the lazy `CodeViewer` chunk.
-// A read-only editor: line numbers, folding, search, bracket matching, syntax colours from the app's CSS variables (light and dark follow the theme).
 import { defaultKeymap } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, syntaxHighlighting } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
@@ -19,7 +17,6 @@ const theme = EditorView.theme({
 
 export type ViewerEditor = {
   readonly view: EditorView;
-  /** Replaces the document and the language in place; an older language load that finishes later is ignored. */
   setContent(content: string, language: LanguageId): void;
   destroy(): void;
 };
@@ -43,7 +40,7 @@ export function createViewerEditor(parent: HTMLElement, content: string, languag
         colorTheme,
         theme,
         languageSlot.of([]),
-        wrapSlot.of([]), // wrap is off by default and never on for a document with a very long line
+        wrapSlot.of([]),
       ],
     }),
   });

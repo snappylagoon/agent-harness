@@ -45,7 +45,6 @@ function chatResult(content: string): ChatResult {
   } as ChatResult;
 }
 
-/** A real client over a chat binding whose model card has no structured output; it records every request and replies with `replies` in order. */
 function plainClient(replies: string[]): { client: AiClient; seen: ChatRequest[] } {
   const seen: ChatRequest[] = [];
   const binding: IAiBinding = {
@@ -71,11 +70,9 @@ const decisionEntry = (extra: Record<string, unknown> = {}): Record<string, unkn
 const chatEntry: Record<string, unknown> = { endpoint: Chat, model: "inherit" };
 const chatYes = (): ScriptedGenerator => new ScriptedGenerator(toolCall("save"), answer(JSON.stringify({ answer: "yes", reason: "fine" })), answer("Done."));
 
-/** The permission question's reply: the question id the decision request asks for (`answer`), a noul answer and its probability. */
 const said = (yes: boolean, probability: number): string => JSON.stringify({ answer: { answer: yes, probability } });
 const OK = said(true, 0.99);
 
-/** A real AiGraph loop (generate, approval, ask, run tools) whose permission check is the REAL decision executor over `client`. */
 async function loop(client: AiClient, operations: OperationsSettings, generator = new ScriptedGenerator(toolCall("save"), answer("Done."))) {
   const runtime = new FakeRuntime(() => aiToolCompleted("saved"));
   const asked: string[] = [];
@@ -117,7 +114,6 @@ async function loop(client: AiClient, operations: OperationsSettings, generator 
 const decidedBy = (events: Parameters<typeof eventsOf>[0]): [string, boolean][] =>
   eventsOf(events, "tool.approval_accepted").map((event) => [event.decidedBy, event.automatic ?? false]);
 
-/** No request the binding saw asked for a response format, and the system text carries the answer's schema. */
 const plainRequests = (seen: ChatRequest[]): void => {
   expect(seen.length).toBeGreaterThan(0);
   for (const request of seen) {
@@ -142,7 +138,6 @@ describe("a text model without structured output decides the permission check in
     expect(asked).toEqual([]);
     expect(runtime.invoked).toEqual(["save"]);
     expect(decidedBy(events)).toEqual([[`auto:${MODEL}`, true]]);
-    // the agent's own two turns only: the check was the decision model's
     expect(generator.calls).toBe(2);
     expect(seen).toHaveLength(1);
     plainRequests(seen);
@@ -194,7 +189,6 @@ describe("a reply the reader cannot use", () => {
     expect(seen).toHaveLength(2);
     expect(asked).toEqual([]);
     expect(runtime.invoked).toEqual(["save"]);
-    // the agent's two turns and the chat executor's check
     expect(generator.calls).toBe(3);
     const [done] = eventsOf(events, "operation.completed");
     expect(done?.attempts.map((one) => one.status)).toEqual([OperationAttemptStatus.Failed, OperationAttemptStatus.Ok]);

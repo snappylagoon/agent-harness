@@ -7,7 +7,6 @@ import { AcpPeerRole, createScriptedAcpPeer, step } from "@agent-harness/acp/tes
 import { SERVER, cli, feed } from "./Support";
 import { acpRun } from "./AcpSupport";
 
-// `agha acp`: standard input and output carry ACP frames. The host is tested in tests/acp-agent; here is the command around it.
 
 describe("agha acp: the command", () => {
   test("is in the table and in the help", async () => {

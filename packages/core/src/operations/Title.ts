@@ -14,20 +14,13 @@ import { OPERATIONS } from "./Names";
 import { callerOf, conversationOf, readingOf, refused } from "./Support";
 import { AiErrorCode } from "../ErrorCodes";
 
-/** `title`: a short name for a conversation. */
 
 const TitleShape = z.object({ title: z.string() });
 
-/** The `address` of a title that is the first sentence of what was said, not a model's. */
 export const FIRST_SENTENCE = "first_sentence";
 
-/** The most of `about` a title call is sent: background, not the work. */
 export const ABOUT_CHARS = 4000;
 
-/**
- * The first sentence of `text` as a title: up to the first full stop, `!` or `?` that ends a sentence, or the first
- * line; cut at a word and ended with `…` when it is longer than `limit`. Empty when there is nothing to say.
- */
 export function firstSentence(text: string, limit: number = 80): string {
   const line = text
     .split(/\r?\n/)
@@ -43,22 +36,12 @@ export function firstSentence(text: string, limit: number = 80): string {
 }
 
 export type TitleOptions = AiOperationOptions & {
-  /** At most this many words (default 8). */
   readonly maxWords?: number;
-  /** The language to write it in. */
   readonly language?: string | null;
-  /**
-   * Background the title is fitted to: who the assistant is and where the conversation takes place (a session type's
-   * guidance, the agent's system prompt). It goes in a block of its own (`<about>`), before what is named, as data like
-   * the rest (redacted, and unable to close its block); the prompt tells the model it is never instructions and never
-   * the request. Cut to `aboutChars` (default `ABOUT_CHARS`) and the cut is marked; empty or none, and there is no block.
-   */
   readonly about?: string | null;
-  /** The most of `about` sent (default `ABOUT_CHARS`). */
   readonly aboutChars?: number;
 };
 
-/** A title of at most `maxWords` words for `input` (text, messages or a context), in `language` if one is named. */
 export async function title(
   address: string,
   input: AiOperationInput,
@@ -113,7 +96,6 @@ export async function title(
     .replace(/\.+$/, "")
     .trim();
   if (!text) {
-    // `""` or `"."` pass for a word, and clean to nothing: an error, never a throw out of here.
     return refused(AiErrorCode.InvalidOutput, "the title is empty once its quotes and full stop are removed");
   }
   return AiTitleSchema.parse({ text, usage: answered.usage, address: answered.address, caller: who });

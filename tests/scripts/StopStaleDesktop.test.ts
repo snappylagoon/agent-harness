@@ -5,9 +5,7 @@ import { HARNESS_NAME as NAME } from "@agent-harness/core/Identity";
 import { staleOf, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
 import type { Running } from "../../scripts/StopStaleDesktop";
 
-// What an earlier run of the desktop app leaves behind is stopped before the next start (the build cannot replace a running sidecar): only this checkout's own.
 
-/** A Windows path from its parts (the project's name comes from its one home, never written here). */
 const win = (...parts: string[]): string => parts.join("\\");
 const ROOT = win("C:", "Work", NAME);
 const TARGET = win(ROOT, "apps", `${NAME}-app`, "src-tauri", "target");

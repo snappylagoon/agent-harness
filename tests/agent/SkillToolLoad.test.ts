@@ -22,8 +22,6 @@ import type { AiAgentEvent } from "@agent-harness/agent/events/Kinds";
 import { ScriptedGenerator, answer, chatToolNames, eventsOf, toolCall } from "./EngineSupport";
 import { AT } from "./support";
 
-// A skill that names tools in `allowed-tools` (docs/specs/2026-12-16-composer-pills-and-skill-loading-plan.md, 11.3): a deferred
-// tool is loaded for the turn, the rest is a visible `skill.tools_checked` warning, and nothing is ever granted.
 
 const READ = AiToolAccess.Read;
 const runtime = (...names: string[]): LocalRuntime => {
@@ -34,7 +32,6 @@ const runtime = (...names: string[]): LocalRuntime => {
   return one;
 };
 const router = (): AiToolRouter => new AiToolRouter([{ name: "docs", runtime: runtime("read", "secret") }, { name: "notes", runtime: runtime("add") }]);
-// `docs___extra` is a tool of the server that no runtime serves: it exists, but is not on offer
 const servers = (): CatalogServer[] => [
   { id: "docs", status: "connected", loading: MCP_LOADING.OnDemand, tools: ["read", "secret", "extra"].map((name) => ({ name: `docs___${name}`, access: READ, description: name })) },
   { id: "notes", status: "connected", loading: MCP_LOADING.Always, tools: [{ name: "notes___add", access: READ, description: "add" }] },
@@ -130,13 +127,10 @@ describe("mid-turn skill loading and SKILL_TURN_TOOLS on-demand activation", () 
     const events: AiAgentEvent[] = [];
     const response = await w.agent.request("help me").onEvent((event) => void events.push(event));
     expect(response.status).toBe("completed");
-    // Pass 1: docs___read is deferred (not offered yet)
     expect(chatToolNames(w.generator.requests[0] as ChatRequest)).not.toContain("docs___read");
-    // Pass 2: after skills op load, docs___read is now offered to the model
     expect(chatToolNames(w.generator.requests[1] as ChatRequest)).toContain("docs___read");
     expect(loadedRecords(turnOf(response)).map((record) => [record.tools, record.by])).toEqual([[["docs___read"], SKILL_LOADED_BY]]);
     expect(eventsOf(events, AiAgentEventKind.SkillToolsChecked).map((e) => [e.skill, e.loaded])).toEqual([["docs-skill", ["docs___read"]]]);
-    // The skills tool result itself told the model which tools are available
     const skillResultText = JSON.stringify(w.generator.requests[1]);
     expect(skillResultText).toContain("Tools of this skill (available): docs___read");
   });
@@ -164,13 +158,10 @@ describe("mid-turn skill loading and SKILL_TURN_TOOLS on-demand activation", () 
     });
     const response = await agent.request("list my monitors");
     expect(response.status).toBe("completed");
-    // Pass 1: computer_* tools are deferred while computer-use is unloaded
     expect(chatToolNames(generator.requests[0] as ChatRequest)).not.toContain("computer_apps");
     expect(chatToolNames(generator.requests[0] as ChatRequest)).not.toContain("computer_screenshot");
-    // Pass 2: loading computer-use unlocks computer_apps and computer_screenshot for the model
     expect(chatToolNames(generator.requests[1] as ChatRequest)).toContain("computer_apps");
     expect(chatToolNames(generator.requests[1] as ChatRequest)).toContain("computer_screenshot");
-    // The skills tool result summarizes available vs unavailable tools
     const pass2Payload = JSON.stringify(generator.requests[1]);
     expect(pass2Payload).toContain("Tools of this skill (available): computer_apps, computer_screenshot");
     expect(pass2Payload).toContain("Tools of this skill (unavailable):");

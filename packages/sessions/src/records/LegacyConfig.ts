@@ -1,20 +1,10 @@
 import { HISTORY_STRATEGY } from "@agent-harness/core";
 
-/**
- * Settings a layer stored before the operations moved under `operations.<aspect>` (the session graph's `graph.title`,
- * `graph.memory`, `graph.history`, `graph.turnSummary`, `graph.catalogCheck` and `graph.compaction`), read as what they mean now.
- *
- * The stored column is validated by `SessionConfigSchema` on every read, and the schema no longer has those keys: a database
- * written by the earlier version would stop the engine at start (`unrecognized_keys` at `graph`). This runs on the way out of
- * the column, never on a write, so a row stays as it was until a layer next writes it. A key it does not know is dropped (the
- * old graph had no others a layer could set); a setting already written in the new shape wins over the one it came from.
- */
 
 type Dict = Record<string, unknown>;
 
 const isDict = (value: unknown): value is Dict => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The first of `keys` the object has, so a stored camelCase key and its snake_case spelling both read. */
 function pick(from: Dict, ...keys: readonly string[]): unknown {
   for (const key of keys) {
     if (from[key] !== undefined && from[key] !== null) {
@@ -40,7 +30,6 @@ function child(into: Dict, key: string): Dict {
   return made;
 }
 
-/** A copy without the empty objects left by the groups that had nothing to say. */
 function pruned(value: Dict): Dict {
   const out: Dict = {};
   for (const [key, inner] of Object.entries(value)) {
@@ -56,7 +45,6 @@ function pruned(value: Dict): Dict {
   return out;
 }
 
-/** `base` with `over` laid on it, key by key through the objects: what is already new wins. */
 function laid(base: Dict, over: Dict): Dict {
   const out: Dict = { ...base };
   for (const [key, value] of Object.entries(over)) {
@@ -120,7 +108,6 @@ function operationsOf(graph: Dict): Dict {
     if (isDict(labels)) {
       put(child(options, "labels"), "mode", labels["mode"]);
     }
-    // `inject: true` was the old way to say "recall the session's own facts".
     const injected = memory["inject"] === true;
     const recall = isDict(memory["recall"]) ? memory["recall"] : {};
     const recalling = child(child(group, "operations"), "recall");
@@ -146,10 +133,6 @@ function operationsOf(graph: Dict): Dict {
   return pruned(operations);
 }
 
-/**
- * `raw` (a stored settings document) with a legacy `graph` group turned into `operations`; anything else comes back as it was.
- * It is idempotent: a document with no `graph` keys is returned untouched.
- */
 export function upgradeLegacySessionConfig(raw: unknown): unknown {
   if (!isDict(raw)) {
     return raw;

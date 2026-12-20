@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { BUNDLED_MODULES, bundledOptions, isCompiled } from "@agent-harness/api/Modules";
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 
-// A compiled program cannot import a plugin by name (docs/COMPILED_BUILD.md): the module map must hold every module the shipped plugins file names.
 type Row = { readonly id: string; readonly module: string };
 const yamlRows = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config/plugins.consumer.yaml"), "utf8")) as { plugins: Row[] }).plugins;
 

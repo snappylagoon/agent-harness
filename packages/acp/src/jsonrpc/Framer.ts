@@ -1,14 +1,8 @@
 import { classifyMessage, FrameErrorKind, type FrameEvent } from "./Messages.ts";
 
-/**
- * Newline-delimited JSON framer. Feed it text chunks; it returns one event per complete line.
- * Tolerates CRLF, empty lines, partial frames and several frames per chunk. A bad line
- * becomes an error event and never stops the stream.
- */
 export class NdjsonFramer {
   private buffer = "";
 
-  /** `headerOptional`: frames without `"jsonrpc": "2.0"` are read (Codex's app-server omits it). */
   constructor(private readonly options: { headerOptional?: boolean } = {}) {}
 
   push(chunk: string): FrameEvent[] {
@@ -26,7 +20,6 @@ export class NdjsonFramer {
     return events;
   }
 
-  /** Text received after the last newline (a frame not complete yet). */
   pending(): string {
     return this.buffer;
   }

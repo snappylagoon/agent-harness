@@ -5,10 +5,6 @@ import { SessionRefused } from "@agent-harness/sessions/services";
 
 export type TokensCounted = { readonly method: TokenCountMethod; readonly counts: readonly number[] };
 
-/**
- * `tokens.count`: the tokens of each text, by the host's one counter (`countTexts`). An ESTIMATE: there is no real tokenizer, so `method` is `estimate`.
- * The skill and tool rows use the same counter. A real tokenizer replaces it behind `countTexts`; this method keeps its shape. The limits are the contract's.
- */
 export function countTokens(input: { readonly texts: readonly string[] }): TokensCounted {
   const { texts } = input;
   if (texts.length < 1 || texts.length > TOKENS_COUNT_MAX_TEXTS) {

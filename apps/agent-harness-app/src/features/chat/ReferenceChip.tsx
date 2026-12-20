@@ -2,7 +2,6 @@ import { REFERENCE_KINDS } from "../editor/ReferenceTokens";
 import type { PillKind } from "../editor/ReferenceTokens";
 import { KIND_SHAPES } from "../editor/PillIcons";
 
-// A skill, file or folder chip in a sent message: the look of the composer's reference pill (`.cm-reference-pill`), a view over the token in the text.
 
 export function ReferenceChip({ kind, id, label }: { readonly kind: PillKind; readonly id: string; readonly label: string }) {
   const row = REFERENCE_KINDS[kind];

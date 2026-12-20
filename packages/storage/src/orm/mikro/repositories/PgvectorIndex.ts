@@ -1,20 +1,3 @@
-/**
- * `MikroPgvectorIndex`: an opt-in `IVectorIndex` for PostgreSQL with the pgvector extension (`openStorage(url, { vectorIndex: "pgvector" })`).
- * The default stays brute force (`VectorIndex.ts`).
- *
- * The vector's values are kept in the Float32 blob as always (the system of record) and, on the same row, in an `embedding vector`
- * column that pgvector ranks: the vector repository calls `fill` after every write, in the same unit, and a row's `embedding` goes
- * with the row. The candidate set is the SAME SQL the brute-force index reads (`historyCandidates`, `memoryCandidateSql`): tenant, the
- * session's visibility joined in the query, the owner's boundary. pgvector only orders what those joins let through, so a vector of
- * another tenant or of a session the caller may not see is never returned.
- *
- * Differences from brute force, on purpose:
- *   - it ranks the whole candidate set in the database (cosine distance `<=>`), not only the newest `scanLimit` rows: `scanLimit` is
- *     the most vectors ranked (the nearest), and `truncated` is always false (nothing newer was preferred over a nearer one);
- *   - with an HNSW index (`installPgvector({ dimensions })`) the order is approximate (`hnsw.iterative_scan = relaxed_order` keeps a
- *     selective filter from starving the result); without one it is exact (a scan of the candidates in the database);
- *   - a vector with a value that is not finite has no `embedding` (pgvector refuses it) and is never a candidate.
- */
 
 import type { SessionVector, VectorOwnerKind } from "@agent-harness/sessions";
 import type { IVectorIndex, Nearest, NearestQuery } from "@agent-harness/sessions/repositories/VectorIndex";
@@ -23,11 +6,6 @@ import { historyCandidates, MikroSessionVectorRepository } from "./Embeddings";
 import { memoryCandidateSql } from "./VectorIndex";
 import { run, select } from "./Support";
 
-/**
- * A vector as pgvector's text input (`[1,2,3]`); null when a value is not finite, which pgvector cannot hold. Nine significant digits
- * are what a Float32 needs, and the shorter text matters: a statement with a parameter of about 16 KB or more took 40 ms a call
- * through Docker's localhost forwarding (1024 values at 17 digits: 43 ms; at 9 digits it is under the size where that starts).
- */
 export function literal(vector: readonly number[]): string | null {
   return vector.every((value) => Number.isFinite(value)) ? `[${vector.map((value) => Number(Math.fround(value).toPrecision(9))).join(",")}]` : null;
 }
@@ -42,12 +20,10 @@ export class MikroPgvectorIndex implements IVectorIndex {
     this.rows = new MikroSessionVectorRepository(unit, async (vector) => await this.fill(vector));
   }
 
-  /** The vector repository to use with this index: its writes fill the `embedding` column. */
   get vectors(): MikroSessionVectorRepository {
     return this.rows;
   }
 
-  /** Set the `embedding` of the row just written. */
   async fill(vector: SessionVector): Promise<void> {
     const text = literal(vector.vector);
     if (text === null) {
@@ -91,10 +67,8 @@ export class MikroPgvectorIndex implements IVectorIndex {
       candidates = found;
     }
     if (this.approximate) {
-      // a filter (visibility, boundary) is applied to what the HNSW index returns: keep asking it for more until `limit` rows pass
       await select(this.unit, "select set_config('hnsw.iterative_scan', 'relaxed_order', true)");
     }
-    // the cast gives the expression the index was made on (`installPgvector`); the dimensions are an integer of ours, never text
     const rows = await select<{ owner_kind: string; owner_id: string; score: number | string | null }>(
       this.unit,
       `select owner_kind, owner_id, max(1 - d) as score
@@ -110,17 +84,12 @@ export class MikroPgvectorIndex implements IVectorIndex {
     const hits = rows.map((row) => ({
       ownerKind: row.owner_kind as VectorOwnerKind,
       ownerId: row.owner_id,
-      // a zero vector has no cosine: 0, as the code cosine says
       score: Number.isFinite(Number(row.score)) ? Number(row.score) : 0,
     }));
     return { hits, scanned: hits.length, truncated: false };
   }
 }
 
-/**
- * Make what the index needs, once, in PostgreSQL (the extension, the `embedding` column, and an HNSW index on the cosine of each
- * given size). Idempotent. The `vector` extension must be installed on the server (the `pgvector/pgvector` image has it).
- */
 export async function installPgvector(execute: (statement: string) => Promise<unknown>, dimensions: readonly number[] = []): Promise<void> {
   await execute("create extension if not exists vector");
   await execute("alter table session_vectors add column if not exists embedding vector");

@@ -1,15 +1,5 @@
 import type { BoardColumn, BoardIssue } from "./Board";
 
-// The drag of a card as ONE state machine (no React). The view feeds it pointer events and acts on the effect it returns.
-//
-//   idle     --press------------------> pressed      (a press on a card; a plain click stays a click)
-//   pressed  --move >= threshold-----> dragging     (the card is lifted; the slot starts where the card was)
-//   pressed  --release/cancel/blur---> idle         (no effect: it was a click)
-//   dragging --move------------------> dragging     (the lifted card follows the pointer)
-//   dragging --hover(column, index)--> dragging     (the slot moves; a column the card may not go to gives no column)
-//   dragging --release---------------> idle         (effect `move` when the slot changed the place, else `cancel`)
-//   dragging --cancel (Esc) / blur---> idle         (effect `cancel`: the card goes back, nothing is sent)
-//   any other event in any other phase is stale or a duplicate and changes nothing.
 
 export const DRAG_THRESHOLD = 4;
 
@@ -29,9 +19,7 @@ export type DragState =
       readonly allowed: readonly BoardColumn[];
       readonly pointer: Point;
       readonly offset: Point;
-      /** The column the slot is in; null when the pointer is outside every column or over one the card may not go to. */
       readonly overColumn: BoardColumn | null;
-      /** The place of the slot among the cards of that column, the dragged card not counted. */
       readonly overIndex: number;
     };
 
@@ -59,7 +47,6 @@ const NONE: DragEffect = { kind: DragEffectKind.None };
 const stay = (state: DragState): DragStep => ({ state, effect: NONE });
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** The one transition function. It never mutates; an event that changes nothing returns the same state object. */
 export function dragStep(state: DragState, event: DragEvent): DragStep {
   switch (event.kind) {
     case DragEventKind.Press:
@@ -100,18 +87,12 @@ export function dragStep(state: DragState, event: DragEvent): DragStep {
   }
 }
 
-/** The place among `middles` (the vertical middles of the cards in a column, top to bottom, the dragged card left out) a pointer at `y` falls in. */
 export const slotIndexAt = (middles: readonly number[], y: number): number => middles.filter((middle) => middle < y).length;
 
-/** Distance between two neighbours in a column that had to be renumbered. */
 export const POSITION_STEP = 1024;
 
-export type PositionPlan = { readonly position: number; /** Cards (by place in the column without the dragged one) that must change position too, only when the neighbours leave no gap. */ readonly shifts: readonly { readonly at: number; readonly position: number }[] };
+export type PositionPlan = { readonly position: number;  readonly shifts: readonly { readonly at: number; readonly position: number }[] };
 
-/**
- * The `position` a card gets when it lands at `index` among the cards `positions` (sorted, the dragged card left out). Between two neighbours it is the middle;
- * at an end it is one step past; when the neighbours have the same position (the default 0 for every card) the column is renumbered and `shifts` says which cards move.
- */
 export function positionPlan(positions: readonly number[], index: number): PositionPlan {
   const at = Math.max(0, Math.min(index, positions.length));
   const before = positions[at - 1];
@@ -135,7 +116,6 @@ export function positionPlan(positions: readonly number[], index: number): Posit
   return { position: at * POSITION_STEP, shifts };
 }
 
-/** The columns with `issueId` taken out of its column and put at `index` of `to` (what the board shows while the move is sent). */
 export function applyMove(groups: Readonly<Record<BoardColumn, readonly BoardIssue[]>>, issueId: string, to: BoardColumn, index: number): Record<BoardColumn, BoardIssue[]> {
   const moved = Object.values(groups).flat().find((issue) => issue.id === issueId);
   const next = { open: [], in_progress: [], in_review: [], closed: [] } as Record<BoardColumn, BoardIssue[]>;
@@ -151,7 +131,6 @@ export function applyMove(groups: Readonly<Record<BoardColumn, readonly BoardIss
 export const EDGE_ZONE_PX = 64;
 export const EDGE_MAX_SPEED_PX = 18;
 
-/** Pixels to scroll per frame for a pointer at `pos` in a strip from `low` to `high`: 0 in the middle, more the nearer the edge (full speed at the edge and beyond), negative toward `low`. */
 export function edgeSpeed(pos: number, low: number, high: number): number {
   const zone = Math.min(EDGE_ZONE_PX, (high - low) / 2);
   if (zone <= 0) {

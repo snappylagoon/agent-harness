@@ -1,10 +1,7 @@
-// The pure side of the code viewer: the long-line guard and the language loaders. Only type imports and dynamic imports, so it loads no CodeMirror
-// until a language is asked for, and tests can use it without a DOM.
 import type { LanguageSupport } from "@codemirror/language";
 
 import { LanguageId } from "./Registry";
 
-/** A line longer than this (in UTF-16 units) is never wrapped and the document is not parsed: one minified line would freeze the view. */
 export const LONG_LINE_LIMIT = 100000;
 
 export function hasLongLine(content: string): boolean {

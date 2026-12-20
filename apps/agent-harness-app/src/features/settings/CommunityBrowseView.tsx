@@ -17,12 +17,9 @@ import { CARD_STATE_WORDS, CardButton, CommunityGate, FlowKind, FlowPhase, IDLE_
 import type { Approval, CatalogueEntry, FlowState, FlowTarget } from "./CommunityBrowse";
 import { capabilityWords } from "./PluginManager";
 
-// Browse, the gate and the install dialog of the Community plugins sub-tab (docs/specs/2026-12-18-core-community-plugins-plan.md, 5.3 to 5.5). The states,
-// the buttons and the dialog phases are in `CommunityBrowse.ts`; this file only shows them and makes the calls.
 
 const problemOf = (error: unknown): string => communityProblem(isAgentError(error) ? error.code : undefined, messageOf(error));
 
-/** Reads the catalogue and the gate again after every call that changes them. */
 export function useCommunityRefresh(): () => Promise<unknown> {
   const queries = useQueryClient();
   return () => Promise.all([keys.commands.communityCatalogue, keys.commands.communityGate, keys.commands.plugins, keys.ui.all].map((queryKey) => queries.invalidateQueries({ queryKey })));
@@ -36,7 +33,6 @@ export function useCommunityGate(): { readonly gate: CommunityGate | null; reado
   return { gate: read.data?.gate ?? null, set: (gate) => write.mutate(gate), pending: write.isPending, error: write.error ?? read.error };
 }
 
-/** The gate screen: while the gate is restricted it says what turning it on means, and the button turns it on. Allowed, one line with a way back. */
 export function GatePanel({ gate, pending, onSet }: { gate: CommunityGate; pending: boolean; onSet: (gate: CommunityGate) => void }) {
   if (gate === CommunityGate.Allowed) {
     return (
@@ -68,11 +64,9 @@ export function GatePanel({ gate, pending, onSet }: { gate: CommunityGate; pendi
   );
 }
 
-// ── the install, update and add dialog ──────────────────────────────────────────────────────────────────────────────────
 
 const fromInspect = (inspected: { version: string; repo: string; sha256: string; capabilities: string[] }): Approval => ({ ...inspected, hashChanged: false, capabilitiesChanged: false });
 
-/** The dialog and the calls behind it. Each step has a request number; an answer of an older step is dropped by the reducer. */
 export function useCommunityFlow(): { readonly state: FlowState; readonly open: (target: FlowTarget) => void; readonly confirmWarning: () => void; readonly approve: () => void; readonly close: () => void } {
   const client = useClient();
   const refresh = useCommunityRefresh();
@@ -84,7 +78,6 @@ export function useCommunityFlow(): { readonly state: FlowState; readonly open: 
     dispatch(done.changed || done.needsTrust === null ? { type: "installed", request, message: done.message } : { type: "failed", request, message: done.message });
     void refresh();
   };
-  // what the first call of a target answers: a thing to approve, or (when nothing needs approval) the end
   const look = async (target: FlowTarget, request: number): Promise<void> => {
     try {
       if (target.kind === FlowKind.Install) {
@@ -209,7 +202,6 @@ export function FlowDialog({ flow }: { flow: ReturnType<typeof useCommunityFlow>
   );
 }
 
-/** The first step of Add from GitHub URL: the address. The second warning and the confirm step are in the flow dialog that follows. */
 export function UrlDialog({ onContinue, onClose }: { onContinue: (url: string) => void; onClose: () => void }) {
   const [url, setUrl] = useState("");
   const ready = url.trim() !== "";
@@ -230,7 +222,6 @@ export function UrlDialog({ onContinue, onClose }: { onContinue: (url: string) =
   );
 }
 
-// ── the cards ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 function Card({ entry, gate, busy, onButton }: { entry: CatalogueEntry; gate: CommunityGate; busy: boolean; onButton: (entry: CatalogueEntry, button: CardButton) => void }) {
   const link = repoLink(entry.repo);
@@ -281,7 +272,6 @@ function Card({ entry, gate, busy, onButton }: { entry: CatalogueEntry; gate: Co
   );
 }
 
-/** What Remove just did, so Undo can install the same version again. */
 export type RemovedCard = { readonly id: string; readonly name: string; readonly version: string | null };
 
 export function BrowseView({ search, gate, flow, onRemoved }: { search: string; gate: CommunityGate; flow: ReturnType<typeof useCommunityFlow>; onRemoved: (removed: RemovedCard) => void }) {

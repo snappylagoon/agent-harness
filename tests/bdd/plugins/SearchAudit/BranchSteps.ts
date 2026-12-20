@@ -36,11 +36,9 @@ function outcomeOf(world: SearchAuditWorld): Branched {
   return found;
 }
 
-// ── what the store holds ───────────────────────────────────────────────────────
 
 type Shape = { readonly role: AiRole; readonly text: string; readonly tool?: boolean };
 
-/** A turn of `name` on `timeline` with the messages `shapes`, ids `<turn>-m<index>`, its edges written the way the journal does. */
 async function writeShaped(
   world: SearchAuditWorld,
   name: string,
@@ -143,13 +141,11 @@ steps.step(
   },
 );
 
-// ── the operation ──────────────────────────────────────────────────────────────
 
 async function attempt(world: SearchAuditWorld, person: string, sessionId: string, messageId: string, as: string, timelineId?: string): Promise<void> {
   const outcome: Branched = { result: null, error: null };
   outcomes.set(world, outcome);
   try {
-    // the host's environment, with its embedding when the scenario gave one: the copies are queued for it
     outcome.result = await branchFromMessage(withSessionEmbedding(world.env, world.embedding), {
       caller: world.caller(person),
       sessionId,
@@ -199,7 +195,6 @@ steps.step("{string} branches a session that does not exist as {string}", async 
   await attempt(world, person, "no-such-session", "no-such-message", as);
 });
 
-// ── what it did ────────────────────────────────────────────────────────────────
 
 steps.step("the branch is refused with {string}", (world: SearchAuditWorld, code: string) => {
   const { error, result } = outcomeOf(world);

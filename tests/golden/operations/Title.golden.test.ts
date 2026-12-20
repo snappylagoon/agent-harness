@@ -12,7 +12,6 @@ import { openTitleNodeHost } from "./AgentHost";
 import { GOLDEN_TIMEOUT_MS, ask, configureSessionType, liveDescribe, liveTest, logUsage, openGoldenHost, settleRuns, verify } from "./Support";
 import type { GoldenHost } from "./Support";
 
-// G02 (plan section 2): title.generate on Bedrock. Structure only: run status, ids, events and stored fields, never the title text.
 const TITLE = OPERATIONS["title.generate"].id;
 const MESSAGE = "Say hello in one short sentence.";
 const OWN_TITLE = "A title the person typed";
@@ -20,7 +19,6 @@ const OWN_TITLE = "A title the person typed";
 const base = { id: "G02", tier: "live", cost: "cents" } as const;
 const turnEnded = { kind: AiAgentEventKind.TurnEnded, min: 1, where: { field: "state", value: AiTurnOutcome.Completed } } as const;
 
-/** The manifest of the auto-title case (the file's own, which the runner reads). */
 export const manifest = defineManifest({
   ...base,
   events: [turnEnded, { kind: AiAgentEventKind.OperationCompleted, min: 1 }],
@@ -33,7 +31,6 @@ const skippedManifest = defineManifest({
   runs: [{ operation: TITLE, status: OperationRunStatus.Skipped, skipReason: OperationSkipReason.Disabled, min: 1 }],
 });
 
-/** A session with one finished turn, on a type whose title aspect is set as given. */
 async function oneTurn(golden: GoldenHost, enabled: boolean): Promise<string> {
   await configureSessionType(golden, enabled ? ["title"] : { title: { enabled: false } });
   const { session } = await golden.host.createSession({ caller: golden.caller });
@@ -42,7 +39,6 @@ async function oneTurn(golden: GoldenHost, enabled: boolean): Promise<string> {
   return session.id;
 }
 
-/** `nodeHost`: the agent runs the Title node itself (the session graph adds it only while the aspect is on, so a disabled run needs this). */
 type Case = { readonly name: string; readonly run: (golden: GoldenHost) => Promise<string>; readonly nodeHost?: true };
 
 async function autoTitle(golden: GoldenHost): Promise<string> {
@@ -62,7 +58,6 @@ async function autoTitle(golden: GoldenHost): Promise<string> {
 async function personRename(golden: GoldenHost): Promise<string> {
   const sessionId = await oneTurn(golden, true);
   const [first] = await settleRuns(golden, sessionId, TITLE);
-  // the verifier reads the model's run first: a person's run has no attempt and no event of its own (the rename is not a model call)
   await verify(golden, [sessionId], manifest);
   const { run, result } = await golden.host.runSessionOperation({ caller: golden.caller, sessionId, operation: TITLE, input: { title: OWN_TITLE } });
   expect(result).toBeDefined();

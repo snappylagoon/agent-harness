@@ -1,23 +1,8 @@
 import type { IWorktreeScan } from "./WorktreeScan";
 
-/**
- * The life of the scan of one repository, as one state and one pure transition function (AGENTS.md, "state machines").
- *
- * | state \ event | Requested (fresh) | Requested (old) | Invalidated        | Succeeded      | Unchanged      | Failed          |
- * |---------------|-------------------|-----------------|--------------------|----------------|----------------|-----------------|
- * | idle          | scanning          | scanning        | idle               | idle           | idle           | idle            |
- * | scanning      | scanning          | scanning        | scanning (again)   | fresh / stale* | fresh / stale* | failed (kept)   |
- * | fresh         | fresh             | scanning        | stale              | fresh          | fresh          | fresh           |
- * | stale         | scanning          | scanning        | stale              | stale          | stale          | stale           |
- * | failed        | scanning          | scanning        | failed             | failed         | failed         | failed          |
- *
- * `*` stale when an Invalidated came while the scan ran (`again`), else fresh. An event that does not fit the state is a late one: it is
- * ignored. `failed` keeps the last good scan, so a failed scan never turns the list into "everything is gone".
- */
 export const ScanPhase = { Idle: "idle", Scanning: "scanning", Fresh: "fresh", Stale: "stale", Failed: "failed" } as const;
 export type ScanPhase = (typeof ScanPhase)[keyof typeof ScanPhase];
 
-/** A scan with the fingerprint of the files it was made from. */
 export interface IKnownScan {
   readonly scan: IWorktreeScan;
   readonly fingerprint: string;
@@ -42,7 +27,6 @@ export type ScanEvent =
 
 export const IDLE_SCAN: ScanState = { phase: ScanPhase.Idle };
 
-/** The last good scan of a state, or null. */
 export function lastGood(state: ScanState): IKnownScan | null {
   switch (state.phase) {
     case ScanPhase.Fresh:

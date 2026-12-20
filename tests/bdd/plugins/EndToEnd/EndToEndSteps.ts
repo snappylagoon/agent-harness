@@ -1,4 +1,3 @@
-// The kernel and the plugins are imported by path: the "name is spelled in one place" invariant forbids the package name in tests/.
 import { expect } from "bun:test";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -22,16 +21,13 @@ import { newWorkDir } from "../../WorkDirs";
 const REPO = resolve(import.meta.dir, "../../../..").replaceAll("\\", "/");
 const STUB = `${REPO}/tests/bdd/plugins/Harnesses/StubCli.ts`;
 const STUB_PI = `${REPO}/tests/bdd/plugins/Harnesses/StubPi.ts`;
-/** A feature says `<own>` for our own loop, whatever it is called. */
 function named(text: string): string {
   return text.replaceAll("<own>", HARNESS_NAME);
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
-/** One scenario's world: a project folder of plugin sources and data, a kernel booted from the plugins file in it, and what it saw. */
 export class EndToEndWorld {
-  /** Inside the repository, so bare imports (the kernel, Cordis, zod) resolve from the plugin sources as they do for real plugins. */
   readonly dir = newWorkDir(import.meta.dir);
 
   kernel: IKernel | undefined;
@@ -40,15 +36,12 @@ export class EndToEndWorld {
 
   readonly events: string[] = [];
 
-  /** Turns started and not yet finished, by name. */
   readonly slow = new Map<string, Promise<string>>();
 
-  /** What the plugins of a scenario write into (the follower plugin of the hook scenarios). */
   readonly log: string[] = [];
 
   maxSwaps: number | undefined;
 
-  /** Where a row's package specifier is resolved from; the kernel's default (the working directory) unless a scenario moves it. */
   baseUrl: string | undefined;
 
   answer: string | undefined;
@@ -61,7 +54,6 @@ export class EndToEndWorld {
 
   readonly configOutcomes: { error?: string }[] = [];
 
-  /** How many syncs of the plugins file had happened when it was last edited. */
   syncMark = 0;
 
   constructor() {
@@ -84,7 +76,6 @@ export class EndToEndWorld {
     return this.live.snapshot();
   }
 
-  /** `$REPO`, `$WORK`, `$STUB`, `$STUBPI` and `$KERNEL` name the repository, the scenario's folder, the stub claude and pi CLIs and the kernel package in anything a feature writes. */
   fill(text: string): string {
     return text.replaceAll("$REPO", REPO).replaceAll("$WORK", this.dir).replaceAll("$STUBPI", STUB_PI).replaceAll("$STUB", STUB).replaceAll("$KERNEL", `@${HARNESS_NAME}/kernel`);
   }
@@ -98,10 +89,8 @@ export class EndToEndWorld {
     writeFileSync(this.path(relative), this.fill(text));
   }
 
-  /** The environment's model files before this scenario pointed them at its own folder's. */
   private readonly environment = new Map<string, string | undefined>();
 
-  /** The provider plugins find the model files by the environment: a folder that has them is the one the kernel reads. */
   private useModelFiles(): void {
     for (const [name, file] of [["AGENT_HARNESS_MODEL_LABS", "model_labs.yaml"], ["AGENT_HARNESS_MODEL_PROVIDERS", "model_providers.yaml"]] as const) {
       if (existsSync(this.path(file))) {
@@ -141,7 +130,6 @@ export class EndToEndWorld {
     this.live.watch({ config: file, onConfigSync: (outcome) => void this.configOutcomes.push(outcome) });
   }
 
-  /** A model asked through the registries only: the models and providers that are mounted now. */
   async ask(model: string, prompt: string): Promise<string> {
     const result = await registryClient(this.live.root).text(model, prompt);
     if (isAiCallError(result)) {
@@ -150,11 +138,9 @@ export class EndToEndWorld {
     return aiMessageText(result.message);
   }
 
-  /** An agent turn: the agent's model is resolved through the registries, its harness chosen by the router. */
   async turn(harness: string, prompt: string, model: string): Promise<string> {
     try {
       const chosen = await this.router.harnessFor(named(harness), { cwd: process.cwd() });
-      // our own loop answers with the registry's model; a CLI harness answers from the CLI (the agent's model is not used)
       const client = chosen === null ? registryClient(this.live.root) : new ScriptedGenerator(answer("unused"));
       const agent = new AiAgent("worker", { model, client, harness: chosen, instructions: "Be brief.", approver: async () => true } as never);
       return aiAgentResponseOutputText(await agent.request(prompt)) ?? "";
@@ -179,7 +165,6 @@ export class EndToEndWorld {
     }
   }
 
-  /** Retry `read` until it gives `expected` (edits reach the kernel through file watchers) or the time is up. */
   async eventually(what: string, read: () => Promise<string> | string, expected: string, seconds: number): Promise<void> {
     const until = Date.now() + seconds * 1000;
     let last = "";
@@ -204,7 +189,6 @@ export class EndToEndWorld {
   }
 
   async dispose(): Promise<void> {
-    // the folder goes even when the kernel fails to dispose
     try {
       await this.kernel?.dispose();
     } finally {
@@ -222,7 +206,6 @@ function names(list: string): string[] {
   return list.split(",").map((name) => name.trim()).filter((name) => name !== "");
 }
 
-// --- the project and the kernel ---
 
 steps.step("the file {string} contains:", (world: EndToEndWorld, file: string, text: string) => {
   world.write(file, text);
@@ -239,7 +222,6 @@ steps.step("in the file {string} {string} is replaced by {string}", (world: EndT
 });
 
 steps.step("a workspace package {string} whose source is the folder {string}", (world: EndToEndWorld, name: string, folder: string) => {
-  // what a workspace install does: node_modules/<name> is a link to the package folder, so it resolves to a real source file
   const link = world.path(`node_modules/${name}`);
   mkdirSync(dirname(link), { recursive: true });
   symlinkSync(world.path(folder), link, "junction");
@@ -301,7 +283,6 @@ steps.step("the last reload of {string} was {string} at the {string} stage", (wo
   expect(world.plugin(id).lastReload?.error?.length ?? 0).toBeGreaterThan(0);
 });
 
-// --- asking, through the registries only ---
 
 steps.step("I ask the model {string}: {string}", async (world: EndToEndWorld, model: string, prompt: string) => {
   world.answer = await world.ask(model, prompt);
@@ -347,7 +328,6 @@ steps.step("the skill {string} renders {string}", (world: EndToEndWorld, id: str
   expect(world.skill(id)).toBe(text);
 });
 
-// --- the registries ---
 
 steps.step("the {string} registry lists {string}", (world: EndToEndWorld, registry: string, list: string) => {
   const ids = (world.live.root as unknown as Record<string, { ids(): string[] }>)[registry]!.ids();
@@ -382,11 +362,9 @@ steps.step("the storage seam is {string}", (world: EndToEndWorld, kind: string) 
   expect(world.live.root.storage.kind).toBe(kind);
 });
 
-// --- a turn in flight while its plugin is swapped ---
 
 steps.step("I start the slow turn {string} on {string}", async (world: EndToEndWorld, name: string, harness: string) => {
   world.slow.set(name, world.turn(harness, "hello", "bedrock-eu:eu.test.alpha"));
-  // the turn has built its harness and is waiting on the CLI
   await world.eventually("the harness to be built", () => String(world.router.route(harness).entry !== undefined), "true", 5);
   await sleep(300);
 });
@@ -399,7 +377,6 @@ steps.step("the harness of {string} was released after its turn", async (world: 
   await world.eventually("the old harness to be released", () => String(world.events.includes(`released ${id}`)), "true", 5);
 });
 
-// --- reload, sweep, memory ---
 
 steps.step("I reload {string}", async (world: EndToEndWorld, id: string) => {
   const result = await world.live.reload(id);
@@ -413,7 +390,6 @@ steps.step("each of the plugins {string} is edited and reloaded {int} times", as
       const current = readFileSync(world.path(file), "utf8");
       world.write(file, current.replace(/const VERSION = "[^"]*";/, `const VERSION = "swap${round}";`));
       const result = await world.live.reload(id);
-      // the file watcher may have applied this very edit a moment before: either way it is one swap, never a failure
       expect(["applied", "unchanged"]).toContain(result.status);
     }
   }
@@ -455,7 +431,6 @@ steps.step("the snapshot advises no recycle", (world: EndToEndWorld) => {
   expect(world.snapshot().reload.needsRecycle).toBe(false);
 });
 
-// --- the plugins file ---
 
 steps.step("within {int} seconds the plugins file is applied", async (world: EndToEndWorld, seconds: number) => {
   await world.eventually("the plugins file to be synced", () => String(world.configOutcomes.length > world.syncMark), "true", seconds);
@@ -469,7 +444,6 @@ function rewritePluginsFile(world: EndToEndWorld, change: (rows: Record<string, 
   const file = world.path("plugins.yaml");
   const parsed = Bun.YAML.parse(readFileSync(file, "utf8")) as { plugins: Record<string, unknown>[] };
   world.syncMark = world.configOutcomes.length;
-  // JSON is YAML
   writeFileSync(file, JSON.stringify({ plugins: change(parsed.plugins) }, null, 2));
 }
 
@@ -501,7 +475,6 @@ steps.step("the plugins file is accepted", (world: EndToEndWorld) => {
   expect(world.configOutcomes.at(-1)?.error).toBeUndefined();
 });
 
-// --- the follower plugin (registry hook) ---
 
 steps.step("the follower saw {string}", (world: EndToEndWorld, text: string) => {
   expect(world.log).toContain(text);

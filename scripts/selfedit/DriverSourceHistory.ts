@@ -1,4 +1,3 @@
-/** Read-only Source recovery provenance. A historical sealed generation is never adopted as a live lease. */
 import { isDeepStrictEqual } from "node:util";
 import { join, relative } from "node:path";
 import { z } from "zod";
@@ -25,7 +24,6 @@ export class DriverSourceHistoryRefused extends Error {
   constructor(readonly stage: (typeof Stage)[keyof typeof Stage]) { super("driver_source_history_unconfirmed"); }
 }
 
-/** Fixed registered execution and fresh current custody are supplied by the actual surviving controller owner. */
 export async function readDriverSourceHistory(input: { execution: Pick<Extract<SelfEditDriverExecution, { kind: "self_edit" }>, "configuration" | "sourceWorker">;
   expectedJob: SelfEditJob; completion: Reference; custody: Custody; workingDirectory: string; signal: AbortSignal }): Promise<DriverSourceHistory> {
   let stage: (typeof Stage)[keyof typeof Stage] = Stage.Input;
@@ -71,7 +69,6 @@ export async function readDriverSourceHistory(input: { execution: Pick<Extract<S
     if (relative(envelope.outputPath, completion.resultReference.path) !== "") throw new Error();
     const result = driverSourceResult(await readSourceWorkerReference(completion.resultReference), envelope, receipt);
     if (!isDeepStrictEqual(result, completion.result) || result.attempt > job.attempt || result.revision > job.revision) throw new Error();
-    // BEGIN_RESULT intentionally attests only the live namespace. Historical counters come only from the protected v2 producer fact.
     stage = Stage.Seal; const observation = completion.nativeObservation;
     if (!isDeepStrictEqual(observation.nativeOwner, custody.lease.owner) || !isDeepStrictEqual(observation.producerController, envelope.custody.controller) ||
       !isDeepStrictEqual(observation.roots, custody.roots) || !isDeepStrictEqual(observation.directories, custody.directories) ||

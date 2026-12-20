@@ -7,8 +7,6 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { httpFixture } from "./Support";
 
-// `mcp_install`: the model connects an MCP server (by URL, or by the command that starts it) after a person approves the call. What it makes is a server of the
-// person's: listed, kept in the state folder, and back after a restart.
 
 const STDIO_SCRIPT = resolve("tests/mcp/fixtures/StdioServer.ts");
 const kernels: IKernel[] = [];

@@ -4,17 +4,11 @@ import { blobKey, clampRange, collect, hashOfKey, limitOf } from "./Layout";
 
 export interface S3FileStoreOptions {
   readonly bucket: string;
-  /** The endpoint of an S3 compatible service (MinIO, R2); left out for Amazon S3. */
   readonly endpoint?: string;
   readonly region?: string;
   readonly accessKeyId?: string;
   readonly secretAccessKey?: string;
-  /**
-   * The credentials, read when the store is first used (and kept): for a reference to a secret that is resolved late
-   * (`secret:file:...`). A value in `accessKeyId` or `secretAccessKey` wins over it. Nothing here is logged.
-   */
   readonly credentials?: () => Promise<{ readonly accessKeyId?: string; readonly secretAccessKey?: string }>;
-  /** A key prefix inside the bucket (default none): blobs are `<prefix><tenant>/<aa>/<bb>/<sha256>`. */
   readonly prefix?: string;
 }
 
@@ -29,10 +23,6 @@ function failed(action: string, error: unknown): FileStoreError {
   return failure;
 }
 
-/**
- * Blobs in an S3 compatible bucket, through Bun's native S3 client. S3 needs the object name before the upload and the name is the
- * hash, so a put reads the data into memory (up to `maxBytes`), hashes it, then uploads (a stat first tells `existed`).
- */
 export class S3FileStore implements IFileStore {
   readonly kind = "s3";
   private built: Promise<Bun.S3Client> | undefined;
@@ -42,7 +32,6 @@ export class S3FileStore implements IFileStore {
     this.prefix = options.prefix ?? "";
   }
 
-  /** The client, built on first use (credentials by reference are read then). A failure to read them is not kept: the next call tries again. */
   private client(): Promise<Bun.S3Client> {
     this.built ??= this.build().catch((error: unknown) => {
       this.built = undefined;

@@ -1,17 +1,11 @@
-// A probe for the turn-boundary freeze (docs/FREEZE.md). It records, while started: long tasks, the `inert` attribute on and off (the main area is inert while a lookup is pending), and the requests sent with `fetch`, per mark window (`send`, `turn_end`).
-// Diagnostic only: inert until `start()`, it changes no behaviour and holds no content (no URL, no body). `stop()` restores `window.fetch`.
 
-/** The marks the person sets with `mark(name)`. A mark opens a window that lasts until the next mark or `stop()`. */
 export const FreezeMark = { Send: "send", TurnEnd: "turn_end" } as const;
 export type FreezeMark = (typeof FreezeMark)[keyof typeof FreezeMark];
 
-/** The rules a report can break (`freezeVerdict`). */
 export const FreezeRule = { InertOn: "inert_on", LongTask: "long_task", TurnEndRequests: "turn_end_requests" } as const;
 export type FreezeRule = (typeof FreezeRule)[keyof typeof FreezeRule];
 
-/** A long task over this is a visible freeze. */
 export const MAX_LONG_TASK_MS = 200;
-/** The most requests that one turn end may send. */
 export const MAX_TURN_END_REQUESTS = 10;
 
 export type InertChange = { readonly atMs: number; readonly on: boolean };
@@ -24,15 +18,12 @@ export type FreezeReport = {
   readonly inertIntervals: readonly InertInterval[];
   readonly inertTotalMs: number;
   readonly requests: number;
-  /** The requests sent in the window of each mark. */
   readonly requestsByMark: Readonly<Record<string, number>>;
-  /** The time of each mark, in ms from the start. */
   readonly marks: Readonly<Record<string, number>>;
 };
 
 const round = (value: number): number => Math.round(value * 100) / 100;
 
-/** The inert intervals of a change list (ms from the start). An interval still open at `endMs` ends there. Pure. */
 export function inertIntervals(changes: readonly InertChange[], endMs: number): InertInterval[] {
   const out: InertInterval[] = [];
   let openAt: number | undefined;
@@ -47,7 +38,6 @@ export function inertIntervals(changes: readonly InertChange[], endMs: number): 
   return out;
 }
 
-/** The rules a report breaks (empty: ok). Pure. Inert counts only after the `send` mark when there is one. */
 export function freezeVerdict(report: FreezeReport): FreezeRule[] {
   const broken: FreezeRule[] = [];
   const sentAt = report.marks[FreezeMark.Send];
@@ -59,11 +49,8 @@ export function freezeVerdict(report: FreezeReport): FreezeRule[] {
 
 export type FreezeEnv = {
   readonly now: () => number;
-  /** Calls `onTask(durationMs)` for each long task; returns the stop function. */
   readonly observeLongTasks: (onTask: (durationMs: number) => void) => () => void;
-  /** Calls `onChange(on)` each time an `inert` attribute is added or removed; returns the stop function. */
   readonly observeInert: (onChange: (on: boolean) => void) => () => void;
-  /** Calls `onRequest()` for each `fetch` call; returns the function that restores `fetch`. */
   readonly observeRequests: (onRequest: () => void) => () => void;
 };
 
@@ -78,7 +65,6 @@ function browserEnv(target: Window & typeof globalThis): FreezeEnv {
         });
         observer.observe({ entryTypes: ["longtask"] });
       } catch {
-        // a webview without the longtask entry type
       }
       return () => observer?.disconnect();
     },
@@ -190,7 +176,6 @@ export type FreezeProbeApi = {
   readonly verdict: () => FreezeRule[];
 };
 
-/** Put the probe on `target.__freezeProbe`. Nothing is observed until `start()`. */
 export function installFreezeProbe(target: Window & typeof globalThis, probe: FreezeProbe = createFreezeProbe(browserEnv(target))): void {
   const api: FreezeProbeApi = {
     start: () => probe.start(),

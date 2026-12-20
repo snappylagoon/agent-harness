@@ -7,8 +7,6 @@ import { createQueryClient, keys, QueryObserver } from "@agent-harness/app/clien
 
 import { sleep, until } from "./CountingClient";
 
-// A turn boundary reads a small, fixed set of queries: each active query of the chat once, the sidebar attention query on turn state changes, and none of the git, settings or project reads.
-// A real QueryClient with active observers, the real bus flush on the demo's event log, and a counter per query.
 
 const saved = { ...busTiming };
 const stops: (() => void)[] = [];
@@ -38,7 +36,7 @@ async function world() {
   await until(() => [...READ_AT_BOUNDARY, ATTENTION, ...NOT_READ, ...OTHER_SESSION].every((key) => counts.has(idOf(key))), "the first reads");
   const invalidate = (list: readonly QueryKey[]): void => { for (const queryKey of list) void queries.invalidateQueries({ queryKey, refetchType: "active" }); };
   stops.push(startBusInvalidation(demo.client, invalidate));
-  await sleep(3 * busTiming.debounceMs); // the first look at everything
+  await sleep(3 * busTiming.debounceMs);
   counts.clear();
   return { demo, counts, idOf };
 }

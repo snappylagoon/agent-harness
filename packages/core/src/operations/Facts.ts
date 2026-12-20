@@ -20,23 +20,12 @@ import { OPERATIONS } from "./Names";
 import { callerOf, readingOf, refused } from "./Support";
 import { AiErrorCode } from "../ErrorCodes";
 
-/**
- * `factExtraction`: the statements worth keeping from a conversation, each with a kind, where it came from, and up to
- * five short topic tags the model proposes (normalised, the platform's `repo:` namespace dropped: `modelTags`).
- */
 
 export const DEFAULT_KINDS: readonly string[] = Object.freeze(["fact", "preference", "decision", "procedure"]);
 
-/** Of one kept statement a prompt carries, unless the caller says otherwise. */
 export const KNOWN_CHARS = 500;
-/** Of the statements already kept, unless the caller says otherwise. */
 export const KNOWN_ITEMS = 100;
 
-/**
- * What is already kept, as data in the user message (never in the system text: a stored fact came from a conversation
- * nobody vouched for): one JSON string each, in a `<known>` block. A statement longer than `chars` is cut and the cut is
- * marked; statements beyond the first `items` are left out and a last line says how many.
- */
 function knownBlock(known: readonly string[], limits: { readonly chars: number; readonly items: number }, redact?: AiRedact | null): string {
   if (known.length === 0) {
     return "";
@@ -50,10 +39,6 @@ function knownBlock(known: readonly string[], limits: { readonly chars: number; 
   return `<known>\n${lines.join("\n")}\n</known>\n\n`;
 }
 
-/**
- * The labels the model may choose from, as data in the user message (a description is a person's text: never in the system
- * text): one JSON object per line in a `<labels>` block, the categories (`as: kind`) and the tags (`as: tag`).
- */
 function labelsBlock(labels: FactLabels | null): string {
   if (labels === null || labels.mode === MemoryLabelsMode.Off) {
     return "";
@@ -65,7 +50,6 @@ function labelsBlock(labels: FactLabels | null): string {
   return lines.length === 0 ? "" : `<labels>\n${lines.join("\n")}\n</labels>\n\n`;
 }
 
-/** What the prompt says about labels, by mode (`guidance` text, appended to the prompt). */
 function labelsGuidance(labels: FactLabels | null): string {
   const mode = labels === null ? undefined : labels.mode;
   switch (mode) {
@@ -88,17 +72,14 @@ function labelsGuidance(labels: FactLabels | null): string {
   }
 }
 
-// The model's own keys are `from_messages` and `tags` (the prompt names them).
 const ItemShape = z.object({
   kind: z.string(),
   text: z.string(),
   from_messages: z.array(z.string()).default(() => []),
-  // Optional: an answer without them (or a prompt that does not ask) is still valid.
   tags: z.array(z.string()).default(() => []),
 });
 const ItemsShape = z.object({ facts: z.array(ItemShape).default(() => []) });
 
-/** The tags the model gave, kept: none in mode `off`, only the registry's in mode `existing`. */
 function labelledTags(tags: readonly unknown[], labels: FactLabels | null, allowed: ReadonlySet<string> | null): string[] {
   if (labels?.mode === MemoryLabelsMode.Off) {
     return [];
@@ -108,24 +89,14 @@ function labelledTags(tags: readonly unknown[], labels: FactLabels | null, allow
 }
 
 export type FactExtractionOptions = AiOperationOptions & {
-  /** The kinds a statement may be (the labels' categories when `labels` is given, else `DEFAULT_KINDS`). A list given here is closed. */
   readonly kinds?: readonly string[];
-  /** The label registry as the session sees it (`FactLabels`): what the model may choose from, and whether it may add. */
   readonly labels?: unknown;
-  /** Statements already kept: the prompt says not to repeat them, and a repeat in the answer is dropped. */
   readonly known?: readonly string[];
-  /** The most of one known statement shown; the rest is marked as not shown (default `KNOWN_CHARS`). */
   readonly knownChars?: number;
-  /** The most known statements shown; how many were left out is said (default `KNOWN_ITEMS`). */
   readonly knownItems?: number;
   readonly guidance?: string;
 };
 
-/**
- * The statements in `input` (text, messages or a context) worth keeping beyond it, each one of `kinds` and naming the
- * messages it came from. Finding none is an answer (an empty `items`). A kind outside `kinds`, or a message that is not
- * in the input, is a wrong answer: the model is asked once to correct it, then the call is an error.
- */
 export async function factExtraction(
   address: string,
   input: AiOperationInput,
@@ -138,7 +109,6 @@ export async function factExtraction(
   const labels = parsed === null ? null : parsed.data;
   const fromLabels = labels !== null && labels.kinds.length > 0 ? labels.kinds.map((label) => label.name) : null;
   const names = [...(options.kinds ?? fromLabels ?? DEFAULT_KINDS)];
-  // a kind the model adds is allowed only where nothing closed the list: the registry's own, in mode `create`
   const newKinds = labels?.mode === MemoryLabelsMode.Create && options.kinds === undefined;
   const allowedTags = labels === null || labels.mode !== MemoryLabelsMode.Existing ? null : new Set(labels.tags.map((label) => label.name));
   const known = options.known ?? [];
@@ -204,7 +174,6 @@ export async function factExtraction(
   if (isAiCallError(answered)) {
     return answered;
   }
-  // The model saw `known` redacted and repeats it so: a repeat is the redacted text, as well as the raw one.
   const seen = new Set<string>();
   for (const statement of known) {
     seen.add(normalStatement(statement));
@@ -214,7 +183,6 @@ export async function factExtraction(
   for (const item of answered.value.facts) {
     const key = normalStatement(item.text);
     if (seen.has(key)) {
-      // Said before, or twice in this answer: once is enough.
       continue;
     }
     seen.add(key);

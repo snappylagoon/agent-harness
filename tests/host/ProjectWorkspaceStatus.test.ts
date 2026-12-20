@@ -8,7 +8,6 @@ import type { WorkspaceState } from "@agent-harness/sessions/services";
 import { TaskFolderStatusService } from "../../packages/host/src/methods/ProjectWorkspaceStatus";
 import { TaskFolderStatusWatcher } from "../../packages/host/src/taskfolders/TaskFolderStatusWatcher";
 
-// The status service with a fake bus, a fake git and no directory watch.
 
 const caller = { id: "u1" } as unknown as AiCaller;
 const settle = async (): Promise<void> => {

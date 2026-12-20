@@ -10,12 +10,7 @@ import type { TurnActions } from "./TurnCard";
 import type { Cycles } from "./Versions";
 import { useRowBusy } from "./TurnBusy";
 
-// The actions under a message as built-ins of `chat.turn.assistant.actions` and `chat.turn.user.actions` (owner `app`). The order keeps the row as it
-// was: the built-ins sit below 0, so a plugin entry (order 0 or more) comes after them, and one with a negative order goes between. Send, stop of the
-// composer, approvals and errors are not here: they stay in the screen.
 
-/** What the turn card hands its built-in actions: the turn, how it stands and what to call. */
-// A delegate's result is not something the person said: nothing to copy, edit or regenerate.
 const fromPerson = (row: TurnRow): boolean => row.view.trigger === null && row.view.delegateResults.length === 0 && row.view.userText !== "";
 
 export type TurnRow = {
@@ -29,16 +24,13 @@ export type TurnRow = {
   readonly contextWindow: number | null;
   readonly actions: TurnActions;
   readonly edit: (text: string) => void;
-  /** The card is on screen or close to it: what is read only for a card that is seen (the person's rating) waits for this. */
   readonly near: boolean;
 };
 
-/** A message action that is off while a turn runs. An older card reads that from the store (TurnBusy.tsx), so it needs no new render when it flips. */
 function BusyAction({ row, sessionId, ...rest }: { row: TurnRow; sessionId: string; label: string; icon: ReactElement; onClick: () => void }) {
   return <MessageAction {...rest} disabled={useRowBusy(sessionId, row.isLast, row.busy)} />;
 }
 
-/** Put the built-in message actions into `registry`. Returns the remover of all of them. */
 export function registerTurnActions(registry: SlotRegistry): () => void {
   const assistant = UiSlot.TurnAssistantActions;
   const user = UiSlot.TurnUserActions;

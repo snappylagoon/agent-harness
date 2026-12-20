@@ -120,7 +120,6 @@ describe("the decision evaluation script", () => {
   });
 });
 
-// ---- the live mode: labelled cases through the real client, with a scripted chat binding (no network) ----
 
 const plainCard = textInTextOut({ contextTokens: 8000, outputTokens: 1000 });
 const structuredCard = textInTextOut({ contextTokens: 8000, outputTokens: 1000, structured: true });
@@ -138,7 +137,6 @@ const chatResult = (content: string): ChatResult =>
     usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
   }) as ChatResult;
 
-/** A decide function over a real AiClient whose chat binding answers each model's calls with its replies, in order. */
 function clientDecide(replies: Record<string, string[]>): DecideFn {
   const queues = new Map(Object.entries(replies).map(([model, texts]) => [model, [...texts]]));
   const binding: IAiBinding = {

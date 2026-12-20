@@ -9,12 +9,6 @@ import { defineManifest } from "../support/Manifest";
 import { LIVE_TEST_MS, bounded, kindOf, liveSuite, withHarness } from "./HarnessHost";
 import type { TraceEvent } from "./HarnessHost";
 
-/**
- * G26: the agent's terminal tools on a live in-process host (own loop, Bedrock, the real pty driver). A chat with terminal_open,
- * terminal_send, terminal_wait and terminal_read is asked to open a terminal, run an echo of a random marker and report the output. Asserts
- * structure only: the tool results, the marker in what terminal_read returned, the terminal in the host with the agent as opener, the
- * journal verifier, and the terminal closed when the session ends. The asks are approved the way G20 answers approvals.
- */
 
 export const G26_MANIFEST = defineManifest({
   id: "G26",

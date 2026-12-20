@@ -1,4 +1,3 @@
-# Read-only deployment feasibility receipt; never enables features or starts services.
 $ErrorActionPreference = 'Stop'
 Write-Output '[0s] Query Windows edition, hardware and optional-feature metadata'
 $taskClock = [Diagnostics.Stopwatch]::StartNew()

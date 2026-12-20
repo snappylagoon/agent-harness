@@ -1,14 +1,3 @@
-// The lifecycle of the browser access profile editor as one pure reducer (docs/BROWSER_PROFILES.md). A profile is a name, a description,
-// a mode and host patterns (one per line in the draft); the editor holds a draft until the host accepts it. A profile is the host's to
-// apply: nothing here is sent to the model.
-//
-//   Closed    --OpenNew-->  New          --OpenEdit-->  Editing (target: id and revision the draft was opened on)
-//   New | Editing | Outdated --Change--> same   --Save (draft valid)--> Saving   --Cancel--> Closed
-//   Editing   --Outdated--> Outdated (the profile changed or vanished while the draft was open; the draft is kept)
-//   Saving    --Saved--> Closed     --Rejected--> Failed (the host's words over the draft)     
-//   Failed    --Change--> New | Editing   --Save--> Saving   --Cancel--> Closed
-// Every other (state, event) pair leaves the state as it is: a Saved or a Rejected that arrives when nothing is being saved is stale,
-// and opening another draft over a save in flight is ignored.
 
 import {
   BROWSER_PROFILE_LIMITS, BrowserProfilePatternProblem, browserProfileVerdict, BrowserProfileVerdict, parseBrowserProfilePatterns,
@@ -33,11 +22,9 @@ export const BrowserProfileEventKind = {
 } as const;
 export type BrowserProfileEventKind = (typeof BrowserProfileEventKind)[keyof typeof BrowserProfileEventKind];
 
-/** Why an open draft is out of date: its profile was written by someone else, or it is gone. */
 export const OutdatedReason = { Changed: "changed", Removed: "removed" } as const;
 export type OutdatedReason = (typeof OutdatedReason)[keyof typeof OutdatedReason];
 
-/** What the form holds: `patterns` is the text of the box, one host pattern per line. */
 export type ProfileDraft = {
   readonly name: string;
   readonly description: string;
@@ -45,13 +32,10 @@ export type ProfileDraft = {
   readonly patterns: string;
 };
 
-/** The profile a draft was opened on: its id and the revision it had then. */
 export type ProfileTarget = { readonly id: string; readonly revision: string };
 
-/** A profile as the editor opens it (the wire's view, in camelCase). */
 export type ProfileSource = ProfileTarget & { readonly name: string; readonly description: string; readonly mode: BrowserAccessProfileMode; readonly patterns: readonly string[] };
 
-/** Why the host refused: a code of `BrowserProfileErrorCode` or another one, and the words to show. */
 export type ProfileError = { readonly code: string; readonly message: string };
 
 export type BrowserProfileEditorState =
@@ -76,10 +60,8 @@ export const CLOSED_BROWSER_PROFILE_EDITOR: BrowserProfileEditorState = { kind: 
 
 export const emptyProfileDraft = (): ProfileDraft => ({ name: "", description: "", mode: BrowserAccessProfileMode.DenyList, patterns: "" });
 
-/** The draft of a profile: the patterns one per line. */
 export const draftOf = (profile: ProfileSource): ProfileDraft => ({ name: profile.name, description: profile.description, mode: profile.mode, patterns: profile.patterns.join("\n") });
 
-/** The entries of the pattern box: one per line, trimmed, blank lines dropped. */
 export const patternLines = (text: string): string[] => text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
 
 export type DraftErrors = { readonly name: string | null; readonly description: string | null; readonly patterns: string | null };
@@ -99,7 +81,6 @@ const patternProblemText = (problem: BrowserProfilePatternProblem, pattern: stri
   }
 };
 
-/** The inline refusals of a draft (null where the field is fine); the host checks again on save. */
 export function draftErrors(draft: ProfileDraft): DraftErrors {
   const name = draft.name.trim();
   let nameText: string | null = null;
@@ -119,12 +100,10 @@ const isValid = (draft: ProfileDraft): boolean => {
   return errors.name === null && errors.description === null && errors.patterns === null;
 };
 
-/** An allow list with no pattern lets no site through: saved as it is, it blocks the browser entirely. */
 export const emptyAllowListWarning = (draft: ProfileDraft): boolean => draft.mode === BrowserAccessProfileMode.AllowList && patternLines(draft.patterns).length === 0;
 
 const targetOf = (state: BrowserProfileEditorState): ProfileTarget | null => ("target" in state ? state.target : null);
 
-/** The state a draft goes back to after a change: a new draft, or an edit of the profile it was opened on. */
 const editable = (target: ProfileTarget | null, draft: ProfileDraft): BrowserProfileEditorState =>
   target === null ? { kind: BrowserProfileEditorKind.New, draft } : { kind: BrowserProfileEditorKind.Editing, target, draft };
 
@@ -162,10 +141,8 @@ export function reduceBrowserProfileEditor(state: BrowserProfileEditorState, eve
   }
 }
 
-/** The editor is showing (a draft is held in any state but Closed). */
 export const isOpen = (state: BrowserProfileEditorState): boolean => state.kind !== BrowserProfileEditorKind.Closed;
 
-/** Save is offered when the draft is valid and no save is under way. */
 export const canSave = (state: BrowserProfileEditorState): boolean => {
   switch (state.kind) {
     case BrowserProfileEditorKind.New:
@@ -179,15 +156,12 @@ export const canSave = (state: BrowserProfileEditorState): boolean => {
   }
 };
 
-/** A refusal about the name (a clash), to show beside the name field. */
 export const nameClash = (state: BrowserProfileEditorState): string | null =>
   state.kind === BrowserProfileEditorKind.Failed && state.error.code === BrowserProfileErrorCode.NameTaken ? state.error.message : null;
 
-/** A refusal about a pattern the host found malformed (the inline check should have caught it), to show beside the pattern box. */
 export const patternRefusal = (state: BrowserProfileEditorState): string | null =>
   state.kind === BrowserProfileEditorKind.Failed && state.error.code === BrowserProfileErrorCode.InvalidPattern ? state.error.message : null;
 
-/** The words over the draft when the edited profile changed or vanished, or null. */
 export const outdatedNotice = (state: BrowserProfileEditorState): string | null => {
   if (state.kind !== BrowserProfileEditorKind.Outdated) return null;
   return state.reason === OutdatedReason.Removed ? "This profile was removed. Saving creates it again." : "This profile changed since you opened it. Saving replaces the change.";
@@ -196,7 +170,6 @@ export const outdatedNotice = (state: BrowserProfileEditorState): string | null 
 export const PreviewVerdict = { Allowed: "allowed", Refused: "refused", Invalid: "invalid" } as const;
 export type PreviewVerdict = (typeof PreviewVerdict)[keyof typeof PreviewVerdict];
 
-/** The rule that decided: the always-refused origin rules, the profile's own rule, or why there is no answer. */
 export const PreviewRule = {
   NotAUrl: "not_a_url",
   PublicOrigin: "public_origin",
@@ -209,10 +182,6 @@ export type PreviewRule = (typeof PreviewRule)[keyof typeof PreviewRule];
 
 export type UrlPreview = { readonly verdict: PreviewVerdict; readonly rule: PreviewRule; readonly text: string };
 
-/**
- * What the draft would do with a URL. The always-refused origin rules run first (a local, private, IP or non-web address): a profile never
- * widens them. Then the profile: deny wins, an allow list lets only its hosts through, no pattern in a deny list lets every public site.
- */
 export function previewUrl(draft: ProfileDraft, sampleUrl: string): UrlPreview {
   let url: URL;
   try {

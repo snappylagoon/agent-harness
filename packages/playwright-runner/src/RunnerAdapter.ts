@@ -1,13 +1,8 @@
 import { clampTimeout, ScriptLanguage, type RunRequest, type RunResult } from "@agent-harness/script-runner";
 import type { ExecutorIdentity, ExecutorRequest, ExecutorResult } from "./Contract.ts";
 
-/** Paths the host picks. The adapter never invents them (the request carries source text, not paths). */
 export type RunnerPaths = { readonly file: string; readonly cwd: string; readonly dataDir: string };
 
-/**
- * Pure map from the automation port to the shared script runner. It starts nothing:
- * `createManagedExecutor` still refuses every request until the isolation acceptance passes.
- */
 export function toRunRequest(request: ExecutorRequest, paths: RunnerPaths, now: number = Date.now()): RunRequest {
   const { limits } = request.policy;
   return {

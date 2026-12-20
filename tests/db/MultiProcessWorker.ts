@@ -2,9 +2,6 @@ import { DEFERRED, MULTI_PROCESS, openStorage } from "@agent-harness/storage/Sto
 import { arriveAtBarrier, syncRound } from "./Barrier";
 import { newSessionType } from "@agent-harness/sessions/records/index";
 
-// One process of a multi-process run on one SQLite-family file, through any database: `n` transactions that read, wait (so
-// another process can commit in between, as one does during a swap), then write. Prints what happened as JSON.
-//   bun tests/db/MultiProcessWorker.ts <url> <deferred|immediate|default> <n> <who> [schema]
 const [url = "", mode = "deferred", rounds = "50", who = "w", schema = ""] = process.argv.slice(2);
 const preset = mode === "immediate" ? MULTI_PROCESS : mode === "default" ? {} : DEFERRED;
 const storage = await openStorage(url, { ...preset, ...(schema === "" ? {} : { schema }) });
@@ -14,7 +11,6 @@ await arriveAtBarrier(who);
 const committed: string[] = [];
 const errors: Record<string, number> = {};
 
-/** The SQLite code of a driver error, wherever the ORM put it: on the error, or down its cause chain. */
 function codeOf(error: unknown): string {
   for (let current = error; current instanceof Error; current = current.cause) {
     const code = (current as { code?: unknown }).code;
@@ -35,7 +31,7 @@ for (let round = 0; round < Number(rounds); round += 1) {
     try {
       await uow.sessionTypes.get("read-first");
     } finally {
-      await syncRound(who, round); // deferred runs: both hold a read before either writes
+      await syncRound(who, round);
     }
     await Bun.sleep(Math.random() * 4);
     await uow.sessionTypes.add(newSessionType({ code, name: code }));

@@ -10,11 +10,8 @@ import { runGit } from "@agent-harness/plugin-projects";
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// Creating and removing a git worktree takes longer than the 5 s default on Windows.
 setDefaultTimeout(60_000);
 
-// The projects routes over a real server, a temporary projects base and temporary git repositories: the wire shapes, the status of each
-// refusal and the scopes. The rules themselves are tested in tests/sessions/Projects.test.ts.
 
 const P = `${HARNESS_PREFIX}/projects`;
 const temp = mkdtempSync(join(tmpdir(), "api-prj-"));

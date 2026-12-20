@@ -3,14 +3,11 @@ import { killTree } from "@agent-harness/agent";
 import { PausableSink } from "./PtyDriver";
 import type { PtyDriver, PtyExit, PtyHandle, PtySpawn } from "./PtyDriver";
 
-/** How long `interrupt()` waits for a sign of the interrupt before it kills the shell's children (PowerShell and cmd on ConPTY ignore `\x03` while a command runs). */
 export const INTERRUPT_GRACE_MS = 1000;
-/** How long `kill()` waits for the process to end. */
 const KILL_WAIT_MS = 3000;
 
 type BunProc = ReturnType<typeof Bun.spawn>;
 
-/** The pids of the direct children of `pid` on Windows (one `Get-CimInstance` call). Empty when none, or when the query fails. */
 export async function childPids(pid: number): Promise<number[]> {
   let text = "";
   try {
@@ -106,7 +103,6 @@ class BunPty implements PtyHandle {
       return;
     }
     const shell = this.pid;
-    // the interrupt shows as output (a new prompt, `^C`): when nothing arrived, the shell ignored it, so what it runs is killed and it stays
     setTimeout(() => {
       if (this.closed || this.proc.exitCode !== null || this.lastDataAt >= sent) {
         return;
@@ -130,7 +126,6 @@ class BunPty implements PtyHandle {
     try {
       this.proc.terminal?.close();
     } catch {
-      // closed already
     }
     await Promise.race([this.proc.exited, new Promise((resolve) => setTimeout(resolve, KILL_WAIT_MS).unref())]);
   }

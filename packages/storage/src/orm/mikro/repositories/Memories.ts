@@ -1,13 +1,3 @@
-/**
- * `MikroSessionMemoryRepository`: `ISessionMemoryRepository` over MikroORM (all methods).
- *
- * The semantics: the scope, visibility, supersession, kind and time filters in the
- * query; keywords, the regular expression and the tags in code; the ranking in code (a lexical and a semantic channel fused by
- * Reciprocal Rank Fusion, relevance an absolute measure: `MemoryQuery.ts`); a search ranks at most `MAX_SCAN` rows. Resolution's nearest
- * neighbours are a cosine in code over the newest `scanLimit` embedded facts of the boundary (the recency index; the caller is told when it cuts), and
- * `sameStatement` is an indexed lookup of the statement's hash, exact whatever the boundary's size. A fact's vector is a row of `session_vectors` (one, its statement's) and its tries are its
- * `embedding_jobs` row: the queries that need them join the fact, and compare only vectors of one model and size. Over SQLite there is one writer and `lockBoundary` and the row locks are no-ops; over PostgreSQL they are real (advisory lock, `FOR UPDATE`, `SKIP LOCKED`).
- */
 
 import { normalStatement, tagsMatch } from "@agent-harness/core";
 import { SessionRefused } from "@agent-harness/sessions/services";
@@ -45,14 +35,12 @@ import type { ClaimLease } from "@agent-harness/sessions/repositories/Embeddings
 import { dropOwners, takeClaims, unclaimed } from "./Embeddings";
 import { byIds, inList, select, without } from "./Support";
 
-/** The most facts one search reads to rank: the newest of what its scope reaches (the search core's bound). */
 export const MAX_SCAN = SCAN_BOUND;
 
 const OLDEST_FIRST = { createdAt: "asc", id: "asc" } as const;
 
 export { cosine };
 
-/** The types searched whole, and the types searched for the audience's own facts only. */
 function visibleTypes(
   audience: MemoryAudience,
   types: ReadonlyMap<string, MemoryVisibility>,
@@ -71,7 +59,6 @@ const newestFirst = (a: SessionMemory, b: SessionMemory): number => {
   return right - left || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 };
 
-/** `(createdAt, id)` strictly after the cursor. */
 const afterCursor = (cursor: MemoryPageCursor): Where => ({
   $or: [{ createdAt: { $gt: cursor[0] } }, { createdAt: cursor[0], id: { $gt: cursor[1] } }],
 });
@@ -95,7 +82,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
     await this.unit.insert(SessionMemoryEntity, memory);
   }
 
-  /** `lock` is `FOR UPDATE` over PostgreSQL; the row is read again from the database either way (nothing is kept between reads). */
   async get(memoryId: string, options: { readonly lock?: boolean } = {}): Promise<SessionMemory | null> {
     return await this.unit.one<SessionMemory>(SessionMemoryEntity, { id: memoryId }, options.lock === true ? "update" : undefined);
   }
@@ -119,7 +105,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
   }
 
   async carrying(tenant: string, name: string): Promise<readonly SessionMemory[]> {
-    // a quoted name in the tags' JSON text narrows the read; the tags themselves decide
     const ids = await select<{ id: string }>(
       this.unit,
       "select id from session_memories where tenant = ? and (kind = ? or tags like ?) order by created_at, id",
@@ -141,7 +126,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
       try {
         tags = JSON.parse(row.tags);
       } catch {
-        // a row with no readable tags counts its kind only
       }
       const names = new Set<string>([row.kind, ...(Array.isArray(tags) ? tags.map((tag) => String(tag)) : [])]);
       for (const name of names) {
@@ -164,7 +148,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
     await this.unit.delete(SessionMemoryEntity, { id: memoryId });
   }
 
-  /** The vectors of these facts made by `model` at `dimensions`, by fact id: a fact has one, but a query compares whatever is there of one model and size. */
   private async vectorsOf(ids: readonly string[], model: string, dimensions: number): Promise<Map<string, SessionVector[]>> {
     const byFact = new Map<string, SessionVector[]>();
     for (let start = 0; start < ids.length; start += 400) {
@@ -201,7 +184,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
 
   async forgetStatements(sessionId: string, memoryIds: readonly string[]): Promise<void> {
     const gone = new Set(memoryIds);
-    // a session's changes are few: no JSON operator per dialect
     for (const change of await this.changesOf(sessionId)) {
       if (change.memoryIds.some((id) => gone.has(id)) && (change.oldStatement !== null || change.newStatement !== null)) {
         await this.unit.update(SessionMemoryChangeEntity, { id: change.id }, { oldStatement: null, newStatement: null });
@@ -210,9 +192,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
   }
 
   async claimUnembedded(limit: number, maxAttempts: number, model: string, lease: ClaimLease): Promise<readonly SessionMemory[]> {
-    // to embed (no vector, or one another model made), or to resolve (a vector, no cluster, not superseded); a fact with no job has
-    // been tried never. Two embedders never take the same fact: the fact rows are locked, skipping the ones another unit holds, and
-    // a fact another embedder claimed (a live lease) is not taken.
     const free = unclaimed("memory_fact", "m.id", lease);
     const ids = await select<{ id: string }>(
       this.unit,
@@ -244,14 +223,12 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
     return await byIds<SessionMemory>(this.unit, SessionMemoryEntity, ids.map((row) => row.id));
   }
 
-  /** An advisory lock on the key, held until the unit ends: another unit asking for it waits, then sees what this one wrote. SQLite has one writer: nothing to hold. */
   async lockBoundary(key: string): Promise<void> {
     if (this.unit.locking) {
       await select(this.unit, "select pg_advisory_xact_lock(hashtextextended(?::text, 0))", [key]);
     }
   }
 
-  /** `MemoryBoundary.holds`, as a filter. */
   private boundaryWhere(boundary: MemoryBoundary): Where[] {
     const clauses: Where[] = [
       { tenant: boundary.tenant },
@@ -283,7 +260,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
     );
   }
 
-  /** The facts read again under their row locks, in id order, skipping any another unit holds (SQLite: there is none to skip). */
   async lockEach(memoryIds: readonly string[]): Promise<readonly SessionMemory[]> {
     if (memoryIds.length === 0) {
       return [];
@@ -298,7 +274,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
     return await this.facts({ supersededBy: { $in: [...memoryIds] } }, { orderBy: OLDEST_FIRST });
   }
 
-  /** The tombstones of `boundary`'s key. `anyTeam`: also the ones with no team, which hold in every team of their agent. */
   private tombstonesOf(boundary: MemoryBoundary, anyTeam: boolean): Where[] {
     return [
       { tenant: boundary.tenant },
@@ -324,10 +299,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
     await this.unit.insert(SessionMemoryTombstoneEntity, tombstone);
   }
 
-  /**
-   * The boundary's own team's only: a no-team tombstone holds in every team, and one team's person saying the statement again
-   * must not un-forget it for the others.
-   */
   async clearTombstones(boundary: MemoryBoundary, statementHash: string): Promise<number> {
     return await this.unit.delete(SessionMemoryTombstoneEntity, { $and: [...this.tombstonesOf(boundary, false), { statementHash }] });
   }
@@ -343,7 +314,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
     if (boundary.sessionTypes.length === 0) {
       return { near: [], scanned: 0, truncated: false };
     }
-    // the nearest facts of the boundary among its newest `scanLimit` embedded ones, ranked by the vector index; one more than the bound says it cut
     const found = await this.index.nearest({ vector, model, k: limit, scanLimit, within: { kind: "memory", boundary, exclude } });
     const best = new Map(found.hits.map((hit) => [hit.ownerId, hit.score] as const));
     const nearest = found.hits.map((hit) => [hit.ownerId, hit.score] as const);
@@ -473,7 +443,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
   }
 
   async requeue(model: string, tenant: string | null = null): Promise<number> {
-    // stale: a vector made by another model, or no vector and a try made; both lose their vector and their job
     const stale = await select<{ id: string }>(
       this.unit,
       `select m.id from session_memories m
@@ -516,7 +485,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
         throw new SessionRefused("bad_pattern", `the pattern is not a regular expression: ${(error as Error).message}`);
       }
     }
-    // what the scope and visibility reach (null: nothing); the session's own facts are reached whatever they say
     const visible: Where[] = [];
     if (whole.length > 0) {
       visible.push({ sessionType: { $in: whole } });
@@ -532,7 +500,7 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
       ["sessionType", scope.sessionTypes],
       ["ownerId", scope.ownerIds],
       ["sessionId", scope.sessionIds],
-      ["teamRef", scope.teamRefs], // a fact with no team is in no team's: `in` is never true of a null
+      ["teamRef", scope.teamRefs],
     ] as const) {
       if (values !== null) {
         if (values.length === 0) {
@@ -565,9 +533,7 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
     if (query.since !== null) {
       where.push({ createdAt: { $gte: query.since } });
     }
-    // the newest `MAX_SCAN` the scope reaches are ranked: a search reads rows, it does not index them (see docs/MEMORY.md)
     let found = await this.facts({ $and: where }, { orderBy: { createdAt: "desc", id: "asc" }, limit: MAX_SCAN });
-    // a full read says there may be more in reach than was read
     const truncated = found.length >= MAX_SCAN;
     if (match.keywords.length > 0) {
       const keywords = match.keywords.map((keyword) => keyword.toLowerCase());
@@ -579,7 +545,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
       });
     }
     if (pattern !== null) {
-      // a model's pattern is bounded in time like a grep's: run in a worker that is stopped at the search's timeout
       const scanned = await grepScan(found, (memory) => memory.statement, pattern, { rows: MAX_SCAN, timeoutMs: timeoutSeconds * 1000 }, found.length);
       if (scanned.stopped !== null && scanned.stopped.reason === "timeout") {
         throw new SessionRefused("search_timeout", `the pattern took longer than ${timeoutSeconds} seconds over the facts; use a simpler pattern`);
@@ -587,14 +552,12 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
       found = scanned.matches.map(({ item }) => item);
     }
     if (query.tags.length > 0) {
-      // a JSON list here: filtered as Postgres's `&&` / `@>` would
       found = found.filter((memory) => tagsMatch(memory.tags, query.tags, query.tagsMode));
     }
     const newest = [...found].sort(newestFirst);
     if (match.text === null) {
       return { hits: newest.slice(0, query.limit).map((memory) => memoryHit(sessionMemoryBare(memory))), truncated };
     }
-    // each fact's vector, when the model that made it is the query's and it is the query's size: nothing else is compared
     const vectors =
       vector !== null && model !== null
         ? await this.vectorsOf(newest.map((memory) => memory.id), model, vector.length)
@@ -606,8 +569,6 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
       }
       return Math.max(...own.map((one) => cosine(vector, one.vector)));
     };
-    // two channels over the newest the scope reaches (the search core, `sessions/search/Rank.ts`): the word one and the semantic
-    // one; `mode` `semantic` runs the second alone, once the query has a vector (without, the words are what there is)
     const semanticOnly = match.mode === "semantic" && vector !== null;
     const hits = rankChannels({
       items: newest,

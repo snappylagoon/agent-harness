@@ -1,19 +1,3 @@
-/**
- * `AcpHarness`: an ACP agent (Grok, Antigravity) as a harness. The loop is the agent's; we report what it does as signals.
- *
- * One instance runs one turn at a time. A turn: refuse to start when the agent could write and nobody can approve
- * (`cli_approval_unavailable`, as `CliHarness` does), start the agent, open a session (new, or loaded to resume),
- * send the prompt, and read one queue: `session/update`s, the asks and answers of `AiHost` (a permission request
- * waits for a person), and the way the prompt ended. Everything reaches `drive` as `AiHarnessSignal`s.
- *
- * Capabilities are honest. `approvals: "hold"` because the agent asks `session/request_permission` and we hold its
- * answer for a person. UNCONFIRMED for Grok and Antigravity until the live gate: no vendor login was available to confirm that the
- * real `grok agent stdio` or `agy acp` asks permission before a write. `graph`, `suspend` and `graphEvents` are false. Not
- * `CLI_CAPABILITIES`.
- *
- * `stop()` asks the agent to cancel (the `session/cancel` notification). When it does not confirm in time, the client
- * kills the process tree (`taskkill /T /F` on Windows). With no turn running it kills at once.
- */
 import {
   AGHA_MCP_SERVER,
   AiCallErrorKind,
@@ -69,22 +53,14 @@ import type { AcpDialect } from "./Dialect";
 export type AcpHarnessOptions = {
   readonly dialect: AcpDialect;
   readonly cwd: string;
-  /** Replaces the executable (a stub, or a path found by the probe). */
   readonly command?: readonly string[] | null;
-  /** The child's whole environment, when the caller built it; none: the dialect's allowlist of `processEnv`. */
   readonly env?: Readonly<Record<string, string>> | null;
-  /** A resolved `XAI_API_KEY`-style secret value for the API-key route; none: the person's own login. */
   readonly apiKey?: string | null;
-  /** The process environment the allowlist is taken from (tests give their own). */
   readonly processEnv?: Readonly<Record<string, string | undefined>>;
-  /** `resume` is the agent's session id from an earlier turn; it is used only with `session/load`. */
   readonly options?: Readonly<Record<string, unknown>> | null;
   readonly cancelTimeoutMs?: number;
-  /** Native model id chosen for the ACP agent (e.g. `gemini-4-neon`). When set (or `nativeModel: true`), bypasses gateway catalogue lookup. */
   readonly model?: string | null;
-  /** When true, the ACP agent owns its model catalogue and `textSettings` resolves native model/reasoning settings directly. */
   readonly nativeModel?: boolean;
-  /** Tests: build the client over a scripted peer instead of a process. */
   readonly clientFactory?: (options: AcpClientOptions) => AcpClient;
 };
 
@@ -105,17 +81,10 @@ function isItem(value: unknown): value is Item {
 }
 
 export interface AntigravityPermissions {
-  /** ACP `session/set_mode` value (`default` or `auto`). */
   readonly modeId: "default" | "auto";
-  /** Whether `--dangerously-skip-permissions` is passed to `agy acp`. */
   readonly skipPermissions: boolean;
 }
 
-/**
- * Translate our permission mode to Antigravity's ACP mode and `--dangerously-skip-permissions` flag.
- * Read-only agents (`tools.access: read` or `shell_profile: read_only`) always stay in `default` mode
- * without `--dangerously-skip-permissions` so `AcpHarness.permission` enforces their read-only ceiling.
- */
 export function antigravityPermissionsFor(
   mode: AiPermissionMode,
   readOnly = false,
@@ -138,10 +107,8 @@ export class AcpHarness extends AiSignalHarness {
     needs: new Set(["cli", "filesystem"]),
   });
 
-  /** Why the last requested resume did not happen, for a person; `null` otherwise. */
   resumeNote: string | null = null;
 
-  /** The agent's session id of the last turn: what `options.resume` takes next time. */
   sessionId: string | null = null;
 
   private host: AiCliHost | null = null;
@@ -326,7 +293,6 @@ export class AcpHarness extends AiSignalHarness {
     return signals;
   }
 
-  /** A permission request: the call is made known, read-only restrictions are enforced, a person is asked, and the answer picks an option. */
   private async permission(
     host: AiCliHost,
     mapper: AcpTurnSignals,
@@ -365,7 +331,6 @@ export class AcpHarness extends AiSignalHarness {
   }
 }
 
-/** Whether a built-in ACP tool call is blocked for a read-only agent (`tools.access: read` or `shell_profile: read_only`). */
 function isBlockedByReadOnly(
   kind: AcpToolKind | null | undefined,
   input: Record<string, unknown>,

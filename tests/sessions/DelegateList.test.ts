@@ -24,7 +24,6 @@ async function world(): Promise<World> {
   return made;
 }
 
-/** A chat of ann's, bound to `projectId` when given. */
 async function chat(w: World, title: string | null, projectId: string | null): Promise<Session> {
   const { session } = await seedSession(w.uow, { ownerId: "ann", title });
   if (projectId !== null) {
@@ -34,7 +33,6 @@ async function chat(w: World, title: string | null, projectId: string | null): P
   return session;
 }
 
-/** A delegate of `parent`: one finished turn that was asked `task`. */
 async function delegate(w: World, parent: Session, task: string, projectId: string | null): Promise<Session> {
   const { session, timeline } = await seedSession(w.uow, { ownerId: "ann", sessionType: SUBAGENT_SESSION_TYPE, parentSessionId: parent.id, agentRef: "helper" });
   const turn = await seedTurn(w.uow, session, timeline, 0, { state: SessionTurnState.FinalAnswer, inputTokens: 3, outputTokens: 4 });
@@ -153,7 +151,6 @@ describe("listDelegates", () => {
   test("the repository calls do not grow with the children: none per child", async () => {
     const w = await world();
     const calls: Record<string, number> = {};
-    // an environment whose repositories count the calls made through them
     const counting = (target: object, name: string): object =>
       new Proxy(target, {
         get(inner, key) {

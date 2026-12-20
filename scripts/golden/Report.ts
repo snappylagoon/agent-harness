@@ -1,8 +1,3 @@
-/**
- * The golden report files (docs/specs/GOLDEN_TESTS_PLAN.md, sections 1 and 5): `report.md`, `report.json`, the merge of `--only`
- * re-runs of the same sha, and the calibration (`calibration.md`, `calibration.json`) of the live tier. Pure except `writeReport`,
- * `readReport` and `writeCalibration`, which only touch the report dir.
- */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -16,26 +11,19 @@ export const CALIBRATION_JSON = "calibration.json";
 export const CALIBRATION_MD = "calibration.md";
 const TIERS: readonly Tier[] = ["fast", "live", "app"];
 
-// ---------------------------------------------------------------------------------------------
-// Calibration
-// ---------------------------------------------------------------------------------------------
 
 export type CalibrationRow = { id: string; passes: number; runs: number; rate: number };
 
 export type Calibration = {
-  /** Calibration never marks the gate green. */
   gate: false;
   runs: number;
   rows: CalibrationRow[];
-  /** Tests below 100 percent: fix them or move them to the advisory list. */
   advisory: string[];
-  /** Failed or stale live executions over all live executions, 0 to 1. */
   flakeRate: number;
 };
 
 const isLiveRun = (r: StepRecord): boolean => r.tier === "live" && r.status !== "SKIP";
 
-/** Pass rate per live test over the runs, the advisory list (below 100 percent) and the tier-wide flake rate. */
 export function calibrate(reports: readonly GoldenReport[]): Calibration {
   const byId = new Map<string, { passes: number; runs: number }>();
   for (const report of reports) {
@@ -77,13 +65,9 @@ export function writeCalibration(dir: string, c: Calibration): void {
   writeFileSync(join(dir, CALIBRATION_MD), renderCalibration(c));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Report
-// ---------------------------------------------------------------------------------------------
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/** Failed or stale live steps over the live steps that ran (advisory ones included): printed in every report. */
 export function liveFlake(report: GoldenReport): { failed: number; ran: number } {
   const ran = report.steps.filter(isLiveRun);
   return { failed: ran.filter((r) => r.status === "FAIL" || r.status === "STALE").length, ran: ran.length };
@@ -95,7 +79,6 @@ function spanOf(report: GoldenReport): { start: number; end: number } | undefine
   return { start: Math.min(...real.map((s) => s.startedAt)), end: Math.max(...real.map((s) => s.endedAt)) };
 }
 
-/** report.md: the first line is the one-line summary with the skipped count (`renderReport`), then the tables. */
 export function renderMarkdown(report: GoldenReport, calibration?: Calibration): string {
   const first = renderReport(report).split("\n");
   const span = spanOf(report);
@@ -142,7 +125,6 @@ export function renderMarkdown(report: GoldenReport, calibration?: Calibration):
   return `${lines.join("\n")}\n`;
 }
 
-/** report.json: the same data, machine readable. */
 export function renderJson(report: GoldenReport, calibration?: Calibration): string {
   const span = spanOf(report);
   return `${JSON.stringify({ schema: 1, startedAt: span ? iso(span.start) : null, endedAt: span ? iso(span.end) : null, report, calibration }, null, 2)}\n`;
@@ -157,7 +139,6 @@ export function parseReportJson(text: string): GoldenReport | undefined {
   }
 }
 
-/** Writes report.md and report.json; returns the markdown. */
 export function writeReport(dir: string, report: GoldenReport, calibration?: Calibration): string {
   mkdirSync(dir, { recursive: true });
   const text = renderMarkdown(report, calibration);
@@ -171,10 +152,6 @@ export function readReport(dir: string): GoldenReport | undefined {
   return existsSync(path) ? parseReportJson(readFileSync(path, "utf-8")) : undefined;
 }
 
-/**
- * The merge rule (plan section 1): a re-run of the same commit replaces the records of the ids it ran and keeps the rest, so the
- * gate is green when every step has one green result on that commit. A different commit starts over.
- */
 export function mergeReports(previous: GoldenReport | undefined, current: GoldenReport): GoldenReport {
   if (!previous || previous.meta.commit !== current.meta.commit) return current;
   const rerun = new Map(current.steps.map((s) => [s.id, s] as const));

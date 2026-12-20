@@ -1,8 +1,3 @@
-/**
- * `/api/embed`: an OpenRouter `EmbeddingsRequest` to Ollama's body and its answer back. Ollama's `truncate` defaults to
- * true, which cuts each input to the window: an over-long input is an error here, never a vector of its first part.
- * Token arrays, chunk lists and multimodal items are refused; `input_type` is dropped and reported.
- */
 
 import type { EmbeddingsRequest, EmbeddingsResult } from "@agent-harness/openrouter";
 import { AiErrorCode } from "../../ErrorCodes";
@@ -14,7 +9,6 @@ import type { OllamaWire } from "./OllamaWire";
 const INPUT = "input";
 const FLOAT_BYTES = 4;
 
-/** Ollama's /api/embed takes a list and returns one vector per item; the server declares no ceiling. */
 export const EMBEDDING_BATCH = 64;
 
 export function toOllamaEmbedRequest(
@@ -52,7 +46,6 @@ function base64Of(vector: readonly number[]): string {
   return Buffer.from(bytes).toString("base64");
 }
 
-/** The answer as an `EmbeddingsResult`; `expected` is the number of inputs sent, and the vectors must match it. */
 export function fromOllamaEmbedResponse(
   res: OllamaWire,
   ctx: ResponseContext,

@@ -15,7 +15,6 @@ import type { Scripted } from "./EngineSupport";
 
 const CARD_MAX = 4096;
 
-/** What the stream assembler returns for a tool call the output cap cut off. */
 function cutOff(toolUseId: string, name = "lookup"): Scripted {
   return aiCallError({
     kind: AiCallErrorKind.Request,
@@ -33,7 +32,6 @@ const FULL = aiCallError({
   retryable: false,
 });
 
-/** The scripted model with a card whose output maximum is `CARD_MAX`, and that reasons. */
 class Reasoner extends ScriptedGenerator {
   override async capabilities(): Promise<ReturnType<typeof textInTextOut>> {
     return textInTextOut({
@@ -198,7 +196,6 @@ describe("shrink", () => {
 
     const [, by] = shrink(request, 20_000) ?? [];
 
-    // 20k tokens less the 100 reserved, at 4 characters a token and 80% fill: 63_920 characters of room for 120_000
     expect(Object.values(by ?? {}).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(120_000 - 63_920);
   });
 });

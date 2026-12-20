@@ -10,7 +10,6 @@ import { filesTree } from "@agent-harness/host/methods/FilesTree";
 import { filesView } from "@agent-harness/host/methods/FilesView";
 import type { SessionTaskFolder } from "@agent-harness/host/methods/FilesTaskFolder";
 
-// Explorer roots follow the task folder (docs/PROJECTS.md, "Explorer roots"): `files.tree` and `files.view` with a session and a project together.
 
 const caller = { id: "ann" } as unknown as AiCaller;
 let base: string;

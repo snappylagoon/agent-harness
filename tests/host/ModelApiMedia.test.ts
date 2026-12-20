@@ -8,7 +8,6 @@ import type { ModelOffering } from "@agent-harness/host/methods/Models";
 import { zImageModelsListResponse, zSpeechModelsListResponse, zTranscriptionModelsListResponse, zVideoModelsListResponse } from "@agent-harness/openrouter";
 import { Scope } from "@agent-harness/protocol/Scopes";
 
-// The media calls of the model API seam over a fake client: records, job ownership, the generation id of a poll, the kind model lists.
 
 const caller = AiCallerSchema.parse({ id: "svc", kind: "service" });
 const ctx = (extra: Partial<ModelApiContext> = {}): ModelApiContext => ({ caller, tenant: "acme", tokenId: "tok1", scopes: [Scope.ModelsCall], ...extra });

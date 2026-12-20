@@ -7,7 +7,6 @@ import type { OperationCatalogue } from "@agent-harness/app/features/operations/
 import { checkTypePrompt, promptScopeOf, sourceOf, typePromptOf, typeTemplateOf } from "@agent-harness/app/features/settings/SessionPrompts";
 import type { PromptSource } from "@agent-harness/app/features/settings/SessionPrompts";
 
-// The pure part of the prompt rows of an operation card.
 
 const catalogue = demoCatalogue() as unknown as OperationCatalogue;
 

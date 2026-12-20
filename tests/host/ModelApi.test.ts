@@ -12,7 +12,6 @@ import type { ChatRequest } from "@agent-harness/openrouter";
 import { zChatResult, zChatStreamChunk, zCreateEmbeddingsResponse, zGenerationContentResponse, zGenerationResponse, zListEndpointsResponse2, zMessagesResult, zModelsListResponse, zResponsesResult } from "@agent-harness/openrouter";
 import { Scope, SCOPE_TABLE } from "@agent-harness/protocol/Scopes";
 
-// The model API seam over a fake client: the record each call leaves, the generation reads, and the token's scope and limits.
 
 const caller = AiCallerSchema.parse({ id: "svc", kind: "service" });
 const ctx = (extra: Partial<ModelApiContext> = {}): ModelApiContext => ({ caller, tenant: "acme", tokenId: "tok1", scopes: [Scope.ModelsCall], ...extra });
@@ -25,7 +24,6 @@ function turn(text: string, extra: { stopReason?: AiTurn["stopReason"]; cost?: n
   });
 }
 
-/** An awaitable, iterable call over a fixed value and deltas, as `AiClient.generate` returns. */
 function call(value: AiTurn | AiCallError, deltas: readonly unknown[] = []): AiCall {
   return {
     then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => Promise.resolve(value).then(resolve, reject),

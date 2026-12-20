@@ -11,7 +11,6 @@ import type { LayoutDoc, PaneId } from "./Layout";
 import { closeOthers, moveToSplit, renameTab, setTabColor, SPLIT_DIRECTIONS, TAB_COLORS, TAB_COLOR_PAINT, tabMenuModel, togglePinned } from "./TabMenu";
 import { closeTab } from "./Layout";
 
-// The popup of the right mouse button over a tab. It draws `tabMenuModel` and applies the pure changes of `TabMenu.ts` through `update`.
 
 export type TabMenuPoint = { readonly x: number; readonly y: number };
 type Update = (change: (doc: LayoutDoc) => LayoutDoc) => void;
@@ -67,7 +66,6 @@ export function TabContextMenu({ doc, paneId, point, update, onRename, onClose }
   );
 }
 
-/** The Change Title dialog of a tab (null while closed). */
 export function RenameTabDialog({ open, title, onSave, onClose }: { open: boolean; title: string; onSave: (title: string) => void; onClose: () => void }) {
   const [text, setText] = useState(title);
   return (

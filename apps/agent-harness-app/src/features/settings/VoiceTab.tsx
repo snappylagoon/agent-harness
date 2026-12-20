@@ -25,18 +25,12 @@ import { withDefaultText } from "../../lib/Defaults";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
 import { TranscriptionPickerKind, isLocalAddress, localModelId, defaultMicrophoneName, microphoneChoices, sizeText, syncModelDownload, transcriptionPicker, type MicrophoneChoice } from "./VoiceModel";
 
-// Settings > Voice: whether dictation can run here, the consent text, the model (download, progress, cancel, retry), the language, the microphone and the
-// shortcut. The model status is the composer's own query (`keys.speech.status`, one raw shape); the download machine is moved by what that status says.
-// Nothing is downloaded or recorded by opening this page: Download is the only call that carries consent, and the microphone list asks for no permission.
 
 type Translate = Localization["t"];
 
 export interface VoiceTabDeps {
-  /** The environment facts (tests replace them). Default: this browser, and the shell's native capture when there is one. */
   env?: Omit<DictationEnv, "speechStatus">;
-  /** The audio inputs (default: `navigator.mediaDevices.enumerateDevices`). */
   listDevices?: () => Promise<readonly { kind: string; deviceId: string; label: string }[]>;
-  /** How often the status is read while a download runs. */
   pollMs?: number;
 }
 
@@ -95,7 +89,6 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
   const picker = transcriptionPicker({ listed: listed.data?.data, failed: listed.isError }, DEFAULT_DICTATION_MODEL, address);
   const modelId = isLocalAddress(address) ? localModelId(address) : undefined;
 
-  // The download machine, moved by what the host says; the render uses the synced value so there is no frame with a stale phase.
   const [stored, setStored] = useState<ModelDownloadState>(initialModelDownload);
   const model = raw === undefined ? stored : syncModelDownload(stored, raw.modelState);
   useEffect(() => {

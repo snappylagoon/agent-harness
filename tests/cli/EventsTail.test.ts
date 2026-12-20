@@ -6,7 +6,6 @@ import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli } from "./Support";
 
-// `agha events tail`: what it subscribes to (wire params), the line of an event and of a gap, the one-page read, and the reopen after the last seq.
 
 const envelope = (seq: number, type: string, subject: string | null) => ({ seq, id: `evt_${seq}`, type, source: "host", subject, time: "2026-12-10T10:00:00.000Z", data: {} });
 

@@ -5,7 +5,6 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Id } from "../wire/Primitives";
 
-// The local git branches of the repos a session reaches, and the switch of one repo to another branch (docs/BRANCHES.md).
 
 const str = z.string();
 const BRANCHES = `${HARNESS_PREFIX}/sessions/{session_id}/branches`;
@@ -13,14 +12,12 @@ const PROJECT_BRANCHES = `${HARNESS_PREFIX}/projects/{project_id}/branches`;
 const projectId = Id.meta({ description: "The project's id or its slug" });
 const workspaceName = str.min(1).meta({ description: "A task folder name; omit for the project root repos" });
 
-/** One local branch of a repo. */
 export const BranchEntry = z.object({
   name: str,
   current: z.boolean().meta({ description: "True for the branch this folder has checked out" }),
   checked_out_in: str.nullable().meta({ description: "The path of the OTHER worktree that holds the branch; null when none does (also for the current branch of this folder)" }),
 });
 
-/** One repo of the session: the folder, its branch (null on a detached head), whether tracked files changed, and its local branches. */
 export const RepoBranches = z.object({
   path: str.meta({ description: "The folder, as the session reaches it" }),
   current: str.nullable().meta({ description: "The checked out branch; null on a detached head" }),

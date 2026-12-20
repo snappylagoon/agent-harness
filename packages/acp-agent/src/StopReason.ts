@@ -2,13 +2,9 @@ import { AcpStopReason } from "@agent-harness/acp";
 import { AiBudgetDimension, AiTurnOutcome, type AiTurnEnd } from "@agent-harness/agent";
 import { assertNever, AiCallErrorKind } from "@agent-harness/core";
 
-/** What a turn end means for the open `session/prompt`. */
 export const TurnEndResultKind = {
-  /** Answer the prompt with this stop reason. */
   Stop: "stop",
-  /** Answer the prompt with a JSON-RPC error. */
   Error: "error",
-  /** Not an end: the turn waits for a person; the prompt stays open. */
   Suspended: "suspended",
 } as const;
 export type TurnEndResultKind = (typeof TurnEndResultKind)[keyof typeof TurnEndResultKind];
@@ -20,20 +16,6 @@ export type TurnEndResult =
 
 const stop = (stopReason: AcpStopReason): TurnEndResult => ({ kind: TurnEndResultKind.Stop, stopReason });
 
-/**
- * The one table from `AiTurnEnd` to the ACP stop reason.
- *
- * | status | result |
- * |---|---|
- * | completed | end_turn |
- * | canceled | cancelled |
- * | exhausted, `tokens` | max_tokens |
- * | exhausted, `steps` | max_turn_requests (each step is one model request) |
- * | exhausted, `cost` or `seconds` | max_turn_requests (ACP has no cost or time reason; this is the closest "the agent's allowance ran out") |
- * | failed, `content_filter` | refusal |
- * | failed, any other error | error (the prompt is answered with a JSON-RPC error) |
- * | suspended | suspended (the prompt stays open) |
- */
 export function stopReasonOf(end: AiTurnEnd): TurnEndResult {
   switch (end.status) {
     case AiTurnOutcome.Completed:

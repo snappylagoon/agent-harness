@@ -9,7 +9,6 @@ import type { IHost } from "@agent-harness/host";
 import { OWNER_ONLY, createVisibility } from "@agent-harness/sessions/Access";
 import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 
-// The `db` provider is part of the host's secret store: set a secret, resolve it through the store the session env holds.
 
 const boss = AiCallerSchema.parse({ id: "boss" });
 const KEY = "cd".repeat(32);
@@ -44,7 +43,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a file the OS still holds is a temp file: left for it
     }
   }
 });

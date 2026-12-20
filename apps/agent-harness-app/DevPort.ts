@@ -1,5 +1,3 @@
-// The port of the Vite dev server (and the Tauri dev window that loads it). `AGENT_HARNESS_DEV_PORT` moves it for an isolated desktop run;
-// unset it is 1420, the port in src-tauri/tauri.conf.json. Pure and import-free: vite.config.ts and the tests load it.
 
 export const DEV_PORT_VARIABLE = "AGENT_HARNESS_DEV_PORT";
 export const DEFAULT_DEV_PORT = 1420;
@@ -14,8 +12,6 @@ export function devPort(env: Record<string, string | undefined>): number {
   return port;
 }
 
-// A TAURI_CONFIG overlay (a JSON merge patch over tauri.conf.json) for a run on another port: devUrl and the full devCsp.
-// tests/scripts/DevPort.test.ts keeps the default-port values equal to tauri.conf.json.
 export function tauriDevOverlay(port: number): { build: { devUrl: string }; app: { security: { devCsp: string } } } {
   const origin = `localhost:${port}`;
   return {

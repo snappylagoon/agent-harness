@@ -1,4 +1,3 @@
-/** `storage-mikro-sqlite`: the `mikro` ORM adapter over SQLite (`@mikro-orm/sqlite`). Loaded by `openStorage` by name. */
 
 import type { IStorageAdapter, IStorage, StorageOptions } from "@agent-harness/storage/Storage";
 import { open } from "./Storage";

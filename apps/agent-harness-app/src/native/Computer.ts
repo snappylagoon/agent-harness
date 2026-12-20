@@ -6,7 +6,6 @@ import type { ComputerAdapter } from "../features/computer/Automation";
 import { ComputerShellCommandKind, parseShellFact } from "../features/computer/Shell";
 import type { ComputerShellFactKind } from "../features/computer/Shell";
 
-/** The Tauri command names and operation kinds: the one home (src-tauri/src/computer/mod.rs reads the same words). */
 export const ComputerNativeCommand = {
   Connect: "computer_connect",
   Command: "computer_command",
@@ -14,7 +13,6 @@ export const ComputerNativeCommand = {
 } as const;
 export const ComputerNativeOperation = { Capabilities: "capabilities", Perform: "perform", Cancel: "cancel", Capture: "capture", ReleaseCapture: "release_capture", Reset: "reset" } as const;
 
-/** One trusted-shell native channel for the computer read engine. The facts channel is opened once; its takeover and stop facts go to the person's controls (features/computer/Facts.ts). */
 export function nativeComputer(): ComputerAdapter {
   const facts = new Channel<unknown>();
   const listeners = new Set<(kind: ComputerShellFactKind) => void>();

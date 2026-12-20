@@ -19,7 +19,6 @@ const EXTRACT = OPERATIONS["memory.extract"].id;
 
 type Answers = ExtractionsResult["answers"];
 
-/** An extractions client that answers `answers` and keeps the requests. */
 function client(answers: Answers, extra: Partial<ExtractionsResult> = {}) {
   const requests: ExtractionsRequest[] = [];
   return {

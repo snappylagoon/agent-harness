@@ -20,7 +20,6 @@ describe("a job that settles while the turn is ending", () => {
       turnId: "t1",
       clock: new ManualClock(AT),
       sinks: [
-        // a slow observer of turn.ended: the turn is ending, and the job settles meanwhile
         async (event) => {
           if (event.kind === AiTurnEndedEvent.kind) {
             await releaseEnd.promise;

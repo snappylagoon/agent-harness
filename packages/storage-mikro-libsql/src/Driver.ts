@@ -1,19 +1,3 @@
-/**
- * The local libSQL driver binds scalar parameters and caches prepared statements per physical handle.
- * Its transaction hooks coordinate writers across connections (docs/SQLITE.md).
- *
- * **A connection that got SQLITE_BUSY is replaced.** The `libsql` package has no explicit statement finalizer.
- * When a write fails with `SQLITE_BUSY` or `SQLITE_BUSY_SNAPSHOT` (another connection committed under this transaction's read
- * snapshot, or holds the write lock), the failed statement stays in progress: the connection then answers reads from the old
- * snapshot, refuses every `COMMIT` ("cannot commit transaction - SQL statements in progress") and, under contention, can
- * block for good. `@libsql/client` avoids this by closing its connection at the end of every transaction. This driver does it
- * only after a busy failure: the next statement finds a new connection, set up again by `setup`. Nothing but a busy failure
- * pays for it.
- *
- * **`BEGIN IMMEDIATE`.** MikroORM begins its own transactions and offers no way to say how, so the raw connection is told: with
- * `immediate`, the one statement `begin` is rewritten to `begin immediate` (the write lock at the start of the transaction, for
- * several processes on one file: `MULTI_PROCESS`).
- */
 
 import { type BeginPolicy, type RawConnection, busy, wrapBegin, wrapWriteCount } from "@agent-harness/storage/orm/mikro/Begin";
 import { AbstractSqlDriver, LibSqlConnection, MikroORM, NativeQueryBuilder, SqlitePlatform, isRaw, raw } from "@mikro-orm/libsql";
@@ -27,7 +11,6 @@ type NativeDatabase = Awaited<ReturnType<LibSqlConnection["getNativeClient"]>>;
 const STATEMENT_CACHE_SIZE = 256;
 const MAX_BIND_VALUES = 32_766;
 
-// Match quoted SQL tokens and comments before placeholders, where a ? can have a different meaning to MikroORM.
 const SQL_MARKERS = /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\r\n]*|\/\*[\s\S]*?\*\/|\?\??\d*/g;
 
 function simplePlaceholders(sql: string, count: number): boolean {
@@ -40,7 +23,6 @@ function simplePlaceholders(sql: string, count: number): boolean {
   return found === count;
 }
 
-/** The native reader flag also covers CTEs, PRAGMAs and RETURNING on any write. */
 function cacheQueries(connection: RawConnection, database: NativeDatabase): () => void {
   const cache = new Map<string, ReturnType<NativeDatabase["prepare"]>>();
   connection.executeQuery = async ({ sql, parameters = [] }: Query) => {
@@ -80,10 +62,8 @@ function bind(value: unknown): unknown {
   return value;
 }
 
-/** The raw connection MikroORM's Kysely driver hands out, as far as this file touches it. */
 type Raw = RawConnection;
 
-/** What Kysely's SQLite driver does that matters here. */
 type KyselyDriver = {
   init(): Promise<void>;
   destroy(): Promise<void>;
@@ -93,17 +73,13 @@ type KyselyDriver = {
 
 export { busy };
 
-/** What a new connection needs before it is used: the file's settings (they belong to the connection, not to the file), and the hooks above. */
 export type ConnectionSetup = {
-  /** Statements run on every new connection, the first and each replacement. */
   readonly statements: readonly string[];
   readonly policy: BeginPolicy;
 };
 
-/** What the driver adds to a raw connection for the hook: how to replace it, and its unwrapped statement function. */
 type Linked = Raw & { recover?: () => Promise<(query: Query) => Promise<unknown>>; base?: (query: Query) => Promise<unknown> };
 
-/** The `onCreateConnection` hook of one store: wrap the connection, then run the setup statements on it. */
 export function onCreateConnection(setup: ConnectionSetup): (connection: Raw) => Promise<void> {
   return async (connection: Raw): Promise<void> => {
     const linked = connection as Linked;
@@ -117,8 +93,6 @@ export function onCreateConnection(setup: ConnectionSetup): (connection: Raw) =>
     });
     linked.base = execute;
     wrapWriteCount(connection);
-    // the first statements of a connection read the file's header: while another process opens it and recovers the WAL they find
-    // SQLITE_BUSY_RECOVERY, which is not a failure, only a wait (a `begin` waits the same way, Begin.ts)
     const deadline = performance.now() + setup.policy.busyMs;
     for (const sql of setup.statements) {
       for (let attempt = 0; ; attempt += 1) {
@@ -154,7 +128,6 @@ class RecyclingLibSqlConnection extends LibSqlConnection {
     }
     const values = params as readonly unknown[];
     const template = this.config.get("onQuery")(query as string, values);
-    // Identifier placeholders, escaped question marks, and compound values use MikroORM's formatter.
     const bindable = values.length > 0 && values.length <= MAX_BIND_VALUES &&
       simplePlaceholders(template, values.length) && values.every(scalar);
     const formatted = () => verbatim ? template : this.platform.formatQuery(template, values);
@@ -177,10 +150,8 @@ class RecyclingLibSqlConnection extends LibSqlConnection {
     let driver: KyselyDriver | undefined;
     let latest: Linked | undefined;
     let clearCache: (() => void) | undefined;
-    // a connection that got SQLITE_BUSY at `begin` is replaced at once, under the transaction's own handle: the handle then runs on the new one
     this.options.onCreateConnection = async (connection: unknown): Promise<void> => {
       const linked = connection as Linked;
-      // LibSqlConnection creates this handle before invoking the hook. getNativeClient() would await the connection being initialized.
       const native = (this as unknown as { database?: NativeDatabase }).database;
       clearCache = cacheQueries(linked, this.requireNativeClient(native));
       linked.recover = async () => {
@@ -224,7 +195,6 @@ class RecyclingLibSqlConnection extends LibSqlConnection {
   }
 }
 
-/** `LibSqlDriver` with `RecyclingLibSqlConnection`. */
 export class RecyclingLibSqlDriver extends AbstractSqlDriver {
   constructor(config: never) {
     super(config, new SqlitePlatform(), RecyclingLibSqlConnection, ["kysely", "libsql"]);

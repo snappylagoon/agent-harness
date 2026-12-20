@@ -29,21 +29,18 @@ function runText(node: XNode): string {
   }
 }
 
-/** The paragraphs of a text body, one string per paragraph. */
 function paragraphs(node: XNode): string[] {
   return descendants(childrenOf(node), "p")
     .map((paragraph) => runText(paragraph).trim())
     .filter((text) => text !== "");
 }
 
-/** The placeholder type of a shape (`title`, `ctrTitle`, `body`, `sldNum`, ...), or undefined for a plain shape. */
 function placeholderOf(shape: XNode): string | undefined {
   const properties = child(child(shape, "nvSpPr") ?? {}, "nvPr");
   const placeholder = properties === undefined ? undefined : child(properties, "ph");
   return placeholder === undefined ? undefined : (attrOf(placeholder, "type") ?? "body");
 }
 
-/** Every shape of a slide in order, groups opened; a table frame comes out as a pseudo shape of tab-separated rows. */
 function shapesOf(tree: readonly XNode[]): { placeholder: string | undefined; lines: string[] }[] {
   const out: { placeholder: string | undefined; lines: string[] }[] = [];
   const visit = (list: readonly XNode[]): void => {
@@ -72,7 +69,6 @@ function shapesOf(tree: readonly XNode[]): { placeholder: string | undefined; li
 const TITLE = new Set(["title", "ctrTitle"]);
 const NOT_NOTES = new Set(["sldImg", "sldNum", "hdr", "ftr", "dt"]);
 
-/** PowerPoint: one slide unit per slide in presentation order: title, body text, speaker notes. */
 export class PptxExtractor implements IFileExtractor {
   readonly name = "pptx";
   readonly version = "1";

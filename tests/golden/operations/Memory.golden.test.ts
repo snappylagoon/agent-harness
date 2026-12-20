@@ -17,8 +17,6 @@ import { aspect } from "../support/Settings";
 import { GOLDEN_TIMEOUT_MS, ask, configureSessionType, liveDescribe, liveTest, logUsage, memoryChangeCount, pollUntil, settleRuns, verify } from "./Support";
 import type { GoldenHost } from "./Support";
 
-// G03a and G03b (plan section 2): memory.extract writes a planted fact, memory.recall brings it to a second session of the same owner.
-// The parrot name is made per run (a "secret codeword" is not kept as a fact by the extractor). Structure only: run status, stored facts, the recall record of the turn; never the answer's wording.
 const EXTRACT = OPERATIONS["memory.extract"].id;
 const RECALL = OPERATIONS["memory.recall"].id;
 
@@ -49,11 +47,9 @@ afterAll(async () => {
   await world?.golden.dispose();
 });
 
-/** The host (with the Titan embedder) and the nonce, made by the first test that needs them: nothing is opened while LIVE is unset. */
 async function open(): Promise<World> {
   if (world === null) {
     const golden = await openRecallHost(manifest.id);
-    // the facts are the owner's, so a second session of the same owner can find them
     const memory = { ...aspect.memory(), options: { visibility: MEMORY_VISIBILITY.Owner } };
     await configureSessionType(golden, { memory });
     world = { golden, nonce: `zq${randomBytes(4).toString("hex")}`, sessionA: "" };
@@ -91,7 +87,6 @@ liveDescribe(`${goldenLabel("G03a")}; ${goldenLabel("G03b")}`, () => {
       const w = await open();
       expect(w.sessionA).not.toBe("");
       const { host, caller } = w.golden;
-      // the embedder has to have seen the fact before a search can find it: a drain does what the loop's tick does
       await pollUntil("the fact is embedded", async () => {
         await host.drain();
         const status = await host.searchMemory({ caller, text: w.nonce });

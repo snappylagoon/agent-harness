@@ -1,5 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-//! Read-only disposable diagnostic of an exact named Job Object. Never an adoption/stop API.
+
 #[path="../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]mod native;
 use std::{ffi::c_void,io,fs::OpenOptions,os::windows::{ffi::{OsStrExt,OsStringExt},fs::OpenOptionsExt,io::FromRawHandle},ptr};
 type Handle=*mut c_void;

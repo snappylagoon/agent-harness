@@ -1,11 +1,3 @@
-/**
- * The mikro adapter's schema, part: the run record (`session_operation_runs`, one row per run; `session_operation_attempts`, one
- * row per executor attempt). Same rules as `EntitiesCore.ts`: one `EntitySchema` per table (`Columns.ts`), property for property
- * the record's fields (`sessions/records/OperationRun.ts`).
- *
- * No foreign keys: a run names its session, timeline and turn as plain text, like the usage ledger, so the history can be read
- * after a branch is removed; `MikroSessionRepository.delete` removes a deleted session's runs by name.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -70,7 +62,6 @@ export const SessionOperationAttemptEntity: EntitySchema<any> = table(
 
 export const OPERATIONS_ENTITIES: readonly EntitySchema<any>[] = [SessionOperationRunEntity, SessionOperationAttemptEntity];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const OPERATIONS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   SessionOperationRun: {
     entity: SessionOperationRunEntity,

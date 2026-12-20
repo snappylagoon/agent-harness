@@ -1,7 +1,4 @@
-// The names of the kind icons and the pure choice of a file icon by extension. No React and no lucide here: the pills of the editor and the reference tokens use it.
-// The components are in `KindIcons.ts`.
 
-/** The lucide name of each icon a kind can have; `KindShapes.ts` has the same keys. */
 export const KindIconName = {
   Skill: "graduation-cap",
   Command: "square-terminal",
@@ -43,7 +40,6 @@ const EXTENSIONS: Readonly<Record<string, KindIconName>> = Object.fromEntries(
 
 const baseName = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? path;
 
-/** The icon name of a path: a folder is `folder` (`folder-open` when open); a file by its extension, `file` when the extension is unknown or there is none (a dotfile has none). `.env` files and lock files get the lock. */
 export function fileIconName(path: string, kind: PathKind, open = false): KindIconName {
   if (kind === PathKind.Folder) return open ? KindIconName.FolderOpen : KindIconName.Folder;
   const name = baseName(path).toLowerCase();

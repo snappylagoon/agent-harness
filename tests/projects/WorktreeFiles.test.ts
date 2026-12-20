@@ -23,7 +23,6 @@ const commit = (dir: string): void => {
   runGit(["commit", "-q", "--allow-empty", "-m", "first"], dir);
 };
 
-/** A repo `main` with linked worktrees: `feature` (branch), `loose` (detached), `held` (locked), `moved` (folder renamed away). */
 function fixture(): { root: string; at: { feature: string; loose: string; held: string; moved: string } } {
   const base = scratch();
   const root = join(base, "main");
@@ -40,7 +39,6 @@ function fixture(): { root: string; at: { feature: string; loose: string; held: 
   return { root, at };
 }
 
-/** What both sources must agree on, in git's order. */
 const shape = (entries: readonly { path: string; branch: string | null; head: string | null; bare: boolean; detached: boolean; locked: boolean; prunable: boolean }[]) =>
   entries.map((e) => ({ path: normalizePath(e.path), branch: e.branch, head: e.head, bare: e.bare, detached: e.detached, locked: e.locked, prunable: e.prunable }));
 const fromGit = (start: string) => shape(parseWorktreeList(runGit(["worktree", "list", "--porcelain", "-z"], start, { raw: true })));

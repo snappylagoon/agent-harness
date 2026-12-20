@@ -10,8 +10,6 @@ import { setNative } from "@agent-harness/app/native/Native";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// Every alert can be dismissed: a toast by its close button or by a press on it, an inline notice the same, and it stays gone until its
-// message changes. What states a condition that is still true (the whole-screen failure) has no close button. Registered by Ui.test.tsx.
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });
@@ -27,7 +25,6 @@ const css = readFileSync(join(dirname(Bun.resolveSync("@agent-harness/app/App", 
 
 const picker = (path: string) => setNative({ notify: async () => {}, openExternal: async () => {}, openPath: async () => false, pickFiles: async () => [path] });
 
-/** Opens the attachments screen with a picker that returns a path (a build that cannot read it reports a notice). */
 async function withNotice(path: string) {
   const connection = demoConnection();
   await connection.client.sessions.create({ title: "Docs" });
@@ -42,7 +39,7 @@ async function withNotice(path: string) {
 export function dismissTests(): void {
   describe("dismissible alerts", () => {
     beforeEach(() => {
-      dismissToasts(); // other tests leave toasts in the global store
+      dismissToasts();
       window.location.hash = "";
     });
     afterEach(() => {

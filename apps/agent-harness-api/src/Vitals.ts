@@ -1,4 +1,3 @@
-// The host's vital signs, written to the host log (docs/LOGGING.md): the event-loop lag monitor, the 30 s memory sample and the crash handlers.
 import { HostLogKind, HostLogLevel, HostLogThresholdMs, flushHostLog, hostLog } from "@agent-harness/core/HostLog";
 import type { RequestTracker } from "./Requests";
 
@@ -7,13 +6,11 @@ export const MEMORY_SAMPLE_MS = 30_000;
 
 export type VitalsOptions = {
   readonly requests: RequestTracker;
-  /** The jobs running now, when it is cheap to know. */
   readonly runningJobs?: () => number | undefined;
   readonly tickMs?: number;
   readonly memoryMs?: number;
 };
 
-/** Start the monitors. Both timers are unref'd. Returns the stop function. */
 export function startVitals(options: VitalsOptions): () => void {
   const tick = options.tickMs ?? VITALS_TICK_MS;
   let expected = performance.now() + tick;
@@ -47,7 +44,6 @@ export function startVitals(options: VitalsOptions): () => void {
 
 export type CrashOptions = { readonly exit?: (code: number) => void };
 
-/** Log an unhandled rejection or an uncaught exception with its stack and flush the log; exit non-zero after an exception. Returns the remove function. */
 export function installCrashHandlers(options: CrashOptions = {}): () => void {
   const exit = options.exit ?? ((code: number) => process.exit(code));
   const onRejection = (reason: unknown): void => {

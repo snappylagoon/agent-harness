@@ -14,10 +14,6 @@ import type { DemoUiView } from "@agent-harness/app/demo/Ui";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// What a plugin puts in the app's slots, in the DOM on the demo world (docs/specs/UI_SLOTS.md): the demo's `demo-ui` entries in each slot, the set
-// changing under a mounted app (`demo.setUi`, then the window gets focus, as a person returning to it), a bad entry that is ignored, a tool
-// renderer beside the approval card, a command button that goes through the commands' own confirmation, and text that stays text.
-// Registered by `Ui.test.tsx`.
 
 const WAIT = { timeout: 3000 };
 
@@ -32,7 +28,6 @@ const open = (hash: string, connection: Connection) => {
   return render(<App connection={connection} />);
 };
 
-/** A person comes back to the window: the app refetches what it holds (the plugins' entries among it). */
 const refocus = (): void => {
   window.dispatchEvent(new Event("visibilitychange"));
   window.dispatchEvent(new Event("focus"));
@@ -42,7 +37,6 @@ const entry = (id: string, fields: Record<string, unknown>): DemoUiView => ({ id
 const nav = (): HTMLElement => document.querySelector<HTMLElement>('nav[aria-label="Main"]')!;
 const navNames = (): string[] => [...nav().querySelectorAll("a, button")].map((node) => node.getAttribute("aria-label") ?? "").filter((name) => name !== "");
 
-/** A session with one answered turn that used the `lookup` tool, its chat open. */
 async function openChat(connection: Connection) {
   const { session } = await connection.client.sessions.create({});
   const started = await connection.client.turns.start({ sessionId: session.id, message: "use the tool for cats" });
@@ -71,20 +65,19 @@ export function manifestTests(): void {
       expect(chat.assistant().getByRole("button", { name: "Remember this answer" })).toBeTruthy();
       expect(chat.user().getByRole("button", { name: "Open memory" })).toBeTruthy();
       await waitFor(() => expect(chat.view.container.querySelector("[data-ui-badge=Skills]")?.getAttribute("aria-label")).toMatch(/^Skills: \d+$/), WAIT);
-      fireEvent.click(chat.view.getByText(/^Worked/)); // the ended turn folds its steps
+      fireEvent.click(chat.view.getByText(/^Worked/));
       fireEvent.click(within(chat.view.container.querySelector<HTMLElement>("[data-tool=lookup]")!).getByText("Ran lookup"));
       const tool = within(chat.view.container.querySelector<HTMLElement>("[data-tool=lookup]")!);
       await waitFor(() => tool.getByText("use the tool for cats"), WAIT);
       expect(tool.getByText("Source")).toBeTruthy();
-      expect(tool.queryByText("Input")).toBeNull(); // the renderer replaced the default body
+      expect(tool.queryByText("Input")).toBeNull();
     });
 
     test("the sidebar bar and the settings tabs show them, after the Options menu", async () => {
       const { connection } = world();
       const view = open("#/models", connection);
       await waitFor(() => expect(navNames()).toContain("Demo docs"), WAIT);
-      expect(navNames()).toEqual(["Options", "Demo docs", "Demo panel", "Models and usage", "Theme"]); // Usage and the theme menu are at the end
-      // the settings page has its own sidebar: the plugin's tab is one of its options, under Extensions
+      expect(navNames()).toEqual(["Options", "Demo docs", "Demo panel", "Models and usage", "Theme"]);
       window.location.hash = "#/settings";
       fireEvent.click(await view.findByRole("tab", { name: "Demo plugin" }));
       expect(await view.findByLabelText("Search for")).toBeTruthy();
@@ -276,14 +269,12 @@ export function manifestTests(): void {
     const noteOf = (slot: string): DemoUiView => entry(`m-${slot.replaceAll(".", "-")}`, { slot, order: 1, kind: "markdown", text: MARK(slot) });
     const asideOf = (): DemoUiView => entry("m-aside", { slot: "chat.aside", order: 1, kind: "panel", title: "Aside", blocks: [{ kind: "markdown", text: MARK("chat.aside") }] });
     const chipOf = (): DemoUiView => entry("m-chip", { slot: "chat.turn.state.badge", order: 1, kind: "badge", label: "Chip", source: { method: "tools.list" }, reduce: "count" });
-    /** `a` comes before `b` in the document. */
     const precedes = (a: Node, b: Node): boolean => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     type Chat = Awaited<ReturnType<typeof openChat>>;
     const turn = (chat: Chat): HTMLElement => chat.view.container.querySelector<HTMLElement>("article[data-turn]")!;
     const messages = (chat: Chat): HTMLElement[] => [...turn(chat).querySelectorAll<HTMLElement>("[data-slot=message]")];
     const mark = (chat: Chat, slot: string): HTMLElement => within(chat.view.container).getByText(MARK(slot));
 
-    /** Where the marker of each slot stands: one structural fact each, against what the app draws there. */
     const PLACES: readonly (readonly [slot: string, check: (chat: Chat, marker: HTMLElement) => void])[] = [
       ["chat.thread.before", (chat, marker) => expect(precedes(marker, turn(chat))).toBe(true)],
       ["chat.thread.after", (chat, marker) => expect(precedes(turn(chat), marker) && !turn(chat).contains(marker)).toBe(true)],
@@ -388,7 +379,7 @@ export function manifestTests(): void {
       try {
         const chat = await openChat(connection);
         await waitFor(() => mark(chat, "chat.turn.after"), WAIT);
-        expect(chat.view.container.querySelectorAll("[data-ui-placeholder=demo-ui]")).toHaveLength(1); // the aside; the turn panel opens only from the message options
+        expect(chat.view.container.querySelectorAll("[data-ui-placeholder=demo-ui]")).toHaveLength(1);
         expect(chat.view.queryByText("not a panel")).toBeNull();
         expect(warned.mock.calls.filter((call) => String(call[0]).startsWith("UI entry skipped"))).toHaveLength(2);
       } finally {

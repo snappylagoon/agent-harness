@@ -15,15 +15,6 @@ pub(crate) use supervisor::reviewed_artifact;
 mod desktop_bootstrap;
 #[cfg(windows)]
 mod desktop_installation;
-// Native custody owns reviewed startup, engine stdin, process birth and resource handles. The page consumes only guarded connection offers.
-// This entry also:
-//   - registers dialog, notification, opener and the retained managed transport,
-//   - make the app data folder (the sidecar's working directory),
-//   - the tray icon, and keeping the app alive in it when the window is closed (so approvals still notify),
-//   - a Quit that first asks the page to stop the sidecar (`quit-requested`), then exits (`quit`), or exits on its own after a timeout,
-//   - the `agh-ui` scheme: it serves the `.js` and `.css` files of an installed UI plugin (docs/UI_PLUGINS.md, "Code modules").
-//
-// Written from the Tauri v2 documentation. It compiled (`cargo check`, and `cargo test --lib` for the path rules below) on Windows x64 with Rust 1.100; the scheme itself has not run in WebView2 (docs/APP.md, "What was not run").
 
 use std::{
     borrow::Cow,
@@ -39,18 +30,18 @@ use tauri::{
     AppHandle, Emitter, Manager, UriSchemeContext, WindowEvent,
 };
 
-/// The page's event for "stop the sidecar, then call `quit`". Spelled the same in `src/native/Tauri.ts`.
+
 const QUIT_EVENT: &str = "quit-requested";
 
-/// The custom scheme of the plugin module files. Spelled the same in `src/modules/UiOrigin.ts`.
+
 const UI_SCHEME: &str = "agh-ui";
-/// The biggest file the scheme serves (the plugin folder limit is 1 MB per file; this is the margin).
+
 const UI_MAX_BYTES: u64 = 2 * 1024 * 1024;
-/// The page origins that may fetch a module (a module script is a CORS request).
+
 const UI_ALLOWED_ORIGINS: [&str; 3] = ["http://tauri.localhost", "tauri://localhost", "http://localhost:1420"];
 
-/// Whether `origin` is a page origin of the app's main shell: the three fixed ones, and in a debug build also `http://localhost:<AGENT_HARNESS_DEV_PORT>`
-/// (an isolated or parallel dev run on another Vite port, `scripts/DesktopParallel.ts`). A release build never reads the variable.
+
+
 pub(crate) fn main_origin_allowed(origin: &str) -> bool {
     if UI_ALLOWED_ORIGINS.contains(&origin) {
         return true;
@@ -75,12 +66,11 @@ fn is_served_extension(name: &str) -> bool {
     }
 }
 
-/// Maps a request path `/<plugin_id>/<relative path>` to a file under `root` (`<app data>/ui-plugins`), or `None` (the caller answers 404).
-/// Only `.js` and `.css` files that exist, are regular files (no symlink), are at most `UI_MAX_BYTES` and stay inside the plugin folder.
+
+
 fn resolve_ui_file(root: &Path, request_path: &str) -> Option<PathBuf> {
     let rest = request_path.strip_prefix('/')?;
     let segments: Vec<&str> = rest.split('/').collect();
-    // the plugin id plus at least one file segment
     if segments.len() < 2 || !is_plugin_id(segments[0]) {
         return None;
     }
@@ -110,7 +100,7 @@ fn not_found() -> Response<Cow<'static, [u8]>> {
         .expect("a static 404 response is valid")
 }
 
-/// The app data folder: `AGENT_HARNESS_DATA_DIR` when the launcher set it (the WebView2 end-to-end run, docs/TESTING.md: a clean folder, never the person's own), the platform's app data folder otherwise.
+
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     match std::env::var_os("AGENT_HARNESS_DATA_DIR") {
         Some(dir) if !dir.is_empty() => Ok(PathBuf::from(dir)),
@@ -122,7 +112,7 @@ fn env_path(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
-/// What the launcher overrode, for the page: the data folder, the plugins file, the workspaces folder and the host's default agent model (the last three `None` for a normal start).
+
 #[tauri::command]
 fn launch_overrides(app: AppHandle) -> Result<(String, Option<String>, Option<String>, Option<String>), String> {
     let dir = data_dir(&app).map_err(|error| error.to_string())?;
@@ -152,8 +142,8 @@ fn serve_ui_file(ctx: UriSchemeContext<'_, tauri::Wry>, request: Request<Vec<u8>
     builder.body(Cow::Owned(bytes)).unwrap_or_else(|_| not_found())
 }
 
-/// The active versioned sidecar binary, from `<data_dir>/sidecar-active.json` (docs/SELF_EDIT.md), or `None` when there is no valid pointer
-/// (the bundled sidecar is used then). (unverified: not compiled here)
+
+
 #[tauri::command]
 fn active_sidecar(app: AppHandle) -> Option<String> {
     let dir = data_dir(&app).ok()?;
@@ -161,7 +151,7 @@ fn active_sidecar(app: AppHandle) -> Option<String> {
     parse_active_sidecar(&text)
 }
 
-/// The `path` of the pointer file's JSON, std only (`{"path":"...","prev":...}`); `None` for anything else. (unverified: not compiled here)
+
 fn parse_active_sidecar(text: &str) -> Option<String> {
     let rest = &text[text.find("\"path\"")? + 6..];
     let rest = rest.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
@@ -189,9 +179,6 @@ async fn quit(window:tauri::WebviewWindow,app: AppHandle,state:tauri::State<'_,m
     Ok(())
 }
 
-// UNVERIFIED: not compiled or run (no Rust toolchain here), written from the Tauri v2 updater documentation.
-// The Rust side cannot verify that the user approved: the gate lives in scripts/selfedit/ShellUpdate.ts (`runShellUpdate`),
-// which calls `shell_update_install` only after `requestApproval`. The plugin checks the signature against `plugins.updater.pubkey`.
 #[derive(serde::Serialize)]
 struct ShellUpdateInfo {
     version: String,
@@ -199,7 +186,7 @@ struct ShellUpdateInfo {
     date: Option<String>,
 }
 
-/// The pending update of the shell, or `None` when the app is current.
+
 #[tauri::command]
 async fn shell_update_check(app: AppHandle) -> Result<Option<ShellUpdateInfo>, String> {
     use tauri_plugin_updater::UpdaterExt;
@@ -207,7 +194,7 @@ async fn shell_update_check(app: AppHandle) -> Result<Option<ShellUpdateInfo>, S
     Ok(update.map(|u| ShellUpdateInfo { version: u.version.clone(), notes: u.body.clone(), date: u.date.map(|d| d.to_string()) }))
 }
 
-/// Downloads and installs the pending update (signature verified). Does not restart: the TypeScript supervisor decides when.
+
 #[tauri::command]
 async fn shell_update_install(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_updater::UpdaterExt;
@@ -226,13 +213,13 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
-/// The two response headers that decide whether a page may sit in the Browser pane's iframe.
+
 const FRAME_HEADER_NAMES: [&str; 2] = ["x-frame-options", "content-security-policy"];
-/// The most of a response read to find the end of its headers.
+
 const FRAME_HEAD_MAX: usize = 64 * 1024;
 const FRAME_IO_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// `host:port` and the path of an `http://127.0.0.1` or `http://localhost` url (the same hosts as the page's CSP `frame-src`); `None` for anything else.
+
 fn loopback_target(url: &str) -> Option<(String, String)> {
     let rest = url.strip_prefix("http://")?;
     let (authority, path) = match rest.find(['/', '?', '#']) {
@@ -247,7 +234,7 @@ fn loopback_target(url: &str) -> Option<(String, String)> {
     Some((format!("{host}:{port}"), path))
 }
 
-/// The `x-frame-options` and `content-security-policy` headers (name lowercase, value as sent) of a raw response head.
+
 fn parse_frame_headers(head: &str) -> Vec<(String, String)> {
     head.split("\r\n")
         .skip(1)
@@ -260,8 +247,8 @@ fn parse_frame_headers(head: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Read the framing headers of a loopback page. The webview cannot (the page is another origin, and an iframe that refuses framing still fires `load`),
-/// so the shell asks with a plain GET over std TCP: no new crate, loopback only, short timeouts. UNVERIFIED in a real window.
+
+
 #[tauri::command]
 async fn frame_headers(url: String) -> Result<Vec<(String, String)>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -301,15 +288,12 @@ pub fn run() {
         let main:Vec<_>=context.config_mut().app.windows.iter_mut().filter(|w|w.label=="main").collect();
         if main.len()!=1{eprintln!("Managed desktop main window refused");std::process::exit(2)}
         let main=main.into_iter().next().unwrap();main.create=false;
-        // The top row of the page is the title bar: no native frame and no native menu bar. The window keeps its resize edges, its shadow and its snap; the page draws the buttons and the drag areas (docs/APP.md, Window frame). The fixture window below keeps its native frame and menu for the acceptance runs.
         main.decorations=false;Some(main.clone())
     }else{None};
     let fixture_main=if let Some(window)=&selection.window{
         let main:Vec<_>=context.config_mut().app.windows.iter_mut().filter(|w|w.label=="main").collect();
         if main.len()!=1{eprintln!("Managed desktop fixture window refused");std::process::exit(2);}
         let main=main.into_iter().next().unwrap();
-        // Tauri's config path accepts relative data directories only. Override
-        // the validated absolute fixture path on the native builder itself.
         main.create=false;main.data_directory=None;
         main.additional_browser_args=window.debug_port.map(|port|format!("--remote-debugging-port={port} --remote-debugging-address=127.0.0.1"));
         Some((main.clone(),window.data_directory.clone()))
@@ -338,7 +322,6 @@ pub fn run() {
                 supervisor::normal_provider::reject_inherited_provider_environment()?;
                 let resources=app.path().resource_dir()?;
                 let data=data_dir(app.handle())?;
-                // Preserve the usual main profile; an explicit disposable data override isolates its profile too.
                 let profile=if std::env::var_os("AGENT_HARNESS_DATA_DIR").is_some_and(|v|!v.is_empty()){data.join("webview")}else{app.path().app_local_data_dir()?};
                 let installation=desktop_installation::load(&resources,&data,&profile)?;
                 app.state::<managed_desktop::NativeDesktopState>().install_default(installation).map_err(std::io::Error::other)?;
@@ -349,13 +332,11 @@ pub fn run() {
             if let Some((config,profile))=fixture_main{
                 tauri::WebviewWindowBuilder::from_config(app.handle(),&config)?.data_directory(profile).build()?;
             }
-            // The sidecar runs here; a relative libSQL path in its plugins file lands in this folder.
             std::fs::create_dir_all(data_dir(app.handle())?)?;
 
             let show_item = MenuItem::with_id(app, "show", "Show Agent Harness", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
-            // The main window has no native menu bar: the old File > Quit is the "..." menu of the page, which sends the same QUIT_EVENT.
             #[cfg(all(windows,debug_assertions))]
             if fixture{
                 let stop=MenuItem::with_id(app,"fixture-stop","Stop owned fixture engine",true,None::<&str>)?;
@@ -412,7 +393,6 @@ pub fn run() {
                 .build(app)?;
             Ok(())
         })
-        // Closing the window hides it; the tray's Quit ends the app.
         .on_window_event(|window, event| {
             #[cfg(windows)]
             if matches!(event,WindowEvent::Moved(_)|WindowEvent::ScaleFactorChanged{..}){browser::windows::parent_moved();}
@@ -453,7 +433,7 @@ mod tests {
         }
     }
 
-    /// A plugin folder tree built with std only, removed on drop.
+
     struct Tree(PathBuf);
 
     impl Tree {

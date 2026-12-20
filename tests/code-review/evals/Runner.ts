@@ -14,7 +14,6 @@ import type { EvalCase, EvalFunnel, EvalRow, FlagExpectation, Pipeline } from ".
 
 const HEAD_SHA = "eval-head";
 
-/** A filed finding with its anchor side and fingerprint, so one list carries everything the later stages read. */
 type Working = FiledFinding & { readonly side: AnchorSide; readonly fingerprint: string };
 
 const noStages = (): Record<EvalStage, boolean> => ({
@@ -25,7 +24,6 @@ const onPathAndCategory = (f: FiledFinding, e: FlagExpectation): boolean => f.pa
 const onTarget = (f: Working, e: FlagExpectation): boolean =>
   onPathAndCategory(f, e) && f.side === e.side && (f.start_line ?? 0) <= e.endLine && e.startLine <= (f.end_line ?? 0);
 
-/** The real pure stages for one case: select, normalise, anchor, dedupe, filter, verify, gate. */
 function runCase(c: EvalCase, pipeline: Pipeline): EvalRow {
   const selected = selectFile(c.file).selected;
   const filed = selected ? pipeline.model(c).findings.map((f) => ({ ...f, path: normalisePath(f.path) })) : [];
@@ -81,7 +79,6 @@ function runCase(c: EvalCase, pipeline: Pipeline): EvalRow {
   }
 }
 
-/** Runs every case through the real pure stages with the scripted pipeline and counts what reached each stage. Pure and synchronous. */
 export function runEval(cases: readonly EvalCase[], pipeline: Pipeline): EvalFunnel {
   const rows = cases.map((c) => runCase(c, pipeline));
   const flags = rows.filter((r) => r.kind === EvalKind.Flag);

@@ -8,7 +8,6 @@ import { closePane, splitActive } from "../layout/Layout";
 import { Axis, PaneKind, layoutKey } from "../layout/Constants";
 import type { LayoutScope } from "../layout/Layout";
 
-/** Nonsecret allocation metadata. The immutable authoritative request stays native. */
 export interface BrowserPreparation { readonly identity: BrowserControllerIdentity; readonly actionId:string; readonly action:BrowserAction; readonly scopeKey:string; readonly deadlineAt:number }
 export interface BrowserAutomationPort {
   prepare(actionId:string):Promise<BrowserPreparation>;
@@ -26,8 +25,6 @@ export const subscribeAutomation=(listener:()=>void):(()=>void)=>{listeners.add(
 export const automationBinding=(scopeKey:string,paneId:string):AutomationBinding|undefined=>bindings.get(key(scopeKey,paneId));
 const notify=():void=>{for(const listener of listeners)listener();};
 
-/** One consumer owned by the existing app bus subscription. Events carry IDs
- * only. Claimed work is consumed once and never replayed on reconnect. */
 export function createBrowserActionConsumer(port:BrowserAutomationPort){
   const consumed=new Set<string>();
   const active=new Map<string,AbortController>();
@@ -57,8 +54,6 @@ export function createBrowserActionConsumer(port:BrowserAutomationPort){
           bindings.set(bindingKey,{instanceId:identity.instanceId,scopeKey:prepared.scopeKey,actionId});
           panes.set(identity.instanceId,{scope,paneId:identity.paneId,bindingKey});
           updateLayout(scope,current=>splitActive(current,Axis.Row,identity.paneId,{kind:PaneKind.Browser,url:prepared.action.kind==="open"?prepared.action.url:undefined,title:"Browser"}));notify();
-          // Pane allocation acknowledges its actual native Create before the
-          // perform command. No layout timer or optimistic DOM readiness proof.
           await waitAllocation(actionId,abort.signal,prepared.deadlineAt);
         }else{
           const allocated=panes.get(identity.instanceId);
@@ -97,8 +92,6 @@ export interface BrowserActionFeed {
   disconnect():void;
   stop():void;
 }
-/** Host facts wake private claims; they never contain command authority. The
- * existing single bus owner supplies initial/reconnect/gap/disconnect signals. */
 export function connectBrowserActions(client:AgentClient,port:BrowserAutomationPort):BrowserActionFeed{
   const consumer=createBrowserActionConsumer(port);
   const revisions=new Map<string,number>();

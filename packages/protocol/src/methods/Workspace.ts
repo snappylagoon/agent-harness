@@ -7,7 +7,6 @@ import { page } from "../wire/Pagination";
 
 const str = z.string();
 
-/** A folder given to the model's file tools besides each session's own, and what the model may do there. */
 export const WorkspaceFolderView = z.object({
   path: str.meta({ description: "The absolute path on the machine the engine runs on, links followed" }),
   access: z.enum(["ask", "full"]).meta({ description: "`ask`: a write or an edit asks first, as in the session's own folder. `full`: a write or an edit there runs without asking" }),

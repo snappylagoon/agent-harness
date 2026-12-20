@@ -2,11 +2,7 @@ import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Scope } from "../Scopes";
 import type { JsonSchema } from "./JsonSchema";
 
-// The runtime OpenAPI document of plugin data (docs/PLUGIN_DATA.md, "Per-collection OpenAPI"): the fixed `plugin_data.*` routes of the
-// catalogue, plus, for each collection the API serves, its own paths and a schema of its record whose `data` is the collection's JSON
-// Schema. A pure function of the fixed document and the live list, so a collection a plugin adds shows at once.
 
-/** One collection as the registry knows it (snake_case: it is wire data). */
 export type PluginDataOpenApiCollection = {
   readonly plugin: string;
   readonly name: string;
@@ -22,7 +18,6 @@ const GENERIC_PARAMS = new Set(["plugin", "collection"]);
 type Operation = Record<string, unknown>;
 type Paths = Record<string, Record<string, Operation>>;
 
-/** The document with the collections added; collections whose `api` is `none` are left out, a read-only one has no write operations. */
 export function pluginDataOpenApi(base: Record<string, unknown>, collections: readonly PluginDataOpenApiCollection[]): Record<string, unknown> {
   const doc = structuredClone(base) as { paths: Paths; components: { schemas: Record<string, JsonSchema> } };
   const generic = Object.entries(doc.paths).filter(([path]) => path === GENERIC || path.startsWith(`${GENERIC}/`));

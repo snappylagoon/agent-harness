@@ -13,15 +13,13 @@ import { HARNESS_PREFIX } from "@agent-harness/protocol";
 import { Frames, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
-// Remote dictation, two hosts in one process: host A dictates through a provider of protocol `openai` whose base_url is host B's
-// /api/v1/ai, so the phrases reach B's transcription route (B's own local engine, a fake). Loopback only, no network, temp dirs only.
 
 const S = `${HARNESS_PREFIX}/speech`;
 const CONFIG = join(import.meta.dir, "..", "..", "config");
 const temp = mkdtempSync(join(tmpdir(), "api-speech-remote-"));
-const TOKEN = "agha_ann_secret"; // scopes ["*"]: holds ai:perception
+const TOKEN = "agha_ann_secret";
 const TOKEN_ENV = "SPEECH_REMOTE_B_TOKEN";
-const REMOTE = "hostb:local:whisper-tiny"; // provider `hostb`, the model id B knows
+const REMOTE = "hostb:local:whisper-tiny";
 const TEXT_FROM_B = "text from host b";
 const noFetch = (async () => {
   throw new Error("no network in this test");
@@ -30,7 +28,6 @@ const noFetch = (async () => {
 const READY = { ...WHISPER_TINY, fileName: "ready.gguf", revision: "r1", sizeBytes: 4 };
 const frame = (level: number): string => bytesToBase64(new Uint8Array(new Int16Array(SPEECH_FRAME_BYTES / 2).fill(level).buffer));
 
-/** A fake engine that counts its calls. */
 const counting = (text: string, calls: { count: number }): LocalTranscriber => ({
   availability: () => ({ available: true }),
   transcribe: async () => {
@@ -68,7 +65,6 @@ let b: Running;
 beforeAll(async () => {
   process.env[TOKEN_ENV] = TOKEN;
   b = await open("b", TEXT_FROM_B, callsB);
-  // the shipped files have no card for the remote model (the local `speech/` cards are layered in only for `local:` addresses), so the user layer brings its own
   const user = [
     "models:",
     "  - id: openai/whisper-tiny",
@@ -97,7 +93,6 @@ afterAll(async () => {
   try {
     rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a database file the OS still holds is a temp file: left for it
   }
 });
 

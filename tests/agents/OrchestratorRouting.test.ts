@@ -11,7 +11,6 @@ const brief = call(builder, { task: "Issue #7: reproduce at 1280px in src/Settin
 const close = call(ISSUE_WRITE, { op: IssueWriteOp.Update, number: 7, state: IssueState.Closed });
 const implementation = [call(ISSUE_WRITE, { op: IssueWriteOp.Create }), brief];
 
-// Test the experiment's oracle independently; these scripted traces are not behavioral model evidence.
 test.each<{ name: string; id: RouteCase; trace: Trace; expected: boolean }>([
   { name: "issue before builder with reproducible test brief", id: RouteCase.Implementation, trace: { calls: implementation, text: "" }, expected: true },
   { name: "builder before issue", id: RouteCase.Implementation, trace: { calls: [brief, call(ISSUE_WRITE, { op: IssueWriteOp.Create })], text: "" }, expected: false },

@@ -1,7 +1,3 @@
-/**
- * A long session for the load-path bench and tests: every turn is a user message, an assistant message with `calls` tool uses,
- * the tool message that answers them, a final assistant answer in markdown, and one stored tool call per use.
- */
 
 import { AiMessageSchema, AiRole } from "@agent-harness/core/Messages";
 import { toolCall } from "../db/support";
@@ -17,7 +13,6 @@ const markdown = (bytes: number, turn: number): string => {
   return block.repeat(Math.max(1, Math.ceil(bytes / block.length)));
 };
 
-/** Append `shape.turns` finished turns to the timeline (not committed). Returns the turn ids in order. */
 export async function seedLongSession(uow: ISessionUnitOfWork, session: Session, timeline: SessionTimeline, shape: LongSessionShape): Promise<string[]> {
   const ids: string[] = [];
   for (let depth = 0; depth < shape.turns; depth += 1) {

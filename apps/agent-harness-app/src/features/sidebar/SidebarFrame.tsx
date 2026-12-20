@@ -14,8 +14,6 @@ import { ProjectSelector } from "./ProjectSelector";
 import { SessionList, SortButton } from "./SessionList";
 import { AccountUsageButton } from "../cost/AccountUsage";
 
-// Chats and Projects share one scrolling session list; Projects adds its project selector.
-// Global navigation lives in ShellNavigation; the content footer keeps Options, Usage and Theme.
 
 export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
   const { engine } = useLocalization();
@@ -27,7 +25,6 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
   const match = matchRoute(routes, path);
   const currentId = useResolvedSession() ?? null;
 
-  // In Projects only the selected project's chats are listed; with none selected the pane asks for one (the chats with no project are the Chats segment)
   const chats =
     projects && projectId === null ? (
       <p className="px-4 py-3 text-sm text-muted-foreground">{engine.t("app.sidebar.selectProjectHint")}</p>

@@ -22,7 +22,6 @@ const tool = { type: "function", function: { name: "f", parameters: { type: "obj
 const converter = createOllamaConverter({ contextTokens: 4096 });
 describeFixtures("ollama", () => ({ converter: converter as never, modelOf: () => "qwen3:8b" }), { id: "chatcmpl-test", created: 1700000000 });
 
-// what a model declares in /api/show decides what is passed
 const FACTS: Record<string, OllamaModelFacts> = {
   plain: { tools: false, vision: false, thinking: "none" },
   thinker: { tools: true, vision: true, thinking: "boolean" },

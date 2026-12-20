@@ -8,15 +8,10 @@ import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon
 
 const INTERACTIVE = "a, button, input, select, textarea, summary, [role=button], [role=link]"
 
-/** Presses the close button of a toast: the one way a toast is dismissed (Sonner owns its exit animation and timers). */
 const closeToast = (toast: Element | null): void => {
   toast?.querySelector<HTMLButtonElement>("[data-close-button]")?.click()
 }
 
-/**
- * Pressing anywhere on a toast dismisses it, except on a link, button or field inside it. Esc dismisses the toast that has the focus.
- * Listeners on the document, because Sonner renders its toasts itself and offers no per-toast press handler.
- */
 function useToastDismissal(): void {
   useEffect(() => {
     const onClick = (event: MouseEvent) => {

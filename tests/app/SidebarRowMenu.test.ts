@@ -5,7 +5,6 @@ import { NewSessionKind, newSessionPlan } from "@agent-harness/app/features/navi
 import { RowAction, RowKind, rowActions, rowKind } from "@agent-harness/app/features/sidebar/RowMenu";
 import { menuPoint } from "@agent-harness/app/features/sidebar/RowContextMenu";
 
-// The context menu of a sidebar row and the rail's new-session button, as tables. The DOM side is in SidebarUi.tsx.
 
 const FACTS = { dock: true, running: false, unseen: false };
 
@@ -57,7 +56,7 @@ describe("menuPoint", () => {
   const row = { left: 10, bottom: 100 };
   test.each([
     [{ clientX: 40, clientY: 60 }, { x: 40, y: 60 }],
-    [{ clientX: 0, clientY: 0 }, { x: 26, y: 100 }], // a keyboard contextmenu: under the row
+    [{ clientX: 0, clientY: 0 }, { x: 26, y: 100 }],
   ])("%j opens at %j", (event, point) => {
     expect(menuPoint(event, row)).toEqual(point);
   });

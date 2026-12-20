@@ -69,14 +69,11 @@ describe("codex reader: one notification, its events", () => {
       { type: "block", part: { kind: "tool_use", toolUseId: "c1" } },
       { type: "message_stop" },
     ]);
-    // c2 and c3 start while c1 is still open: both are queued instead of emitting a premature message_stop.
     expect(reader.read("item/started", { item: cmd("c2", "pwd") })).toEqual([]);
     expect(reader.read("item/started", { item: cmd("c3", "git status") })).toEqual([]);
-    // Out-of-order completions for c3 and c2 are also queued until c1 completes.
     expect(reader.read("item/completed", { item: done("c3", "clean") })).toEqual([]);
     expect(reader.read("item/completed", { item: done("c2", "/work") })).toEqual([]);
 
-    // Once c1 finishes, c1's result is emitted and c2 + c3 drain cleanly in paired order.
     const drained = reader.read("item/completed", { item: done("c1", "a.ts") });
     expect(drained).toMatchObject([
       { type: "tool_result", toolUseId: "c1", output: "a.ts", isError: false },

@@ -4,7 +4,6 @@ import { LineageKind, LineageOrigin } from "@agent-harness/core";
 import { newLineage } from "@agent-harness/sessions/records/index";
 import { fresh } from "../db/support";
 
-// The lineage rows (`task_lineage`) on the libSQL store: insert only, no foreign key.
 
 describe("the task_lineage repository", () => {
   test("a row is stored whole and its creation time is set", async () => {

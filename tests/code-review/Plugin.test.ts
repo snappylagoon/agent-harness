@@ -9,7 +9,6 @@ import { findingsManifest, itemsManifest, reviewsManifest, CODE_REVIEW_PLUGIN, G
 import { gatesManifest } from "../../packages/plugin-code-review/src/Manifest";
 import type { Context } from "@agent-harness/kernel";
 
-// The plugin `code-review` in a real host (libSQL file): the manifests parse, and the tool `review` runs a review from start to its final state.
 
 const dir = mkdtempSync(join(tmpdir(), "code-review-"));
 let host: Awaited<ReturnType<typeof createHost>>;
@@ -40,7 +39,6 @@ afterAll(async () => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {
-    // a file the OS still holds
   }
 });
 
@@ -114,12 +112,10 @@ test("a call needs a chat or a project, and a start with no files is refused", a
   expect(await call({ op: "nonsense" })).toMatchObject({ error: expect.stringContaining("op must be one of") });
 });
 
-// ---- depth, finding fields, the merge gate, the waiver and the memory across pushes ----
 
 const FILES = [{ path: "src/a.ts", status: "modified", diff: DIFF }];
 const HIGH = { path: "src/a.ts", content: "null dereference", existing_code: "const c = null.x;", category: "bug", severity: "high" };
 
-/** A one-file review run to complete, with the given findings filed. */
 async function completed(base: string, head: string, findings: Record<string, unknown>[] = []): Promise<string> {
   const id = (await call({ op: "start", mode: "range", base, head, files: FILES })).review_id as string;
   if (findings.length > 0) await call({ op: "file", review_id: id, findings });

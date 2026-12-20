@@ -1,4 +1,3 @@
-// The web capture path: getUserMedia plus an AudioWorklet, turned into 100 ms PCM16 frames at 16 kHz mono. Every browser API comes in through `WebAudioDeps`.
 import { createChunker, createResampler, downmixToMono, floatToPcm16, pcm16Level } from "./Audio";
 import { CAPTURE_PROCESSOR_NAME, CAPTURE_PROCESSOR_SOURCE } from "./AudioWorklet";
 import { AudioSourceErrorKind, AudioSourceKind, type AudioSource, type AudioSourceError, type Unsubscribe } from "./AudioSource";
@@ -46,7 +45,6 @@ const isBlock = (data: unknown): data is Block => {
   return typeof block?.channels === "number" && block.samples instanceof Float32Array;
 };
 
-/** The deps over the real browser (used by the app; tests pass fakes). */
 export function browserWebAudioDeps(): WebAudioDeps {
   return {
     getUserMedia: (constraints) => navigator.mediaDevices.getUserMedia(constraints) as Promise<StreamLike>,

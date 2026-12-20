@@ -126,7 +126,6 @@ const settingsVersions: Command = {
   },
 };
 
-/** The version arguments of a diff: `[from [to]]`, whole numbers (0 is the empty layer). */
 export function versionArgs(args: readonly string[]): { from?: number; to?: number } {
   const [from, to] = args.map((a) => {
     const n = Number(a);
@@ -146,7 +145,6 @@ interface DiffResult {
   readonly text: readonly { path: string; hunks: readonly { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: readonly string[] }[] }[];
 }
 
-/** A diff for people: the structural changes, then the unified text hunks. */
 export function renderDiff(d: DiffResult): string {
   if (d.identical) {
     return `version ${d.from} and version ${d.to} are identical`;

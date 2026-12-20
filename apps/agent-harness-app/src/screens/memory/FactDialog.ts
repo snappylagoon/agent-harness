@@ -2,8 +2,6 @@ import { assertNever } from "@agent-harness/client-sdk";
 
 import type { Fact } from "../../features/memory/Memory";
 
-// The dialog of the memory screen: none, add, edit, remove or the history of a fact. One value (four nullable slots before), so two
-// cannot be open together; the draft of the open dialog lives in it.
 
 export const FactDialogKind = { None: "none", Add: "add", Edit: "edit", Remove: "remove", View: "view" } as const;
 export type FactDialogKind = (typeof FactDialogKind)[keyof typeof FactDialogKind];
@@ -24,7 +22,6 @@ export const NO_FACT_DIALOG: FactDialog = { kind: FactDialogKind.None };
 export const FactDialogEventType = { Open: "open", Change: "change", Close: "close" } as const;
 export type FactDialogEvent =
   | { readonly type: typeof FactDialogEventType.Open; readonly dialog: Exclude<FactDialog, { readonly kind: typeof FactDialogKind.None }> }
-  /** The draft or choice of the dialog of this kind changed; ignored when another is open. */
   | { readonly type: typeof FactDialogEventType.Change; readonly dialog: Exclude<FactDialog, { readonly kind: typeof FactDialogKind.None | typeof FactDialogKind.View }> }
   | { readonly type: typeof FactDialogEventType.Close; readonly kind: FactDialogKind };
 

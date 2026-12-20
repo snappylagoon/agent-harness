@@ -6,8 +6,6 @@ import { applyViews } from "@agent-harness/app/slots/Sync";
 import { APP_CONTRACT, UiSlot, createSlotRegistry, holds, ownerOf } from "@agent-harness/app/slots/Slots";
 import type { Contribution, SlotFacts, When } from "@agent-harness/app/slots/Slots";
 
-// The slot registry (docs/specs/UI_SLOTS.md): order, `when`, keys, the contract, ids, removal and replacement, and the namespaced actions.
-// The React side (boundary per entry, hot change) is in SlotsUi.tsx.
 
 const NAV = UiSlot.AppNavItem;
 const entry = (id: string, order = 0, extra: Partial<Contribution<typeof NAV>> = {}): Contribution<typeof NAV> => ({ slot: NAV, id, order, render: () => null, ...extra });

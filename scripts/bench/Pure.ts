@@ -1,26 +1,18 @@
-/**
- * The pure parts of the bench (docs/GOLDEN.md, "Benchmark"): arguments, arms, the run plan, the shell dialect classifier, the Wilson
- * interval, aggregation, the report and the budget check. No model, no disk, no clock: tests/golden/bench/Bench.test.ts tables them.
- */
 
 export type ArmId = "A0" | "A1";
 
-/** The tool list of each arm. */
 export const ARMS: Readonly<Record<ArmId, { readonly tools: readonly string[]; readonly note: string }>> = {
   A0: { tools: ["bash", "file_read", "file_write"], note: "the shipped desktop tools (config/plugins.desktop.yaml)" },
   A1: { tools: ["bash"], note: "bash only" },
 };
 
 export const DEFAULT_TRIALS = 5;
-/** Under the 2 minute STALE limit of scripts/Golden.ts, so a hung run ends as a timeout before the watcher fires. */
 export const RUN_TIMEOUT_MS = 100_000;
 
 export type BenchArgs = {
   arms: ArmId[];
   trials: number;
-  /** Model addresses; empty = the default of the caller (AGH_E2E_MODEL or Haiku). */
   models: string[];
-  /** Task ids; empty = all. */
   tasks: string[];
   maxUsd: number | undefined;
   report: string | undefined;
@@ -66,7 +58,6 @@ export function parseArgs(argv: readonly string[]): ParsedBench {
 
 export type RunSpec = { arm: ArmId; model: string; task: string; trial: number };
 
-/** Trial by trial, so a drift in the provider hits every arm alike: trial > task > model > arm. */
 export function planRuns(arms: readonly ArmId[], models: readonly string[], tasks: readonly string[], trials: number): RunSpec[] {
   const plan: RunSpec[] = [];
   for (let trial = 1; trial <= trials; trial++) for (const task of tasks) for (const model of models) for (const arm of arms) plan.push({ arm, model, task, trial });
@@ -81,7 +72,6 @@ export type RunResult = RunSpec & {
   outputTokens: number;
   costUsd: number;
   turns: number;
-  /** Calls per tool name. */
   calls: Record<string, number>;
   dialectErrors: number;
   timedOut: boolean;
@@ -90,9 +80,6 @@ export type RunResult = RunSpec & {
   wallMs: number;
 };
 
-// ---------------------------------------------------------------------------------------------
-// Shell dialect classifier
-// ---------------------------------------------------------------------------------------------
 
 export const DIALECT_KINDS: readonly { kind: string; pattern: RegExp }[] = [
   { kind: "ps_parse", pattern: /ParserError|Unexpected token|Missing (closing|expression|statement)|string is missing the terminator|Missing argument in parameter list/i },
@@ -100,18 +87,13 @@ export const DIALECT_KINDS: readonly { kind: string; pattern: RegExp }[] = [
   { kind: "encoding", pattern: /byte order mark|\bBOM\b|\\ufeff|\\u00ef\\u00bb\\u00bf|ï»¿|invalid (utf-?8|start byte)|cannot be (decoded|converted)/i },
 ];
 
-/** The dialect kind of one bash tool output (the first matching row), `null` when it shows none. */
 export function dialectKind(output: string): string | null {
   return DIALECT_KINDS.find((row) => row.pattern.test(output))?.kind ?? null;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Statistics, aggregation
-// ---------------------------------------------------------------------------------------------
 
 export type Interval = { rate: number | null; low: number; high: number };
 
-/** The Wilson 95% interval of `k` successes in `n` trials; `n = 0` is the whole range with no rate. */
 export function wilson(k: number, n: number): Interval {
   if (n <= 0) return { rate: null, low: 0, high: 1 };
   const z = 1.96;
@@ -141,7 +123,6 @@ export type Aggregate = {
   wallMs: number;
 };
 
-/** One row per arm and model, in order of first sight. */
 export function aggregate(results: readonly RunResult[]): Aggregate[] {
   const rows = new Map<string, Aggregate>();
   for (const r of results) {
@@ -168,7 +149,6 @@ export function aggregate(results: readonly RunResult[]): Aggregate[] {
   return [...rows.values()];
 }
 
-/** Successes and runs per task and arm (the per-task table). */
 export function perTask(results: readonly RunResult[]): Map<string, Map<ArmId, { k: number; n: number }>> {
   const table = new Map<string, Map<ArmId, { k: number; n: number }>>();
   for (const r of results) {
@@ -182,11 +162,7 @@ export function perTask(results: readonly RunResult[]): Map<string, Map<ArmId, {
   return table;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Budget, stale, progress, report
-// ---------------------------------------------------------------------------------------------
 
-/** True when the next run must not start: the money spent reached the cap. */
 export function overBudget(spentUsd: number, maxUsd: number | undefined): boolean {
   return maxUsd !== undefined && spentUsd >= maxUsd;
 }
@@ -195,7 +171,6 @@ const pct = (x: number): string => `${(x * 100).toFixed(0)}%`;
 export const formatInterval = (i: Interval): string => (i.rate === null ? "n/a" : `${pct(i.rate)} [${pct(i.low)}-${pct(i.high)}]`);
 const usd = (x: number): string => `$${x.toFixed(4)}`;
 
-/** `[t+123s] 7/80 A1 t04 trial 2 PASS 14.2s $0.003` */
 export function progressLine(elapsedSec: number, done: number, total: number, r: RunResult): string {
   const verdict = r.timedOut ? "TIMEOUT" : r.success ? "PASS" : "FAIL";
   return `[t+${Math.round(elapsedSec)}s] ${done}/${total} ${r.arm} ${r.task.split("_")[0]} trial ${r.trial} ${verdict} ${(r.wallMs / 1000).toFixed(1)}s $${r.costUsd.toFixed(3)}`;

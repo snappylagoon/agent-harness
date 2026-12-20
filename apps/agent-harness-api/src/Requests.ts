@@ -1,5 +1,3 @@
-// The requests in flight: one entry per running request with its operation name and start time. The server and the WebSocket
-// register here; the vitals monitor reads it to say what was running when the event loop lagged. Never holds a body.
 import { HostLogKind, HostLogThresholdMs, hostLog, HostLogLevel } from "@agent-harness/core/HostLog";
 
 export type RequestEntry = { readonly op: string; readonly start: number };
@@ -9,7 +7,6 @@ export class RequestTracker {
   private readonly entries = new Map<number, RequestEntry>();
   private next = 0;
 
-  /** Register a request; call the returned function when it ends (it returns the elapsed milliseconds and logs `slow_request` above the threshold when `logSlow` is true). */
   begin(op: string, logSlow = false): () => number {
     const id = (this.next += 1);
     const start = performance.now();
@@ -28,7 +25,6 @@ export class RequestTracker {
     return this.entries.size;
   }
 
-  /** The longest-running requests first, at most `limit`. */
   oldest(limit = 10): RequestSummary[] {
     const now = performance.now();
     return [...this.entries.values()]

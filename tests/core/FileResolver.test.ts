@@ -112,10 +112,8 @@ describe("resolving stored files before the request is built", () => {
     const resolved = await resolveStoredFiles(asked, resolver, capabilities);
     if (isAiCallError(resolved)) throw new Error(resolved.message);
     expect(resolved.messages[0]!.content[1]).toMatchObject({ kind: "file", source: { kind: "bytes", data: new Uint8Array([1, 2, 3]) } });
-    // the chat request carries the bytes, never the reference
     const request = toChatRequest({ messages: resolved.messages, settings: AiResolvedTextSettingsSchema.parse({ modelId: "m", maxOutputTokens: 100 }) });
     expect(request.ok).toBe(true);
-    // what a record keeps holds the reference only, and the stored messages are untouched
     expect(restoreStoredFiles(resolved.messages, resolved.restore)[0]!.content[1]).toMatchObject({ source: { kind: "stored_file", fileId: "f1" } });
     expect(asked[0]!.content[1]).toMatchObject({ source: { kind: "stored_file" } });
   });

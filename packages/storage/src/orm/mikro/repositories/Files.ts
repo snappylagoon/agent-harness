@@ -1,4 +1,3 @@
-/** `MikroSessionFiles`: `ISessionFiles` over MikroORM. Leaf rows: nothing points at them, so no lock beyond the session's. */
 
 import { FileIngestError, FileIngestState, IngestEventKind, ingestSources, ingestTarget } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, SessionFile, SessionFileBlob } from "@agent-harness/sessions";
@@ -57,7 +56,6 @@ export class MikroSessionFiles implements ISessionFiles {
 
   async deleteForSession(sessionId: string): Promise<SessionFileBlob[]> {
     const rows = await this.unit.rows<SessionFile>(SessionFileEntity, { sessionId });
-    // the units (and their vectors and jobs) go first: they point at the rows
     await this.units.deleteForSession(sessionId);
     await this.unit.delete(SessionFileEntity, { sessionId });
     const blobs = new Map<string, SessionFileBlob>();
@@ -99,14 +97,12 @@ export class MikroSessionFiles implements ISessionFiles {
 
   async claimIngest(limit: number, maxAttempts: number, lease: ClaimLease): Promise<SessionFile[]> {
     const now = lease.at.getTime();
-    // a lease that ran out: its worker is gone, which counts as one try
     await run(
       this.unit,
       `update session_files set ingest_attempts = ingest_attempts + 1, ingest_state = ?, ingest_claimed_by = null, ingest_claimed_until = null
         where ingest_state = ? and ingest_claimed_until <= ? and deleted_at is null`,
       [ingestTarget({ kind: IngestEventKind.Lapse }), ...ingestSources({ kind: IngestEventKind.Lapse }), now],
     );
-    // a waiting file tried the most it may be is given up on, whoever lowered the limit
     await run(
       this.unit,
       "update session_files set ingest_state = ?, ingest_error = coalesce(ingest_error, ?) where ingest_state = ? and ingest_attempts >= ?",

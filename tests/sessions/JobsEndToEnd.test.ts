@@ -9,7 +9,6 @@ import { tool } from "@agent-harness/agent/tools/Local";
 import { ScriptedGenerator, answer, toolCall } from "../agent/EngineSupport";
 import { ann, freshEnv, until } from "./ServicesCSupport";
 
-/** A background tool whose work waits for `release()`, then returns `output`. */
 function report(output = "report: 42 rows") {
   let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
@@ -48,33 +47,28 @@ describe("a background tool, run by a real agent in a session", () => {
 
     const first = await generate(world.env, { caller: ann, sessionId: world.session.id, message: "Build the report." });
     await world.uow.commit();
-    // the turn is over, and did not wait for the job
     expect(first.turn.state).toBe("final_answer");
     const [running] = await jobsOf(world);
     expect(running).toMatchObject({ tool: "run_report", state: "running", turnId: first.turn.id });
-    // the model was told the handle, not a result
     const toolResultSeen = JSON.stringify(model.requests[1]!.messages);
     expect(toolResultSeen).toContain(`Started job ${running!.id}`);
 
     release();
     await until(async () => {
       const [job] = await jobsOf(world);
-      return job?.deliveredAt != null && job.delivery !== null /* the claim commits first, the delivery after: wait for both */;
+      return job?.deliveredAt != null && job.delivery !== null ;
     });
     const [done] = await jobsOf(world);
     expect(done).toMatchObject({ state: "succeeded", output: "report: 42 rows", delivery: "continuation" });
     expect(done!.deliveredTurnId).not.toBeNull();
 
-    // the delivered turn continues the origin turn, and its first message is the job's result
     const continued = await world.uow.turns.get(done!.deliveredTurnId!);
     expect(continued?.continuesTurnId).toBe(first.turn.id);
-    // the turn is pending: its message is in its stored request until it runs
     const said = continued!.request?.message;
     expect(typeof said === "string" ? said : aiMessageText(said as never)).toContain(
       `status="done">\nrun_report succeeded\nreport: 42 rows`,
     );
 
-    // the delivery ran the turn itself: nobody calls executeTurn here
     await until(async () => ran.length === 1);
     await Promise.all(ran);
     const after = await world.uow.turns.get(continued!.id);
@@ -96,7 +90,7 @@ describe("a background tool, run by a real agent in a session", () => {
     release();
     await until(async () => {
       const [job] = await jobsOf(world);
-      return job?.deliveredAt != null && job.delivery !== null /* the claim commits first, the delivery after: wait for both */;
+      return job?.deliveredAt != null && job.delivery !== null ;
     });
     const [done] = await jobsOf(world);
     expect(done).toMatchObject({ state: "succeeded", delivery: "new_turn" });
@@ -119,7 +113,7 @@ describe("a background tool, run by a real agent in a session", () => {
     expect(out.canceled).toBe(true);
     await until(async () => {
       const [again] = await jobsOf(world);
-      return again?.deliveredAt != null && again.delivery !== null /* the claim commits first, the delivery after: wait for both */;
+      return again?.deliveredAt != null && again.delivery !== null ;
     });
     const [done] = await jobsOf(world);
     expect(done).toMatchObject({ state: "canceled" });

@@ -20,7 +20,6 @@ test.skipIf(process.platform !== "win32").each([
     expect(run.stderr.toString()).toBe("");
     expect(run.exitCode).toBe(0);
     expect(run.stdout.toString().trim()).toBe(result);
-    // Neither raw nor hex-encoded synthetic bytes may escape the private transport.
     for (const output of [run.stdout, run.stderr]) {
       expect(output.includes(Buffer.from("SYNTHETIC-only-Canary"))).toBe(false);
       expect(output.includes(Buffer.from(Buffer.from("SYNTHETIC-only-Canary").toString("hex")))).toBe(false);

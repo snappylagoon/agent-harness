@@ -5,7 +5,6 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli } from "./Support";
 
-// `agha webhooks`: the wire params of each command, the secret shown once, the delivery table.
 
 const subscription = { id: "whk_1", url: "https://example.com/hook", eventTypes: ["turn.*"], secretRef: "secret:db:webhook_whk_1", enabled: true, disabledReason: null, createdAt: "2026-12-10T10:00:00.000Z" };
 const delivery = { id: "dlv_1", subscriptionId: "whk_1", eventSeq: 3, eventId: "evt_3", attempt: 1, status: "delivered", statusCode: 200, durationMs: 12, error: null, nextAttemptAt: null, createdAt: "2026-12-10T10:00:01.000Z" };

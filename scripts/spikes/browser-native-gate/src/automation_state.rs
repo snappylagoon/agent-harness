@@ -1,6 +1,6 @@
-//! Browser-specific native authority reducer, exercised before the relay ABI is activated.
-//! Bind -> document -> snapshot -> reserve -> dispatch -> finish; revoke is terminal.
-//! Navigation invalidates refs and callbacks; a dispatched mutation is never replayed.
+
+
+
 use std::collections::{BTreeMap, BTreeSet};
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,8 +76,6 @@ enum Interrupted {
     MutationOutcomeUnknown,
 }
 struct Guard {
-    // Exact canonical trusted identity is sealed by the future private claim owner;
-    // this reducer neither parses wire requests nor mints grants/capabilities.
     binding: String,
     controller_epoch: u64,
     expires_ms: u64,
@@ -215,7 +213,6 @@ impl Guard {
         if self.consumed.contains(action_id) {
             return Err(Denied::Replay);
         }
-        // A bounded lease cannot acquire an unbounded replay cache.
         if action_id.is_empty() || action_id.len() > 128 || self.consumed.len() >= 256 {
             return Err(Denied::Invalid);
         }

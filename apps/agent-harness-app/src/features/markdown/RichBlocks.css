@@ -1,4 +1,3 @@
-/* The diagram library owns SVG geometry; surfaces and colors belong to our theme. */
 [data-type="Mermaid"] [data-streamdown="mermaid-block"] {
   margin: 0;
   border: 0;
@@ -6,7 +5,6 @@
   border-top-right-radius: 0;
   background: var(--muted);
 }
-/* Our sticky header replaces the library's language header. */
 [data-type="Mermaid"] [data-streamdown="mermaid-block"] > div:first-child { display: none; }
 [data-type="Mermaid"] svg { color: var(--foreground); }
 [data-type="Mermaid"] svg .node rect,
@@ -28,7 +26,6 @@
 [data-type="Mermaid"] svg .actor-line { stroke: var(--muted-foreground) !important; }
 [data-type="Mermaid"] svg marker path { fill: var(--muted-foreground) !important; stroke: var(--muted-foreground) !important; }
 
-/* One clipped surface with an independent border drawn over sticky children. */
 [data-slot="markdown-rich-block"] {
   position: relative;
   isolation: isolate;
@@ -55,7 +52,6 @@
   padding: calc(var(--rich-block-header-padding-y) + var(--rich-block-header-extra, 0px)) var(--rich-block-header-padding-x) var(--rich-block-header-padding-y);
   transition: padding-top var(--rich-block-header-padding-duration) var(--rich-block-header-padding-ease), border-color 120ms var(--ease-quick-out);
 }
-/* Expanded sticky padding overlays code instead of changing document geometry. */
 [data-code-block="true"] > [data-slot="rich-block-content"] {
   margin-top: calc(-1 * var(--rich-block-header-extra));
   transition: margin-top var(--rich-block-header-padding-duration) var(--rich-block-header-padding-ease);
@@ -64,7 +60,6 @@
 [data-header-position="sticky"][data-code-block="true"] > [data-slot="markdown-block-header"] { border-bottom-color: var(--border); }
 [data-header-position="end"] > [data-slot="markdown-block-header"] { border-radius: 0 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px); }
 
-/* Overlaid controls share the content's grid cell, so no blank header or square table top. */
 [data-floating-controls="true"] { display: grid; grid-template-columns: minmax(0, 1fr); }
 [data-floating-controls="true"] > [data-slot="rich-block-content"],
 [data-floating-controls="true"] > [data-slot="markdown-block-header"] { grid-area: 1 / 1; }

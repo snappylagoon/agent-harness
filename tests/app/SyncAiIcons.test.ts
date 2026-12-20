@@ -8,7 +8,6 @@ import { MODELS_DEV_API, MODELS_DEV_LOGO, OPENROUTER_BRAND, OPENROUTER_MODELS, O
 import type { Get, IconManifest, Reply } from "../../scripts/ai-icons/Lib";
 import { checkFolder, writeFolder } from "../../scripts/SyncAiIcons";
 
-// The icon sync, offline: SVG validation, the monochrome flag, the default icon of models.dev, aliases, and the drift check. No test touches the network.
 
 const enc = (text: string) => new TextEncoder().encode(text);
 const BLACK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1v1z"/></svg>`;
@@ -73,7 +72,6 @@ const reply = (text: string, type = "image/svg+xml"): Reply => ({ status: 200, t
 const json = (value: unknown): Reply => reply(JSON.stringify(value), "application/json");
 const notFound: Reply = { status: 404, type: "text/html", bytes: enc("<html>") };
 
-/** models.dev knows `anthropic` and `xai` and `nogo` (default icon); OpenRouter has brands for `qwen` and `bytedance` and a mono for `qwen`. */
 function fakeGet(overrides: Record<string, Reply> = {}): Get {
   const table: Record<string, Reply> = {
     [MODELS_DEV_API]: json({ anthropic: {}, xai: {}, nogo: {}, sakana: {} }),

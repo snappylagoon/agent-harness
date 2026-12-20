@@ -5,7 +5,6 @@ import type { GitRunner } from "@agent-harness/plugin-projects";
 import { StatusFreshness, countPorcelain, parseLeftRight, readRepoStatus, statusChanged } from "../../packages/host/src/taskfolders/TaskFolderStatus";
 import type { TaskFolderRepoStatus, TaskFolderStatus } from "../../packages/host/src/taskfolders/TaskFolderStatus";
 
-// The pure status reader with a fake git: no process, no sleeping.
 
 const lock = (): GitError => new GitError("git status failed: Unable to create '.git/index.lock': File exists.", ["status"]);
 

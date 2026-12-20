@@ -16,7 +16,6 @@ interface IStorage {
   readonly kind: string;
 }
 
-/** A seam: the `storage` service key, and two interchangeable providers of it. */
 class DrizzleStorage extends Service implements IStorage {
   readonly kind = "drizzle";
   constructor(ctx: Context) {
@@ -37,7 +36,6 @@ function consumer(name: string) {
     log.push(`${name}:apply:${ctx.storage.kind}`);
     ctx.effect(() => () => void log.push(`${name}:dispose`));
   };
-  // a function's `name` is read-only, so it is set by defining the property
   Object.defineProperty(plugin, "name", { value: name });
   return Object.assign(plugin, { inject: ["storage"] });
 }
@@ -46,7 +44,7 @@ describe("Cordis on Bun: services, seams and lifecycle", () => {
   test("a service is provided by key, injected by key, and a consumer waits for it", async () => {
     log.length = 0;
     const root = new Context();
-    const waiting = root.plugin(consumer("a")); // no provider yet: it must not apply
+    const waiting = root.plugin(consumer("a"));
     await Bun.sleep(20);
     expect(log).toEqual([]);
     await root.plugin(DrizzleStorage);
@@ -64,7 +62,6 @@ describe("Cordis on Bun: services, seams and lifecycle", () => {
     expect(log.sort()).toEqual(["a:apply:drizzle", "b:apply:drizzle"]);
     log.length = 0;
 
-    // replace the seam's provider: delete the old plugin, mount the other
     root.registry.delete(DrizzleStorage);
     await Bun.sleep(50);
     expect(log.filter((line) => line.endsWith(":dispose")).sort()).toEqual(["a:dispose", "b:dispose"]);
@@ -108,13 +105,12 @@ describe("Cordis on Bun: services, seams and lifecycle", () => {
     const after = seen.length;
     root.emit("app/ping", "two");
     await Bun.sleep(30);
-    expect(seen.length).toBe(after); // no listener, no timer
+    expect(seen.length).toBe(after);
     await root.fiber.dispose();
   });
 
   test("events: waterfall works as middleware that can wrap and replace the result", async () => {
     const root = new Context();
-    // waterfall(name, ...args, inner): the last argument is the base action; each listener gets (...args, next)
     const cx = root as unknown as { on(name: string, listener: (...args: any[]) => unknown): unknown; waterfall(name: string, ...args: unknown[]): unknown };
     cx.on("app/title", (title: string, next: () => string) => `[${next()}]`);
     cx.on("app/title", (title: string, next: () => string) => `${next()}!`);

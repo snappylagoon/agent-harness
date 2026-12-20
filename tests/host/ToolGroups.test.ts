@@ -7,8 +7,6 @@ import type { GroupedTool } from "@agent-harness/host/methods/ToolGroups";
 import { newToolGroup } from "@agent-harness/sessions/records/index";
 import { fresh } from "../db/support";
 
-// Tool groups (docs/TOOL_GROUPS.md): the pure builder and resolver against a fixed registry of two plugins and two MCP servers,
-// then the three methods over a store.
 
 const tool = (name: string, access: "read" | "write", plugin: string | null, server: string | null = null, enabled = true, tokens = 10) => ({
   name,

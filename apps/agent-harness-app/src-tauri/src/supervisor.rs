@@ -1,8 +1,6 @@
-//! Windows primitives for the external supervisor. Not registered in lib.rs: managed activation is gated.
-//! Compile the disposable harness with `rustc --edition 2021 --cfg supervisor_fixture supervisor.rs`.
-//! No endpoint credentials, user data or app process are read by this harness.
-// This file and its submodules are compiled into several programs (the app, the owner, the publisher, the disposable harnesses), each using a part of them,
-// and `supervisor_fixture` is a flag of the harness build: so a program sees the rest as unused code and the flag as unknown. Neither is a defect.
+
+
+
 #![allow(dead_code, unexpected_cfgs)]
 #[cfg(windows)]
 #[path = "acceptance_credential.rs"]
@@ -158,7 +156,7 @@ pub mod windows_owner {
             reserved: u32,
         ) -> u32;
     }
-    /// Validate the accepted loopback connection before sending a private capability to its peer.
+
     pub fn assert_loopback_peer(
         expected: &ProcessIdentity,
         server_port: u16,
@@ -342,7 +340,7 @@ pub mod windows_owner {
     pub fn verify_private_file(file: &File) -> io::Result<()> {
         verify_acl(file, false)
     }
-    /// Path and file identity come from the retained kernel handle, never from supplied registration text.
+
     pub fn held_file_identity(file: &File) -> io::Result<(std::path::PathBuf, String)> {
         use std::os::windows::ffi::OsStringExt;
         let mut path = vec![0u16; 32768];
@@ -407,7 +405,7 @@ pub mod windows_owner {
         verify_acl(&root, true)
     }
 
-    /// Only creates a fresh directory; an existing/reparse directory is never silently adopted.
+
     pub fn create_restricted_root(path: &Path) -> io::Result<()> {
         let descriptor = Descriptor::new(true)?;
         if unsafe {
@@ -422,8 +420,8 @@ pub mod windows_owner {
         Ok(())
     }
 
-    /// Share mode zero is a kernel-held deployment fence, released on OS process exit.
-    /// Persistent lease metadata is not evidence that an earlier engine exited.
+
+
     pub struct DeploymentLease {
         _file: File,
     }
@@ -450,7 +448,7 @@ pub mod windows_owner {
         pub pid: u32,
         pub created_at: u64,
     }
-    /// Retained desktop identity and executable file object; controller code cannot synthesize a desktop ACK.
+
     pub struct DesktopClient {
         process: File,
         identity: ProcessIdentity,
@@ -550,7 +548,7 @@ pub mod windows_owner {
     pub fn self_identity() -> io::Result<ProcessIdentity> {
         process_identity(std::process::id(), unsafe { GetCurrentProcess() })
     }
-    /// Only the anonymous input pipe created by the retained outer process is accepted.
+
     pub(crate) fn bootstrap_stdin_peer()->io::Result<Option<DesktopClient>>{
         let input=unsafe{GetStdHandle((-10i32)as u32)};
         if input.is_null()||input==INVALID{return Ok(None)}
@@ -637,7 +635,7 @@ pub mod windows_owner {
             thread::sleep(Duration::from_millis(5));
         }
     }
-    /// Cancellation observation of an exact retained client birth; never authorizes a writer or cleanup.
+
     pub fn wait_process_exit(
         expected: &ProcessIdentity,
         deadline: std::time::Instant,
@@ -661,7 +659,7 @@ pub mod windows_owner {
             _ => Err(last()),
         }
     }
-    /// Winsock's provider paths require SystemRoot. Resolve the OS-owned path, never inherit caller env.
+
     pub(crate) fn trusted_system_root() -> io::Result<std::ffi::OsString> {
         use std::os::windows::ffi::OsStringExt;
         let mut buffer = vec![0u16; 32768];
@@ -678,8 +676,8 @@ pub mod windows_owner {
         }
         Ok(value)
     }
-    /// OS launcher primitive: no inherited stdio or parent job policy is assumed to prove survival.
-    /// The disposable launcher test proves this host's process policy; S7 still owns app registration.
+
+
     #[cfg(supervisor_fixture)]
     fn spawn_detached(
         program: &Path,
@@ -690,7 +688,6 @@ pub mod windows_owner {
         let child = Command::new(program)
             .args(args)
             .env_clear()
-            // Fixture-only parent input: OwnedEngine must discard unrelated inherited values.
             .env(
                 "SELF_EDIT_UNRELATED_CANARY",
                 "synthetic-unrelated-environment-canary",
@@ -702,7 +699,7 @@ pub mod windows_owner {
             .spawn()?;
         process_identity(child.id(), child.as_raw_handle())
     }
-    /// Production activation remains unavailable until stable install, app job policy and S6/S7 pass.
+
     pub fn launch_managed_supervisor(
         _stable_program: &Path,
         _private_root: &Path,
@@ -713,8 +710,8 @@ pub mod windows_owner {
             "managed_supervisor_native_integration_unproven",
         ))
     }
-    /// Fixture cleanup compares birth identity on an opened handle. Production recovery additionally
-    /// needs durable job ownership and the deployment lease; this is not a production PID-kill API.
+
+
     #[cfg(supervisor_fixture)]
     fn stop_identity(expected: &ProcessIdentity) -> io::Result<()> {
         unsafe {
@@ -742,14 +739,14 @@ pub mod windows_owner {
         }
     }
 
-    /// The handle, stdin and creation identity remain owned together. Never kill a process looked up by PID.
+
     pub struct OwnedEngine {
         child: Child,
         stdin: Option<ChildStdin>,
         pub identity: ProcessIdentity,
     }
     impl OwnedEngine {
-        /// `stderr_log`: a file the child's standard error is appended to (moved to `<file>.1` first when it is over 5 MB); none discards it.
+
         pub fn spawn(program: &Path, args: &[&str], stderr_log: Option<&Path>) -> io::Result<Self> {
             let system_root = trusted_system_root()?;
             let stderr = match stderr_log {
@@ -801,7 +798,6 @@ pub mod windows_owner {
                 thread::sleep(Duration::from_millis(10));
             }
             self.child.kill()?;
-            // Kill uses the original process handle. Wait is bounded by the kernel signal, not a PID probe.
             let end = Instant::now() + Duration::from_secs(2);
             while Instant::now() < end {
                 if self.child.try_wait()?.is_some() {
@@ -839,7 +835,7 @@ pub mod windows_owner {
             std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
         }
     }
-    /// Validate the OS server birth and its actual DACL before any private request is written.
+
     pub fn private_owner_request(
         name: &str,
         owner: &ProcessIdentity,
@@ -891,7 +887,7 @@ pub mod windows_owner {
         if actual? != *owner {
             return Err(io::Error::other("private_owner_mismatch"));
         }
-        let mode = 2 | 1; // message reads, nonblocking; every operation below has a deadline.
+        let mode = 2 | 1;
         if unsafe { SetNamedPipeHandleState(file.as_raw_handle(), &mode, ptr::null(), ptr::null()) }
             == 0
         {
@@ -946,7 +942,6 @@ pub mod windows_owner {
             }
             let descriptor = Descriptor::new(false)?;
             let path = wide(&format!("\\\\.\\pipe\\{name}"));
-            // FIRST_PIPE_INSTANCE rejects squatting; REJECT_REMOTE_CLIENTS prevents network clients.
             let handle = unsafe {
                 CreateNamedPipeW(
                     path.as_ptr(),
@@ -982,8 +977,6 @@ pub mod windows_owner {
                 let connected =
                     unsafe { ConnectNamedPipe(self.file.as_raw_handle(), ptr::null_mut()) };
                 let error = last().raw_os_error().unwrap_or(0);
-                // In PIPE_NOWAIT mode a successful call only changes disconnected -> listening.
-                // It does not prove that a client has connected.
                 if connected != 0 {
                     continue;
                 }
@@ -991,8 +984,6 @@ pub mod windows_owner {
                     break;
                 }
                 if error == 232 {
-                    // A client can reject identity and close before ConnectNamedPipe observes it.
-                    // ERROR_NO_DATA requires disconnecting the stale instance before accepting anew.
                     unsafe {
                         DisconnectNamedPipe(self.file.as_raw_handle());
                     }
@@ -1009,7 +1000,6 @@ pub mod windows_owner {
                 thread::sleep(Duration::from_millis(5));
             }
             let mut bytes = PrivateFrame([0u8; 32768]);
-            // A client that rejects our identity/ACL must not monopolize the only pipe instance.
             let input_deadline = std::cmp::min(deadline, Instant::now() + Duration::from_secs(1));
             let result = loop {
                 match self.file.read(&mut bytes) {
@@ -1039,8 +1029,6 @@ pub mod windows_owner {
                         }
                         let mut response = reply(input.trim_end_matches(['\r', '\n']), caller?);
                         let result = self.file.write_all(response.as_bytes());
-                        // Private responses may contain a one-shot engine credential. Never retain
-                        // its response allocation after the bounded transport write.
                         unsafe {
                             for byte in response.as_bytes_mut() {
                                 std::ptr::write_volatile(byte, 0)
@@ -1058,8 +1046,6 @@ pub mod windows_owner {
                     Err(error) => break Err(error),
                 }
             };
-            // The bounded client reads before closing. A nonblocking pipe must not discard an unread reply.
-            // A client that never sent a frame has no reply to acknowledge; waiting would only delay the next client.
             let ack_deadline = Instant::now()
                 + if matches!(&result, Err(error) if error.kind() == io::ErrorKind::TimedOut) {
                     Duration::ZERO
@@ -1159,7 +1145,6 @@ pub mod windows_owner {
         let mut child: Option<OwnedEngine> = None;
         let mut accepted: Option<String> = None;
         let mut shutdown = false;
-        // Never start another writer after an interrupted launch, even if a PID no longer resolves.
         let uncertain = root.join("spawn.intent").exists();
         let end = Instant::now() + Duration::from_secs(30);
         while !shutdown && Instant::now() < end {

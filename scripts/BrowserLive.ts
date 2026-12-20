@@ -1,15 +1,3 @@
-// `bun run test:browser-live`: the browser-requests skill with a real Haiku agent in the real desktop app (native Wry/WebView2 pane), from /chat and /projects.
-//
-//   bun scripts/BrowserLive.ts [--fake] [--model=<provider:offering>] [scenario-filter]
-//   --model: default bedrock-eu:eu.anthropic.claude-haiku-5-5 (AWS profile root-dev); ollama:qwen3.5:9b runs on the local Ollama server: no AWS, no cost.
-//
-// Live (default): checks the AWS login of the profile `root-dev` first (never another profile; it never runs `aws sso login`: it stops and says so), starts the
-// built managed desktop app (apps/agent-harness-app/src-tauri/target/debug, `bun run app:desktop:local:build`) on a disposable data folder, and acts as the
-// person through Windows UI Automation (scripts/browser-live/Drive.ps1): new chat on Haiku, the Browser consent tab (exact public origins), the question.
-// It asserts from places the agent does not write: the app's SQLite file (read only) with the tool-call records and the browser action records, the turns'
-// cost and the final answer. The managed app keeps its engine address and token private, so there is no SDK or CDP route into it.
-// Every step prints progress; a wait that does not end prints `STALE: <step>`; the app it started is stopped by pid at the end, in every case.
-// --fake (CI, no AWS, no desktop, no cost): the table tests of the scenarios and the skill (tests/e2e/BrowserSkill.test.ts, tests/host/BrowserSkill.test.ts).
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,7 +41,6 @@ function person(pid: number): Person {
 type Loose = Record<string, unknown>;
 const open = (data: string): Database => new Database(join(data, "agent.db"), { readonly: true });
 
-/** The newest session of the app, its ended turns, and the rows that prove what the agent did. */
 function snapshot(data: string) {
   const db = open(data);
   try {
@@ -78,7 +65,6 @@ const finalAnswer = (messages: readonly Loose[]): string => {
   return ((assistant?.["content"] ?? []) as Loose[]).filter((part) => part["kind"] === "text").map((part) => String(part["text"])).join("\n");
 };
 
-/** Wait until the session has `count` turns and the last one ended; prints a line every 15 s; STALE after `limitMs`. */
 async function turnsEnded(data: string, count: number, label: string, limitMs = 5 * 60_000): Promise<NonNullable<ReturnType<typeof snapshot>>> {
   const begin = Date.now();
   let lastLine = begin;
@@ -117,7 +103,6 @@ async function runScenario(pid: number, data: string, scenario: Scenario, eviden
   return { ok: wrong.length === 0, cost: cost ?? 0 };
 }
 
-/** Wait limit of one turn: a hosted model answers in seconds, a local one may need many minutes. */
 const turnLimit = (model: string): number => (isLocal(model) ? 20 * 60_000 : 5 * 60_000);
 
 async function live(filter: string, model: string): Promise<boolean> {
@@ -138,7 +123,6 @@ async function live(filter: string, model: string): Promise<boolean> {
   const evidence = join(run, "evidence");
   mkdirSync(join(data, "agents"), { recursive: true });
   mkdirSync(evidence, { recursive: true });
-  // no agent copy: the run uses the shipped default agent, which gets the browser tools from the skill (SKILL_TURN_TOOLS)
   const env: Record<string, string> = { ...(process.env as Record<string, string>), AGENT_HARNESS_DATA_DIR: data };
   for (const name of Object.keys(env)) if (name.startsWith("WEBVIEW2_")) delete env[name];
   const app = Bun.spawn([APP], { env, stdin: "ignore", stdout: "ignore", stderr: "ignore" });

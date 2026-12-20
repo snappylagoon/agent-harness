@@ -5,23 +5,8 @@ import { classifyCommand } from "./ShellRisk";
 import { DISCARD_TARGETS, SAFE_PROGRAMS } from "./ShellRules";
 import type { ShellKind } from "./Shell";
 
-/**
- * "Accept edits" for the `bash` tool: does a command only write inside the session's folder? (decision D16 of the FreeHand adoption plan)
- *
- * The `allow` entry that switches the rule on. `bashUnasked` (`Bash.ts`) reads it from the call's permissions; an old client's "Accept edits" mode wrote it (the app no longer offers that mode); the engine still honours it.
- */
 export const BASH_INSIDE_FOLDER = "bash:inside_folder";
 
-/**
- * Whether `command` has at least one write and **every** write target resolves, from the text alone, to a path inside the real `root` that is
- * not a place of secrets: a redirect (`>`, `>>`), `tee`, `sed -i`, the operands of `mv`/`cp`/`rm`/`mkdir`/`touch`, the paths of `Set-Content`,
- * `Add-Content`, `Out-File`, `New-Item`, `Remove-Item`, `Move-Item`, `Copy-Item`. Relative paths are `cwd`'s (the folder the command starts in, `root` by default).
- *
- * It is conservative and static; anything it cannot read, it refuses (the call is asked about, as before): a variable or `~` in a path, a subshell, a
- * substitution, a group or script block, `cd`, a program that is neither a reader nor a known writer (so `curl`, an install, `git`, `python` all fail),
- * the folder itself as a target (`rm -r .`), a path out of the folder (`..`), a `.git` folder, an unclosed quote. A guardrail, not a sandbox: it
- * judges what the command says, and the F6a snapshot is the undo.
- */
 export function writesInsideFolder(command: string, root: string, shell: ShellKind, cwd: string = root): boolean {
   const text = command.replaceAll("\r\n", "\n").trim();
   if (text === "" || text.length > 4000 || text.includes("\0")) {
@@ -54,7 +39,6 @@ export function writesInsideFolder(command: string, root: string, shell: ShellKi
 type Word = { readonly text: string; readonly raw: string; readonly quoted: boolean };
 type Segment = { readonly words: readonly Word[]; readonly redirects: readonly string[] };
 
-/** The text with here-documents and here-strings reduced to a placeholder, or `null` when the body is expanded (a `$` or backtick in it). */
 function withoutBodies(text: string): string | null {
   let bad = false;
   const shellDoc = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$)/g;
@@ -70,7 +54,6 @@ function withoutBodies(text: string): string | null {
   return bad ? null : noString;
 }
 
-/** Split into simple commands and read their words and redirects; `null` for anything not plainly readable. */
 function tokenize(text: string, shell: ShellKind): Segment[] | null {
   const literalSlash = shell === "pwsh" || shell === "powershell" || shell === "cmd";
   const segments: Segment[] = [];
@@ -169,7 +152,6 @@ function tokenize(text: string, shell: ShellKind): Segment[] | null {
       continue;
     }
     if (char === ">" || (char === "&" && next === ">")) {
-      // a leading file descriptor (`2>`) belongs to the redirect, not to a word
       if (active && /^\d+$/.test(text1) && !quoted) {
         text1 = "";
         raw = "";
@@ -189,7 +171,6 @@ function tokenize(text: string, shell: ShellKind): Segment[] | null {
         i += 1;
       }
       if (text.charAt(i + 1) === "&" && /[\d-]/.test(text.charAt(i + 2))) {
-        // `2>&1`: joins streams, writes no file
         i += 2;
         continue;
       }
@@ -231,14 +212,12 @@ function tokenize(text: string, shell: ShellKind): Segment[] | null {
 }
 
 const DIRECTORY_CHANGERS: ReadonlySet<string> = new Set(["cd", "chdir", "pushd", "popd", "set-location", "sl"]);
-/** Readers that only shape a pipeline (the SAFE list has the rest). */
 const FILTERS: ReadonlySet<string> = new Set(["select-object", "sort-object", "out-string", "format-list", "format-table", "printf"]);
 
 type Cmdlet = {
   readonly paths: readonly string[];
   readonly valued: readonly string[];
   readonly switches: readonly string[];
-  /** What each positional word is, in order: a path, or something else; the words beyond are paths. */
   readonly positional: readonly ("path" | "other")[];
 };
 
@@ -262,7 +241,6 @@ const CMDLET_ALIASES: Readonly<Record<string, string>> = {
   mv: "move-item", mi: "move-item", move: "move-item", cp: "copy-item", cpi: "copy-item", copy: "copy-item", ren: "rename-item", rni: "rename-item", clc: "clear-content",
 };
 
-/** The write targets of one command, or `null` when it is not a reader or a writer this file knows. */
 function segmentTargets(segment: Segment, shell: ShellKind): string[] | null {
   const targets = segment.redirects.filter((one) => !DISCARD_TARGETS.test(one));
   const [head, ...args] = segment.words;
@@ -270,7 +248,6 @@ function segmentTargets(segment: Segment, shell: ShellKind): string[] | null {
     return targets;
   }
   if (head.quoted && args.length === 0) {
-    // a string as the first stage of a pipeline: `"text" | Out-File x`
     return targets;
   }
   const name = head.text.toLowerCase().replace(/\.exe$/, "");
@@ -291,7 +268,6 @@ function segmentTargets(segment: Segment, shell: ShellKind): string[] | null {
   return null;
 }
 
-/** The targets of a program that writes (`null`: not readable), or `undefined` when it is not a writer. */
 function ownWrites(name: string, args: readonly Word[], shell: ShellKind, powershell: boolean): string[] | null | undefined {
   if (powershell) {
     const cmdlet = CMDLET_ALIASES[name] ?? name;
@@ -310,7 +286,6 @@ function ownWrites(name: string, args: readonly Word[], shell: ShellKind, powers
   return ["rm", "mv", "cp", "mkdir", "touch", "rmdir"].includes(name) ? operands(args, /^-./, name) : undefined;
 }
 
-/** The operands of a unix style command: every word that is not a flag. A target-directory flag (`cp -t`) is not readable here. */
 function operands(args: readonly Word[], flag: RegExp, name: string): string[] | null {
   const found: string[] = [];
   let ended = false;
@@ -328,7 +303,6 @@ function operands(args: readonly Word[], flag: RegExp, name: string): string[] |
   return found.length === 0 ? null : found;
 }
 
-/** `sed -i`: the files after the script (or after every `-e`); without `-i` it writes nothing. */
 function sedTargets(args: readonly Word[]): string[] | null {
   let inPlace = false;
   let scripted = false;
@@ -356,14 +330,12 @@ function sedTargets(args: readonly Word[]): string[] | null {
   if (!scripted) {
     scripts.push(files.shift() ?? "");
   }
-  // a `w` or `e` command or flag writes or runs something the targets do not show
   if (scripts.some((script) => /(?:^|[;\n/])\s*[0-9,$]*[we]\s|\/[0-9gpiI]*[we]\s*$/.test(script))) {
     return null;
   }
   return files.length === 0 ? null : files;
 }
 
-/** The path words of a PowerShell cmdlet call (`-Path`, `-LiteralPath`, `-Destination`, positional), or `null` on a parameter it does not know. */
 function cmdletTargets(spec: Cmdlet, args: readonly Word[]): string[] | null {
   const found: string[] = [];
   let at = 0;
@@ -400,9 +372,7 @@ function cmdletTargets(spec: Cmdlet, args: readonly Word[]): string[] | null {
   return found.length === 0 ? null : found;
 }
 
-/** Whether the path `word` is, resolved from `base`, inside `rootReal` (not the folder itself), not in a `.git` folder and not a place of secrets. */
 function insideRoot(word: string, rootReal: string, base: string): boolean {
-  // a glob that can match `..`, and an alternate data stream (`x.txt:stream`)
   if (word === "" || /(?:^|[\\/])\.{1,2}\*$/.test(word) || word.slice(/^[A-Za-z]:/.test(word) ? 2 : 0).includes(":")) {
     return false;
   }

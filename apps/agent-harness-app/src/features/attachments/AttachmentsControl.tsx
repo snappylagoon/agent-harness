@@ -10,13 +10,9 @@ import { Tip } from "../sidebar/Tip";
 import { useSessionFiles } from "./useSessionFiles";
 import { useUploadQueue } from "./useUploadQueue";
 
-// The chat header's Attachments button and the dialog it opens. The dialog is a shell here and its body is its own chunk (`AttachmentsBody`, the
-// same panels as the Attachments screen), loaded when the dialog first opens, so none of it is in the entry chunk. The upload queue lives here, so
-// it survives closing the dialog. The count on the button is the session's files, from the query the panel uses.
 
 const Body = lazy(() => import("./AttachmentsBody").then((module) => ({ default: module.AttachmentsBody })));
 
-/** Fully controlled: the screen owns whether the dialog is open (it is one of its overlays), so the button and the composer's "+" menu open the same one. */
 export function AttachmentsControl({ sessionId, open, onOpenChange: setOpen }: { sessionId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
   const queue = useUploadQueue(sessionId);
   const { files } = useSessionFiles(sessionId);

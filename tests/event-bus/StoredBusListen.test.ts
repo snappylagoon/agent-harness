@@ -24,10 +24,8 @@ afterEach(async () => {
 
 type Sql = { execute(sql: string, params?: unknown[]): Promise<unknown> };
 
-/** The raw connection of the store: a statement outside the event log's repository (so it sends no NOTIFY). */
 const sqlOf = (opened: TestStore): Sql => (opened.storage as unknown as { mikro: { em: { getConnection(): Sql } } }).mikro.em.getConnection();
 
-/** Resolves with the next event of a subscription and the time it arrived. */
 async function nextEvent(source: StoredBus): Promise<{ one: BusEvent; at: number }> {
   const iterator = source.subscribe(["proc.*"])[Symbol.asyncIterator]();
   const next = await Promise.race([iterator.next(), Bun.sleep(10_000).then(() => "STALE: no event")]);
@@ -56,9 +54,8 @@ describe.skipIf(!ON_SERVER)("StoredBus LISTEN/NOTIFY wake-up (PostgreSQL)", () =
     bus = await createStoredBus(store.storage, { pollMs: 60_000 });
     const arrival = nextEvent(bus);
     const sql = sqlOf(store);
-    await Bun.sleep(100); // the subscription has read its starting head
+    await Bun.sleep(100);
     await sql.execute("select pg_terminate_backend(pid) from pg_stat_activity where application_name = ? and datname = current_database()", [LISTENER_NAME]);
-    // appended while no connection listens, and without a NOTIFY: only the catch-up wake after the reconnect finds it
     const table = `"${(store.schema ?? "public").replaceAll('"', '""')}".events`;
     await sql.execute(`insert into ${table} (id, type, source, subject, time, data) values (?, ?, ?, ?, ?, ?::json)`, ["evt_raw_1", "proc.raw", "test", "raw", new Date().toISOString(), "{}"]);
     const { one } = await arrival;
@@ -78,7 +75,7 @@ describe.skipIf(!ON_SERVER)("StoredBus LISTEN/NOTIFY wake-up (PostgreSQL)", () =
     const uow = (await store.storage.unitOfWork()) as unknown as MikroSessionUnitOfWork;
     await uow.eventLog.append({ ...event("a.in_unit"), id: `evt_${name}`, time: new Date().toISOString() });
     await Bun.sleep(200);
-    expect(wakes).toBe(0); // nothing is delivered before the commit
+    expect(wakes).toBe(0);
     await (name === "commit" ? uow.commit() : uow.rollback());
     await Bun.sleep(300);
     expect(wakes).toBe(expected);

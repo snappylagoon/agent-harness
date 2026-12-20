@@ -5,7 +5,6 @@ import { keys } from "../../client/Query";
 import { ingestOf } from "../files/Ingest";
 import { usePollWhile } from "../files/Uploads";
 
-/** The files of a session, looked at again while one is still being read. The panel and the chat header's count share its query key. */
 export function useSessionFiles(sessionId: string | null) {
   const client = useClient();
   const list = useQuery({

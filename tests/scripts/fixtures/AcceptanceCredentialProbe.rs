@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-//! Actual private anonymous input + OS-birth named-pipe transport. Synthetic bytes only.
+
 #[path = "../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
 mod native;
 use native::{
@@ -265,7 +265,6 @@ fn main() -> io::Result<()> {
     )
     .is_err());
     let credential = EngineCredential::from_response(request(&scope().fetch_frame()?)?)?;
-    // The test compares actual received bytes in process; never emits the canary or its digest.
     assert_eq!(credential.engine_bytes(), canary.as_bytes());
     drop(credential);
     assert_eq!(request(&scope().fetch_frame()?)?, "REFUSED");

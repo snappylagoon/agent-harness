@@ -1,10 +1,5 @@
 import { ReviewCollection } from "./Names";
 
-/**
- * The manifests of the four collections, pure plain data (docs/BUNDLE_CONTRACT.md): tests and the live proof import them. Table
- * tier, so every property is a declared field (a table keeps only its fields). An absent text is "" and an absent number 0.
- * The API is open for read and write; the `data` row still has to list `code-review/<collection>` in `apiAllow`.
- */
 
 const SCOPES = ["session", "project"] as const;
 
@@ -31,7 +26,6 @@ export function reviewsManifest() {
       title: { type: "text" },
       background: { type: "text" },
       effort: { type: "text" },
-      /** A `ReviewDepth`; "" (a row of version 1) reads as the default depth. Add-only: the table gets the column by itself. */
       depth: { type: "text" },
       failure: { type: "text" },
       files_selected: { type: "int" },
@@ -97,19 +91,15 @@ export function findingsManifest() {
       note: { type: "text" },
       pre_existing: { type: "bool" },
       failure_scenario: { type: "text" },
-      /** A `FindingVerdict`; "" when no verification ran. */
       verdict: { type: "text" },
       blocking: { type: "bool" },
-      /** A `BlockingReason`; "" when the finding does not block. */
       blocking_reason: { type: "text" },
-      /** The id of the finding this one revises; "" for none. */
       revises: { type: "text", index: true },
     },
     api: "read_write",
   } as const;
 }
 
-/** One row per (review id, head sha): the merge gate. `counts` and `blocking_findings` are JSON text. Times are epoch ms. */
 export function gatesManifest() {
   return {
     name: ReviewCollection.Gates,

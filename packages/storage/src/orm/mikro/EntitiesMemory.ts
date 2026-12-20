@@ -1,7 +1,3 @@
-/**
- * The mikro adapter's schema, part: memories, memory changes and tombstones. Same rules as `EntitiesCore.ts`: one `EntitySchema`
- * per table (`Columns.ts`), property for property the record's fields.
- */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
@@ -84,7 +80,6 @@ export const SessionMemoryTombstoneEntity: EntitySchema<any> = table(
   { indexes: [{ name: "ix_session_memory_tombstones_boundary", properties: ["tenant", "agentRef", "statementHash"] }] },
 );
 
-// The label registry: a table of its own, so `createSchema` adds it to an existing store. A name is unique per tenant, kept lower case.
 export const SessionMemoryLabelEntity: EntitySchema<any> = table(
   "SessionMemoryLabel",
   "memory_labels",
@@ -102,10 +97,8 @@ export const SessionMemoryLabelEntity: EntitySchema<any> = table(
   { uniques: [{ name: "uq_memory_labels_tenant_name", properties: ["tenant", "name"] }] },
 );
 
-/** This group's entities, in the order `createSchema` may make them. */
 export const MEMORY_ENTITIES: readonly EntitySchema<any>[] = [SessionMemoryEntity, SessionMemoryChangeEntity, SessionMemoryTombstoneEntity, SessionMemoryLabelEntity];
 
-/** A record's fields, from its `newX` factory, with the entity that stores it. */
 export const MEMORY_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   SessionMemory: {
     entity: SessionMemoryEntity,

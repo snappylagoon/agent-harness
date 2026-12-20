@@ -11,7 +11,7 @@ import { inLog, openTestStore, type TestStore } from "../event-bus/StoreSupport"
 import { seedSession } from "../db/support";
 
 const who = (id: string) => AiCallerSchema.parse({ id });
-const OWNER = who("sam"); // owns the session
+const OWNER = who("sam");
 const PROJECT_OWNER = who("pat");
 const EDITOR = who("ed");
 const VIEWER = who("vi");
@@ -22,7 +22,6 @@ afterEach(async () => {
   for (const store of stores.splice(0)) await store.close();
 });
 
-/** A store with a project (owned by `pat`, with an editor and a viewer), a session bound to it and one that is not, and the env. */
 async function world(policy: (roles: ReadonlyMap<string, ProjectRole>) => IAccessPolicy = (roles) => new ProjectTeam(null, () => roles)) {
   const store = await openTestStore();
   stores.push(store);

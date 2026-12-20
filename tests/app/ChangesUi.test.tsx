@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
 import { cleanup, fireEvent, render, releaseDom, waitFor, within } from "./Dom";
 
 import { AgentError } from "@agent-harness/client-sdk";
@@ -19,7 +18,6 @@ import { TurnCard } from "@agent-harness/app/features/chat/TurnCard";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
-// The Changes pane and the chip of a turn card against a fake client: the list, a file's diff, the undo with its confirmation, a refusal and a folder with no snapshots.
 
 releaseDom();
 
@@ -43,7 +41,6 @@ const BRANCH = { repos: [{ repo: "web", branch: "feat", base: "main", files: [{ 
 
 type Fake = { client: AgentClient; calls: { method: string; params: unknown }[] };
 
-/** The three methods of the F6b wire; the host's answers are the arguments. */
 function fake(list: unknown, undo: () => unknown = () => ({ undone: [{ path: "src/b.ts", status: "modified" }] })): Fake {
   const calls: Fake["calls"] = [];
   const note = <T,>(method: string, answer: () => T) => async (params: unknown): Promise<T> => {
@@ -62,7 +59,6 @@ const mount = (client: AgentClient, children: React.ReactNode) =>
     </ClientProvider>,
   );
 
-/** The element of `selector`, waited for (a null answer does not make `waitFor` wait). */
 const found = (root: HTMLElement, selector: string): Promise<HTMLElement> =>
   waitFor(() => {
     const element = root.querySelector<HTMLElement>(selector);

@@ -9,7 +9,6 @@ import { AiToolInvocationSchema, aiToolListOf } from "@agent-harness/agent/tools
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { bashWrites } from "@agent-harness/agent/tools/WriterGate";
 
-// The one-writer gate: a session that is not the writer of its task folder cannot write there, and can still read.
 
 const WRITER = "writer-session-1";
 const base = mkdtempSync(join(tmpdir(), "ah-gate-"));

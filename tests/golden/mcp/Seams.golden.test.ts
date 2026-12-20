@@ -1,3 +1,4 @@
+// G30 (offline)
 import { goldenLabel } from "../support/Titles";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -15,9 +16,6 @@ import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { ScriptedGenerator, answer } from "../../agent/EngineSupport";
 import { PLUGIN_EVENTS, collectPluginEvents } from "../support/PluginEvents";
 
-// G30 (offline): the MCP and skills seams hold together, seen through the plugin events the journal does not carry: `mcp_install` on a real stdio server,
-// `skill_write` live without a restart, and the marketplace install flow. The behaviour of each is held by tests/mcp/Install.test.ts,
-// tests/seams/SkillAuthored.test.ts and tests/host/Marketplace.test.ts; this one holds that none of them warns, refuses or breaks a bundle.
 
 const STDIO_SCRIPT = resolve("tests/mcp/fixtures/StdioServer.ts");
 const kernels: IKernel[] = [];
@@ -30,7 +28,6 @@ afterEach(async () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
-      // a temp file the OS still holds (the libSQL file on Windows)
     }
   }
 });

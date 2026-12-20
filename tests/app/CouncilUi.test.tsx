@@ -265,6 +265,24 @@ test("the project chat's New session menu starts a Council with the selected age
   const { client } = createDemoBackend({ validate: true });
   const project = await client.projects.create({ name: "Council menu project" });
   const { session: existing } = await client.sessions.create({ project: project.id });
+  const offerings = await client.models.list({});
+  const offered = offerings.items[0]!;
+  const speechList = spyOn(client.models, "list").mockResolvedValue({
+    ...offerings,
+    items: [...offerings.items,
+      { ...offered, address: "local:whisper-tiny", name: "Whisper Tiny", capabilities: { input: { modalities: ["audio"] }, output: { modalities: ["text"] } } },
+      { ...offered, address: "local:tts", name: "Speech generation", capabilities: { input: { modalities: ["text"] }, output: { modalities: ["audio"] } } },
+    ],
+  });
+  const nativeModels = await client.harnesses.models({});
+  const models = spyOn(client.harnesses, "models").mockResolvedValue({
+    harnesses: nativeModels.harnesses.map((row) => ({
+      ...row,
+      models: row.models.map((model) => model.id === "sonnet"
+        ? { ...model, reasoning: { supportedEfforts: ["low", "medium", "high"], defaultEffort: "low" } }
+        : model),
+    })),
+  });
   const list = offerCouncil(client);
   const collection = spyOn(client.pluginData, "collection").mockReturnValue({ all: async function* () {} } as never);
   const create = spyOn(client.sessions, "create");
@@ -286,10 +304,22 @@ test("the project chat's New session menu starts a Council with the selected age
     expect(member.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("code-reviewer");
     expect(member.queryByRole("combobox", { name: "Skills" })).toBeNull();
     expect(member.queryByRole("button", { name: "System prompt" })).toBeNull();
-    fireEvent.click(member.getByRole("button", { name: "Harness" }));
-    fireEvent.click(await view.findByRole("menuitemradio", { name: /Claude Code/ }));
     fireEvent.click(member.getByRole("button", { name: "Model" }));
-    fireEvent.click(await view.findByRole("button", { name: /^Sonnet/ }));
+    const chatModels = within(await view.findByRole("group", { name: "Models" }));
+    expect(chatModels.queryByText("Whisper Tiny")).toBeNull();
+    expect(chatModels.queryByText("Speech generation")).toBeNull();
+    const harness = within(await view.findByRole("region", { name: "Harness" }));
+    fireEvent.click(harness.getByRole("button", { name: "Claude Code" }));
+    const choices = within(await view.findByRole("group", { name: "Models" }));
+    fireEvent.click(choices.getByRole("button", { name: /^Sonnet.*Token limits/ }));
+    fireEvent.keyDown(view.getByLabelText("Reasoning level"), { key: "ArrowRight" });
+    expect(member.getByRole("button", { name: "Model" }).textContent).toContain("Sonnet Medium");
+    fireEvent.click(choices.getByRole("button", { name: /^Haiku.*Token limits/ }));
+    expect((view.getByLabelText("Reasoning level") as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(choices.getByRole("button", { name: /^Sonnet.*Token limits/ }));
+    fireEvent.keyDown(view.getByLabelText("Reasoning level"), { key: "ArrowRight" });
+    fireEvent.click(member.getByRole("button", { name: "Model" }));
+    expect(member.getByRole("button", { name: "Model" }).getAttribute("aria-expanded")).toBe("false");
     const chair = within(board.getByRole("group", { name: "Chair" }));
     fireEvent.click(chair.getByRole("combobox", { name: "Choose agent" }));
     fireEvent.click(await view.findByRole("option", { name: /researcher/i }));
@@ -303,12 +333,12 @@ test("the project chat's New session menu starts a Council with the selected age
     expect(run.mock.calls[0]?.[0]).toMatchObject({ sessionId, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true });
     const args = run.mock.calls[0]?.[0]?.arguments as Record<string, string>;
     expect(JSON.parse(args.roster!)).toEqual({
-      members: [{ kind: MemberKind.Agent, agentId: "code-reviewer", harness: HarnessId.ClaudeCode, model: "sonnet" }],
+      members: [{ kind: MemberKind.Agent, agentId: "code-reviewer", harness: HarnessId.ClaudeCode, model: "sonnet", reasoning: "medium" }],
       chair: { kind: MemberKind.Agent, agentId: "researcher", harness: HARNESS_NAME },
     });
     expect(turn.mock.calls[0]?.[0]).toMatchObject({ sessionId, message: "Review the release" });
     await waitFor(() => expect(window.location.hash).toContain(`/sessions/${sessionId}`));
-  } finally { cleanup(); list.mockRestore(); collection.mockRestore(); create.mockRestore(); turn.mockRestore(); run.mockRestore(); await client.close(); }
+  } finally { cleanup(); speechList.mockRestore(); models.mockRestore(); list.mockRestore(); collection.mockRestore(); create.mockRestore(); turn.mockRestore(); run.mockRestore(); await client.close(); }
 }, 20000);
 
 test("a Council member’s question follows the starting input in the transcript", async () => {

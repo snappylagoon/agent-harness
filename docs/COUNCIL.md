@@ -2,7 +2,7 @@
 
 ## Council sessions
 
-Choose **Council** from the **New session** dropdown or on the new-session screen. Use each card's header to pick **Custom** or an existing agent. **Custom** lets you choose the harness, model, prompt, and skills. Existing agents use their saved prompt and skills, with optional harness and model overrides. Write the first message in the composer, then select **Send to Council** to save the roster and start the session.
+Choose **Council** from the **New session** dropdown or on the new-session screen. Use each card's header to pick **Custom** or an existing agent. Use the model picker to choose a harness, model, and reasoning level for each member and the chair. **Custom** also lets you select a prompt and skills. Existing agents use their saved prompt and skills, with optional harness, model, and reasoning overrides. Write the first message in the composer, then select **Send to Council** to save the roster and start the session.
 
 Use **Presets** in the Council header to save the complete member roster and chair under one name. Loading a preset replaces the board. Saved presets are available in Council sessions and one-off runs for your account.
 

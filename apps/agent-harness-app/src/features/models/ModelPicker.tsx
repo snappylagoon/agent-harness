@@ -26,7 +26,7 @@ import { LimitsView } from "./LimitsView";
 
 export const FIELD_STORAGE_KEY = "models.field";
 
-export type ReasoningProp = { readonly value: string; readonly onChange: (level: string) => void };
+export type ReasoningProp = { readonly value: string; readonly onChange: (level: string) => void; readonly onReset?: () => void };
 
 export type ModelListProps = {
   readonly input: RefObject<HTMLInputElement | null>;
@@ -72,6 +72,7 @@ export type ModelPickerProps = {
   readonly defaultAddress?: string;
   readonly filter?: (entry: ModelEntry) => boolean;
   readonly reasoning?: ReasoningProp;
+  readonly pinned?: ReactNode;
   readonly disabled?: boolean;
   readonly ariaLabel?: string;
   readonly id?: string;
@@ -87,7 +88,7 @@ export function labelOf(entries: readonly ModelEntry[], value: string, emptyLabe
   return entry === undefined ? { text: value, offered: false } : { text: entry.name, offered: true };
 }
 
-export function ModelPicker({ entries: choices, value, onChange, emptyLabel, defaultAddress, filter, reasoning, disabled, ariaLabel = "Choose model", id, variant = "field", storageKey }: ModelPickerProps) {
+export function ModelPicker({ entries: choices, value, onChange, emptyLabel, defaultAddress, filter, reasoning, pinned, disabled, ariaLabel = "Choose model", id, variant = "field", storageKey }: ModelPickerProps) {
   const offerings = useOfferings();
   const entries = useMemo(() => choices ?? (offerings.data ?? []).map(entryOf), [choices, offerings.data]);
   const input = useRef<HTMLInputElement>(null);
@@ -96,15 +97,17 @@ export function ModelPicker({ entries: choices, value, onChange, emptyLabel, def
   const effective = value === "" && defaultAddress !== undefined && entries.some((one) => one.address === defaultAddress) ? defaultAddress : value;
   const shown = labelOf(entries, effective, emptyLabel);
   const entry = entries.find((one) => one.address === effective);
+  const effort = reasoning === undefined ? "" : carryEffort(entry, reasoning.value);
+  const title = [shown.text, effort === "" ? "" : effortLabel(effort, entry?.groupId.startsWith("harness:"))].filter(Boolean).join(" ");
   const marked = defaultAddress !== undefined && effective === defaultAddress;
   const keyed = storageKey ?? (variant === "field" ? FIELD_STORAGE_KEY : undefined);
   const content = (onChoose: (address: string) => void, kind: "popover" | "field") => (
-    <ModelList input={input} entries={entries} value={value} onChoose={onChoose} emptyLabel={emptyLabel} variant={kind} {...(defaultAddress === undefined ? {} : { defaultAddress })} {...(filter === undefined ? {} : { filter })} {...(reasoning === undefined ? {} : { reasoning })} {...(keyed === undefined ? {} : { storageKey: keyed })} />
+    <ModelList input={input} entries={entries} value={value} onChoose={onChoose} emptyLabel={emptyLabel} variant={kind} {...(defaultAddress === undefined ? {} : { defaultAddress })} {...(filter === undefined ? {} : { filter })} {...(reasoning === undefined ? {} : { reasoning })} pinned={pinned} {...(keyed === undefined ? {} : { storageKey: keyed })} />
   );
   const face = (
     <>
       {effective === "" ? <Mark name="" /> : <Mark name={entry?.groupName ?? effective} icon={iconOf(entry, effective)} />}
-      <span className="min-w-0 truncate text-left">{shown.text}</span>
+      <span title={title} className="min-w-0 truncate text-left">{title}</span>
       {marked ? <DefaultMark /> : null}
       <span className="flex-1" />
       {shown.offered ? null : <span className="shrink-0 text-xs text-muted-foreground">not offered</span>}
@@ -118,7 +121,7 @@ export function ModelPicker({ entries: choices, value, onChange, emptyLabel, def
         <PopoverContent align="start" initialFocus={input} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
           {content((address) => {
             onChange(address);
-            setOpen(false);
+            if (reasoning === undefined) setOpen(false);
           }, "popover")}
         </PopoverContent>
       </Popover>
@@ -174,7 +177,8 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
   );
   const shown = useMemo(() => visibleGroups(entries, groups, activeChip, query, favorites), [entries, groups, activeChip, query, favorites]);
   const rows = useMemo(() => displayOrder(shown), [shown]);
-  const effort = carryEffort(selected, reasoning?.value ?? "");
+  const reasoningModel = value === "" ? defaultEntry : selected;
+  const effort = carryEffort(reasoningModel, reasoning?.value ?? "");
 
   const pick = (entry: ModelEntry): void => onChoose(entry.address);
   const star = (address: string): void => {
@@ -351,7 +355,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
         )}
       </div>
       {pinned}
-      {reasoning === undefined ? null : <ReasoningControl selected={selected} modelName={selected === undefined ? "" : shortName(selected, groups.find((one) => one.id === selected.groupId))} effort={effort} onChange={reasoning.onChange} stable={pinned !== undefined} />}
+      {reasoning === undefined ? null : <ReasoningControl selected={reasoningModel} modelName={reasoningModel === undefined ? "" : shortName(reasoningModel, groups.find((one) => one.id === reasoningModel.groupId))} effort={effort} onChange={reasoning.onChange} onReset={reasoning.onReset} stable={pinned !== undefined} />}
     </div>
   );
 }
@@ -361,7 +365,7 @@ const providerOfGroup = (group: ModelGroup): string | null => group.entries[0]?.
 const CHIP = FILTER_CHIP;
 
 
-function ReasoningControl({ selected, modelName, effort, onChange, stable = false }: { selected: ModelEntry | undefined; modelName: string; effort: string; onChange: (effort: string) => void; stable?: boolean }) {
+function ReasoningControl({ selected, modelName, effort, onChange, onReset, stable = false }: { selected: ModelEntry | undefined; modelName: string; effort: string; onChange: (effort: string) => void; onReset?: (() => void) | undefined; stable?: boolean }) {
   const levels = selected?.efforts ?? [];
   const at = Math.max(0, levels.findIndex((level) => level === effort));
   const note =
@@ -383,7 +387,9 @@ function ReasoningControl({ selected, modelName, effort, onChange, stable = fals
           <span className="text-muted-foreground">Reasoning</span>
           {levels.length === 0 ? null : <span className="font-medium">{spoken(at)}</span>}
         </span>
-        <span className="truncate text-xs text-muted-foreground">{modelName}</span>
+        {onReset === undefined
+          ? <span className="truncate text-xs text-muted-foreground">{modelName}</span>
+          : <Button type="button" variant="ghost" size="sm" onClick={onReset}>Use default effort</Button>}
       </div>
       <div className="px-1.5">
         <Slider

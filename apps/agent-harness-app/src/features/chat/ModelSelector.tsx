@@ -19,7 +19,7 @@ import { HarnessSection, useHarnessPicker } from "./HarnessSelector";
 import { harnessModelRows } from "./HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../sessions/HarnessChoices";
 import { MODEL_PATH, getIn } from "../settings/TypeSettings";
-import { carryEffort, chipGroups, effortLabel, entryOf, harnessEntries, isTranscriptionOnly, resolvedModel, shortName } from "./Models";
+import { carryEffort, chipGroups, effortLabel, entryOf, harnessEntries, isNonChatOffering, resolvedModel, shortName } from "./Models";
 import { LABEL_HIDDEN, LabelTier } from "./ComposerCompact";
 import { SETTLED, finished, picked, shownChoice } from "./ModelPick";
 import type { Pick, PickStep } from "./ModelPick";
@@ -42,7 +42,7 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
   const harnessStatus = useHarnessStatus();
   const harnessModels = useHarnessModels(onHarness);
   const entries = useMemo(
-    () => (onHarness ? harnessEntries(harnessModelRows((harnessModels.data?.harnesses ?? []).filter((row) => row.harnessId === harness), harnessStatus.data?.harnesses ?? [])) : (offerings.data ?? []).filter((offering) => !isTranscriptionOnly(offering)).map(entryOf)),
+    () => (onHarness ? harnessEntries(harnessModelRows((harnessModels.data?.harnesses ?? []).filter((row) => row.harnessId === harness), harnessStatus.data?.harnesses ?? [])) : (offerings.data ?? []).filter((offering) => !isNonChatOffering(offering)).map(entryOf)),
     [onHarness, harness, harnessModels.data, harnessStatus.data, offerings.data],
   );
   const groups = useMemo(() => chipGroups(entries), [entries]);
@@ -73,8 +73,8 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
 
   const inherited = onHarness || settings.data === undefined ? null : String(getIn(settings.data.settings.effective as never, MODEL_PATH) ?? "");
   const resolvedAddress = resolvedModel(current.model, inherited, entries);
-  const voiceOnly = !onHarness && offerings.data?.some((offering) => offering.address === resolvedAddress && isTranscriptionOnly(offering));
-  const modelAddress = voiceOnly ? "" : resolvedAddress;
+  const textUnavailable = !onHarness && offerings.data?.some((offering) => offering.address === resolvedAddress && isNonChatOffering(offering));
+  const modelAddress = textUnavailable ? "" : resolvedAddress;
   const entry = entries.find((one) => one.address === modelAddress);
   const effort = carryEffort(entry, current.reasoning);
   const name = modelAddress === "" ? "Choose a model" : entry === undefined ? modelAddress : shortName(entry, groups.find((one) => one.id === entry.groupId));

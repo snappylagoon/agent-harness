@@ -1,3 +1,4 @@
+import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { COUNCIL_ID, CouncilCollection, DEFAULT_PRESET, MAX_MEMBERS, MemberKind, builtInPreset, presetSchema } from "@agent-harness/plugin-council/Ui";
@@ -10,7 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/u
 import { Textarea } from "@/components/ui/textarea";
 import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
+import { carryEffort, entryOf, isNonChatOffering } from "../chat/Models";
 import { useOfferings } from "../models/Offerings";
+import { CouncilModelPicker } from "./CouncilModelPicker";
 import { ModelPicker } from "../models/ModelPicker";
 import { useAgentList } from "../pickers/Hooks";
 import { councilKeys, useCouncilPresets, useCouncilSettingsAvailable } from "./useCouncil";
@@ -20,6 +23,7 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
   const queries = useQueryClient();
   const models = useOfferings();
   const agents = useAgentList();
+  const offerings = (models.data ?? []).filter((model) => !isNonChatOffering(model)).map(entryOf);
   const [draft, setDraft] = useState(initial);
   const [recordId, setRecordId] = useState(id);
   const parsed = presetSchema.safeParse(draft);
@@ -47,7 +51,7 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
             <Select value={member.kind} disabled={save.isPending} onValueChange={(kind) => {
               const { role, systemPrompt, skills, tools } = member;
               if (kind === MemberKind.Agent) memberChange(index, { kind, agentId: agents.data?.[0]?.id ?? "explorer", role, systemPrompt, skills, tools });
-              if (kind === MemberKind.Model) memberChange(index, { kind, model: models.data?.[0]?.address ?? draft.chair, role, systemPrompt, skills, tools });
+              if (kind === MemberKind.Model) memberChange(index, { kind, model: offerings[0]?.address ?? draft.chair, role, systemPrompt, skills, tools });
             }}>
               <SelectTrigger aria-label={`Member ${index + 1} kind`}>{member.kind === MemberKind.Model ? "Model" : "Agent"}</SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>
@@ -55,9 +59,11 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
               </SelectContent>
             </Select>
             <div className="min-w-0 flex-1">
-              {member.kind === MemberKind.Model
-                ? <ModelPicker ariaLabel={`Member ${index + 1} model`} variant="popover" value={member.model} emptyLabel="Choose a model" disabled={save.isPending} onChange={(model) => { if (model) memberChange(index, { ...member, model }); }} />
-                : <EntityPicker kind="agents" ariaLabel={`Member ${index + 1} agent`} variant="popover" value={member.agentId} disabled={save.isPending} onChange={(agentId) => memberChange(index, { ...member, agentId })} />}
+              {member.kind === MemberKind.Agent
+                ? <EntityPicker kind="agents" ariaLabel={`Member ${index + 1} agent`} variant="popover" value={member.agentId} disabled={save.isPending} onChange={(agentId) => memberChange(index, { ...member, agentId, model: undefined, reasoning: undefined })} />
+                : null}
+              <CouncilModelPicker member={member} disabled={save.isPending} chatModel="" defaultLabel="Default model"
+                onChange={(next) => memberChange(index, next)} />
             </div>
           </div>
           <label className="block">Role<Input aria-label={`Member ${index + 1} role`} value={member.role ?? ""} maxLength={80} onChange={(event) => {
@@ -79,7 +85,15 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
       </div>
       <div className="space-y-1">
         <p>Chair model</p>
-        <ModelPicker ariaLabel="Council chair model" variant="popover" value={draft.chair} emptyLabel="Choose a model" disabled={save.isPending} onChange={(chair) => { if (chair) setDraft({ ...draft, chair }); }} />
+        <ModelPicker ariaLabel="Council chair model" variant="popover" entries={offerings} value={draft.chair} emptyLabel="Choose a model" disabled={save.isPending}
+          onChange={(chair) => {
+            if (chair !== "" && chair !== draft.chair) setDraft({ ...draft, chair, chairReasoning: AiReasoningEffortSchema.safeParse(carryEffort(offerings.find((model) => model.address === chair), draft.chairReasoning ?? "")).data });
+          }}
+          reasoning={{
+            value: draft.chairReasoning ?? "",
+            onChange: (choice) => setDraft({ ...draft, chairReasoning: AiReasoningEffortSchema.safeParse(choice).data }),
+            ...(draft.chairReasoning === undefined ? {} : { onReset: () => setDraft({ ...draft, chairReasoning: undefined }) }),
+          }} />
       </div>
       <label className="block">Answer instructions<Textarea aria-label="Council answer instructions" value={draft.instructions} maxLength={2000} onChange={(event) => setDraft({ ...draft, instructions: event.target.value })} /></label>
       {!parsed.success ? <p role="alert" className="text-sm text-destructive">{parsed.error.issues[0]?.message}</p> : null}
@@ -99,7 +113,7 @@ function CouncilSettingsBody() {
   const models = useOfferings();
   const [id, setId] = useState<string>(DEFAULT_PRESET);
   const saved = presets.data?.find((row) => row.id === id);
-  const model = models.data?.[0]?.address;
+  const model = models.data?.find((offering) => !isNonChatOffering(offering))?.address;
   const initial = saved?.data ?? (model === undefined ? undefined : builtInPreset(id || DEFAULT_PRESET, model));
   const options = new Map(["ask", "plan", "code-plan", "code-review"].map((id) => [id, id]));
   for (const row of presets.data ?? []) options.set(row.id, row.data.name);

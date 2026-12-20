@@ -139,7 +139,7 @@ export class CouncilRunner {
       if (input.roster === undefined && saved === null && brief.model === null) throw new Error("Choose a chat model or save a Council preset first.");
       const preset = saved === null ? builtInPreset(presetId, brief.model ?? "") : presetSchema.parse(saved.data);
       if (preset === undefined) throw new Error(`Unknown Council preset: ${presetId}`);
-      const members = input.roster?.members.map((member) => memberWithModel(member, brief.model)) ?? preset.members;
+      const members = (input.roster?.members ?? preset.members).map((member) => memberWithModel(member, brief.model));
       const count = input.roster?.members.length ?? input.count ?? preset.count;
       if (!Number.isInteger(count) || count < 1 || count > members.length) {
         throw new Error(`Choose between 1 and ${members.length} members.`);
@@ -316,7 +316,7 @@ export class CouncilRunner {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await port.coordinate({
-        runId: run.id, origin: run.brief.origin, member: run.chair ?? { kind: MemberKind.Model, model: run.preset.chair },
+        runId: run.id, origin: run.brief.origin, member: run.chair ?? { kind: MemberKind.Model, model: run.preset.chair, reasoning: run.preset.chairReasoning },
         instructions: run.preset.instructions, prompt: run.focus, signal, mode: CouncilRunMode.Background,
       }, async (parent) => {
         const reports = await prepare(parent);

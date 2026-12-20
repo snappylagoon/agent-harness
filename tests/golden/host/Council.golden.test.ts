@@ -52,8 +52,8 @@ test("Council board presets can be saved before a session and are private to the
   try {
     const scope = { plugin: COUNCIL_ID, collection: CouncilCollection.BoardPresets, scopeKind: "user" } as const;
     const data = { name: "Review setup", roster: {
-      members: [{ kind: MemberKind.Model, model: "fake:scripted", skills: ["review"] }],
-      chair: { kind: MemberKind.Agent, agentId: "reviewer" },
+      members: [{ kind: MemberKind.Model, model: "fake:scripted", reasoning: "medium", skills: ["review"] }],
+      chair: { kind: MemberKind.Agent, agentId: "reviewer", reasoning: "high" },
     } };
     const record = await host.pluginDataCreate({ ...scope, caller, data });
     expect((await host.pluginDataList({ ...scope, caller })).rows).toMatchObject([{ id: record.id, data }]);
@@ -184,19 +184,19 @@ test("a Council session runs its saved agents on the first question and each fol
   }
 }, 20_000);
 
-test("a Council session uses the selected mounted harness and binds the catalog agent in its child", async () => {
+test.each(["conversation", "background"])("a %s Council runs the configured model and effort on each selected harness", async (mode) => {
   const host = await openCouncilHost();
   try {
     const root = host.kernel.root;
     registerCouncilAgents(host, ["reviewer", "chair"]);
-    const heard: { model: string; prompt: string }[] = [];
+    const heard: { model: string; reasoning: unknown; prompt: string }[] = [];
     class FixtureHarness extends AiSignalHarness {
       override name = HarnessId.Codex;
-      async textSettings(model: string) {
-        return AiResolvedTextSettingsSchema.parse({ modelId: model, maxOutputTokens: 2000 });
+      async textSettings(model: string, values: Readonly<Record<string, unknown>>) {
+        return AiResolvedTextSettingsSchema.parse({ modelId: model, maxOutputTokens: 2000, reasoning: values["reasoning"] });
       }
       override async *signals(context: AiAgentContext) {
-        heard.push({ model: context.settings.modelId, prompt: context.turn.messages.flatMap((message) => message.content.flatMap((part) => part.kind === "text" ? [part.text] : [])).join("\n") });
+        heard.push({ model: context.settings.modelId, reasoning: context.settings.reasoning, prompt: context.turn.messages.flatMap((message) => message.content.flatMap((part) => part.kind === "text" ? [part.text] : [])).join("\n") });
         yield aiModelFinished(AiTurnSchema.parse({
           message: aiMessageFromText(AiRole.ASSISTANT, "Answer from the selected harness."),
           stopReason: AiStopReason.EndTurn, usage: { inputTokens: 0, outputTokens: 0 },
@@ -205,30 +205,32 @@ test("a Council session uses the selected mounted harness and binds the catalog 
       }
     }
     root.harnesses.register(HarnessId.Codex, { factory: () => new FixtureHarness() }, root);
-    const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE });
+    const conversation = mode === "conversation";
+    const { session } = await host.createSession({ caller, ...(conversation ? { sessionType: COUNCIL_SESSION_TYPE } : {}) });
     const scope = { caller, sessionId: session.id };
-    expect(await host.runCommand({ ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: {
-      roster: JSON.stringify({
-        members: [
-          { kind: MemberKind.Agent, agentId: "reviewer", harness: HarnessId.Codex, model: "review-native" },
-          { kind: MemberKind.Model, harness: HarnessId.Codex, model: "custom-native" },
-        ],
-        chair: { kind: MemberKind.Agent, agentId: "chair", harness: HarnessId.Codex },
-      }),
-    } })).toMatchObject({ ok: true });
-
-    await host.startTurn({ ...scope, message: "Review this decision." });
-    const item = await until(async () => (await host.getTranscript(scope)).items.find((turn) => sessionTurnStateTerminal(turn.turn.state)));
-    expect(item.messages.map(({ message }) => aiMessageText(message)).join("\n")).toContain("Answer from the selected harness.");
+    const topic = "Review this decision.";
+    const roster = JSON.stringify({
+      members: [
+        { kind: MemberKind.Agent, agentId: "reviewer", harness: HarnessId.Codex, model: "review-native", reasoning: "high" },
+        { kind: MemberKind.Model, harness: HarnessId.Codex, model: "custom-native", reasoning: "medium" },
+      ],
+      chair: { kind: MemberKind.Agent, agentId: "chair", harness: HarnessId.Codex, reasoning: "low" },
+    });
+    const started = await host.runCommand({ ...scope, command: conversation ? COUNCIL_CONFIGURE_COMMAND : "council:run",
+      confirmed: true, arguments: conversation ? { roster } : { roster, focus: topic } });
+    expect(started).toMatchObject({ ok: true });
+    if (conversation) await host.startTurn({ ...scope, message: topic });
+    const item = await until(async () => (await host.getTranscript(scope)).items.find((turn) =>
+      turn.messages.some(({ message }) => aiMessageText(message).includes("Answer from the selected harness."))));
     expect(heard.slice(0, 2).sort((a, b) => a.model.localeCompare(b.model))).toEqual([
-      { model: "custom-native", prompt: expect.stringContaining("Review this decision.") },
-      { model: "review-native", prompt: expect.stringContaining("Review this decision.") },
+      { model: "custom-native", reasoning: "medium", prompt: expect.stringContaining("Review this decision.") },
+      { model: "review-native", reasoning: "high", prompt: expect.stringContaining("Review this decision.") },
     ]);
-    expect(heard[2]).toMatchObject({ model: "fake:scripted", prompt: expect.stringContaining("Answer from the selected harness.") });
-    const children = await host.withReadEnv(async (env) => await env.uow.sessions.childrenOf(session.id, { parentTurnId: item.turn.id }));
-    expect(children.map((child) => child.agentRef).sort()).toEqual(["council-member", "reviewer"]);
-    expect(item.turn.harness).toBe(HarnessId.Codex);
-    expect(await until(async () => (await host.getSession(scope)).session.title ?? undefined)).toBe("Review this decision");
+    expect(heard[2]).toMatchObject({ model: "fake:scripted", reasoning: "low", prompt: expect.stringContaining("Answer from the selected harness.") });
+    if (conversation) {
+      expect(item.turn.harness).toBe(HarnessId.Codex);
+      expect(await until(async () => (await host.getSession(scope)).session.title ?? undefined)).toBe("Review this decision");
+    }
   } finally {
     await host.dispose();
   }

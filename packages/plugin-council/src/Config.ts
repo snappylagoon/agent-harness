@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
+import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 export const COUNCIL_ID = "council";
@@ -31,6 +32,7 @@ const role = label.optional();
 const configuration = {
   role,
   harness: z.enum([HARNESS_NAME, ...HARNESS_IDS]).optional(),
+  reasoning: AiReasoningEffortSchema.optional(),
   systemPrompt: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
   skills: z.array(address).max(16).optional(),
   tools: z.array(z.enum(COUNCIL_READ_TOOLS)).max(COUNCIL_READ_TOOLS.length).optional(),
@@ -40,7 +42,6 @@ const memberOf = (model: z.ZodString) => z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(MemberKind.Model), model, ...configuration }),
   agentOf(model),
 ]);
-const memberSchema = memberOf(address);
 const boardMemberSchema = memberOf(z.string().trim().max(240));
 
 export const rosterSchema = z.strictObject({
@@ -68,9 +69,10 @@ export const referencesSchema = z.array(referenceSchema).max(32);
 
 export const presetSchema = z.strictObject({
   name: label,
-  members: z.array(memberSchema).min(1).max(MAX_MEMBERS),
+  members: z.array(boardMemberSchema).min(1).max(MAX_MEMBERS),
   count: z.number().int().min(1).max(MAX_MEMBERS),
   chair: address,
+  chairReasoning: AiReasoningEffortSchema.optional(),
   instructions: z.string().trim().max(2000),
   minimumReplies: z.number().int().min(1).max(MAX_MEMBERS),
   timeoutSeconds: z.number().int().min(1).max(600),
@@ -79,7 +81,7 @@ export const presetSchema = z.strictObject({
 });
 
 export type Preset = z.infer<typeof presetSchema>;
-export type Member = z.infer<typeof memberSchema>;
+export type Member = z.infer<typeof boardMemberSchema>;
 export type CouncilRoster = z.infer<typeof rosterSchema>;
 export type CouncilReference = z.infer<typeof referenceSchema>;
 

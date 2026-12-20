@@ -67,11 +67,12 @@ export function reasoningOf(capabilities: Readonly<Record<string, unknown>>): Re
   return reasoningChoices(asRecord(asRecord(capabilities["input"])["reasoning"]));
 }
 
-export function isTranscriptionOnly({ capabilities }: Pick<OfferingLike, "capabilities">): boolean {
-  const input = asRecord(capabilities.input).modalities;
-  const output = asRecord(capabilities.output).modalities;
-  return Array.isArray(input) && input.includes(AiFileMedium.Audio) && !input.includes(AiFileMedium.Text)
-    && Array.isArray(output) && output.includes(AiFileMedium.Text);
+export function isNonChatOffering({ capabilities }: Pick<OfferingLike, "capabilities">): boolean {
+  const hasNoText = (values: unknown): boolean => {
+    if (values instanceof Set) return values.size > 0 && !values.has(AiFileMedium.Text);
+    return Array.isArray(values) && values.length > 0 && !values.includes(AiFileMedium.Text);
+  };
+  return hasNoText(asRecord(capabilities.input).modalities) || hasNoText(asRecord(capabilities.output).modalities);
 }
 
 export function entryOf(offering: OfferingLike): ModelEntry {

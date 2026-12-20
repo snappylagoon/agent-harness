@@ -201,7 +201,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
         (parentTurn !== null ? reasoningOf(parentTurn.snapshot["settings"]) : null);
       const leadModel = input.model ?? (this.harnessOverride === undefined ? parentModel : null);
       const switchingModel = input.model !== undefined && input.model !== parentModel;
-      const leadReasoning = switchingModel || this.harnessOverride !== undefined ? null : parentReasoning;
+      const leadReasoning = input.reasoning ?? (switchingModel || this.harnessOverride !== undefined ? null : parentReasoning);
       const baseLabels = prepared?.labels ?? parent.labels;
       const childLabels: Record<string, string> = { ...baseLabels };
       if (this.harnessOverride !== undefined) {

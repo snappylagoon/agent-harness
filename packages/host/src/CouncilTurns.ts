@@ -25,8 +25,12 @@ export function councilTurnWorkflow(host: IHost): NonNullable<SessionEnv["turnWo
       throw new Error("The selected Council harness is unavailable.");
     }
     const model = chair.model || binding?.definitionSnapshot.definition.model;
-    const settings = model === undefined || model === "" ? request.settings
-      : aiAgentConfigOverriddenBy(request.settings ?? AiAgentConfigSchema.parse({}), AiAgentConfigSchema.parse({ generation: { text: { model } } }));
+    const text = {
+      ...(model ? { model } : {}),
+      ...(chair.reasoning === undefined ? {} : { reasoning: chair.reasoning }),
+    };
+    const settings = Object.keys(text).length === 0 ? request.settings
+      : aiAgentConfigOverriddenBy(request.settings ?? AiAgentConfigSchema.parse({}), AiAgentConfigSchema.parse({ generation: { text } }));
     const answer = deferred<Reply | null>();
     let completion: Promise<unknown> | undefined;
     let releaseAbort: (() => void) | undefined;

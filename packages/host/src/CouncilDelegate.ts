@@ -104,6 +104,7 @@ export async function invokeCouncilDelegate(
         signal: input.signal,
         instructions: input.instructions,
         ...(modelOverride === undefined ? {} : { model: modelOverride }),
+        ...(member.reasoning === undefined ? {} : { reasoning: member.reasoning }),
         budget: { maxSeconds: COUNCIL_MAX_SECONDS },
       });
       input.signal.throwIfAborted();

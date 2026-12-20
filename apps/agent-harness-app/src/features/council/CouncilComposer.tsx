@@ -1,27 +1,20 @@
 import { useEffect, useState } from "react";
-import { ChevronDownIcon, PlusIcon, TerminalIcon, Trash2Icon, XIcon } from "lucide-react";
+import { PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { newId } from "@agent-harness/core/BrowserInput";
-import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { builtInPreset, COUNCIL_BOARD_MAX_MEMBERS, DEFAULT_PRESET, MemberKind } from "@agent-harness/plugin-council/Ui";
 import type { CouncilRoster, Member } from "@agent-harness/plugin-council/Ui";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { FadeScroll } from "@/components/ui/fade-scroll";
 
 import { CARD_FRAME, COLUMN_BACKGROUND } from "../board/BoardParts";
 import { AgentAvatar } from "../chat/AgentAvatar";
-import { harnessEntries } from "../chat/Models";
-import { harnessModelRows } from "../chat/HarnessSelectorModel";
 import { SkillIcon } from "../kinds/KindIcons";
-import { ModelPicker } from "../models/ModelPicker";
-import { useHarnessModels } from "../models/UseHarnessModels";
 import { useCouncilAvailable, useCouncilPresets, useCouncilRoster } from "./useCouncil";
+import { CouncilModelPicker } from "./CouncilModelPicker";
 import { CouncilPromptPicker } from "./CouncilPromptPicker";
 import { CouncilBoardPresets } from "./CouncilBoardPresets";
-import { harnessChoices } from "../sessions/HarnessChoices";
-import { useHarnessStatus } from "../settings/UseHarnessStatus";
 
 type BoardMember = { readonly id: string; readonly definition: Member };
 type Board = { readonly members: readonly BoardMember[]; readonly chair: Member };
@@ -30,14 +23,13 @@ type CouncilSetup = { readonly id: string; readonly sessionId: string | null; re
 const modelMember = (model: string): Member => ({ kind: MemberKind.Model, model });
 const customMember: Member = { kind: MemberKind.Model, model: "", harness: HARNESS_NAME };
 const CUSTOM_AGENT = { id: ":custom", label: "Custom", searchText: "Custom" };
-type AgentHarnessId = typeof HARNESS_NAME | (typeof HARNESS_IDS)[number];
 const readyMember = (member: Member): boolean => member.kind === MemberKind.Model || member.agentId.trim() !== "";
 const SKILL_LIMIT = 16;
 
 function catalogOverrides(member: Member): Member {
   if (member.kind === MemberKind.Model) return member;
-  const { agentId, role, model, harness } = member;
-  return { kind: MemberKind.Agent, agentId, role, model, harness: harness ?? HARNESS_NAME };
+  const { agentId, role, model, harness, reasoning } = member;
+  return { kind: MemberKind.Agent, agentId, role, model, reasoning, harness: harness ?? HARNESS_NAME };
 }
 
 export function useCouncilComposer(sessionId: string | null, model: string, sessionRoster = false) {
@@ -55,7 +47,7 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
     chair: catalogOverrides(saved.data?.chair ?? customMember),
   }) : (!presets.isSuccess ? null : {
     members: preset.members.slice(0, Math.min(preset.count, COUNCIL_BOARD_MAX_MEMBERS)).map((definition, index) => ({ id: String(index), definition: catalogOverrides(definition) })),
-    chair: modelMember(preset.chair),
+    chair: { ...modelMember(preset.chair), reasoning: preset.chairReasoning },
   });
   const board: Board | null = current?.edited ?? (current === null ? null : defaults);
   const roster: CouncilRoster | null = board === null ? null : {
@@ -68,7 +60,7 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
     setDraft((latest) => latest === null || latest.id !== current?.id ? latest : { ...latest, edited: change(latest.edited ?? board) });
   };
   return {
-    available, sessionRoster, defaults: sessionRoster ? saved : presets, board, ready,
+    available, sessionRoster, chatModel: model, defaults: sessionRoster ? saved : presets, board, ready,
     setup: current === null ? null : { id: current.id, roster },
     reset: () => setDraft(null),
     open: () => {
@@ -120,7 +112,7 @@ export function CouncilComposerControls({ council, disabled, onSave }: { readonl
                 onChange={(next) => council.edit(id, next)}
                 onRemove={() => council.remove(id)}
                 disabled={disabled}
-                sessionRoster={sessionRoster}
+                sessionRoster={sessionRoster} chatModel={council.chatModel}
               />
             ))}
             {board.members.length < COUNCIL_BOARD_MAX_MEMBERS ? (
@@ -128,7 +120,7 @@ export function CouncilComposerControls({ council, disabled, onSave }: { readonl
             ) : null}
           </FadeScroll>
           <div data-slot="council-chair">
-            <AgentCard title="Chair" member={board.chair} onChange={council.editChair} disabled={disabled} sessionRoster={sessionRoster} />
+            <AgentCard title="Chair" member={board.chair} onChange={council.editChair} disabled={disabled} sessionRoster={sessionRoster} chatModel={council.chatModel} />
           </div>
         </>
       )}
@@ -142,41 +134,14 @@ type AgentCardProps = {
   readonly onRemove?: () => void;
   readonly disabled: boolean;
   readonly sessionRoster: boolean;
+  readonly chatModel: string;
 };
 
-function AgentHarness({ value, onChange, disabled }: { value: AgentHarnessId; onChange: (value: AgentHarnessId) => void; disabled: boolean }) {
-  const status = useHarnessStatus();
-  const choices = harnessChoices(status.data?.harnesses ?? [], value === HARNESS_NAME ? null : value);
-  const current = choices.find((choice) => (choice.value || HARNESS_NAME) === value);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" className="w-full min-w-0 justify-between" variant="outline" aria-label="Harness" disabled={disabled} />}>
-        <TerminalIcon aria-hidden className="text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate text-left">{current?.label ?? value}</span><ChevronDownIcon aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        <DropdownMenuRadioGroup value={value} onValueChange={(next) => {
-          const harness = next === HARNESS_NAME ? HARNESS_NAME : HARNESS_IDS.find((id) => id === next);
-          if (harness !== undefined) onChange(harness);
-        }}>
-          {choices.map((choice) => <DropdownMenuRadioItem key={choice.value} value={choice.value || HARNESS_NAME} disabled={choice.disabled}>{choice.label}</DropdownMenuRadioItem>)}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function AgentCard({ title, member, onChange, onRemove, disabled, sessionRoster }: AgentCardProps) {
+function AgentCard({ title, member, onChange, onRemove, disabled, sessionRoster, chatModel }: AgentCardProps) {
   const horizontal = onRemove === undefined;
   const agentId = member.kind === MemberKind.Agent ? member.agentId : null;
   const selected = agentId ?? CUSTOM_AGENT.id;
   const harness = member.harness ?? HARNESS_NAME;
-  const native = harness !== HARNESS_NAME;
-  const harnessStatus = useHarnessStatus(native);
-  const nativeModels = useHarnessModels(native);
-  const entries = native ? harnessEntries(harnessModelRows(
-    (nativeModels.data?.harnesses ?? []).filter((row) => row.harnessId === harness), harnessStatus.data?.harnesses ?? [],
-  )) : undefined;
   const chooseAgent = (next: string) => {
     if (next === selected) return;
     const { role } = member;
@@ -184,12 +149,6 @@ function AgentCard({ title, member, onChange, onRemove, disabled, sessionRoster 
       ? { kind: MemberKind.Model, model: "", role, harness }
       : { kind: MemberKind.Agent, agentId: next, role, harness });
   };
-  const chooseHarness = (next: AgentHarnessId) => {
-    if (next === harness) return;
-    onChange(member.kind === MemberKind.Agent ? { ...member, harness: next, model: undefined }
-      : { ...member, harness: next, model: "" });
-  };
-
   return (
     <fieldset aria-label={title} className={`${CARD_FRAME} ${COLUMN_BACKGROUND} min-w-0 ${onRemove === undefined ? "" : "w-56 shrink-0"}`}>
       <div className="flex min-h-7 min-w-0 items-center justify-between gap-1">
@@ -205,12 +164,8 @@ function AgentCard({ title, member, onChange, onRemove, disabled, sessionRoster 
         {onRemove === undefined ? null : <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${title}`} disabled={disabled} onClick={onRemove}><Trash2Icon aria-hidden /></Button>}
       </div>
       <div className={`grid min-w-0 gap-2 ${horizontal ? "grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-start" : ""}`}>
-        <AgentHarness value={harness} disabled={disabled} onChange={chooseHarness} />
-        <ModelPicker ariaLabel="Model" variant="popover" entries={entries}
-          emptyLabel={agentId !== null ? "Agent default" : native ? "Harness default" : sessionRoster ? "Default model" : "Chat model"}
-          value={member.model ?? ""} disabled={disabled}
-          onChange={(model) => onChange(member.kind === MemberKind.Agent ? { ...member, model: model || undefined } : { ...member, model })}
-        />
+        <CouncilModelPicker member={member} onChange={onChange} disabled={disabled}
+          chatModel={chatModel} defaultLabel={sessionRoster ? "Default model" : "Chat model"} />
         {agentId === null ? <>
           <CouncilPromptPicker title={title} prompt={member.systemPrompt} disabled={disabled} onChange={(systemPrompt) => onChange({ ...member, systemPrompt })} />
           <EntityPicker kind="skills" variant="popover" multiple ariaLabel="Skills" placeholder="Skills" leading={<SkillIcon aria-hidden className="text-muted-foreground" />} value={member.skills ?? []} disabled={disabled} onChange={(skills) => { if (skills.length <= SKILL_LIMIT) onChange({ ...member, skills }); }} />

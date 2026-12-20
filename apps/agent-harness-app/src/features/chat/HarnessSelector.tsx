@@ -19,7 +19,7 @@ import { HarnessPickEventType, IDLE_HARNESS_PICK, carryModel, composerHarnessCho
 import type { HarnessPick } from "./HarnessSelectorModel";
 import { choiceOf, withChoice } from "./Settings";
 import type { ModelChoice } from "./Settings";
-import { carryEffort, harnessEntries, isTranscriptionOnly } from "./Models";
+import { carryEffort, harnessEntries, isNonChatOffering } from "./Models";
 
 
 type Client = AgentClient;
@@ -28,7 +28,7 @@ async function carriedChoice(client: Client, harness: string, current: ModelChoi
   if (current.model === "" && harness === INHERIT_HARNESS) return current;
   const nativeModels = harness === INHERIT_HARNESS ? [] : (await client.harnesses.models({ harnessId: harness as never })).harnesses[0]?.models ?? [];
   const listed = harness === INHERIT_HARNESS
-    ? (await client.models.list({})).items.filter((offering) => offering.enabled && !isTranscriptionOnly(offering)).map((offering) => offering.address)
+    ? (await client.models.list({})).items.filter((offering) => offering.enabled && !isNonChatOffering(offering)).map((offering) => offering.address)
     : nativeModels.map((model) => model.id);
   const model = carryModel(current.model, listed) || (nativeModels.find((item) => item.isDefault) ?? nativeModels[0])?.id || "";
   const nativeEntry = harnessEntries([{ harnessId: harness, name: harness, models: nativeModels }]).find(entry => entry.address === model);

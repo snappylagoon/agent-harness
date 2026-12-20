@@ -1,7 +1,7 @@
 
 import type { AiAgent } from "./Agent";
 import type { AiAgentEvent } from "./events/Kinds";
-import { assertNever } from "@agent-harness/core";
+import { assertNever, type AiReasoningEffort } from "@agent-harness/core";
 import { AiTurnOutcome } from "./records/Outcome";
 import type { AiAgentResponse } from "./Response";
 import { aiAgentResponseOutputText } from "./Response";
@@ -81,6 +81,7 @@ export interface IAiDelegateRunner {
     readonly issue?: number;
     readonly taskFolder?: string;
     readonly model?: string;
+    readonly reasoning?: AiReasoningEffort;
     readonly budget: { readonly maxSteps?: number; readonly maxSeconds?: number };
     readonly onSession?: (childSessionId: string) => void;
   }): Promise<AiDelegateRun>;

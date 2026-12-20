@@ -40,6 +40,7 @@ import { ModelText } from "../models/AiIcon";
 import { projectRootCheckout, useProjectBranchList, useProjectWorkspaceList, workspaceCheckout, workspacesBySession } from "../workspaces/ProjectCheckouts";
 import type { Checkout } from "../workspaces/ProjectCheckouts";
 import { SessionRowTail } from "./SessionRowTail";
+import { showGitHistory } from "../surfaces/RightSidebarState";
 
 
 export function SortButton() {
@@ -70,7 +71,7 @@ const ROW = "block rounded-lg py-1 outline-none focus-visible:ring-3 focus-visib
 
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
-function Secondary({ row, tier, checkout, running }: { row: SessionRow; tier?: AttentionItem; checkout?: Checkout; running: boolean }) {
+function Secondary({ row, tier, checkout, onHistory }: { row: SessionRow; tier?: AttentionItem; checkout?: Checkout; onHistory?: () => void }) {
   const model = useRowModel(row);
   const owner = ownerLabel(row, useWhoami());
   const agent = agentDisplayName(row.agentRef);
@@ -86,7 +87,7 @@ function Secondary({ row, tier, checkout, running }: { row: SessionRow; tier?: A
           {rowTierLabel(tier)}
         </span>
       )}
-      <SessionRowTail updatedAt={row.updatedAt} checkout={checkout} session={{ id: row.id, running }} />
+      <SessionRowTail updatedAt={row.updatedAt} checkout={checkout} onHistory={onHistory} />
     </span>
   );
 }
@@ -105,8 +106,8 @@ function RowStatus({ indicator }: { indicator: RowIndicator }) {
   );
 }
 
-function SessionItem({ row, current, tier, approval = false, showTier = false, checkout }: {
-  row: SessionRow; current: boolean; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout;
+function SessionItem({ row, current, tier, approval = false, showTier = false, checkout, projectId }: {
+  row: SessionRow; current: boolean; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
 }) {
   const drag = useRowDrag(row.id);
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
@@ -132,7 +133,7 @@ function SessionItem({ row, current, tier, approval = false, showTier = false, c
         </Link>
       </Tip>
       <Secondary row={row} tier={showTier ? tier : undefined} checkout={checkout}
-        running={approval || indicator === RowIndicator.Working || tier?.tier === AttentionTier.NeedsInput} />
+        onHistory={projectId === null ? undefined : () => showGitHistory({ projectId, sessionId: row.id, title: sessionTitle(row) })} />
     </div>
   );
 }
@@ -225,8 +226,8 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
         <ul aria-label="Sessions" className="flex flex-col gap-0.5">
-          {groups.attention.map((row) => withMenu(row, <SessionItem approval row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
-          {groups.rest.map((row) => withMenu(row, <SessionItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
+          {groups.attention.map((row) => withMenu(row, <SessionItem approval row={row} projectId={projectId} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
+          {groups.rest.map((row) => withMenu(row, <SessionItem row={row} projectId={projectId} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
         </ul>
       )}
       {dialogs}

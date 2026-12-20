@@ -28,20 +28,14 @@ export function GitBranchChip({ sessionId, running }: { sessionId: string | null
   return <GitBranchPicker target={target} running={running} />;
 }
 
-export function SessionGitBranchPicker({ sessionId, label, running }: { sessionId: string; label: string; running: boolean }) {
-  return <GitBranchPicker target={{ kind: GitBranchTargetKind.Session, sessionId }} running={running} rowLabel={label} />;
-}
-
-function GitBranchPicker({ target, running, rowLabel }: { target: GitBranchTarget | null; running: boolean; rowLabel?: string }) {
-  const { list, state, pending, readError, dispatch, pick } = useGitBranches(target, running, rowLabel !== undefined);
+function GitBranchPicker({ target, running }: { target: GitBranchTarget | null; running: boolean }) {
+  const { list, state, pending, readError, dispatch, pick } = useGitBranches(target, running);
   const search = useRef<HTMLInputElement>(null);
   const view = gitBranchChipView(list, state, running);
-  const label = rowLabel ?? view?.label;
-  if (label === undefined) return null;
+  if (view === null) return null;
+  const { label } = view;
   const sessionId = target?.kind === GitBranchTargetKind.Session ? target.sessionId : "";
-  const trigger = rowLabel === undefined
-    ? <InputGroupButton type="button" size="xs" className={GIT_BRANCH_CHIP_SIZE} aria-label={view?.ariaLabel} data-slot="git-branch-chip" data-session-id={sessionId} />
-    : <button type="button" className="flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded-sm text-left text-primary hover:underline focus-visible:outline focus-visible:outline-offset-[-1px] [&>svg]:size-3 [&>svg]:shrink-0" aria-label={`Open Git branches: ${rowLabel}`} data-slot="session-branch-action" />;
+  const trigger = <InputGroupButton type="button" size="xs" className={GIT_BRANCH_CHIP_SIZE} aria-label={view.ariaLabel} data-slot="git-branch-chip" data-session-id={sessionId} />;
   return (
     <Popover open={state.phase !== GitBranchPhase.Closed} onOpenChange={(open) => dispatch({ kind: open ? GitBranchEventKind.Opened : GitBranchEventKind.Closed })}>
       <Tip label={view?.tip ?? `Git branches: ${label}`}>
@@ -50,7 +44,7 @@ function GitBranchPicker({ target, running, rowLabel }: { target: GitBranchTarge
           <FadeText className="min-w-0">{label}</FadeText>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent side={rowLabel === undefined ? "top" : "right"} align="start" initialFocus={search} className="w-[min(20rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
+      <PopoverContent side="top" align="start" initialFocus={search} className="w-[min(20rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
         <Command shouldFilter={false} data-slot="git-branch-list">
           <CommandInput ref={search} placeholder={SEARCH_BRANCHES_TEXT} aria-label={SEARCH_BRANCHES_TEXT} value={state.phase === GitBranchPhase.Closed ? "" : state.query} onValueChange={(query) => dispatch({ kind: GitBranchEventKind.QueryChanged, query })} />
           <CommandList scrollbar>

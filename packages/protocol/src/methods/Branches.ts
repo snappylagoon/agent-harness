@@ -3,7 +3,7 @@ import { z } from "zod";
 import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
-import { Id } from "../wire/Primitives";
+import { Id, IsoInstant } from "../wire/Primitives";
 
 
 const str = z.string();
@@ -26,6 +26,25 @@ export const RepoBranches = z.object({
 });
 
 export const branches = methodsOf([
+  defineMethod({
+    method: "sessions.branches.history",
+    transport: "rest",
+    rest: { verb: "GET", route: `${BRANCHES}/history`, status: 200 },
+    summary: "The latest 50 commits reachable from HEAD in each Git checkout of a session, in topological order",
+    params: z.strictObject({ session_id: Id }),
+    result: z.object({ repos: z.array(z.object({
+      path: str,
+      branch: str.nullable(),
+      commits: z.array(z.object({
+        id: str, parent_ids: z.array(str), subject: str, author: str, committed_at: IsoInstant,
+      })),
+    })) }),
+    errors: ["session_not_found", "session_forbidden"],
+    scope: Scope.SessionsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
   defineMethod({
     method: "sessions.branches.list",
     transport: "rest",

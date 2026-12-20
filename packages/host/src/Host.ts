@@ -94,8 +94,8 @@ import { filesFind } from "./methods/FilesFind";
 import { AttentionStamps, followAttention, type AttentionItem } from "./AttentionStamps";
 import { listAttentionOf, type ListAttentionInput } from "./methods/Attention";
 import { branchChangesDiff, branchChangesList } from "./methods/BranchChanges";
-import { branchesList, branchesSwitch, projectBranchesList, projectBranchesSwitch } from "./methods/Branches";
-import type { BranchesInput, BranchesListOutput, BranchesSwitchInput, ProjectBranchesInput, ProjectBranchesSwitchInput, RepoBranches } from "./methods/Branches";
+import { branchesHistory, branchesList, branchesSwitch, projectBranchesList, projectBranchesSwitch } from "./methods/Branches";
+import type { BranchHistory, BranchesInput, BranchesListOutput, BranchesSwitchInput, ProjectBranchesInput, ProjectBranchesSwitchInput, RepoBranches } from "./methods/Branches";
 import type { BranchChangesDiffOutput, BranchChangesListOutput } from "./methods/BranchChanges";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
 import type { TurnChangesDiffInput, TurnChangesDiffOutput, TurnChangesInput, TurnChangesListOutput, TurnChangesUndoInput, TurnChangesUndoOutput } from "./methods/TurnChanges";
@@ -984,6 +984,7 @@ export interface IHost {
   branchChangesList(input: TurnChangesInput): Promise<BranchChangesListOutput>;
   branchChangesDiff(input: TurnChangesInput & { readonly path: string; readonly repo?: string | undefined }): Promise<BranchChangesDiffOutput>;
   branchesList(input: BranchesInput): Promise<BranchesListOutput>;
+  branchesHistory(input: BranchesInput): Promise<BranchHistory>;
   branchesSwitch(input: BranchesSwitchInput): Promise<RepoBranches>;
   projectBranchesList(input: ProjectBranchesInput): Promise<BranchesListOutput>;
   projectBranchesSwitch(input: ProjectBranchesSwitchInput): Promise<RepoBranches>;
@@ -3553,6 +3554,10 @@ class Host implements IHost {
 
   branchesList(input: BranchesInput): Promise<BranchesListOutput> {
     return branchesList(this, input);
+  }
+
+  branchesHistory(input: BranchesInput): Promise<BranchHistory> {
+    return branchesHistory(this, input);
   }
 
   branchesSwitch(input: BranchesSwitchInput): Promise<RepoBranches> {

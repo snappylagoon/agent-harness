@@ -69,6 +69,7 @@ export const keys = {
     turnChanges: (sessionId: string) => ["sessions", "turn_changes", sessionId] as const,
     branchChanges: (sessionId: string) => ["sessions", "branch_changes", sessionId] as const,
     gitBranches: (sessionId: string) => ["sessions", "git_branches", sessionId] as const,
+    gitHistory: (sessionId: string) => ["sessions", "git_history", sessionId] as const,
     transcript: (sessionId: string, timelineId: string | null) => ["sessions", "transcript", sessionId, timelineId] as const,
     reportTurn: (sessionId: string | null, reportId: string) => ["sessions", "transcript", sessionId, "report", reportId] as const,
     thread: (sessionId: string, timelineId: string | null) => ["sessions", "thread", sessionId, timelineId] as const,

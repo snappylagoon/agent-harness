@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { SEARCH_BRANCHES_TEXT } from "@agent-harness/app/features/chat/GitBranchChipState";
 import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetRightSidebar } from "@agent-harness/app/features/surfaces/RightSidebarState";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
@@ -17,7 +16,7 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { INVALIDATES } from "@agent-harness/app/features/events/useBusInvalidation";
 import { WorkspacesTab } from "@agent-harness/app/features/workspaces/WorkspacesTab";
 
-import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
 
 const WAIT = { timeout: 15_000 };
@@ -202,7 +201,7 @@ export function workspacesTabTests(): void {
       await waitFor(() => expect(table.querySelector('[data-slot="project-checkout"]')?.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/), WAIT);
     }, TEST_TIMEOUT);
 
-    test("opens the branch picker and exact worktree from the session row without opening the chat", async () => {
+    test("opens the clicked session's Git history and exact worktree without opening its chat", async () => {
       const opened: string[] = [];
       const restore = setNative({
         notify: async () => undefined,
@@ -224,15 +223,22 @@ export function workspacesTabTests(): void {
         const sidebar = await view.findByRole("list", { name: "Sessions" }, WAIT);
         fireEvent.click(await within(sidebar).findByText("Other chat", {}, WAIT));
         await waitFor(() => expect(window.location.hash).toContain(otherId), WAIT);
-        const branch = await within(sidebar).findByRole("button", { name: "Open Git branches: fix/account" }, WAIT);
+        const branch = await within(sidebar).findByRole("button", { name: "Open Git history: fix/account" }, WAIT);
         const route = window.location.hash;
         expect(branch.closest("a")).toBeNull();
         fireEvent.click(await within(sidebar).findByRole("button", { name: `Open worktree folder: ${worktree}` }, WAIT));
         expect(opened).toEqual([worktree]);
+        fireEvent.click(view.getByRole("button", { name: "Hide the right sidebar" }));
+        await waitUntilGone(() => document.querySelector('[data-surface="sidebar-right"]'), WAIT);
         fireEvent.click(branch);
-        const search = await view.findByPlaceholderText(SEARCH_BRANCHES_TEXT, {}, WAIT);
-        const dialog = search.closest('[role="dialog"]')!;
-        await waitFor(() => expect(dialog.querySelector('[data-branch="fix/account"][data-current="true"]')).not.toBeNull(), WAIT);
+        const timeline = await waitFor(() => {
+          const found = document.querySelector('[role="tabpanel"][aria-label="Git history"]');
+          if (found?.querySelector("li") == null) throw new Error("Git history is loading");
+          return found;
+        }, WAIT);
+        expect(timeline.querySelector("h2")?.textContent).toBe("Repair accounts");
+        expect(timeline.textContent).toContain("Initialize workspace");
+        expect(timeline.textContent).toContain("fix/account");
         expect(window.location.hash).toBe(route);
         expect(window.location.hash).not.toContain(sessionId);
       } finally {

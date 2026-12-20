@@ -81,6 +81,14 @@ describe("a project over REST", () => {
     expect({ status: stale.status, code: stale.json.error.code }).toEqual({ status: 409, code: "project_conflict" });
   });
 
+  test("a session reader can load the checkout's commit history over REST", async () => {
+    const { json } = await call(running, "POST", P, { body: { name: "Git History", repos: [gitRepo("history-repo")] } });
+    const session = await call(running, "POST", `${HARNESS_PREFIX}/sessions`, { body: { project: json.data.id } });
+    const history = await call(running, "GET", `${HARNESS_PREFIX}/sessions/${session.json.data.session.id}/branches/history`, { token: "agha_reader_secret" });
+    expect(history.status).toBe(200);
+    expect(history.json.data).toMatchObject({ repos: [{ branch: "main", commits: [{ subject: "first", parent_ids: [] }] }] });
+  });
+
   const refusals: readonly (readonly [label: string, verb: string, path: string, body: unknown, token: string, status: number, code: string])[] = [
     ["a project that is not there", "GET", `${P}/nope`, undefined, "agha_ann_secret", 404, "project_not_found"],
     ["a path that is not absolute", "POST", `${P}/add`, { path: "relative/folder" }, "agha_ann_secret", 422, "project_path_invalid"],

@@ -1,4 +1,4 @@
-import { FolderTreeIcon, GitBranchIcon, GitForkIcon, UsersIcon } from "lucide-react";
+import { FolderTreeIcon, GitBranchIcon, GitForkIcon, HistoryIcon, UsersIcon } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useEffect, useMemo } from "react";
 
@@ -13,8 +13,9 @@ import { useSidebarProject } from "../sidebar/CurrentProject";
 import { WorkspacesTab } from "../workspaces/WorkspacesTab";
 import { ChildSessionsTable } from "../workspaces/ChildSessionsTable";
 import { ProjectBranchInventory } from "../workspaces/ProjectBranchInventory";
+import { GitHistory } from "../workspaces/GitHistory";
 import { RIGHT_WIDTH_VARIABLE, KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
-import { RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, getRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, useRightSidebar } from "./RightSidebarState";
+import { GIT_HISTORY_TAB, RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, getRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, useRightSidebar } from "./RightSidebarState";
 import { WindowControlsSpace } from "../shell/WindowControls";
 import { dragRegionProps } from "../shell/WindowFrame";
 import { useWindowFrame } from "../shell/WindowFrameState";
@@ -36,7 +37,7 @@ export function RightSidebar() {
   const projectId = useSidebarProject();
   const ctx = useMemo(() => ({ ...(sessionId === undefined ? {} : { sessionId }), ...(projectId === null ? {} : { projectId }) }), [sessionId, projectId]);
   const entries = useSidebarEntries(ctx);
-  const { state, tab } = useRightSidebar();
+  const { state, tab, gitHistory } = useRightSidebar();
   const drag = useResizeDrag((event) => {
     const handle = event.currentTarget;
     const frameNode = handle.closest<HTMLElement>("[data-slot=right-sidebar-frame]");
@@ -103,13 +104,16 @@ export function RightSidebar() {
     return frame(null);
   }
   const withChildren = withFiles && sessionId !== undefined;
-  const tabCount = entries.length + (withFiles ? 3 : 0) + (withChildren ? 1 : 0);
+  const historyTarget = gitHistory?.projectId === projectId ? gitHistory : null;
+  const historySession = withFiles ? historyTarget?.sessionId ?? sessionId : undefined;
+  const historyActive = historySession !== undefined && tab === GIT_HISTORY_TAB;
+  const tabCount = entries.length + (withFiles ? 3 : 0) + (withChildren ? 1 : 0) + (historySession === undefined ? 0 : 1);
   const found = entries.find((entry) => entry.id === tab);
   const workspacesActive = withFiles && tab === WORKSPACES_TAB;
   const branchesActive = withFiles && tab === BRANCHES_TAB;
   const childrenActive = withChildren && tab === CHILD_SESSIONS_TAB;
-  const filesActive = withFiles && !workspacesActive && !branchesActive && !childrenActive && (tab === FILES_TAB || found === undefined);
-  const active = filesActive || workspacesActive || branchesActive || childrenActive ? null : (found ?? entries[0]!);
+  const filesActive = withFiles && !workspacesActive && !branchesActive && !childrenActive && !historyActive && (tab === FILES_TAB || found === undefined);
+  const active = filesActive || workspacesActive || branchesActive || childrenActive || historyActive ? null : (found ?? entries[0]!);
 
   const onKey = (event: KeyboardEvent<HTMLElement>): void => {
     const next = event.key === "ArrowLeft" ? width + KEY_STEP : event.key === "ArrowRight" ? width - KEY_STEP : event.key === "Home" ? SIDEBAR_MIN : event.key === "End" ? SIDEBAR_MAX : null;
@@ -146,6 +150,11 @@ export function RightSidebar() {
                     <UsersIcon className="size-4" />
                   </button>
                 ) : null}
+                {historySession === undefined ? null : (
+                  <button type="button" role="tab" className="app-tab" aria-label="Git history" title="Git history" aria-selected={historyActive} onClick={() => setRightSidebarTab(GIT_HISTORY_TAB)}>
+                    <HistoryIcon className="size-4" />
+                  </button>
+                )}
                 {entries.map((entry) => (
                   <button key={entry.id} type="button" role="tab" className="app-tab" aria-selected={entry.id === active?.id} onClick={() => setRightSidebarTab(entry.id)}>
                     {entry.label ?? entry.id}
@@ -165,6 +174,10 @@ export function RightSidebar() {
           ) : branchesActive ? (
             <div role="tabpanel" aria-label="Git branches" className="min-h-0 flex-1 overflow-auto">
               <ProjectBranchInventory key={projectId} projectId={projectId!} />
+            </div>
+          ) : historyActive ? (
+            <div role="tabpanel" aria-label="Git history" className="min-h-0 flex-1 overflow-auto">
+              <GitHistory key={historySession} sessionId={historySession} title={historyTarget?.title} />
             </div>
           ) : childrenActive ? (
             <div role="tabpanel" aria-label="Child sessions" className="min-h-0 flex-1 overflow-auto">

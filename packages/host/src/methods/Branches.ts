@@ -81,6 +81,40 @@ export async function branchesList(host: BranchesHost, input: BranchesInput): Pr
   return { repos: read.flatMap((repo) => (repo === null ? [] : [repo])) };
 }
 
+export type BranchHistory = { readonly repos: readonly {
+  readonly path: string;
+  readonly branch: string | null;
+  readonly commits: readonly {
+    readonly id: string;
+    readonly parentIds: readonly string[];
+    readonly subject: string;
+    readonly author: string;
+    readonly committedAt: string;
+  }[];
+}[] };
+
+export async function branchesHistory(host: BranchesHost, input: BranchesInput): Promise<BranchHistory> {
+  await host.withEnv(async (env) => await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View }));
+  const run = input.run ?? runGitAsync;
+  const folders = await host.sessionGitFolders(input.sessionId);
+  const repos = await Promise.all(folders.map(async (path) => {
+    if (await ask(run, path, ["rev-parse", "--show-toplevel"]) === null) return null;
+    const branch = await ask(run, path, ["symbolic-ref", "--short", "-q", "HEAD"]);
+    const head = await ask(run, path, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+    if (head === null) return { path, branch, commits: [] };
+    const log = await run(["log", "--no-show-signature", "--no-notes", "--topo-order", "-z", "-n", "50", "--format=%H%x00%P%x00%s%x00%an%x00%cI", head, "--"], path, { timeoutMs: TIMEOUT_MS, raw: true });
+    const fields = log.split("\0");
+    const commits = [];
+    for (let offset = 0; offset + 4 < fields.length; offset += 5) {
+      const [id, parents, subject, author, date] = fields.slice(offset, offset + 5);
+      if (id === undefined || parents === undefined || subject === undefined || author === undefined || date === undefined) break;
+      commits.push({ id, parentIds: parents.split(" ").filter(Boolean), subject, author, committedAt: new Date(date).toISOString() });
+    }
+    return { path, branch, commits };
+  }));
+  return { repos: repos.filter((repo) => repo !== null) };
+}
+
 const refusal = (error: unknown): SessionConflict => {
   const text = error instanceof GitError ? error.message : String(error);
   return /overwritten|local changes|unmerged|resolve your current index/i.test(text)

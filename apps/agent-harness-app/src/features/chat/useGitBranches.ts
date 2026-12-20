@@ -36,7 +36,7 @@ const targetKeyOf = (target: GitBranchTarget | null): string => {
   return target.kind === GitBranchTargetKind.Session ? `s:${target.sessionId}` : `p:${target.projectId}:${target.workspace ?? ""}`;
 };
 
-export function useGitBranches(target: GitBranchTarget | null, running: boolean, readOnOpen = false): GitBranches {
+export function useGitBranches(target: GitBranchTarget | null, running: boolean): GitBranches {
   const client = useClient();
   const queries = useQueryClient();
   const queryKey = queryKeyOf(target);
@@ -47,7 +47,7 @@ export function useGitBranches(target: GitBranchTarget | null, running: boolean,
       target!.kind === GitBranchTargetKind.Session
         ? gitBranchesApi(client).list({ sessionId: target!.sessionId })
         : projectGitBranchesApi(client).list({ projectId: target!.projectId, ...(target!.workspace === null ? {} : { workspace: target!.workspace }) }),
-    enabled: target !== null && (!readOnOpen || state.phase !== GitBranchPhase.Closed),
+    enabled: target !== null,
     retry: false,
   });
   const current = useRef({ state, running, list: query.data });

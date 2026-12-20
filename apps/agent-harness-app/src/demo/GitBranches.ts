@@ -1,6 +1,6 @@
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AgentError } from "@agent-harness/client-sdk";
-import type { AgentClient } from "@agent-harness/client-sdk";
+import type { AgentClient, MethodResult } from "@agent-harness/client-sdk";
 import { Failure, fail } from "@agent-harness/client-sdk/testing";
 
 import type { GitBranchList, GitBranchesApi, GitRepoBranches, ProjectGitBranchesApi } from "../client/GitBranches";
@@ -16,6 +16,15 @@ const isDirty = (workspace: string | null): boolean => workspace !== null && wor
 export function createGitBranches(context: DemoContext): { script: GitBranchesApi; projectScript: ProjectGitBranchesApi; attach(client: AgentClient): void } {
   const reposOf = (sessionId: string) => context.gitReposOf?.(sessionId) ?? [];
   const projectReposOf = (projectId: string, workspace?: string) => context.projectGitReposOf?.(projectId, workspace) ?? [];
+  const history = async ({ sessionId }: { sessionId: string }): Promise<MethodResult<"sessions.branches.history">> => ({
+    repos: reposOf(sessionId).map((repo) => ({
+      path: repo.path, branch: repo.branch,
+      commits: [{
+        id: "5c24d10000000000000000000000000000000001", parentIds: [],
+        subject: "Initialize workspace", author: "Demo", committedAt: "2026-01-01T10:00:00.000Z",
+      }],
+    })),
+  });
   const entry = (repo: { path: string; branch: string | null; workspace: string | null }): GitRepoBranches => {
     const names = [...DEMO_BRANCHES, ...(repo.branch === null || DEMO_BRANCHES.includes(repo.branch) ? [] : [repo.branch])];
     return {
@@ -62,7 +71,9 @@ export function createGitBranches(context: DemoContext): { script: GitBranchesAp
     script,
     projectScript,
     attach: (client) => {
-      (client as unknown as { sessions: { branches: GitBranchesApi } }).sessions.branches = { list: asCall(script.list), switch: asCall(script.switch) };
+      (client as unknown as { sessions: { branches: GitBranchesApi & { history: typeof history } } }).sessions.branches = {
+        list: asCall(script.list), switch: asCall(script.switch), history: asCall(history),
+      };
       (client as unknown as { projects: { branches: ProjectGitBranchesApi } }).projects.branches = { list: asCall(projectScript.list), switch: asCall(projectScript.switch) };
     },
   };

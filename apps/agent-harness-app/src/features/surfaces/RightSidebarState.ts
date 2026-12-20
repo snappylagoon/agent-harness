@@ -46,7 +46,14 @@ export function reduceRightSidebar(state: RightSidebarState, event: RightSidebar
   }
 }
 
-export type RightSidebarSnapshot = { readonly state: RightSidebarState; readonly tab: string | null; readonly available: boolean };
+export const GIT_HISTORY_TAB = "builtin:git-history";
+export type GitHistoryTarget = { readonly projectId: string; readonly sessionId: string; readonly title: string };
+export type RightSidebarSnapshot = {
+  readonly state: RightSidebarState;
+  readonly tab: string | null;
+  readonly available: boolean;
+  readonly gitHistory: GitHistoryTarget | null;
+};
 
 const OWNER = "app";
 const KEY = "sidebar-right";
@@ -56,7 +63,7 @@ function load(): RightSidebarSnapshot {
   const value = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
   const width = typeof value["width"] === "number" ? value["width"] : SIDEBAR_DEFAULT;
   const isOpen = typeof value["open"] === "boolean" ? value["open"] : true;
-  return { state: isOpen ? open(width) : closed(width), tab: typeof value["tab"] === "string" ? value["tab"] : null, available: false };
+  return { state: isOpen ? open(width) : closed(width), tab: typeof value["tab"] === "string" ? value["tab"] : null, available: false, gitHistory: null };
 }
 
 let snapshot: RightSidebarSnapshot | null = null;
@@ -88,6 +95,12 @@ export function dispatchRightSidebar(event: RightSidebarEvent): void {
 export function setRightSidebarTab(tab: string): void {
   const current = getRightSidebar();
   if (current.tab !== tab) publish({ ...current, tab });
+}
+
+export function showGitHistory(target: GitHistoryTarget): void {
+  const current = getRightSidebar();
+  const state = reduceRightSidebar(current.state, { kind: RightSidebarEventKind.Show }, window.innerWidth);
+  publish({ ...current, state, tab: GIT_HISTORY_TAB, gitHistory: target });
 }
 
 export function setRightSidebarAvailable(available: boolean): void {

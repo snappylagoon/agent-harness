@@ -219,6 +219,22 @@ describe("Host.sessionGitFolders (the real host, a real project)", () => {
     expect(folders[0]).toContain("fix-1");
     expect(folders[0]).not.toBe(norm([linked])[0]);
   });
+
+  test("Git history reads commits reachable from the session worktree's HEAD", async () => {
+    const linked = repo("app");
+    const project = await host.createProject({ caller: ann, name: "History workspace", repos: [linked] });
+    const workspace = await host.createProjectWorkspace({ caller: ann, projectId: project.project.id, name: "audit", branch: "review/audit" });
+    const path = workspace.repos[0]!.path;
+    git(path, "commit", "-q", "--allow-empty", "-m", "Review workspace");
+    git(linked, "commit", "-q", "--allow-empty", "-m", "Root only");
+    const { session } = await host.createSession({ caller: ann, project: project.project.id, workspace: "audit" });
+    const { repos } = await host.branchesHistory({ caller: ann, sessionId: session.id });
+    expect(repos).toHaveLength(1);
+    expect(repos[0]).toMatchObject({ branch: "review/audit", commits: [
+      { subject: "Review workspace", parentIds: [git(path, "rev-parse", "HEAD^")] },
+      { subject: "init", parentIds: [] },
+    ] });
+  });
 });
 
 describe("projects.branches.list and projects.branches.switch", () => {

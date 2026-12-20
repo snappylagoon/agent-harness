@@ -551,7 +551,7 @@ export class ProjectWorkspaceService {
       throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${folder}' in project '${project.slug}'`);
     }
     const repos = await this.options.uow.projects.listRepos(project.id);
-    const state = this.stateOf(root, folder, repos, await this.liveSessions(project), new Map());
+    const state = await this.stateOf(root, folder, repos, await this.liveSessions(project), new Map(), this.git);
     this.feed(key, { kind: TaskFolderEventKind.RemoveRequested }, TaskFolderPhase.Ready);
     let removed: WorkspaceRemoved;
     try {

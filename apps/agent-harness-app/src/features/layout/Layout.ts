@@ -9,6 +9,7 @@ export type PaneRef = {
   readonly kind: PaneKind;
   readonly title?: string;
   readonly sessionId?: string;
+  readonly draftSessionType?: string | undefined;
   readonly terminalId?: string;
   readonly turnId?: string;
   readonly cwd?: string;
@@ -136,7 +137,7 @@ function validTree(tree: unknown, depth = 0): boolean {
   );
 }
 
-const textFields = ["title", "sessionId", "turnId", "terminalId", "cwd", "projectId", "path", "url", "profile", "pluginEntry"] as const;
+const textFields = ["title", "sessionId", "draftSessionType", "turnId", "terminalId", "cwd", "projectId", "path", "url", "profile", "pluginEntry"] as const;
 function validPane(pane: unknown): pane is PaneRef {
   return isRecord(pane) && isPaneKind(pane.kind) && textFields.every((field) => pane[field] === undefined || typeof pane[field] === "string") && (pane.color === undefined || typeof pane.color === "string") && (pane.pinned === undefined || typeof pane.pinned === "boolean");
 }
@@ -368,9 +369,15 @@ function newDraftPaneId(doc: LayoutDoc): PaneId {
   return id;
 }
 
-export function openDraftPane(doc: LayoutDoc): LayoutDoc {
+export function openDraftPane(doc: LayoutDoc, sessionType?: string): LayoutDoc {
   const existing = draftPaneOf(doc);
-  return existing !== undefined ? focusPane(doc, existing) : openPane(doc, newDraftPaneId(doc), { kind: PaneKind.Chat, title: DRAFT_PANE_TITLE });
+  if (existing !== undefined) {
+    const updated = doc.panes[existing]?.draftSessionType === sessionType ? doc : updatePaneRef(doc, existing, { draftSessionType: sessionType });
+    return focusPane(updated, existing);
+  }
+  return openPane(doc, newDraftPaneId(doc), {
+    kind: PaneKind.Chat, title: DRAFT_PANE_TITLE, ...(sessionType === undefined ? {} : { draftSessionType: sessionType }),
+  });
 }
 
 export function openAgentPane(doc: LayoutDoc, rootId: string, sessionId: string, title: string): LayoutDoc {

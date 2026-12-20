@@ -258,7 +258,7 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
   const focus = (): void => updateLayout(scope, (current) => (current.active === paneId ? current : focusPane(current, paneId)));
   let body: ReactNode = null;
   if (isDraftPane(ref)) {
-    body = <Suspense fallback={null}><NewSessionScreen /></Suspense>;
+    body = <Suspense fallback={null}><NewSessionScreen draftSessionType={ref?.draftSessionType} /></Suspense>;
   } else if (ref?.kind === PaneKind.Chat && sessionId !== null) {
     body = suspended ? (
       <SuspendedChat sessionId={sessionId} />

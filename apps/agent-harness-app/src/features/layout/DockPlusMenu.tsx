@@ -66,7 +66,7 @@ function PlusMenu({ scope, group, align }: { scope: LayoutScope; group: IDockvie
           <DropdownMenuSub open={split.phase === SplitActionPhase.MenuOpen} onOpenChange={(open) => dispatchSplit({ type: open ? SplitActionEvent.Opened : SplitActionEvent.Closed })}>
             <DropdownMenuSubTrigger aria-label="Choose agent for new chat" className="justify-center rounded-l-none px-2 focus:not-hover:not-focus-visible:not-data-popup-open:bg-transparent hover:bg-accent" />
             <DropdownMenuSubContent className="w-64" aria-label="Choose agent for new chat">
-              <AgentSessionMenuItems onChoose={(agent) => void openChat(agent)} />
+              <AgentSessionMenuItems scope={scope} onChoose={(agent) => void openChat(agent)} />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         </div>

@@ -1,5 +1,10 @@
+import { UsersIcon } from "lucide-react";
+import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { disabledReason } from "../../features/chat/AgentPicker";
+import { useCouncilAvailable } from "../../features/council/useCouncil";
+import type { LayoutScope } from "../../features/layout/Layout";
+import { newSessionPath } from "../../features/navigation/Routes";
 import { useAgentList } from "../../features/pickers/Hooks";
 import { notifyError } from "../../lib/Toast";
 import { navigate, pathFor } from "../../router/Router";
@@ -18,21 +23,25 @@ export function useOpenSession() {
   };
 }
 
-export function AgentSessionMenuItems({ onChoose }: { readonly onChoose: (agent: string) => void }) {
+export function AgentSessionMenuItems({ scope, onChoose, onOpenCouncil }: {
+  readonly scope: LayoutScope;
+  readonly onChoose: (agent: string) => void;
+  readonly onOpenCouncil?: () => void;
+}) {
   const agents = useAgentList();
-  if ((agents.data ?? []).length === 0) {
-    return (
-      <DropdownMenuGroup>
-        <DropdownMenuLabel className="font-normal">No agents</DropdownMenuLabel>
-      </DropdownMenuGroup>
-    );
-  }
-  return (agents.data ?? []).map((agent) => {
-    const reason = disabledReason(agent);
-    return (
-      <DropdownMenuItem key={agent.id} disabled={reason !== null} title={reason ?? undefined} onClick={() => onChoose(agent.id)}>
-        {agent.name}
-      </DropdownMenuItem>
-    );
-  });
+  const councilAvailable = useCouncilAvailable();
+  const items = agents.data ?? [];
+  return <>
+    {councilAvailable ? <DropdownMenuItem onClick={() => {
+      onOpenCouncil?.();
+      navigate(newSessionPath(scope, COUNCIL_SESSION_TYPE));
+    }}><UsersIcon aria-hidden /> Council</DropdownMenuItem> : null}
+    {items.length === 0 ? <DropdownMenuGroup><DropdownMenuLabel className="font-normal">No agents</DropdownMenuLabel></DropdownMenuGroup>
+      : items.map((agent) => {
+        const reason = disabledReason(agent);
+        return <DropdownMenuItem key={agent.id} disabled={reason !== null} title={reason ?? undefined} onClick={() => onChoose(agent.id)}>
+          {agent.name}
+        </DropdownMenuItem>;
+      })}
+  </>;
 }

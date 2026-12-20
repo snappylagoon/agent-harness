@@ -259,18 +259,23 @@ test("the first Council submission creates its chat and reuses it on retry", asy
   } finally { cleanup(); list.mockRestore(); collection.mockRestore(); create.mockRestore(); turn.mockRestore(); find.mockRestore(); run.mockRestore(); await client.close(); }
 }, 20000);
 
-test("New session starts a Council conversation with the selected agent definitions and harnesses", async () => {
+test("the project chat's New session menu starts a Council with the selected agents and harnesses", async () => {
   const { client } = createDemoBackend({ validate: true });
+  const project = await client.projects.create({ name: "Council menu project" });
+  const { session: existing } = await client.sessions.create({ project: project.id });
   const list = offerCouncil(client);
   const collection = spyOn(client.pluginData, "collection").mockReturnValue({ all: async function* () {} } as never);
   const create = spyOn(client.sessions, "create");
   const turn = spyOn(client.turns, "start");
   const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", ok: true, message: "Council roster saved", effects: [] });
   try {
-    window.location.hash = "#/sessions";
+    window.location.hash = `#/sessions/${existing.id}`;
     const view = render(<App connection={{ mode: "demo", client, label: "Council fixture", dispose: () => client.close() }} />);
-    fireEvent.click(await within(await view.findByRole("group", { name: "Session type" })).findByRole("button", { name: "Council" }));
+    fireEvent.click(await view.findByRole("button", { name: "Choose agent for new session" }));
+    const menu = within(await view.findByRole("menu", { name: "Choose agent for new session" }));
+    fireEvent.click(await menu.findByRole("menuitem", { name: "Council" }));
     const board = within(await view.findByRole("dialog", { name: "Council" }));
+    expect(window.location.hash).toBe(`#/projects/${project.id}/new?session_type=council`);
     const member = within(board.getByRole("group", { name: "Member 1" }));
     expect(member.getByRole("combobox", { name: "Skills" })).toBeTruthy();
     fireEvent.click(member.getByRole("combobox", { name: "Choose agent" }));
@@ -286,13 +291,13 @@ test("New session starts a Council conversation with the selected agent definiti
     const chair = within(board.getByRole("group", { name: "Chair" }));
     fireEvent.click(chair.getByRole("combobox", { name: "Choose agent" }));
     fireEvent.click(await view.findByRole("option", { name: /researcher/i }));
-    const box = view.getByLabelText("Message");
+    const box = within(view.container.querySelector<HTMLElement>('section[aria-label="New session"]')!).getByLabelText("Message");
     type(box, "Review the release");
     expect(create).not.toHaveBeenCalled();
     fireEvent.click(view.getByRole("button", { name: "Send to Council" }));
     await waitFor(() => expect(turn).toHaveBeenCalledOnce());
     const sessionId = create.mock.calls[0]?.[0]?.sessionId;
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId, sessionType: COUNCIL_SESSION_TYPE });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId, project: project.id, sessionType: COUNCIL_SESSION_TYPE });
     expect(run.mock.calls[0]?.[0]).toMatchObject({ sessionId, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true });
     const args = run.mock.calls[0]?.[0]?.arguments as Record<string, string>;
     expect(JSON.parse(args.roster!)).toEqual({

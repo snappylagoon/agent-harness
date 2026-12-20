@@ -18,11 +18,12 @@ export type SessionPlacement = (typeof SessionPlacement)[keyof typeof SessionPla
 export const sessionDropPath = (sessionId: string, placement: SessionPlacement, near?: string): string => `/sessions/${encodeURIComponent(sessionId)}?placement=${placement}${near === undefined ? "" : `&near=${encodeURIComponent(near)}`}`;
 export const GRID_PARAM = "grid";
 export const DRAFT_PANE_PARAM = "from_draft";
+const NEW_SESSION_TYPE_PARAM = "session_type";
 export const sessionsGridPath = (sessionIds: readonly string[]): string | null => sessionIds[0] === undefined ? null : `${sessionDropPath(sessionIds[0], SessionPlacement.Right)}&${GRID_PARAM}=1${sessionIds.slice(1).map((id) => `&beside_session=${encodeURIComponent(id)}`).join("")}`;
 export type WorkspaceSelection = { readonly kind: "session"; readonly sessionId: string; readonly paneId?: string } | { readonly kind: "pane"; readonly paneId: string } | { readonly kind: "restore" };
 export type ParsedWorkspaceRoute =
   | { readonly kind: "workspace"; readonly scope: WorkspaceScope; readonly selection: WorkspaceSelection }
-  | { readonly kind: "new"; readonly scope: WorkspaceScope; readonly selection: { readonly kind: "restore" } }
+  | { readonly kind: "new"; readonly scope: WorkspaceScope; readonly selection: { readonly kind: "restore" }; readonly sessionType?: string }
   | { readonly kind: "projects" | "legacy_board" | "auxiliary" | "invalid" }
   | { readonly kind: "legacy_session"; readonly sessionId: string };
 export type ResolvedWorkspace = Extract<ParsedWorkspaceRoute, { kind: "workspace" | "new" }>;
@@ -46,9 +47,10 @@ export function sessionPaneRequestPath(scope: LayoutScope, ids: readonly string[
   for (const id of ids) params.append("beside_session", id);
   return `${sessionPath(scope, scope.sessionId)}?${params}`;
 }
-export const newSessionPath = (scope: LayoutScope): string => {
+export const newSessionPath = (scope: LayoutScope, sessionType?: string): string => {
   const domain = scope.kind === LayoutScopeKind.Domain ? workspaceDomains.find(({ segment }) => segment === scope.id) : undefined;
-  return `${scope.kind === LayoutScopeKind.Domain && domain?.sessions !== true ? CHATS_PATH : workspacePath(scope)}/new`;
+  const path = `${scope.kind === LayoutScopeKind.Domain && domain?.sessions !== true ? CHATS_PATH : workspacePath(scope)}/new`;
+  return sessionType === undefined ? path : `${path}?${NEW_SESSION_TYPE_PARAM}=${encodeURIComponent(sessionType)}`;
 };
 
 export function parseWorkspaceRoute(path: string): ParsedWorkspaceRoute {
@@ -57,8 +59,12 @@ export function parseWorkspaceRoute(path: string): ParsedWorkspaceRoute {
     const parts = (pathname ?? "").split("/").filter(Boolean).map(decodeURIComponent);
     if (parts.some((part) => part.trim() === "")) return { kind: WorkspaceRouteKind.Invalid };
     const params = new URLSearchParams(query);
+    const newRoute = (scope: WorkspaceScope): ParsedWorkspaceRoute => {
+      const sessionType = params.get(NEW_SESSION_TYPE_PARAM)?.trim();
+      return { kind: WorkspaceRouteKind.New, scope, selection: { kind: "restore" }, ...(sessionType ? { sessionType } : {}) };
+    };
     if (parts[0] === "sessions") {
-      if (parts.length === 1) return { kind: WorkspaceRouteKind.New, scope: GLOBAL_WORKSPACE, selection: { kind: "restore" } };
+      if (parts.length === 1) return newRoute(GLOBAL_WORKSPACE);
       if (parts.length === 2 && parts[1] !== "all") return { kind: WorkspaceRouteKind.LegacySession, sessionId: parts[1]! };
     }
     if (parts.length === 1 && parts[0] === "board") return { kind: WorkspaceRouteKind.LegacyBoard };
@@ -67,7 +73,7 @@ export function parseWorkspaceRoute(path: string): ParsedWorkspaceRoute {
     if (domain === undefined) return { kind: WorkspaceRouteKind.Auxiliary };
     const scope: WorkspaceScope = domain.kind === LayoutScopeKind.Global ? GLOBAL_WORKSPACE : { kind: domain.kind, id: domain.kind === LayoutScopeKind.Project ? parts[1]! : domain.segment };
     const rest = parts.slice(scope.kind === LayoutScopeKind.Project ? 2 : 1);
-    if (domain.sessions && rest.length === 1 && rest[0] === "new") return { kind: WorkspaceRouteKind.New, scope, selection: { kind: "restore" } };
+    if (domain.sessions && rest.length === 1 && rest[0] === "new") return newRoute(scope);
     if (domain.sessions && rest.length === 2 && rest[0] === "sessions") {
       const paneId = params.get("pane");
       return { kind: WorkspaceRouteKind.Workspace, scope, selection: { kind: "session", sessionId: rest[1]!, ...(paneId === null ? {} : { paneId }) } };

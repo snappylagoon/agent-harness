@@ -23,7 +23,10 @@ import { notifyError } from "../../lib/Toast";
 import { APP_VERSION } from "../../lib/Version";
 import { Link, navigate, pathFor, useHashPath } from "../../router/Router";
 import { DRAFT_PANE_PARAM } from "../../features/navigation/Routes";
+import { useResolvedWorkspace } from "../../features/navigation/WorkspaceNavigation";
 import { usePane } from "../../features/layout/PaneContext";
+import { updatePaneRef } from "../../features/layout/Layout";
+import { updateLayout } from "../../features/layout/LayoutStore";
 import { NEW_SESSION_PARAM, SESSIONS_ALL_ROUTE, SESSIONS_ROUTE, SESSION_ROUTE } from "./paths";
 import { recentSessions } from "./Recent";
 import { IDLE_SEND, runSend, startRequest } from "./SendSteps";
@@ -47,9 +50,9 @@ const TestChatMessages = lazy(() => import("../../features/markdown/TestChatMess
 const LandingView = { Recent: "recent", Preview: "preview" } as const;
 type LandingView = (typeof LandingView)[keyof typeof LandingView];
 
-export function NewSessionScreen() {
+export function NewSessionScreen({ draftSessionType }: { readonly draftSessionType?: string | undefined } = {}) {
   const [view, setView] = useState<LandingView>(LandingView.Recent);
-  const [sessionType, setSessionType] = useState<typeof COUNCIL_SESSION_TYPE | null>(null);
+  const [standaloneType, setStandaloneType] = useState<typeof COUNCIL_SESSION_TYPE | null>(null);
   const councilAvailable = useCouncilAvailable();
   const client = useClient();
   const queries = useQueryClient();
@@ -60,6 +63,8 @@ export function NewSessionScreen() {
   const dock = useDock();
   const history = useFadeScroll<HTMLDivElement>({ scope: ".chat-transcript-column", style: dockPadding(dock.height) });
   const pane = usePane();
+  const workspace = useResolvedWorkspace();
+  const sessionType = pane.paneId === null ? standaloneType : draftSessionType === COUNCIL_SESSION_TYPE ? COUNCIL_SESSION_TYPE : null;
   const project = useSidebarProject();
   const list = useRecentSessions(project);
   const recent: Recent[] = useMemo(() => recentSessions(list.data ?? []), [list.data]);
@@ -75,6 +80,15 @@ export function NewSessionScreen() {
       navigate(SESSIONS_ROUTE);
     }
   }, [path]);
+
+  const setSessionType = (type: typeof COUNCIL_SESSION_TYPE | null) => {
+    const { paneId } = pane;
+    if (paneId !== null && workspace?.kind === "new") {
+      updateLayout(workspace.scope, (doc) => updatePaneRef(doc, paneId, { draftSessionType: type ?? undefined }));
+    } else {
+      setStandaloneType(type);
+    }
+  };
 
   const openSession = (sessionId: string) => {
     const { paneId } = pane;

@@ -49,7 +49,7 @@ function NewSessionButton() {
         </Tip>
         <DropdownMenuContent align="end" className="w-64" aria-label="Choose agent for new session" finalFocus={() => restoreTriggerFocus.current}>
           { }
-          <AgentSessionMenuItems onChoose={(agent) => {
+          <AgentSessionMenuItems scope={workspace?.scope ?? GLOBAL_WORKSPACE} onOpenCouncil={() => { restoreTriggerFocus.current = false; }} onChoose={(agent) => {
             restoreTriggerFocus.current = false;
             void openSession(agent);
           }} />

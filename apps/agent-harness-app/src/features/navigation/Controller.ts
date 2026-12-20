@@ -29,7 +29,7 @@ export const selectionPath = (doc: LayoutDoc): string => {
       ? sessionPath(doc.scope, doc.scope.sessionId)
       : panePath(doc.scope, doc.active);
   }
-  if (isDraftPane(ref)) return newSessionPath(doc.scope);
+  if (isDraftPane(ref)) return newSessionPath(doc.scope, ref?.draftSessionType);
   return ref?.kind === PaneKind.Chat && ref.sessionId !== undefined ? sessionPath(doc.scope, ref.sessionId) : doc.active === null ? workspacePath(doc.scope) : panePath(doc.scope, doc.active);
 };
 export function resumePath(): string {
@@ -239,10 +239,10 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         }
       }
       if (route.kind === WorkspaceRouteKind.New) {
-        const { scope } = route;
+        const { scope, sessionType } = route;
         applying = true;
-        try { updateLayout(scope, openDraftPane); } finally { applying = false; }
-        target = newSessionPath(scope);
+        try { updateLayout(scope, (doc) => openDraftPane(doc, sessionType)); } finally { applying = false; }
+        target = newSessionPath(scope, sessionType);
       } else if (route.kind === WorkspaceRouteKind.Workspace) {
         applying = true;
         try {

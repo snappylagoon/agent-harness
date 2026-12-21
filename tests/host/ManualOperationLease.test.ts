@@ -1,4 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
+import type { SessionEnv } from "@agent-harness/sessions/services";
+import { runSessionOperationApart } from "@agent-harness/sessions/services";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,4 +87,35 @@ test("a slow summary by hand leaves the connection free while the model answers"
   await host.withEnv(async (env) => await env.uow.sessions.get(session.id));
   expect(Date.now() - started).toBeLessThan(2000);
   expect((await running).run.status).toBe(OperationRunStatus.Ok);
+}, 30_000);
+
+test("a summary by hand builds its agent with no unit held, so the agent source may read the database", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "host-manual-agent-"));
+  dirs.push(dir);
+  const host = await createHost({
+    plugins: [
+      { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/host.db` } },
+      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["hello", '{"summary":"We said hello.","left_out":"","keep_messages":[]}'], cycle: false } },
+      { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
+      { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
+    ] as never,
+    agent: { model: "fake:scripted" },
+    embedding: "none",
+    loops: { embedding: false, files: false, recovery: false, turns: false } as never,
+  });
+  hosts.push(host);
+  await quietChat(host);
+  const { session } = await host.createSession({ caller });
+  await host.generate({ caller, sessionId: session.id, message: "say hello" });
+
+  // Like a personality read: the agent source opens a unit of its own.
+  const reading = async (env: SessionEnv): Promise<SessionEnv> => {
+    const real = env.agents!;
+    return { ...env, agents: { agentFor: async (...args) => { await host.withEnv(async () => undefined); return await real.agentFor(...args); } } };
+  };
+  const out = await runSessionOperationApart(
+    (work) => host.withEnv(async (env) => await work(await reading(env))),
+    { caller, sessionId: session.id, operation: OPERATIONS["summaries.session"].id },
+  );
+  expect(out.run.status).toBe(OperationRunStatus.Ok);
 }, 30_000);

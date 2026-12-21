@@ -1,5 +1,6 @@
 
 import { CompactionKind, runOperation } from "@agent-harness/agent";
+import type { AiAgent, AiAgentContext } from "@agent-harness/agent";
 import type { TitleInput } from "@agent-harness/agent/operations/Chat";
 import { AiSummarizedExtension } from "@agent-harness/agent/records/Messages";
 import {
@@ -25,7 +26,7 @@ import { SessionState, SummaryTrigger } from "../records";
 import type { SessionOperationAttempt, SessionOperationRun } from "../records";
 import { SessionJournal } from "../SessionJournal";
 import { offeringPricesOf, recordUsage, settleTurn } from "../Usage";
-import { operationContext } from "./SessionOperations";
+import { operationContext, operationContextFor, runSettingsOf } from "./SessionOperations";
 import { emitThrough, sideCallContext } from "./SessionSideCalls";
 import { updateSession } from "./Sessions";
 import { loadSession, requireInput, requireState, timelineOf } from "./Support";
@@ -180,7 +181,17 @@ export async function runSessionOperationApart(inUnit: OperationUnit, input: Run
   if (input.operation !== OPERATIONS["summaries.session"].id) {
     return await inUnit((env) => runSessionOperation(env, input));
   }
-  const prepared = await inUnit((env) => prepareSummary(env, input));
+  const gathered = await inUnit((env) => gatherSummary(env, input));
+  // The agent source can read the database by itself (a personality, a binding): build the agent with no unit held.
+  const { agent, context } = await operationContextFor(
+    { agents: gathered.agents },
+    gathered.session,
+    gathered.settings,
+    gathered.history,
+    input.caller,
+    async (read) => await inUnit(async (env) => await read(env.uow)),
+  );
+  const prepared: PreparedSummary = { agent, context, headId: gathered.headId };
   const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null });
   return await inUnit(async (env) => {
     const run = await storeSummary(env, input, prepared, outcome);
@@ -247,7 +258,9 @@ async function titleNow(env: SessionEnv, input: RunSessionOperationInput): Promi
 }
 
 async function summaryNow(env: SessionEnv, input: RunSessionOperationInput): Promise<SessionOperationRun> {
-  const prepared = await prepareSummary(env, input);
+  const scope = await summaryScope(env, input);
+  const { agent, context } = await operationContext(env, scope.session, scope.history, input.caller);
+  const prepared: PreparedSummary = { agent, context, headId: scope.turns[scope.turns.length - 1]!.id };
   const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null });
   return await storeSummary(env, input, prepared, outcome);
 }
@@ -268,12 +281,18 @@ async function summaryScope(env: SessionEnv, input: RunSessionOperationInput) {
   return { session, timeline, turns, history, nothing };
 }
 
-export type PreparedSummary = Awaited<ReturnType<typeof prepareSummary>>;
+export type PreparedSummary = { readonly agent: AiAgent; readonly context: AiAgentContext; readonly headId: string };
 
-export async function prepareSummary(env: SessionEnv, input: RunSessionOperationInput) {
+/** In a unit: the session, its history and the settings the agent is built from. */
+export async function gatherSummary(env: SessionEnv, input: RunSessionOperationInput) {
   const scope = await summaryScope(env, input);
-  const { agent, context } = await operationContext(env, scope.session, scope.history, input.caller);
-  return { agent, context, headId: scope.turns[scope.turns.length - 1]!.id };
+  return {
+    agents: env.agents,
+    session: scope.session,
+    history: scope.history,
+    settings: await runSettingsOf(env, scope.session),
+    headId: scope.turns[scope.turns.length - 1]!.id,
+  };
 }
 
 export async function storeSummary(

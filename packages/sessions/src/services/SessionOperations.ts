@@ -18,12 +18,34 @@ export type OperationContext = {
   readonly main: string;
 };
 
+export type RunSettings = Awaited<ReturnType<typeof loadRunSettings>>;
+
+/** Reads what the agent needs from the database. Run it in a unit; build the agent after the unit is released. */
+export async function runSettingsOf(env: SessionEnv, session: Session): Promise<RunSettings> {
+  return await loadRunSettings(env, session);
+}
+
 export async function operationContext(env: SessionEnv, session: Session, history: readonly AiMessage[], caller: AiCaller): Promise<OperationContext> {
+  return await operationContextFor(env, session, await loadRunSettings(env, session), history, caller, async (read) => await read(env.uow));
+}
+
+/**
+ * Builds the agent and its context. The agent source may read the database by itself (a personality, a binding),
+ * so a caller that must not hold the connection passes a `reading` that opens its own unit.
+ */
+export async function operationContextFor(
+  env: Pick<SessionEnv, "agents">,
+  session: Session,
+  run: RunSettings,
+  history: readonly AiMessage[],
+  caller: AiCaller,
+  reading: Parameters<typeof withReading>[1],
+): Promise<OperationContext> {
   if (env.agents === null) {
     throw new SessionRefused("no_agent_source", "this environment has no agent source: nothing can run an operation");
   }
-  const { config, runtime, binding } = await loadRunSettings(env, session);
-  const built = await env.agents.agentFor(session, config, { runtime, commit: withReading(async () => undefined, async (read) => await read(env.uow)), binding: binding ?? null });
+  const { config, runtime, binding } = run;
+  const built = await env.agents.agentFor(session, config, { runtime, commit: withReading(async () => undefined, reading), binding: binding ?? null });
   const agent: AiAgent = isBuiltAgent(built) ? built.agent : built;
   const model = config.agent?.generation?.text?.model ?? null;
   const made = await agent.contextFrom(history, { model, conversationId: session.id.replaceAll("-", "") });

@@ -39,8 +39,6 @@ const view = (change: Partial<TurnView>): TurnView => ({
   answerMessageId: null,
   userMessageId: null,
   separators: [],
-  skillLoads: [],
-  skillChecks: [],
   ...change,
 });
 const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };

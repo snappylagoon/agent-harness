@@ -131,7 +131,7 @@ export function promptLibraryTests(): void {
       const ui = await listed();
       fireEvent.click(within(ui.row("release-notes")!).getByRole("button", { name: "Edit release-notes" }));
       await waitFor(() => expect((within(ui.dialog()).getByLabelText("Name") as HTMLInputElement).value).toBe("release-notes"));
-      ui.press("Whole file");
+      ui.press("YAML");
       const file = (await waitFor(() => within(ui.dialog()).getByLabelText("Prompt file"))) as HTMLTextAreaElement;
       expect(file.value).toContain("name: release-notes");
       fireEvent.change(file, { target: { value: file.value.replace("Draft release notes", "Write release notes") } });
@@ -145,7 +145,7 @@ export function promptLibraryTests(): void {
       await waitFor(() => ui.dialog());
       ui.fill("Name", "x");
       ui.fill("Text", "y");
-      ui.press("Whole file");
+      ui.press("YAML");
       const file = await waitFor(() => within(ui.dialog()).getByLabelText("Prompt file"));
       fireEvent.change(file, { target: { value: "---\nname: x\nmodel: big\n---\ny\n" } });
       await waitFor(() => expect(within(ui.dialog()).getByRole("alert", { name: "Problems in the prompt" }).textContent).toContain("model is not allowed"));

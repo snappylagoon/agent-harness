@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AiCallerSchema, DEFAULT_PROJECT_AGENT } from "@agent-harness/core";
+import { AiCallerSchema, DEFAULT_PROJECT_AGENT, SKILL_TURN_TOOLS, SkillReferenceSource } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
@@ -92,6 +92,13 @@ describe("the browser-requests skill", () => {
 });
 
 describe("the browser-requests skill in a session", () => {
+  test("the skill inspector lists every tool the runtime associates with the skill", async () => {
+    const host = await open();
+    const skill = await host.getSkill(SKILL, { caller: ann });
+    const declared = skill.references.tools.filter((tool) => tool.source === SkillReferenceSource.Declared);
+    expect(declared.map((tool) => tool.name)).toEqual(expect.arrayContaining([...SKILL_TURN_TOOLS[SKILL]!]));
+  });
+
   test("is in the skills registry and Assistant is in the catalogue, with nothing missing", async () => {
     const host = await open();
     const root = host.kernel.root;

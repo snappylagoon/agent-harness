@@ -1,9 +1,9 @@
-import type { DetailBlock, DetailField } from "../inspect/DetailDialog";
+import type { DetailField } from "../inspect/DetailDialog";
 import { KIND, connectionText, fieldsOf, labOf, linksOfProvider, modelOfLink, modalitiesOf, nameOf, providerOfLink, servedBy, windowOf } from "./Catalogue";
 import type { CatalogueRow, ModelCatalogue, RowKind } from "./Catalogue";
 import { getAt } from "./Fields";
 import { perTokenToPerMillion } from "./Price";
-import { toYaml } from "./Yaml";
+import { toPreviewYaml } from "../../lib/PreviewYaml";
 
 
 const PRICES: readonly (readonly [string, string])[] = [["pricing.prompt", "Input"], ["pricing.completion", "Output"], ["pricing.input_cache_read", "Cache read"], ["pricing.input_cache_write", "Cache write"]];
@@ -25,7 +25,7 @@ export function stateText(row: CatalogueRow): string {
   return [row.hidden ? "hidden" : row.enabled ? "enabled" : "off", row.refused === null ? null : `refused: ${row.refused}`, inherits ? "inherits fields" : null].filter((one): one is string => one !== null).join(", ");
 }
 
-export type RowDetail = { readonly title: string; readonly fields: readonly DetailField[]; readonly blocks: readonly DetailBlock[] };
+export type RowDetail = { readonly title: string; readonly fields: readonly DetailField[]; readonly yaml: string };
 
 export function rowDetail(catalogue: ModelCatalogue, kind: RowKind, row: CatalogueRow): RowDetail {
   const fields = fieldsOf(row);
@@ -59,5 +59,5 @@ export function rowDetail(catalogue: ModelCatalogue, kind: RowKind, row: Catalog
             { label: "Context window", value: windowOf(row) === "" ? "Inherited" : `${windowOf(row)} tokens` },
             { label: "Pricing per million tokens", value: prices === "" ? "Inherited" : prices },
           ];
-  return { title: kind === KIND.Provider ? row.id : nameOf(row), fields: [...base, ...specific], blocks: [{ label: "YAML of this row", text: toYaml(fields), language: "yaml" }] };
+  return { title: kind === KIND.Provider ? row.id : nameOf(row), fields: [...base, ...specific], yaml: toPreviewYaml({ ...fields, id: row.id }) };
 }

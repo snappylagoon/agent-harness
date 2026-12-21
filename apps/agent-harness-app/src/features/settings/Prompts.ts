@@ -7,21 +7,18 @@ export function legendOf(parameters: readonly PromptParameter[]): string[] {
   return parameters.map((parameter) => `$${parameter.name} ${parameter.required ? "required" : "optional"}${parameter.description === "" ? "" : `: ${parameter.description}`}`);
 }
 
-const FENCE = /^---[ \t]*$/;
+const FRONT_MATTER = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m;
 const DECLARED = /^\s*(?:-\s+)?name:\s*["']?([A-Za-z_]\w*)["']?\s*$/;
 const USE = /\$(?:\$|([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/g;
 
-export function splitPrompt(text: string): { readonly declared: string[]; readonly body: string } | null {
-  const lines = text.split(/\r?\n/);
-  if (!FENCE.test(lines[0] ?? "")) {
+export function splitPrompt(text: string): { readonly declared: string[]; readonly header: string; readonly body: string } | null {
+  const found = FRONT_MATTER.exec(text);
+  if (found?.index !== 0) {
     return null;
   }
-  const end = lines.findIndex((line, at) => at > 0 && FENCE.test(line));
-  if (end < 0) {
-    return null;
-  }
-  const declared = lines.slice(1, end).flatMap((line) => DECLARED.exec(line)?.[1] ?? []);
-  return { declared, body: lines.slice(end + 1).join("\n") };
+  const [header, metadata = ""] = found;
+  const declared = metadata.split(/\r?\n/).flatMap((line) => DECLARED.exec(line)?.[1] ?? []);
+  return { declared, header, body: text.slice(header.length) };
 }
 
 export function usedNames(body: string): string[] {

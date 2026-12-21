@@ -1,16 +1,15 @@
-import { skipToken, useQuery } from "@tanstack/react-query";
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { AiReasoningEffortSchema, localReasoningChoice } from "@agent-harness/core/ModelSelection";
 import { MemberKind, type Member } from "@agent-harness/plugin-council/Ui";
 
-import { useClient } from "../../client/ClientProvider";
 import { HarnessSection } from "../chat/HarnessSelector";
 import { composerHarnessChoices, harnessModelRows } from "../chat/HarnessSelectorModel";
 import { entryOf, harnessEntries, isNonChatOffering, type ModelEntry } from "../chat/Models";
 import { ModelPicker } from "../models/ModelPicker";
 import { useOfferings } from "../models/Offerings";
 import { useHarnessModels } from "../models/UseHarnessModels";
+import { useAgentDetail } from "../pickers/Hooks";
 import { INHERIT_HARNESS } from "../sessions/HarnessChoices";
 import { useHarnessStatus } from "../settings/UseHarnessStatus";
 
@@ -27,13 +26,8 @@ export function CouncilModelPicker({ member, onChange, disabled, chatModel, defa
   readonly chatModel: string;
   readonly defaultLabel: string;
 }) {
-  const client = useClient();
   const agentId = member.kind === MemberKind.Agent ? member.agentId : null;
-  const agent = useQuery({
-    queryKey: ["agents", "get", agentId],
-    queryFn: agentId === null ? skipToken : async () => (await client.agents.get({ agentId })).agent.definition,
-    retry: false,
-  }).data;
+  const agent = useAgentDetail(agentId).data?.definition;
   const harness = member.harness ?? HARNESS_NAME;
   const selectedHarness = harness === HARNESS_NAME ? INHERIT_HARNESS : harness;
   const wires = useHarnessStatus().data?.harnesses ?? [];

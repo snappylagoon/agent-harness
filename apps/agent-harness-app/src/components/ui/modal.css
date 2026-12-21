@@ -43,6 +43,14 @@
   padding: 0;
 }
 
+[data-dialog-scroll-layout][data-document-dialog] {
+  height: min(44rem, calc(100dvh - 2rem));
+}
+
+[data-document-dialog] > [data-dialog-form] {
+  flex: 1 1 auto;
+}
+
 [data-dialog-scroll-layout] > [data-dialog-form] {
   display: flex;
   min-height: 0;

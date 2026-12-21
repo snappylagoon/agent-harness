@@ -3,12 +3,14 @@ import { useEffect, useRef, useState } from "react";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DocumentView, DocumentViewSwitch, YamlPreview } from "@/components/ui/document-view";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
 import { SettingsCategory, SettingsGroup } from "../settings/Group";
+import { mergeDicts } from "../settings/TypeSettings";
 import { KIND, fieldsOf, labOf, nameOf, providerOfLink } from "./Catalogue";
 import type { CatalogueRow, ModelCatalogue, RowKind } from "./Catalogue";
 import { FieldKind, LINK_OWN_FIELDS, MODEL_FIELDS, PROVIDER_FIELDS, buildPatch, getAt, initialDraft, isLocked, splitNulls } from "./Fields";
@@ -17,7 +19,7 @@ import type { CatalogueOp } from "./Hooks";
 import { withDefaultText } from "../../lib/Defaults";
 import { LAYER_NAME, LINK_FIELDS, inheritedView } from "./Inherit";
 import type { RowTarget } from "./RowDialog";
-import { toYaml } from "./Yaml";
+import { toPreviewYaml } from "../../lib/PreviewYaml";
 
 
 export type Editing = RowTarget;
@@ -100,6 +102,7 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
   const [providerId, setProviderId] = useState(String(editing.preset?.["provider"] ?? catalogue.providers[0]?.id ?? ""));
   const [patchText, setPatchText] = useState("");
   const [patchError, setPatchError] = useState<string | null>(null);
+  const [view, setView] = useState<DocumentView>(DocumentView.Form);
   const opened = useRef(JSON.stringify(draft));
 
   const { patch, errors } = buildPatch(specs, current, draft);
@@ -168,8 +171,10 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         {row?.origin === "patched" ? <DialogDescription>A shipped row: only what you change is written to your file.</DialogDescription> : null}
+        <DocumentViewSwitch value={view} onChange={setView} disabled={saving} />
       </DialogHeader>
-      <DialogBody className="space-y-4">
+      <DialogBody key={view} className="space-y-4">
+        {view === DocumentView.Form ? <>
         <SettingsGroup>
           {isNew ? (
             <div className="flex flex-wrap items-end gap-3 p-3">
@@ -251,6 +256,10 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
             </SettingsGroup>
           </SettingsCategory>
         ) : null}
+        </> : <>
+          <YamlPreview label="YAML of the row" text={toPreviewYaml({ ...mergeDicts(current ?? {}, patch), id, ...(isNew && kind === KIND.Link ? { provider: providerId } : {}) })} />
+          <p className="text-sm text-muted-foreground">Preview of the form. A null value clears the field when saved.</p>
+        </>}
 
         {problems.length > 0 ? (
           <ul className="flex flex-col gap-1 text-sm text-destructive" aria-label="Problems with the form">
@@ -261,11 +270,9 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
         ) : null}
         {failure === null ? null : <ProblemAlert message={failure} />}
 
-        {row === null ? null : (
-          <details className="rounded-xl border p-3" data-slot="yaml-view">
-            <summary className="cursor-pointer text-sm font-medium">YAML of this row</summary>
-            <pre className="mt-2 max-h-72 overflow-auto text-xs" aria-label="YAML of the row">{toYaml(fieldsOf(row))}</pre>
-            <label className="mt-3 flex flex-col gap-1 text-sm">
+        {row === null || view !== DocumentView.Yaml ? null : (
+          <section aria-label="Catalogue JSON patch" className="rounded-xl border p-3">
+            <label className="flex flex-col gap-1 text-sm">
               Patch (JSON; a field set to null is cleared)
               <Textarea value={patchText} rows={4} placeholder={'{"overrides": {"input": {"modalities": ["text"]}}}'} onChange={(event) => setPatchText(event.target.value)} />
             </label>
@@ -273,7 +280,7 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
             <Button type="button" size="sm" variant="outline" className="mt-2" disabled={patchText.trim() === "" || saving} onClick={applyPatch}>
               Apply patch
             </Button>
-          </details>
+          </section>
         )}
       </DialogBody>
       <DialogFooter>

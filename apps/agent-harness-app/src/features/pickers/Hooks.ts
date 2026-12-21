@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 
 import { listAllSessions } from "../sessions/ListAll";
 import { useClient } from "../../client/ClientProvider";
@@ -13,6 +13,15 @@ export function useSessionList() {
 export function useAgentList() {
   const client = useClient();
   return useQuery({ queryKey: keys.agentCatalogue, queryFn: async () => (await client.agents.list({})).items, retry: false });
+}
+
+export function useAgentDetail(agentId: string | null) {
+  const client = useClient();
+  return useQuery({
+    queryKey: keys.agentDetail(agentId),
+    queryFn: agentId === null ? skipToken : async ({ signal }) => (await client.agents.get({ agentId }, { signal })).agent,
+    retry: false,
+  });
 }
 
 export function usePromptList() {

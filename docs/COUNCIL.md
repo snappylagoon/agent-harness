@@ -2,7 +2,7 @@
 
 ## Council sessions
 
-Choose **Council** from the **New session** dropdown or on the new-session screen. A new Council starts with the members, chair, and count set by the **Ask** default in Settings. The built-in default has three Assistant members and an Assistant chair. Use each card's header to pick **Custom** or an existing agent. Use the model picker to choose a harness, model, and reasoning level for each member and the chair. **Custom** also lets you select a prompt and skills. Every member and the chair can inherit an agent?s personality, choose another, or choose **No personality**. Existing agents use their saved instructions and skills, with optional harness, model, and reasoning overrides. Write the first message in the composer, then select **Send to Council** to save the members and start the session.
+Choose **Council** from the **New session** dropdown or on the new-session screen. A new Council starts with the members, chair, and count set by the **Ask** default in Settings. The built-in default has three Assistant members and an Assistant chair. Use each card's header to pick **Custom** or an existing agent. Use the model picker to choose a harness, model, and reasoning level for each member and the chair. Use **System prompt** to add instructions to any member or chair. Catalog agents keep their saved instructions alongside the Council prompt. Use **Agent prompt** or **Default prompt** to clear the Council prompt. Use **Skills** to add skills for any member or chair, including existing agents. Every member and the chair can inherit an agent?s personality, choose another, or choose **No personality**. Existing agents use their saved instructions and skills, with optional harness, model, and reasoning overrides. Write the first message in the composer, then select **Send to Council** to save the members and start the session.
 
 Use **Presets** in the Council header to save the members and chair together under one name. Loading a preset replaces the board. Saved presets are available in Council sessions and one-off runs for your account. The built-in Code Plan and Code Review presets use Assistant for each member with distinct roles.
 
@@ -22,7 +22,7 @@ The chat shows the model, reported token count, finish time, and duration beneat
 
 Use `/council` in an open chat or from **New session** to open the Council board above the composer. Add or remove up to six member columns and configure the chair in the bottom row. Use each header to choose **Custom** or an existing agent. The board starts with the same **Ask** defaults used in new Council chats.
 
-Open **Skills** to search and change the card's selections without expanding the board. The **System prompt** menu opens a modal where you can write a prompt or copy an existing prompt into the editor. **Save prompt** applies it to that card. Use **Guidance** to set instructions shared by all members and the chair.
+Open **Skills** to search and change the card's selections without expanding the board. The **System prompt** menu opens a modal where you can write a prompt or copy an existing prompt into the editor. **Save prompt** applies the text to that card, and saving a preset keeps a copy of the text. Use **Guidance** to set instructions shared by all members and the chair. Answer instructions apply to the chair only.
 
 Write your question in the chat composer. Text following `/council` stays in the draft. Use `$` to select skills and `@` to select workspace files or folders for Council. **Send to Council** submits the draft and its selected references, creates the chat if needed, and starts the run in the background. The chair runs in a child session and launches the members under that session. You can keep chatting and use **Stop Council** to cancel the run.
 
@@ -37,7 +37,7 @@ The submitted message appears in a regular user bubble, followed by the expandab
 | Code Plan | Read-only agents | Implementation plan with file references |
 | Code Review | Read-only agents | Deduplicated findings ranked by severity |
 
-In **Settings → AI → Council**, use the same scrollable member cards as the composer to configure preset defaults. Drag the handle on each card to reorder members, or focus the handle and use the Left and Right arrow keys. While you drag, a preview follows the pointer and a line marks the drop position. Choose the default count and chair model, then select **Save defaults**. Edits in the composer apply to the current run. Each run saves its question, resolved context, and member configuration.
+In **Settings → AI → Council**, use the same scrollable member cards as the composer to configure preset defaults. Drag the handle on each card to reorder members, or focus the handle and use the Left and Right arrow keys. While you drag, a preview follows the pointer and a line marks the drop position. Choose the default count, chair model, chair prompt, and chair skills, then select **Save defaults**. Edits in the composer apply to the current run. Each run saves its question, resolved context, and member configuration.
 
 Council members run as inspectable child sessions, including custom cards that only select a model. Council's workspace tools are file read, glob, and grep. The chair sees member roles and replies. Run details show identities, child sessions, and reported costs.
 

@@ -37,6 +37,9 @@ describe("the Skills tab", () => {
     const view = open("skills");
     fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Inspect pdf-report" })));
     const references = await waitFor(() => body().getByRole("region", { name: "References" }));
+    const tools = body().getByRole("region", { name: "Tools", exact: true });
+    expect(within(tools).getByText("write_note")).toBeTruthy();
+    expect(within(tools).queryByText("bash")).toBeNull();
     const chip = (id: string) => references.querySelector<HTMLElement>(`[data-reference="${id}"]`)!;
     expect(["write_note", "file_write", "bash", "search", "docs", "files"].map((id) => [id, chip(id).dataset.status, chip(id).dataset.source])).toEqual([
       ["write_note", SkillReferenceStatus.Found, SkillReferenceSource.Declared],
@@ -49,6 +52,10 @@ describe("the Skills tab", () => {
     expect(chip("file_write").querySelector("a")!.getAttribute("href")).toBe("#/settings?tab=tools&search=file_write");
     expect(chip("docs").querySelector("a")!.getAttribute("href")).toBe("#/settings?tab=mcp");
     expect(chip("search").textContent).toContain("docs___search or web___search");
+    fireEvent.click(body().getByRole("button", { name: "YAML" }));
+    expect((await waitFor(() => body().getByLabelText("Skill YAML"))).textContent).toContain("write_note");
+    fireEvent.click(body().getByRole("button", { name: "Form" }));
+    expect(await waitFor(() => body().getByRole("region", { name: "Tools", exact: true }))).toBeTruthy();
   });
 
   test("a skill that refers to nothing says so", async () => {

@@ -10,6 +10,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DocumentView, DocumentViewSwitch } from "@/components/ui/document-view";
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -24,7 +25,7 @@ import { HistoryPanel } from "../history/HistoryPanel";
 import { VersionKeyList } from "../history/VersionList";
 import { useDocumentSource } from "../history/useVersions";
 import { FIELD_STORAGE_KEY, ModelPicker } from "../models/ModelPicker";
-import { useAgentList } from "../pickers/Hooks";
+import { useAgentDetail, useAgentList } from "../pickers/Hooks";
 import { AgentPersonality } from "../personalities/AgentPersonality";
 import { PersonalityPicker } from "../personalities/PersonalityPicker";
 import { messageOf } from "../../lib/Errors";
@@ -190,7 +191,7 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
   const [base, setBase] = useState<Definition>(start);
   const [form, setForm] = useState<AgentForm>(() => formOf(start));
   const [yaml, setYaml] = useState("");
-  const [mode, setMode] = useState<"form" | "yaml">("form");
+  const [mode, setMode] = useState<DocumentView>(DocumentView.Form);
   const [missing, setMissing] = useState<AgentMissing | null>(agent?.missing ?? null);
   const [problems, setProblems] = useState<readonly string[]>([]);
   const [duplicating, setDuplicating] = useState(false);
@@ -201,7 +202,7 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
   const check = useMutation({
     mutationFn: async (input: { yaml: string } | { definition: Definition }) => await client.agents.import({ ...input, save: false, scope: "user" }),
   });
-  const sideOf = async (to: "form" | "yaml"): Promise<void> => {
+  const sideOf = async (to: DocumentView): Promise<void> => {
     const out = await check.mutateAsync(mode === "form" ? { definition: definitionOf(form, base) } : { yaml });
     if (!out.valid || out.preview === null) {
       setProblems(out.errors.map((one) => (one.path === "" ? one.message : `${one.path}: ${one.message}`)));
@@ -236,22 +237,15 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent scrollable className="sm:max-w-2xl">
+      <DialogContent scrollable data-document-dialog="" className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{agent === null ? "New agent" : view ? agent.name : duplicating ? "Duplicate agent" : `Edit ${agent.name}`}</DialogTitle>
           <DialogDescription>
             {view ? "A shipped or bundle agent cannot be edited. Duplicate it to make your own." : "The form and the YAML are the same document. The file never carries a command, an address or a secret."}
           </DialogDescription>
+          <DocumentViewSwitch value={mode} disabled={check.isPending || save.isPending} onChange={(to) => { void sideOf(to).catch(() => undefined); }} />
         </DialogHeader>
-        <DialogBody className="space-y-4">
-          <div className="flex gap-2" role="group" aria-label="Editor view">
-            <Button type="button" size="sm" variant={mode === "form" ? "default" : "outline"} aria-pressed={mode === "form"} disabled={check.isPending} onClick={() => (mode === "form" ? undefined : void sideOf("form"))}>
-              Form
-            </Button>
-            <Button type="button" size="sm" variant={mode === "yaml" ? "default" : "outline"} aria-pressed={mode === "yaml"} disabled={check.isPending} onClick={() => (mode === "yaml" ? undefined : void sideOf("yaml"))}>
-              YAML
-            </Button>
-          </div>
+        <DialogBody key={mode} className="space-y-4">
           {mode === "form" ? (
             <form
               aria-label="Agent form"
@@ -318,7 +312,7 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
               </FieldGroup>
             </form>
           ) : (
-            <Textarea aria-label="Agent YAML" className="min-h-64 font-mono text-xs" spellCheck={false} value={yaml} readOnly={view} onChange={(event) => setYaml(event.target.value)} />
+            <Textarea aria-label="Agent YAML" rows={14} className="min-h-0 max-h-[50dvh] resize-none font-mono text-xs [field-sizing:fixed]" spellCheck={false} value={yaml} readOnly={view} onChange={(event) => setYaml(event.target.value)} />
           )}
           {missing === null ? null : <MissingPanel missing={missing} />}
           {problems.length > 0 ? (
@@ -339,7 +333,7 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
           {view ? (
             <Button type="button" onClick={duplicate}>Duplicate to edit</Button>
           ) : (
-            <Button type="button" disabled={save.isPending} onClick={() => save.mutate()}>
+            <Button type="button" disabled={save.isPending || check.isPending} onClick={() => save.mutate()}>
               {save.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
               Save agent
             </Button>
@@ -352,8 +346,7 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
 }
 
 function EditorOf({ agent, taken, onClose, onSaved }: { agent: AgentRow; taken: readonly string[]; onClose: () => void; onSaved: () => void }) {
-  const client = useClient();
-  const detail = useQuery({ queryKey: ["agents", "get", agent.id], queryFn: async () => (await client.agents.get({ agentId: agent.id })).agent, retry: false });
+  const detail = useAgentDetail(agent.id);
   if (detail.isError) {
     return (
       <Dialog open onOpenChange={onClose}>

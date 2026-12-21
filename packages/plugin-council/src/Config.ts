@@ -24,6 +24,7 @@ export const CouncilCollection = { Presets: "presets", BoardPresets: "board-pres
 export const DEFAULT_PRESET = "ask";
 export const MAX_MEMBERS = 8;
 export const COUNCIL_BOARD_MAX_MEMBERS = 6;
+export const COUNCIL_SKILL_LIMIT = 16;
 export const COUNCIL_READ_TOOLS = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep] as const;
 
 export const MemberKind = { Model: "model", Agent: "agent" } as const;
@@ -31,13 +32,15 @@ export const MemberKind = { Model: "model", Agent: "agent" } as const;
 const label = z.string().trim().min(1).max(80);
 const address = z.string().trim().min(1).max(240);
 const role = label.optional();
+const skills = z.array(address).max(COUNCIL_SKILL_LIMIT).optional();
+const systemPrompt = z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional();
 const configuration = {
   role,
   personality: address.nullable().optional(),
   harness: z.enum([HARNESS_NAME, ...HARNESS_IDS]).optional(),
   reasoning: AiReasoningEffortSchema.optional(),
-  systemPrompt: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
-  skills: z.array(address).max(16).optional(),
+  systemPrompt,
+  skills,
   tools: z.array(z.enum(COUNCIL_READ_TOOLS)).max(COUNCIL_READ_TOOLS.length).optional(),
 };
 const agentOf = (model: z.ZodString) => z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address.transform(canonicalAgentId), model: model.optional(), ...configuration });
@@ -84,6 +87,8 @@ export const presetSchema = z.strictObject({
   count: z.number().int().min(1).max(MAX_MEMBERS),
   chair: address,
   chairPersonality: address.nullable().optional(),
+  chairSkills: skills,
+  chairSystemPrompt: systemPrompt,
   sharedInstructions: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
   chairReasoning: AiReasoningEffortSchema.optional(),
   instructions: z.string().trim().max(2000),

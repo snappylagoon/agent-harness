@@ -1,7 +1,7 @@
 import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
 import { newId } from "@agent-harness/core/BrowserInput";
 import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, CouncilCollection, DEFAULT_PRESET, MemberKind, builtInPreset, presetSchema } from "@agent-harness/plugin-council/Ui";
 import type { Preset } from "@agent-harness/plugin-council/Ui";
@@ -14,12 +14,19 @@ import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
 import { carryEffort, entryOf, isNonChatOffering } from "../chat/Models";
 import { useOfferings } from "../models/Offerings";
-import { CouncilMemberBoard, type BoardMember } from "./CouncilMemberBoard";
+import { CouncilMemberBoard, CouncilSkillsPicker, type BoardMember } from "./CouncilMemberBoard";
+import { CouncilPromptPicker, CouncilPromptRules } from "./CouncilPromptPicker";
 import { ModelPicker } from "../models/ModelPicker";
 import { PersonalityPicker } from "../personalities/PersonalityPicker";
 import { councilKeys, useCouncilPresets, useCouncilSettingsAvailable } from "./useCouncil";
 
-function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; readonly initial: Preset; readonly saved: PluginRecord<Preset> | undefined; readonly onSaved: (id: string) => void }) {
+function PresetEditor({ id, initial, saved, onSaved, selector }: {
+  readonly id: string;
+  readonly initial: Preset;
+  readonly saved: PluginRecord<Preset> | undefined;
+  readonly onSaved: (id: string) => void;
+  readonly selector: ReactNode;
+}) {
   const client = useClient();
   const queries = useQueryClient();
   const models = useOfferings();
@@ -50,8 +57,12 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
   };
   return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (parsed.success && recordId.trim() !== "") save.mutate(); }}>
     <fieldset disabled={save.isPending} className="space-y-4">
-      <label className="block space-y-1">Preset ID<Input aria-label="Council preset ID" value={recordId} disabled={id !== ""} required maxLength={80} onChange={(event) => setRecordId(event.target.value)} /></label>
-      <label className="block space-y-1">Name<Input aria-label="Council preset name" value={draft.name} required maxLength={80} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+      <div className="grid gap-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
+        {selector}
+        <label className="block min-w-0 space-y-1">Preset ID<Input aria-label="Council preset ID" value={recordId} disabled={id !== ""} required maxLength={80} onChange={(event) => setRecordId(event.target.value)} /></label>
+        <label className="block min-w-0 space-y-1">Name<Input aria-label="Council preset name" value={draft.name} required maxLength={80} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+      </div>
+      <CouncilPromptRules />
       <section aria-label="Ordered Council members" className="space-y-3">
         <h3 className="font-medium">Default members</h3>
         <p className="text-xs text-muted-foreground">Runs use the first N members in this order. Agent members run with read-only tools.</p>
@@ -88,6 +99,15 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
         <p>Chair personality</p>
         <PersonalityPicker value={draft.chairPersonality} inherit onChange={(chairPersonality) => setDraft({ ...draft, chairPersonality })} />
       </div>
+      <div className="space-y-1">
+        <p>Chair prompt</p>
+        <CouncilPromptPicker title="Chair" label="Chair prompt" prompt={draft.chairSystemPrompt} disabled={save.isPending}
+          onChange={(chairSystemPrompt) => setDraft({ ...draft, chairSystemPrompt })} />
+      </div>
+      <div className="space-y-1">
+        <p>Chair skills</p>
+        <CouncilSkillsPicker label="Chair skills" value={draft.chairSkills} disabled={save.isPending} onChange={(chairSkills) => setDraft({ ...draft, chairSkills })} />
+      </div>
       <label className="block">Shared instructions<Textarea aria-label="Council shared instructions" value={draft.sharedInstructions ?? ""} maxLength={COUNCIL_CONTEXT_LIMIT}
         onChange={(event) => setDraft({ ...draft, sharedInstructions: event.target.value })} /></label>
       <label className="block">Answer instructions<Textarea aria-label="Council answer instructions" value={draft.instructions} maxLength={2000} onChange={(event) => setDraft({ ...draft, instructions: event.target.value })} /></label>
@@ -112,15 +132,27 @@ function CouncilSettingsBody() {
   const initial = saved?.data ?? (model === undefined ? undefined : builtInPreset(id || DEFAULT_PRESET, model));
   const options = new Map(["ask", "plan", "code-plan", "code-review"].map((id) => [id, id]));
   for (const row of presets.data ?? []) options.set(row.id, row.data.name);
-  return <div className="space-y-5 text-sm">
-    <p>Save a preset to change its defaults. Composer choices apply to one run. Unsaved built-in presets use the chat model.</p>
+  const selector = <label className="block min-w-0 space-y-1">
+    <span>Preset</span>
     <Select value={id} onValueChange={(value) => { if (value !== null) setId(value); }}>
-      <SelectTrigger aria-label="Edit Council preset">{id === "" ? "New preset" : options.get(id) ?? id}</SelectTrigger>
+      <SelectTrigger className="w-full" aria-label="Edit Council preset">{id === "" ? "New preset" : options.get(id) ?? id}</SelectTrigger>
       <SelectContent alignItemWithTrigger={false}>
         {[...options].map(([key, name]) => <SelectItem key={key} value={key}>{name}</SelectItem>)}
         <SelectItem value="">New preset</SelectItem>
       </SelectContent>
     </Select>
-    {presets.isPending || models.isPending ? <p role="status">Loading Council defaults…</p> : presets.isError || models.isError ? <p role="alert">Could not load Council settings. <button type="button" className="underline" onClick={() => { void presets.refetch(); void models.refetch(); }}>Retry</button></p> : initial === undefined ? <p>Enable a catalogue model to configure Council.</p> : <PresetEditor key={`${id}:${saved?.version ?? "builtin"}:${model}`} id={id} initial={initial} saved={saved} onSaved={setId} />}
+  </label>;
+  const loading = presets.isPending || models.isPending;
+  const failed = presets.isError || models.isError;
+  return <div className="@container space-y-5 text-sm">
+    <p>Save a preset to change its defaults. Composer choices apply to one run. Unsaved built-in presets use the chat model.</p>
+    {!loading && !failed && initial !== undefined
+      ? <PresetEditor key={`${id}:${saved?.version ?? "builtin"}:${model}`} id={id} initial={initial} saved={saved} onSaved={setId} selector={selector} />
+      : <>
+        <div className="max-w-64">{selector}</div>
+        {loading ? <p role="status">Loading Council defaults…</p>
+          : failed ? <p role="alert">Could not load Council settings. <button type="button" className="underline" onClick={() => { void presets.refetch(); void models.refetch(); }}>Retry</button></p>
+            : <p>Enable a catalogue model to configure Council.</p>}
+      </>}
   </div>;
 }

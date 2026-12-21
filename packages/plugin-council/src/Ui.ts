@@ -6,5 +6,6 @@ export { boardPresetSchema } from "./Config";
 export type { CouncilBoardPreset } from "./Config";
 export * from "./Personalities";
 export { usesNativeHarness } from "./Config";
+export { COUNCIL_SKILL_LIMIT } from "./Config";
 export { CouncilRunMode, DeliveryState, MemberStatus, CouncilQuestionStatus, RunPhase } from "./Run";
 export type { CouncilQuestion, CouncilRun, MemberState, Reply, RunState } from "./Run";

@@ -41,7 +41,7 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
     members: preset.members.slice(0, Math.min(preset.count, COUNCIL_BOARD_MAX_MEMBERS)).map((member) =>
       storedPreset === undefined ? { ...defaultCouncilAgent, role: member.role, personality: member.personality } : member),
     chair: {
-      ...defaultCouncilAgent, personality: preset.chairPersonality,
+      ...defaultCouncilAgent, personality: preset.chairPersonality, skills: preset.chairSkills, systemPrompt: preset.chairSystemPrompt,
       ...(storedPreset === undefined ? {} : { model: preset.chair, reasoning: preset.chairReasoning }),
     },
     sharedInstructions: preset.sharedInstructions,

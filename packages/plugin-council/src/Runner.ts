@@ -160,7 +160,11 @@ export class CouncilRunner {
           sharedInstructions: input.roster?.sharedInstructions ?? preset.sharedInstructions,
           minimumReplies: Math.min(count, input.roster?.minimumReplies ?? preset.minimumReplies),
         },
-        chair: await snapshot(input.roster?.chair ?? { kind: MemberKind.Model, model: preset.chair, reasoning: preset.chairReasoning, personality: preset.chairPersonality === undefined && presetId === DEFAULT_PRESET ? "chair" : preset.chairPersonality }),
+        chair: await snapshot(input.roster?.chair ?? {
+          kind: MemberKind.Model, model: preset.chair, reasoning: preset.chairReasoning,
+          skills: preset.chairSkills, systemPrompt: preset.chairSystemPrompt,
+          personality: preset.chairPersonality === undefined && presetId === DEFAULT_PRESET ? "chair" : preset.chairPersonality,
+        }),
         brief,
         mode: mode.kind,
         focus,
@@ -345,7 +349,10 @@ export class CouncilRunner {
     const signal = controller.signal;
     try {
       return await withAbort(signal, () => port.coordinate({
-        runId: run.id, origin: run.brief.origin, member: run.chair ?? { kind: MemberKind.Model, model: run.preset.chair, reasoning: run.preset.chairReasoning },
+        runId: run.id, origin: run.brief.origin, member: run.chair ?? {
+          kind: MemberKind.Model, model: run.preset.chair, reasoning: run.preset.chairReasoning,
+          skills: run.preset.chairSkills, systemPrompt: run.preset.chairSystemPrompt,
+        },
         instructions: [run.preset.sharedInstructions, run.preset.instructions, run.brief.skillInstructions].filter(Boolean).join("\n\n"), prompt: run.focus, signal, mode: CouncilRunMode.Background,
       }, async (parent) => {
         const reports = await prepare(parent);

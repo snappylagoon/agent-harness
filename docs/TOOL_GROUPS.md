@@ -95,7 +95,7 @@ Settings, Tools reads `tool_groups.list` and draws the tools as one section per 
 
 ## Skill references
 
-`skills.get` says which tools and MCP servers a skill refers to, resolved against the live registry (never a grant). The pure resolver is `resolveSkillReferences` in `packages/plugin-skills/src/References.ts`; the words are in `packages/core/src/SkillReferences.ts` (`SkillReferenceStatus`, `SkillReferenceSource`).
+`skills.get` says which tools and MCP servers a skill refers to, resolved against the live registry (never a grant). The skill inspector lists declared and linked tools under **Tools**, including tools configured by the runtime. **References** also shows advisory detections from the instructions. The pure resolver is `resolveSkillReferences` in `packages/plugin-skills/src/References.ts`; the words are in `packages/core/src/SkillReferences.ts` (`SkillReferenceStatus`, `SkillReferenceSource`).
 
 | Source | A reference that is |
 |---|---|

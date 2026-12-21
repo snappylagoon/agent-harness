@@ -1,5 +1,5 @@
 
-import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SkillReferenceSource, TokenCountMethod, assertNever, commandInvocation, countTexts } from "@agent-harness/core";
+import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SKILL_TURN_TOOLS, SkillReferenceSource, TokenCountMethod, assertNever, commandInvocation, countTexts } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { SkillOrigin } from "@agent-harness/core/SkillOrigin";
 import { CommandKind, CommandOrigin, CommandRequires, PluginCategory, PluginStatus, loadPluginManifest, manifestFolderOf, pluginKind } from "@agent-harness/kernel";
@@ -396,12 +396,13 @@ function referencesOf(host: IHost, rows: readonly { readonly id: string; readonl
   const result = new Map<string, ISkillReferences>();
   for (const { id, entry } of rows) {
     const body = entry.render();
-    const allowedTools = [...(entry.allowedTools ?? [])];
-    const key = createHash("sha1").update(JSON.stringify([id, body, allowedTools, context])).digest("hex");
+    const allowedTools = [...new Set([...(entry.allowedTools ?? []), ...(SKILL_TURN_TOOLS[id] ?? [])])];
+    const ownTools = skillOf(entry)?.tools ?? [];
+    const key = createHash("sha1").update(JSON.stringify([id, body, allowedTools, ownTools.map((tool) => tool.name), context])).digest("hex");
     let references = cache.entries.get(key);
     if (references === undefined) {
       referenceResolutions.count += 1;
-      references = resolveSkillReferences({ allowedTools, body, tools: [] }, registry, servers, scoped.scope);
+      references = resolveSkillReferences({ allowedTools, body, tools: ownTools }, registry, servers, scoped.scope);
       cache.entries.set(key, references);
     }
     result.set(id, references);

@@ -11,6 +11,8 @@ import { COUNCIL_CONFIGURE_COMMAND, PersonalityCollection, COUNCIL_SESSION_LABEL
 import type { CouncilBoardPreset, CouncilRun, RunState } from "@agent-harness/plugin-council/Ui";
 import { activeCouncil } from "@agent-harness/app/features/council/Council";
 import { CouncilSettings } from "@agent-harness/app/features/council/CouncilSettings";
+import { CouncilModelPicker } from "@agent-harness/app/features/council/CouncilModelPicker";
+import { AgentsTab } from "@agent-harness/app/features/settings/AgentsTab";
 import { AgentBlockKind, parseAgentBlock } from "@agent-harness/app/features/chat/AgentBlocks";
 import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
@@ -19,7 +21,7 @@ import type { ModuleApi } from "@agent-harness/app/modules/ModuleEntry";
 import { APP_CONTRACT, UiSlot } from "@agent-harness/app/slots/Slots";
 import { DEMO_PROMPT_IDS } from "@agent-harness/app/lib/Wire";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
-import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
+import { QueryClientProvider, createQueryClient, keys } from "@agent-harness/app/client/Query";
 import { TurnMessages } from "@agent-harness/app/features/chat/TurnMessages";
 import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
@@ -61,6 +63,33 @@ function offerCouncil(client: ReturnType<typeof createDemoBackend>["client"]) {
     return { ...result, items: [...result.items, { ...result.items[0]!, id: "council", name: "council", kind: "action", plugin: "council", enabled: true, allowed: true, standing: "active" }] };
   });
 }
+
+test("the Agents editor can open an agent whose details were loaded by Council", async () => {
+  const { client } = createDemoBackend({ validate: true });
+  const get = spyOn(client.agents, "get");
+  const agentId = "release-notes-writer";
+  const queries = createQueryClient();
+  const key = keys.agentDetail(agentId);
+  queries.setQueryDefaults(key, { staleTime: Infinity });
+  const settings = (agents: boolean) => <ClientProvider value={{ client, mode: "demo", label: "Settings fixture" }}>
+    <QueryClientProvider client={queries}>
+      {agents ? <AgentsTab /> : <CouncilModelPicker member={{ kind: MemberKind.Agent, agentId }} chatModel="" defaultLabel="Default model" disabled={false} onChange={() => {}} />}
+    </QueryClientProvider>
+  </ClientProvider>;
+  try {
+    const view = render(settings(false));
+    await waitFor(() => expect(queries.getQueryState(key)?.status).toBe("success"));
+    view.rerender(settings(true));
+    fireEvent.click(await view.findByRole("button", { name: `Edit ${agentId}` }));
+    const editor = within(await view.findByRole("dialog"));
+    expect((editor.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe(agentId);
+    expect(get).toHaveBeenCalledTimes(1);
+  } finally {
+    cleanup();
+    get.mockRestore();
+    await client.close();
+  }
+});
 
 test.each(["drag", "keyboard"] as const)("Council settings save member order after %s reordering", async (input) => {
   const { client } = createDemoBackend({ validate: true });
@@ -110,9 +139,18 @@ test.each(["drag", "keyboard"] as const)("Council settings save member order aft
       fireEvent.keyDown(handle, { key: "ArrowLeft" });
     }
     fireEvent.change(board.getByRole("textbox", { name: "Name for Skeptic" }), { target: { value: "Critic" } });
+    fireEvent.click(ui.getByRole("combobox", { name: "Chair skills" }));
+    fireEvent.click(await ui.findByRole("option", { name: /house-style/ }));
+    fireEvent.click(ui.getByRole("button", { name: "Chair prompt" }));
+    fireEvent.click(await ui.findByRole("menuitem", { name: "Choose or write prompt…" }));
+    const chairPrompt = within(await ui.findByRole("dialog", { name: "System prompt · Chair" }));
+    fireEvent.change(chairPrompt.getByRole("textbox", { name: "Custom system prompt" }), { target: { value: "Summarize the tradeoffs." } });
+    fireEvent.click(chairPrompt.getByRole("button", { name: "Save prompt" }));
     fireEvent.click(ui.getByRole("button", { name: "Save defaults" }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0]?.[0]?.members.map((member) => member.role)).toEqual(["Critic", "Analyst", "Pragmatist"]);
+    expect(create.mock.calls[0]?.[0]?.chairSkills).toEqual(["house-style"]);
+    expect(create.mock.calls[0]?.[0]?.chairSystemPrompt).toBe("Summarize the tradeoffs.");
   } finally {
     collection.mockRestore();
     plugins.mockRestore();
@@ -386,7 +424,7 @@ test("the project chat's New session menu starts a Council with the selected age
   const configured = builtInPreset("code-plan", offered.address)!;
   const collection = spyOn(client.pluginData, "collection").mockImplementation((_plugin, name) => ({
     all: async function* () {
-      if (name === CouncilCollection.Presets) yield { id: "ask", data: { ...configured, count: 2 } };
+      if (name === CouncilCollection.Presets) yield { id: "ask", data: { ...configured, count: 2, chairSkills: ["house-style"] } };
     },
   }) as never);
   const create = spyOn(client.sessions, "create");
@@ -404,13 +442,22 @@ test("the project chat's New session menu starts a Council with the selected age
     expect(members.getAllByRole("group")).toHaveLength(2);
     const member = within(members.getByRole("group", { name: "Architecture" }));
     expect(member.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("Assistant");
+    const prompt = member.getByRole("button", { name: "System prompt" });
+    expect(prompt.textContent).toContain("Agent prompt");
+    fireEvent.click(prompt);
+    fireEvent.click(await view.findByRole("menuitem", { name: "Choose or write prompt…" }));
+    const editor = within(await view.findByRole("dialog", { name: "System prompt · Architecture" }));
+    fireEvent.change(editor.getByRole("textbox", { name: "Custom system prompt" }), { target: { value: "Look for migration risks." } });
+    fireEvent.click(editor.getByRole("button", { name: "Save prompt" }));
+    fireEvent.click(member.getByRole("combobox", { name: "Skills" }));
+    fireEvent.click(await view.findByRole("option", { name: /house-style/ }));
     fireEvent.click(member.getByRole("combobox", { name: "Choose agent" }));
     fireEvent.click(await view.findByRole("option", { name: "Custom" }));
     expect(member.getByRole("combobox", { name: "Skills" })).toBeTruthy();
     fireEvent.click(member.getByRole("combobox", { name: "Choose agent" }));
     fireEvent.click(await view.findByRole("option", { name: /Assistant/ }));
-    expect(member.queryByRole("combobox", { name: "Skills" })).toBeNull();
-    expect(member.queryByRole("button", { name: "System prompt" })).toBeNull();
+    expect(member.getByRole("combobox", { name: "Skills" })).toBeTruthy();
+    expect(member.getByRole("button", { name: "System prompt" }).textContent).toContain("Council prompt");
     fireEvent.click(member.getByRole("button", { name: "Model" }));
     const chatModels = within(await view.findByRole("group", { name: "Models" }));
     expect(chatModels.queryByText("Whisper Tiny")).toBeNull();
@@ -441,8 +488,8 @@ test("the project chat's New session menu starts a Council with the selected age
     expect(run.mock.calls[0]?.[0]).toMatchObject({ sessionId, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true });
     const args = run.mock.calls[0]?.[0]?.arguments as Record<string, string>;
     expect(JSON.parse(args.roster!)).toMatchObject({
-      members: [expect.objectContaining({ kind: MemberKind.Agent, agentId: "assistant", harness: HarnessId.ClaudeCode, model: "sonnet", reasoning: "medium" }), expect.objectContaining({ role: "Implementation" })],
-      chair: { kind: MemberKind.Agent, agentId: "assistant", harness: HARNESS_NAME },
+      members: [expect.objectContaining({ kind: MemberKind.Agent, agentId: "assistant", harness: HarnessId.ClaudeCode, model: "sonnet", reasoning: "medium", skills: ["house-style"], systemPrompt: "Look for migration risks." }), expect.objectContaining({ role: "Implementation" })],
+      chair: { kind: MemberKind.Agent, agentId: "assistant", harness: HARNESS_NAME, skills: ["house-style"] },
       minimumReplies: 2,
       synthesisInstructions: configured.instructions,
     });

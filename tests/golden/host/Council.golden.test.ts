@@ -475,6 +475,8 @@ test("a Council board uses its selected input and executes the configured chair"
 test("a Council question and synthesis outlast a preset's legacy timeout while chat stays available", async () => {
   const host = await openCouncilHost();
   try {
+    const root = host.kernel.root;
+    root.skills.register("chair-fixture", { description: "Selected in Council defaults", render: () => "preset chair skill content" }, root);
     const port = host.councilPort;
     Object.defineProperty(host, "councilPort", { value: {
       ...port,
@@ -495,7 +497,7 @@ test("a Council question and synthesis outlast a preset's legacy timeout while c
     const scope = { caller, sessionId: session.id };
     const preset = await host.pluginDataCreate({
       caller, plugin: COUNCIL_ID, collection: CouncilCollection.Presets, scopeKind: "user",
-      data: { ...builtInPreset("code-plan", "fake:scripted")!, timeoutSeconds: 1 },
+      data: { ...builtInPreset("code-plan", "fake:scripted")!, timeoutSeconds: 1, chairSkills: ["chair-fixture"], chairSystemPrompt: "Summarize the evidence." },
     });
     const result = await host.runCommand({ ...scope, command: "council:run", confirmed: true, arguments: { preset: preset.id, members: 1, focus: "Check the deployment" } });
     if (result.kind !== "action" || !result.ok || result.effects[0] === undefined) throw new Error("Council did not start");
@@ -508,14 +510,16 @@ test("a Council question and synthesis outlast a preset's legacy timeout while c
     const args = { run: runId, question: pending.id, replies: JSON.stringify([{ questionId: "env", chosen: ["stage"] }]) };
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: { ...args, replies: "[]" } })).toMatchObject({ ok: false });
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: args })).toMatchObject({ ok: true });
-    await until(async () => {
+    const completed = await until(async () => {
       const { state } = await readRun();
       return state.phase === RunPhase.Completed && state.delivery === "delivered" ? state : undefined;
     });
-    expect((await readRun()).state).toMatchObject({
+    expect(completed).toMatchObject({
       members: [{ status: MemberStatus.Completed, reply: { text: expect.stringContaining("Use staging") } }],
       answer: { text: "The test answer.", childSessionId: expect.any(String) },
     });
+    const savedRun = await readRun();
+    expect(savedRun.chair).toMatchObject({ skills: ["chair-fixture"], systemPrompt: "Summarize the evidence." });
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: args })).toMatchObject({ ok: false });
   } finally {
     await host.dispose();

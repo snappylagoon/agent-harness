@@ -126,6 +126,8 @@ export function modelsTests(): void {
       expect(within(dialog).getByText("State")).toBeTruthy();
       expect(within(dialog).getByText("Credential").nextElementSibling!.textContent).toMatch(/^(Set|Not set)/);
       expect(document.body.querySelector("[data-slot=row-editor-dialog]")).toBeNull();
+      fireEvent.click(within(dialog).getByRole("button", { name: "YAML" }));
+      expect(within(dialog).getByLabelText("YAML of the row").textContent).toContain("id: demo-cloud");
       fireEvent.click(within(dialog).getByRole("button", { name: "Edit" }));
       await dialogForm("Edit demo-cloud");
     });
@@ -146,6 +148,10 @@ export function modelsTests(): void {
       fireEvent.click(within(await row(view, "acme/swift")).getByRole("button", { name: "Edit Acme Swift" }));
       const form = await dialogForm("Edit Acme Swift");
       fireEvent.change(within(form).getByLabelText("Input price (USD per million tokens)"), { target: { value: "3" } });
+      fireEvent.click(within(form).getByRole("button", { name: "YAML" }));
+      expect(within(form).getByLabelText("YAML of the row").textContent).toContain('prompt: "0.000003"');
+      fireEvent.click(within(form).getByRole("button", { name: "Form" }));
+      expect((within(form).getByLabelText("Input price (USD per million tokens)") as HTMLInputElement).value).toBe("3");
       fireEvent.click(within(form).getByRole("button", { name: "Save" }));
       await wait(() => expect(within(view.container.querySelector<HTMLElement>("[data-row='acme/swift']")!).getByText("Patched")).toBeTruthy());
       expect(apply).toHaveBeenCalledTimes(1);

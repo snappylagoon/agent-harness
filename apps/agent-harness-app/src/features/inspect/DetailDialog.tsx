@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DocumentView, DocumentViewSwitch, YamlPreview } from "@/components/ui/document-view";
 
 
 
@@ -57,7 +58,7 @@ function DetailBody({ fields, blocks }: { readonly fields: readonly DetailField[
   );
 }
 
-export function DetailDialog({ open, onOpenChange, title, icon, description, badges, fields, blocks, actions }: {
+export function DetailDialog({ open, onOpenChange, title, icon, description, badges, fields, blocks, actions, yaml }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly title: string;
@@ -67,16 +68,22 @@ export function DetailDialog({ open, onOpenChange, title, icon, description, bad
   readonly fields: readonly DetailField[];
   readonly blocks?: readonly DetailBlock[];
   readonly actions?: ReactNode;
+  readonly yaml?: string;
 }) {
+  const [view, setView] = useState<DocumentView>(DocumentView.Form);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent scrollable showCloseButton={actions !== undefined} className="sm:max-w-2xl" data-slot="detail-dialog">
+    <Dialog open={open} onOpenChange={(next) => {
+      if (!next) setView(DocumentView.Form);
+      onOpenChange(next);
+    }}>
+      <DialogContent scrollable showCloseButton={actions !== undefined} className="sm:max-w-2xl" data-slot="detail-dialog" data-document-dialog={yaml === undefined ? undefined : ""}>
         <DialogHeader>
           {icon === undefined ? <DialogTitle className="break-all">{title}</DialogTitle> : <div className="flex min-w-0 items-center gap-2">{icon}<DialogTitle className="min-w-0 break-all">{title}</DialogTitle></div>}
           {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}
           {badges === undefined ? null : <div className="flex flex-wrap gap-1">{badges}</div>}
+          {yaml === undefined ? null : <DocumentViewSwitch value={view} onChange={setView} />}
         </DialogHeader>
-        <DetailBody fields={fields} blocks={blocks} />
+        {yaml !== undefined && view === DocumentView.Yaml ? <DialogBody><YamlPreview label="YAML of the row" text={yaml} /></DialogBody> : <DetailBody fields={fields} blocks={blocks} />}
         {actions === undefined ? <DialogFooter showCloseButton /> : <DialogFooter>{actions}</DialogFooter>}
       </DialogContent>
     </Dialog>

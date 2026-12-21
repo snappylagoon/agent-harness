@@ -2,7 +2,7 @@ import { GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
-import { COUNCIL_BOARD_MAX_MEMBERS, MemberKind, type Member } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_SKILL_LIMIT, MemberKind, type Member } from "@agent-harness/plugin-council/Ui";
 import { Button } from "@/components/ui/button";
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { FadeScroll } from "@/components/ui/fade-scroll";
@@ -21,7 +21,6 @@ type MemberDrag = { readonly id: string; readonly pointerId: number; readonly ta
 type DropSide = "before" | "after";
 
 const CUSTOM_AGENT = { id: ":custom", label: "Custom", searchText: "Custom" };
-const SKILL_LIMIT = 16;
 
 function targetAt(board: HTMLElement, x: number, y: number): string | null {
   const card = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-council-member]");
@@ -72,7 +71,7 @@ export function CouncilMemberBoard({ members, disabled, sessionRoster, chatModel
   }, [dragging]);
   return <>
     {editingDefaults ? <p id={helpId} className="sr-only">Drag to reorder. Use Left, Right, Home, or End to move a member. Escape cancels a drag.</p> : null}
-    <FadeScroll ref={board} axis="x" className="flex min-w-0 items-stretch gap-2 overflow-x-auto pb-2" role="region" aria-label="Council members" tabIndex={0} data-slot="council-board"
+    <FadeScroll ref={board} axis="x" className="-mx-1.5 flex min-w-0 items-stretch gap-2 overflow-x-auto px-1.5 pb-2" role="region" aria-label="Council members" tabIndex={0} data-slot="council-board"
       onPointerMove={(event) => {
         if (disabled || drag?.pointerId !== event.pointerId) return;
         point.current = { x: event.clientX, y: event.clientY };
@@ -170,6 +169,17 @@ export function CouncilChairCard(props: Omit<AgentCardProps, "title" | "onRemove
   return <AgentCard title="Chair" {...props} />;
 }
 
+export function CouncilSkillsPicker({ value, disabled, onChange, label = "Skills" }: {
+  readonly value: string[] | undefined;
+  readonly disabled: boolean;
+  readonly onChange: (skills: string[]) => void;
+  readonly label?: string;
+}) {
+  return <EntityPicker kind="skills" variant="popover" multiple ariaLabel={label} placeholder="Skills"
+    leading={<SkillIcon aria-hidden className="text-muted-foreground" />} value={value ?? []} disabled={disabled}
+    onChange={(skills) => { if (skills.length <= COUNCIL_SKILL_LIMIT) onChange(skills); }} />;
+}
+
 type AgentCardProps = {
   readonly title: string;
   readonly member: Member;
@@ -194,16 +204,16 @@ function AgentCard({ title, member, onChange, onRemove, removeDisabled, memberId
   const harness = member.harness ?? HARNESS_NAME;
   const chooseAgent = (next: string) => {
     if (next === selected) return;
-    const { role, personality } = member;
+    const { role, personality, skills, systemPrompt } = member;
     onChange(next === CUSTOM_AGENT.id
-      ? { kind: MemberKind.Model, model: "", role, harness, personality }
-      : { kind: MemberKind.Agent, agentId: next, role, harness, personality });
+      ? { kind: MemberKind.Model, model: "", role, harness, personality, skills, systemPrompt }
+      : { kind: MemberKind.Agent, agentId: next, role, harness, personality, skills, systemPrompt });
   };
   return (
     <fieldset aria-label={title} data-council-member={memberId}
       className={`${CARD_FRAME} ${COLUMN_BACKGROUND} relative min-w-0 ${horizontal ? "" : "w-56 shrink-0"} ${lifted ? "opacity-40" : ""}`}>
       {dropSide === undefined ? null : <span aria-hidden="true" data-slot="council-drop-marker" data-side={dropSide}
-        className={`pointer-events-none absolute inset-y-0 z-10 w-1 rounded-full bg-primary ${dropSide === "before" ? "left-0" : "right-0"}`} />}
+        className={`pointer-events-none absolute inset-y-0 z-10 w-1 rounded-full bg-primary ${dropSide === "before" ? "-left-1 -ml-px -translate-x-1/2" : "-right-1 -mr-px translate-x-1/2"}`} />}
       <div className="flex min-h-7 min-w-0 items-center justify-between gap-1">
         {handle}
         {horizontal ? <h3 className="shrink-0 pr-2 font-medium">Chair</h3> : null}
@@ -221,10 +231,9 @@ function AgentCard({ title, member, onChange, onRemove, removeDisabled, memberId
         <CouncilModelPicker member={member} onChange={onChange} disabled={disabled}
           chatModel={chatModel} defaultLabel={defaultLabel} />
         <PersonalityPicker value={member.personality} inherit={agentId !== null} disabled={disabled} onChange={(personality) => onChange({ ...member, personality })} />
-        {agentId === null ? <>
-          <CouncilPromptPicker title={title} prompt={member.systemPrompt} disabled={disabled} onChange={(systemPrompt) => onChange({ ...member, systemPrompt })} />
-          <EntityPicker kind="skills" variant="popover" multiple ariaLabel="Skills" placeholder="Skills" leading={<SkillIcon aria-hidden className="text-muted-foreground" />} value={member.skills ?? []} disabled={disabled} onChange={(skills) => { if (skills.length <= SKILL_LIMIT) onChange({ ...member, skills }); }} />
-        </> : null}
+        <CouncilPromptPicker title={title} prompt={member.systemPrompt} disabled={disabled} inheritsAgent={agentId !== null}
+          onChange={(systemPrompt) => onChange({ ...member, systemPrompt })} />
+        <CouncilSkillsPicker value={member.skills} disabled={disabled} onChange={(skills) => onChange({ ...member, skills })} />
         {editableName ? <label className="block space-y-1">
           <span>Name</span>
           <Input aria-label={`Name for ${title}`} value={member.role ?? ""} maxLength={80} disabled={disabled}

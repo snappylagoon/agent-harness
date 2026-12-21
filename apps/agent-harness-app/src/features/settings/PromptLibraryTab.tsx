@@ -10,6 +10,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DocumentView, DocumentViewSwitch } from "@/components/ui/document-view";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -215,7 +216,7 @@ type EditorProps = {
 
 function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: EditorProps) {
   const client = useClient();
-  const [mode, setMode] = useState<"form" | "text">(startText === null ? "form" : "text");
+  const [mode, setMode] = useState<DocumentView>(startText === null ? DocumentView.Form : DocumentView.Yaml);
   const [form, setForm] = useState<PromptForm>(start);
   const [text, setText] = useState(startText ?? "");
   const [touched, setTouched] = useState(startText !== null);
@@ -232,13 +233,10 @@ function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: 
     setTouched(true);
     setForm((now) => ({ ...now, ...patch }));
   };
-  const show = (to: "form" | "text"): void => {
-    if (to === mode) {
-      return;
-    }
-    if (to === "text") {
+  const show = (to: DocumentView): void => {
+    if (to === DocumentView.Yaml) {
       setText(serializePrompt(form));
-      setMode("text");
+      setMode(to);
       return;
     }
     const parsed = parsePrompt(text);
@@ -250,7 +248,7 @@ function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: 
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent scrollable className="sm:max-w-2xl">
+      <DialogContent scrollable data-document-dialog="" className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{row === null ? "New prompt" : view ? `/${row.name}` : `Edit /${row.name}`}</DialogTitle>
           <DialogDescription>
@@ -258,16 +256,9 @@ function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: 
               ? `${row !== null && originOf(row) === "workspace" ? "It comes from a working folder: read it before you run it. " : ""}A prompt that is not your own cannot be edited. Duplicate it to make your own.`
               : "The form and the whole file are the same document. When you run /name in the composer, the text becomes your message."}
           </DialogDescription>
+          <DocumentViewSwitch value={mode} disabled={save.isPending} onChange={show} />
         </DialogHeader>
-        <DialogBody className="space-y-4">
-          <div className="flex gap-2" role="group" aria-label="Editor view">
-            <Button type="button" size="sm" variant={mode === "form" ? "default" : "outline"} aria-pressed={mode === "form"} onClick={() => show("form")}>
-              Form
-            </Button>
-            <Button type="button" size="sm" variant={mode === "text" ? "default" : "outline"} aria-pressed={mode === "text"} onClick={() => show("text")}>
-              Whole file
-            </Button>
-          </div>
+        <DialogBody key={mode} className="space-y-4">
           {mode === "form" ? (
             <form
               aria-label="Prompt form"
@@ -308,7 +299,8 @@ function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: 
           ) : (
             <Textarea
               aria-label="Prompt file"
-              className="min-h-64 font-mono text-xs"
+              rows={14}
+              className="min-h-0 max-h-[50dvh] resize-none font-mono text-xs [field-sizing:fixed]"
               spellCheck={false}
               value={text}
               readOnly={view}

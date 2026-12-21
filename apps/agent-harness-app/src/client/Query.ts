@@ -47,6 +47,7 @@ export const keys = {
   tokens: { count: (texts: readonly string[]) => ["tokens", "count", texts] as const },
   modelCatalogue: { all: ["model_catalogue"] as const },
   agentCatalogue: ["agents", "list"] as const,
+  agentDetail: (agentId: string | null) => ["agents", "get", agentId] as const,
   agents: {
     all: ["delegates"] as const,
     of: (scope: { readonly sessionId?: string | null; readonly projectId?: string | null }) => ["delegates", scope.sessionId ?? null, scope.projectId ?? null] as const,

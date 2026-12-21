@@ -46,13 +46,14 @@ export function RowDialogs({ catalogue, state, dispatch }: { catalogue: ModelCat
   return (
     <>
       <DetailDialog
+        key={viewed === null ? "" : `${viewed.kind}:${viewed.id}`}
         open={viewed !== null}
         onOpenChange={(open) => (open ? undefined : dispatch({ type: DialogEvent.Close }))}
         title={detail?.title ?? ""}
         {...(viewed === null || viewedRow === undefined ? {} : { icon: viewMark(catalogue, viewed.kind, viewedRow, detail?.title ?? "") })}
         badges={origin === null ? undefined : <Badge variant={origin === "Patched" ? "secondary" : "outline"}>{origin}</Badge>}
         fields={detail?.fields ?? []}
-        blocks={detail?.blocks}
+        {...(detail === null ? {} : { yaml: detail.yaml })}
         actions={
           viewed !== null && viewedRow !== undefined && isEditable(viewedRow) ? (
             <Button type="button" variant="outline" onClick={() => dispatch({ type: DialogEvent.Edit, target: viewed })}>
@@ -62,7 +63,7 @@ export function RowDialogs({ catalogue, state, dispatch }: { catalogue: ModelCat
         }
       />
       <Dialog open={editing !== null} onOpenChange={(open) => (open ? undefined : dispatch({ type: DialogEvent.Close }))}>
-        <DialogContent scrollable className="sm:max-w-3xl" data-slot="row-editor-dialog">
+        <DialogContent scrollable className="sm:max-w-3xl" data-slot="row-editor-dialog" data-document-dialog="">
           {editing === null ? null : (
             <RowEditor
               key={`${editing.kind}:${editing.id ?? "new"}`}

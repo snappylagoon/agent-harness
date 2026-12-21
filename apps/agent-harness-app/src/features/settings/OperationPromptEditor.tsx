@@ -5,6 +5,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogFooter } from "@/components/ui/dialog";
+import { DocumentView, DocumentViewSwitch, YamlPreview } from "@/components/ui/document-view";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { lineDiff } from "@agent-harness/client-sdk";
@@ -13,13 +14,14 @@ import { cn } from "cn";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
+import { toPreviewYaml } from "../../lib/PreviewYaml";
 import { notifySuccess } from "../../lib/Toast";
 import { DiffBody } from "../history/VersionCompare";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { refusalOf } from "../history/History";
 import { useDocumentSource } from "../history/useVersions";
 import { SettingsGroup, SettingsRow } from "./Group";
-import { checkPrompt, legendOf } from "./Prompts";
+import { checkPrompt, legendOf, splitPrompt } from "./Prompts";
 import type { PromptDetail } from "./Prompts";
 import { checkTypePrompt, typePromptOf, typeTemplateOf } from "./SessionPrompts";
 
@@ -105,6 +107,7 @@ function GlobalFile({ detail, text, onText, onSaved, onNote, note }: { detail: P
   const queries = useQueryClient();
   const [diff, setDiff] = useState(false);
   const [history, setHistory] = useState(false);
+  const [view, setView] = useState<DocumentView>(DocumentView.Yaml);
   const store = async (answer: PromptDetail, message: string, note: string | null): Promise<void> => {
     await queries.invalidateQueries({ queryKey: keys.prompts.all });
     notifySuccess(message);
@@ -117,15 +120,19 @@ function GlobalFile({ detail, text, onText, onSaved, onNote, note }: { detail: P
   const dirty = text !== detail.fileText;
   const refusal = save.isError ? messageOf(save.error) : null;
   const busy = save.isPending || reset.isPending;
+  const parts = splitPrompt(text);
   return (
     <>
+      <div className="shrink-0 px-4 pb-3">
+        <DocumentViewSwitch value={view} onChange={setView} disabled={busy} formAvailable={parts !== null} />
+      </div>
       <DialogBody className="space-y-3">
         {note === null ? null : <p role="status" className="text-sm text-muted-foreground">{note}</p>}
         <SettingsGroup>
           <SettingsRow
-            label="File"
+            label={view === DocumentView.Form ? "Text" : "File"}
             htmlFor="prompt-text"
-            description="Front matter (description and parameters), then the text."
+            description={view === DocumentView.Form ? undefined : "Front matter (description and parameters), then the text."}
             invalid={problems.length > 0 || refusal !== null}
             below={
               <div className="flex flex-col gap-2">
@@ -134,11 +141,13 @@ function GlobalFile({ detail, text, onText, onSaved, onNote, note }: { detail: P
                   id="prompt-text"
                   className="min-h-72 font-mono text-xs"
                   spellCheck={false}
-                  value={text}
+                  value={view === DocumentView.Form && parts !== null ? parts.body : text}
                   aria-invalid={problems.length > 0 || refusal !== null}
                   onChange={(event) => {
                     save.reset();
-                    onText(event.target.value);
+                    onText(view === DocumentView.Form && parts !== null
+                      ? `${parts.header.endsWith("\n") ? parts.header : `${parts.header}\n`}${event.target.value}`
+                      : event.target.value);
                   }}
                 />
                 <Problems problems={problems} />
@@ -202,10 +211,21 @@ function TypeText({ detail, stored, onApply }: { detail: PromptDetail; stored: u
   const inherited = detail.current.template;
   const [text, setText] = useState(typeTemplateOf(stored) ?? inherited);
   const [diff, setDiff] = useState(false);
+  const [view, setView] = useState<DocumentView>(DocumentView.Form);
   const problems = checkTypePrompt(text, detail.builtin.parameters.map((parameter) => parameter.name));
+  const draft = typePromptOf(detail.id, detail.builtin, text);
   return (
     <>
-      <DialogBody>
+      <div className="shrink-0 px-4 pb-3">
+        <DocumentViewSwitch value={view} onChange={setView} />
+      </div>
+      <DialogBody className="space-y-3">
+        {view === DocumentView.Yaml ? (
+          <>
+            <YamlPreview label="Operation prompt YAML" text={toPreviewYaml(draft)} />
+            <Problems problems={problems} />
+          </>
+        ) : (
         <SettingsGroup>
           <SettingsRow
             label="Text"
@@ -224,10 +244,11 @@ function TypeText({ detail, stored, onApply }: { detail: PromptDetail; stored: u
             <Button type="button" size="sm" variant="outline" aria-pressed={diff} onClick={() => setDiff(!diff)}>Diff</Button>
           </SettingsRow>
         </SettingsGroup>
+        )}
       </DialogBody>
       <DialogFooter>
         <Button type="button" size="sm" variant="outline" disabled={stored === undefined} onClick={() => onApply(undefined)}>Reset to inherited</Button>
-        <Button type="button" size="sm" disabled={problems.length > 0} onClick={() => onApply(typePromptOf(detail.id, detail.builtin, text))}>Use for this type</Button>
+        <Button type="button" size="sm" disabled={problems.length > 0} onClick={() => onApply(draft)}>Use for this type</Button>
       </DialogFooter>
     </>
   );

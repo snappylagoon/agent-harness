@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
 import { councilKeys, useCouncilBoardPresets } from "./useCouncil";
+import { CouncilPromptRules } from "./CouncilPromptPicker";
 
 function SaveBoardPreset({ roster, close }: { readonly roster: CouncilRoster; readonly close: () => void }) {
   const [name, setName] = useState("");
@@ -34,6 +35,7 @@ function SaveBoardPreset({ roster, close }: { readonly roster: CouncilRoster; re
           <DialogTitle>Save Council preset</DialogTitle>
           <DialogDescription>Save the current members and chair as one preset.</DialogDescription>
         </DialogHeader>
+        <CouncilPromptRules />
         <label className="block space-y-1">
           <span>Preset name</span>
           <Input maxLength={80} value={name} disabled={save.isPending} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => {

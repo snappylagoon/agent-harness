@@ -57,7 +57,13 @@ export function promptsTests(): void {
       fireEvent.change(text, { target: { value: text.value.replace("Title Case", "Title Case $nope") } });
       await waitFor(() => within(dialog).getByText("Used but not declared: $nope."));
       expect(ui.button("Save").disabled).toBe(true);
-      fireEvent.change(text, { target: { value: text.value.replace(" $nope", "").replace("Title Case", "Sentence case") } });
+      const header = text.value.slice(0, text.value.indexOf("\n---", 4) + 5);
+      fireEvent.click(ui.button("Form"));
+      const body = await ui.editor();
+      expect(body.value.startsWith("---")).toBe(false);
+      fireEvent.change(body, { target: { value: body.value.replace(" $nope", "").replace("Title Case", "Sentence case") } });
+      fireEvent.click(ui.button("YAML"));
+      expect((await ui.editor()).value.startsWith(header)).toBe(true);
       await waitFor(() => expect(ui.button("Save").disabled).toBe(false));
       fireEvent.click(ui.button("Save"));
       await waitFor(() => expect(sourceIn(ui.row("Title generate"))).toBe("Global file"));
@@ -81,6 +87,8 @@ export function promptsTests(): void {
       const text = await ui.editor();
       expect(text.value).toContain("$max_words");
       fireEvent.change(text, { target: { value: "Name it in $max_words words.$language_rule" } });
+      fireEvent.click(ui.button("YAML"));
+      expect(within(await ui.dialog()).getByLabelText("Operation prompt YAML").textContent).toContain("Name it in $max_words words.$language_rule");
       fireEvent.click(ui.button("Use for this type"));
       await waitFor(() => expect(sourceIn(ui.row("Title generate"))).toBe("Set for this type"));
       fireEvent.click(ui.view.getByRole("button", { name: "Save settings" }));

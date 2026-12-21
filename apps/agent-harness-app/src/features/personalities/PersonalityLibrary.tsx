@@ -5,10 +5,12 @@ import type { PersonalityPrompt } from "@agent-harness/plugin-council/Ui";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DocumentView, DocumentViewSwitch, YamlPreview } from "@/components/ui/document-view";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
+import { toPreviewYaml } from "../../lib/PreviewYaml";
 import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "../labels/Labels";
 import { personalityKey, personalityPrompts, personalityScope, usePersonalities } from "./Personalities";
 
@@ -22,6 +24,7 @@ function EditPrompt({ editor, close }: { readonly editor: Editor; readonly close
   const client = useClient();
   const queries = useQueryClient();
   const [draft, setDraft] = useState(editor.kind === "new" ? editor.data : editor.row.data);
+  const [view, setView] = useState<DocumentView>(DocumentView.Form);
   const valid = personalityPromptSchema.safeParse(draft).success;
   const save = useMutation({
     mutationFn: async () => {
@@ -33,18 +36,21 @@ function EditPrompt({ editor, close }: { readonly editor: Editor; readonly close
     onSuccess: async () => { await queries.invalidateQueries({ queryKey: personalityKey }); close(); },
   });
   return <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) close(); }}>
-    <DialogContent scrollable>
+    <DialogContent scrollable className="sm:max-w-2xl" data-document-dialog="">
       <DialogHeader>
         <DialogTitle>{editor.kind === "new" ? "New personality" : "Edit personality"}</DialogTitle>
         <DialogDescription>These instructions apply when an agent uses this personality.</DialogDescription>
+        <DocumentViewSwitch value={view} onChange={setView} disabled={save.isPending} />
       </DialogHeader>
       <form data-dialog-form="" onSubmit={(event) => {
         event.preventDefault();
         if (valid && !save.isPending) save.mutate();
       }}>
         <DialogBody className="space-y-3">
-          <label className="block space-y-1">Name<Input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-          <label className="block space-y-1">Instructions<Textarea rows={8} value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} /></label>
+          {view === DocumentView.Form ? <>
+            <label className="block space-y-1">Name<Input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+            <label className="block space-y-1">Instructions<Textarea rows={8} value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} /></label>
+          </> : <YamlPreview label="Personality YAML" text={toPreviewYaml(draft)} />}
           {save.isError ? <p role="alert" className="text-sm text-destructive">{messageOf(save.error)}</p> : null}
         </DialogBody>
         <DialogFooter>

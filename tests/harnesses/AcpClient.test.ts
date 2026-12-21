@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { AiMessageSchema } from "@agent-harness/core/Messages";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
-import { AiPermissionMode, AiToolAccess } from "@agent-harness/agent";
+import { AiPermissionMode, AiToolAccess, BuiltinTool } from "@agent-harness/agent";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { AiToolSpecSchema } from "@agent-harness/agent/tools/Contract";
 import { AiPermissionSettingsSchema } from "@agent-harness/agent/tools/Permissions";
@@ -340,17 +340,22 @@ describe("AcpClient", () => {
 });
 
 test.each([
-  { server: AGHA_MCP_SERVER, tool: SKILLS_TOOL, allowed: true },
-  { server: "external", tool: SKILLS_TOOL, allowed: false },
-  { server: AGHA_MCP_SERVER, tool: "unavailable", allowed: false },
-])("Antigravity applies host permission to $server.$tool MCP calls", async ({ server, tool, allowed }) => {
+  { server: AGHA_MCP_SERVER, tool: SKILLS_TOOL, access: AiToolAccess.Read, offered: true, allowed: true },
+  { server: "external", tool: SKILLS_TOOL, access: AiToolAccess.Read, offered: true, allowed: false },
+  { server: AGHA_MCP_SERVER, tool: BuiltinTool.Bash, access: AiToolAccess.Write, offered: true, allowed: true },
+  { server: AGHA_MCP_SERVER, tool: BuiltinTool.Bash, access: AiToolAccess.Write, offered: false, allowed: false },
+])("Antigravity applies host permission to $server.$tool (offered: $offered)", async ({ server, tool, access, offered, allowed }) => {
   const request = {
     sessionId: "sess1",
     toolCall: {
       toolCallId: "skill-call",
       title: "MCP tool",
       kind: "execute",
-      rawInput: { ServerName: server, ToolName: tool, Arguments: { op: "load", skill_name: "test-skill" } },
+      rawInput: {
+        ServerName: server,
+        ToolName: tool,
+        Arguments: tool === BuiltinTool.Bash ? { command: "write fixture.txt" } : { op: "load", skill_name: "test-skill" },
+      },
     },
     options: [
       { optionId: "allow", name: "Allow", kind: "allow_once" },
@@ -376,14 +381,18 @@ test.each([
     clientFactory: (options) => AcpClient.over(duplex, options),
   });
   const services = stepOf(null);
-  const skills = AiToolSpecSchema.parse({
-    tool: { name: SKILLS_TOOL, description: "Read a skill", inputSchema: { type: "object" } },
-    access: AiToolAccess.Read,
+  const spec = AiToolSpecSchema.parse({
+    tool: { name: tool, description: "Fixture tool", inputSchema: { type: "object" } },
+    access,
   });
   const out = await collect(harness, {
     ...services,
-    toolset: { ...services.toolset, specs: new Map([[SKILLS_TOOL, skills]]), progressive: true },
-    toolAccess: AiToolAccess.Read,
+    toolset: { ...services.toolset, specs: offered ? new Map([[tool, spec]]) : new Map(), progressive: true },
+    toolAccess: access,
+    permissions: AiPermissionSettingsSchema.parse({
+      mode: AiPermissionMode.Bypass,
+      ...(offered ? {} : { deny: [tool] }),
+    }),
   });
   expect(endOf(out).status).toBe("completed");
   await peer.done();

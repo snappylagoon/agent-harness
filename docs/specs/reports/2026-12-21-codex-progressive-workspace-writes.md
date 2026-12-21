@@ -13,3 +13,9 @@ A scratch check built the same combination with the Codex permission selector, t
 | Host Bash explicitly denied | It is withheld and the write cannot occur | Bash was absent from the offered set, and the file was absent |
 
 The failure is at the routing and tool guidance boundary. A desktop UI edit should load the UI skill. Workspace file operations should use an offered Agent Harness tool and its own policy decision. The Codex native sandbox remains constrained, and the core self-edit workflow still applies when the session has candidate tools. The scratch check proves the tool route and denial behavior. It does not measure live model compliance with revised skill wording.
+
+## Antigravity and native Agha
+
+- The signed-in Antigravity CLI completed a progressive Full access turn with explicit guidance to use hosted Bash. Bash wrote the expected content in a temporary workspace. The scripted ACP check also verifies that an offered Bash write receives permission and a withheld Bash write does not.
+- The native Agha loop completed a progressive Full access turn with a scripted model and the real Bash runtime. The check read the expected file contents back from the temporary workspace.
+- The `G67` golden checks passed 160 tests, and `G00-docs` passed.

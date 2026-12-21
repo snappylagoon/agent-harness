@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { z } from "zod";
 
@@ -15,7 +18,7 @@ import type { AiAgentResponse } from "@agent-harness/agent/Response";
 import { ManualClock } from "@agent-harness/core/Clock";
 import { countingIds } from "@agent-harness/core/Ids";
 import type { ChatRequest } from "@agent-harness/core/converters/Converter";
-import { AiAgentEventKind, AiCliHost, AiSkillSchema } from "@agent-harness/agent";
+import { AiAgentEventKind, AiCliHost, AiPermissionMode, AiSkillSchema, BuiltinTool, builtinTools, chooseShell } from "@agent-harness/agent";
 import type { AiAgentEvent } from "@agent-harness/agent/events/Kinds";
 import { AiCallerSchema, ContextKind } from "@agent-harness/core";
 import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
@@ -289,6 +292,31 @@ test("a progressive agent opens a skill and its permitted tool while a denied to
   expect(toolNames(generator.requests[2]!)).toContain("note_read");
   expect(generator.requests.flatMap(toolNames)).not.toContain("note_delete");
   expect(resultsOf(generator.requests[3]!).join("\n")).toContain("note_read ran");
+});
+
+test("native Agha can write with the offered Bash tool in a progressive turn", async () => {
+  const root = await mkdtemp(join(tmpdir(), "agha-progressive-write-"));
+  const shell = chooseShell();
+  const command = shell.kind === "cmd" ? "echo written>fixture.txt"
+    : shell.kind === "pwsh" || shell.kind === "powershell" ? "Set-Content -LiteralPath fixture.txt -Value written"
+    : "echo written > fixture.txt";
+  const tools = builtinTools(root, { tools: [BuiltinTool.Bash], shell });
+  try {
+    const generator = new ScriptedGenerator(toolCall(BuiltinTool.Bash, { id: "write", input: { command } }), answer("Done"));
+    const agent = new AiAgent("fixture", {
+      model: "test:m",
+      client: generator,
+      tools,
+      progressive: true,
+      settings: { permissions: { mode: AiPermissionMode.Bypass } },
+    });
+    const result = await agent.request("Write the fixture.");
+    expect(result.status).toBe("completed");
+    expect((await readFile(join(root, "fixture.txt"), "utf8")).trim()).toBe("written");
+  } finally {
+    await tools.aclose();
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 const acpNaming = {

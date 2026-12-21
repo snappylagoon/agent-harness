@@ -21,6 +21,8 @@ type Props = {
 
 export type TranscriptScrollerHandle = {
   readonly scrollToEnd: () => void;
+  /** Jump to the end at once, with no animation: the sent message sits at the top of the free area. */
+  readonly scrollToEndNow: () => void;
   readonly cancel: () => void;
 };
 
@@ -31,6 +33,9 @@ export const TranscriptRevealContext = createContext<TranscriptReveal | null>(nu
 export function useTranscriptReveal(): TranscriptReveal | null {
   return useContext(TranscriptRevealContext);
 }
+
+/** The CSS variable holding the height between the top padding and the composer: the room a turn can take. */
+export const TRANSCRIPT_AVAIL = "--transcript-avail";
 
 export { useTranscriptJump } from "./TranscriptJump";
 
@@ -194,10 +199,36 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   }, [cancelByInput, send]);
   const onEndSettled = useCallback(() => send({ type: FollowEventType.ScrollToEndSettled }), [send]);
 
+  const scrollToEndNow = useCallback((): void => {
+    const node = viewport.current;
+    if (node === null) return;
+    cancelByInput();
+    send({ type: FollowEventType.ScrollToEndPressed });
+    const toEnd = (): void => { node.scrollTo({ top: node.scrollHeight, behavior: "instant" }); previousTop.current = node.scrollTop; };
+    toEnd();
+    send({ type: FollowEventType.ScrollToEndSettled });
+    requestAnimationFrame(() => { if (distanceOf(node) > END_EDGE) toEnd(); });
+  }, [cancelByInput, send]);
+
+  useEffect(() => {
+    const node = viewport.current;
+    if (node === null) return;
+    const measure = (): void => {
+      const style = getComputedStyle(node);
+      const room = node.clientHeight - (Number.parseFloat(style.paddingTop) || 0) - (Number.parseFloat(style.paddingBottom) || 0);
+      node.style.setProperty(TRANSCRIPT_AVAIL, `${Math.max(0, room)}px`);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(node);
+    return () => observer?.disconnect();
+  }, [viewportStyle?.paddingBottom]);
+
   useImperativeHandle(handle, () => ({
     scrollToEnd: () => onPress(JumpDirection.End),
+    scrollToEndNow,
     cancel: cancelByInput,
-  }), [cancelByInput, onPress]);
+  }), [cancelByInput, onPress, scrollToEndNow]);
 
   const revealMessage = useCallback((messageId: string): void => {
     const node = viewport.current;

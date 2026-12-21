@@ -8,7 +8,7 @@ import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 releaseDom();
 afterEach(cleanup);
 
-test("sending from history jumps smoothly only after the accepted message is confirmed", async () => {
+test("sending from history jumps to the end at once when the message is shown, with no smooth scroll", async () => {
   const { client } = createDemoBackend({ validate: true });
   const { session } = await client.sessions.create({ title: "History" });
   const previous = await client.turns.start({ sessionId: session.id, message: "Earlier message" });
@@ -68,9 +68,8 @@ test("sending from history jumps smoothly only after the accepted message is con
     fireEvent.change(input, { target: { value: "Newest message" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
     await ui.findByText("Newest message");
-    expect(calls).toEqual([]);
-    release();
-    await waitFor(() => expect(calls.filter((call) => call.behavior === "smooth")).toEqual([{ top: 1200, behavior: "smooth" }]));
+    await waitFor(() => expect(calls.filter((call) => call.behavior === "instant")).toEqual([{ top: 1400, behavior: "instant" }]));
+    expect(calls.filter((call) => call.behavior === "smooth")).toEqual([]);
   } finally {
     release();
   }

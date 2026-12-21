@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { BotIcon, Loader2Icon } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import type { ReactNode } from "react";
 
 import { CollapsibleContent } from "@/components/ui/collapsible";
@@ -17,6 +18,30 @@ import { useStickyWorkDrawer } from "./WorkDrawerSticky";
 
 
 const STICKY_TRIGGER = "data-[stuck=true]:sticky data-[stuck=true]:z-20 data-[stuck=true]:bg-background data-[stuck=true]:py-1.5 data-[stuck=true]:rounded-none data-[header-position=sticky]:shadow-[0_1px_0_var(--border)]";
+
+/** An open drawer is never taller than the free area above the composer; its steps scroll inside. */
+const CAPPED_DRAWER = "data-[open=true]:flex data-[open=true]:max-h-(--transcript-avail) data-[open=true]:flex-col";
+const CAPPED_CONTENT = "flex min-h-0 min-w-0 flex-1 flex-col";
+const CAPPED_STEPS = "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-2";
+const AT_BOTTOM = 8;
+
+/** While the work runs, keep the newest step in view inside the capped drawer, unless the reader scrolled up. */
+function useFollowBottom(box: RefObject<HTMLDivElement | null>, enabled: boolean): void {
+  useEffect(() => {
+    const node = box.current;
+    if (!enabled || node === null) return;
+    let stuck = true;
+    const onScroll = (): void => { stuck = node.scrollHeight - node.clientHeight - node.scrollTop <= AT_BOTTOM; };
+    const follow = (): void => { if (stuck) node.scrollTop = node.scrollHeight; };
+    node.addEventListener("scroll", onScroll, { passive: true });
+    const changes = typeof MutationObserver === "undefined" ? null : new MutationObserver(follow);
+    changes?.observe(node, { childList: true, subtree: true, characterData: true });
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(follow);
+    sizes?.observe(node);
+    follow();
+    return () => { node.removeEventListener("scroll", onScroll); changes?.disconnect(); sizes?.disconnect(); };
+  }, [box, enabled]);
+}
 
 function useWorkingLength(span: WorkSpan): string | null {
   const now = useSecondClock();
@@ -54,6 +79,8 @@ function WorkingTitle({ span, activity, active, label }: { readonly span: WorkSp
 function WorkingDrawer({ drawerId, view, span, active, harnessName, label, children, recipientOf }: { readonly drawerId: string; readonly view: TurnView; readonly span: WorkSpan; readonly active: boolean; readonly harnessName: string | null; readonly label?: string; readonly children: ReactNode; readonly recipientOf?: (tool: ToolView) => string | undefined }): ReactNode {
   const open = useDrawerOpen(drawerId);
   const sticky = useStickyWorkDrawer(open);
+  const steps = useRef<HTMLDivElement>(null);
+  useFollowBottom(steps, open && active);
   const hasOutput = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
   const text = active && hasOutput ? activityText(activityOf(view, recipientOf)) : null;
   return (
@@ -64,6 +91,7 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
       data-slot="work-drawer"
       data-open={open ? "true" : "false"}
       data-header-position={sticky.position}
+      className={CAPPED_DRAWER}
     >
       <TraceCollapsibleTrigger
         ref={sticky.triggerRef}
@@ -78,8 +106,8 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
           <WorkingTitle span={span} activity={text} active={active} label={label} />
         </TraceLine>
       </TraceCollapsibleTrigger>
-      <CollapsibleContent data-slot="work-drawer-content" className="min-w-0">
-        <div role="region" aria-label="Work steps" className="flex flex-col gap-2 pt-2">
+      <CollapsibleContent data-slot="work-drawer-content" className={CAPPED_CONTENT}>
+        <div ref={steps} role="region" aria-label="Work steps" data-scrolling className={CAPPED_STEPS}>
           {children}
           {open && active ? <WorkingSpinner view={view} harnessName={harnessName} /> : null}
         </div>
@@ -100,6 +128,7 @@ function WorkDrawer({ drawerId, span, label, children }: { readonly drawerId: st
       data-slot="work-drawer"
       data-open={open ? "true" : "false"}
       data-header-position={sticky.position}
+      className={CAPPED_DRAWER}
     >
       <TraceCollapsibleTrigger
         ref={sticky.triggerRef}
@@ -114,8 +143,8 @@ function WorkDrawer({ drawerId, span, label, children }: { readonly drawerId: st
           <TraceTitle>{label === undefined ? null : `${label} · `}{length === null ? "Worked" : `Worked for ${length}`}</TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
-      <CollapsibleContent data-slot="work-drawer-content" className="min-w-0">
-        <div role="region" aria-label="Work steps" className="flex flex-col gap-2 pt-2">
+      <CollapsibleContent data-slot="work-drawer-content" className={CAPPED_CONTENT}>
+        <div role="region" aria-label="Work steps" data-scrolling className={CAPPED_STEPS}>
           {children}
         </div>
       </CollapsibleContent>

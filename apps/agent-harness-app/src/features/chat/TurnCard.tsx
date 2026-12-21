@@ -48,12 +48,14 @@ export type TurnCardProps = {
   readonly harnessName?: string | null;
   readonly beforeAnswer?: ReactNode;
   readonly councilRun?: CouncilRun | null | undefined;
+  /** Keep the turn at least as tall as the free area, so the sent message sits at the top and the work fills the blank below. */
+  readonly reserve?: boolean;
 };
 
 export { turnSpinnerStatus } from "../../feed/TurnWork";
 
 
-function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null, beforeAnswer, councilRun }: TurnCardProps) {
+function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null, beforeAnswer, councilRun, reserve = false }: TurnCardProps) {
   probeRender(`turn:${view.turnId}`);
   usePublishBusy(sessionId, isLast, busy);
   const [editing, setEditing] = useState<string | null>(null);
@@ -131,7 +133,7 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   const afterSeparators = view.separators.filter(isAfterSeparator);
 
   return (
-    <article ref={articleRef} className="flex flex-col gap-3" data-turn={view.turnId} data-state={view.state}>
+    <article ref={articleRef} className="flex flex-col gap-3" style={reserve ? { minHeight: "var(--transcript-avail, 0px)" } : undefined} data-turn={view.turnId} data-state={view.state} data-reserve={reserve ? "true" : undefined}>
       <Slot slot={UiSlot.TurnBefore} ctx={turnContext} />
       <TurnSeparators separators={beforeSeparators} modelName={modelName} />
       <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} harnessName={harnessName} beforeAnswer={beforeAnswer} councilRun={councilRun} />

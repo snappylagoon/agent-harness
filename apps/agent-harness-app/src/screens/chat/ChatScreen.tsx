@@ -228,9 +228,12 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
 
   const sendScope = useMemo((): SendScope => ({ sessionId, timelineId: activeTimeline }), [sessionId, activeTimeline]);
   const [pendingScrolls, setPendingScrolls] = useState<readonly PendingScroll[]>([]);
+  const [reserved, setReserved] = useState<SendScope | null>(null);
   const scrollAfterSend = (scope: SendScope, turnId: string | null, messageId?: string | null): void => {
     const target = sentTargetOf(turnId, messageId);
-    if (target !== null) setPendingScrolls((current) => [...current, { scope, target }]);
+    if (target === null) return;
+    if (turnId !== null) setReserved(scope);
+    setPendingScrolls((current) => [...current, { scope, target }]);
   };
   const send = useMutation({
     mutationFn: async ({ text, files, references }: Outgoing) => {
@@ -400,15 +403,15 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   useLayoutEffect(() => {
     if (pendingScrolls.length === 0) return;
     const rendered = views.slice(hidden).map((view) => liveView?.turnId === view.turnId ? liveView : view);
-    const liveWithUser = follower.live?.userSeen ? liveId : null;
+    const liveWithUser = liveId;
     const ready = pendingScrolls.filter(({ scope, target }) =>
       scope === sendScope && visible && hasSentMessage(target, rendered, stored, liveWithUser),
     );
-    if (ready.length > 0) scroller.current?.scrollToEnd();
+    if (ready.length > 0) scroller.current?.scrollToEndNow();
     if (ready.length > 0 || pendingScrolls.some(({ scope }) => scope !== sendScope)) {
       setPendingScrolls((current) => current.filter((entry) => entry.scope === sendScope && !ready.includes(entry)));
     }
-  }, [pendingScrolls, sendScope, visible, views, hidden, stored, liveView, follower.live?.userSeen, liveId]);
+  }, [pendingScrolls, sendScope, visible, views, hidden, stored, liveView, liveId]);
   const railDelegates = useDelegatesOfRoot(sessionId).query.data;
   const railAgentRefs = useMemo(() => new Map(railDelegates?.map(item => [item.id, item.agentRef]) ?? []), [railDelegates]);
   const railMarks = useMemo(() => { probeRender("transcript-rail"); return railMarksOf(views, railAgentRefs); }, [views, railAgentRefs]);
@@ -546,6 +549,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       sessionId={sessionId}
                       cycles={cycles[view.turnId]}
                       isLast={index === views.length - 1}
+                      reserve={index === views.length - 1 && reserved !== null && reserved.sessionId === sendScope.sessionId && reserved.timelineId === sendScope.timelineId}
                       traceTo={traceLinks ? pathFor(TRACE_ROUTE, { sessionId, turnId: view.turnId }) : null}
                       busy={busy}
                       editAsked={index === views.length - 1 ? editAsked : 0}

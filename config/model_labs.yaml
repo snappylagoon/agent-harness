@@ -30,6 +30,17 @@ labs:
         supported_parameters: [max_tokens, max_completion_tokens, tools, tool_choice, response_format, seed, structured_outputs, reasoning, reasoning_effort, verbosity]
         # OpenRouter model metadata, checked 2026-12-13. Deployment defaults override the upstream enabled default.
         reasoning: { mandatory: false, default_enabled: true, default_effort: medium, supported_efforts: [none, low, medium, high, xhigh, max] }
+  - id: google
+    name: Google
+    models:
+      # OpenRouter alias ~google/gemini-helium-latest (Gemini Helium family, read 2026-12-20).
+      - id: gemini-helium
+        name: "Google Gemini Helium (latest)"
+        context_length: 1048576
+        architecture: { input_modalities: [text, image, file, audio, video], output_modalities: [text], tokenizer: Gemini }
+        top_provider: { max_completion_tokens: 65536 }
+        supported_parameters: [include_reasoning, max_tokens, reasoning, reasoning_effort, response_format, seed, stop, structured_outputs, temperature, tool_choice, tools, top_p]
+        reasoning: { mandatory: true, default_effort: medium, supported_efforts: [xhigh, high, medium, low, minimal] }
   - id: qwen
     name: Qwen
     models:

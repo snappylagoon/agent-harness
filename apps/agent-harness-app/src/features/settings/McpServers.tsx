@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { HistoryIcon, PlugIcon, PlugZapIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import { isAgentError } from "@agent-harness/client-sdk";
@@ -12,7 +13,8 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsStatus, SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -51,8 +53,7 @@ export function StatusBadge({ server }: { server: McpServer }) {
   const state = STATUS[server.status];
   return (
     <Badge variant="outline" className={TONE[state.tone]} data-slot="mcp-status" data-status={server.status}>
-      {server.status === "connecting" ? <Spinner className="mr-1 size-3" /> : null}
-      {state.label}
+      {server.status === "connecting" ? <><Spinner className="size-3" />{state.label}</> : <SettingsStatus label={state.label} tone={state.tone === "busy" ? "idle" : state.tone} />}
     </Badge>
   );
 }
@@ -83,15 +84,11 @@ function Actions({ server, busy, act }: { server: McpServer; busy: boolean; act:
   const action = actionOf(server);
   return (
     <span className="flex items-center gap-2">
-      <Button type="button" size="sm" variant={action === "connect" ? "default" : "outline"} disabled={busy} aria-label={`${action === "connect" ? "Connect" : "Disconnect"} ${server.id}`} onClick={() => act(server.id, action)}>
-        {action === "connect" ? "Connect" : "Disconnect"}
-      </Button>
-      <Button type="button" size="sm" variant="ghost" aria-label={`History of ${server.id}`} onClick={() => act(server.id, "history")}>
-        History
-      </Button>
+      <SettingsAction icon={action === "connect" ? PlugZapIcon : PlugIcon} label={action === "connect" ? "Connect" : "Disconnect"} variant={action === "connect" ? "default" : "outline"} disabled={busy} aria-label={`${action === "connect" ? "Connect" : "Disconnect"} ${server.id}`} onClick={() => act(server.id, action)} />
+      <SettingsAction icon={HistoryIcon} label="History" variant="ghost" aria-label={`History of ${server.id}`} onClick={() => act(server.id, "history")} />
       {canRemove(server) ? (
         <AlertDialog>
-          <AlertDialogTrigger render={<Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={`Remove ${server.id}`} />}>Remove</AlertDialogTrigger>
+          <AlertDialogTrigger render={<SettingsAction icon={Trash2Icon} label="Remove" variant="ghost" disabled={busy} aria-label={`Remove ${server.id}`} />} />
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Remove {server.id}?</AlertDialogTitle>
@@ -112,7 +109,7 @@ const Failure = ({ server }: { server: McpServer }) => (server.status === "faile
 
 function ServersTable({ servers, acting, act }: { servers: readonly McpServer[]; acting: string | null; act: Act }) {
   return (
-    <Table aria-label="MCP servers list">
+    <SettingsTable aria-label="MCP servers list" columns={["23%", "19%", "auto", "23%", "7rem"]} actions>
       <TableHeader>
         <TableRow>
           <TableHead>Name</TableHead>
@@ -138,11 +135,11 @@ function ServersTable({ servers, acting, act }: { servers: readonly McpServer[];
             </TableCell>
             <TableCell className="max-w-72 align-top font-mono text-xs break-all whitespace-normal text-muted-foreground">{server.target}</TableCell>
             <TableCell className="align-top whitespace-normal"><Tools server={server} /><div className="mt-1"><LoadingToggle server={server} /></div></TableCell>
-            <TableCell className="text-right align-top"><span className="inline-flex"><Actions server={server} busy={acting === server.id} act={act} /></span></TableCell>
+            <TableCell><Actions server={server} busy={acting === server.id} act={act} /></TableCell>
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </SettingsTable>
   );
 }
 

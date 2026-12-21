@@ -16,6 +16,7 @@ function stuckHeaderHeight(viewport: HTMLElement): number {
 
 type ScrollAreaProps = ScrollAreaPrimitive.Root.Props & {
   fade?: boolean
+  horizontal?: boolean
   viewportClassName?: string
   viewportRef?: React.RefObject<HTMLDivElement | null>
   onViewportScroll?: React.UIEventHandler<HTMLDivElement>
@@ -26,6 +27,7 @@ function ScrollArea({
   className,
   children,
   fade = false,
+  horizontal = false,
   viewportClassName,
   viewportRef,
   onViewportScroll,
@@ -52,6 +54,7 @@ function ScrollArea({
         {children}
       </ScrollAreaPrimitive.Viewport>
       <ScrollBar />
+      {horizontal ? <ScrollBar orientation="horizontal" /> : null}
       <ScrollAreaPrimitive.Corner />
     </ScrollAreaPrimitive.Root>
   )

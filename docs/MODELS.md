@@ -16,13 +16,14 @@ A Claude on Bedrock needs no offering: it resolves from its id (`core/bindings/b
 
 ## Shipped defaults
 
-Only three offerings are enabled:
+Four offerings are enabled:
 
 | Address | Display name |
 |---|---|
 | `deepseek:deepseek-flash` | DeepSeek V4.1 Flash (direct) |
 | `deepseek:deepseek-v4-pro` | DeepSeek V4 Pro (direct) |
 | `openrouter:openai/gpt-6-luna` | OpenAI GPT-6 Luna (OpenRouter) |
+| `openrouter:~google/gemini-helium-latest` | Google Gemini Helium (latest, OpenRouter) |
 
 The desktop starts on Flash. Both providers are catalogued; no discovery imports extra models. The credentials are `secret:env:DEEPSEEK_API_KEY` and `secret:env:OPENROUTER_API_KEY`; values stay in the sidecar environment or the configured secrets store. Prices are omitted, so unverified costs remain null. Embeddings are disabled; no embedding or rerank offering ships. Other bindings and explicit user configurations remain supported. The Bedrock examples below illustrate configuration syntax; their old deployment is retained only as test fixtures.
 
@@ -235,7 +236,7 @@ A call resolves its model through the links catalogue (`core/models/Route.ts`, `
 
 A model can be asked for by its card id (`vendor/slug`) with an optional `provider` preference (`only`, `order`, `allow_fallbacks`), or by the
 `<provider>:<wire id>` shorthand; a card id wins when both read (`core/models/Identity`). Historical addresses retain their fixture coverage in
-`tests/core/ModelCatalogueFile.test.ts`, against `tests/fixtures/model-catalogue/golden-addresses.json`; the enabled deployment is the three-offering catalogue above.
+`tests/core/ModelCatalogueFile.test.ts`, against `tests/fixtures/model-catalogue/golden-addresses.json`; the enabled deployment is the four-offering catalogue above.
 
 ## Where the files are
 
@@ -279,7 +280,7 @@ A card or an offering may carry `pricing`: USD per token as decimal strings (`pr
 call's usage and the time (`core/models/Pricing.ts`, [PRICING.md](PRICING.md)) where the usage is recorded (`sessions/Usage.ts`): exact,
 `null` while any part of it has no price (never $0). A model whose offering has no pricing stays unpriced (`costUsd: null`; there is no tenant price list).
 
-The imported Bedrock catalogue fixture carries the historical AWS list prices described in [PRICING.md](PRICING.md#the-shipped-bedrock-price-list). The current three offerings have no configured price; their cost stays null unless a provider reports it or a verified price is configured.
+The imported Bedrock catalogue fixture carries the historical AWS list prices described in [PRICING.md](PRICING.md#the-shipped-bedrock-price-list). The current four offerings have no configured price; their cost stays null unless a provider reports it or a verified price is configured.
 
 ## Import a model from OpenRouter
 

@@ -53,10 +53,11 @@ export function archivedSessionsTests(): void {
     });
 
     test("the search narrows the list", async () => {
-      const { connection } = await seed();
+      const { connection, ids } = await seed();
+      await connection.client.sessions.update({ sessionId: ids["Old 2"]!, title: "Archived receipt" });
       const page = await openArchived(connection);
-      fireEvent.change(within(page.region).getByLabelText("Search archived sessions"), { target: { value: "old 2" } });
-      await waitFor(() => expect(page.titles()).toEqual(["Old 2"]));
+      fireEvent.change(within(page.region).getByLabelText("Search archived sessions"), { target: { value: "receipt" } });
+      await waitFor(() => expect(page.titles()).toEqual(["Archived receipt"]));
     });
 
     test("the kind filter keeps the chats", async () => {

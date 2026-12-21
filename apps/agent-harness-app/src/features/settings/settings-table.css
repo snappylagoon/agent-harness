@@ -1,0 +1,28 @@
+.settings-table > thead > tr > th {
+  white-space: normal;
+}
+
+.settings-table > tbody > tr > td {
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.settings-table[data-settings-actions] > :is(thead, tbody) > tr > :is(th, td):last-child {
+  text-align: end;
+}
+
+.settings-table[data-settings-actions] > tbody > tr > td:last-child > :is(div, span):has([data-settings-action]) {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  column-gap: calc(var(--spacing, 0.25rem));
+}
+
+.settings-table [data-settings-action] {
+  inline-size: calc(var(--spacing, 0.25rem) * 7);
+  padding-inline: 0;
+}
+
+.settings-table [data-settings-action-label] {
+  display: none;
+}

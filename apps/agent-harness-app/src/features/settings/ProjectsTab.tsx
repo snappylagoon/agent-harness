@@ -9,7 +9,8 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -187,14 +188,10 @@ function RepoRow({ repo, busy, onRedetect, onRemove }: { repo: RepoView; busy: b
       <TableCell className="align-top text-xs" data-cell="branch">{branch ?? "–"}</TableCell>
       <TableCell className="align-top whitespace-normal text-xs" data-cell="remotes"><RemoteList repo={repo} /></TableCell>
       <TableCell className="text-right align-top whitespace-nowrap">
-        <Button type="button" size="sm" variant="outline" aria-label={`Redetect ${repo.name}`} disabled={busy} onClick={onRedetect}>
-          <RefreshCwIcon aria-hidden="true" data-icon="inline-start" />
-          Redetect
-        </Button>{" "}
-        <Button type="button" size="sm" variant="outline" aria-label={`Remove ${repo.name}`} disabled={busy} onClick={onRemove}>
-          <Trash2Icon aria-hidden="true" data-icon="inline-start" />
-          Remove
-        </Button>
+        <span className="inline-flex items-center gap-1">
+          <SettingsAction icon={RefreshCwIcon} label="Redetect" variant="outline" aria-label={`Redetect ${repo.name}`} disabled={busy} onClick={onRedetect} />
+          <SettingsAction icon={Trash2Icon} label="Remove" variant="outline" aria-label={`Remove ${repo.name}`} disabled={busy} onClick={onRemove} />
+        </span>
       </TableCell>
     </TableRow>
   );
@@ -223,7 +220,7 @@ export function ProjectRepos({ projectId }: { projectId: string }) {
         detail.data.repos.length === 0 ? (
           <p className="text-sm text-muted-foreground">No repo yet.</p>
         ) : (
-          <Table aria-label={`Repos of ${detail.data.name}`}>
+          <SettingsTable aria-label={`Repos of ${detail.data.name}`} columns={["29%", "5rem", "15%", "auto", "5rem"]} actions minWidth={38}>
             <TableHeader>
               <TableRow>
                 <TableHead>Repo</TableHead>
@@ -238,7 +235,7 @@ export function ProjectRepos({ projectId }: { projectId: string }) {
                 <RepoRow key={repo.id} repo={repo} busy={change.isPending} onRedetect={() => change.mutate({ repoId: repo.id, remove: false })} onRemove={() => change.mutate({ repoId: repo.id, remove: true })} />
               ))}
             </TableBody>
-          </Table>
+          </SettingsTable>
         )
       ) : null}
       <p className="mt-2 text-xs text-muted-foreground">Removing a repo only unlinks it: the project folder and the repo's own folder are never touched.</p>
@@ -264,22 +261,19 @@ function KindBadge({ project }: { project: ProjectView }) {
 
 function RemoveProjectButton({ project, act }: { project: ProjectView; act: Act }) {
   return (
-    <Button type="button" size="sm" variant="outline" aria-label={`Remove project ${project.name}`} disabled={act.busy} onClick={() => act.remove(project)}>
-      <Trash2Icon aria-hidden="true" data-icon="inline-start" />
-      Remove project
-    </Button>
+    <SettingsAction icon={Trash2Icon} label="Remove project" variant="outline" aria-label={`Remove project ${project.name}`} disabled={act.busy} onClick={() => act.remove(project)} />
   );
 }
 
 function ProjectsTable({ projects, act }: { projects: readonly ProjectView[]; act: Act }) {
   return (
-    <Table aria-label="Projects list">
+    <SettingsTable aria-label="Projects list" columns={["30%", "15%", "auto", "5rem", "5rem"]} actions>
       <TableHeader>
         <TableRow>
           <TableHead>Project</TableHead>
           <TableHead>Kind</TableHead>
           <TableHead>Root path</TableHead>
-          <TableHead>Repos</TableHead>
+          <TableHead className="text-right">Repos</TableHead>
           <TableHead className="text-right">Actions</TableHead>
         </TableRow>
       </TableHeader>
@@ -289,12 +283,12 @@ function ProjectsTable({ projects, act }: { projects: readonly ProjectView[]; ac
             <TableCell className="align-top whitespace-normal"><NameButton project={project} onShow={act.show} /></TableCell>
             <TableCell className="align-top"><KindBadge project={project} /></TableCell>
             <TableCell className="align-top whitespace-normal"><code className="font-mono text-xs break-all">{project.rootPath}</code></TableCell>
-            <TableCell className="align-top text-sm" data-cell="repos">{act.repoCount(project)}</TableCell>
+            <TableCell className="text-right tabular-nums" data-cell="repos">{act.repoCount(project)}</TableCell>
             <TableCell className="text-right align-top"><RemoveProjectButton project={project} act={act} /></TableCell>
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </SettingsTable>
   );
 }
 

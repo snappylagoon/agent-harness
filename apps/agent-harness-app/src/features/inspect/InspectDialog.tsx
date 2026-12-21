@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DocumentView, DocumentViewSwitch, YamlPreview } from "@/components/ui/document-view";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -55,7 +56,7 @@ function SchemaView({ schema, label }: { schema: Readonly<Record<string, unknown
   return (
     <div className="flex flex-col gap-2">
       {note === null ? (
-        <Table aria-label={`${label} properties`}>
+        <SettingsTable aria-label={`${label} properties`} columns={["29%", "18%", "auto"]} minWidth={24}>
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
@@ -79,7 +80,7 @@ function SchemaView({ schema, label }: { schema: Readonly<Record<string, unknown
               </TableRow>
             ))}
           </TableBody>
-        </Table>
+        </SettingsTable>
       ) : (
         <Muted>{note}</Muted>
       )}

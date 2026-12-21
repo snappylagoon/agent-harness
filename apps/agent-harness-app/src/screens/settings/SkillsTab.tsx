@@ -1,4 +1,5 @@
 import { LabelTargetKind } from "@agent-harness/protocol/Labels";
+import { CopyPlusIcon, DownloadIcon, HistoryIcon, TriangleAlertIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WireErrorCode, isAgentError } from "@agent-harness/client-sdk";
 import { useRef, useState } from "react";
@@ -14,7 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -62,7 +64,7 @@ type ListedSkill = SkillRow & { readonly group: string };
 
 function BrokenBadge({ count }: { count: number }) {
   const badge = brokenBadge(count);
-  return badge === null ? null : <Badge variant="outline" className={`shrink-0 ${WARNING_CLASS}`} title={badge.title} aria-label={badge.title} data-slot="broken-references">{badge.label}</Badge>;
+  return badge === null ? null : <Badge variant="outline" className={`shrink-0 ${WARNING_CLASS}`} title={badge.title} aria-label={badge.title} data-slot="broken-references"><TriangleAlertIcon aria-hidden="true" />{badge.label}</Badge>;
 }
 
 function SkillTokens({ skill }: { skill: SkillRow }) {
@@ -111,9 +113,9 @@ function SkillExtras({ skill, taken, onHistory }: { skill: ListedSkill; taken: r
     onError: (error) => notifyError(messageOf(error)),
   });
   return skill.editable ? (
-    <Button type="button" variant="ghost" size="sm" aria-label={`History of ${skill.name}`} onClick={() => onHistory(skill.name)}>History</Button>
+    <SettingsAction icon={HistoryIcon} label="History" variant="ghost" aria-label={`History of ${skill.name}`} onClick={() => onHistory(skill.name)} />
   ) : (
-    <Button type="button" variant="ghost" size="sm" aria-label={`Copy ${skill.name} to my skills`} disabled={copy.isPending} onClick={() => copy.mutate()}>Copy to my skills</Button>
+    <SettingsAction icon={CopyPlusIcon} label="Copy to my skills" variant="ghost" aria-label={`Copy ${skill.name} to my skills`} disabled={copy.isPending} onClick={() => copy.mutate()} />
   );
 }
 
@@ -143,14 +145,14 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
         <ScrollPages items={shown} resetKey={search}>
           {(visible) =>
             view === "list" ? (
-        <Table aria-label="Skills list">
+        <SettingsTable aria-label="Skills list" columns={["29%", "20%", "auto", "5rem", "5rem"]} actions>
           <TableHeader>
             <TableRow>
               <TableHead>Skill</TableHead>
               <TableHead>From</TableHead>
               <TableHead>Description</TableHead>
               <TableHead className="text-right">Tokens</TableHead>
-              <TableHead><span className="sr-only">Actions</span></TableHead>
+              <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -160,11 +162,11 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
                 <TableCell className="align-top"><span className="flex items-center gap-1"><Badge variant="outline">{skill.group}</Badge><Badge variant="secondary">{originLabel(skill.origin)}</Badge></span></TableCell>
                 <TableCell className="align-top whitespace-normal text-muted-foreground">{skill.description}<ScriptLink skill={skill} /></TableCell>
                 <TableCell className="align-top text-right"><SkillTokens skill={skill} /></TableCell>
-                <TableCell className="align-top"><span className="flex items-center gap-1"><Button type="button" variant="ghost" size="sm" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)}>Export</Button><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></span></TableCell>
+                <TableCell><span className="flex items-center gap-1"><SettingsAction icon={DownloadIcon} label="Export" variant="ghost" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)} /><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></span></TableCell>
               </TableRow>
             ))}
           </TableBody>
-        </Table>
+        </SettingsTable>
             ) : (
         <CollectionGrid minRem={16} aria-label="Skills grid">
           {visible.map((skill) => (

@@ -27,7 +27,7 @@ export function ScrollPages<T>({ items, resetKey, pageSize = PAGE_SIZE, children
   };
   useEffect(fill, [count, items.length, more]);
   return (
-    <ScrollArea fade className="min-h-48 flex-1" viewportRef={box} onViewportScroll={fill} viewportClassName={`overflow-y-auto pr-3 ${LOCKED_HEADER}`} viewportProps={{ "data-slot": "scroll-pages", "data-shown": Math.min(count, items.length), "data-total": items.length }}>
+    <ScrollArea fade horizontal className="min-h-48 flex-1" viewportRef={box} onViewportScroll={fill} viewportClassName={`overflow-auto pr-3 ${LOCKED_HEADER}`} viewportProps={{ "data-slot": "scroll-pages", "data-shown": Math.min(count, items.length), "data-total": items.length }}>
       {children(items.slice(0, count))}
     </ScrollArea>
   );

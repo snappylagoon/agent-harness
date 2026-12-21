@@ -9,7 +9,8 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -115,10 +116,7 @@ export function AddProjectFolderForm({ projectId, onAdded }: { projectId: string
 
 function RemoveButton({ repo, busy, onRemove }: { repo: RepoView; busy: boolean; onRemove: (repo: RepoView) => void }) {
   return (
-    <Button type="button" size="sm" variant="outline" aria-label={`Remove ${repo.path}`} disabled={busy} onClick={() => onRemove(repo)}>
-      <Trash2Icon aria-hidden="true" data-icon="inline-start" />
-      Remove
-    </Button>
+    <SettingsAction icon={Trash2Icon} label="Remove" variant="outline" aria-label={`Remove ${repo.path}`} disabled={busy} onClick={() => onRemove(repo)} />
   );
 }
 
@@ -134,7 +132,7 @@ function PathButton({ repo, onShow }: { repo: RepoView; onShow: Show }) {
 
 function FoldersTable({ repos, busy, onShow, onRemove }: { repos: readonly RepoView[]; busy: boolean; onShow: Show; onRemove: (repo: RepoView) => void }) {
   return (
-    <Table aria-label="Project folders list">
+    <SettingsTable aria-label="Project folders list" columns={["auto", "32%", "5rem"]} actions minWidth={30}>
       <TableHeader>
         <TableRow>
           <TableHead>Folder</TableHead>
@@ -151,7 +149,7 @@ function FoldersTable({ repos, busy, onShow, onRemove }: { repos: readonly RepoV
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </SettingsTable>
   );
 }
 

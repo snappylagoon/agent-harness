@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -64,14 +65,8 @@ export function useArchivedRows() {
 function RowActions({ row, busy, onRestore, onDelete }: { row: ArchivedRow; busy: boolean; onRestore: () => void; onDelete: () => void }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <Button type="button" size="sm" variant="outline" disabled={busy} aria-label={`Restore ${row.title}`} onClick={onRestore}>
-        <Undo2Icon />
-        Restore
-      </Button>
-      <Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={`Delete ${row.title}`} onClick={onDelete}>
-        <Trash2Icon />
-        Delete
-      </Button>
+      <SettingsAction icon={Undo2Icon} label="Restore" variant="outline" disabled={busy} aria-label={`Restore ${row.title}`} onClick={onRestore} />
+      <SettingsAction icon={Trash2Icon} label="Delete" variant="ghost" disabled={busy} aria-label={`Delete ${row.title}`} onClick={onDelete} />
     </span>
   );
 }
@@ -215,7 +210,7 @@ export function ArchivedSessionsTab() {
           ) : (
             <ScrollPages items={shown} resetKey={`${filters.search}|${filters.kind}|${filters.project}`}>
               {(visible) => (
-                <Table aria-label="Archived sessions list">
+                <SettingsTable aria-label="Archived sessions list" columns={["2.5rem", "auto", "18%", "22%", "6rem", "5rem"]} actions>
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-8">
@@ -253,7 +248,7 @@ export function ArchivedSessionsTab() {
                       </TableRow>
                     ))}
                   </TableBody>
-                </Table>
+                </SettingsTable>
               )}
             </ScrollPages>
           )}

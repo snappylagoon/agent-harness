@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsStatus, SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -41,8 +42,8 @@ export function OperationRunsTable({ sessionId, aspect }: { sessionId: string; a
   const open: Run | null = items.find((run) => run.id === detail.shown) ?? null;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <ScrollArea fade className="min-h-0 flex-1" viewportClassName={`overflow-y-auto pr-3 ${LOCKED_HEADER}`} viewportProps={{ "data-slot": "scroll-pages" }}>
-        <Table aria-label="Operation runs">
+      <ScrollArea fade horizontal className="min-h-0 flex-1" viewportClassName={`overflow-auto pr-3 ${LOCKED_HEADER}`} viewportProps={{ "data-slot": "scroll-pages" }}>
+        <SettingsTable aria-label="Operation runs" columns={["auto", "14%", "12%", "5rem", "5rem", "6rem", "16%"]} minWidth={40}>
           <TableHeader>
             <TableRow>
               <TableHead>Operation</TableHead>
@@ -59,17 +60,17 @@ export function OperationRunsTable({ sessionId, aspect }: { sessionId: string; a
               <TableRow key={run.id} data-slot="operation-run" data-status={run.status} onActivate={() => detail.show(run.id)}>
                 <TableCell>{operationLabel(run)}</TableCell>
                 <TableCell>
-                  <Badge variant={run.status === "failed" ? "destructive" : run.status === "ok" ? "secondary" : "outline"}>{run.status}</Badge>
+                  <SettingsStatus label={run.status} tone={run.status === "failed" ? "bad" : run.status === "ok" ? "ok" : "idle"} />
                 </TableCell>
                 <TableCell>{run.trigger}</TableCell>
-                <TableCell className="text-right">{run.attemptCount}</TableCell>
-                <TableCell className="text-right">{formatTokens(run.usage.totalTokens)}</TableCell>
-                <TableCell className="text-right">{formatUsd(run.costUsd)}</TableCell>
+                <TableCell className="text-right tabular-nums">{run.attemptCount}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatTokens(run.usage.totalTokens)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatUsd(run.costUsd)}</TableCell>
                 <TableCell>{formatTime(run.startedAt)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
-        </Table>
+        </SettingsTable>
       </ScrollArea>
       {runs.hasNextPage ? (
         <div>

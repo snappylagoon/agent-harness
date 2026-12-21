@@ -100,6 +100,8 @@ export function modelsTests(): void {
       expect(swift.textContent).toContain("200,000");
       expect(swift.textContent).toContain("text, image");
       expect(swift.textContent).toContain("served by 1 provider");
+      expect(within(swift).getByText("Enabled", { exact: true }).parentElement?.querySelector("svg")).not.toBeNull();
+      expect(within(swift).getByLabelText("Token limits").querySelector("dd")).toBeNull();
       fireEvent.change(view.getByLabelText("Search models"), { target: { value: "northwind" } });
       await waitUntilGone(() => view.container.querySelector("[data-row='acme/swift']"));
       expect(view.container.querySelector("[data-row='northwind/open']")).not.toBeNull();

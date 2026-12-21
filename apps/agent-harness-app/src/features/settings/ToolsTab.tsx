@@ -1,12 +1,14 @@
 import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { EyeIcon, PencilIcon, PowerOffIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { ChoiceSelect } from "@/components/ui/choice-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -67,9 +69,9 @@ function ToolDetail({ tool }: { tool: ToolItem }) {
 
 function Badges({ tool }: { tool: ToolItem }) {
   return (
-    <div className="flex gap-1">
-      <Badge variant={tool.access === "write" ? "outline" : "secondary"}>{tool.access === "write" ? "write" : "read"}</Badge>
-      {tool.enabled ? null : <Badge variant="outline">off</Badge>}
+    <div className="flex flex-wrap gap-1">
+      <Badge variant={tool.access === "write" ? "outline" : "secondary"}>{tool.access === "write" ? <PencilIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}{tool.access === "write" ? "write" : "read"}</Badge>
+      {tool.enabled ? null : <Badge variant="outline"><PowerOffIcon aria-hidden="true" />off</Badge>}
       {(() => {
         const scope = scopeBadge(tool.scope);
         return scope === null ? null : <Badge variant={scope.variant} title={scope.title} data-slot="script-scope">{scope.label}</Badge>;
@@ -102,7 +104,7 @@ function ServerTotals({ tools }: { tools: readonly ToolItem[] }) {
 
 function ToolsTable({ tools }: { tools: readonly ToolItem[] }) {
   return (
-    <Table aria-label="Tools list">
+    <SettingsTable aria-label="Tools list" columns={["32%", "17%", "auto", "7rem"]}>
       <TableHeader>
         <TableRow>
           <TableHead>Tool</TableHead>
@@ -121,7 +123,7 @@ function ToolsTable({ tools }: { tools: readonly ToolItem[] }) {
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </SettingsTable>
   );
 }
 

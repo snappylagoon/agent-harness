@@ -1,4 +1,4 @@
-import { CircleCheckIcon, CircleMinusIcon, EyeIcon, EyeOffIcon, PencilIcon, PlugZapIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, Layers3Icon, PencilIcon, PlugZapIcon, RotateCcwIcon, ServerIcon } from "lucide-react";
 import { useReducer, useState } from "react";
 import type { Dispatch, ReactNode } from "react";
 
@@ -6,7 +6,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import { messageOf } from "../../lib/Errors";
@@ -16,6 +16,7 @@ import { matchesSearch } from "../settings/Collection";
 import { CollectionCard, CollectionGrid } from "../settings/CollectionGrid";
 import { CollectionToolbar, useCollectionView } from "../settings/CollectionToolbar";
 import { ScrollPages } from "../settings/ScrollPages";
+import { SettingsAction, SettingsStatus, SettingsTable } from "../settings/SettingsTable";
 import { AiLabelled, AiMark } from "./AiIcon";
 import { AiIconScope } from "./AiIcons";
 import { KIND, connectionText, fieldsOf, groupByLab, labOf, linkModelId, linksOfProvider, modalitiesOf, modelOfLink, nameOf, originBadge, providerOfLink, servedBy, wireIdOf } from "./Catalogue";
@@ -116,16 +117,12 @@ function Badges({ row }: { row: CatalogueRow }) {
   );
 }
 
-function ProviderState({ row }: { readonly row: CatalogueRow }) {
-  const Icon = row.refused !== null ? TriangleAlertIcon : row.hidden ? EyeOffIcon : row.enabled ? CircleCheckIcon : CircleMinusIcon;
+function CatalogueState({ row }: { readonly row: CatalogueRow }) {
   const label = row.refused !== null ? "Refused" : row.hidden ? "Hidden" : row.enabled ? "Enabled" : "Off";
   const origin = originBadge(row);
   return (
     <span className="flex flex-wrap items-center gap-1">
-      <span className="inline-flex items-center gap-1 text-xs" title={row.refused ?? undefined}>
-        <Icon aria-hidden className={row.refused !== null ? "size-3.5 text-destructive" : row.enabled && !row.hidden ? "size-3.5 text-emerald-600 dark:text-emerald-400" : "size-3.5 text-muted-foreground"} />
-        {label}
-      </span>
+      <SettingsStatus label={label} tone={row.refused !== null ? "bad" : row.enabled && !row.hidden ? "ok" : "idle"} title={row.refused ?? undefined} {...(label === "Hidden" ? { icon: EyeOffIcon } : {})} />
       {origin === null ? null : <Badge variant={origin === "Patched" ? "secondary" : "outline"}>{origin}</Badge>}
     </span>
   );
@@ -152,7 +149,7 @@ const joined = (parts: readonly (string | null)[]): string => parts.filter((one)
 type Shape<T> = {
   readonly label: string;
   readonly head: readonly string[];
-  readonly widths?: readonly string[];
+  readonly widths: readonly string[];
   readonly kind: RowKind;
   readonly rowOf: (item: T) => CatalogueRow;
   readonly cells: (item: T) => ReactNode;
@@ -165,8 +162,7 @@ function Collection<T>({ shape, items, view, show }: { shape: Shape<T>; items: r
     <ScrollPages items={items} resetKey={`${shape.label}|${items.length}`}>
       {(visible) =>
         view === "list" ? (
-          <Table aria-label={`${shape.label} list`} className={shape.widths === undefined ? undefined : "min-w-[42rem] table-fixed"}>
-            {shape.widths === undefined ? null : <colgroup>{shape.widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
+          <SettingsTable aria-label={`${shape.label} list`} columns={shape.widths} actions>
             <TableHeader>
               <TableRow>
                 {shape.head.map((one) => (
@@ -181,12 +177,12 @@ function Collection<T>({ shape, items, view, show }: { shape: Shape<T>; items: r
                 return (
                   <TableRow key={row.id} {...rowData(row, shape.kind)} onActivate={activate(show, shape.kind, row)}>
                     {shape.cells(item)}
-                    <TableCell className="align-top">{shape.actions(item, shape.widths !== undefined)}</TableCell>
+                    <TableCell>{shape.actions(item, true)}</TableCell>
                   </TableRow>
                 );
               })}
             </TableBody>
-          </Table>
+          </SettingsTable>
         ) : (
           <CollectionGrid aria-label={`${shape.label} grid`}>
             {visible.map((item) => {
@@ -226,6 +222,7 @@ function modelsShape(catalogue: ModelCatalogue, show: Show): Shape<ModelItem> {
   return {
     label: "Models",
     head: ["Model", "Lab", "Facts", "State"],
+    widths: ["30%", "12%", "auto", "12%", "9.5rem"],
     kind: KIND.Model,
     rowOf: (item) => item.row,
     cells: ({ row, lab }) => (
@@ -237,8 +234,18 @@ function modelsShape(catalogue: ModelCatalogue, show: Show): Shape<ModelItem> {
           </Lead>
         </Cell>
         <Cell><AiLabelled name={lab} lab={labOf(row.id)} scope={AiIconScope.Lab} wrap>{lab}</AiLabelled></Cell>
-        <Cell><LimitsView limits={catalogueLimits(catalogue, row)} /><Muted>{facts(row)}</Muted><Refused row={row} /></Cell>
-        <Cell><span className="flex flex-wrap gap-1"><Badges row={row} /></span></Cell>
+        <Cell>
+          <div className="flex items-start gap-1.5">
+            <Layers3Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+            <LimitsView limits={catalogueLimits(catalogue, row)} compact />
+          </div>
+          <div className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
+            <ServerIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            {facts(row)}
+          </div>
+          <Refused row={row} />
+        </Cell>
+        <Cell><CatalogueState row={row} /></Cell>
       </>
     ),
     card: ({ row, lab }) => (
@@ -253,11 +260,9 @@ function modelsShape(catalogue: ModelCatalogue, show: Show): Shape<ModelItem> {
         <Refused row={row} />
       </>
     ),
-    actions: ({ row }) => (
-      <RowActions kind={KIND.Model} row={row} show={show}>
-        <Button type="button" size="sm" variant="outline" aria-label={`Serve ${nameOf(row)} from a provider`} onClick={() => show.open({ kind: KIND.Link, id: null, preset: { model: row.id } })}>
-          Serve it from…
-        </Button>
+    actions: ({ row }, compact) => (
+      <RowActions kind={KIND.Model} row={row} show={show} compact={compact === true}>
+        <SettingsAction icon={ServerIcon} label="Serve it from…" variant="outline" aria-label={`Serve ${nameOf(row)} from a provider`} onClick={() => show.open({ kind: KIND.Link, id: null, preset: { model: row.id } })} />
       </RowActions>
     ),
   };
@@ -301,13 +306,13 @@ function providersShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueR
         <Cell><AiLabelled name={row.id} provider={row.id} scope={AiIconScope.Provider} wrap><NameButton row={row} kind={KIND.Provider} show={show}>{row.id}</NameButton></AiLabelled></Cell>
         <Cell><div className="[overflow-wrap:anywhere]"><Muted>{how(row)}</Muted><Refused row={row} /></div></Cell>
         <Cell>{links(row)}</Cell>
-        <Cell><ProviderState row={row} /></Cell>
+        <Cell><CatalogueState row={row} /></Cell>
       </>
     ),
     card: (row) => (
       <>
         <AiLabelled name={row.id} provider={row.id} scope={AiIconScope.Provider} wrap><NameButton row={row} kind={KIND.Provider} show={show}>{row.id}</NameButton></AiLabelled>
-        <ProviderState row={row} />
+        <CatalogueState row={row} />
         <Muted>{how(row)}</Muted>
         <Refused row={row} />
         {links(row)}
@@ -345,8 +350,8 @@ function linksShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueRow> 
           </Lead>
         </Cell>
         <Cell><AiLabelled name={providerOfLink(row.id)} provider={providerOfLink(row.id)} scope={AiIconScope.Provider} wrap /></Cell>
-        <Cell><Muted>{joined([serves(row), key(row)])}</Muted><LimitsView limits={catalogueLimits(catalogue, row)} /></Cell>
-        <Cell><ProviderState row={row} /></Cell>
+        <Cell><Muted>{joined([serves(row), key(row)])}</Muted><LimitsView limits={catalogueLimits(catalogue, row)} compact /></Cell>
+        <Cell><CatalogueState row={row} /></Cell>
       </>
     ),
     card: (row) => (
@@ -354,7 +359,7 @@ function linksShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueRow> 
         <Lead id={linkModelId(catalogue, row)} name={wireIdOf(row.id)}>
           <NameButton row={row} kind={KIND.Link} show={show} mono>{row.id}</NameButton>
         </Lead>
-        <ProviderState row={row} />
+        <CatalogueState row={row} />
         <AiLabelled name={providerOfLink(row.id)} provider={providerOfLink(row.id)} scope={AiIconScope.Provider} className="text-sm text-muted-foreground" />
         <Muted>{joined([`provider ${providerOfLink(row.id)}`, serves(row), key(row)])}</Muted>
         <LimitsView limits={catalogueLimits(catalogue, row)} />

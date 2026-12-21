@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PencilIcon, ShieldCheckIcon, ShieldOffIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useReducer, useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -13,7 +14,7 @@ import { messageOf } from "../../lib/Errors";
 import { notifyError } from "../../lib/Toast";
 import { BrowserProfileEditorKind, BrowserProfileEventKind, CLOSED_BROWSER_PROFILE_EDITOR, OutdatedReason, reduceBrowserProfileEditor } from "./BrowserProfileEditor";
 import { BrowserProfileEditorDialog } from "./BrowserProfileEditorDialog";
-import { filterProfiles, modeLabel, patternCountLabel, sortProfiles } from "./BrowserProfiles";
+import { BrowserAccessProfileMode, filterProfiles, modeLabel, patternCountLabel, sortProfiles } from "./BrowserProfiles";
 import { CollectionToolbar } from "./CollectionToolbar";
 import { LOCKED_HEADER, ScrollPages } from "./ScrollPages";
 
@@ -58,7 +59,7 @@ export function BrowserProfilesTab() {
       ) : (
         <ScrollPages items={shown} resetKey={search}>
           {(visible) => (
-            <Table aria-label="Browser profiles list" className={LOCKED_HEADER}>
+            <SettingsTable aria-label="Browser profiles list" columns={["auto", "10rem", "6rem", "5rem"]} actions minWidth={32} className={LOCKED_HEADER}>
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
@@ -74,18 +75,18 @@ export function BrowserProfilesTab() {
                       <div className="truncate font-medium">{profile.name}</div>
                       {profile.description === "" ? null : <div className="truncate text-xs text-muted-foreground">{profile.description}</div>}
                     </TableCell>
-                    <TableCell className="align-middle"><Badge variant="secondary" data-slot="mode">{modeLabel(profile.mode)}</Badge></TableCell>
+                    <TableCell><Badge variant="secondary" data-slot="mode">{profile.mode === BrowserAccessProfileMode.AllowList ? <ShieldCheckIcon aria-hidden="true" /> : <ShieldOffIcon aria-hidden="true" />}{modeLabel(profile.mode)}</Badge></TableCell>
                     <TableCell className="align-middle tabular-nums text-muted-foreground" data-slot="count">{patternCountLabel(profile)}</TableCell>
                     <TableCell className="align-middle">
-                      <div className="flex h-(--chrome-control-height) items-center justify-end gap-1">
-                        <Button type="button" variant="ghost" size="sm" aria-label={`Edit ${profile.name}`} onClick={() => dispatch({ kind: BrowserProfileEventKind.OpenEdit, profile })}>Edit</Button>
-                        <Button type="button" variant="ghost" size="sm" aria-label={`Delete ${profile.name}`} onClick={() => setRemoving(profile.id)}>Delete</Button>
+                      <div className="flex justify-end gap-1">
+                        <SettingsAction icon={PencilIcon} label="Edit" variant="ghost" aria-label={`Edit ${profile.name}`} onClick={() => dispatch({ kind: BrowserProfileEventKind.OpenEdit, profile })} />
+                        <SettingsAction icon={Trash2Icon} label="Delete" variant="ghost" aria-label={`Delete ${profile.name}`} onClick={() => setRemoving(profile.id)} />
                       </div>
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
-            </Table>
+            </SettingsTable>
           )}
         </ScrollPages>
       )}

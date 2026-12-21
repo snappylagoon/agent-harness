@@ -20,6 +20,7 @@ providers:
     model_defaults: { overrides: { defaults: { max_output_tokens: 8192, reasoning: none } } }
     models:
       - { id: openai/gpt-6-luna, lab_model: openai/gpt-6-luna, key: luna6, context_length: 1050000, max_prompt_tokens: 922000, max_completion_tokens: 128000 }
+      - { id: "~google/gemini-helium-latest", lab_model: google/gemini-helium, key: helium, context_length: 1048576, max_prompt_tokens: 1048576, max_completion_tokens: 65536, overrides: { defaults: { reasoning: medium } } }
 
   - id: bedrock-eu
     protocol: bedrock_converse

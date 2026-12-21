@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { WebhookDeliveryStatus } from "@agent-harness/client-sdk";
 import { SendIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -9,7 +10,8 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsStatus, SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -40,13 +42,13 @@ function Deliveries({ id }: { id: string }) {
     return <p className="text-sm text-muted-foreground">Nothing delivered yet. Use Test to send a ping.</p>;
   }
   return (
-    <Table aria-label="Deliveries">
+    <SettingsTable aria-label="Deliveries" columns={["20%", "4rem", "5rem", "5rem", "22%", "auto"]} minWidth={38}>
       <TableHeader>
         <TableRow>
           <TableHead>Status</TableHead>
-          <TableHead>Code</TableHead>
-          <TableHead>Duration</TableHead>
-          <TableHead>Attempt</TableHead>
+          <TableHead className="text-right">Code</TableHead>
+          <TableHead className="text-right">Duration</TableHead>
+          <TableHead className="text-right">Attempt</TableHead>
           <TableHead>Next attempt</TableHead>
           <TableHead>Error</TableHead>
         </TableRow>
@@ -54,16 +56,16 @@ function Deliveries({ id }: { id: string }) {
       <TableBody>
         {list.data.map((delivery) => (
           <TableRow key={delivery.id} data-delivery={delivery.id} data-status={delivery.status}>
-            <TableCell>{DELIVERY_LABEL[delivery.status]}</TableCell>
-            <TableCell>{delivery.statusCode ?? "–"}</TableCell>
-            <TableCell>{delivery.durationMs === null ? "–" : `${delivery.durationMs} ms`}</TableCell>
-            <TableCell>{delivery.attempt}</TableCell>
+            <TableCell><SettingsStatus label={DELIVERY_LABEL[delivery.status]} tone={delivery.status === WebhookDeliveryStatus.Delivered ? "ok" : delivery.status === WebhookDeliveryStatus.Pending ? "idle" : "bad"} /></TableCell>
+            <TableCell className="text-right tabular-nums">{delivery.statusCode ?? "–"}</TableCell>
+            <TableCell className="text-right tabular-nums">{delivery.durationMs === null ? "–" : `${delivery.durationMs} ms`}</TableCell>
+            <TableCell className="text-right tabular-nums">{delivery.attempt}</TableCell>
             <TableCell className="whitespace-normal">{delivery.nextAttemptAt ?? "–"}</TableCell>
             <TableCell className="whitespace-normal">{delivery.error ?? "–"}</TableCell>
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </SettingsTable>
   );
 }
 
@@ -83,14 +85,8 @@ function HookControls({ hook }: { hook: WebhookView }) {
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Switch aria-label={`Enabled ${hook.url}`} checked={hook.enabled} disabled={toggle.isPending} onCheckedChange={(enabled) => toggle.mutate(enabled)} />
-        <Button type="button" size="sm" variant="outline" aria-label={`Test ${hook.url}`} disabled={test.isPending} onClick={() => test.mutate()}>
-          <SendIcon aria-hidden="true" data-icon="inline-start" />
-          Test
-        </Button>
-        <Button type="button" size="sm" variant="outline" aria-label={`Delete ${hook.url}`} disabled={remove.isPending} onClick={() => remove.mutate()}>
-          <Trash2Icon aria-hidden="true" data-icon="inline-start" />
-          Delete
-        </Button>
+        <SettingsAction icon={SendIcon} label="Test" variant="outline" aria-label={`Test ${hook.url}`} disabled={test.isPending} onClick={() => test.mutate()} />
+        <SettingsAction icon={Trash2Icon} label="Delete" variant="outline" aria-label={`Delete ${hook.url}`} disabled={remove.isPending} onClick={() => remove.mutate()} />
       </div>
       {failed === undefined ? null : <ProblemAlert message={messageOf(failed.error)} />}
     </>
@@ -107,7 +103,7 @@ function UrlButton({ hook, onShow }: { hook: WebhookView; onShow: Show }) {
 
 function WebhooksTable({ hooks, onShow }: { hooks: readonly WebhookView[]; onShow: Show }) {
   return (
-    <Table aria-label="Webhooks list">
+    <SettingsTable aria-label="Webhooks list" columns={["35%", "19%", "auto", "8rem"]} actions minWidth={38}>
       <TableHeader>
         <TableRow>
           <TableHead>URL</TableHead>
@@ -120,13 +116,13 @@ function WebhooksTable({ hooks, onShow }: { hooks: readonly WebhookView[]; onSho
         {hooks.map((hook) => (
           <TableRow key={hook.id} data-webhook={hook.id} data-enabled={hook.enabled} onActivate={() => onShow(hook)}>
             <TableCell className="max-w-80 align-top whitespace-normal"><UrlButton hook={hook} onShow={onShow} /></TableCell>
-            <TableCell className="align-top whitespace-normal"><Badge variant={hook.enabled ? "secondary" : "outline"}>{stateLine(hook)}</Badge></TableCell>
+            <TableCell><SettingsStatus label={stateLine(hook)} tone={hook.enabled ? "ok" : hook.disabledReason === null ? "idle" : "bad"} /></TableCell>
             <TableCell className="align-top text-xs whitespace-normal text-muted-foreground">{hook.eventTypes.join(", ")}</TableCell>
             <TableCell className="align-top"><HookControls hook={hook} /></TableCell>
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </SettingsTable>
   );
 }
 

@@ -1,6 +1,6 @@
 import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CopyIcon, DownloadIcon, UploadIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, DownloadIcon, EyeIcon, PencilIcon, Trash2Icon, UploadIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { isAgentError } from "@agent-harness/client-sdk";
@@ -17,7 +17,8 @@ import { Input } from "@/components/ui/input";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 import { Textarea } from "@/components/ui/textarea";
 
 import { useClient } from "../../client/ClientProvider";
@@ -93,15 +94,11 @@ type Act = { readonly open: (agent: AgentRow) => void; readonly exportIt: (agent
 function Actions({ agent, act, busy }: { agent: AgentRow; act: Act; busy: boolean }) {
   return (
     <span className="flex items-center gap-2">
-      <Button type="button" size="sm" variant="outline" aria-label={`${agent.canEdit ? "Edit" : "View"} ${agent.id}`} onClick={() => act.open(agent)}>
-        {agent.canEdit ? "Edit" : "View"}
-      </Button>
-      <Button type="button" size="sm" variant="ghost" aria-label={`Export ${agent.id}`} onClick={() => act.exportIt(agent)}>
-        Export
-      </Button>
+      <SettingsAction icon={agent.canEdit ? PencilIcon : EyeIcon} label={agent.canEdit ? "Edit" : "View"} variant="outline" aria-label={`${agent.canEdit ? "Edit" : "View"} ${agent.id}`} onClick={() => act.open(agent)} />
+      <SettingsAction icon={DownloadIcon} label="Export" variant="ghost" aria-label={`Export ${agent.id}`} onClick={() => act.exportIt(agent)} />
       {agent.canEdit ? (
         <AlertDialog>
-          <AlertDialogTrigger render={<Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={`Delete ${agent.id}`} />}>Delete</AlertDialogTrigger>
+          <AlertDialogTrigger render={<SettingsAction icon={Trash2Icon} label="Delete" variant="ghost" disabled={busy} aria-label={`Delete ${agent.id}`} />} />
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Delete {agent.name}?</AlertDialogTitle>
@@ -128,7 +125,7 @@ function NameButton({ agent, act }: { agent: AgentRow; act: Act }) {
 
 function AgentsTable({ agents, act, acting }: { agents: readonly AgentRow[]; act: Act; acting: string | null }) {
   return (
-    <Table aria-label="Agents list">
+    <SettingsTable aria-label="Agents list" columns={["32%", "auto", "24%", "7rem"]} actions>
       <TableHeader>
         <TableRow>
           <TableHead>Name</TableHead>
@@ -146,11 +143,11 @@ function AgentsTable({ agents, act, acting }: { agents: readonly AgentRow[]; act
             </TableCell>
             <TableCell className="max-w-80 align-top whitespace-normal text-muted-foreground">{agent.description}</TableCell>
             <TableCell className="align-top text-muted-foreground"><ModelText address={agent.model} empty="The session's own" /></TableCell>
-            <TableCell className="text-right align-top"><span className="inline-flex"><Actions agent={agent} act={act} busy={acting === agent.id} /></span></TableCell>
+            <TableCell><Actions agent={agent} act={act} busy={acting === agent.id} /></TableCell>
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </SettingsTable>
   );
 }
 

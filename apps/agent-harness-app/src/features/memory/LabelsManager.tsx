@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WireErrorCode } from "@agent-harness/client-sdk";
-import { LockIcon, PlusIcon } from "lucide-react";
+import { LockIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
@@ -11,7 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
@@ -86,14 +87,14 @@ export function LabelsManager() {
       </div>
       {labels.isError ? <ProblemAlert message={messageOf(labels.error)} /> : null}
       {items.length === 0 ? null : (
-        <Table>
+        <SettingsTable aria-label="Memory labels" columns={["auto", "7rem", "6rem", "4rem", "5rem"]} actions minWidth={32}>
           <TableHeader>
             <TableRow>
               <TableHead>Label</TableHead>
               <TableHead>Use</TableHead>
               <TableHead>Origin</TableHead>
               <TableHead className="text-right">Facts</TableHead>
-              <TableHead className="w-0" />
+              <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -116,20 +117,16 @@ export function LabelsManager() {
                 <TableCell className="text-right tabular-nums">{label.usage}</TableCell>
                 <TableCell>
                   <div className="flex gap-1">
-                    <Button variant="ghost" size="sm" aria-label={`Edit ${label.name}`} onClick={() => setDraft({ id: label.id, name: label.name, purpose: label.purpose, description: label.description, system: label.system })}>
-                      Edit
-                    </Button>
+                    <SettingsAction icon={PencilIcon} label="Edit" variant="ghost" aria-label={`Edit ${label.name}`} onClick={() => setDraft({ id: label.id, name: label.name, purpose: label.purpose, description: label.description, system: label.system })} />
                     {label.system ? null : (
-                      <Button variant="ghost" size="sm" aria-label={`Delete ${label.name}`} onClick={() => setRemoval({ label, choice: "reassign", to: "" })}>
-                        Delete
-                      </Button>
+                      <SettingsAction icon={Trash2Icon} label="Delete" variant="ghost" aria-label={`Delete ${label.name}`} onClick={() => setRemoval({ label, choice: "reassign", to: "" })} />
                     )}
                   </div>
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
-        </Table>
+        </SettingsTable>
       )}
 
       <Dialog open={draft !== null} onOpenChange={(open) => (open ? undefined : setDraft(null))}>

@@ -1,6 +1,6 @@
 import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CopyIcon, DownloadIcon, PlusIcon, UploadIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, CopyPlusIcon, DownloadIcon, EyeIcon, PencilIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react";
 import { useState } from "react";
 
 import { isAgentError } from "@agent-harness/client-sdk";
@@ -16,7 +16,8 @@ import { Input } from "@/components/ui/input";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 import { Textarea } from "@/components/ui/textarea";
 
 import { useClient } from "../../client/ClientProvider";
@@ -60,20 +61,14 @@ type Act = {
 function Actions({ row, act, busy }: { row: PromptRow; act: Act; busy: boolean }) {
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <Button type="button" size="sm" variant="outline" aria-label={`${row.canEdit ? "Edit" : "View"} ${row.name}`} onClick={() => act.open(row)}>
-        {row.canEdit ? "Edit" : "View"}
-      </Button>
+      <SettingsAction icon={row.canEdit ? PencilIcon : EyeIcon} label={row.canEdit ? "Edit" : "View"} variant="outline" aria-label={`${row.canEdit ? "Edit" : "View"} ${row.name}`} onClick={() => act.open(row)} />
       {row.canEdit ? null : (
-        <Button type="button" size="sm" variant="ghost" aria-label={`Duplicate ${row.name} to edit`} onClick={() => act.duplicate(row)}>
-          Duplicate to edit
-        </Button>
+        <SettingsAction icon={CopyPlusIcon} label="Duplicate to edit" variant="ghost" aria-label={`Duplicate ${row.name} to edit`} onClick={() => act.duplicate(row)} />
       )}
-      <Button type="button" size="sm" variant="ghost" aria-label={`Export ${row.name}`} onClick={() => act.exportIt(row)}>
-        Export
-      </Button>
+      <SettingsAction icon={DownloadIcon} label="Export" variant="ghost" aria-label={`Export ${row.name}`} onClick={() => act.exportIt(row)} />
       {row.canEdit ? (
         <AlertDialog>
-          <AlertDialogTrigger render={<Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={`Delete ${row.name}`} />}>Delete</AlertDialogTrigger>
+          <AlertDialogTrigger render={<SettingsAction icon={Trash2Icon} label="Delete" variant="ghost" disabled={busy} aria-label={`Delete ${row.name}`} />} />
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Delete /{row.name}?</AlertDialogTitle>
@@ -100,7 +95,7 @@ function NameButton({ row, act }: { row: PromptRow; act: Act }) {
 
 function PromptsTable({ rows, act, acting }: { rows: readonly PromptRow[]; act: Act; acting: string | null }) {
   return (
-    <Table aria-label="Prompts list">
+    <SettingsTable aria-label="Prompts list" columns={["33%", "auto", "7rem"]} actions minWidth={34}>
       <TableHeader>
         <TableRow>
           <TableHead>Prompt</TableHead>
@@ -119,11 +114,11 @@ function PromptsTable({ rows, act, acting }: { rows: readonly PromptRow[]; act: 
               {row.description}
               {row.argumentHint === "" ? null : <div className="mt-1 font-mono text-xs">{row.argumentHint}</div>}
             </TableCell>
-            <TableCell className="text-right align-top"><span className="inline-flex"><Actions row={row} act={act} busy={acting === row.id} /></span></TableCell>
+            <TableCell><Actions row={row} act={act} busy={acting === row.id} /></TableCell>
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </SettingsTable>
   );
 }
 

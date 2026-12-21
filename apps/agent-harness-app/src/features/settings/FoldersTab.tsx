@@ -14,7 +14,8 @@ import { Input } from "@/components/ui/input";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -83,14 +84,9 @@ function RemoveButtons({ folder, actions }: { folder: FolderRow; actions: RowAct
   const inGlobal = actions.chat && originOf(folder) === FolderOrigin.Global;
   return (
     <div className="flex flex-wrap justify-end gap-1">
-      <Button type="button" size="sm" variant="outline" aria-label={inGlobal ? `Remove ${folder.path} from this chat` : `Remove ${folder.path}`} disabled={actions.busy} onClick={() => actions.onRemove(folder, FolderScope.Chat)}>
-        <Trash2Icon aria-hidden="true" data-icon="inline-start" />
-        {inGlobal ? "Remove from this chat" : "Remove"}
-      </Button>
+      <SettingsAction icon={Trash2Icon} label={inGlobal ? "Remove from this chat" : "Remove"} variant="outline" aria-label={inGlobal ? `Remove ${folder.path} from this chat` : `Remove ${folder.path}`} disabled={actions.busy} onClick={() => actions.onRemove(folder, FolderScope.Chat)} />
       {inGlobal ? (
-        <Button type="button" size="sm" variant="ghost" aria-label={`Remove ${folder.path} from Global`} title="Chats keep their copies" disabled={actions.busy} onClick={() => actions.onRemove(folder, FolderScope.Global)}>
-          Remove from Global
-        </Button>
+        <SettingsAction icon={Trash2Icon} label="Remove from Global" variant="ghost" aria-label={`Remove ${folder.path} from Global`} title="Remove from Global. Chats keep their copies." disabled={actions.busy} onClick={() => actions.onRemove(folder, FolderScope.Global)} />
       ) : null}
     </div>
   );
@@ -193,7 +189,7 @@ function PathButton({ folder, onShow }: { folder: FolderRow; onShow: Show }) {
 
 function FoldersTable({ folders, actions }: { folders: readonly FolderRow[]; actions: RowActions }) {
   return (
-    <Table aria-label="Folders list">
+    <SettingsTable aria-label="Folders list" columns={actions.chat ? ["auto", "14rem", "6rem", "5rem"] : ["auto", "12rem", "5rem"]} actions minWidth={actions.chat ? 38 : 32}>
       <TableHeader>
         <TableRow>
           <TableHead>Folder</TableHead>
@@ -212,7 +208,7 @@ function FoldersTable({ folders, actions }: { folders: readonly FolderRow[]; act
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </SettingsTable>
   );
 }
 

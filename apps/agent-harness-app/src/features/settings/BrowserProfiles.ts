@@ -1,6 +1,8 @@
 
 import { BrowserAccessProfileMode } from "../../../../../packages/core/src/BrowserProfiles";
 
+export { BrowserAccessProfileMode };
+
 export type ProfileRow = { readonly id: string; readonly name: string; readonly description: string; readonly mode: BrowserAccessProfileMode; readonly patterns: readonly string[] };
 
 export function filterProfiles<T extends ProfileRow>(rows: readonly T[], search: string): T[] {

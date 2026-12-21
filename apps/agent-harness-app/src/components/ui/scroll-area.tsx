@@ -3,15 +3,23 @@ import { useFadeScroll } from "../../lib/useFadeScroll"
 import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area"
 import { cn } from "cn"
 
+/** How far from the top of the viewport the stuck headers reach: the group header, then the table header under it. */
 function stuckHeaderHeight(viewport: HTMLElement): number {
   const top = viewport.getBoundingClientRect().top
-  for (const header of viewport.querySelectorAll<HTMLElement>("[data-slot=table-header] th")) {
-    const rect = header.getBoundingClientRect()
+  let reach = 0
+  for (const head of viewport.querySelectorAll<HTMLElement>("[data-slot=group-head]")) {
+    const rect = head.getBoundingClientRect()
     if (rect.height > 0 && rect.top <= top + 1 && rect.bottom > top) {
-      return rect.height
+      reach = rect.bottom - top
     }
   }
-  return 0
+  for (const header of viewport.querySelectorAll<HTMLElement>("[data-slot=table-header] th")) {
+    const rect = header.getBoundingClientRect()
+    if (rect.height > 0 && rect.top <= top + reach + 1 && rect.bottom > top + reach) {
+      return rect.bottom - top
+    }
+  }
+  return reach
 }
 
 type ScrollAreaProps = ScrollAreaPrimitive.Root.Props & {

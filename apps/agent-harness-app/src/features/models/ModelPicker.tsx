@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, ListIcon, SearchIcon, StarIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -167,6 +167,14 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
     }
   }, [field, input]);
 
+  useLayoutEffect(() => {
+    const row = root.current?.querySelector<HTMLElement>("[data-row][aria-current]");
+    const list = row?.closest<HTMLElement>(".overflow-y-auto");
+    if (row === null || row === undefined || list === null || list === undefined) return;
+    const at = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+    list.scrollTop = Math.max(0, at - (list.clientHeight - row.offsetHeight) / 2);
+  }, []);
+
   const chips = useMemo(
     (): readonly ChipSpec[] => [
       { id: FAVORITES_CHIP, label: "Favorites", iconOnly: true, mark: <span className="flex size-4 shrink-0 items-center justify-center"><StarIcon aria-hidden className="size-3.5" /></span> },
@@ -252,6 +260,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
           <InputGroupInput ref={input} aria-label="Search models" placeholder="Search models..." value={query} autoComplete="off" onChange={(event) => setQuery(event.target.value)} />
         </InputGroup>
       </div>
+      {pinned}
       <ChipRow chips={chips} value={activeChip} onSelect={choose} marks={!field} chipClassName={CHIP} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto border-t px-2 pb-2">
         {unknown ? (
@@ -354,7 +363,6 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
           </button>
         )}
       </div>
-      {pinned}
       {reasoning === undefined ? null : <ReasoningControl selected={reasoningModel} modelName={reasoningModel === undefined ? "" : shortName(reasoningModel, groups.find((one) => one.id === reasoningModel.groupId))} effort={effort} onChange={reasoning.onChange} onReset={reasoning.onReset} stable={pinned !== undefined} />}
     </div>
   );

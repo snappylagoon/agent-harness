@@ -74,7 +74,7 @@ export function harnessSelectorTests(): void {
       expect(ui.form.queryByRole("button", { name: "Choose harness" })).toBeNull();
     });
 
-    test("the section sits between the model list and the Reasoning section", async () => {
+    test("the section sits below the model search and above the Reasoning section", async () => {
       const ui = await chat(false);
       const { popover, section } = await openSection(ui.form);
       const reasoning = within(popover).getByRole("region", { name: "Reasoning" });

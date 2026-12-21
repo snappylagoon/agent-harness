@@ -146,7 +146,8 @@ export function buildClient(options: {
   return new AiClient(catalogue, binding);
 }
 
-export { AnthropicBinding } from "./anthropic/Binding";
+export { AnthropicAuth, AnthropicBinding, parseAnthropicModels } from "./anthropic/Binding";
+export type { AnthropicBindingOptions, DiscoveredAnthropicModel, DiscoveredModelCache } from "./anthropic/Binding";
 export { BedrockConverseBinding } from "./bedrock/Binding";
 export { GoogleBinding } from "./google/Binding";
 export { OllamaBinding } from "./ollama/Binding";

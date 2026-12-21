@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { OpenAiDialect } from "@agent-harness/core";
+import { AnthropicAuth, OpenAiDialect } from "@agent-harness/core";
 
 const common = {
   base_url: z.url().optional(),
@@ -14,7 +14,7 @@ export type OpenAiConnection = z.infer<typeof OpenAiConnectionSchema>;
 export const OpenRouterConnectionSchema = z.strictObject({ ...common, referer: z.string().nullable().optional(), title: z.string().nullable().optional() });
 export type OpenRouterConnection = z.infer<typeof OpenRouterConnectionSchema>;
 
-export const AnthropicConnectionSchema = z.strictObject(common);
+export const AnthropicConnectionSchema = z.strictObject({ ...common, auth: z.enum(AnthropicAuth).optional() });
 export type AnthropicConnection = z.infer<typeof AnthropicConnectionSchema>;
 
 export const GoogleConnectionSchema = z.strictObject(common);

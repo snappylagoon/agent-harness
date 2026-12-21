@@ -273,6 +273,18 @@ describe("AiClient calls", () => {
     expect(binding.requests).toHaveLength(0);
   });
 
+  test("an effort kept from another model is dropped on a model with no reasoning, and refused under require_parameters", async () => {
+    const { binding, client } = setup();
+    const result = (await client.text("fake:bare", "hi", { reasoning: AiReasoningEffort.Medium })) as AiTurn;
+    expect(isAiCallError(result)).toBe(false);
+    expect(binding.requests[0]).not.toHaveProperty("reasoning");
+    expect(result.dropped?.map((entry) => entry.field)).toContain("reasoning");
+    const strict = await client.text("fake:bare", "hi", { reasoning: AiReasoningEffort.Medium, provider: { require_parameters: true } });
+    expect(strict).toMatchObject({ kind: "request", code: "unsupported_setting" });
+    await client.text("fake:chat:1", "hi", { reasoning: AiReasoningEffort.High });
+    expect(binding.requests.at(-1)).toMatchObject({ reasoning: { effort: "high" } });
+  });
+
   test("a hint the model does not take is dropped and reported, and refused under require_parameters", async () => {
     const { binding, client } = setup();
     const result = (await client.text("fake:bare", "hi", { temperature: 0.5, topP: 0.5 })) as AiTurn;

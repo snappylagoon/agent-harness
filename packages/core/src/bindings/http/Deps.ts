@@ -5,6 +5,7 @@ import type { MediaResolver } from "../../converters/Converter";
 import type { LocalTranscriber } from "../../LocalTranscriber";
 import { AiProviderModelSchema } from "../../models/Catalogue";
 import type { AiProvider, AiProviderModel } from "../../models/Catalogue";
+import type { DiscoveredModelCache } from "../anthropic/Binding";
 import { keySourceOf } from "../Credentials";
 import type { SecretResolver } from "../Credentials";
 import type { FetchFunction, HttpBindingOptions } from "./HttpBinding";
@@ -16,6 +17,8 @@ export type BindingDeps = {
   readonly media?: MediaResolver;
   /** The host's local speech-to-text engine, for the `transcribe_cpp` binding. A function finds it when a call needs it. */
   readonly localTranscriber?: LocalTranscriber | (() => LocalTranscriber | undefined);
+  /** Optional persistent cache for discovered models (used by Anthropic-compatible gateways). */
+  readonly modelsCache?: DiscoveredModelCache;
 };
 
 function record(value: unknown): Readonly<Record<string, unknown>> {

@@ -36,6 +36,7 @@ import type { DecisionCallOptions } from "./decisions/LlmDecider";
 import type { KindOffering } from "./DecisionCall";
 import {
   chatOpenToolCallIds,
+  chatReasoningEffort,
   checkChat,
   unsupportedDecision,
   unsupportedEmbedding,
@@ -518,6 +519,11 @@ export class AiClient implements IAiGenerator, IAiDecider, IAiMedia {
       current = chatWithoutReasoning(current);
     }
     current = filledRequest(current, resolved);
+    const requireAll = current.provider?.require_parameters === true;
+    const staleReasoning = requireAll ? null : withoutStaleReasoning(current, resolved.capabilities);
+    if (staleReasoning !== null) {
+      current = staleReasoning;
+    }
     const replayed = replayableRequest(current, adapterOf(resolved));
     if (isAiCallError(replayed)) {
       return replayed;
@@ -538,7 +544,10 @@ export class AiClient implements IAiGenerator, IAiDecider, IAiMedia {
       work: { kind: "text", request: Object.freeze(wire) },
       resolved,
       route: chatRoute(resolved, { requireParameters }),
-      dropped: checked.report.dropped.map((entry) => ({ field: entry.field, reason: entry.reason })),
+      dropped: [
+        ...(staleReasoning === null ? [] : [{ field: "reasoning", reason: STALE_REASONING_REASON }]),
+        ...checked.report.dropped.map((entry) => ({ field: entry.field, reason: entry.reason })),
+      ],
     };
   }
 
@@ -659,6 +668,18 @@ function adapterOf(resolved: AiResolvedModel): AiReasoningAdapter {
 
 function reasoningFamily(resolved: AiResolvedModel): string {
   return adapterOf(resolved).family;
+}
+
+const STALE_REASONING_REASON = "this model has no reasoning levels, so the effort kept from an earlier model was left out";
+
+function withoutStaleReasoning(request: ChatRequest, capabilities: AiModelCapabilities): ChatRequest | null {
+  const effort = chatReasoningEffort(request);
+  const reasoning = capabilities.input.reasoning;
+  if (effort === undefined || effort === "off" || reasoning.supportedEfforts.size > 0 || reasoning.supportsMaxTokens) {
+    return null;
+  }
+  const { reasoning: _reasoning, reasoning_effort: _effort, ...rest } = request;
+  return rest as ChatRequest;
 }
 
 function filledRequest(request: ChatRequest, resolved: AiResolvedModel): ChatRequest {

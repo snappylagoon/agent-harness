@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { AnthropicBinding } from "@agent-harness/core/bindings/anthropic/Binding";
+import { AnthropicAuth, AnthropicBinding, parseAnthropicModels } from "@agent-harness/core/bindings/anthropic/Binding";
+import type { DiscoveredAnthropicModel, DiscoveredModelCache } from "@agent-harness/core/bindings/anthropic/Binding";
 import { envSecretResolver } from "@agent-harness/core/bindings/Credentials";
 import { GoogleBinding } from "@agent-harness/core/bindings/google/Binding";
 import { OpenAiBinding } from "@agent-harness/core/bindings/openai/Binding";
@@ -12,7 +13,9 @@ import { ConverterProtocol } from "@agent-harness/core/converters/Registry";
 import { isAiCallError } from "@agent-harness/core/generation/Result";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
-import { REQUEST, fakeFetch, providerOf, routeOf } from "./Support";
+import { AnthropicConnectionSchema } from "@agent-harness/plugin-providers/Connection";
+
+import { REQUEST, collect, fakeFetch, providerOf, routeOf, sse } from "./Support";
 
 const CHAT = { id: "c", object: "chat.completion", created: 1, model: "m", choices: [{ index: 0, message: { role: "assistant", content: "Hi" }, finish_reason: "stop" }] };
 
@@ -139,5 +142,139 @@ describe("discovery of the models a provider lists", () => {
     const { fetch } = fakeFetch({ status: 401, json: {} });
     const provider = discovered(ConverterProtocol.OpenAi);
     await expect(OpenAiBinding.fromProvider(provider, deps(fetch)).discover(provider)).rejects.toThrow("401");
+  });
+});
+
+describe("the Anthropic auth scheme", () => {
+  const answer = { id: "msg_1", type: "message", role: "assistant", model: "m", content: [{ type: "text", text: "Hi" }], stop_reason: "end_turn", usage: { input_tokens: 3, output_tokens: 1 } };
+  const streamText = sse(
+    { event: "message_start", data: { type: "message_start", message: { id: "msg_1", model: "m", usage: { input_tokens: 3, output_tokens: 0 } } } },
+    { event: "content_block_start", data: { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } } },
+    { event: "content_block_delta", data: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Hi" } } },
+    { event: "content_block_stop", data: { type: "content_block_stop", index: 0 } },
+    { event: "message_delta", data: { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } } },
+    { event: "message_stop", data: { type: "message_stop" } },
+  );
+
+  test.each([
+    ["default (omitted)", undefined, "x-api-key", "sk-test", "authorization"],
+    ["x-api-key", AnthropicAuth.XApiKey, "x-api-key", "sk-test", "authorization"],
+    ["bearer", AnthropicAuth.Bearer, "authorization", "Bearer sk-test", "x-api-key"],
+  ] as const)("%s sends %s and omits %s on generate, stream and discover", async (_label, auth, expectedHeader, expectedValue, absentHeader) => {
+    const connection: Record<string, unknown> = { base_url: "https://gw.test", ...(auth === undefined ? {} : { auth }) };
+    expect(AnthropicConnectionSchema.safeParse(connection).success).toBe(true);
+    const provider = providerOf(ConverterProtocol.AnthropicMessages, { credentialRef: "secret:gateway:outsystems", connection });
+
+    const gen = fakeFetch({ json: answer });
+    const bindingGen = AnthropicBinding.fromProvider(provider, { fetch: gen.fetch, clock: new ManualClock(), resolveSecret: async () => "sk-test" });
+    await bindingGen.generate(REQUEST, routeOf(provider, "Claude (Auto-Router)"));
+    expect(gen.sent[0]?.headers[expectedHeader]).toBe(expectedValue);
+    expect(gen.sent[0]?.headers[absentHeader]).toBeUndefined();
+
+    const strm = fakeFetch({ text: streamText });
+    const bindingStrm = AnthropicBinding.fromProvider(provider, { fetch: strm.fetch, clock: new ManualClock(), resolveSecret: async () => "sk-test" });
+    await collect(bindingStrm.stream(REQUEST, routeOf(provider, "Claude (Auto-Router)")));
+    expect(strm.sent[0]?.headers[expectedHeader]).toBe(expectedValue);
+    expect(strm.sent[0]?.headers[absentHeader]).toBeUndefined();
+
+    const disc = fakeFetch({ json: { data: [{ id: "Claude (Auto-Router)" }], has_more: false } });
+    const bindingDisc = AnthropicBinding.fromProvider(provider, { fetch: disc.fetch, clock: new ManualClock(), resolveSecret: async () => "sk-test" });
+    const models = await bindingDisc.discover(provider);
+    expect(models.map((m) => m.id)).toEqual(["Claude (Auto-Router)"]);
+    expect(disc.sent[0]?.headers[expectedHeader]).toBe(expectedValue);
+    expect(disc.sent[0]?.headers[absentHeader]).toBeUndefined();
+  });
+
+  test("rejects an unknown auth value in the connection schema", () => {
+    expect(AnthropicConnectionSchema.safeParse({ auth: "basic" }).success).toBe(false);
+  });
+
+  test("parseAnthropicModels handles { data } and bare arrays, reading max_tokens and max_output_tokens", () => {
+    const wrapped = parseAnthropicModels({
+      data: [
+        { id: "claude-sonnet-4-6", display_name: "Claude Sonnet 4.6", max_input_tokens: 1_000_000, max_tokens: 64_000 },
+        { id: "deepseek-v3.2", max_input_tokens: 128_000, max_output_tokens: 8_000 },
+        { id: "claude-sonnet-4-6", display_name: "Duplicate" },
+        { id: "", max_input_tokens: 10 },
+      ],
+    });
+    expect(wrapped).toEqual([
+      { id: "claude-sonnet-4-6", displayName: "Claude Sonnet 4.6", maxInputTokens: 1_000_000, maxOutputTokens: 64_000 },
+      { id: "deepseek-v3.2", maxInputTokens: 128_000, maxOutputTokens: 8_000 },
+    ]);
+
+    const bare = parseAnthropicModels([{ id: "gpt-5.4", max_input_tokens: 200_000, max_output_tokens: 32_000 }]);
+    expect(bare).toEqual([{ id: "gpt-5.4", maxInputTokens: 200_000, maxOutputTokens: 32_000 }]);
+  });
+
+  test("AnthropicBinding.discover populates output limits, enriches Claude reasoning, and caches for offline fallback", async () => {
+    const provider = providerOf(ConverterProtocol.AnthropicMessages, {
+      credentialRef: "secret:gateway:outsystems",
+      connection: { base_url: "https://gw.test", auth: AnthropicAuth.Bearer },
+    });
+    const stored = new Map<string, readonly DiscoveredAnthropicModel[]>();
+    const modelsCache: DiscoveredModelCache = {
+      read: (id) => stored.get(id) ?? [],
+      write: (id, rows) => {
+        stored.set(id, rows);
+      },
+    };
+
+    const live = fakeFetch({
+      json: {
+        data: [
+          { id: "claude-sonnet-4-6", display_name: "Claude Sonnet 4.6", max_input_tokens: 1_000_000, max_tokens: 64_000 },
+          { id: "deepseek-v3.2", max_input_tokens: 128_000, max_output_tokens: 8_000 },
+          { id: "Claude (Auto-Router)", max_input_tokens: null, max_tokens: null },
+        ],
+        has_more: false,
+      },
+    });
+    const binding = AnthropicBinding.fromProvider(provider, { fetch: live.fetch, clock: new ManualClock(), resolveSecret: async () => "sk-test", modelsCache });
+    const discovered = await binding.discover(provider);
+
+    const sonnet = discovered.find((m) => m.id === "claude-sonnet-4-6")!;
+    expect(sonnet.providerName).toBe("Claude Sonnet 4.6");
+    expect(sonnet.settings.input?.maxTokens).toBe(1_000_000);
+    expect(sonnet.settings.output?.maxTokens).toBe(64_000);
+    expect(sonnet.settings.input?.reasoning?.supportedEfforts?.has("high")).toBe(true);
+
+    const deepseek = discovered.find((m) => m.id === "deepseek-v3.2")!;
+    expect(deepseek.settings.input?.maxTokens).toBe(128_000);
+    expect(deepseek.settings.output?.maxTokens).toBe(8_000);
+    expect(deepseek.settings.input?.reasoning).toBeUndefined();
+
+    expect(stored.get(provider.id)?.map((m) => m.id)).toEqual(["claude-sonnet-4-6", "deepseek-v3.2", "Claude (Auto-Router)"]);
+
+    // Live failure falls back to cached models instead of throwing.
+    const failing = fakeFetch({ status: 503, json: { error: "down" } });
+    const offlineBinding = AnthropicBinding.fromProvider(provider, { fetch: failing.fetch, clock: new ManualClock(), resolveSecret: async () => "sk-test", modelsCache });
+    const fallback = await offlineBinding.discover(provider);
+    expect(fallback.map((m) => m.id)).toEqual(["claude-sonnet-4-6", "deepseek-v3.2", "Claude (Auto-Router)"]);
+  });
+
+  test("a probed capability carries over from the cache and only a supported reasoning verdict offers reasoning", async () => {
+    const provider = providerOf(ConverterProtocol.AnthropicMessages, {
+      credentialRef: "secret:gateway:outsystems",
+      connection: { base_url: "https://gw.test", auth: AnthropicAuth.Bearer },
+    });
+    const probed = (reasoning: "supported" | "ignored" | "rejected" | "unknown") => ({ reasoning, tools: "supported", image: "supported" }) as const;
+    const stored = new Map<string, readonly DiscoveredAnthropicModel[]>([
+      [provider.id, [
+        { id: "claude-custom-0043", capabilities: probed("supported") },
+        { id: "claude-custom-0002", capabilities: probed("ignored") },
+        { id: "claude-custom-0005", capabilities: probed("rejected") },
+      ]],
+    ]);
+    const modelsCache: DiscoveredModelCache = { read: (id) => stored.get(id) ?? [], write: (id, rows) => void stored.set(id, rows) };
+    const live = fakeFetch({ json: { data: [{ id: "claude-custom-0043" }, { id: "claude-custom-0002" }, { id: "claude-custom-0005" }, { id: "claude-custom-0099" }], has_more: false } });
+    const binding = AnthropicBinding.fromProvider(provider, { fetch: live.fetch, clock: new ManualClock(), resolveSecret: async () => "sk-test", modelsCache });
+    const found = await binding.discover(provider);
+    const efforts = (id: string) => found.find((m) => m.id === id)!.settings.input?.reasoning?.supportedEfforts;
+    expect([...(efforts("claude-custom-0043") ?? [])]).toEqual(["low", "medium", "high"]);
+    expect(efforts("claude-custom-0002")).toBeUndefined();
+    expect(efforts("claude-custom-0005")).toBeUndefined();
+    expect(efforts("claude-custom-0099")).toBeUndefined();
+    expect(stored.get(provider.id)?.find((m) => m.id === "claude-custom-0043")?.capabilities?.reasoning).toBe("supported");
   });
 });

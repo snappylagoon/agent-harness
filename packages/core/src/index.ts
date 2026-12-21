@@ -202,6 +202,8 @@ export { mergePricing, resolve, resolveModelMetadata, strictCapabilities } from 
 export type { AiLab, AiLabModel, AiProvider, AiProviderModel } from "./models/Catalogue";
 export type { ResolvedModelMetadata, UserFields } from "./models/Resolve";
 export type { AiPricing } from "./models/Pricing";
+export { AnthropicAuth, parseAnthropicModels } from "./bindings/anthropic/Binding";
+export type { DiscoveredAnthropicModel, DiscoveredModelCache } from "./bindings/anthropic/Binding";
 export { BEDROCK_CONVERSE, OLLAMA, TRANSCRIBE_CPP } from "./bindings/index";
 export { normalStatement } from "./MemoryText";
 export { tagsMatch } from "./MemoryTags";

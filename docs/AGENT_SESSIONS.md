@@ -474,7 +474,7 @@ A turn that follows another on the same timeline can carry **separators** (one p
 
 | Separator | When | Carries |
 |---|---|---|
-| `settings_changed` | the turn's model (`turn.model`) or reasoning effort (`generation.text.reasoning` of the settings snapshot) differs from the previous turn's that ran; one separator holds both | `model` and `reasoning`, each `{ from, to }` or null |
+| `settings_changed` | the turn's model (`turn.model`), harness (`turn.harness`) or reasoning effort (`generation.text.reasoning` of the settings snapshot) differs from the previous turn's that ran; one separator holds all of them | `model`, `harness` and `reasoning`, each `{ from, to }` or null |
 | `day_gap` | the turn's message arrived (`request.queuedAt`) on another calendar day than the previous turn's | `fromDay`, `toDay`, `days` |
 | `branched` | the first turn a session runs itself after `branchFromMessage` | the source `sessionId`, `timelineId` and `messageId` |
 | `folder_added` | a git folder the session reaches now that the previous turn's record (`snapshot.workspace`) does not have | `path`, `branch` (null: detached head) |

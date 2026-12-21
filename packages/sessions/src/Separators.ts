@@ -19,6 +19,7 @@ export const TurnSeparatorSchema = z.discriminatedUnion("kind", [
     kind: z.literal(SeparatorKind.SettingsChanged),
     model: change.nullable().default(null),
     reasoning: change.nullable().default(null),
+    harness: change.nullable().default(null),
   }),
   z.strictObject({
     kind: z.literal(SeparatorKind.DayGap),
@@ -85,6 +86,7 @@ export function workspaceSeparators(previous: readonly WorkspaceFolderFact[], no
 export type SeparatorFacts = {
   readonly model: string | null;
   readonly reasoning: string | null;
+  readonly harness?: string | null;
   readonly arrivedAt: Date | null;
   readonly folders?: readonly WorkspaceFolderFact[] | null;
 };
@@ -97,7 +99,7 @@ export function reasoningOf(settings: unknown): string | null {
 export function factsOfTurn(turn: SessionTurn): SeparatorFacts {
   const queued = turn.request["queuedAt"];
   const queuedAt = queued instanceof Date ? queued : typeof queued === "string" ? new Date(queued) : null;
-  return { model: turn.model, reasoning: reasoningOf(turn.snapshot["settings"]), arrivedAt: queuedAt ?? turn.startedAt, folders: workspaceOfTurn(turn) };
+  return { model: turn.model, reasoning: reasoningOf(turn.snapshot["settings"]), harness: turn.harness, arrivedAt: queuedAt ?? turn.startedAt, folders: workspaceOfTurn(turn) };
 }
 
 export function separatorsFor(
@@ -123,11 +125,13 @@ export function separatorsFor(
   }
   const model = previous.model !== null && now.model !== null && previous.model !== now.model;
   const reasoning = previous.reasoning !== now.reasoning;
-  if (model || reasoning) {
+  const harness = previous.harness != null && now.harness != null && previous.harness !== now.harness;
+  if (model || reasoning || harness) {
     out.push({
       kind: SeparatorKind.SettingsChanged,
       model: model ? { from: previous.model, to: now.model } : null,
       reasoning: reasoning ? { from: previous.reasoning, to: now.reasoning } : null,
+      harness: harness ? { from: previous.harness ?? null, to: now.harness ?? null } : null,
     });
   }
   if (previous.folders !== undefined && previous.folders !== null && now.folders !== undefined && now.folders !== null) {
@@ -180,6 +184,9 @@ export function describeSeparator(separator: TurnSeparator): string {
       : `${separator.days} days later: ${separator.fromDay} to ${separator.toDay}`;
   }
   const parts: string[] = [];
+  if (separator.harness !== null) {
+    parts.push(`harness changed from ${separator.harness.from ?? "none"} to ${separator.harness.to ?? "none"}`);
+  }
   if (separator.model !== null) {
     parts.push(`model changed from ${separator.model.from ?? "none"} to ${separator.model.to ?? "none"}`);
   }

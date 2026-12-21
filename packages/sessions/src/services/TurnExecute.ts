@@ -302,7 +302,7 @@ export async function* executeClaimed(
       ? (decided as TurnSeparator[])
       : separatorsFor(
           resumed || attempt > 1 ? null : factsOfLast(turns),
-          { model, reasoning: reasoningOf(effective), arrivedAt: request.queuedAt ?? turn.startedAt, folders },
+          { model, reasoning: reasoningOf(effective), harness: made.harness.name, arrivedAt: request.queuedAt ?? turn.startedAt, folders },
           resumed || attempt > 1 ? null : branchedFromOf(session, turns),
           clockTimeZone(env.clock),
         );

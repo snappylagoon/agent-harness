@@ -1,6 +1,6 @@
 
 export type DemoSeparator =
-  | { kind: "settings_changed"; model: { from: string | null; to: string | null } | null; reasoning: { from: string | null; to: string | null } | null }
+  | { kind: "settings_changed"; model: { from: string | null; to: string | null } | null; reasoning: { from: string | null; to: string | null } | null; harness?: { from: string | null; to: string | null } | null }
   | { kind: "day_gap"; fromDay: string; toDay: string; days: number }
   | { kind: "branched"; sessionId: string; timelineId: string; messageId: string }
   | { kind: "folder_added"; path: string; branch: string | null }

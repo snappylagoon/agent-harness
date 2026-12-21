@@ -34,25 +34,37 @@ describe("separatorsFor", () => {
       "another model",
       previous,
       facts("test:b", "high", NOON),
-      [{ kind: SeparatorKind.SettingsChanged, model: { from: "test:a", to: "test:b" }, reasoning: null }],
+      [{ kind: SeparatorKind.SettingsChanged, model: { from: "test:a", to: "test:b" }, reasoning: null, harness: null }],
     ],
     [
       "another reasoning",
       previous,
       facts("test:a", "low", NOON),
-      [{ kind: SeparatorKind.SettingsChanged, model: null, reasoning: { from: "high", to: "low" } }],
+      [{ kind: SeparatorKind.SettingsChanged, model: null, reasoning: { from: "high", to: "low" }, harness: null }],
     ],
     [
       "both in one separator",
       previous,
       facts("test:b", "low", NOON),
-      [{ kind: SeparatorKind.SettingsChanged, model: { from: "test:a", to: "test:b" }, reasoning: { from: "high", to: "low" } }],
+      [{ kind: SeparatorKind.SettingsChanged, model: { from: "test:a", to: "test:b" }, reasoning: { from: "high", to: "low" }, harness: null }],
     ],
     [
       "reasoning set where there was none",
       facts("test:a", null, NOON),
       facts("test:a", "high", NOON),
-      [{ kind: SeparatorKind.SettingsChanged, model: null, reasoning: { from: null, to: "high" } }],
+      [{ kind: SeparatorKind.SettingsChanged, model: null, reasoning: { from: null, to: "high" }, harness: null }],
+    ],
+    [
+      "another harness only",
+      { ...facts("test:a", "high", NOON), harness: "claude_code" },
+      { ...facts("test:a", "high", NOON), harness: "agent_harness" },
+      [{ kind: SeparatorKind.SettingsChanged, model: null, reasoning: null, harness: { from: "claude_code", to: "agent_harness" } }],
+    ],
+    [
+      "a harness with no earlier record tells nothing",
+      facts("test:a", "high", NOON),
+      { ...facts("test:a", "high", NOON), harness: "agent_harness" },
+      [],
     ],
     ["the next day", previous, facts("test:a", "high", "2026-02-12T08:00:00Z"), [{ kind: SeparatorKind.DayGap, fromDay: "2026-02-11", toDay: "2026-02-12", days: 1 }]],
     [
@@ -164,7 +176,7 @@ describe("a turn's separators in a running session", () => {
       [],
       [
         { kind: SeparatorKind.DayGap, fromDay: "2026-01-01", toDay: "2026-01-04", days: 3 },
-        { kind: SeparatorKind.SettingsChanged, model: { from: "test:a", to: "test:b" }, reasoning: { from: "high", to: "low" } },
+        { kind: SeparatorKind.SettingsChanged, model: { from: "test:a", to: "test:b" }, reasoning: { from: "high", to: "low" }, harness: null },
       ],
     ]);
     const told = (await w.traced(id, third)).filter((e) => e["kind"] === SessionEventKind.TurnSeparator);
@@ -212,7 +224,7 @@ describe("a turn's separators in a running session", () => {
     }
     const told = (await w.traced(id, second)).filter((e) => e["kind"] === SessionEventKind.TurnSeparator);
     expect(told).toHaveLength(1);
-    expect((await w.separators(id))[1]).toEqual([{ kind: SeparatorKind.SettingsChanged, model: { from: "test:a", to: "test:b" }, reasoning: null }]);
+    expect((await w.separators(id))[1]).toEqual([{ kind: SeparatorKind.SettingsChanged, model: { from: "test:a", to: "test:b" }, reasoning: null, harness: null }]);
   });
 
   test("the day is the clock's local one: 21:00 and 01:00 in Tokyo are the next day, though one UTC day", async () => {

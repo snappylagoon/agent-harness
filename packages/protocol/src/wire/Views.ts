@@ -242,7 +242,7 @@ export const ToolCall = z.object({
 const SeparatorChange = z.object({ from: nstr, to: nstr });
 
 export const TurnSeparator = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("settings_changed"), model: SeparatorChange.nullable(), reasoning: SeparatorChange.nullable() }),
+  z.object({ kind: z.literal("settings_changed"), model: SeparatorChange.nullable(), reasoning: SeparatorChange.nullable(), harness: SeparatorChange.nullable() }),
   z.object({ kind: z.literal("day_gap"), from_day: str, to_day: str, days: int.min(1) }),
   z.object({ kind: z.literal("branched"), session_id: Id, timeline_id: Id, message_id: Id }),
   z.object({ kind: z.literal("folder_added"), path: str, branch: nstr }),

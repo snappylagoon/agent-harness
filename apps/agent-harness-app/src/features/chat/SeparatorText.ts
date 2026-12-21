@@ -15,6 +15,8 @@ export const gapText = (days: number): string => (days === 1 ? "next day" : `${d
 
 const effortText = (effort: string | null): string => (effort === null ? "the model's own level" : effortLabel(effort));
 
+const harnessText = (harness: string | null): string => harness ?? "none";
+
 const branchText = (branch: string | null): string => branch ?? "detached";
 
 export function separatorLabel(separator: TurnSeparator, modelName: (address: string) => string): string {
@@ -23,9 +25,13 @@ export function separatorLabel(separator: TurnSeparator, modelName: (address: st
   }
   if (separator.kind === "settings_changed") {
     const parts: string[] = [];
+    const harness = separator.harness ?? null;
     if (separator.model !== null) {
       const name = (address: string | null): string => (address === null ? "none" : modelName(address));
-      parts.push(`Model changed: ${name(separator.model.from)} to ${name(separator.model.to)}`);
+      const info = `${name(separator.model.from)} to ${name(separator.model.to)}`;
+      parts.push(harness === null ? `Model changed: ${info}` : `Harness and model changed: ${harnessText(harness.from)} to ${harnessText(harness.to)} · ${info}`);
+    } else if (harness !== null) {
+      parts.push(`Harness changed: ${harnessText(harness.from)} to ${harnessText(harness.to)}`);
     }
     if (separator.reasoning !== null) {
       parts.push(`Reasoning: ${effortText(separator.reasoning.from)} to ${effortText(separator.reasoning.to)}`);

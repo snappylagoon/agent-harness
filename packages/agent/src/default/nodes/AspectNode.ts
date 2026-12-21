@@ -58,6 +58,9 @@ export abstract class AspectNode<I, V extends Settled, K extends AiExtension> ex
     return AiNodeOutput.success();
   }
 
+  /** How long one attempt may take. Unset: the engine's default for operations. */
+  protected readonly timeoutMs: number | undefined = undefined;
+
   protected optionsOf(context: AiAgentContext): Readonly<Record<string, unknown>> {
     return operationSettings(context.settings.operations, this.operationId).options as Record<string, unknown>;
   }
@@ -80,6 +83,7 @@ export abstract class AspectNode<I, V extends Settled, K extends AiExtension> ex
         trigger: this.trigger,
         ...(this.history === undefined ? {} : { history: this.history }),
         ...(this.executors === undefined ? {} : { executors: this.executors }),
+        ...(this.timeoutMs === undefined ? {} : { timeoutMs: this.timeoutMs }),
       }),
     );
     return this.applied(outcome, step, context);

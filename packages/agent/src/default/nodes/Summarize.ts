@@ -29,7 +29,7 @@ import type { IPromptSource } from "../../prompts/Source";
 import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "../Defaults";
 import { AiRead, messagesRead } from "./Read";
 import type { SessionSummaryInput } from "../../operations/Chat";
-import { runOperation } from "../../operations/RunOperation";
+import { SUMMARY_ATTEMPT_TIMEOUT_MS, runOperation } from "../../operations/RunOperation";
 import { operationContextOf } from "../../operations/Wire";
 import { capSpent, resolveOperation } from "./SideCall";
 
@@ -133,7 +133,7 @@ export class Summarize extends AiNode {
     const outcome = await runOperation<SessionSummaryInput, AiSummary>(
       { id, required: this.required },
       given,
-      operationContextOf(step, context, { operation: id, node: this.name, trigger: OperationTrigger.Turn }),
+      operationContextOf(step, context, { operation: id, node: this.name, trigger: OperationTrigger.Turn, timeoutMs: SUMMARY_ATTEMPT_TIMEOUT_MS }),
     );
     if (outcome.run.skipReason === OperationSkipReason.Canceled) {
       return AiNodeOutput.canceled(outcome.error?.message ?? "canceled");

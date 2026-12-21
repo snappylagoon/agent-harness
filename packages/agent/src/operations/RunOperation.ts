@@ -70,6 +70,9 @@ export type OperationContext = {
 
 export const DEFAULT_ATTEMPT_TIMEOUT_MS = 60_000;
 
+/** A summary writes thousands of tokens over a long input, so one attempt may take minutes, not seconds. */
+export const SUMMARY_ATTEMPT_TIMEOUT_MS = 600_000;
+
 export const SHADOW_TIMEOUT_MS = 5000;
 
 export type OperationOutcome<V> = {

@@ -19,6 +19,7 @@ export type NodeRun = {
   readonly history?: IOperationHistory;
   readonly historyBounds?: HistoryBounds;
   readonly executors?: ExecutorMap;
+  readonly timeoutMs?: number;
 };
 
 export function placedOperations(operations: OperationsSettings | undefined, id: OperationId): OperationsSettings | undefined {
@@ -56,6 +57,7 @@ export function operationContextOf(step: AiGraphStep, context: AiAgentContext, r
     sideBudget: { cap: context.budget.maxOperationTokens, spent: () => aiTurnSpendOperationsTokens(context.turn.spend) },
     ...(run.history === undefined ? {} : { history: run.history }),
     ...(run.historyBounds === undefined ? {} : { historyBounds: run.historyBounds }),
+    ...(run.timeoutMs === undefined ? {} : { timeoutMs: run.timeoutMs }),
     signal: controller.signal,
     emit: (event) => emitOperationRunEvent(step, event),
     now: () => step.clock.now(),

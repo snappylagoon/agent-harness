@@ -1,3 +1,4 @@
+import { SUMMARY_ATTEMPT_TIMEOUT_MS } from "../../operations/RunOperation";
 import { type AiMessage, OPERATIONS } from "@agent-harness/core";
 import type { AiTurnSummary } from "@agent-harness/core/operations/Results";
 import type { TurnSummaryInput } from "../../operations/Chat";
@@ -9,6 +10,7 @@ import { AiRead } from "./Read";
 
 export class TurnSummary extends AspectNode<TurnSummaryInput, AiTurnSummary, AiTurnSummarized> {
   protected readonly operationId = OPERATIONS["summaries.turn"].id;
+  protected override readonly timeoutMs: number | undefined = SUMMARY_ATTEMPT_TIMEOUT_MS;
   private readonly own: { readonly guidance?: string };
 
   constructor(init: AspectInit & { guidance?: string } = {}) {

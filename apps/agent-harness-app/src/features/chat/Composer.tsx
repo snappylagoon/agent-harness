@@ -112,11 +112,12 @@ export type ComposerProps = {
   readonly ask?: OpenAsk | null;
   readonly onAnswer?: (ask: OpenAsk, answer: AskAnswer) => Promise<void>;
   readonly sessionType?: string | null;
+  readonly onSessionTypeChange?: (type: typeof COUNCIL_SESSION_TYPE | null) => void;
 };
 
 export const READ_ONLY_NOTE = "Read-only: this session is focused in another pane";
 
-export function Composer({ sessionId, projectId = null, timelineId = null, contextWindow = null, labels, running, onSend, onFirstCouncil, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
+export function Composer({ sessionId, projectId = null, timelineId = null, contextWindow = null, labels, running, onSend, onFirstCouncil, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null, onSessionTypeChange }: ComposerProps) {
   const { engine } = useLocalization();
   const display = useDisplayFormat();
   const boxId = boxKey(sessionId ?? undefined);
@@ -692,6 +693,33 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
           <div className={FOOTER_START}>
             <ComposerMenu sessionId={sessionId} plus={plus} onPlus={dispatchPlus} onChoose={chooseFromMenu} onAttachFiles={() => void pick()} onAddFolder={() => openModal(ComposerModalKind.Folders, true)} {...(onViewAttachments === undefined ? {} : { onViewAttachments })} />
             <PermissionSelector sessionId={sessionId} />
+            {sessionId === null && council.available && onSessionTypeChange !== undefined ? (
+              <div role="group" aria-label="Session type" className="flex items-center gap-0.5">
+                <InputGroupButton
+                  type="button"
+                  size="xs"
+                  variant={!continuousCouncil ? "secondary" : "ghost"}
+                  aria-pressed={!continuousCouncil}
+                  disabled={readOnly || pending !== null}
+                  onClick={() => {
+                    if (continuousCouncil) council.reset();
+                    onSessionTypeChange(null);
+                  }}
+                >
+                  Chat
+                </InputGroupButton>
+                <InputGroupButton
+                  type="button"
+                  size="xs"
+                  variant={continuousCouncil ? "secondary" : "ghost"}
+                  aria-pressed={continuousCouncil}
+                  disabled={readOnly || pending !== null}
+                  onClick={() => onSessionTypeChange(COUNCIL_SESSION_TYPE)}
+                >
+                  Council
+                </InputGroupButton>
+              </div>
+            ) : null}
           </div>
           <div className={FOOTER_END}>
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={meterOpen} />}

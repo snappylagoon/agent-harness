@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { COUNCIL_RUN_COMMAND, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 
 import { LoadNotice } from "@/components/LoadNotice";
-import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,7 +40,6 @@ import { useCreateSession } from "./useCreateSession";
 import { useFadeScroll } from "../../lib/useFadeScroll";
 import type { CouncilAsk } from "../../features/council/Council";
 import { councilArguments, councilRosterCommand } from "../../features/council/Council";
-import { useCouncilAvailable } from "../../features/council/useCouncil";
 
 
 type Recent = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
@@ -53,7 +51,6 @@ type LandingView = (typeof LandingView)[keyof typeof LandingView];
 export function NewSessionScreen({ draftSessionType }: { readonly draftSessionType?: string | undefined } = {}) {
   const [view, setView] = useState<LandingView>(LandingView.Recent);
   const [standaloneType, setStandaloneType] = useState<typeof COUNCIL_SESSION_TYPE | null>(null);
-  const councilAvailable = useCouncilAvailable();
   const client = useClient();
   const queries = useQueryClient();
   const createSession = useCreateSession();
@@ -215,11 +212,7 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
         )}
       </div>
       <ComposerDock dockRef={dock.ref}>
-        {councilAvailable ? <div role="group" aria-label="Session type" className="mb-2 flex gap-1">
-          <Button type="button" size="sm" variant={sessionType === null ? "secondary" : "ghost"} aria-pressed={sessionType === null} onClick={() => setSessionType(null)}>Chat</Button>
-          <Button type="button" size="sm" variant={sessionType !== null ? "secondary" : "ghost"} aria-pressed={sessionType !== null} onClick={() => setSessionType(COUNCIL_SESSION_TYPE)}>Council</Button>
-        </div> : null}
-        <ComposerSlot onTestChatMessages={() => setView(LandingView.Preview)} sessionId={null} sessionType={sessionType} projectId={project} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSend={send} onFirstCouncil={startCouncil} />
+        <ComposerSlot onTestChatMessages={() => setView(LandingView.Preview)} sessionId={null} sessionType={sessionType} projectId={project} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSessionTypeChange={setSessionType} onSend={send} onFirstCouncil={startCouncil} />
       </ComposerDock>
     </section>
   );

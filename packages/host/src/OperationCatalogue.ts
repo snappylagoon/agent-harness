@@ -60,7 +60,7 @@ const ASPECT_TEXT: Readonly<Record<AspectId, { readonly title: string; readonly 
   memory: { title: "Memory", description: "Extracts, resolves and recalls the facts worth keeping across sessions." },
   decisions: { title: "Decisions", description: "Answers the yes or no questions and the choices among labels the agent asks of a side model." },
   permission: { title: "Permission", description: "Decides whether a tool call that would ask a person may run." },
-  summaries: { title: "Summaries", description: "Summarises a turn for search and the conversation so far for the model's context." },
+  summaries: { title: "Compaction & summaries", description: "Compacts earlier conversation history to fit the active model's context window, and optionally summarises individual turns for search." },
   catalogue: { title: "Catalogue", description: "Chooses which skills and tools of a large catalogue to load for a request." },
 };
 

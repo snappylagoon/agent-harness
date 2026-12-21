@@ -10,12 +10,15 @@ if (typeof __DEV_AWS__ === "string" && __DEV_AWS__ !== "") {
   if (home) process.env["USERPROFILE"] = home;
 }
 
+declare const __DEFAULT_AGENT_MODEL__: string | undefined;
+const defaultAgentModel = typeof __DEFAULT_AGENT_MODEL__ === "string" && __DEFAULT_AGENT_MODEL__ !== "" ? __DEFAULT_AGENT_MODEL__ : "deepseek:deepseek-flash";
+
 try {
   const input = desktopArguments(process.argv.slice(2), import.meta.dir);
   const running = await serve(input.args, process.env, line => console.log(line), {
     ...bundledOptions(),
     defaultPlugins: () => desktopRows(input.data, import.meta.dir) as never,
-    defaultAgentModel: "deepseek:deepseek-flash",
+    defaultAgentModel,
     sessionHookScripts: join(input.data, "session-hook-scripts.json"),
   });
   if (running) {

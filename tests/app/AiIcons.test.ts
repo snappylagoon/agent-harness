@@ -134,6 +134,15 @@ describe("labsOfModelId", () => {
 
 describe("iconOf", () => {
   test("a row without ids still carries its address", () => {
-    expect(iconOf(undefined, "a:b")).toEqual({ provider: null, lab: null, modelId: "a:b" });
+    expect(iconOf(undefined, "a:b")).toEqual({ provider: null, lab: null, family: null, modelId: "a:b" });
+  });
+
+  test.each([
+    ["a gateway model named for another lab", "Gemini 4 Carbon", "google"],
+    ["a gateway model named for the same lab", "Claude Opus 5", "anthropic"],
+    ["a gateway model with a GPT name", "GPT-4o", "openai"],
+  ])("an opaque id: %s is found by its name", (_label, name, expected) => {
+    const query = iconOf({ providerId: "outsystems-gateway", name }, "outsystems-gateway:claude-custom-0043");
+    expect(keyOf({ ...query, scope: "lab" })).toBe(expected);
   });
 });

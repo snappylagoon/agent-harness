@@ -6,11 +6,13 @@ export {
   memoryPreferences,
   normalizePreferences,
   repositoryPreferences,
+  soundWhenFocusedFor,
   type NotificationPreferences,
   type PreferencesStore,
 } from "./Preferences";
 export {
   chooseOsClient,
+  chooseSoundClient,
   Presence,
   PRESENCE_HEARTBEAT_MS,
   PRESENCE_TTL_MS,

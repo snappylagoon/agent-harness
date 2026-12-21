@@ -30,6 +30,7 @@ import * as providersOpenrouter from "@agent-harness/plugin-providers/Openrouter
 import * as promptsDirectory from "@agent-harness/plugin-prompts/Directory";
 import * as promptsTools from "@agent-harness/plugin-prompts/Tools";
 import * as secretsDb from "@agent-harness/plugin-secrets/Db";
+import * as secretsGateway from "@agent-harness/plugin-secrets/Gateway";
 import * as secrets from "@agent-harness/plugin-secrets";
 import * as seamAccess from "@agent-harness/plugin-seams/Access";
 import * as seamEmbedding from "@agent-harness/plugin-seams/Embedding";
@@ -110,6 +111,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-prompts/Directory": promptsDirectory,
   "@agent-harness/plugin-prompts/Tools": promptsTools,
   "@agent-harness/plugin-secrets/Db": secretsDb,
+  "@agent-harness/plugin-secrets/Gateway": secretsGateway,
   "@agent-harness/plugin-secrets": secrets,
   "@agent-harness/plugin-seams/Access": seamAccess,
   "@agent-harness/plugin-seams/Embedding": seamEmbedding,

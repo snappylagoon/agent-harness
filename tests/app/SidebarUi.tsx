@@ -572,12 +572,10 @@ export function sidebarTests(): void {
       expect(disclosure.getAttribute("data-slot")).toBe("sub-agent-toggle");
       expect(disclosure.closest("li") === nested.closest("li")).toBe(true);
       const strip = nested.parentElement!.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
+      expect(strip.contains(disclosure)).toBe(true);
       expect(within(strip).getByRole("button", { name: /researcher:/ })).toBeTruthy();
-      const revealRow = disclosure.parentElement!;
-      expect(revealRow.getAttribute("data-reveal")).not.toBeNull();
-      expect(revealRow.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)_var(--chrome-control-height)_0px]");
-      expect(revealRow.className.split(" ")).toContain("data-[reveal=true]:grid-cols-[minmax(0,1fr)_var(--chrome-control-height)_var(--chrome-control-height)]");
-      const section = revealRow.parentElement!;
+      const revealRow = parent.closest("[data-reveal]")!.parentElement!;
+      const section = revealRow.closest("[data-slot=session-section]")!;
       expect(section.getAttribute("data-slot")).toBe("session-section");
       expect(section.contains(strip)).toBe(true);
       expect(section.contains(nested)).toBe(true);
@@ -588,9 +586,8 @@ export function sidebarTests(): void {
       expect(disclosure.getAttribute("aria-expanded")).toBe("true");
       const more = within(revealRow).getByRole("button", { name: "More options for Lead" });
       expect(more.parentElement!.className.split(" ")).toContain("data-[reveal=true]:opacity-100");
-      expect(disclosure.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(parent.closest("[data-reveal]") !== null).toBe(true);
-      expect(disclosure.closest("[data-slot=sub-agent-strip]") === null).toBe(true);
+      expect(disclosure.closest("[data-slot=sub-agent-strip]") === null).toBe(false);
       fireEvent.click(disclosure);
       expect(disclosure.getAttribute("aria-expanded")).toBe("false");
       expect(within(sidebar()).queryByRole("list", { name: "Sub-agents" })).toBeNull();

@@ -115,10 +115,10 @@ export async function close(
 }
 
 function writeSpend(turn: SessionTurn, spend: AiAgentResponse["spend"]): void {
-  turn.inputTokens = spend.usage.inputTokens;
-  turn.outputTokens = spend.usage.outputTokens;
-  turn.cacheReadTokens = spend.usage.cacheReadTokens;
-  turn.cacheWriteTokens = spend.usage.cacheWriteTokens;
+  turn.inputTokens = spend.usage.inputTokens + spend.operations.inputTokens;
+  turn.outputTokens = spend.usage.outputTokens + spend.operations.outputTokens;
+  turn.cacheReadTokens = spend.usage.cacheReadTokens + spend.operations.cacheReadTokens;
+  turn.cacheWriteTokens = spend.usage.cacheWriteTokens + spend.operations.cacheWriteTokens;
   turn.stepsCount = spend.steps;
   turn.toolCallsCount = spend.toolCalls;
   turn.durationMs = spend.elapsedMs;

@@ -13,17 +13,18 @@ import {
   isOperationId,
   type OperationId,
 } from "@agent-harness/core";
-import { OPERATION_RUN_STATUSES, OperationTrigger } from "@agent-harness/core/operations/Run";
+import { OPERATION_RUN_STATUSES, OperationTrigger, operationPurpose } from "@agent-harness/core/operations/Run";
 import type { OperationRunStatus, OperationUsage } from "@agent-harness/core/operations/Run";
 import type { AiTitle } from "@agent-harness/core/operations/Results";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import { hydrate } from "../Hydrate";
 import { newJournalPolicy } from "../JournalPolicy";
-import { latestRunOf, newPersonRun } from "../OperationRuns";
+import { attemptMessageId, latestRunOf, newPersonRun } from "../OperationRuns";
 import { SessionState, SummaryTrigger } from "../records";
 import type { SessionOperationAttempt, SessionOperationRun } from "../records";
 import { SessionJournal } from "../SessionJournal";
+import { offeringPricesOf, recordUsage, settleTurn } from "../Usage";
 import { operationContext } from "./SessionOperations";
 import { emitThrough, sideCallContext } from "./SessionSideCalls";
 import { updateSession } from "./Sessions";
@@ -252,7 +253,8 @@ async function summaryNow(env: SessionEnv, input: RunSessionOperationInput): Pro
       throw new SessionRefused(SessionActionErrorCode.OperationFailed, `the summary could not be made: ${outcome.error.message}`);
     case CompactionKind.Compacted: {
       const head = turns[turns.length - 1]!;
-      const journal = new SessionJournal(env.uow, session, head, newJournalPolicy({ timelineId: timeline.id, summary: true }), { screen: env.screen, summaryTrigger: SummaryTrigger.Manual });
+      const offering = offeringPricesOf(env.client);
+      const journal = new SessionJournal(env.uow, session, head, newJournalPolicy({ timelineId: timeline.id, summary: true }), { screen: env.screen, offering, summaryTrigger: SummaryTrigger.Manual });
       const at = env.clock.now();
       for (const message of outcome.messages) {
         await journal.record(message);
@@ -263,6 +265,7 @@ async function summaryNow(env: SessionEnv, input: RunSessionOperationInput): Pro
         tenant: session.tenant,
         sessionId: session.id,
         timelineId: timeline.id,
+        turnId: head.id,
         operation: OPERATIONS["summaries.session"].id,
         trigger: OperationTrigger.Manual,
         result: {
@@ -279,6 +282,30 @@ async function summaryNow(env: SessionEnv, input: RunSessionOperationInput): Pro
         at,
       });
       await journal.recordRun(run, [], at);
+      await recordUsage(env.uow, {
+        tenant: session.tenant,
+        sessionId: session.id,
+        turnId: head.id,
+        messageId: attemptMessageId(run.id, 1),
+        purpose: operationPurpose(OPERATIONS["summaries.session"].id),
+        step: 1,
+        node: "compaction",
+        address: outcome.address,
+        stopReason: "ok",
+        usage: outcome.usage,
+        at,
+        offering: offering === null ? null : await offering(outcome.address),
+      });
+      const updatedHead = await env.uow.turns.get(head.id);
+      if (updatedHead !== null) {
+        updatedHead.inputTokens += outcome.usage.inputTokens;
+        updatedHead.outputTokens += outcome.usage.outputTokens;
+        updatedHead.cacheReadTokens += outcome.usage.cacheReadTokens;
+        updatedHead.cacheWriteTokens += outcome.usage.cacheWriteTokens;
+        await settleTurn(env.uow, updatedHead, { spent: null, at, offering });
+        await env.uow.turns.save(updatedHead);
+      }
+      await env.uow.commit();
       const stored = await env.uow.summaries.latest(session.id, timeline.id);
       if (stored === null || stored.content !== aiMessageText(outcome.messages[0])) {
         throw new SessionConflict("history_incomplete", "the summary was not stored");

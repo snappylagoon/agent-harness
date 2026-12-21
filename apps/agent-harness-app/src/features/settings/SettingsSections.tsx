@@ -21,7 +21,23 @@ import { EntityPicker } from "@/components/ui/entity-picker";
 import { useBrowserProfileList } from "../pickers/Hooks";
 import { missingProfileName } from "./BrowserProfileRefs";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
-import { AUTO_RENAME_PATH, DELEGATION_REVIEW, DELEGATION_REVIEW_PATH, MEMORY_ENABLED_PATH, MEMORY_LABELS_PATH, MEMORY_LABEL_MODES, delegationReviewOn, memoryLabelsModeOf, parseSettings } from "./Settings";
+import {
+  AUTO_RENAME_PATH,
+  COMPACTION_ENABLED_PATH,
+  COMPACTION_KEEP_TURNS_PATH,
+  COMPACTION_OVER_RATIO_PATH,
+  DEFAULT_COMPACTION_KEEP_TURNS,
+  DEFAULT_COMPACTION_OVER_RATIO,
+  DELEGATION_REVIEW,
+  DELEGATION_REVIEW_PATH,
+  MEMORY_ENABLED_PATH,
+  MEMORY_LABELS_PATH,
+  MEMORY_LABEL_MODES,
+  TURN_SUMMARY_ENABLED_PATH,
+  delegationReviewOn,
+  memoryLabelsModeOf,
+  parseSettings,
+} from "./Settings";
 import type { MemoryLabelsMode } from "./Settings";
 import {
   AUTO_APPROVE_CHOICES,
@@ -362,6 +378,28 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
           <>
             <SettingsRow label="Rename sessions automatically" description="After its first turn, the model titles a session you have not named. A title you set is never replaced." source={source(AUTO_RENAME_PATH)}>
               <Switch aria-label="Rename sessions automatically" checked={autoRename} onCheckedChange={(checked) => edit(setIn(draft, AUTO_RENAME_PATH, checked))} />
+            </SettingsRow>
+          </>
+        </Section>
+      ) : null}
+
+      {shown("compaction") ? (
+        <Section title="Compaction" help={`Keeps ${subject} inside the active model's context window by replacing earlier turns with a checkpoint before each request. Follows the active model's window when you switch models.`}>
+          <>
+            <SettingsRow label="Compact context automatically" description="When the conversation outgrows the active model's window share, compact earlier turns before calling the model." source={source(COMPACTION_ENABLED_PATH)}>
+              <Switch aria-label="Compact context automatically" checked={compactionOn} onCheckedChange={(checked) => edit(setIn(draft, COMPACTION_ENABLED_PATH, checked))} />
+            </SettingsRow>
+            <RatioRow label="Compact at" help="Share of the active model's context window at which automatic compaction runs (30% to 95%)." value={typeof compactionOverRatio === "number" ? compactionOverRatio : undefined} fallback={DEFAULT_COMPACTION_OVER_RATIO} onChange={(value) => edit(setIn(draft, COMPACTION_OVER_RATIO_PATH, value))} onError={report("compactionOverRatio")} source={source(COMPACTION_OVER_RATIO_PATH)} />
+            <CountRow label="Recent turns kept verbatim" help="Recent turns kept as-is when compacting. Drops to 1 (the current turn only) if those turns alone exceed the active model's window." value={typeof compactionKeepTurns === "number" ? compactionKeepTurns : undefined} fallback={DEFAULT_COMPACTION_KEEP_TURNS} onChange={(value) => edit(setIn(draft, COMPACTION_KEEP_TURNS_PATH, value))} onError={report("compactionKeepTurns")} source={source(COMPACTION_KEEP_TURNS_PATH)} />
+          </>
+        </Section>
+      ) : null}
+
+      {shown("summarization") ? (
+        <Section title="Summarization" help={`Produces per-turn summaries for history search, separately from context compaction.`}>
+          <>
+            <SettingsRow label="Summarise each turn for search" description="After a turn finishes, write a short summary stored for history search. Does not alter what is sent to the model." source={source(TURN_SUMMARY_ENABLED_PATH)}>
+              <Switch aria-label="Summarise each turn for search" checked={turnSummaryOn} onCheckedChange={(checked) => edit(setIn(draft, TURN_SUMMARY_ENABLED_PATH, checked))} />
             </SettingsRow>
           </>
         </Section>

@@ -144,6 +144,8 @@ export {
   AiToolDispatchedSchema,
   AiToolErroredSchema,
   AiToolsDeclaredSchema,
+  hiddenIds,
+  summariesOf,
   titled,
   usageByCaller,
 } from "./records/Messages";

@@ -25,6 +25,7 @@ export function compactionNode(config: SessionConfig): Summarize | null {
   }
   const options = summary.options;
   return new Summarize({
+    over: options.summarize_over_tokens ?? null,
     overRatio: options.over_ratio ?? OVER_RATIO,
     keepRecentTurns: Math.max(1, options.keep_recent_turns ?? KEEP_RECENT_TURNS),
     keepRecentBatches: options.keep_recent_batches || KEEP_RECENT_BATCHES,

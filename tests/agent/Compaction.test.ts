@@ -94,12 +94,15 @@ describe("the compaction node", () => {
     expect(out.outcome).toBe(AiOutcome.Failed);
   });
 
-  test("when what is kept is itself over the limit, it does not summarise its own summary at every call", async () => {
+  test("when what is kept is itself over the limit, it falls back to keeping only the current turn, then does not summarise its own summary at every call", async () => {
     const generator = new ScriptedGenerator(SUMMARY);
     const first = recordingStep(generator);
     const node = new Summarize({ over: 10, keepRecentTurns: 2 });
     const done = await node.run({ context: agentContext(conversation(), { turnLength: 1 }) }, first.step);
     expect(generator.calls).toBe(1);
+    const [record] = done.messages.flatMap((m) => aiMessageExtensions(m, AiSummarizedExtension));
+    // With keepRecentTurns = 2, keeping [u2, a2, u3] would still exceed over=10, so it tightens to keep only u3.
+    expect(record!.covers).toEqual(["u1", "a1", "u2", "a2"]);
     let context = agentContext(conversation(), { turnLength: 1 });
     for (const message of done.messages) {
       context = aiAgentContextAppended(context, message);
@@ -108,6 +111,44 @@ describe("the compaction node", () => {
     expect(second.outcome).toBe(AiOutcome.Success);
     expect(second.messages).toHaveLength(0);
     expect(generator.calls).toBe(1);
+  });
+
+  test("switching to a model with a smaller context window compacts earlier turns before sending the request, even with only 2 turns", async () => {
+    class SwitchingModel extends ScriptedGenerator {
+      override async capabilities(modelId: string) {
+        return modelId === "test:large"
+          ? textInTextOut({ contextTokens: 200_000, outputTokens: 8_000 })
+          : textInTextOut({ contextTokens: 1_000, outputTokens: 100 });
+      }
+    }
+    const generator = new SwitchingModel(SUMMARY);
+    const largeTurn = "word ".repeat(350);
+    // Turn 1 ran on a large-window model (e.g. 200k), accumulating ~850 tokens.
+    // Turn 2 switches to a 1000-token model (70% threshold = 600 tokens).
+    const history: AiMessage[] = [
+      user("u1", largeTurn),
+      assistant("a1", largeTurn),
+      user("u2", "Continue with a smaller model."),
+    ];
+    const base = agentContext(history, { turnLength: 1 });
+    const smallContext = {
+      ...base,
+      settings: { ...base.settings, modelId: "test:small", maxOutputTokens: 100 },
+      turn: { ...base.turn, settings: { ...base.turn.settings, modelId: "test:small", maxOutputTokens: 100 } },
+    };
+    const node = new Summarize({ overRatio: 0.7, keepRecentTurns: 2 });
+    const out = await node.run({ context: smallContext }, recordingStep(generator).step);
+    expect(out.outcome).toBe(AiOutcome.Success);
+    expect(generator.calls).toBe(1);
+    expect(out.messages).toHaveLength(2);
+    const [record] = out.messages.flatMap((m) => aiMessageExtensions(m, AiSummarizedExtension));
+    expect(record!.covers).toEqual(["u1", "a1"]);
+    let after = smallContext;
+    for (const message of out.messages) {
+      after = aiAgentContextAppended(after, message);
+    }
+    const sent = aiAgentContextSentMessages(after);
+    expect(sent.map((m) => m.id)).toEqual([record!.summaryMessageId, "u2"]);
   });
 
   describe("the user messages a summary keeps", () => {

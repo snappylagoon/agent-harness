@@ -2,6 +2,7 @@
 import { AiTurnOutcome, NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
 import { type BusEvent, EventType, matchTopic } from "@agent-harness/event-bus";
 import { SESSION_LIFECYCLE_NOTICES } from "@agent-harness/protocol/NotificationKinds";
+import { WireTurnState } from "@agent-harness/protocol";
 
 export type NotificationMatch = {
   kind: NotificationKind;
@@ -60,7 +61,8 @@ export const NOTIFICATION_RULES: readonly NotificationRule[] = [
   ...SESSION_LIFECYCLE_NOTICES.map((kind): NotificationRule => ({
     pattern: EventType.SessionHookObserved, when: (data) => data["kind"] === kind, kind, subjectOf: (event) => event.id,
   })),
-  { pattern: EventType.TurnEnded, when: (data) => data["state"] === AiTurnOutcome.Completed, kind: NotificationKind.TurnFinished, subjectOf: sessionSubject },
+  { pattern: EventType.TurnEnded, when: (data) => data["state"] === WireTurnState.FinalAnswer || data["state"] === AiTurnOutcome.Completed, kind: NotificationKind.TurnFinished, subjectOf: sessionSubject },
+  { pattern: EventType.TurnEnded, when: (data) => data["state"] === WireTurnState.Exhausted || data["state"] === WireTurnState.TimedOut, kind: NotificationKind.TurnFailed, subjectOf: sessionSubject },
   { pattern: EventType.TurnFailed, when: always, kind: NotificationKind.TurnFailed, subjectOf: sessionSubject },
   { pattern: EventType.TurnCancelled, when: always, kind: NotificationKind.TurnFailed, subjectOf: sessionSubject },
   { pattern: EventType.SelfEditApprovalRequested, when: always, kind: NotificationKind.SelfEditApproval, subjectOf: approvalSubject },

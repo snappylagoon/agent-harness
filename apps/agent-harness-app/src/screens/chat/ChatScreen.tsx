@@ -199,6 +199,10 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     }
   };
 
+  const refreshContext = (): void => {
+    void queries.invalidateQueries({ queryKey: ["sessions", "context", sessionId] });
+  };
+
   const watch = (turnId: string, userText: string): void => {
     follower.follow(
       turnId,
@@ -208,6 +212,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         settleQueue();
       },
       () => void refresh(),
+      refreshContext,
     );
   };
 
@@ -323,6 +328,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
           settleQueue();
         },
         () => void refresh(),
+        refreshContext,
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

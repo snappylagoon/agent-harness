@@ -22,6 +22,9 @@ describe("the chat a window reports as focused", () => {
   test.each([
     ["/sessions/s1", "s1"],
     ["/sessions/s1?tab=x", "s1"],
+    ["/chats/sessions/s1", "s1"],
+    ["/projects/p1/sessions/s1", "s1"],
+    ["/projects/p1/sessions/s1?pane=chat:s1", "s1"],
     ["/sessions/all", null],
     ["/models", null],
   ])("%s is %p", (path, expected) => {

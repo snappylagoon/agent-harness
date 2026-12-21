@@ -13,7 +13,7 @@ import {
 import type { INotificationRepository, NotificationRecord } from "@agent-harness/storage";
 import { type Channel, ChannelId, type Notification } from "./Channel";
 import { Inbox } from "./Inbox";
-import { isEnabled, memoryPreferences, normalizePreferences, soundFor, type NotificationPreferences, type PreferencesStore } from "./Preferences";
+import { isEnabled, memoryPreferences, normalizePreferences, soundFor, soundWhenFocusedFor, type NotificationPreferences, type PreferencesStore } from "./Preferences";
 import { Presence } from "./Presence";
 import { COALESCED_KINDS, LOCAL_PERSON_ID, matchRules, NOTIFICATION_TOPICS, type NotificationRule, NOTIFICATION_RULES, type RecipientContext, resolveRecipients } from "./Rules";
 
@@ -165,19 +165,21 @@ export class NotificationService {
     if (this.handled.has(event.id) || (await this.repository.get(id)) !== null) {
       return;
     }
-    const delivered: { personId: string; osOn: boolean; sound: HookSound }[] = [];
+    const delivered: { personId: string; osOn: boolean; sound: HookSound; focused: boolean }[] = [];
     const inboxPeople: string[] = [];
     let extra: Channel[] = [];
     for (const personId of await resolveRecipients(match, event, this.recipients)) {
-      if (this.presence.focusedOn(match.sessionId, personId)) {
+      const focused = this.presence.focusedOn(match.sessionId, personId);
+      const preferences = await this.getPreferences(personId);
+      const sound = soundFor(preferences, match.kind);
+      const soundWhenFocused = soundWhenFocusedFor(preferences, match.kind);
+      if (focused && (sound === HookSound.Off || !soundWhenFocused)) {
         continue;
       }
-      const preferences = await this.getPreferences(personId);
       const enabled = (channel: string): boolean => isEnabled(preferences, match.kind, channel);
-      const inboxOn = enabled(ChannelId.Inbox);
-      const osOn = enabled(ChannelId.Os);
-      const sound = soundFor(preferences, match.kind);
-      const channels = this.channels.filter((channel) => enabled(channel.id));
+      const inboxOn = !focused && enabled(ChannelId.Inbox);
+      const osOn = !focused && enabled(ChannelId.Os);
+      const channels = focused ? [] : this.channels.filter((channel) => enabled(channel.id));
       if (!inboxOn && !osOn && sound === HookSound.Off && channels.length === 0) {
         continue;
       }
@@ -197,7 +199,7 @@ export class NotificationService {
         inboxPeople.push(personId);
       }
       extra = [...new Set([...extra, ...channels])];
-      delivered.push({ personId, osOn, sound });
+      delivered.push({ personId, osOn, sound, focused });
     }
     if (delivered.length === 0) {
       return;
@@ -212,17 +214,18 @@ export class NotificationService {
       await channel.deliver(notification);
     }
     const tenant = this.tenant === undefined ? undefined : (await this.tenant(match.sessionId)) ?? (typeof event.data["tenant"] === "string" ? event.data["tenant"] : null);
-    for (const { personId, osOn, sound } of delivered) {
-      const clientId = this.presence.osClientFor(match.sessionId, personId);
+    for (const { personId, osOn, sound, focused } of delivered) {
+      const osClientId = osOn ? this.presence.osClientFor(match.sessionId, personId) : null;
+      const soundClientId = sound === HookSound.Off ? null : focused ? this.presence.soundClientFor(match.sessionId, personId) : this.presence.osClientFor(match.sessionId, personId);
       await this.bus.publish({
         type: EventType.NotificationCreated,
         source: NOTIFICATIONS_SOURCE,
         subject: id,
         data: {
           notification_id: id, kind: match.kind, session_id: match.sessionId, recipient_id: personId,
-          os_client_id: osOn ? clientId : null,
+          os_client_id: osClientId,
           ...(osOn && !inboxPeople.includes(personId) ? { title: notification.title } : {}),
-          ...(sound === HookSound.Off || clientId === null ? {} : { sound, sound_client_id: clientId }),
+          ...(sound === HookSound.Off || soundClientId === null ? {} : { sound, sound_client_id: soundClientId }),
           ...(tenant === undefined ? {} : { tenant }),
         },
       });

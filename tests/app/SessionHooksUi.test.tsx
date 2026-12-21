@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import { HookSound, NotificationKind } from "@agent-harness/protocol/NotificationKinds";
+import { choosePopupOption, cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
+import { HookSound, NotificationKind, SESSION_HOOK_NOTICES, SOUND_WHEN_FOCUSED_CHANNEL } from "@agent-harness/protocol/NotificationKinds";
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { eventHubOf } from "@agent-harness/app/features/events/EventHub";
 import { clientIdOfWindow, NOTIFICATION_EVENTS } from "@agent-harness/app/features/notifications/Notifications";
 import { setNative } from "@agent-harness/app/native/Native";
-import { choosePopupOption, cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
+
 
 releaseDom();
 afterEach(cleanup);
@@ -66,4 +67,28 @@ test("an imported clip is selected for both preview and notifications", async ()
     cleanup();
     restore();
   }
+});
+
+test("play sounds while focused can be toggled globally or per hook", async () => {
+  const demo = createDemoBackend({ validate: true });
+  window.location.hash = "#/settings?tab=types&view=hooks";
+  const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
+  const globalSwitch = await view.findByRole("switch", { name: "Play sounds while focused" });
+  fireEvent.click(globalSwitch);
+  await waitFor(async () => {
+    const { preferences } = await demo.client.notifications.settings.get({});
+    for (const kind of SESSION_HOOK_NOTICES) {
+      expect(preferences[kind]?.[SOUND_WHEN_FOCUSED_CHANNEL]).toBe(true);
+    }
+  });
+  const turnFinishedSound = view.getByRole("combobox", { name: "Sound for Turn finished" });
+  await choosePopupOption(turnFinishedSound, "Default");
+  const perEventSwitch = view.getByRole("switch", { name: "Play sound when focused for Turn finished" });
+  await waitFor(() => expect(perEventSwitch.getAttribute("aria-disabled")).not.toBe("true"));
+  fireEvent.click(perEventSwitch);
+  await waitFor(async () => {
+    const { preferences } = await demo.client.notifications.settings.get({});
+    expect(preferences[NotificationKind.TurnFinished]?.[SOUND_WHEN_FOCUSED_CHANNEL]).toBe(false);
+    expect(preferences[NotificationKind.ApprovalNeeded]?.[SOUND_WHEN_FOCUSED_CHANNEL]).toBe(true);
+  });
 });

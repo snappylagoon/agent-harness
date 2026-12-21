@@ -1,7 +1,7 @@
 import { conversationGraph } from "@agent-harness/agent/default/graphs/index";
 import type { ConversationGraphOptions } from "@agent-harness/agent/default/graphs/index";
 import { type AiGraph, operationSettings } from "@agent-harness/agent";
-import { KEEP_RECENT_TURNS } from "@agent-harness/agent/default/Defaults";
+import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "@agent-harness/agent/default/Defaults";
 import { OPERATIONS } from "@agent-harness/core";
 import type { SessionConfig } from "../records/Settings";
 import { checkingCatalog, compacted, recalling, summariesOf, summarisesHistory } from "./Compaction";
@@ -15,7 +15,8 @@ export function chatGraph(config: SessionConfig): AiGraph {
   const options: ConversationGraphOptions = {
     summarizeOver: summarize ? summary.summarize_over_tokens : null,
     summarizeOverRatio: summarize ? summary.over_ratio : null,
-    keepRecentTurns: summary.keep_recent_turns ?? KEEP_RECENT_TURNS,
+    keepRecentTurns: Math.max(1, summary.keep_recent_turns ?? KEEP_RECENT_TURNS),
+    keepRecentBatches: summary.keep_recent_batches || KEEP_RECENT_BATCHES,
     title: title.enabled,
     // Managed turns gate title generation on the saved title, not a graph message.
     titleOnce: false,

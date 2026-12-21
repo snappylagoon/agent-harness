@@ -13,7 +13,8 @@ The service is one durable bus consumer named `notifications` (source of what it
 | `session.approval_asked` | request committed | `approval_needed` | Approval needed |
 | `session.question_asked` | request committed | `question_waiting` | A question is waiting |
 | `session.hook_observed` | session or child lifecycle hook | corresponding lifecycle kind | fixed label for the hook |
-| `turn.ended` | `state` is `completed` | `turn_finished` | Turn finished |
+| `turn.ended` | `state` is `final_answer` (or legacy `completed`) | `turn_finished` | Turn finished |
+| `turn.ended` | `state` is `exhausted` or `timed_out` | `turn_failed` | Turn failed |
 | `turn.failed` | always | `turn_failed` | Turn failed |
 | `turn.cancelled` | always | `turn_failed` | Turn failed |
 | `self_edit.approval_requested` | always | `self_edit_approval` | Self-edit approval needed |
@@ -46,13 +47,13 @@ The de-duplication key (`subject`) is the ask id for a waiting kind and the sess
 
 ## Preferences
 
-A boolean per kind and channel (`inbox`, `os`, `webhook`, `sound_default`, `sound_chime`, `sound_bell`, `sound_custom`), **per person**. `notifications.settings.get` and `set` read and write the caller's own rows (`notification_preferences`). `set` merges named channels with current settings. A person with no rows may inherit the defaults from `AGENT_HARNESS_NOTIFICATION_PREFERENCES` (host option `notificationPreferences`). Desktop notifications and bundled sounds are enabled by default for session questions, approval requests, finished turns, failed turns and sub-agent completion. Other session lifecycle alerts are off by default. Saved choices take precedence over the new defaults.
+A boolean per kind and channel (`inbox`, `os`, `webhook`, `sound_default`, `sound_chime`, `sound_bell`, `sound_custom`, `sound_when_focused`), **per person**. `notifications.settings.get` and `set` read and write the caller's own rows (`notification_preferences`). `set` merges named channels with current settings. A person with no rows may inherit the defaults from `AGENT_HARNESS_NOTIFICATION_PREFERENCES` (host option `notificationPreferences`). Desktop notifications and bundled sounds are enabled by default for session questions, approval requests, finished turns, failed turns and sub-agent completion. Other session lifecycle alerts are off by default. Saved choices take precedence over the new defaults.
 
 ## Session hooks
 
 Open **Settings → Sessions → Hooks** to configure desktop notices and choose **Off**, **Chime**, **Bell**, or **Default** where a bundled clip is available. Questions and approvals share a clip. Finished turns, failed turns and sub-agent completions each have their own. In the desktop app, **Browse for a sound** imports WAV, MP3, AAC in M4A, or FLAC up to 16 MB. Playback is limited to 30 seconds. The app copies the audio into `hook-sounds` under its app data root so it survives updates and removal of the original file. **Preview sound** and hook notifications use the same native audio output. A client without the custom file plays the bundled default for that event if available, or the built-in chime.
 
-Toasts and sounds have independent controls, and the host selects a single eligible window. A session already in focus suppresses both alerts.
+Toasts and sounds have independent controls, and the host selects a single eligible window. A session already in focus suppresses inbox rows and desktop toasts; hook sounds are also suppressed while focused unless **Play sounds while focused** (or the per-event **When focused** toggle, stored in `sound_when_focused`) is enabled.
 
 An operator can save one executable and argument list per event when script execution is configured. The managed desktop keeps script definitions in `session-hook-scripts.json` in its app data folder. A standalone host can set `AGENT_HARNESS_SESSION_HOOK_SCRIPTS` to a config file path. Scripts run on the host with an absolute executable path, a separate argument list and a 15-second deadline. They receive JSON containing the event, timestamp, IDs and status on standard input. The Settings page shows the current host process's latest run status. Configure an interpreter as the executable if the script requires one.
 
@@ -67,7 +68,7 @@ A notification is one fact row plus a recipient row per person (`notification_re
 - **Replay.** The bus is at-least-once, so on a handover or a lease takeover the same event can arrive twice. An event whose notification id (`ntf_<event id>`) exists already does nothing: the row is the durable proof and survives a restart. An event that left no row (the inbox is off and only the webhook channel took it) is covered by a set of the last 1000 handled event ids (`RECENT_EVENT_IDS`), which lives in the process: a redelivery after a restart of such an event can reach the channel again, and the webhook receiver dedupes by `webhook-id`.
 - **Unseen repeat.** While a notification of the same `(kind, subject)` is unseen in a person's inbox, another one is not made for that person. Once it is seen or dismissed, a new one is.
 - **Coalescing.** `turn_finished` and `turn_failed` are coalesced: a burst of the same kind inside 5 s (`DEFAULT_COALESCE_MS`) is one notification. Approvals and questions are never coalesced: a person needs each.
-- **Focus.** An event for a session that some client has focused creates nothing: the person is looking at it.
+- **Focus.** An event for a session that some client has focused creates no inbox row, webhook delivery or OS toast: the person is looking at it. If that event also has a sound and `sound_when_focused` enabled, a sound-only `notification.created` event still targets the focused window.
 
 ## Presence and the one-client OS rule
 

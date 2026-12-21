@@ -42,7 +42,12 @@ export interface ISecretRedactor {
   scrub(text: string): string;
 }
 
-export type SecretErrorCode = "secret_not_found" | "secret_store_unavailable" | "bad_secret_reference" | "plaintext_secret_refused";
+export type SecretErrorCode =
+  | "secret_not_found"
+  | "secret_store_unavailable"
+  | "bad_secret_reference"
+  | "plaintext_secret_refused"
+  | "gateway_sign_in_required";
 
 export class SecretError extends Error {
   constructor(

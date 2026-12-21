@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, Play } from "lucide-react";
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { hasDefaultSound, HOOK_SOUND_CHANNELS, HookSound, NotificationKind, selectedHookSound, SESSION_HOOK_NOTICES, type SessionHookNotice } from "@agent-harness/protocol/NotificationKinds";
+import { hasDefaultSound, HOOK_SOUND_CHANNELS, HookSound, NotificationKind, playsSoundWhenFocused, selectedHookSound, SESSION_HOOK_NOTICES, SOUND_WHEN_FOCUSED_CHANNEL, type SessionHookNotice } from "@agent-harness/protocol/NotificationKinds";
 
 import { Button } from "@/components/ui/button";
 import { ChoiceSelect } from "@/components/ui/choice-select";
@@ -142,34 +142,70 @@ export function SessionHooksTab({ operator }: { operator: boolean }) {
       client.notifications.settings.set({ preferences: { [kind]: channels } }),
     onSuccess: (next) => cache.setQueryData(keys.notifications.settings, next),
   });
+  const saveAll = useMutation({
+    mutationFn: (preferences: Record<string, Record<string, boolean>>) =>
+      client.notifications.settings.set({ preferences }),
+    onSuccess: (next) => cache.setQueryData(keys.notifications.settings, next),
+  });
+  const saving = save.isPending || saveAll.isPending;
+  const playWhenFocusedAll = preferences.data !== undefined && SESSION_HOOK_NOTICES.every((kind) => playsSoundWhenFocused(preferences.data.preferences[kind]));
   return (
-    <SettingsCategory title="Session hooks" description="Choose which events show a desktop notification or play a sound when the session is out of focus.">
+    <SettingsCategory title="Session hooks" description="Choose which events show a desktop notification or play a sound. Alerts wait until the session is out of focus unless Play when focused is enabled.">
       {operator && scripts.data?.available ? <p className="px-1 text-sm text-muted-foreground">Scripts run on this host and receive event IDs and status as JSON on standard input.</p> : null}
       {operator && (scripts.isError || scripts.data?.available === false) ? <p className="px-1 text-sm text-muted-foreground">Script settings are unavailable on this host.</p> : null}
       {preferences.isPending ? <p role="status">Loading session hooks…</p> : null}
-      {preferences.error || save.error ? <p role="alert" className="text-destructive">{(preferences.error ?? save.error)?.message}</p> : null}
-      {preferences.data ? <SettingsGroup label="Session hook actions">{SESSION_HOOK_NOTICES.map((kind) => {
-        const channels = preferences.data.preferences[kind];
-        const sound = selectedHookSound(channels);
-        const script = scripts.data?.available ? scripts.data.scripts.find((row) => row.kind === kind) : undefined;
-        return (
-          <SettingsRow key={kind} label={LABEL[kind]} below={script && <ScriptEditor key={JSON.stringify(script.script)} row={script} />}>
-            <label className="flex items-center gap-2 text-sm">
+      {preferences.error || save.error || saveAll.error ? <p role="alert" className="text-destructive">{(preferences.error ?? save.error ?? saveAll.error)?.message}</p> : null}
+      {preferences.data ? (
+        <>
+          <SettingsGroup label="Audio playback">
+            <SettingsRow
+              label="Play sounds while focused"
+              description="Play session hook sounds even when the session is open and focused in this window. Desktop notifications still wait until the session is out of focus."
+            >
               <Switch
-                aria-label={`Desktop notification for ${LABEL[kind]}`}
-                checked={channels?.["os"] === true}
-                disabled={save.isPending}
-                onCheckedChange={(os) => save.mutate({ kind, channels: { os } })}
+                aria-label="Play sounds while focused"
+                checked={playWhenFocusedAll}
+                disabled={saving}
+                onCheckedChange={(enabled) => saveAll.mutate(
+                  Object.fromEntries(SESSION_HOOK_NOTICES.map((kind) => [kind, { [SOUND_WHEN_FOCUSED_CHANNEL]: enabled }])),
+                )}
               />
-              Desktop notification
-            </label>
-            <SoundPicker kind={kind} sound={sound} disabled={save.isPending} save={(picked) => save.mutateAsync({
-              kind,
-              channels: Object.fromEntries(HOOK_SOUND_CHANNELS.map((channel) => [channel, picked === channel])),
-            })} />
-          </SettingsRow>
-        );
-      })}</SettingsGroup> : null}
+            </SettingsRow>
+          </SettingsGroup>
+          <SettingsGroup label="Session hook actions">{SESSION_HOOK_NOTICES.map((kind) => {
+            const channels = preferences.data.preferences[kind];
+            const sound = selectedHookSound(channels);
+            const focusedSound = playsSoundWhenFocused(channels);
+            const script = scripts.data?.available ? scripts.data.scripts.find((row) => row.kind === kind) : undefined;
+            return (
+              <SettingsRow key={kind} label={LABEL[kind]} below={script && <ScriptEditor key={JSON.stringify(script.script)} row={script} />}>
+                <label className="flex items-center gap-2 text-sm">
+                  <Switch
+                    aria-label={`Desktop notification for ${LABEL[kind]}`}
+                    checked={channels?.["os"] === true}
+                    disabled={saving}
+                    onCheckedChange={(os) => save.mutate({ kind, channels: { os } })}
+                  />
+                  Desktop notification
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Switch
+                    aria-label={`Play sound when focused for ${LABEL[kind]}`}
+                    checked={focusedSound}
+                    disabled={saving || sound === HookSound.Off}
+                    onCheckedChange={(enabled) => save.mutate({ kind, channels: { [SOUND_WHEN_FOCUSED_CHANNEL]: enabled } })}
+                  />
+                  When focused
+                </label>
+                <SoundPicker kind={kind} sound={sound} disabled={saving} save={(picked) => save.mutateAsync({
+                  kind,
+                  channels: Object.fromEntries(HOOK_SOUND_CHANNELS.map((channel) => [channel, picked === channel])),
+                })} />
+              </SettingsRow>
+            );
+          })}</SettingsGroup>
+        </>
+      ) : null}
     </SettingsCategory>
   );
 }

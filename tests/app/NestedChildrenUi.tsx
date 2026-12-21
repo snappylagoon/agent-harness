@@ -5,7 +5,7 @@ import { DelegateState } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, keys, QueryClientProvider } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { NestedChildren, SubAgentToggle, useNestedDisclosure } from "@agent-harness/app/features/sidebar/NestedChildren";
+import { NestedChildren, useNestedDisclosure } from "@agent-harness/app/features/sidebar/NestedChildren";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
@@ -13,10 +13,6 @@ function Disclosure({ rootId, currentId, title }: { rootId: string; currentId: s
   const disclosure = useNestedDisclosure(rootId);
   return (
     <>
-      <div data-testid="row-actions">
-        <button type="button">More options for {title}</button>
-        <SubAgentToggle disclosure={disclosure} title={title} />
-      </div>
       <NestedChildren rootId={rootId} currentId={currentId} title={title} disclosure={disclosure} />
     </>
   );
@@ -39,8 +35,7 @@ export function nestedChildrenTests(): void {
       const view = render(tree("Lead"));
       const disclosure = await view.findByRole("button", { name: "Collapse 1 sub-agent of Lead" });
       expect(disclosure.getAttribute("data-slot")).toBe("sub-agent-toggle");
-      expect(disclosure.parentElement!.getAttribute("data-testid")).toBe("row-actions");
-      expect(disclosure.closest("[data-slot=sub-agent-strip]")).toBeNull();
+      expect(disclosure.closest("[data-slot=sub-agent-strip]")).not.toBeNull();
       expect(disclosure.getAttribute("aria-expanded")).toBe("true");
       const listId = disclosure.getAttribute("aria-controls")!;
       expect(document.getElementById(listId)?.getAttribute("aria-label")).toBe("Sub-agents");
@@ -96,7 +91,7 @@ export function nestedChildrenTests(): void {
       }
     });
 
-    test("the strip is one full-width info row of the same height open and closed, without the toggle; a press on its blank space toggles, an agent button does not", async () => {
+    test("the strip is one full-width info row of the same height open and closed, holding the toggle at its end; a press on its blank space toggles, an agent button does not", async () => {
       const demo = createDemoBackend({ validate: true });
       const { session } = await demo.client.sessions.create({ title: "Lead" });
       await demo.client.turns.start({ sessionId: session.id, message: "delegate it" });
@@ -111,9 +106,7 @@ export function nestedChildrenTests(): void {
       const heightOf = (): string => strip.className.split(" ").filter((name) => name.startsWith("h-") || name.startsWith("mx-")).join(" ");
       const open = heightOf();
       expect(chevron.getAttribute("data-slot")).toBe("sub-agent-toggle");
-      expect(strip.contains(chevron)).toBe(false);
-      expect(strip.querySelector("button")).toBeNull();
-      expect(within(strip).queryByRole("button")).toBeNull();
+      expect(strip.contains(chevron)).toBe(true);
       expect(within(strip).getByRole("button", { name: "researcher: Done (unseen)" })).toBeTruthy();
       fireEvent.click(strip);
       expect(chevron.getAttribute("aria-expanded")).toBe("false");

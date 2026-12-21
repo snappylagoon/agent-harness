@@ -110,6 +110,91 @@ const ollamaHasQwen = await fetch("http://localhost:11434/api/tags", { signal: A
   .then(async (response) => ((await response.json()) as { models?: { name: string }[] }).models?.some((model) => model.name === "qwen3.5:9b") ?? false)
   .catch(() => false);
 
+describe("os-llm-gateway profile", () => {
+  const GATEWAY_PROFILE = join(import.meta.dir, "..", "..", "config", "profiles", "os-llm-gateway");
+
+  test("declares only outsystems-gateway using anthropic_messages with bearer auth and the gateway secret scheme", () => {
+    const files = readModelFiles({ labs: join(GATEWAY_PROFILE, "model_labs.yaml"), providers: join(GATEWAY_PROFILE, "model_providers.yaml"), user: null });
+    expect(files.providers.map((row) => row.id)).toEqual(["outsystems-gateway"]);
+    const provider = files.providers[0]!;
+    expect(provider.protocol).toBe("anthropic_messages");
+    expect(provider.connection["auth"]).toBe("bearer");
+    expect(provider.credentialRef).toBe("secret:gateway:outsystems");
+    expect(files.providerModels.map((model) => `${model.providerId}:${model.id}`)).toEqual(["outsystems-gateway:Claude (Auto-Router)"]);
+  });
+
+  test("the desktop engine mounts the Anthropic binding and the gateway-auth secret plugin, and resolves the Auto-Router", async () => {
+    const resources = mkdtempSync(join(tmpdir(), "gw-profile-resources-"));
+    const data = mkdtempSync(join(tmpdir(), "gw-profile-data-"));
+    mkdirSync(resources, { recursive: true });
+    for (const name of ["model_labs.yaml", "model_providers.yaml"]) copyFileSync(join(GATEWAY_PROFILE, name), join(resources, name));
+    const allRows = desktopRows(data, resources);
+    const gatewayRow = allRows.find((row) => row["id"] === "gateway-auth");
+    expect(gatewayRow?.["module"]).toBe("@agent-harness/plugin-secrets/Gateway");
+    expect((gatewayRow?.["options"] as Record<string, unknown>)?.["tokenFile"]).toBe(join(data, "gateway", "outsystems.json"));
+    const anthropicRow = allRows.find((row) => row["id"] === "anthropic");
+    expect((anthropicRow?.["options"] as Record<string, unknown>)?.["modelsCacheDir"]).toBe(join(data, "gateway"));
+
+    const rows = allRows.filter((row) => /plugin-(secrets|clock\/System|storage\/Storage|models\/Catalogue|providers\/)/.test(String(row["module"])));
+    const host = await createHost({ plugins: rows as never, modules: BUNDLED_MODULES });
+    try {
+      const offerings = await host.models();
+      expect(offerings.some((offering) => offering.address === "outsystems-gateway:Claude (Auto-Router)")).toBe(true);
+      const resolved = await host.client.resolve("outsystems-gateway:Claude (Auto-Router)");
+      expect(resolved).toMatchObject({ provider: { id: "outsystems-gateway", protocol: "anthropic_messages" }, model: { id: "Claude (Auto-Router)" } });
+      expect(resolved.capabilities.output.streaming).toBe(true);
+      expect(resolved.capabilities.input.maxTokens).toBe(200_000);
+      expect(resolved.capabilities.output.maxTokens).toBe(32_000);
+    } finally {
+      await host.dispose();
+    }
+  });
+
+  test("resolves cached gateway models when live discovery is unavailable, including lower-ceiling and Claude models", async () => {
+    const resources = mkdtempSync(join(tmpdir(), "gw-cache-resources-"));
+    const data = mkdtempSync(join(tmpdir(), "gw-cache-data-"));
+    mkdirSync(join(data, "gateway"), { recursive: true });
+    for (const name of ["model_labs.yaml", "model_providers.yaml"]) copyFileSync(join(GATEWAY_PROFILE, name), join(resources, name));
+    await Bun.write(
+      join(data, "gateway", "outsystems-gateway-models.json"),
+      JSON.stringify({
+        data: [
+          { id: "Claude (Auto-Router)", max_input_tokens: null, max_tokens: null },
+          { id: "claude-sonnet-4-6", display_name: "Claude Sonnet 4.6", max_input_tokens: 1_000_000, max_tokens: 64_000 },
+          { id: "deepseek-v3.2", display_name: "DeepSeek V3.2", max_input_tokens: 128_000, max_output_tokens: 8_000 },
+          { id: "gpt-5.4", max_input_tokens: null, max_tokens: null },
+        ],
+      }),
+    );
+
+    const rows = desktopRows(data, resources).filter((row) => /plugin-(secrets|clock\/System|storage\/Storage|models\/Catalogue|providers\/)/.test(String(row["module"])));
+    const host = await createHost({ plugins: rows as never, modules: BUNDLED_MODULES });
+    try {
+      const offerings = await host.models();
+      const gatewayOfferings = offerings.filter((o) => o.providerId === "outsystems-gateway");
+      expect(gatewayOfferings.map((o) => o.modelId).sort()).toEqual(["Claude (Auto-Router)", "claude-sonnet-4-6", "deepseek-v3.2", "gpt-5.4"]);
+      expect(gatewayOfferings.map((o) => o.resolutionError ?? null)).toEqual([null, null, null, null]);
+
+      const sonnet = await host.client.resolve("outsystems-gateway:claude-sonnet-4-6");
+      expect(sonnet.capabilities.input.maxTokens).toBe(1_000_000);
+      expect(sonnet.capabilities.output.maxTokens).toBe(64_000);
+      expect(sonnet.capabilities.output.streaming).toBe(true);
+      expect(sonnet.capabilities.input.reasoning.supportedEfforts.has("high")).toBe(true);
+
+      const deepseek = await host.client.resolve("outsystems-gateway:deepseek-v3.2");
+      expect(deepseek.capabilities.input.maxTokens).toBe(128_000);
+      expect(deepseek.capabilities.output.maxTokens).toBe(8_000);
+      expect(deepseek.capabilities.output.streaming).toBe(true);
+
+      const gpt = await host.client.resolve("outsystems-gateway:gpt-5.4");
+      expect(gpt.capabilities.input.maxTokens).toBe(200_000);
+      expect(gpt.capabilities.output.maxTokens).toBe(32_000);
+    } finally {
+      await host.dispose();
+    }
+  });
+});
+
 describe("local Ollama through the desktop engine", () => {
   test.skipIf(!ollamaHasQwen)("lists ollama:qwen3.5:9b and resolves it to the ollama binding", async () => {
     const resources = mkdtempSync(join(tmpdir(), "ollama-resources-"));

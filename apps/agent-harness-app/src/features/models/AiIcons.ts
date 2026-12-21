@@ -114,8 +114,10 @@ export function aiIconFor(query: AiIconQuery, manifest: AiIconManifest = AI_ICON
   return null;
 }
 
-export const iconOf = (entry: { readonly providerId?: string; readonly labId?: string; readonly lab?: { readonly id: string } | null } | undefined, address: string): AiIconQuery => ({
+/** The display name is the family: a gateway lists models under opaque ids (`claude-custom-0043`) and names them ("Gemini 4 Carbon"), so the name says whose model it is and the id does not. */
+export const iconOf = (entry: { readonly providerId?: string; readonly labId?: string; readonly lab?: { readonly id: string } | null; readonly name?: string | null } | undefined, address: string): AiIconQuery => ({
   provider: entry?.providerId ?? null,
   lab: entry?.labId ?? entry?.lab?.id ?? null,
+  family: entry?.name ?? null,
   modelId: address,
 });

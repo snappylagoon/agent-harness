@@ -2,9 +2,9 @@
 import { NotificationKind } from "@agent-harness/agent";
 import type { INotificationRepository } from "@agent-harness/storage";
 import { ChannelId } from "./Channel";
-import { hasDefaultSound, HOOK_SOUND_CHANNELS, HookSound, selectedHookSound, SESSION_HOOK_NOTICES, SESSION_LIFECYCLE_NOTICES } from "@agent-harness/protocol/NotificationKinds";
+import { hasDefaultSound, HOOK_SOUND_CHANNELS, HookSound, playsSoundWhenFocused, selectedHookSound, SESSION_HOOK_NOTICES, SESSION_LIFECYCLE_NOTICES, SOUND_WHEN_FOCUSED_CHANNEL } from "@agent-harness/protocol/NotificationKinds";
 
-type PreferenceChannel = ChannelId | Exclude<HookSound, typeof HookSound.Off>;
+type PreferenceChannel = ChannelId | Exclude<HookSound, typeof HookSound.Off> | typeof SOUND_WHEN_FOCUSED_CHANNEL;
 export type NotificationPreferences = Record<NotificationKind, Record<PreferenceChannel, boolean>>;
 
 export type PreferencesStore = {
@@ -13,7 +13,7 @@ export type PreferencesStore = {
 };
 
 const KINDS = Object.values(NotificationKind);
-const CHANNELS = [...Object.values(ChannelId), ...HOOK_SOUND_CHANNELS];
+const CHANNELS = [...Object.values(ChannelId), ...HOOK_SOUND_CHANNELS, SOUND_WHEN_FOCUSED_CHANNEL];
 const lifecycle = new Set<NotificationKind>(SESSION_LIFECYCLE_NOTICES);
 const hooks = new Set<NotificationKind>(SESSION_HOOK_NOTICES);
 
@@ -26,12 +26,18 @@ export function defaultPreferences(): NotificationPreferences {
     [HookSound.Chime]: false,
     [HookSound.Bell]: false,
     [HookSound.Custom]: false,
+    [SOUND_WHEN_FOCUSED_CHANNEL]: false,
   }])) as NotificationPreferences;
 }
 
 export function soundFor(preferences: NotificationPreferences, kind: NotificationKind): HookSound {
   if (!hooks.has(kind)) return HookSound.Off;
   return selectedHookSound(preferences[kind]);
+}
+
+export function soundWhenFocusedFor(preferences: NotificationPreferences, kind: NotificationKind): boolean {
+  if (!hooks.has(kind)) return false;
+  return playsSoundWhenFocused(preferences[kind]);
 }
 
 export function normalizePreferences(raw: unknown): NotificationPreferences {

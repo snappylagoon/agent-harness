@@ -150,14 +150,13 @@ describe("SessionList row indicators", () => {
     const toggle = await waitFor(() => within(leadLi).getByRole("button", { name: "Expand 1 sub-agent of Lead" }));
     expect(toggle.getAttribute("data-slot")).toBe("sub-agent-toggle");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.parentElement!.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)_var(--chrome-control-height)_0px]");
-    expect(toggle.parentElement!.className.split(" ")).not.toContain("opacity-0");
+    expect(toggle.closest("[data-slot=sub-agent-strip]")).not.toBeNull();
 
     const section = leadLi.querySelector<HTMLElement>("[data-slot=session-section]")!;
     const strip = leadLi.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
     expect(section).not.toBeNull();
     expect(strip).not.toBeNull();
-    expect(section.contains(toggle)).toBe(true);
+    expect(strip.contains(toggle)).toBe(true);
     expect(section.contains(strip)).toBe(true);
     expect(section.className.split(" ")).toContain("hover:bg-sidebar-accent/50");
     expect(section.className.split(" ")).toContain("has-[[aria-current=page]]:bg-sidebar-accent");

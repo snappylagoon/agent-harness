@@ -51,8 +51,9 @@ export function useTypingReporter(sessionId: string | null, draft: string): () =
   const state = useRef<TypingState>(IDLE);
   const send = (typing: boolean): void => {
     setTypingSession(typing ? sessionId : null);
+    const focused = typeof document.hasFocus === "function" ? document.hasFocus() : true;
     void client.presence
-      .set({ clientId: clientIdOfWindow(), visible: document.visibilityState === "visible", focusedSessionId: sessionId, typing })
+      .set({ clientId: clientIdOfWindow(), visible: document.visibilityState === "visible", focusedSessionId: focused ? sessionId : null, typing: focused && typing })
       .catch(() => undefined);
   };
   const latest = useRef(send);

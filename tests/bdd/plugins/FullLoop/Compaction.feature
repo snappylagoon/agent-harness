@@ -31,3 +31,30 @@ Feature: A conversation that outgrows its model's window is compacted, and the c
     And the rendered trace contains "summaries.session ok"
     And the trace's turn 2 model request 1 was sent 2 messages
     And the trace's turn 3 model request 1 was sent 4 messages
+
+  Scenario: switching to a smaller-window model compacts before proceeding with the request
+    Given the provider "big" has a context window of 100000 tokens and replies of up to 100 tokens
+    And the provider "big" replies:
+      """
+      - { text: "A1 from the big model", usage: { input: 5000, output: 1000 } }
+      """
+    And the provider "small" has a context window of 2000 tokens and replies of up to 100 tokens
+    And the provider "small" replies:
+      """
+      - '{"summary": "the user asked Q1 on the big model and got A1", "left_out": ""}'
+      - { text: "A2 from the small model", usage: { input: 120, output: 30 } }
+      """
+    And a kernel booted from the standard plugins
+    And the agent is on the harness "<own>" with the model "big:scripted"
+    And the agent compacts past 70 percent of its window, keeping 2 recent turns
+    When I open a session on the storage seam
+    And I send "Q1" in the session
+    And the agent is on the harness "<own>" with the model "small:scripted"
+    And I send "Q2" in the session
+    Then turn 2 of the session ended as "final_answer"
+    And 1 events of kind "operation.completed" were emitted
+    When I explain the session from its stored data
+    Then the trace has no problems
+    And the trace has 1 summary steps
+    And summary step 1 of the trace was written by "small:scripted", hangs from turn 2 and covers 2 messages
+    And the trace's turn 2 model request 1 was sent 2 messages

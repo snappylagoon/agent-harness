@@ -103,12 +103,12 @@ describe("seen, dismiss and settings", () => {
   test("settings: everything on by default; a change keeps the rest and an off channel gives no row", async () => {
     const first = await rpc<{ preferences: Record<string, Record<string, boolean>> }>("notifications.settings.get");
     expect(first.preferences["approval_needed"]).toMatchObject({ inbox: true, os: true });
-    const changed = await rpc<{ preferences: Record<string, Record<string, boolean>> }>("notifications.settings.set", { preferences: { approval_needed: { inbox: false, os: false } } });
+    const changed = await rpc<{ preferences: Record<string, Record<string, boolean>> }>("notifications.settings.set", { preferences: { approval_needed: { inbox: false, os: false, sound_default: false } } });
     expect(changed.preferences["approval_needed"]).toMatchObject({ inbox: false, os: false });
     expect(changed.preferences["turn_failed"]).toMatchObject({ inbox: true, os: true });
     const sessionId = await sessionOf();
     expect((await waiting(sessionId)).created).toHaveLength(0);
-    await rpc("notifications.settings.set", { preferences: { approval_needed: { inbox: true, os: true } } });
+    await rpc("notifications.settings.set", { preferences: { approval_needed: { inbox: true, os: true, sound_default: true } } });
   });
 });
 
@@ -117,14 +117,14 @@ describe("per person", () => {
   const set = (caller: typeof ANN, preferences: Record<string, Record<string, boolean>>) => rpc<Prefs>("notifications.settings.set", { preferences }, caller);
 
   test("a person's preferences do not change another's delivery", async () => {
-    await set(BOB, { approval_needed: { inbox: false, os: false } });
+    await set(BOB, { approval_needed: { inbox: false, os: false, sound_default: false } });
     expect((await rpc<Prefs>("notifications.settings.get", {}, BOB)).preferences["approval_needed"]).toMatchObject({ inbox: false });
     expect((await rpc<Prefs>("notifications.settings.get", {}, ANN)).preferences["approval_needed"]).toMatchObject({ inbox: true });
     const annSession = await sessionOf(ANN);
     expect((await waiting(annSession)).created).toHaveLength(1);
     const bobSession = await sessionOf(BOB);
     expect((await waiting(bobSession)).created).toHaveLength(0);
-    await set(BOB, { approval_needed: { inbox: true, os: true } });
+    await set(BOB, { approval_needed: { inbox: true, os: true, sound_default: true } });
   });
 
   test("marking seen by one person leaves the other's inbox unseen", async () => {
@@ -153,5 +153,29 @@ describe("per person", () => {
     expect((await list({}, ANN)).items.some((item) => item.kind === "issue_assigned")).toBe(false);
     const created = (await bus.read([EventType.NotificationCreated], start, 100)).events.filter((entry) => entry.data["kind"] === "issue_assigned");
     expect(created.map((entry) => entry.data["recipient_id"])).toEqual([BOB.id]);
+  });
+  test("turn.ended with final_answer notifies and plays sound when focused if sound_when_focused is enabled", async () => {
+    const sessionId = await sessionOf(ANN);
+    await present("focused-win", true, sessionId);
+    const bus = await running.host.bus();
+    const start1 = await bus.head();
+    await bus.publish({ type: EventType.TurnEnded, source: "test", subject: sessionId, data: { session_id: sessionId, turn_id: "t-done-1", state: "final_answer", outcome: "final_answer" } });
+    await Bun.sleep(200);
+    expect((await bus.read([EventType.NotificationCreated], start1, 100)).events.filter((e) => e.data["session_id"] === sessionId)).toHaveLength(0);
+
+    await set(ANN, { turn_finished: { sound_default: true, sound_when_focused: true } });
+    const start2 = await bus.head();
+    await bus.publish({ type: EventType.TurnEnded, source: "test", subject: sessionId, data: { session_id: sessionId, turn_id: "t-done-2", state: "final_answer", outcome: "final_answer" } });
+    const deadline = Date.now() + 4000;
+    let created: { data: Record<string, unknown> }[] = [];
+    while (Date.now() < deadline) {
+      created = (await bus.read([EventType.NotificationCreated], start2, 100)).events.filter((e) => e.data["session_id"] === sessionId);
+      if (created.length > 0) break;
+      await Bun.sleep(25);
+    }
+    expect(created).toHaveLength(1);
+    expect(created[0]!.data).toMatchObject({ kind: "turn_finished", session_id: sessionId, os_client_id: null, sound: "sound_default", sound_client_id: "focused-win" });
+    await set(ANN, { turn_finished: { sound_when_focused: false } });
+    await present("focused-win", true, null);
   });
 });

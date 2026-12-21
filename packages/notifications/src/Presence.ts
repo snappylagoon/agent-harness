@@ -40,6 +40,13 @@ export function chooseOsClient(all: readonly OsRow[], sessionId: string | null, 
   return (latest(clients.filter((client) => client.visible)) ?? latest(clients))?.clientId ?? null;
 }
 
+export function chooseSoundClient(all: readonly OsRow[], sessionId: string | null, personId?: string): string | null {
+  const clients = personId === undefined ? all : all.filter((client) => client.personId === personId);
+  const latest = (list: readonly OsRow[]): OsRow | undefined => list.reduce<OsRow | undefined>((best, client) => (best === undefined || client.at > best.at ? client : best), undefined);
+  const focused = sessionId === null ? undefined : latest(clients.filter((client) => client.focusedSessionId === sessionId));
+  return (focused ?? latest(clients.filter((client) => client.visible)) ?? latest(clients))?.clientId ?? null;
+}
+
 export type PresenceListener = (viewers: PresenceViewer[]) => void;
 
 export class Presence {
@@ -95,6 +102,10 @@ export class Presence {
 
   osClientFor(sessionId: string | null, personId?: string): string | null {
     return chooseOsClient(this.clients(), sessionId, personId);
+  }
+
+  soundClientFor(sessionId: string | null, personId?: string): string | null {
+    return chooseSoundClient(this.clients(), sessionId, personId);
   }
 
   snapshot(sessionId: string): PresenceViewer[] {

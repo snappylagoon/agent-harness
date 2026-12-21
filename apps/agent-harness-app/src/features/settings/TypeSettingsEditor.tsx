@@ -21,7 +21,7 @@ import type { Dict } from "./TypeSettings";
 
 export type StoredTypeSettings = MethodResult<"session_types.settings.get">["settings"];
 
-const OPERATION_SECTIONS: readonly SectionName[] = ["automations", "memory"];
+const OPERATION_SECTIONS: readonly SectionName[] = ["automations", "compaction", "summarization", "memory"];
 
 export function TypeSettingsEditor({ code, stored, view = SessionsView.General }: { code: string; stored: StoredTypeSettings | undefined; view?: SessionsView }) {
   const client = useClient();

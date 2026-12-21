@@ -1,4 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
+import { OPERATIONS } from "../../../../../packages/core/src/operations/Names";
 
 
 export type OperationCatalogue = MethodResult<"operations.catalogue">;
@@ -18,4 +19,10 @@ export function sharedEndpoints(aspect: CatalogueAspect): readonly string[] {
 const words = (text: string): string => text.replaceAll("_", " ");
 const capital = (text: string): string => (text === "" ? text : text[0]!.toUpperCase() + text.slice(1));
 
-export const operationLabel = (operation: Pick<CatalogueOperation, "aspect" | "operation">): string => capital(words(`${operation.aspect} ${operation.operation}`));
+const OPERATION_LABELS: Readonly<Record<string, string>> = {
+  [OPERATIONS["summaries.session"].id]: "Compaction (session summary)",
+  [OPERATIONS["summaries.turn"].id]: "Turn summarization (search)",
+};
+
+export const operationLabel = (operation: Pick<CatalogueOperation, "aspect" | "operation">): string =>
+  OPERATION_LABELS[`${operation.aspect}.${operation.operation}`] ?? capital(words(`${operation.aspect} ${operation.operation}`));

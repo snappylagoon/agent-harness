@@ -10,7 +10,10 @@ describe("the rules table", () => {
     ["a committed session approval", busEvent(EventType.SessionApprovalAsked, { session_id: "s1", ask_id: "a1" }), NotificationKind.ApprovalNeeded, "a1"],
     ["question waits", waiting("question", "q1"), NotificationKind.QuestionWaiting, "q1"],
     ["a committed session question", busEvent(EventType.SessionQuestionAsked, { session_id: "s1", ask_id: "q1" }), NotificationKind.QuestionWaiting, "q1"],
-    ["turn completed", ended("completed"), NotificationKind.TurnFinished, "s1"],
+    ["turn finished (storage final_answer)", ended("final_answer"), NotificationKind.TurnFinished, "s1"],
+    ["turn completed (legacy completed)", ended("completed"), NotificationKind.TurnFinished, "s1"],
+    ["turn exhausted", ended("exhausted"), NotificationKind.TurnFailed, "s1"],
+    ["turn timed out", ended("timed_out"), NotificationKind.TurnFailed, "s1"],
     ["turn failed", busEvent(EventType.TurnFailed, { session_id: "s1", turn_id: "t1", state: "failed" }), NotificationKind.TurnFailed, "s1"],
     ["turn cancelled", busEvent(EventType.TurnCancelled, { session_id: "s1", turn_id: "t1", state: "canceled" }), NotificationKind.TurnFailed, "s1"],
   ] as const;

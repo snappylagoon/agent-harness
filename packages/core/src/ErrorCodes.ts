@@ -54,6 +54,7 @@ export const AiErrorCode = {
   FileTooLarge: "file_too_large",
   FileUnsupported: "file_unsupported",
   ForbiddenScope: "forbidden_scope",
+  GatewaySignInRequired: "gateway_sign_in_required",
   PathNotGranted: "path_not_granted",
   GenerationNotFound: "generation_not_found",
   KindNotImplemented: "kind_not_implemented",

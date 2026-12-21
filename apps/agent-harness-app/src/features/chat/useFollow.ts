@@ -40,7 +40,7 @@ export type Follower = {
   readonly turnId: string | null;
   readonly live: LiveTurn | null;
   readonly error: string | null;
-  follow(turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void): void;
+  follow(turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void): void;
   clear(): void;
 };
 
@@ -84,7 +84,7 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
   }, [dispatch]);
 
   const follow = useCallback(
-    (turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void) => {
+    (turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void) => {
       stop.current?.();
       dispatch({ type: "begin", turnId, userText });
       const stream = client.turns.follow({ sessionId, turnId });
@@ -117,7 +117,11 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
             }
             const feed = line as unknown as FeedLine;
             queued.push(feed);
-            if (feed.e["kind"] === FeedKind.feedEnd && !ended) {
+            const kind = feed.e["kind"];
+            if (kind === FeedKind.modelGenerated || kind === FeedKind.turnSeparator) {
+              onContextChanged?.();
+            }
+            if (kind === FeedKind.feedEnd && !ended) {
               ended = true;
               flush();
               onEnded?.();

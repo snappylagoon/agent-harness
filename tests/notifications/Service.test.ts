@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { NotificationKind } from "@agent-harness/agent";
 import { EventType } from "@agent-harness/event-bus";
-import { HookSound, selectedHookSound } from "@agent-harness/protocol/NotificationKinds";
+import { HookSound, selectedHookSound, SOUND_WHEN_FOCUSED_CHANNEL } from "@agent-harness/protocol/NotificationKinds";
 import { defaultPreferences, NotificationService, memoryPreferences, normalizePreferences, type RecipientContext, repositoryPreferences } from "@agent-harness/notifications";
 import { ended, issueEvent, published, RecordingChannel, setup, waiting } from "./Support";
 
@@ -112,6 +112,39 @@ describe("the notification service", () => {
     expect(repository.rows.size).toBe(0);
     await service.handleEvent(waiting("approval", "a2", "s2"));
     expect(repository.rows.size).toBe(1);
+  });
+
+  test("sound_when_focused plays sound on the focused client while still suppressing inbox, webhook and OS toast", async () => {
+    const hook = new RecordingChannel();
+    const preferences = memoryPreferences({
+      [NotificationKind.TurnFinished]: { [HookSound.Default]: true, [SOUND_WHEN_FOCUSED_CHANNEL]: true },
+    });
+    const { bus, repository, service } = setup({ channels: [hook], preferences });
+    service.presence.set("local", { clientId: "other", visible: true, focusedSessionId: null });
+    service.presence.set("local", { clientId: "focused", visible: true, focusedSessionId: "s1" });
+    await service.handleEvent(ended("final_answer", "s1"));
+    expect(repository.rows.size).toBe(0);
+    expect(hook.delivered).toHaveLength(0);
+    const events = await published(bus);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.data).toMatchObject({
+      kind: NotificationKind.TurnFinished,
+      session_id: "s1",
+      os_client_id: null,
+      sound: HookSound.Default,
+      sound_client_id: "focused",
+    });
+  });
+
+  test("sound_when_focused emits nothing when the event's sound is off", async () => {
+    const preferences = memoryPreferences({
+      [NotificationKind.TurnFinished]: { [HookSound.Default]: false, [SOUND_WHEN_FOCUSED_CHANNEL]: true },
+    });
+    const { bus, repository, service } = setup({ preferences });
+    service.presence.set("local", { clientId: "focused", visible: true, focusedSessionId: "s1" });
+    await service.handleEvent(ended("final_answer", "s1"));
+    expect(repository.rows.size).toBe(0);
+    expect(await published(bus)).toHaveLength(0);
   });
 
   const preferenceCases = [

@@ -178,15 +178,23 @@ describe("running the summary operation by hand", () => {
     expect(model.operationRequests("summarize")).toHaveLength(0);
   });
 
-  test("stores a manual summary revision, counts tokens, and the next turn is sent the summary in place of what it covers", async () => {
+  test("stores a manual summary revision, resets context measurement, counts compaction tokens in session usage, and sends the summary on the next turn", async () => {
     const { host, model } = await open();
     const sessionId = await conversation(host);
+    const beforeUsage = await host.sessionUsage({ caller: ann, sessionId });
+    const beforeContext = await host.measureContext({ caller: ann, sessionId });
     const out = await compact(host, sessionId);
-    const result = out.result as { replacedMessages: number; tokensBefore: number; tokensAfter: number };
+    const result = out.result as { replacedMessages: number; tokensBefore: number; tokensAfter: number; usage: { inputTokens: number; outputTokens: number } };
     expect(result.replacedMessages).toBe(4);
     expect(result.tokensBefore).toBeGreaterThan(result.tokensAfter);
     expect(result.tokensAfter).toBeGreaterThan(0);
     expect(out.run).toMatchObject({ operation: SUMMARY_OP, trigger: OperationTrigger.Manual, decidedBy: OperationDecidedBy.Person, attemptCount: 0 });
+    const afterUsage = await host.sessionUsage({ caller: ann, sessionId });
+    expect(afterUsage.tokens).toBe(beforeUsage.tokens + result.usage.inputTokens + result.usage.outputTokens);
+    const afterContext = await host.measureContext({ caller: ann, sessionId });
+    expect(afterContext.source).toBe("transcript");
+    expect(afterContext.estimatedTokens).toBeLessThan(beforeContext.estimatedTokens);
+    expect(afterContext.totalTokens).toBeLessThan(result.tokensBefore);
     const revisions = (await host.listSummaries({ caller: ann, sessionId })).items;
     expect(revisions).toMatchObject([{ id: expect.any(String), revision: 1, trigger: "manual", turnsCovered: 2 }]);
     expect(revisions[0]!.content).toContain("Earlier we planned a trip to Lisbon");

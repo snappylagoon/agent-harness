@@ -36,6 +36,13 @@ export type MemoryLabelsMode = "off" | "existing" | "create";
 export const MEMORY_LABELS_PATH = "operations.memory.options.labels.mode";
 export const MEMORY_ENABLED_PATH = "operations.memory.enabled";
 export const AUTO_RENAME_PATH = "operations.title.enabled";
+export const COMPACTION_ENABLED_PATH = "operations.summaries.enabled";
+export const COMPACTION_OVER_RATIO_PATH = "operations.summaries.options.over_ratio";
+export const COMPACTION_KEEP_TURNS_PATH = "operations.summaries.options.keep_recent_turns";
+export const TURN_SUMMARY_ENABLED_PATH = "operations.summaries.operations.turn.enabled";
+
+export const DEFAULT_COMPACTION_OVER_RATIO = 0.7;
+export const DEFAULT_COMPACTION_KEEP_TURNS = 2;
 
 export const DELEGATION_REVIEW_PATH = "delegation.review";
 export const DELEGATION_REVIEW = { off: "off", reviewer: "reviewer" } as const;

@@ -173,7 +173,8 @@ export class InMemoryCatalogue implements IAiCatalogue {
     return mutex.run(async () => {
       const now = this.clock.now().getTime() / 1000;
       const cached = this.discovered.get(providerId);
-      if (cached !== undefined && now - cached.at < this.ttl) {
+      const effectiveTtl = cached?.result.kind === DiscoveryKind.Failed ? Math.min(this.ttl, 5) : this.ttl;
+      if (cached !== undefined && now - cached.at < effectiveTtl) {
         return cached.result;
       }
       let result: Discovery;

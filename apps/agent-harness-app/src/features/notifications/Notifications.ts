@@ -10,7 +10,10 @@ import { keys } from "../../client/Query";
 import { eventHubOf } from "../events/EventHub";
 import { native } from "../../native/Native";
 import { useHashPath } from "../../router/Router";
-import { openBlocked } from "../attention/useAttention";
+import { focusedSessionOfDock, openBlocked } from "../attention/useAttention";
+import { subscribeFocusedPane } from "../layout/FocusedPane";
+import { onDockChange } from "../layout/useDockKeys";
+import { parseWorkspaceRoute, WorkspaceRouteKind } from "../navigation/Routes";
 import { markServerNotice } from "./AskNotices";
 import { playHookSound, unlockHookSounds } from "./HookSounds";
 import { typingSession } from "./Typing";
@@ -135,8 +138,10 @@ export function useNotificationEvents(): void {
 }
 
 export function focusedSessionOf(path: string): string | null {
-  const found = /^\/sessions\/([^/?]+)/.exec(path);
-  return found === null || found[1] === "all" ? null : decodeURIComponent(found[1]!);
+  const parsed = parseWorkspaceRoute(path);
+  if (parsed.kind === WorkspaceRouteKind.LegacySession) return parsed.sessionId;
+  if (parsed.kind === WorkspaceRouteKind.Workspace && parsed.selection.kind === "session") return parsed.selection.sessionId;
+  return null;
 }
 
 export function usePresence(): void {
@@ -148,17 +153,22 @@ export function usePresence(): void {
   useEffect(() => {
     const report = (): void => {
       const focused = typeof document.hasFocus === "function" ? document.hasFocus() : true;
+      const activeSession = focusedSessionOfDock() ?? latest.current;
       void client.presence
-        .set({ clientId: clientIdOfWindow(), visible: document.visibilityState === "visible", focusedSessionId: focused ? latest.current : null, typing: focused && latest.current !== null && typingSession() === latest.current })
+        .set({ clientId: clientIdOfWindow(), visible: document.visibilityState === "visible", focusedSessionId: focused ? activeSession : null, typing: focused && activeSession !== null && typingSession() === activeSession })
         .catch(() => undefined);
     };
     report();
     const timer = setInterval(report, PRESENCE_INTERVAL_MS);
+    const stopPane = subscribeFocusedPane(report);
+    const stopDock = onDockChange(report);
     document.addEventListener("visibilitychange", report);
     window.addEventListener("focus", report);
     window.addEventListener("blur", report);
     return () => {
       clearInterval(timer);
+      stopPane();
+      stopDock();
       document.removeEventListener("visibilitychange", report);
       window.removeEventListener("focus", report);
       window.removeEventListener("blur", report);

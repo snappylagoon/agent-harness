@@ -44,3 +44,9 @@ export const HOOK_SOUND_CHANNELS = [HookSound.Custom, HookSound.Bell, HookSound.
 export function selectedHookSound(channels: Readonly<Record<string, boolean>> | undefined): HookSound {
   return HOOK_SOUND_CHANNELS.find((channel) => channels?.[channel]) ?? HookSound.Off;
 }
+
+export const SOUND_WHEN_FOCUSED_CHANNEL = "sound_when_focused" as const;
+
+export function playsSoundWhenFocused(channels: Readonly<Record<string, boolean>> | undefined): boolean {
+  return channels?.[SOUND_WHEN_FOCUSED_CHANNEL] === true;
+}

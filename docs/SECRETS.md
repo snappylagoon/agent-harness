@@ -18,6 +18,7 @@ A reference is the string `secret:<scheme>:<path>`: the scheme is lower case (`e
 | `secret:env:NAME` | the variable `NAME` | unset or empty names nothing. The `*Env` fields (`accessKeyIdEnv`, `secretAccessKeyEnv`) are aliases of this |
 | `secret:file:/path` | the file's contents, trimmed | an absolute path (a Windows path such as `C:\keys\openai.txt` works); at most 64 KB; a directory or a relative path is refused (`bad_secret_reference`); a missing or blank file names nothing. For a container or Kubernetes secret mount |
 | `secret:db:name` | the encrypted store (a later track) | not built yet |
+| `secret:gateway:outsystems` | `@agent-harness/plugin-secrets/Gateway` (`gateway-auth` plugin) | refreshes a cached Azure AD OAuth access token from `<data>/gateway/outsystems.json` (`bun run gateway:login`, [GATEWAY.md](GATEWAY.md)) |
 
 `store.resolve(ref, scope)` returns the value or throws `SecretError`; `tryResolve` returns null when the reference names nothing. The scope is `{ tenant, callerId? }`; `env` and `file` ignore it.
 
@@ -27,6 +28,7 @@ A reference is the string `secret:<scheme>:<path>`: the scheme is lower case (`e
 | `secret_store_unavailable` | no provider for the scheme, or a provider failed |
 | `bad_secret_reference` | the text is not a reference, or the path is refused (a directory, too large, relative) |
 | `plaintext_secret_refused` | a plain value in a field that takes a reference (below) |
+| `gateway_sign_in_required` | the gateway refresh token was refused by the identity provider; run `bun run gateway:login` |
 
 **An error message never contains a value.** It names the reference as written (`secret:env:OPENAI_API_KEY: no such secret`); for a text that is not a reference it says so without echoing it, because that text may be the secret itself, put where a reference belongs.
 

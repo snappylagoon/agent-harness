@@ -90,7 +90,7 @@ export class Summarize extends AiNode {
     if (over !== null && this.size(context) <= over) {
       return AiNodeOutput.success();
     }
-    let covered = this.covered(context);
+    let covered = this.covered(context, over);
     let inside = false;
     if (!this.worthSummarising(context, covered)) {
       covered = this.coveredInTurn(context);
@@ -190,7 +190,7 @@ export class Summarize extends AiNode {
     );
   }
 
-  private covered(context: AiAgentContext): readonly AiMessage[] {
+  private covered(context: AiAgentContext, over: number | null): readonly AiMessage[] {
     const shown = messagesRead(context, AiRead.Transcript);
     const summaries = new Set(summariesOf(context.messages).keys());
     const boundaries: number[] = [];
@@ -204,10 +204,32 @@ export class Summarize extends AiNode {
         boundaries.push(index);
       }
     }
-    if (boundaries.length < this.keepRecentTurns) {
+    if (boundaries.length === 0) {
       return [];
     }
-    return shown.slice(0, boundaries[boundaries.length - this.keepRecentTurns]);
+    const preferred =
+      boundaries.length >= this.keepRecentTurns
+        ? shown.slice(0, boundaries[boundaries.length - this.keepRecentTurns])
+        : [];
+    if (over === null || this.keepRecentTurns <= 1 || boundaries.length < 2) {
+      return preferred;
+    }
+    const kept = preferred.length === 0 ? shown : shown.slice(preferred.length);
+    const keptTokens = this.counter(kept);
+    const preferredWorth = this.worthSummarising(context, preferred);
+    if (preferredWorth && keptTokens <= over) {
+      return preferred;
+    }
+    // When the preferred keepRecentTurns cut either covers nothing new (for example after switching to a
+    // smaller-window model with only 2 turns in history) or still leaves kept turns above the model's
+    // threshold, fall back to keeping only the turn in flight (keepRecentTurns = 1).
+    if (!preferredWorth || keptTokens > over) {
+      const tightened = shown.slice(0, boundaries[boundaries.length - 1]);
+      if (this.worthSummarising(context, tightened)) {
+        return tightened;
+      }
+    }
+    return preferred;
   }
 
   private coveredInTurn(context: AiAgentContext): readonly AiMessage[] {

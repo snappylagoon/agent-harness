@@ -42,8 +42,11 @@ function Cost({ value }: { value: string | number | null | undefined }) {
 
 const COLUMNS = "grid grid-cols-[1fr_6.5rem_5.5rem] items-baseline gap-x-2";
 
-export function sourceNote(measure: Pick<ContextMeasure, "source" | "reported" | "model" | "estimatedTokens" | "totalTokens">): string {
+export function sourceNote(measure: Pick<ContextMeasure, "source" | "reported" | "model" | "estimatedTokens" | "totalTokens"> & { readonly notRecorded?: readonly string[] }): string {
   if (measure.source === "transcript") {
+    if (measure.notRecorded !== undefined && measure.notRecorded.length === 0) {
+      return "Estimated from the compacted transcript (plus the system prompt, skills, and tool definitions from the last request) until the next model call reports exact usage.";
+    }
     return "Not recorded for this session: it was made before the content of each request was kept. The messages are measured from the stored transcript; the system prompt, the skills and the tool definitions were never stored with them, so they are not counted here.";
   }
   const model = measure.model === null || measure.model === undefined ? "" : ` to ${measure.model}`;

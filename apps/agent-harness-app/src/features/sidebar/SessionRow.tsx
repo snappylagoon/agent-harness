@@ -1,5 +1,4 @@
 import { FadeText } from "@/components/ui/fade-text";
-import { agentDisplayName } from "@agent-harness/client-sdk";
 import { isCouncilConversation } from "@agent-harness/plugin-council/Ui";
 import { cn } from "cn";
 import { Loader2Icon, ShieldQuestionIcon, UsersIcon } from "lucide-react";
@@ -8,7 +7,6 @@ import type { ReactNode } from "react";
 import { ATTENTION_TEXT, AttentionState } from "../attention/Attention";
 import { StateDot } from "../attention/StateDot";
 import { useRowModel } from "../chat/SessionModel";
-import { agentIconOf } from "../layout/TabIcons";
 import { ModelText } from "../models/AiIcon";
 import { useFlag } from "../settings/Flags";
 import type { Checkout } from "../workspaces/ProjectCheckouts";
@@ -25,12 +23,10 @@ function RowDot({ blocked }: { blocked: boolean }) {
 export function SessionRowDetails({ row, tier, checkout, onHistory }: { row: SessionRow; tier?: AttentionItem; checkout?: Checkout; onHistory?: () => void }) {
   const model = useRowModel(row);
   const owner = ownerLabel(row, useWhoami());
-  const agent = agentDisplayName(row.agentRef);
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
       {owner === null ? null : <span data-owner-label className="max-w-[25%] truncate text-xs opacity-70">{owner}</span>}
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs opacity-70">
-        {agent === "" ? null : <FadeText title={agent} className={model === null ? "min-w-0" : "min-w-0 max-w-[50%]"}>{agent}</FadeText>}
         {model === null ? null : <span className="min-w-0"><ModelText address={model} /></span>}
       </span>
       {tier === undefined ? null : (
@@ -61,13 +57,14 @@ export function SessionRowTitle({ row, title = sessionTitle(row), approval = fal
   row: SessionRow; title?: string; approval?: boolean; indicator?: RowIndicator; badge?: ReactNode;
 }) {
   const council = isCouncilConversation({ sessionType: row.sessionType ?? "", labels: row.labels });
-  const Icon = council ? UsersIcon : agentIconOf(row.agentRef);
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {approval ? <RowDot blocked /> : null}
-      <span className="shrink-0" role={council ? "img" : undefined} aria-label={council ? "Council session" : undefined} title={council ? "Council session" : agentDisplayName(row.agentRef)}>
-        <Icon aria-hidden className="size-3.5" />
-      </span>
+      {council ? (
+        <span className="shrink-0" role="img" aria-label="Council session" title="Council session">
+          <UsersIcon aria-hidden className="size-3.5" />
+        </span>
+      ) : null}
       <FadeText className={cn("min-w-0 flex-1 text-sm", approval && "font-semibold text-foreground", indicator === RowIndicator.DoneUnseen && "font-medium text-foreground")}>{title}</FadeText>
       <RowStatus indicator={indicator} />
       {badge}

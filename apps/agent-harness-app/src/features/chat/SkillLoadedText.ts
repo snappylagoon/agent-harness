@@ -18,9 +18,24 @@ export const toolsLoadedText = (check: SkillToolsCheck): string | null => (check
 const WHY_WORDS: Readonly<Record<SkillToolWhyName, string>> = {
   denied: "denied",
   disabled: "disabled",
-  missing: "missing",
+  missing: "not offered in this session",
   deferred_refused: "refused by the tool catalog",
 };
 
-export const toolUnavailableText = (skill: string, tool: { readonly name: string; readonly why: SkillToolWhyName }): string =>
-  `Skill ${skill}: tool ${tool.name} is ${WHY_WORDS[tool.why] ?? tool.why} and was not loaded`;
+export type UnavailableGroup = { readonly why: SkillToolWhyName; readonly names: readonly string[] };
+
+/** One group per reason: a skill that needs a whole tool family (computer_*) that is off gets one line, not eight. */
+export function unavailableGroups(tools: readonly { readonly name: string; readonly why: SkillToolWhyName }[]): UnavailableGroup[] {
+  const groups = new Map<SkillToolWhyName, string[]>();
+  for (const tool of tools) {
+    groups.set(tool.why, [...(groups.get(tool.why) ?? []), tool.name]);
+  }
+  return [...groups].map(([why, names]) => ({ why, names }));
+}
+
+export const toolsUnavailableText = (skill: string, group: UnavailableGroup): string => {
+  const why = WHY_WORDS[group.why] ?? group.why;
+  return group.names.length === 1
+    ? `Skill ${skill}: tool ${group.names[0]} is ${why} and was not loaded`
+    : `Skill ${skill}: ${group.names.length} tools are ${why} and were not loaded: ${group.names.join(", ")}`;
+};

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 import type { FeedLine } from "@agent-harness/app/feed/Reducer";
-import { loadedText, toolsLoadedText, toolUnavailableText, unresolvedText } from "@agent-harness/app/features/chat/SkillLoadedText";
+import { loadedText, toolsLoadedText, toolsUnavailableText, unavailableGroups, unresolvedText } from "@agent-harness/app/features/chat/SkillLoadedText";
 
 const loaded = (fields: Record<string, unknown>): FeedLine => ({ v: 1, c: "commit", e: { kind: FeedKind.skillLoaded, seq: 1, turnId: "t1", ...fields } });
 const loadsOf = (fields: Record<string, unknown>) => reduceFeed(emptyLiveTurn("hi", "t1"), loaded(fields)).skillLoads;
@@ -45,10 +45,18 @@ describe("the skill.tools_checked event", () => {
   test.each([
     ["denied", "Skill a: tool y is denied and was not loaded"],
     ["disabled", "Skill a: tool y is disabled and was not loaded"],
-    ["missing", "Skill a: tool y is missing and was not loaded"],
+    ["missing", "Skill a: tool y is not offered in this session and was not loaded"],
     ["deferred_refused", "Skill a: tool y is refused by the tool catalog and was not loaded"],
   ] as const)("%s reads as a warning", (why, text) => {
-    expect(toolUnavailableText("a", { name: "y", why })).toBe(text);
+    expect(toolsUnavailableText("a", { why, names: ["y"] })).toBe(text);
+  });
+
+  test("a whole tool family that is off reads as one line, and each reason gets its own", () => {
+    const groups = unavailableGroups([{ name: "computer_apps", why: "missing" }, { name: "computer_click", why: "missing" }, { name: "x", why: "denied" }]);
+    expect(groups.map((group) => toolsUnavailableText("computer-use", group))).toEqual([
+      "Skill computer-use: 2 tools are not offered in this session and were not loaded: computer_apps, computer_click",
+      "Skill computer-use: tool x is denied and was not loaded",
+    ]);
   });
 
   test("the loaded tools read as one line", () => {

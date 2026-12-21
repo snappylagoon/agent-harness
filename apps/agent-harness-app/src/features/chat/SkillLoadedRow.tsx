@@ -2,7 +2,7 @@ import { TriangleAlertIcon } from "lucide-react";
 
 import { SkillIcon } from "../kinds/KindIcons";
 import type { SkillLoad, SkillToolsCheck } from "../../feed/Reducer";
-import { loadedText, toolsLoadedText, toolUnavailableText, unresolvedText } from "./SkillLoadedText";
+import { loadedText, toolsLoadedText, toolsUnavailableText, unavailableGroups, unresolvedText } from "./SkillLoadedText";
 
 
 export function SkillLoadedRows({ loads }: { readonly loads: readonly SkillLoad[] }) {
@@ -44,10 +44,10 @@ export function SkillToolsRows({ checks }: { readonly checks: readonly SkillTool
                 <span>{loaded}</span>
               </p>
             )}
-            {check.unavailable.map((tool) => (
-              <p key={tool.name} role="status" data-slot="skill-tool-unavailable" className="flex items-center gap-1.5 text-xs text-destructive">
+            {unavailableGroups(check.unavailable).map((group) => (
+              <p key={group.why} role="status" data-slot="skill-tool-unavailable" className="flex items-center gap-1.5 text-xs text-destructive">
                 <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-                <span>{toolUnavailableText(check.skill, tool)}</span>
+                <span>{toolsUnavailableText(check.skill, group)}</span>
               </p>
             ))}
           </div>

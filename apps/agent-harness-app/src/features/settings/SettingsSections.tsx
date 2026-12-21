@@ -24,8 +24,11 @@ import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
 import {
   AUTO_RENAME_PATH,
   COMPACTION_ENABLED_PATH,
+  COMPACTION_KEEP_BATCHES_PATH,
   COMPACTION_KEEP_TURNS_PATH,
   COMPACTION_OVER_RATIO_PATH,
+  COMPACTION_OVER_TOKENS_PATH,
+  DEFAULT_COMPACTION_KEEP_BATCHES,
   DEFAULT_COMPACTION_KEEP_TURNS,
   DEFAULT_COMPACTION_OVER_RATIO,
   DELEGATION_REVIEW,
@@ -33,7 +36,7 @@ import {
   MEMORY_ENABLED_PATH,
   MEMORY_LABELS_PATH,
   MEMORY_LABEL_MODES,
-  TURN_SUMMARY_ENABLED_PATH,
+  compactionEnabledOf,
   delegationReviewOn,
   memoryLabelsModeOf,
   parseSettings,
@@ -81,7 +84,7 @@ export type Origin = {
 const OriginContext = createContext<Origin | null>(null);
 export const OriginProvider = OriginContext.Provider;
 
-export type SectionName = "model" | "approvals" | "tasks" | "automations" | "memory" | "limits" | "tools" | "browser" | "advanced";
+export type SectionName = "model" | "approvals" | "tasks" | "automations" | "compaction" | "memory" | "limits" | "tools" | "browser" | "advanced";
 
 
 
@@ -216,7 +219,7 @@ function LimitRow({ field, state, onChange, onError, source }: { field: LimitFie
   );
 }
 
-function CountRow({ label, help, value, fallback, onChange, onError, source }: { label: string; help: string; value: number | undefined;  fallback: number; onChange: (value: number | undefined) => void; onError: (error: string | null) => void; source: ReactNode }) {
+function CountRow({ label, help, value, fallback, onChange, onError, source }: { label: string; help: string; value: number | undefined;  fallback: number | null; onChange: (value: number | undefined) => void; onError: (error: string | null) => void; source: ReactNode }) {
   const [text, setText] = useState(value === undefined ? "" : String(value));
   const parsed = parseCount(label, text);
   useEffect(() => {
@@ -235,7 +238,7 @@ function CountRow({ label, help, value, fallback, onChange, onError, source }: {
         className="w-32"
         aria-label={label}
         aria-invalid={!parsed.ok}
-        placeholder={String(fallback)}
+        placeholder={fallback === null ? "No cap" : String(fallback)}
         value={text}
         onChange={(event) => {
           setText(event.target.value);
@@ -328,6 +331,11 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const reviewOn = delegationReviewOn(view);
   const labelsMode = memoryLabelsModeOf(view);
   const memoryOn = getIn(view, MEMORY_ENABLED_PATH) === true;
+  const compactionOn = compactionEnabledOf(view);
+  const compactionOverTokens = getIn(view, COMPACTION_OVER_TOKENS_PATH);
+  const compactionOverRatio = getIn(view, COMPACTION_OVER_RATIO_PATH);
+  const compactionKeepTurns = getIn(view, COMPACTION_KEEP_TURNS_PATH);
+  const compactionKeepBatches = getIn(view, COMPACTION_KEEP_BATCHES_PATH);
   const profile = String(getIn(view, BROWSER_PROFILE_PATH) ?? "");
   const concurrent = getIn(view, MAX_CONCURRENT_PATH);
   const attempts = getIn(view, MAX_ATTEMPTS_PATH);
@@ -384,23 +392,15 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
       ) : null}
 
       {shown("compaction") ? (
-        <Section title="Compaction" help={`Keeps ${subject} inside the active model's context window by replacing earlier turns with a checkpoint before each request. Follows the active model's window when you switch models.`}>
+        <Section title="Compaction" help={`Keeps ${subject} inside the active model's context window by replacing earlier messages with a checkpoint summary. It runs before each model call, also inside a long turn. It is independent of per-turn summaries, which are under Operations.`}>
           <>
-            <SettingsRow label="Compact context automatically" description="When the conversation outgrows the active model's window share, compact earlier turns before calling the model." source={source(COMPACTION_ENABLED_PATH)}>
+            <SettingsRow label="Compact context automatically" description="When the conversation grows past the limits below, earlier messages are replaced by a summary before the model is called." source={source(COMPACTION_ENABLED_PATH)}>
               <Switch aria-label="Compact context automatically" checked={compactionOn} onCheckedChange={(checked) => edit(setIn(draft, COMPACTION_ENABLED_PATH, checked))} />
             </SettingsRow>
-            <RatioRow label="Compact at" help="Share of the active model's context window at which automatic compaction runs (30% to 95%)." value={typeof compactionOverRatio === "number" ? compactionOverRatio : undefined} fallback={DEFAULT_COMPACTION_OVER_RATIO} onChange={(value) => edit(setIn(draft, COMPACTION_OVER_RATIO_PATH, value))} onError={report("compactionOverRatio")} source={source(COMPACTION_OVER_RATIO_PATH)} />
-            <CountRow label="Recent turns kept verbatim" help="Recent turns kept as-is when compacting. Drops to 1 (the current turn only) if those turns alone exceed the active model's window." value={typeof compactionKeepTurns === "number" ? compactionKeepTurns : undefined} fallback={DEFAULT_COMPACTION_KEEP_TURNS} onChange={(value) => edit(setIn(draft, COMPACTION_KEEP_TURNS_PATH, value))} onError={report("compactionKeepTurns")} source={source(COMPACTION_KEEP_TURNS_PATH)} />
-          </>
-        </Section>
-      ) : null}
-
-      {shown("summarization") ? (
-        <Section title="Summarization" help={`Produces per-turn summaries for history search, separately from context compaction.`}>
-          <>
-            <SettingsRow label="Summarise each turn for search" description="After a turn finishes, write a short summary stored for history search. Does not alter what is sent to the model." source={source(TURN_SUMMARY_ENABLED_PATH)}>
-              <Switch aria-label="Summarise each turn for search" checked={turnSummaryOn} onCheckedChange={(checked) => edit(setIn(draft, TURN_SUMMARY_ENABLED_PATH, checked))} />
-            </SettingsRow>
+            <CountRow label="Compact above (tokens)" help="A fixed size at which compaction runs, whatever the model's window. Blank follows only the window share below. The lower of the two applies." value={typeof compactionOverTokens === "number" ? compactionOverTokens : undefined} fallback={null} onChange={(value) => edit(setIn(draft, COMPACTION_OVER_TOKENS_PATH, value))} onError={report("compactionOverTokens")} source={source(COMPACTION_OVER_TOKENS_PATH)} />
+            <CountRow label="Compact at (% of window)" help="Share of the active model's context window at which compaction runs, from 30 to 95." value={typeof compactionOverRatio === "number" ? Math.round(compactionOverRatio * 100) : undefined} fallback={Math.round(DEFAULT_COMPACTION_OVER_RATIO * 100)} onChange={(value) => { if (value !== undefined && (value < 30 || value > 95)) { report("compactionOverRatio")("Use a value from 30 to 95."); return; } edit(setIn(draft, COMPACTION_OVER_RATIO_PATH, value === undefined ? undefined : value / 100)); }} onError={report("compactionOverRatio")} source={source(COMPACTION_OVER_RATIO_PATH)} />
+            <CountRow label="Recent turns kept verbatim" help="Recent turns kept as they are when compacting. Drops to 1 (the current turn only) if those turns alone exceed the limit." value={typeof compactionKeepTurns === "number" ? compactionKeepTurns : undefined} fallback={DEFAULT_COMPACTION_KEEP_TURNS} onChange={(value) => edit(setIn(draft, COMPACTION_KEEP_TURNS_PATH, value))} onError={report("compactionKeepTurns")} source={source(COMPACTION_KEEP_TURNS_PATH)} />
+            <CountRow label="Recent tool steps kept verbatim" help="Inside a long turn, the latest tool calls and results kept as they are when the turn is compacted." value={typeof compactionKeepBatches === "number" ? compactionKeepBatches : undefined} fallback={DEFAULT_COMPACTION_KEEP_BATCHES} onChange={(value) => edit(setIn(draft, COMPACTION_KEEP_BATCHES_PATH, value))} onError={report("compactionKeepBatches")} source={source(COMPACTION_KEEP_BATCHES_PATH)} />
           </>
         </Section>
       ) : null}

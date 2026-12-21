@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { LanguageSettings } from "../localization/LanguageSettings";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
@@ -26,10 +26,10 @@ import { FLAGS, setFlag, useFlag } from "./Flags";
 import { KeyboardShortcuts } from "./KeyBindings";
 import type { FlagName } from "./Flags";
 import { HostLink, hostLinkOf } from "./HostLink";
-import { SettingsCategory, SettingsFact, SettingsGroup, SettingsRow } from "./Group";
+import { SettingsCategory, SettingsFact, SettingsGroup, SettingsRow, SettingsSearchContext } from "./Group";
 import { LAYER_LABEL, showSetting, splitWarnings } from "./Settings";
 import type { QueryFacts } from "../../client/LoadState";
-import { SessionsViewToggle } from "./OperationsView";
+import { SessionsHeader, searchable } from "./SessionsHeader";
 import { TypeHistory, TypeSettingsEditor } from "./TypeSettingsEditor";
 import { SessionsView, viewFromAddress } from "../operations/View";
 import { ArchivedSessionsTab } from "./ArchivedSessionsTab";
@@ -286,32 +286,45 @@ function NewSessionModelCategory() {
 export function SessionTypes({ operator }: { operator: boolean }) {
   const address = useHashPath();
   const [code, setCode] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const view = operator ? viewFromAddress(address) : SessionsView.Hooks;
-  const toggle = <SessionsViewToggle address={address} view={view} operator={operator} />;
+  const searching = query.trim() !== "" && searchable(view);
+  const header = <SessionsHeader address={address} view={view} operator={operator} query={query} onQuery={setQuery} />;
   if (view === SessionsView.Hooks || view === SessionsView.Archived) {
     return (
       <div className="flex flex-col gap-4" aria-label="Sessions" role="region">
+        {header}
         {!operator ? <NewSessionModelCategory /> : null}
-        {toggle}
         {view === SessionsView.Hooks ? <SessionHooksTab operator={operator} /> : <ArchivedSessionsTab />}
       </div>
     );
   }
-  return <SessionTypeSettings view={view} toggle={toggle} code={code} setCode={setCode} />;
+  return (
+    <SettingsSearchContext.Provider value={searching ? query : ""}>
+      <SessionTypeSettings view={view} header={header} searching={searching} code={code} setCode={setCode} />
+    </SettingsSearchContext.Provider>
+  );
 }
 
-function SessionTypeSettings({ view, toggle, code, setCode }: { view: SessionsView; toggle: ReactNode; code: string | null; setCode: (code: string | null) => void }) {
+function SessionTypeSettings({ view, header, searching, code, setCode }: { view: SessionsView; header: ReactNode; searching: boolean; code: string | null; setCode: (code: string | null) => void }) {
   const client = useClient();
   const types = useSessionTypeList();
   const [historyOpen, setHistoryOpen] = useState(false);
   const selected = code ?? types.data?.[0]?.code ?? null;
   const stored = useQuery({ queryKey: keys.config.typeSettings(selected ?? ""), queryFn: async () => (await client.sessionTypes.settings.get({ code: selected! })).settings, enabled: selected !== null });
   const hasStored = selected !== null && stored.data !== undefined && stored.data !== null;
+  const body = useRef<HTMLDivElement>(null);
+  const [empty, setEmpty] = useState(false);
+  useLayoutEffect(() => {
+    setEmpty(searching && body.current !== null && body.current.querySelector('[data-slot="settings-row"]') === null);
+  });
   return (
     <div className="flex flex-col gap-8" aria-label="Sessions" role="region">
+      {header}
+      <div ref={body} className="flex flex-col gap-8">
       {types.isError ? <Problem error={types.error} /> : null}
       {stored.isError ? <Problem error={stored.error} /> : null}
-      {view === SessionsView.General ? <NewSessionModelCategory /> : null}
+      {view === SessionsView.General || searching ? <NewSessionModelCategory /> : null}
       <SettingsCategory title="Session type" description="The settings below are those of one type: every session of it starts from them.">
         <SettingsGroup>
           <SettingsRow
@@ -332,8 +345,9 @@ function SessionTypeSettings({ view, toggle, code, setCode }: { view: SessionsVi
         </SettingsGroup>
         {historyOpen && hasStored && selected !== null ? <TypeHistory code={selected} /> : null}
       </SettingsCategory>
-      {toggle}
-      {selected === null || !stored.isSuccess ? null : <TypeSettingsEditor key={`${selected}:${stored.data?.version ?? 0}`} code={selected} stored={stored.data} view={view} />}
+      {selected === null || !stored.isSuccess ? null : <TypeSettingsEditor key={`${selected}:${stored.data?.version ?? 0}`} code={selected} stored={stored.data} view={view} searching={searching} />}
+      </div>
+      {empty ? <p role="status" className="px-1 text-sm text-muted-foreground">No setting matches your search.</p> : null}
     </div>
   );
 }

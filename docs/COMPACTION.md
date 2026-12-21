@@ -121,8 +121,16 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 | `conversationGraph({ summarizeOver, summarizeOverRatio, keepRecentTurns, keepRecentBatches, counter })` | `summarizeOver: null` with no ratio: never |
 | `new Summarize({ over, overRatio, keepRecentTurns, keepRecentBatches, counter, count, required })` | `count` replaces the whole size (the provider's count too) |
 | session settings `operations.summaries` | `enabled` (the compaction switch), `options.over_ratio`, `summarize_over_tokens`, `keep_recent_turns`, `keep_recent_batches`, `window_tokens` and the history `strategy` (`window` or `summarize`) |
-| `operations.summaries.operations.session` | the executors, prompt and budget of the summarising call |
+| `operations.summaries.operations.session` | the executors, prompt and budget of the summarising call. Its `enabled` is the compaction switch: it is independent of `operations.summaries.operations.turn.enabled` (per-turn summaries). The master `operations.summaries.enabled: false` still turns both off |
+| the timeout of a summary | `SUMMARY_ATTEMPT_TIMEOUT_MS` (10 minutes, `agent/operations/RunOperation.ts`) for each attempt of the compaction summary and of the per-turn summary. Other operations keep 60 seconds. The model call itself can still be cut shorter by the provider's own read timeout (`connection.read_timeout`) |
 | the `fake` provider | `contextTokens` and `outputTokens` set a scripted model's card |
+
+## In the app
+
+Settings > Sessions has five views: General, Memory & Compaction, Operations, Hooks, Archived (`features/operations/View.ts`). A header (`features/settings/SessionsHeader.tsx`) stays at the top while the page scrolls: where you are (Settings / Sessions / the view), the view switch and, for the first three views, a search box.
+
+- **Memory & Compaction** holds the compaction section (the switch, the fixed token cap `summarize_over_tokens`, the window share `over_ratio` as a percentage from 30 to 95, the recent turns and the recent tool steps kept verbatim) and the memory section. The Summaries card of Operations no longer repeats these four options (`COMPACTION_OPTIONS` in `OperationCard.tsx`); it keeps the per-turn summary and the other settings of the aspect.
+- **Search** filters the rows of General, Memory & Compaction and Operations together (`SettingsSearchContext` in `Group.tsx`): a row stays when its label or description holds the text, a category whose title matches keeps all its rows, and a category with no row left is hidden. Escape clears it.
 
 ## Not done
 

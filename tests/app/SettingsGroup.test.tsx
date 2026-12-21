@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { SettingsCategory, SettingsFact, SettingsGroup, SettingsRow } from "@agent-harness/app/features/settings/Group";
+import { SETTINGS_SEARCH_ACTIVE, SettingsCategory, SettingsFact, SettingsGroup, SettingsRow, SettingsSearchContext, matchesSearch } from "@agent-harness/app/features/settings/Group";
 
 
 const page = renderToStaticMarkup(
@@ -40,5 +40,58 @@ describe("a category of settings", () => {
   test("a fact is a label and its value", () => {
     expect(page).toContain(">Time<");
     expect(page).toContain(">30 s<");
+  });
+});
+
+describe("searching the settings", () => {
+  const searched = (query: string) =>
+    renderToStaticMarkup(
+      <SettingsSearchContext.Provider value={query}>
+        <SettingsCategory title="Compaction" description="Keeps the context small.">
+          <SettingsGroup>
+            <SettingsRow label="Compact above (tokens)" description="A fixed size." />
+            <SettingsRow label="Recent turns kept" description="Kept as they are." />
+          </SettingsGroup>
+        </SettingsCategory>
+        <SettingsCategory title="Memory" description="Facts it keeps.">
+          <SettingsGroup>
+            <SettingsRow label="Remember facts" />
+          </SettingsGroup>
+        </SettingsCategory>
+      </SettingsSearchContext.Provider>,
+    );
+  const rows = (html: string): number => (html.match(/data-slot="settings-row"/g) ?? []).length;
+
+  test.each([
+    ["no query", "", 3],
+    ["a word of a label", "remember", 1],
+    ["a word of a description", "fixed size", 1],
+    ["any letter case", "RECENT", 1],
+    ["nothing", "zzz", 0],
+    ["a category's title shows all its rows", "compaction", 2],
+  ])("%s: %i rows show", (_name, query, count) => {
+    expect(rows(searched(query))).toBe(count);
+  });
+
+  test("while searching, every category carries the rule that hides it when no row is left in it", () => {
+    const html = searched("remember");
+    const [compaction, memory] = html.split("<section").slice(1) as [string, string];
+    expect(html.split(SETTINGS_SEARCH_ACTIVE.replace("&", "&amp;"))).toHaveLength(3);
+    expect(compaction).not.toContain('data-slot="settings-row"');
+    expect(memory).toContain('data-slot="settings-row"');
+  });
+
+  test("without a query no category carries the hiding rule", () => {
+    expect(searched("")).not.toContain("has-[");
+    expect(searched("")).not.toContain(":has(");
+  });
+
+  test.each([
+    ["", "anything", true],
+    ["  ", "anything", true],
+    ["any", "Anything", true],
+    ["zzz", "Anything", false],
+  ])("matchesSearch(%j) on %j is %s", (query, text, expected) => {
+    expect(matchesSearch(query, text)).toBe(expected);
   });
 });

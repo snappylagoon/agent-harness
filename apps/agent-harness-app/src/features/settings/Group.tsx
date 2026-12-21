@@ -1,15 +1,37 @@
+import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
 
+/** The text typed in the settings search box. Empty: every row shows. */
+export const SettingsSearchContext = createContext<string>("");
+
+export const SETTINGS_SEARCH_ACTIVE = "[&:not(:has([data-slot=settings-row]))]:hidden";
+
+const textOf = (node: ReactNode): string => {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join(" ");
+  if (typeof node === "object" && "props" in node) return textOf((node as { props: { children?: ReactNode } }).props.children);
+  return "";
+};
+
+export function matchesSearch(query: string, ...parts: ReactNode[]): boolean {
+  const needle = query.trim().toLowerCase();
+  return needle === "" || parts.map(textOf).join(" ").toLowerCase().includes(needle);
+}
+
+
 export function SettingsCategory({ title, description, children, className }: { title: string; description?: ReactNode; children: ReactNode; className?: string }) {
+  const query = useContext(SettingsSearchContext);
+  const named = query.trim() !== "" && matchesSearch(query, title);
   return (
-    <section aria-label={title} className={cn("flex flex-col gap-2", className)} data-slot="settings-category">
+    <section aria-label={title} className={cn("flex flex-col gap-2", query.trim() !== "" && SETTINGS_SEARCH_ACTIVE, className)} data-slot="settings-category">
       <div className="px-1">
         <h3 className="text-sm font-semibold">{title}</h3>
         {description === undefined ? null : <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       </div>
-      {children}
+      {named ? <SettingsSearchContext.Provider value="">{children}</SettingsSearchContext.Provider> : children}
     </section>
   );
 }
@@ -41,6 +63,8 @@ export function SettingsRow({
   invalid?: boolean;
   className?: string;
 }) {
+  const query = useContext(SettingsSearchContext);
+  if (!matchesSearch(query, label, description)) return null;
   return (
     <div data-slot="settings-row" data-invalid={invalid || undefined} className={cn("flex flex-col gap-2 px-4 py-3 data-[invalid=true]:bg-destructive/5", className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">

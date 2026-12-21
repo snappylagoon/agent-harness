@@ -110,6 +110,7 @@ describe("the view in the address", () => {
     ["no address", null, SessionsView.General],
     ["a plain tab", "#/settings?tab=types", SessionsView.General],
     ["the operations view", "#/settings?tab=types&view=operations", SessionsView.Operations],
+    ["the memory and compaction view", "#/settings?tab=types&view=memory", SessionsView.MemoryCompaction],
     ["a bare query", "tab=types&view=operations", SessionsView.Operations],
     ["a view nobody knows", "#/settings?tab=types&view=other", SessionsView.General],
   ])("%s", (_what, address, expected) => {

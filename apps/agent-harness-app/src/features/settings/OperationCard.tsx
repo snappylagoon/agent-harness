@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DefaultMark } from "@/components/ui/default-mark";
@@ -11,7 +11,7 @@ import type { CatalogueAspect, CatalogueOperation } from "../operations/Catalogu
 import { OperationField, readField, setBudget, setEnabled } from "../operations/Settings";
 import type { Dict, OperationScope } from "../operations/Settings";
 import { ExecutorChain, NumberBox, PickOne } from "./ExecutorChain";
-import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
+import { SETTINGS_SEARCH_ACTIVE, SettingsCategory, SettingsGroup, SettingsRow, SettingsSearchContext } from "./Group";
 import { OperationPrompts } from "./OperationPrompts";
 import { optionFieldsOf, parseOption, pathKey, readOption, setOptionAt } from "./OperationOptions";
 import type { OptionField } from "./OperationOptions";
@@ -49,7 +49,11 @@ function OptionRow({ field, scope, value, onChange, defaults }: Edit & { field: 
   );
 }
 
+/** Options of the summaries aspect that belong to compaction: they have their own section, Memory & Compaction. */
+export const COMPACTION_OPTIONS: ReadonlySet<string> = new Set(["summarize_over_tokens", "over_ratio", "keep_recent_turns", "keep_recent_batches"]);
+
 type FieldsProps = Edit & {
+  hiddenOptions?: ReadonlySet<string>;
   scope: OperationScope;
   allowed: readonly string[];
   implemented: readonly string[];
@@ -60,11 +64,11 @@ type FieldsProps = Edit & {
   prefix: string;
 };
 
-function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, optionsSchema, optionDefaults, enabledByDefault, prefix }: FieldsProps) {
+function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, optionsSchema, optionDefaults, enabledByDefault, prefix, hiddenOptions }: FieldsProps) {
   const enabled = readField(value, scope, OperationField.Enabled);
   const budget = readField(value, scope, OperationField.Budget);
   const tokens = isDict(budget) && typeof budget["max_tokens"] === "number" ? budget["max_tokens"] : undefined;
-  const fields = optionFieldsOf(optionsSchema);
+  const fields = optionFieldsOf(optionsSchema).filter((field) => hiddenOptions === undefined || !hiddenOptions.has(field.path[0] ?? ""));
   return (
     <SettingsGroup label={`${prefix} settings`}>
       <SettingsRow
@@ -91,8 +95,9 @@ function OperationOverride({ aspect, operation, value, onChange }: Edit & { aspe
   const scope = { aspect: aspect.id, operation: operation.operation };
   const label = operationLabel(operation);
   const set = isDict(readOverride(value, aspect.id, operation.operation));
+  const query = useContext(SettingsSearchContext);
   return (
-    <details className="rounded-xl border bg-card p-3" data-slot="operation-override" data-operation={operation.id} {...(set ? { open: true } : {})}>
+    <details className={`rounded-xl border bg-card p-3 ${query.trim() !== "" ? SETTINGS_SEARCH_ACTIVE : ""}`} data-slot="operation-override" data-operation={operation.id} {...(set ? { open: true } : {})}>
       <summary className="cursor-pointer text-sm font-medium">Override for {label}</summary>
       <div className="mt-3">
         <ScopeFields
@@ -103,6 +108,7 @@ function OperationOverride({ aspect, operation, value, onChange }: Edit & { aspe
           implemented={operation.implementedEndpoints}
           defaults={operation.defaultExecutors}
           optionsSchema={operation.inheritsAspectOptions ? {} : (operation.optionsSchema as Dict)}
+          {...(aspect.id === "summaries" ? { hiddenOptions: COMPACTION_OPTIONS } : {})}
           optionDefaults={operation.optionDefaults as Dict}
           enabledByDefault={operation.enabledByDefault}
           prefix={label}
@@ -136,6 +142,7 @@ export function OperationCard({ aspect, value, onChange }: { aspect: CatalogueAs
           implemented={implemented}
           defaults={first?.defaultExecutors ?? []}
           optionsSchema={aspect.optionsSchema as Dict}
+          {...(aspect.id === "summaries" ? { hiddenOptions: COMPACTION_OPTIONS } : {})}
           optionDefaults={optionDefaults}
           enabledByDefault={aspect.operations.some((one) => one.enabledByDefault)}
           prefix={aspect.title}

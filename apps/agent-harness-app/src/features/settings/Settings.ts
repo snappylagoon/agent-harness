@@ -36,13 +36,25 @@ export type MemoryLabelsMode = "off" | "existing" | "create";
 export const MEMORY_LABELS_PATH = "operations.memory.options.labels.mode";
 export const MEMORY_ENABLED_PATH = "operations.memory.enabled";
 export const AUTO_RENAME_PATH = "operations.title.enabled";
-export const COMPACTION_ENABLED_PATH = "operations.summaries.enabled";
+export const SUMMARIES_ENABLED_PATH = "operations.summaries.enabled";
+export const COMPACTION_ENABLED_PATH = "operations.summaries.operations.session.enabled";
+export const COMPACTION_OVER_TOKENS_PATH = "operations.summaries.options.summarize_over_tokens";
+export const COMPACTION_KEEP_BATCHES_PATH = "operations.summaries.options.keep_recent_batches";
 export const COMPACTION_OVER_RATIO_PATH = "operations.summaries.options.over_ratio";
 export const COMPACTION_KEEP_TURNS_PATH = "operations.summaries.options.keep_recent_turns";
 export const TURN_SUMMARY_ENABLED_PATH = "operations.summaries.operations.turn.enabled";
 
 export const DEFAULT_COMPACTION_OVER_RATIO = 0.7;
 export const DEFAULT_COMPACTION_KEEP_TURNS = 2;
+export const DEFAULT_COMPACTION_KEEP_BATCHES = 3;
+
+/** Compaction is its own switch: the summaries master switch can turn it off, but its own value decides when the master is on or unset. */
+export function compactionEnabledOf(config: Record<string, unknown> | null | undefined): boolean {
+  const summaries = record(record(record(config)["operations"])["summaries"]);
+  if (summaries["enabled"] === false) return false;
+  const own = record(record(summaries["operations"])["session"])["enabled"];
+  return typeof own === "boolean" ? own : summaries["enabled"] === true;
+}
 
 export const DELEGATION_REVIEW_PATH = "delegation.review";
 export const DELEGATION_REVIEW = { off: "off", reviewer: "reviewer" } as const;

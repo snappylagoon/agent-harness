@@ -21,9 +21,18 @@ import type { Dict } from "./TypeSettings";
 
 export type StoredTypeSettings = MethodResult<"session_types.settings.get">["settings"];
 
-const OPERATION_SECTIONS: readonly SectionName[] = ["automations", "compaction", "summarization", "memory"];
+const ALL_SECTIONS: readonly SectionName[] = ["model", "approvals", "tasks", "automations", "compaction", "memory", "limits", "tools", "browser", "advanced"];
+const MEMORY_COMPACTION_SECTIONS: readonly SectionName[] = ["compaction", "memory"];
+const hiding = (...keep: readonly (readonly SectionName[])[]): readonly SectionName[] => ALL_SECTIONS.filter((name) => !keep.some((list) => list.includes(name)));
 
-export function TypeSettingsEditor({ code, stored, view = SessionsView.General }: { code: string; stored: StoredTypeSettings | undefined; view?: SessionsView }) {
+/** The sections a view lists. Automations are the title operation, which the Operations view has. */
+export const SECTIONS_OF_VIEW: Readonly<Record<string, readonly SectionName[]>> = {
+  [SessionsView.General]: hiding(["model", "approvals", "tasks", "limits", "tools", "browser", "advanced"]),
+  [SessionsView.MemoryCompaction]: hiding(MEMORY_COMPACTION_SECTIONS),
+  search: hiding(["model", "approvals", "tasks", "limits", "tools", "browser", "advanced"], MEMORY_COMPACTION_SECTIONS),
+};
+
+export function TypeSettingsEditor({ code, stored, view = SessionsView.General, searching = false }: { code: string; stored: StoredTypeSettings | undefined; view?: SessionsView; searching?: boolean }) {
   const client = useClient();
   const queries = useQueryClient();
   const form = useSettingsForm((stored?.config ?? {}) as Dict);
@@ -45,8 +54,8 @@ export function TypeSettingsEditor({ code, stored, view = SessionsView.General }
 
   return (
     <div className="flex flex-col gap-4">
-      {view === SessionsView.General ? <SettingsSections form={form} without={OPERATION_SECTIONS} /> : null}
-      {view === SessionsView.Operations ? <OperationsView draft={form.draft} edit={form.edit} /> : null}
+      {searching || view === SessionsView.General || view === SessionsView.MemoryCompaction ? <SettingsSections form={form} without={SECTIONS_OF_VIEW[searching ? "search" : view] ?? []} /> : null}
+      {searching || view === SessionsView.Operations ? <OperationsView draft={form.draft} edit={form.edit} /> : null}
       {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
       <div className="flex items-center gap-3">
         <Button type="button" disabled={form.blocked || save.isPending} onClick={() => save.mutate()}>

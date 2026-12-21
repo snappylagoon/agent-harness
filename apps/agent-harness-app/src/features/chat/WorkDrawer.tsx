@@ -7,7 +7,8 @@ import { CollapsibleContent } from "@/components/ui/collapsible";
 import { TraceCollapsible, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { TurnStage } from "../../feed/TurnStage";
 import type { ToolView } from "../../feed/Reducer";
-import { Placement, WorkPhase, activityOf, activityText, elapsedOf, formatElapsed, turnSpinnerStatus } from "../../feed/TurnWork";
+import { Placement, WorkPhase, activityOf, activityText, elapsedOf, formatElapsed, sectionSpanOf, turnSpinnerStatus } from "../../feed/TurnWork";
+import type { WorkSpan } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
 import { FINAL_ANCHOR } from "./TranscriptJump";
@@ -17,18 +18,29 @@ import { useStickyWorkDrawer } from "./WorkDrawerSticky";
 
 const STICKY_TRIGGER = "data-[stuck=true]:sticky data-[stuck=true]:z-20 data-[stuck=true]:bg-background data-[stuck=true]:py-1.5 data-[stuck=true]:rounded-none data-[header-position=sticky]:shadow-[0_1px_0_var(--border)]";
 
-function useWorkingLength(view: TurnView): string | null {
+function useWorkingLength(span: WorkSpan): string | null {
   const now = useSecondClock();
   const [seen] = useState(() => Date.now());
-  return formatElapsed(Math.max(0, elapsedOf({ live: true, startedAt: view.startedAt ?? seen, endedAt: null }, now) ?? 0));
+  return formatElapsed(Math.max(0, elapsedOf({ live: true, startedAt: span.startedAt ?? seen, endedAt: null }, now) ?? 0));
 }
 
-function WorkingTitle({ view, activity, active, label }: { readonly view: TurnView; readonly activity: string | null; readonly active: boolean; readonly label?: string }): ReactNode {
-  const length = useWorkingLength(view);
+/** The only part that ticks: a section that has ended is plain text and does not render every second. */
+function RunningLength({ span }: { readonly span: WorkSpan }): ReactNode {
+  const length = useWorkingLength(span);
+  return length === null ? "Working" : `Working for ${length}`;
+}
+
+function sectionLength(span: WorkSpan): ReactNode {
+  if (span.live || span.endedAt === null) return <RunningLength span={span} />;
+  const length = formatElapsed(elapsedOf(span, 0));
+  return length === null ? "Working" : `Working for ${length}`;
+}
+
+function WorkingTitle({ span, activity, active, label }: { readonly span: WorkSpan; readonly activity: string | null; readonly active: boolean; readonly label?: string }): ReactNode {
   return (
     <TraceTitle data-slot="work-header" aria-live="off" className={cn("tabular-nums", active && "shimmer")}>
       {label === undefined ? null : `${label} · `}
-      {length === null ? "Working" : `Working for ${length}`}
+      {sectionLength(span)}
       {activity === null ? null : (
         <>
           {" · "}
@@ -39,7 +51,7 @@ function WorkingTitle({ view, activity, active, label }: { readonly view: TurnVi
   );
 }
 
-function WorkingDrawer({ drawerId, view, active, harnessName, label, children, recipientOf }: { readonly drawerId: string; readonly view: TurnView; readonly active: boolean; readonly harnessName: string | null; readonly label?: string; readonly children: ReactNode; readonly recipientOf?: (tool: ToolView) => string | undefined }): ReactNode {
+function WorkingDrawer({ drawerId, view, span, active, harnessName, label, children, recipientOf }: { readonly drawerId: string; readonly view: TurnView; readonly span: WorkSpan; readonly active: boolean; readonly harnessName: string | null; readonly label?: string; readonly children: ReactNode; readonly recipientOf?: (tool: ToolView) => string | undefined }): ReactNode {
   const open = useDrawerOpen(drawerId);
   const sticky = useStickyWorkDrawer(open);
   const hasOutput = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
@@ -63,7 +75,7 @@ function WorkingDrawer({ drawerId, view, active, harnessName, label, children, r
       >
         <TraceLine status={active ? "running" : undefined}>
           {label === undefined ? null : <TraceIcon><BotIcon /></TraceIcon>}
-          <WorkingTitle view={view} activity={text} active={active} label={label} />
+          <WorkingTitle span={span} activity={text} active={active} label={label} />
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className="min-w-0">
@@ -76,10 +88,10 @@ function WorkingDrawer({ drawerId, view, active, harnessName, label, children, r
   );
 }
 
-function WorkDrawer({ drawerId, view, label, children }: { readonly drawerId: string; readonly view: TurnView; readonly label?: string; readonly children: ReactNode }): ReactNode {
+function WorkDrawer({ drawerId, span, label, children }: { readonly drawerId: string; readonly span: WorkSpan; readonly label?: string; readonly children: ReactNode }): ReactNode {
   const open = useDrawerOpen(drawerId);
   const sticky = useStickyWorkDrawer(open);
-  const length = formatElapsed(elapsedOf(view, 0));
+  const length = formatElapsed(elapsedOf(span, 0));
   return (
     <TraceCollapsible
       ref={sticky.rootRef}
@@ -172,12 +184,13 @@ export function WorkLayout({
       const children = isLast ? [...chunk.nodes, tail] : chunk.nodes;
       const drawerId = `${view.turnId}:${chunk.at}`;
       const drawerLabel = index === 0 ? label : undefined;
+      const span = sectionSpanOf(view, chunk.at, chunk.nodes.length, index === 0, isLast);
       const drawer = working ? (
-        <WorkingDrawer key={drawerId} drawerId={drawerId} view={view} active={running && isLast} harnessName={harnessName} label={drawerLabel} recipientOf={recipientOf}>
+        <WorkingDrawer key={drawerId} drawerId={drawerId} view={view} span={span} active={running && isLast} harnessName={harnessName} label={drawerLabel} recipientOf={recipientOf}>
           {children}
         </WorkingDrawer>
       ) : (
-        <WorkDrawer key={drawerId} drawerId={drawerId} view={view} label={drawerLabel}>
+        <WorkDrawer key={drawerId} drawerId={drawerId} span={span} label={drawerLabel}>
           {children}
         </WorkDrawer>
       );

@@ -114,6 +114,7 @@ export type LiveTurn = {
   readonly gap: boolean;
   readonly separators: readonly TurnSeparator[];
   readonly startedAt: number | null;
+  readonly partTimes: readonly (number | null)[];
   readonly endedAt: number | null;
   readonly lastSeq: number;
 };
@@ -140,6 +141,7 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null): Live
   gap: false,
   separators: [],
   startedAt: null,
+  partTimes: [],
   endedAt: null,
   lastSeq: 0,
 });
@@ -248,9 +250,17 @@ export function reduceFeed(state: LiveTurn, line: FeedLine): LiveTurn {
   return seq === null ? next : { ...next, lastSeq: Math.max(seq, state.lastSeq) };
 }
 
+/** Each part keeps the time of the event that added it; work sections use it for their own length. */
+function stampParts(state: LiveTurn, at: number | null): LiveTurn {
+  const missing = state.parts.length - state.partTimes.length;
+  return missing <= 0 ? state : { ...state, partTimes: [...state.partTimes, ...Array<number | null>(missing).fill(at)] };
+}
+
 function withClock(state: LiveTurn, kind: string, event: Dict): LiveTurn {
   const at = typeof event["at"] === "string" ? Date.parse(event["at"]) : Number.NaN;
-  if (Number.isNaN(at)) return state;
+  const stamped = stampParts(state, Number.isNaN(at) ? null : at);
+  if (Number.isNaN(at)) return stamped;
+  state = stamped;
   const ends = kind === FeedKind.turnEnded || kind === FeedKind.feedEnd;
   return { ...state, startedAt: state.startedAt ?? at, endedAt: ends ? (state.endedAt ?? at) : state.endedAt };
 }

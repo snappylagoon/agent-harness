@@ -171,3 +171,21 @@ export function formatElapsed(ms: number | null | undefined): string | null {
   if (minutes > 0) return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
   return `${seconds}s`;
 }
+
+export type WorkSpan = Pick<TurnView, "live" | "startedAt" | "endedAt">;
+
+/**
+ * The time span of one work section (the steps between two outside parts, such as a compaction,
+ * a steer or an agent message). A section starts at its first step and ends where the next outside
+ * part began; the last section of a live turn keeps running. Without part times the section
+ * borrows the span of the whole turn.
+ */
+export function sectionSpanOf(view: TurnView, at: number, length: number, first: boolean, last: boolean): WorkSpan {
+  const times = view.partTimes;
+  if (times === undefined || times.length === 0) return view;
+  const startedAt = first ? view.startedAt ?? null : times[at] ?? null;
+  const next = times[at + length];
+  const endedAt = last ? (view.live ? null : view.endedAt ?? null) : next ?? null;
+  if (startedAt === null || (!last && endedAt === null)) return view;
+  return { live: last && view.live, startedAt, endedAt };
+}

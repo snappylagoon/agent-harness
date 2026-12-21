@@ -36,6 +36,7 @@ export type TurnView = {
   readonly userMessageId: string | null;
   readonly separators: readonly TurnSeparator[];
   readonly startedAt?: number | null;
+  readonly partTimes?: readonly (number | null)[];
   readonly endedAt?: number | null;
 };
 
@@ -64,6 +65,7 @@ export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
     userMessageId: null,
     separators: live.separators,
     startedAt: live.startedAt,
+    partTimes: live.partTimes,
     endedAt: live.endedAt,
   };
 }

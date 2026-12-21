@@ -5,7 +5,7 @@ import { reduceFeed, emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
-import { ACTIVITY_MAX, ACTIVITY_THINKING, Placement, WorkPhase, activityOf, activityText, elapsedOf, finalTextOf, formatElapsed, workOf } from "@agent-harness/app/feed/TurnWork";
+import { ACTIVITY_MAX, ACTIVITY_THINKING, Placement, WorkPhase, activityOf, activityText, elapsedOf, finalTextOf, formatElapsed, sectionSpanOf, workOf } from "@agent-harness/app/feed/TurnWork";
 
 
 const tool = (callId: string, change: Partial<ToolView> = {}): ToolView => ({ callId, toolUseId: callId, name: "bash", input: {}, status: "succeeded", output: "ok", isError: false, askId: null, access: null, decidedBy: null, reason: null, ...change });
@@ -223,4 +223,28 @@ describe("how long the turn worked", () => {
     expect(view.startedAt).toBe(Date.parse("2026-01-01T00:00:00.000Z"));
     expect(formatElapsed(elapsedOf(view, 0))).toBe("1m 16s");
   });
+});
+
+describe("sectionSpanOf, the length of one work section", () => {
+  const base = { live: true, startedAt: 1000, endedAt: null } as never;
+  const view = (partTimes: readonly (number | null)[] | undefined, extra: object = {}): never => ({ ...(base as object), partTimes, ...extra }) as never;
+  test.each([
+    { name: "without part times it borrows the whole turn", times: undefined, at: 2, length: 1, first: false, last: false, want: { live: true, startedAt: 1000, endedAt: null } },
+    { name: "the first section starts with the turn and ends where the next outside part began", times: [1200, 5000, 6000], at: 0, length: 1, first: true, last: false, want: { live: false, startedAt: 1000, endedAt: 5000 } },
+    { name: "a middle section starts at its first step", times: [1200, 5000, 6000, 9000], at: 2, length: 1, first: false, last: false, want: { live: false, startedAt: 6000, endedAt: 9000 } },
+    { name: "the last section of a live turn keeps running", times: [1200, 5000, 6000], at: 2, length: 1, first: false, last: true, want: { live: true, startedAt: 6000, endedAt: null } },
+    { name: "an unknown time falls back to the whole turn", times: [1200, null, null], at: 2, length: 1, first: false, last: true, want: { live: true, startedAt: 1000, endedAt: null } },
+  ])("$name", ({ times, at, length, first, last, want }) => {
+    expect(sectionSpanOf(view(times), at, length, first, last)).toMatchObject(want);
+  });
+  test("the last section of a finished turn ends with the turn", () => {
+    expect(sectionSpanOf(view([1200, 5000], { live: false, endedAt: 9000 }), 1, 1, false, true)).toEqual({ live: false, startedAt: 5000, endedAt: 9000 });
+  });
+});
+
+test("a live part keeps the time of the event that added it", () => {
+  const line = (e: object) => ({ e });
+  let live = emptyLiveTurn("go", "t1");
+  live = reduceFeed(live, line({ seq: 1, at: "2026-01-01T00:00:01.000Z", kind: "operation.started", operation: "summaries.session", node: "n" }));
+  expect(live.partTimes).toEqual([Date.parse("2026-01-01T00:00:01.000Z")]);
 });

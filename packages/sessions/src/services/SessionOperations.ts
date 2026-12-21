@@ -18,6 +18,8 @@ export type OperationContext = {
   readonly main: string;
 };
 
+const UNAVAILABLE_MODEL: ReadonlySet<string> = new Set(["unknown_provider", "unknown_model", "provider_disabled", "model_disabled"]);
+
 export type RunSettings = Awaited<ReturnType<typeof loadRunSettings>>;
 
 /** Reads what the agent needs from the database. Run it in a unit; build the agent after the unit is released. */
@@ -48,7 +50,13 @@ export async function operationContextFor(
   const built = await env.agents.agentFor(session, config, { runtime, commit: withReading(async () => undefined, reading), binding: binding ?? null });
   const agent: AiAgent = isBuiltAgent(built) ? built.agent : built;
   const model = config.agent?.generation?.text?.model ?? null;
-  const made = await agent.contextFrom(history, { model, conversationId: session.id.replaceAll("-", "") });
+  const conversationId = session.id.replaceAll("-", "");
+  let made = await agent.contextFrom(history, { model, conversationId });
+  if (model !== null && "kind" in made && "code" in made && UNAVAILABLE_MODEL.has(String(made.code))) {
+    // The session names a model this profile does not serve (it was made under another one). An operation does not
+    // need that model to run, only the agent's own: use its defaults rather than refuse.
+    made = await agent.contextFrom(history, { model: null, conversationId });
+  }
   if ("kind" in made && "code" in made) {
     throw new SessionRefused("history_unusable", `the stored history cannot be used: ${made.message}`);
   }

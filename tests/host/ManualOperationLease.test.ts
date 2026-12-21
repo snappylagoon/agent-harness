@@ -1,4 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
+import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
+import { updateSessionSettings } from "@agent-harness/sessions/services";
 import type { SessionEnv } from "@agent-harness/sessions/services";
 import { runSessionOperationApart } from "@agent-harness/sessions/services";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -117,5 +119,29 @@ test("a summary by hand builds its agent with no unit held, so the agent source 
     (work) => host.withEnv(async (env) => await work(await reading(env))),
     { caller, sessionId: session.id, operation: OPERATIONS["summaries.session"].id },
   );
+  expect(out.run.status).toBe(OperationRunStatus.Ok);
+}, 30_000);
+
+test("a summary by hand still runs when the session names a provider this profile does not have", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "host-manual-model-"));
+  dirs.push(dir);
+  const host = await createHost({
+    plugins: [
+      { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/host.db` } },
+      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["hello", '{"summary":"We said hello.","left_out":"","keep_messages":[]}'], cycle: false } },
+      { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
+      { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
+    ] as never,
+    agent: { model: "fake:scripted" },
+    embedding: "none",
+    loops: { embedding: false, files: false, recovery: false, turns: false } as never,
+  });
+  hosts.push(host);
+  await quietChat(host);
+  const { session } = await host.createSession({ caller });
+  await host.generate({ caller, sessionId: session.id, message: "say hello" });
+  const config = SessionConfigSchema.parse({ agent: { generation: { text: { model: "bedrock-eu:eu.anthropic.claude-sonnet-5-5" } } } });
+  await host.withEnv((env) => updateSessionSettings(env, { caller, sessionId: session.id, config }));
+  const out = await host.runSessionOperation({ caller, sessionId: session.id, operation: OPERATIONS["summaries.session"].id });
   expect(out.run.status).toBe(OperationRunStatus.Ok);
 }, 30_000);

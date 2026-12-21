@@ -22,6 +22,12 @@ const TONE: Readonly<Record<ContextTone, string>> = {
   danger: "text-red-600 dark:text-red-400 [&_[data-slot=progress-indicator]]:bg-red-500",
 };
 
+const PREVIEW_TONE: Readonly<Record<ContextTone, string>> = {
+  ok: "",
+  warn: "[&_[data-slot=progress-track]]:bg-amber-500/20 [&_[data-slot=progress-indicator]]:bg-amber-500",
+  danger: "[&_[data-slot=progress-track]]:bg-red-500/20 [&_[data-slot=progress-indicator]]:bg-red-500",
+};
+
 function Cost({ value }: { value: string | number | null | undefined }) {
   if (value === null || value === undefined) {
     return <>-</>;
@@ -195,7 +201,7 @@ export function ContextMeter({ sessionId, timelineId, window, open, onOpenChange
                 <span className="text-muted-foreground">{previewSummary}</span>
               </div>
             ) : (
-              <Progress value={meter.percent} aria-label="Context window used" className={meter.tone === "danger" ? "[&_[data-slot=progress-track]]:bg-red-500/20 [&_[data-slot=progress-indicator]]:bg-red-500" : "[&_[data-slot=progress-track]]:bg-amber-500/20 [&_[data-slot=progress-indicator]]:bg-amber-500"}>
+              <Progress value={meter.percent} aria-label="Context window used" className={PREVIEW_TONE[meter.tone]}>
                 <ProgressLabel>Context</ProgressLabel>
                 <ProgressValue>{() => previewSummary}</ProgressValue>
               </Progress>

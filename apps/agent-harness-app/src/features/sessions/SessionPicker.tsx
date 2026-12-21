@@ -22,6 +22,7 @@ import { RowContextMenu } from "../sidebar/RowContextMenu";
 import { rowActions, rowKind } from "../sidebar/RowMenu";
 import { useScopedSessions } from "../sidebar/ScopedSessions";
 import { SessionRowDetails, SessionRowTitle } from "../sidebar/SessionRow";
+import { isWorkingView } from "../sidebar/Agents";
 import { useSortMode } from "../sidebar/SortPref";
 import { StateBadge } from "../subagents/StateBadge";
 import { stateOf } from "../subagents/States";
@@ -48,6 +49,7 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
   const smart = useSortMode() === SortMode.Smart;
   const waiting = useWaiting().data;
   const needsApproval = useMemo(() => new Set((waiting ?? []).map((item) => item.sessionId)), [waiting]);
+  const rootSubAgentWorking = useMemo(() => children.some((child) => isWorkingView(stateOf(child))), [children]);
   const run = useRowActionRunner();
   const go = (action: () => void) => {
     close();
@@ -57,6 +59,9 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
     const current = row.id === currentId;
     const title = options.parent ? `Parent: ${sessionTitle(row)}` : sessionTitle(row);
     const tier = tiers?.get(row.id);
+    const approval = needsApproval.has(row.id);
+    const subAgentWorking = options.child === undefined && row.id === rootId && rootSubAgentWorking;
+    const indicator = approval ? (subAgentWorking ? rowIndicatorOf(undefined, current, true) : rowIndicatorOf(undefined, current)) : rowIndicatorOf(tier?.tier, current, subAgentWorking);
     const actions = rowActions(rowKind({ subAgent: options.child !== undefined, inProject: projectId !== null }), {
       dock,
       running: options.child?.state === DelegateState.Working || options.child?.state === DelegateState.Blocked,
@@ -68,7 +73,7 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
         render={<CommandItem aria-label={title} value={`${options.parent ? "Parent " : ""}${sessionSearchText(row)}`}
           data-checked={current} onSelect={() => go(() => openSession(row.id))} />}>
         <div className="min-w-0 flex-1">
-          <SessionRowTitle row={row} title={title} approval={needsApproval.has(row.id)} indicator={rowIndicatorOf(tier?.tier, current)}
+          <SessionRowTitle row={row} title={title} approval={approval} indicator={indicator}
             badge={options.child === undefined ? undefined : <StateBadge view={options.child} />} />
           <SessionRowDetails row={row} tier={smart ? tier : undefined} checkout={checkoutOf(row.id)} />
         </div>

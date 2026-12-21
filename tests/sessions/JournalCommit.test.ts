@@ -4,6 +4,7 @@ import {
   AiAgentCommandName,
   AiAskRequestedEvent,
   AiMessageAppendedEvent,
+  AiPermissionApprovedEvent,
   AiPermissionRequestedEvent,
   AiToolApprovalAcceptedEvent,
   AiToolApprovalRequestedEvent,
@@ -292,6 +293,23 @@ describe("tool calls and approvals", () => {
         ...envelope(turn.id, 3),
         call: { ...call, state: "replied", decidedBy: "alice" },
         decidedBy: "alice",
+      }),
+    );
+    expect(turn.state).toBe(SessionTurnState.Running);
+  });
+
+  test("a held permission request makes the turn awaiting_approval until it is decided", async () => {
+    const { journal, turn } = setup();
+    const ask = askPermission({ id: "p1", capability: "read_path", scope: "docs" });
+    await journal.commit(AiPermissionRequestedEvent.schema.parse({ ...envelope(turn.id, 1), ask }));
+    expect(turn.state).toBe(SessionTurnState.AwaitingApproval);
+    await journal.commit(
+      AiPermissionApprovedEvent.schema.parse({
+        ...envelope(turn.id, 2),
+        ask,
+        call: null,
+        decidedBy: "alice",
+        duration: "once",
       }),
     );
     expect(turn.state).toBe(SessionTurnState.Running);

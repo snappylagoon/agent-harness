@@ -243,7 +243,13 @@ export class SessionJournal implements IAiPricer {
         return;
       case AiAgentEventKind.PermissionRequested:
         if (event.call !== null) await this.call(event.call);
+        await this.asked(event.ask.id);
         await this.uow.turns.personAsked(this.turn, "approval", event.ask.id);
+        return;
+      case AiAgentEventKind.PermissionApproved:
+      case AiAgentEventKind.PermissionDenied:
+        if (event.call !== null) await this.call(event.call);
+        await this.decided(event.ask.id);
         return;
       case AiAgentEventKind.ToolApprovalAccepted:
       case AiAgentEventKind.ToolApprovalDenied:

@@ -514,14 +514,16 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
         notifications.raise("approval_needed", turn.sessionId);
         emit(turn, "commit", FeedKind.turnSuspended, { node: "tools", step: 1, waiting: { askId: turn.askId } });
         const askId = turn.askId;
-        publish(EventType.TurnWaiting, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, reason: "approval", ask_id: askId });
+        publish(EventType.TurnWaiting, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state: turn.state, reason: "approval", ask_id: askId });
         publish(EventType.ApprovalAsked, turn.sessionId, { approval_id: askId, ask_id: askId, session_id: turn.sessionId, turn_id: turn.id, tool: turn.tool.name });
         const approved = await new Promise<boolean>((resolve) => {
           turn.decision = resolve;
         });
         turn.decision = null;
         turn.askId = null;
+        turn.state = "running";
         publish(EventType.ApprovalSettled, turn.sessionId, { approval_id: askId, ask_id: askId, session_id: turn.sessionId, turn_id: turn.id, tool: turn.tool.name, decision: approved ? "approved" : "denied" });
+        publish(EventType.TurnStarted, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state: "running" });
         if (turn.canceled) {
           return;
         }

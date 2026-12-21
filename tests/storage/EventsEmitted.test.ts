@@ -169,6 +169,17 @@ const ROWS: Row[] = [
     keys: ["session_id", "turn_id", "state", "reason", "ask_id"],
   },
   {
+    name: "turn resumed after held approval",
+    run: async (u, s) => {
+      const turn = await seedTurn(u, s.session, s.timeline, 0);
+      await u.turns.move(turn, { kind: TurnEventKind.HoldApproval });
+      await u.turns.move(turn, { kind: TurnEventKind.ReleaseApproval });
+    },
+    type: EventType.TurnStarted,
+    subject: (s) => s.session.id,
+    keys: ["session_id", "turn_id", "state", "actor_id", "actor_kind"],
+  },
+  {
     name: "turn ended",
     run: async (u, s) => {
       const turn = await seedTurn(u, s.session, s.timeline, 0);

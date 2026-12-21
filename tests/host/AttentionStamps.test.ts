@@ -74,6 +74,26 @@ describe("attention stamps: event to tier", () => {
     s.onEvent(event(EventType.ApprovalAsked, 1));
     expect(s.has("ses_1")).toBe(false);
   });
+
+  test("a live running turn stays working past 10 minutes while storage heartbeats advance lastActivityAt", async () => {
+    const s = stamps();
+    s.onEvent(event(EventType.TurnStarted, 0, { state: WireTurnState.Running }));
+    clock = at(700);
+    const [item] = await s.read(["ses_1"], loadOf(seed({ turnState: WireTurnState.Running, lastActivityAt: at(695) })));
+    expect(item).toMatchObject({ tier: AttentionTier.Working, restored: false, lastActivityAt: at(695) });
+  });
+
+  test("a held ask answered via turns.answer reconciles back to working when turn.started resumes it or storage reports running", async () => {
+    const s = stamps();
+    s.onEvent(event(EventType.TurnStarted, 0, { state: WireTurnState.Running }));
+    s.onEvent(event(EventType.SessionApprovalAsked, 5, { state: WireTurnState.AwaitingApproval }));
+    clock = at(6);
+    expect((await s.read(["ses_1"], loadOf(seed({ turnState: WireTurnState.AwaitingApproval, lastActivityAt: at(5) }))))[0]?.tier).toBe(AttentionTier.NeedsInput);
+
+    s.onEvent(event(EventType.TurnStarted, 10, { state: WireTurnState.Running }));
+    clock = at(11);
+    expect((await s.read(["ses_1"], loadOf(seed({ turnState: WireTurnState.Running, lastActivityAt: at(10) }))))[0]?.tier).toBe(AttentionTier.Working);
+  });
 });
 
 describe("attention stamps: restored rows", () => {

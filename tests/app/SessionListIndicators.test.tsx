@@ -10,6 +10,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { DelegateState } from "@agent-harness/client-sdk";
 import { AutomationProvider } from "@agent-harness/app/features/automation/AutomationProvider";
 import { useMarkSeen } from "@agent-harness/app/features/chat/useMarkSeen";
+import { useBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { SessionList } from "@agent-harness/app/features/sidebar/SessionList";
 
 releaseDom();
@@ -168,5 +169,48 @@ describe("SessionList row indicators", () => {
 
     expect(otherLi.querySelector("[data-slot=sub-agent-toggle]")).toBeNull();
     expect(otherLi.querySelector("[data-slot=sub-agent-strip]")).toBeNull();
+  });
+
+  test("returns to the working spinner as soon as a held approval is answered and the turn resumes", async () => {
+    function BusHarness({ connection, queries, currentId }: { readonly connection: Connection; readonly queries: ReturnType<typeof createQueryClient>; readonly currentId: string | null }) {
+      return (
+        <ClientProvider value={connection}>
+          <QueryClientProvider client={queries}>
+            <BusMount />
+            <TooltipProvider>
+              <AutomationProvider>
+                <SessionList query="" currentId={currentId} projectId={null} />
+              </AutomationProvider>
+            </TooltipProvider>
+          </QueryClientProvider>
+        </ClientProvider>
+      );
+    }
+    function BusMount() {
+      useBusInvalidation();
+      return null;
+    }
+
+    const demo = createDemoBackend({ validate: true, delayMs: 80 });
+    const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
+    const alpha = (await demo.client.sessions.create({ title: "Alpha" })).session.id;
+    const other = (await demo.client.sessions.create({ title: "Other" })).session.id;
+
+    const queries = createQueryClient();
+    const view = render(<BusHarness connection={connection} queries={queries} currentId={other} />);
+    const list = await waitFor(() => view.getByRole("list", { name: "Sessions" }));
+    const rowOf = (name: string): HTMLAnchorElement => within(list).getByText(name).closest("a")!;
+
+    await demo.client.turns.start({ sessionId: alpha, message: "please approve saving a note" });
+    const waiting = await waitFor(async () => {
+      const items = (await demo.client.approvals.waiting({})).items.filter((item) => item.sessionId === alpha);
+      expect(items.length).toBe(1);
+      return items[0]!;
+    });
+    await waitFor(() => expect(within(rowOf("Alpha")).getByText("Needs approval")).toBeTruthy());
+    expect(rowOf("Alpha").querySelector("[data-slot=session-working]")).toBeNull();
+
+    await demo.client.approvals.answer({ sessionId: alpha, askId: waiting.askId, approved: true });
+    await waitFor(() => expect(rowOf("Alpha").querySelector("[data-slot=session-working]")).not.toBeNull(), { timeout: 3000 });
   });
 });

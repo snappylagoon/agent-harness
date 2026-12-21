@@ -121,6 +121,15 @@ export class AttentionStamps {
         entry = { ...seed, restored: true, stamp: { tier: AttentionTier.Idle, stampedAt: now } };
         this.entries.set(id, entry);
         entry.stamp = stampNext(null, this.tierOf(entry, seed.viewedAt, now), now);
+      } else {
+        if (seed.turnState !== null) {
+          entry.turnState = seed.turnState;
+          entry.pendingApprovals = seed.pendingApprovals;
+          entry.endedAt = seed.endedAt;
+        }
+        if (seed.lastActivityAt.getTime() > entry.lastActivityAt.getTime()) {
+          entry.lastActivityAt = seed.lastActivityAt;
+        }
       }
       const stamp = this.restamp(entry, seed.viewedAt, now);
       items.push({ sessionId: id, tier: stamp.tier, stampedAt: stamp.stampedAt as Date, lastActivityAt: entry.lastActivityAt, restored: entry.restored });

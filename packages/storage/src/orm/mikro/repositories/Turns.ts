@@ -218,6 +218,7 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     this.seen(turn);
     switch (event.kind) {
       case TurnEventKind.Claim:
+      case TurnEventKind.ReleaseApproval:
         await this.announce(turn, EventType.TurnStarted);
         break;
       case TurnEventKind.HoldApproval:

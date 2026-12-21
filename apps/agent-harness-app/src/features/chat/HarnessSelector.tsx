@@ -17,6 +17,7 @@ import { useHarnessStatus } from "../settings/UseHarnessStatus";
 import type { HarnessWire } from "../settings/HarnessesModel";
 import { HarnessPickEventType, IDLE_HARNESS_PICK, carryModel, composerHarnessChoices, effectiveHarness, harnessLabel, layerWithHarness, reduceHarnessPick, shownHarness } from "./HarnessSelectorModel";
 import type { HarnessPick } from "./HarnessSelectorModel";
+import { rememberComposerHarness } from "./NewSessionModelPrefs";
 import { choiceOf, withChoice } from "./Settings";
 import type { ModelChoice } from "./Settings";
 import { carryEffort, harnessEntries, isNonChatOffering } from "./Models";
@@ -37,7 +38,7 @@ async function carriedChoice(client: Client, harness: string, current: ModelChoi
 
 export type HarnessPicker = { readonly chosen: string; readonly running: string; readonly choices: ReturnType<typeof composerHarnessChoices>; readonly wires: readonly HarnessWire[]; readonly apply: (value: string) => void };
 
-export function useHarnessPicker({ sessionId, labels, draft, draftModel }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftHarness | undefined; draftModel?: DraftModel | undefined }): HarnessPicker {
+export function useHarnessPicker({ sessionId, labels, draft, draftModel, rememberChoice = true }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftHarness | undefined; draftModel?: DraftModel | undefined; rememberChoice?: boolean }): HarnessPicker {
   const client = useClient();
   const queries = useQueryClient();
   const status = useHarnessStatus();
@@ -63,6 +64,9 @@ export function useHarnessPicker({ sessionId, labels, draft, draftModel }: { ses
           const updated = await client.sessions.update({ sessionId: sessionId as string, labels: withChoice(labelsRef.current, next) });
           await queries.cancelQueries({ queryKey: keys.sessions.get(sessionId as string), exact: true });
           queries.setQueryData<Awaited<ReturnType<Client["sessions"]["get"]>>>(keys.sessions.get(sessionId as string), previous => previous === undefined ? previous : { ...previous, session: updated.session });
+        }
+        if (rememberChoice) {
+          rememberComposerHarness(value, next);
         }
       } finally {
         await queries.cancelQueries({ queryKey: keys.sessions.settings(sessionId as string), exact: true });
@@ -90,11 +94,19 @@ export function useHarnessPicker({ sessionId, labels, draft, draftModel }: { ses
     step({ type: HarnessPickEventType.Observed, value: storedLayer });
   }, [storedLayer, pick.kind]);
   const apply = (value: string): void => {
+    if (rememberChoice) {
+      rememberComposerHarness(value);
+    }
     if (draft === undefined) {
       step({ type: HarnessPickEventType.Picked, value });
     } else {
       draft.onChange(value);
-      if (draftModel !== undefined) void carriedChoice(client, value, draftModel.value).then(draftModel.onChange, notifyError);
+      if (draftModel !== undefined) {
+        void carriedChoice(client, value, draftModel.value).then((next) => {
+          if (rememberChoice) rememberComposerHarness(value, next);
+          draftModel.onChange(next);
+        }, notifyError);
+      }
     }
   };
 

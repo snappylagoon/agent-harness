@@ -2,6 +2,7 @@ import { UsersIcon } from "lucide-react";
 import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { disabledReason } from "../../features/chat/AgentPicker";
+import { initialNewSessionDraft } from "../../features/chat/NewSessionModelPrefs";
 import { useCouncilAvailable } from "../../features/council/useCouncil";
 import type { LayoutScope } from "../../features/layout/Layout";
 import { newSessionPath } from "../../features/navigation/Routes";
@@ -15,7 +16,8 @@ export function useOpenSession() {
   const create = useCreateSession();
   return async (agent: string | null): Promise<void> => {
     try {
-      const created = await create(agent === null ? {} : { catalogAgent: agent });
+      const draft = initialNewSessionDraft();
+      const created = await create(agent === null ? { ...draft.choice, harness: draft.harness } : { catalogAgent: agent });
       navigate(pathFor(SESSION_ROUTE, { id: created.session.id }));
     } catch (error) {
       notifyError(error);

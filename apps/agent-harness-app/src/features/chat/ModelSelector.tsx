@@ -23,11 +23,12 @@ import { carryEffort, chipGroups, effortLabel, entryOf, harnessEntries, isNonCha
 import { LABEL_HIDDEN, LabelTier } from "./ComposerCompact";
 import { SETTLED, finished, picked, shownChoice } from "./ModelPick";
 import type { Pick, PickStep } from "./ModelPick";
+import { rememberComposerChoice } from "./NewSessionModelPrefs";
 import { choiceOf, withChoice } from "./Settings";
 import type { ModelChoice } from "./Settings";
 
 
-export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftModel; draftHarness?: DraftHarness }) {
+export function ModelSelector({ sessionId, labels, draft, draftHarness, rememberChoice = true }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftModel; draftHarness?: DraftHarness; rememberChoice?: boolean }) {
   const client = useClient();
   const queries = useQueryClient();
   const offerings = useOfferings();
@@ -36,7 +37,7 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
   const pickRef = useRef<Pick>(SETTLED);
   const current = draft === undefined ? shownChoice(pick, choiceOf(labels)) : draft.value;
   const settings = useQuery({ queryKey: keys.sessions.settings(sessionId ?? ""), enabled: sessionId !== null, queryFn: () => client.sessions.settings.get({ sessionId: sessionId as string }), retry: false });
-  const picker = useHarnessPicker({ sessionId, labels, draft: draftHarness, draftModel: draft });
+  const picker = useHarnessPicker({ sessionId, labels, draft: draftHarness, draftModel: draft, rememberChoice });
   const harness = picker.running;
   const onHarness = harness !== INHERIT_HARNESS;
   const harnessStatus = useHarnessStatus();
@@ -64,6 +65,9 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
     onError: notifyError,
   });
   const apply = (choice: ModelChoice): void => {
+    if (rememberChoice) {
+      rememberComposerChoice(choice);
+    }
     if (draft === undefined) {
       step(picked(pickRef.current, choice));
     } else {

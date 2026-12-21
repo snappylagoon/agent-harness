@@ -156,7 +156,7 @@ function Editor({ sessionId, session, settings, onClose, shownTimelineId, onShow
           <Field>
             <FieldTitle>Model and reasoning</FieldTitle>
             <div>
-              <ModelSelector sessionId={null} labels={session.labels} draft={{ value: picked, onChange: setChoice }} />
+              <ModelSelector sessionId={null} labels={session.labels} draft={{ value: picked, onChange: setChoice }} rememberChoice={false} />
             </div>
             <FieldDescription>Used for the next message, here and in the composer.</FieldDescription>
           </Field>

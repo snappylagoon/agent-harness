@@ -12,6 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { AiMark } from "../../features/models/AiIcon";
 import { AiIconScope, iconOf } from "../../features/models/AiIcons";
 import { resolvedModel } from "../../features/chat/Models";
+import { initialNewSessionDraft } from "../../features/chat/NewSessionModelPrefs";
 import { useOfferings } from "../../features/models/Offerings";
 import { notifyError, notifySuccess } from "../../lib/Toast";
 import { navigate, pathFor } from "../../router/Router";
@@ -22,14 +23,15 @@ import { useCreateSession } from "./useCreateSession";
 
 export function NewSessionDialog({ onClose }: { onClose: () => void }) {
   const createSession = useCreateSession();
-  const [model, setModel] = useState("");
+  const [initial] = useState(initialNewSessionDraft);
+  const [model, setModel] = useState(initial.choice.model);
   const [title, setTitle] = useState("");
   const models = useOfferings();
   const defaultAddress = resolvedModel("", null, models.data ?? []);
   const shown = models.data?.find((offering) => offering.address === (model === "" ? defaultAddress : model));
 
   const create = useMutation({
-    mutationFn: () => createSession({ title, model }),
+    mutationFn: () => createSession({ title, model, ...(model === initial.choice.model ? { reasoning: initial.choice.reasoning, harness: initial.harness } : {}) }),
     onSuccess: (created) => {
       notifySuccess("Session created");
       onClose();

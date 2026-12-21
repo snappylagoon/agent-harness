@@ -16,6 +16,10 @@ import { Switch } from "@/components/ui/switch";
 
 import { useClient, useConnection } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
+import { entryOf, isNonChatOffering, resolvedModel } from "../chat/Models";
+import { setNewSessionModelPrefs, useNewSessionModelPrefs } from "../chat/NewSessionModelPrefs";
+import { ModelPicker } from "../models/ModelPicker";
+import { useOfferings } from "../models/Offerings";
 import { useSessionTypeList } from "../pickers/Hooks";
 import { CodeText } from "../code/CodeText";
 import { FLAGS, setFlag, useFlag } from "./Flags";
@@ -243,6 +247,42 @@ export function Experimental({ warnings }: { warnings: readonly string[] | null 
   );
 }
 
+function NewSessionModelCategory() {
+  const prefs = useNewSessionModelPrefs();
+  const offerings = useOfferings();
+  const chatOfferings = (offerings.data ?? []).filter((offering) => !isNonChatOffering(offering));
+  const entries = chatOfferings.map(entryOf);
+  const defaultAddress = resolvedModel("", null, chatOfferings);
+  return (
+    <SettingsCategory title="New sessions" description="Which model the composer starts on when you open a new session. When off, the last selected harness, model and reasoning effort are remembered.">
+      <SettingsGroup>
+        <SettingsRow label="Use default model on new sessions" description="Start every new session on the chosen default model instead of remembering your last composer selection.">
+          <Switch
+            aria-label="Use default model on new sessions"
+            checked={prefs.useDefaultModel}
+            onCheckedChange={(checked) => setNewSessionModelPrefs({ useDefaultModel: checked })}
+          />
+        </SettingsRow>
+        <SettingsRow label="Default model on new session" htmlFor="new-session-default-model" description="Used when the toggle above is active.">
+          <div className="w-72 max-w-full">
+            <ModelPicker
+              id="new-session-default-model"
+              ariaLabel="Default model on new session"
+              variant="popover"
+              entries={entries}
+              value={prefs.defaultModel}
+              emptyLabel="The model in effect"
+              disabled={!prefs.useDefaultModel}
+              {...(defaultAddress === "" ? {} : { defaultAddress })}
+              onChange={(address) => setNewSessionModelPrefs({ defaultModel: address })}
+            />
+          </div>
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsCategory>
+  );
+}
+
 export function SessionTypes({ operator }: { operator: boolean }) {
   const address = useHashPath();
   const [code, setCode] = useState<string | null>(null);
@@ -251,6 +291,7 @@ export function SessionTypes({ operator }: { operator: boolean }) {
   if (view === SessionsView.Hooks || view === SessionsView.Archived) {
     return (
       <div className="flex flex-col gap-4" aria-label="Sessions" role="region">
+        {!operator ? <NewSessionModelCategory /> : null}
         {toggle}
         {view === SessionsView.Hooks ? <SessionHooksTab operator={operator} /> : <ArchivedSessionsTab />}
       </div>
@@ -270,6 +311,7 @@ function SessionTypeSettings({ view, toggle, code, setCode }: { view: SessionsVi
     <div className="flex flex-col gap-8" aria-label="Sessions" role="region">
       {types.isError ? <Problem error={types.error} /> : null}
       {stored.isError ? <Problem error={stored.error} /> : null}
+      {view === SessionsView.General ? <NewSessionModelCategory /> : null}
       <SettingsCategory title="Session type" description="The settings below are those of one type: every session of it starts from them.">
         <SettingsGroup>
           <SettingsRow

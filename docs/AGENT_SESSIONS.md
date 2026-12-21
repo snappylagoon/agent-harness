@@ -479,6 +479,7 @@ A turn that follows another on the same timeline can carry **separators** (one p
 | `branched` | the first turn a session runs itself after `branchFromMessage` | the source `sessionId`, `timelineId` and `messageId` |
 | `folder_added` | a git folder the session reaches now that the previous turn's record (`snapshot.workspace`) does not have | `path`, `branch` (null: detached head) |
 | `branch_changed` | the same folder is on another branch than the previous turn's record | `path`, `from`, `to` (null: detached head) |
+| `compacted` | a session summary (`summaries.session`) was projected into `session_summaries` for the turn (automatic compaction or manual `/compact`) | `summaryId`, `revision`, `turnsCovered`, `trigger` (`tokens` or `manual`), `placement` (`before` or `after`) |
 
 The two folder separators are decided from `snapshot.workspace` (`[{ path, branch }]`, written on every turn) against the host's workspace probe (`SessionEnv.workspaceProbe`, `IWorkspaceProbe`; the host reads each folder through `GitReader`). A change made while the app is idle is told at the next turn start. The first turn, a previous turn with no record, a probe that fails, a folder that went away and a folder git cannot read tell nothing. See docs/BRANCHES.md.
 

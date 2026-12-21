@@ -4,7 +4,8 @@ export type DemoSeparator =
   | { kind: "day_gap"; fromDay: string; toDay: string; days: number }
   | { kind: "branched"; sessionId: string; timelineId: string; messageId: string }
   | { kind: "folder_added"; path: string; branch: string | null }
-  | { kind: "branch_changed"; path: string; from: string | null; to: string | null };
+  | { kind: "branch_changed"; path: string; from: string | null; to: string | null }
+  | { kind: "compacted"; summaryId: string | null; revision: number | null; turnsCovered: number; trigger: "tokens" | "manual"; placement: "before" | "after" };
 
 export type DemoFacts = {
   readonly model: string;
@@ -36,6 +37,7 @@ export function demoSeparators(previous: DemoFacts | null, now: DemoFacts, branc
       kind: "settings_changed",
       model: model ? { from: previous.model, to: now.model } : null,
       reasoning: reasoning ? { from: previous.reasoning, to: now.reasoning } : null,
+      harness: null,
     });
   }
   const before = previous.folders ?? {};
@@ -61,6 +63,16 @@ export function demoSeparatorTitle(separator: DemoSeparator): string {
   }
   if (separator.kind === "day_gap") {
     return `${separator.days === 1 ? "next day" : `${separator.days} days later`}: ${separator.fromDay} to ${separator.toDay}`;
+  }
+  if (separator.kind === "compacted") {
+    const parts = ["context compacted"];
+    if (separator.revision !== null) {
+      parts.push(`revision ${separator.revision}`);
+    }
+    if (separator.turnsCovered > 0) {
+      parts.push(separator.turnsCovered === 1 ? "1 turn" : `${separator.turnsCovered} turns`);
+    }
+    return parts.join(", ");
   }
   return [separator.model === null ? null : `model changed from ${separator.model.from} to ${separator.model.to}`, separator.reasoning === null ? null : `reasoning changed from ${separator.reasoning.from ?? "default"} to ${separator.reasoning.to ?? "default"}`].filter((part) => part !== null).join(", ");
 }

@@ -83796,12 +83796,42 @@
                     "type": "null"
                   }
                 ]
+              },
+              "harness": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "to": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "kind",
               "model",
-              "reasoning"
+              "reasoning",
+              "harness"
             ],
             "additionalProperties": false
           },
@@ -83911,6 +83941,64 @@
               "path",
               "from",
               "to"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "compacted"
+              },
+              "summary_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "revision": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "turns_covered": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "trigger": {
+                "type": "string",
+                "enum": [
+                  "tokens",
+                  "manual"
+                ]
+              },
+              "placement": {
+                "type": "string",
+                "enum": [
+                  "before",
+                  "after"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "summary_id",
+              "revision",
+              "turns_covered",
+              "trigger",
+              "placement"
             ],
             "additionalProperties": false
           }

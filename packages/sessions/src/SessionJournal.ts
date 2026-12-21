@@ -35,6 +35,7 @@ import { sessionToolCallApply, sessionToolCallOf } from "./records/ToolCall";
 import { type SessionTurn, SessionTurnState, type TurnEvent, TurnEventKind } from "./records/Turn";
 import type { ISessionUnitOfWork } from "./repositories";
 import { type Screen } from "./TurnCause";
+import type { TurnSeparator } from "./Separators";
 import { startsTurn, writeFirstEdge } from "./TurnEdges";
 import { priceUsage, recordUsage } from "./Usage";
 import type { OfferingPrices } from "./Usage";
@@ -82,6 +83,7 @@ export class SessionJournal implements IAiPricer {
       readonly summaryTrigger?: SummaryTrigger;
       readonly operationRetention?: number;
       readonly hooks?: HookDispatcher | null;
+      readonly onSeparator?: ((separator: TurnSeparator) => Promise<void> | void) | null;
     } = {},
   ) {
     this.uow = uow;
@@ -116,6 +118,7 @@ export class SessionJournal implements IAiPricer {
       offering: this.offering,
       summaryTrigger: search.summaryTrigger ?? SummaryTrigger.Tokens,
       operationRetention: search.operationRetention,
+      onSeparator: search.onSeparator ?? null,
     };
   }
 

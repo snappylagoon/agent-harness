@@ -35,7 +35,9 @@ async function readPages(client: AgentClient, sessionId: string, timelineId: str
 export async function readTranscript(client: AgentClient, sessionId: string, timelineId: string | null, previous: Transcript | undefined): Promise<Transcript> {
   const kept = previous === undefined ? [] : settledPrefix(previous.items);
   if (previous !== undefined && kept.length > 0) {
-    const news = await readPages(client, sessionId, timelineId, String(kept[kept.length - 1]!.turn.depth));
+    // Re-read the last settled turn so post-turn updates (such as manual compaction separators) appear on refresh.
+    const cursor = kept.length > 1 ? String(kept[kept.length - 2]!.turn.depth) : null;
+    const news = await readPages(client, sessionId, timelineId, cursor);
     if (news.first.timeline.id === previous.timeline.id) {
       const again = new Set(news.items.map((item) => item.turn.id));
       return { ...news.first, items: [...kept.filter((item) => !again.has(item.turn.id)), ...news.items], nextCursor: null };

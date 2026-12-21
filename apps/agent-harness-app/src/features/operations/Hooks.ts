@@ -33,7 +33,12 @@ export function useRunOperation(sessionId: string) {
   return useMutation({
     mutationFn: (input: RunOperationInput) => client.sessions.operations.run({ sessionId, ...input }),
     onSuccess: async () => {
-      await Promise.all([queries.invalidateQueries({ queryKey: keys.sessions.all }), queries.invalidateQueries({ queryKey: keys.operations.all }), queries.invalidateQueries({ queryKey: keys.usage.all })]);
+      await Promise.all([
+        queries.invalidateQueries({ queryKey: keys.sessions.all }),
+        queries.invalidateQueries({ queryKey: keys.tree.all }),
+        queries.invalidateQueries({ queryKey: keys.operations.all }),
+        queries.invalidateQueries({ queryKey: keys.usage.all }),
+      ]);
     },
   });
 }

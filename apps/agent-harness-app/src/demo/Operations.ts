@@ -209,6 +209,18 @@ export function createOperations(context: DemoContext): DemoOperations {
       const before = ended * (DEMO_INPUT_TOKENS + DEMO_OUTPUT_TOKENS);
       const result = { text: "A summary of the conversation so far.", tokensBefore: before, tokensAfter: Math.max(200, Math.round(before / 4)), replacedMessages: ended * 2 };
       const run = record(session, { operation: params.operation, result, attempts: [attemptOf("", 1, { usage: usageOf(before, 200) })] });
+      const head = context.timelineTurns(session.id, session.activeTimelineId).filter((turn) => turn.ended).at(-1);
+      if (head !== undefined) {
+        const revision = runsOf(session.id).filter((one) => `${one.aspect}.${one.operation}` === OPERATIONS["summaries.session"].id).length;
+        head.separators.push({
+          kind: "compacted",
+          summaryId: `${session.id}-summary-${revision}`,
+          revision,
+          turnsCovered: ended,
+          trigger: "manual",
+          placement: "after",
+        });
+      }
       return { run: detail(run), result } as never;
     },
   };

@@ -17,6 +17,7 @@ import { MemoryLabelOrigin, MemoryLabelPurpose, newSessionMemoryLabel } from "./
 import { MemoryLabelsMode } from "./records/Settings";
 import { memoryLabelsOf, registerMemoryLabel } from "./services/SessionMemoryLabels";
 import { SummaryTrigger, newSessionSummary, newSessionTurnSummary } from "./records/Summary";
+import { SeparatorKind, type TurnSeparator, appendTurnSeparator } from "./Separators";
 import { VectorOwnerKind, newEmbeddingJob } from "./records/Embedding";
 import type { SessionTurn } from "./records/Turn";
 import type { ISessionUnitOfWork } from "./repositories";
@@ -38,6 +39,7 @@ export type ProjectionScope = {
   readonly offering: OfferingPrices | null;
   readonly summaryTrigger: SummaryTrigger;
   readonly operationRetention?: number;
+  readonly onSeparator?: ((separator: TurnSeparator) => Promise<void> | void) | null;
 };
 
 export type ProjectedRefs = Readonly<Record<string, unknown>>;
@@ -126,6 +128,22 @@ async function summary(
     turnsCovered: covered.length,
   });
   await scope.uow.summaries.add(added);
+  const target = await scope.uow.turns.get(scope.turnId);
+  if (target !== null) {
+    const separator: TurnSeparator = {
+      kind: SeparatorKind.Compacted,
+      summaryId: added.id,
+      revision: added.revision,
+      turnsCovered: added.turnsCovered,
+      trigger: added.trigger,
+      placement: added.trigger === SummaryTrigger.Manual ? "after" : "before",
+    };
+    appendTurnSeparator(target, separator);
+    await scope.uow.turns.save(target);
+    if (scope.onSeparator !== undefined && scope.onSeparator !== null) {
+      await scope.onSeparator(separator);
+    }
+  }
   return { summaryId: added.id, summaryRevision: added.revision };
 }
 

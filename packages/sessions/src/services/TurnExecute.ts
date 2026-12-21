@@ -203,6 +203,9 @@ export async function* executeClaimed(
       screen: env.screen,
       offering: offeringPricesOf(env.client),
       hooks: env.hooks,
+      onSeparator: async (separator) => {
+        await events.emit(TurnSeparatorEventSchema, { separator });
+      },
     });
     const sourceJournal = journal;
     // The agent still receives the recorded input, with any model-only workflow note.

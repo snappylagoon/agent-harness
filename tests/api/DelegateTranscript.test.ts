@@ -44,3 +44,43 @@ test("the API lists a delegate's model and opens its transcript with a tool imag
     await client.close();
   }
 }, 20_000);
+
+test("compaction summary messages are omitted from API transcripts while keeping normal user messages", async () => {
+  const { AiSummarizedSchema, stepMessage } = await import("@agent-harness/agent/records/Messages");
+  const { aiMessageFromText } = await import("@agent-harness/core");
+  const { host, url } = await startServer();
+  const { session } = await host.createSession({ caller: ANN });
+  const { turn } = await host.generate({ caller: ANN, sessionId: session.id, message: "Hello before compaction" });
+  const summaryId = newId();
+  const summaryMessage = aiMessageFromText(AiRole.USER, "Summary of the earlier conversation:\n\nCondensed history", { id: summaryId });
+  const summarizedStep = stepMessage([
+    AiSummarizedSchema.parse({
+      node: "summaries.session",
+      summaryMessageId: summaryId,
+      body: "Condensed history",
+      covers: ["msg-1"],
+      address: "fake:scripted",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    }),
+  ], { id: newId() });
+  await host.withEnv(async ({ uow }) => {
+    const sequence = await uow.messages.count(turn.id);
+    await uow.messages.append(sessionMessageOf(turn.id, sequence, summaryMessage));
+    await uow.messages.append(sessionMessageOf(turn.id, sequence + 1, summarizedStep));
+    await uow.commit();
+  });
+
+  const client = createClient({ baseUrl: url, token: "agha_ann_secret" });
+  try {
+    const [transcript, detail] = await Promise.all([
+      client.sessions.transcript({ sessionId: session.id }),
+      client.turns.get({ sessionId: session.id, turnId: turn.id }),
+    ]);
+    for (const messages of [transcript.items[0]?.messages, detail.messages]) {
+      expect(messages?.some((row) => row.id === summaryId)).toBe(false);
+      expect(messages?.some((row) => row.message.role === "user")).toBe(true);
+    }
+  } finally {
+    await client.close();
+  }
+}, 20_000);

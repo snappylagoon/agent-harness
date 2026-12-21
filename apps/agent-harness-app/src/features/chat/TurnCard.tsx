@@ -15,7 +15,7 @@ import { MessageStop } from "./StopButton";
 import { Slot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
 import type { Cycles } from "./Versions";
-import { TurnSeparators } from "./Separators";
+import { TurnSeparators, isAfterSeparator } from "./Separators";
 import { SkillLoadedRows, SkillToolsRows } from "./SkillLoadedRow";
 import { TurnMessages } from "./TurnMessages";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
@@ -128,13 +128,17 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
       </TooltipGroup>
     );
 
+  const beforeSeparators = view.separators.filter((separator) => !isAfterSeparator(separator));
+  const afterSeparators = view.separators.filter(isAfterSeparator);
+
   return (
     <article ref={articleRef} className="flex flex-col gap-3" data-turn={view.turnId} data-state={view.state}>
       <Slot slot={UiSlot.TurnBefore} ctx={turnContext} />
-      <TurnSeparators separators={view.separators} modelName={modelName} />
+      <TurnSeparators separators={beforeSeparators} modelName={modelName} />
       <SkillLoadedRows loads={view.skillLoads} />
       <SkillToolsRows checks={view.skillChecks} />
       <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} harnessName={harnessName} beforeAnswer={beforeAnswer} councilRun={councilRun} />
+      <TurnSeparators separators={afterSeparators} modelName={modelName} />
       <Slot slot={UiSlot.TurnAfter} ctx={turnContext} />
     </article>
   );

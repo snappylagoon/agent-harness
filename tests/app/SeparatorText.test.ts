@@ -32,6 +32,10 @@ describe("the words of a separator", () => {
     [{ kind: "folder_added", path: "C:/w/api", branch: "main" }, "Folder added: C:/w/api (main)"],
     [{ kind: "folder_added", path: "C:/w/notes", branch: null }, "Folder added: C:/w/notes"],
     [{ kind: "day_gap", fromDay: "2026-12-02", toDay: "2026-12-05", days: 3 }, "Saturday 5 December 2026 (3 days later)"],
+    [{ kind: "compacted", summaryId: "sum_1", revision: 2, turnsCovered: 4, trigger: "tokens", placement: "before" }, "Context compacted · 4 turns summarised"],
+    [{ kind: "compacted", summaryId: "sum_2", revision: 1, turnsCovered: 1, trigger: "manual", placement: "after" }, "Context compacted · 1 turn summarised"],
+    [{ kind: "compacted", summaryId: "sum_3", revision: 3, turnsCovered: 0, trigger: "tokens", placement: "before" }, "Context compacted · revision 3"],
+    [{ kind: "compacted", summaryId: null, revision: null, turnsCovered: 0, trigger: "tokens", placement: "before" }, "Context compacted"],
   ] as const)("%o reads %s", (separator, text) => {
     expect(separatorLabel(separator as never, name)).toBe(text);
   });
@@ -41,6 +45,7 @@ describe("the live feed keeps the separators it knows", () => {
   test.each([
     [{ kind: "branch_changed", path: "C:/w/shop", from: "main", to: "dev" }, 1],
     [{ kind: "folder_added", path: "C:/w/api", branch: null }, 1],
+    [{ kind: "compacted", summaryId: "sum_1", revision: 1, turnsCovered: 2, trigger: "tokens", placement: "before" }, 1],
     [{ kind: "not_a_kind" }, 0],
   ])("%o: %i kept", (separator, kept) => {
     const state = reduceFeed(emptyLiveTurn("hi", "t1"), { e: { kind: "turn.separator", separator } } as never);

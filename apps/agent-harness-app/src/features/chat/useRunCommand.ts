@@ -41,7 +41,10 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
       const work = staleOf(effects).map((scope) => {
         switch (scope) {
           case Stale.Sessions:
-            return queries.invalidateQueries({ queryKey: keys.sessions.all });
+            return Promise.all([
+              queries.invalidateQueries({ queryKey: keys.sessions.all }),
+              queries.invalidateQueries({ queryKey: keys.tree.all }),
+            ]);
           case Stale.Approvals:
             return queries.invalidateQueries({ queryKey: keys.approvals.all });
           case Stale.Memory:

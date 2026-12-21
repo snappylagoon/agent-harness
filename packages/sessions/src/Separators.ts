@@ -9,6 +9,7 @@ export const SeparatorKind = {
   Branched: "branched",
   FolderAdded: "folder_added",
   BranchChanged: "branch_changed",
+  Compacted: "compacted",
 } as const;
 export type SeparatorKind = (typeof SeparatorKind)[keyof typeof SeparatorKind];
 
@@ -35,6 +36,14 @@ export const TurnSeparatorSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal(SeparatorKind.FolderAdded), path: z.string(), branch: z.string().nullable() }),
   z.strictObject({ kind: z.literal(SeparatorKind.BranchChanged), path: z.string(), from: z.string().nullable(), to: z.string().nullable() }),
+  z.strictObject({
+    kind: z.literal(SeparatorKind.Compacted),
+    summaryId: z.string().nullable().default(null),
+    revision: z.number().int().min(1).nullable().default(null),
+    turnsCovered: z.number().int().min(0).default(0),
+    trigger: z.enum(["tokens", "manual"]).default("tokens"),
+    placement: z.enum(["before", "after"]).default("before"),
+  }),
 ]);
 export type TurnSeparator = z.infer<typeof TurnSeparatorSchema>;
 
@@ -151,6 +160,12 @@ export function separatorsOfTurn(turn: SessionTurn): TurnSeparator[] {
   });
 }
 
+export function appendTurnSeparator(turn: SessionTurn, separator: TurnSeparator): TurnSeparator[] {
+  const next = [...separatorsOfTurn(turn), separator];
+  turn.snapshot = { ...turn.snapshot, separators: next };
+  return next;
+}
+
 export function factsOfLast(turns: readonly SessionTurn[]): SeparatorFacts | null {
   const last = turns.findLast((turn) => turn.model !== null);
   return last === undefined ? null : factsOfTurn(last);
@@ -182,6 +197,16 @@ export function describeSeparator(separator: TurnSeparator): string {
     return separator.days === 1
       ? `next day: ${separator.fromDay} to ${separator.toDay}`
       : `${separator.days} days later: ${separator.fromDay} to ${separator.toDay}`;
+  }
+  if (separator.kind === SeparatorKind.Compacted) {
+    const parts = ["context compacted"];
+    if (separator.revision !== null) {
+      parts.push(`revision ${separator.revision}`);
+    }
+    if (separator.turnsCovered > 0) {
+      parts.push(separator.turnsCovered === 1 ? "1 turn" : `${separator.turnsCovered} turns`);
+    }
+    return parts.join(", ");
   }
   const parts: string[] = [];
   if (separator.harness !== null) {

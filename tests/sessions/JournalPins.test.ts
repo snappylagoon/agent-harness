@@ -91,7 +91,7 @@ describe("the labels the model may put on a fact (operations.memory.options.labe
 });
 
 describe("the summary a run projects", () => {
-  test("a summary of the policy's timeline is a revision naming the last turn it covers, and revisions count up", async () => {
+  test("a summary of the policy's timeline is a revision naming the last turn it covers, revisions count up, and a compacted separator is stored", async () => {
     const w = await world({ summary: true });
     await w.journal.record(userMessage("m1", "first"));
     for (const [id, gist] of [["sum-1", "the gist"], ["sum-2", "the gist again"]] as const) {
@@ -100,6 +100,11 @@ describe("the summary a run projects", () => {
     }
     const latest = await w.uow.summaries.latest(w.session.id, w.timeline.id);
     expect(latest).toMatchObject({ revision: 2, throughTurnId: w.turn.id, content: "the gist again", tokenCount: 3, replacedTokenCount: 7 });
+    const storedTurn = await w.uow.turns.get(w.turn.id);
+    expect(storedTurn?.snapshot["separators"]).toEqual([
+      expect.objectContaining({ kind: "compacted", revision: 1, turnsCovered: 1, trigger: "tokens", placement: "before" }),
+      expect.objectContaining({ kind: "compacted", summaryId: latest?.id, revision: 2, turnsCovered: 1, trigger: "tokens", placement: "before" }),
+    ]);
   });
 });
 

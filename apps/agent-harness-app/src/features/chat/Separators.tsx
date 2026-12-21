@@ -37,6 +37,10 @@ function BranchedDivider({ sessionId, timelineId }: { readonly sessionId: string
   );
 }
 
+export function isAfterSeparator(separator: TurnSeparator): boolean {
+  return separator.kind === "compacted" && separator.placement === "after";
+}
+
 export function TurnSeparators({ separators, modelName }: { readonly separators: readonly TurnSeparator[]; readonly modelName: (address: string) => string }) {
   return (
     <>

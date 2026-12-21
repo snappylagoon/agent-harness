@@ -105,5 +105,19 @@ export function separatorsTests(): void {
       const link = within(chat.view.container.querySelector<HTMLElement>("[data-separator=branched]")!).getByRole("link", { name: "first" });
       expect(link.getAttribute("href")).toContain(`/sessions/${session.id}`);
     });
+
+    test("manual compaction adds a compacted divider after the last turn", async () => {
+      const connection = connectionOf();
+      const { session } = await connection.client.sessions.create({});
+      await say(connection.client, session.id, "first");
+      await say(connection.client, session.id, "second");
+      await connection.client.commands.run({ sessionId: session.id, command: "compact" });
+      const chat = await openChat(connection, session.id);
+      expect(chat.dividers()).toEqual([[], ["Context compacted · 2 turns summarised"]]);
+      const secondTurn = chat.view.container.querySelectorAll<HTMLElement>("article[data-turn]")[1]!;
+      const separator = secondTurn.querySelector<HTMLElement>("[data-separator=compacted]")!;
+      const reply = within(secondTurn).getByText("You said: second");
+      expect(Boolean(reply.compareDocumentPosition(separator) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    });
   });
 }

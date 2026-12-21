@@ -1,5 +1,6 @@
 import { AiMessageSchema, assertNever } from "@agent-harness/core";
 import { WireErrorCode } from "@agent-harness/protocol";
+import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 
 import { ApiError } from "./Errors";
 import type { AiMessage } from "@agent-harness/core";
@@ -102,10 +103,33 @@ type TranscriptTurnOf = Awaited<ReturnType<IHost["getTurn"]>>;
 
 export function transcriptTurnView(turn: TranscriptTurnOf): TranscriptTurnOf {
   const shown = new Set(["text", "reasoning", "tool_use", "tool_result", "file"]);
+  const nonRetryableCalls = new Set(
+    turn.toolCalls
+      .filter((stored) => (stored.call.error as { retryable?: unknown } | null | undefined)?.retryable === false)
+      .map((stored) => stored.toolUseId),
+  );
+  const hidden = new Set<string>();
+  for (const entry of turn.messages) {
+    if (entry.message.role.sent) continue;
+    for (const part of entry.message.content) {
+      if (part.kind !== "extension") continue;
+      const ext = part as Readonly<Record<string, unknown>>;
+      if (ext["type"] === SUMMARIZED_EXTENSION && typeof ext["summaryMessageId"] === "string") {
+        hidden.add(ext["summaryMessageId"]);
+      } else if (
+        ext["type"] === REPAIR_REQUESTED_EXTENSION &&
+        typeof ext["messageId"] === "string" &&
+        Array.isArray(ext["toolUseIds"]) &&
+        ext["toolUseIds"].some((id) => typeof id === "string" && nonRetryableCalls.has(id))
+      ) {
+        hidden.add(ext["messageId"]);
+      }
+    }
+  }
   return {
     ...turn,
     messages: turn.messages
-      .filter((entry) => entry.message.role.sent)
+      .filter((entry) => entry.message.role.sent && !hidden.has(entry.id) && (entry.message.id === null || !hidden.has(entry.message.id)))
       .map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.filter((part) => shown.has(part.kind)) } }))
       .filter((entry) => entry.message.content.length > 0) as never,
   };

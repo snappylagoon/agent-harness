@@ -44,5 +44,14 @@ export function separatorLabel(separator: TurnSeparator, modelName: (address: st
   if (separator.kind === WorkspaceSeparatorKind.FolderAdded) {
     return separator.branch === null ? `Folder added: ${separator.path}` : `Folder added: ${separator.path} (${separator.branch})`;
   }
+  if (separator.kind === "compacted") {
+    const parts = ["Context compacted"];
+    if (separator.turnsCovered > 0) {
+      parts.push(separator.turnsCovered === 1 ? "1 turn summarised" : `${separator.turnsCovered} turns summarised`);
+    } else if (separator.revision !== null) {
+      parts.push(`revision ${separator.revision}`);
+    }
+    return parts.join(" · ");
+  }
   return "Branched from another session";
 }

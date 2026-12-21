@@ -323,7 +323,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       return withTool(state, asDict(event["call"]), "succeeded");
     case FeedKind.turnSeparator: {
       const separator = asDict(event["separator"]);
-      return ["settings_changed", "day_gap", "branched", ...Object.values(WorkspaceSeparatorKind)].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;
+      return ["settings_changed", "day_gap", "branched", "compacted", ...Object.values(WorkspaceSeparatorKind)].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;
     }
     case FeedKind.skillLoaded: {
       const names = (value: unknown): string[] => asArray(value).filter((name): name is string => typeof name === "string" && name !== "");

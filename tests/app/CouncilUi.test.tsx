@@ -10,6 +10,7 @@ import { chat, type } from "./ComposerUi";
 import { COUNCIL_CONFIGURE_COMMAND, PersonalityCollection, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
 import type { CouncilBoardPreset, CouncilRun, RunState } from "@agent-harness/plugin-council/Ui";
 import { activeCouncil } from "@agent-harness/app/features/council/Council";
+import { CouncilSettings } from "@agent-harness/app/features/council/CouncilSettings";
 import { AgentBlockKind, parseAgentBlock } from "@agent-harness/app/features/chat/AgentBlocks";
 import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
@@ -60,6 +61,52 @@ function offerCouncil(client: ReturnType<typeof createDemoBackend>["client"]) {
     return { ...result, items: [...result.items, { ...result.items[0]!, id: "council", name: "council", kind: "action", plugin: "council", enabled: true, allowed: true, standing: "active" }] };
   });
 }
+
+test.each(["drag", "keyboard"] as const)("Council settings save member order after %s reordering", async (input) => {
+  const { client } = createDemoBackend({ validate: true });
+  const { items } = await client.plugins.list({});
+  const plugins = spyOn(client.plugins, "list").mockResolvedValue({
+    items: [{ ...items[0]!, id: "council", enabled: true, status: "mounted" }], nextCursor: null,
+  });
+  const create = mock(async (_preset: ReturnType<typeof builtInPreset>) => {});
+  const collection = spyOn(client.pluginData, "collection").mockReturnValue({
+    all: async function* () {},
+    create,
+  } as never);
+  try {
+    const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Council settings" }}>
+      <QueryClientProvider client={createQueryClient()}><CouncilSettings /></QueryClientProvider>
+    </ClientProvider>);
+    const region = await ui.findByRole("region", { name: "Council members" });
+    const board = within(region);
+    const handle = board.getByRole("button", { name: "Reorder Skeptic" });
+    if (input === "drag") {
+      const target = board.getByRole("group", { name: "Analyst" });
+      const hit = spyOn(document, "elementFromPoint").mockReturnValue(target);
+      try {
+        fireEvent.pointerDown(handle, { button: 0, pointerId: 1 });
+        fireEvent.pointerMove(region, { pointerId: 1 });
+        fireEvent.keyDown(handle, { key: "Escape" });
+        fireEvent.pointerUp(region, { pointerId: 1 });
+        expect(region.querySelector("fieldset")).toBe(target);
+        fireEvent.pointerDown(handle, { button: 0, pointerId: 2 });
+        fireEvent.pointerUp(region, { pointerId: 2 });
+      } finally {
+        hit.mockRestore();
+      }
+    } else {
+      fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    }
+    fireEvent.change(board.getByRole("textbox", { name: "Name for Skeptic" }), { target: { value: "Critic" } });
+    fireEvent.click(ui.getByRole("button", { name: "Save defaults" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[0]?.members.map((member) => member.role)).toEqual(["Critic", "Analyst", "Pragmatist"]);
+  } finally {
+    collection.mockRestore();
+    plugins.mockRestore();
+    client.close();
+  }
+});
 
 test("the composer sends its question and references with the edited Council board", async () => {
   const { client } = createDemoBackend({ validate: true });

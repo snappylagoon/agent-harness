@@ -1,12 +1,12 @@
 import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
+import { newId } from "@agent-harness/core/BrowserInput";
 import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, CouncilCollection, DEFAULT_PRESET, MemberKind, builtInPreset, presetSchema } from "@agent-harness/plugin-council/Ui";
-import type { Member, Preset } from "@agent-harness/plugin-council/Ui";
+import type { Preset } from "@agent-harness/plugin-council/Ui";
 import type { PluginRecord } from "@agent-harness/client-sdk";
 import { Button } from "@/components/ui/button";
-import { EntityPicker } from "@/components/ui/entity-picker";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,32 +14,39 @@ import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
 import { carryEffort, entryOf, isNonChatOffering } from "../chat/Models";
 import { useOfferings } from "../models/Offerings";
-import { CouncilModelPicker } from "./CouncilModelPicker";
+import { CouncilMemberBoard, type BoardMember } from "./CouncilMemberBoard";
 import { ModelPicker } from "../models/ModelPicker";
 import { PersonalityPicker } from "../personalities/PersonalityPicker";
-import { useAgentList } from "../pickers/Hooks";
 import { councilKeys, useCouncilPresets, useCouncilSettingsAvailable } from "./useCouncil";
 
 function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; readonly initial: Preset; readonly saved: PluginRecord<Preset> | undefined; readonly onSaved: (id: string) => void }) {
   const client = useClient();
   const queries = useQueryClient();
   const models = useOfferings();
-  const agents = useAgentList();
   const offerings = (models.data ?? []).filter((model) => !isNonChatOffering(model)).map(entryOf);
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState<Omit<Preset, "members"> & { members: BoardMember[] }>(() => ({
+    ...initial,
+    members: initial.members.map((definition, index) => ({ id: String(index), definition })),
+  }));
   const [recordId, setRecordId] = useState(id);
-  const parsed = presetSchema.safeParse(draft);
+  const preset = { ...draft, members: draft.members.map(({ definition }) => definition) };
+  const parsed = presetSchema.safeParse(preset);
   const save = useMutation({ mutationFn: async () => {
-    const data = presetSchema.parse(draft);
+    const data = presetSchema.parse(preset);
     const collection = client.pluginData.collection<Preset>(COUNCIL_ID, CouncilCollection.Presets);
     if (saved === undefined) await collection.create(data, { id: recordId.trim(), scopeKind: "user" });
     else await collection.update(saved.id, data, { scopeKind: "user", version: saved.version });
   }, onSuccess: async () => { await queries.invalidateQueries({ queryKey: councilKeys.presets }); onSaved(recordId.trim()); } });
-  const memberChange = (index: number, member: Member) => setDraft({ ...draft, members: draft.members.map((one, at) => at === index ? member : one) });
-  const reorder = (index: number, offset: number) => {
-    const members = [...draft.members];
-    [members[index], members[index + offset]] = [members[index + offset]!, members[index]!];
-    setDraft({ ...draft, members });
+  const reorder = (id: string, target: string) => {
+    setDraft((current) => {
+      const from = current.members.findIndex((member) => member.id === id);
+      const to = current.members.findIndex((member) => member.id === target);
+      const moved = current.members[from];
+      if (moved === undefined || to < 0 || from === to) return current;
+      const members = current.members.filter((member) => member.id !== id);
+      members.splice(to, 0, moved);
+      return { ...current, members };
+    });
   };
   return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (parsed.success && recordId.trim() !== "") save.mutate(); }}>
     <fieldset disabled={save.isPending} className="space-y-4">
@@ -48,39 +55,18 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
       <section aria-label="Ordered Council members" className="space-y-3">
         <h3 className="font-medium">Default members</h3>
         <p className="text-xs text-muted-foreground">Runs use the first N members in this order. Agent members run with read-only tools.</p>
-        {draft.members.map((member, index) => <div key={index} className="space-y-2 rounded border p-3">
-          <div className="flex flex-wrap gap-2">
-            <Select value={member.kind} disabled={save.isPending} onValueChange={(kind) => {
-              const { role, systemPrompt, skills, tools, personality } = member;
-              if (kind === MemberKind.Agent) memberChange(index, { kind, agentId: agents.data?.[0]?.id ?? DEFAULT_PROJECT_AGENT, role, systemPrompt, skills, tools, personality });
-              if (kind === MemberKind.Model) memberChange(index, { kind, model: offerings[0]?.address ?? draft.chair, role, systemPrompt, skills, tools, personality });
-            }}>
-              <SelectTrigger aria-label={`Member ${index + 1} kind`}>{member.kind === MemberKind.Model ? "Model" : "Agent"}</SelectTrigger>
-              <SelectContent alignItemWithTrigger={false}>
-                <SelectItem value={MemberKind.Model}>Model</SelectItem><SelectItem value={MemberKind.Agent}>Agent</SelectItem>
-              </SelectContent>
-            </Select>
-            <div className="min-w-0 flex-1">
-              {member.kind === MemberKind.Agent
-                ? <EntityPicker kind="agents" ariaLabel={`Member ${index + 1} agent`} variant="popover" value={member.agentId} disabled={save.isPending} onChange={(agentId) => memberChange(index, { ...member, agentId, model: undefined, reasoning: undefined })} />
-                : null}
-              <CouncilModelPicker member={member} disabled={save.isPending} chatModel="" defaultLabel="Default model"
-                onChange={(next) => memberChange(index, next)} />
-            </div>
-          </div>
-          <PersonalityPicker value={member.personality} inherit={member.kind === MemberKind.Agent} disabled={save.isPending}
-            onChange={(personality) => memberChange(index, { ...member, personality })} />
-          <label className="block">Name<Input aria-label={`Member ${index + 1} name`} value={member.role ?? ""} maxLength={80} onChange={(event) => {
-            const { role: _role, ...identity } = member;
-            memberChange(index, event.target.value.trim() === "" ? identity : { ...identity, role: event.target.value });
-          }} /></label>
-          <div className="flex gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={index === 0} onClick={() => reorder(index, -1)} aria-label={`Move member ${index + 1} up`}>Up</Button>
-            <Button type="button" size="sm" variant="outline" disabled={index === draft.members.length - 1} onClick={() => reorder(index, 1)} aria-label={`Move member ${index + 1} down`}>Down</Button>
-            <Button type="button" size="sm" variant="ghost" disabled={draft.members.length === 1} onClick={() => setDraft({ ...draft, members: draft.members.filter((_, at) => at !== index) })}>Remove</Button>
-          </div>
-        </div>)}
-        <Button type="button" variant="outline" disabled={draft.members.length >= COUNCIL_BOARD_MAX_MEMBERS} onClick={() => setDraft({ ...draft, members: [...draft.members, { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT }] })}>Add member</Button>
+        <CouncilMemberBoard members={draft.members} disabled={save.isPending} sessionRoster={false} chatModel=""
+          onAdd={() => {
+            const member = { id: newId(), definition: { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT } };
+            setDraft({ ...draft, members: [...draft.members, member] });
+          }}
+          onRemove={(id) => {
+            const members = draft.members.filter((member) => member.id !== id);
+            const count = Math.min(draft.count, members.length);
+            setDraft({ ...draft, members, count, minimumReplies: Math.min(draft.minimumReplies, count) });
+          }}
+          onChange={(id, definition) => setDraft({ ...draft, members: draft.members.map((member) => member.id === id ? { id, definition } : member) })}
+          onMove={reorder} />
       </section>
       <div className="grid gap-3 sm:grid-cols-3">
         <label>Default count<Input aria-label="Council default count" type="number" min={1} max={Math.min(draft.members.length, COUNCIL_BOARD_MAX_MEMBERS)} value={draft.count} onChange={(event) => setDraft({ ...draft, count: Number(event.target.value) })} /></label>

@@ -37,7 +37,7 @@ The submitted message appears in a regular user bubble, followed by the expandab
 | Code Plan | Read-only agents | Implementation plan with file references |
 | Code Review | Read-only agents | Deduplicated findings ranked by severity |
 
-Choose a chair model and an ordered roster in **Settings → Council**. Edits to the board apply to the current run. Each run saves its question, resolved context, and roster.
+In **Settings → AI → Council**, use the same scrollable member cards as the composer to configure preset defaults. Drag the handle on each card to reorder members, or focus the handle and use the Left and Right arrow keys. Choose the default count and chair model, then select **Save defaults**. Edits in the composer apply to the current run. Each run saves its question, resolved context, and member configuration.
 
 Council members run as inspectable child sessions, including custom cards that only select a model. Council's workspace tools are file read, glob, and grep. The chair sees member roles and replies. Run details show identities, child sessions, and reported costs.
 

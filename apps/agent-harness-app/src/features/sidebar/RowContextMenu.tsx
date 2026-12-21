@@ -1,5 +1,6 @@
+import { useRender } from "@base-ui/react/use-render";
 import { ArchiveIcon, CheckCheckIcon, CodeIcon, CopyIcon, ExternalLinkIcon, KanbanIcon, PencilIcon, SettingsIcon, SquareIcon, SquareSplitHorizontalIcon, Trash2Icon, RobotArmIcon, Undo2Icon } from "lucide-react";
-import type { HTMLAttributes, MouseEvent, ReactNode } from "react";
+import type { HTMLAttributes, MouseEvent, ReactElement, ReactNode } from "react";
 import { Fragment, useState } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
@@ -32,19 +33,33 @@ export function menuPoint(event: Pick<MouseEvent, "clientX" | "clientY">, row: P
 
 export const virtualAnchor = ({ x, y }: Point) => ({ getBoundingClientRect: () => ({ x, y, left: x, top: y, right: x, bottom: y, width: 0, height: 0, toJSON: () => ({}) }) as DOMRect });
 
-export function RowContextMenu({ actions, label, run, className, rowProps, children }: { actions: readonly RowAction[]; label: string; run: (action: RowAction) => void; className?: string; rowProps?: HTMLAttributes<HTMLDivElement> & { "data-reveal"?: boolean }; children: ReactNode }) {
+export function RowContextMenu({ actions, label, run, className, rowProps, render, children }: {
+  actions: readonly RowAction[];
+  label: string;
+  run: (action: RowAction) => void;
+  className?: string;
+  rowProps?: HTMLAttributes<HTMLDivElement> & { "data-reveal"?: boolean };
+  render?: ReactElement;
+  children: ReactNode;
+}) {
   const [point, setPoint] = useState<Point | null>(null);
-  return (
-    <div
-      {...rowProps}
-      {...(className === undefined ? {} : { className })}
-      onContextMenu={(event) => {
+  const row = useRender({
+    defaultTagName: "div",
+    render,
+    props: {
+      ...rowProps,
+      className,
+      children,
+      onContextMenu: (event: MouseEvent<HTMLDivElement>) => {
         if (actions.length === 0) return;
         event.preventDefault();
         setPoint(menuPoint(event, event.currentTarget.getBoundingClientRect()));
-      }}
-    >
-      {children}
+      },
+    },
+  });
+  return (
+    <>
+      {row}
       <DropdownMenu open={point !== null} onOpenChange={(open) => (open ? undefined : setPoint(null))}>
         {point === null ? null : (
           <DropdownMenuContent aria-label={label} anchor={virtualAnchor(point)} side="bottom" align="start" sideOffset={0} className="w-48">
@@ -63,6 +78,6 @@ export function RowContextMenu({ actions, label, run, className, rowProps, child
           </DropdownMenuContent>
         )}
       </DropdownMenu>
-    </div>
+    </>
   );
 }

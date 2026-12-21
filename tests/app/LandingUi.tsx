@@ -130,13 +130,35 @@ export function landingTests(): void {
       const ui = open(`#/sessions/${second}`, connection);
       fireEvent.click(await ui.view.findByRole("button", { name: "Choose a session" }));
       const list = await waitFor(() => within(document.body).getByRole("listbox"));
-      const options = within(list).getAllByRole("option");
-      expect(options.map((option) => option.textContent)).toEqual(expect.arrayContaining(["s1", "s2", "All sessions"]));
-      expect(options.find((option) => option.textContent === "s2")!.getAttribute("data-checked")).toBe("true");
+      expect(await within(list).findByRole("option", { name: "s1" })).toBeTruthy();
+      expect(within(list).getByRole("option", { name: "All sessions" })).toBeTruthy();
+      expect(within(list).getByRole("option", { name: "s2" }).getAttribute("data-checked")).toBe("true");
       fireEvent.change(within(document.body).getByLabelText("Search sessions"), { target: { value: "s1" } });
       await waitUntilGone(() => within(list).queryByText("s2"));
       fireEvent.click(within(list).getByText("s1"));
       await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${first}`));
+    });
+
+    test("right-clicking a session option opens its actions and renames the clicked session", async () => {
+      const connection = demoConnection();
+      const [first, second] = await seed(connection, 2);
+      const ui = open(`#/sessions/${second}`, connection);
+      fireEvent.click(await ui.view.findByRole("button", { name: "Choose a session" }));
+      const list = await within(document.body).findByRole("listbox");
+      const option = await within(list).findByRole("option", { name: "s1" });
+      expect(option.querySelector("time")).not.toBeNull();
+      const before = window.location.hash;
+      fireEvent.contextMenu(option);
+      const menu = await within(document.body).findByRole("menu", { name: "Actions for s1" });
+      expect(window.location.hash).toBe(before);
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Rename" }));
+      const dialog = await within(document.body).findByRole("dialog", { name: "Rename session" });
+      const name = within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+      expect(name.value).toBe("s1");
+      fireEvent.change(name, { target: { value: "Renamed from the picker" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(async () => expect((await connection.client.sessions.get({ sessionId: first! })).session.title).toBe("Renamed from the picker"));
+      expect(window.location.hash).toBe(before);
     });
 
     test("the selector's All sessions entry opens the full list", async () => {

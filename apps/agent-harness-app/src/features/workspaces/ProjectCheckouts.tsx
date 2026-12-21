@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { GitBranchIcon, GitForkIcon, MonitorIcon } from "lucide-react";
 import { FadeText } from "@/components/ui/fade-text";
 import type { MethodResult } from "@agent-harness/client-sdk";
@@ -59,6 +60,19 @@ export function projectRootCheckout(branches: GitBranchList | undefined, externa
     workspace: null,
     branches: [...new Set(repos.map((repo) => repo.current ?? "Detached HEAD"))],
     worktrees: repos.flatMap((repo) => linked.has(checkoutPathKey(repo.path)) ? [repo.path] : []),
+  };
+}
+
+export function useSessionCheckouts(projectId: string | null): (id: string) => Checkout | undefined {
+  const workspaces = useProjectWorkspaceList(projectId).data;
+  const rootBranches = useProjectBranchList(projectId).data;
+  const boundWorkspaces = useMemo(() => workspacesBySession(workspaces?.items ?? []), [workspaces]);
+  const rootCheckout = useMemo(() => projectRootCheckout(rootBranches, workspaces?.external ?? []), [rootBranches, workspaces]);
+  return (id) => {
+    if (workspaces === undefined) return undefined;
+    const workspace = boundWorkspaces.get(id);
+    if (workspace !== undefined) return workspaceCheckout(workspace.name, workspace);
+    return rootCheckout.branches.length === 0 && rootCheckout.worktrees.length === 0 ? undefined : rootCheckout;
   };
 }
 

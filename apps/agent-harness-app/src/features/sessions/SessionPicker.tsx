@@ -1,85 +1,129 @@
 import { FadeText } from "@/components/ui/fade-text";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronsUpDownIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
+import { DelegateState } from "@agent-harness/client-sdk";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
+import { navigate } from "../../router/Router";
+import { SESSIONS_ALL_ROUTE, SESSIONS_ROUTE } from "../../screens/sessions/paths";
+import { useWaiting } from "../approvals/Approvals";
+import { sessionSearchText } from "../palette/Palette";
+import { useFlag } from "../settings/Flags";
+import { useAttentionTiers } from "../sidebar/AttentionTiers";
+import { useSidebarProject } from "../sidebar/CurrentProject";
+import { SortMode, rowIndicatorOf, sessionTitle } from "../sidebar/Grouping";
+import type { SessionRow } from "../sidebar/Grouping";
+import { useRowActionRunner } from "../sidebar/RowActions";
+import { RowContextMenu } from "../sidebar/RowContextMenu";
+import { rowActions, rowKind } from "../sidebar/RowMenu";
+import { useScopedSessions } from "../sidebar/ScopedSessions";
+import { SessionRowDetails, SessionRowTitle } from "../sidebar/SessionRow";
+import { useSortMode } from "../sidebar/SortPref";
 import { StateBadge } from "../subagents/StateBadge";
 import { stateOf } from "../subagents/States";
+import type { AgentView, SubAgent } from "../subagents/States";
 import { useSubAgents } from "../subagents/useSubAgents";
-import { pickerGroups } from "./PickerGroups";
-import { sessionSearchText } from "../palette/Palette";
-import { navigate, pathFor } from "../../router/Router";
-import { SESSIONS_ALL_ROUTE, SESSION_ROUTE } from "../../screens/sessions/paths";
+import { useSessionCheckouts } from "../workspaces/ProjectCheckouts";
 import { openSession } from "./BackButton";
-import { useSidebarProject } from "../sidebar/CurrentProject";
-import { useScopedSessions } from "../sidebar/ScopedSessions";
+import { pickerGroups } from "./PickerGroups";
+import { useSessionMenu } from "./SessionMenu";
 
+function PickerRows({ currentId, projectId, parent, children, rootId, sessions, close, handlers }: {
+  currentId: string;
+  projectId: string | null;
+  parent: SessionRow | null;
+  children: readonly SubAgent[];
+  rootId: string;
+  sessions: readonly SessionRow[];
+  close: () => void;
+  handlers: ReturnType<typeof useSessionMenu>["handlers"];
+}) {
+  const checkoutOf = useSessionCheckouts(projectId);
+  const dock = useFlag("dockEnabled");
+  const tiers = useAttentionTiers(projectId).data;
+  const smart = useSortMode() === SortMode.Smart;
+  const waiting = useWaiting().data;
+  const needsApproval = useMemo(() => new Set((waiting ?? []).map((item) => item.sessionId)), [waiting]);
+  const run = useRowActionRunner();
+  const go = (action: () => void) => {
+    close();
+    action();
+  };
+  const item = (row: SessionRow, options: { parent?: true; child?: AgentView } = {}) => {
+    const current = row.id === currentId;
+    const title = options.parent ? `Parent: ${sessionTitle(row)}` : sessionTitle(row);
+    const tier = tiers?.get(row.id);
+    const actions = rowActions(rowKind({ subAgent: options.child !== undefined, inProject: projectId !== null }), {
+      dock,
+      running: options.child?.state === DelegateState.Working || options.child?.state === DelegateState.Blocked,
+      unseen: options.child?.state === DelegateState.Done,
+    });
+    return (
+      <RowContextMenu key={row.id} label={`Actions for ${sessionTitle(row)}`} actions={actions}
+        run={(action) => go(() => run(action, { id: row.id, rootId: options.child === undefined ? null : rootId, dialogs: handlers(row) }))}
+        render={<CommandItem aria-label={title} value={`${options.parent ? "Parent " : ""}${sessionSearchText(row)}`}
+          data-checked={current} onSelect={() => go(() => openSession(row.id))} />}>
+        <div className="min-w-0 flex-1">
+          <SessionRowTitle row={row} title={title} approval={needsApproval.has(row.id)} indicator={rowIndicatorOf(tier?.tier, current)}
+            badge={options.child === undefined ? undefined : <StateBadge view={options.child} />} />
+          <SessionRowDetails row={row} tier={smart ? tier : undefined} checkout={checkoutOf(row.id)} />
+        </div>
+      </RowContextMenu>
+    );
+  };
+
+  return (
+    <CommandList>
+      <CommandEmpty>No session matches.</CommandEmpty>
+      {parent === null ? null : <CommandGroup>{item(parent, { parent: true })}</CommandGroup>}
+      {children.length === 0 ? null : <CommandGroup heading="Sub-agents">{children.map((child) => item(child, { child: stateOf(child) }))}</CommandGroup>}
+      <CommandGroup heading="Sessions">{sessions.map((session) => item(session))}</CommandGroup>
+      <CommandSeparator alwaysRender />
+      <CommandGroup forceMount>
+        <CommandItem value="All sessions" forceMount onSelect={() => go(() => navigate(SESSIONS_ALL_ROUTE))}>
+          All sessions
+        </CommandItem>
+      </CommandGroup>
+    </CommandList>
+  );
+}
 
 export function SessionPicker({ currentId, title }: { currentId: string; title: string }) {
   const [open, setOpen] = useState(false);
-  const sessions = useScopedSessions(useSidebarProject());
+  const projectId = useSidebarProject();
+  const sessions = useScopedSessions(projectId);
   const client = useClient();
   const own = useQuery({ queryKey: keys.sessions.get(currentId), queryFn: () => client.sessions.get({ sessionId: currentId }), retry: false });
   const parentId = own.data?.session.parentSessionId ?? null;
   const parentSession = useQuery({ queryKey: keys.sessions.get(parentId ?? ""), queryFn: () => client.sessions.get({ sessionId: parentId as string }), enabled: parentId !== null, retry: false });
-  const subAgents = useSubAgents(parentId ?? currentId);
+  const rootId = parentId ?? currentId;
+  const subAgents = useSubAgents(rootId);
   const { parent, subAgents: children } = pickerGroups({
     currentId,
-    parent: parentId !== null && parentSession.isSuccess ? { id: parentId, title: parentSession.data.session.title ?? null } : null,
+    parent: parentId !== null ? parentSession.data?.session ?? null : null,
     children: subAgents.children,
   });
-  const go = (action: () => void): void => {
-    setOpen(false);
-    action();
-  };
+  const { handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<button type="button" aria-label="Choose a session" className="flex h-(--chrome-control-height) min-w-16 max-w-[min(20rem,50cqw)] items-center whitespace-nowrap gap-1.5 rounded-lg px-2 text-base font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" />}>
-        <FadeText className="min-w-0">{title}</FadeText>
-        <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" />
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 p-0">
-        <Command>
-          <CommandInput placeholder="Search sessions" aria-label="Search sessions" />
-          <CommandList>
-            <CommandEmpty>No session matches.</CommandEmpty>
-            {parent !== null && (
-              <CommandGroup>
-                <CommandItem value={`Parent ${sessionSearchText(parent)}`} onSelect={() => go(() => openSession(parent.id))}>
-                  <FadeText>Parent: {parent.title ?? "Untitled session"}</FadeText>
-                </CommandItem>
-              </CommandGroup>
-            )}
-            {children.length > 0 && (
-              <CommandGroup heading="Sub-agents">
-                {children.map((child) => (
-                  <CommandItem key={child.id} value={sessionSearchText(child)} data-checked={child.id === currentId} onSelect={() => go(() => navigate(pathFor(SESSION_ROUTE, { id: child.id })))}>
-                    <FadeText>{child.title ?? "Untitled session"}</FadeText>
-                    <StateBadge view={stateOf(child)} />
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-            <CommandGroup heading="Sessions">
-              {(sessions.data ?? []).map((session) => (
-                <CommandItem key={session.id} value={sessionSearchText(session)} data-checked={session.id === currentId} onSelect={() => go(() => openSession(session.id))}>
-                  <FadeText>{session.title ?? "Untitled session"}</FadeText>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-            <CommandSeparator alwaysRender />
-            <CommandGroup forceMount>
-              <CommandItem value="All sessions" forceMount onSelect={() => go(() => navigate(SESSIONS_ALL_ROUTE))}>
-                All sessions
-              </CommandItem>
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger render={<button type="button" aria-label="Choose a session" className="flex h-(--chrome-control-height) min-w-16 max-w-[min(20rem,50cqw)] items-center whitespace-nowrap gap-1.5 rounded-lg px-2 text-base font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" />}>
+          <FadeText className="min-w-0">{title}</FadeText>
+          <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" />
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] p-0">
+          <Command>
+            <CommandInput placeholder="Search sessions" aria-label="Search sessions" />
+            <PickerRows currentId={currentId} projectId={projectId} parent={parent} children={children}
+              rootId={rootId} sessions={sessions.data ?? []} close={() => setOpen(false)} handlers={handlers} />
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {dialogs}
+    </>
   );
 }

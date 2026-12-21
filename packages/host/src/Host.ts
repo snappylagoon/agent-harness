@@ -37,6 +37,7 @@ import { registryClient } from "@agent-harness/plugin-providers";
 import type { CouncilPort } from "@agent-harness/plugin-council";
 import { COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council";
 import { councilPort } from "./CouncilPort";
+import { reconcileMemberOf } from "./CouncilMembers";
 import { initializePersonalities } from "./Personalities";
 import { councilTurnWorkflow } from "./CouncilTurns";
 import { AccountUsageState } from "./methods/AccountUsage";
@@ -1365,6 +1366,13 @@ class Host implements IHost {
   async promoteBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(env => automationCatalogue.promoteBrowserCapture(env, input, this.browserAutomationRelay.authority())); }
   private automationDriver: AutomationRunDriver | undefined;
   private automationConsumer: ConsumerHandle | undefined;
+  private councilMemberConsumer: ConsumerHandle | undefined;
+  private async openCouncilMembers(): Promise<void> {
+    const bus = await this.bus() as StoredBus;
+    this.councilMemberConsumer ??= await bus.consumer(`council-members-${this.worker}`, [EventType.TurnStarted, EventType.TurnEnded, EventType.TurnFailed, EventType.TurnCancelled], async event => {
+      await reconcileMemberOf(this, event).catch((error: unknown) => console.warn("Council member could not be followed", error));
+    });
+  }
   private async openAutomation(): Promise<void> {
     this.automationDriver ??= new AutomationRunDriver({ transaction: work => this.withEnv(work), executor: createManagedExecutor(), activatedBundleSha256: null, workerId: this.worker, tenant: this.tenant, report: () => this.report({ kind: "failed", loop: HostLoop.Recovery, error: new Error("Automation effect reconciliation failed; inspect the session run status") }) });
     const driver = this.automationDriver;
@@ -1936,6 +1944,7 @@ class Host implements IHost {
     }
     this.advance("start");
     await this.openAutomation();
+    await this.openCouncilMembers();
     if (loops.embedding !== false && (this.embedding() !== null || liveExtractors(this.kernel.root) !== null)) {
       this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, tick: () => this.drain() });
       this.running.push(HostLoop.Embedding);
@@ -2192,6 +2201,7 @@ class Host implements IHost {
     await this.browserAutomationRelay.closeInputs();
     await this.computerAutomationRelay.closeInputs();
     await this.automationConsumer?.stop();
+    await this.councilMemberConsumer?.stop();
     await this.automationDriver?.stopOwned();
     this.advance("dispose");
     this.stopConfigHooks();

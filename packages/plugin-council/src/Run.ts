@@ -34,10 +34,13 @@ export interface Reply {
   readonly endedAt?: string;
 }
 
-type Settled =
+export type Settled =
   | { readonly status: typeof MemberStatus.Completed; readonly reply: Reply }
   | { readonly status: typeof MemberStatus.Failed; readonly reason: string }
   | { readonly status: typeof MemberStatus.TimedOut | typeof MemberStatus.Canceled };
+
+/** What a member's own session says now: a turn is running, or its latest turn ended. */
+export type MemberOutcome = { readonly kind: "working" } | { readonly kind: "settled"; readonly result: Settled };
 
 export type MemberState = { readonly status: typeof MemberStatus.Pending } | Settled;
 
@@ -82,6 +85,7 @@ export interface CouncilRun {
 export const RunEventKind = {
   Started: "started",
   MemberSettled: "member_settled",
+  MemberReopened: "member_reopened",
   ChairCompleted: "chair_completed",
   ChairFailed: "chair_failed",
   ChairRetried: "chair_retried",
@@ -93,6 +97,7 @@ export const RunEventKind = {
 export type RunEvent =
   | { readonly kind: typeof RunEventKind.Started; readonly count: number }
   | { readonly kind: typeof RunEventKind.MemberSettled; readonly index: number; readonly result: Settled }
+  | { readonly kind: typeof RunEventKind.MemberReopened; readonly index: number }
   | { readonly kind: typeof RunEventKind.ChairRetried | typeof RunEventKind.Canceled | typeof RunEventKind.WorkerLost }
   | { readonly kind: typeof RunEventKind.ChairCompleted; readonly attempt: number; readonly answer: Reply; readonly mode?: CouncilRunMode }
   | { readonly kind: typeof RunEventKind.ChairFailed; readonly attempt: number }
@@ -123,6 +128,19 @@ export function stepRun(state: RunState, event: RunEvent, minimumReplies: number
       return members.every((member) => member.status !== MemberStatus.Pending)
         ? ready(members, minimumReplies)
         : { ...state, members };
+    }
+    case RunEventKind.MemberReopened: {
+      // A member that failed or timed out runs again (its own session got a new turn): it is working again, and the run waits for it.
+      const reopened = (members: readonly MemberState[]): MemberState[] => members.map((member, index) => index === event.index ? { status: MemberStatus.Pending } : member);
+      if (state.phase === RunPhase.Deliberating) {
+        const was = state.members[event.index]?.status;
+        return was === MemberStatus.Failed || was === MemberStatus.TimedOut ? { ...state, members: reopened(state.members) } : state;
+      }
+      if (state.phase === RunPhase.Failed && state.failure.kind === "quorum") {
+        const was = state.members[event.index]?.status;
+        return was === MemberStatus.Failed || was === MemberStatus.TimedOut ? { phase: RunPhase.Deliberating, members: reopened(state.members) } : state;
+      }
+      return state;
     }
     case RunEventKind.ChairCompleted:
       return state.phase === RunPhase.Synthesizing && state.attempt === event.attempt

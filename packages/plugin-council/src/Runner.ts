@@ -9,7 +9,7 @@ import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, COUNCIL_R
 import type { CouncilReference, CouncilRoster, CouncilSessionRoster, Member } from "./Config";
 import type { CouncilBrief, CouncilOrigin, CouncilPort } from "./Port";
 import { CouncilQuestionStatus, CouncilRunMode, DeliveryState, MemberStatus, RunEventKind, RunPhase, stepRun } from "./Run";
-import type { CouncilQuestion, CouncilRun, Reply, RunEvent, RunState } from "./Run";
+import type { CouncilQuestion, CouncilRun, MemberOutcome, Reply, RunEvent, RunState } from "./Run";
 
 interface StoredRun extends CouncilRun {
   readonly brief: CouncilBrief;
@@ -21,6 +21,7 @@ interface ActiveRun {
   readonly scope: PluginScope;
   readonly controller: AbortController;
   transitions: Promise<unknown>;
+  readonly changed: Set<() => void>;
 }
 
 type StartInput = {
@@ -180,7 +181,7 @@ export class CouncilRunner {
         release();
         return run.id;
       }
-      const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve() };
+      const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve(), changed: new Set() };
       this.launch(active, release, () => this.deliberate(port, active, mode.kind === CouncilRunMode.Conversation ? mode.chairTurn : undefined), conversation ? mode.settled : undefined);
       return run.id;
     } catch (error) {
@@ -218,7 +219,7 @@ export class CouncilRunner {
     if (run.mode === CouncilRunMode.Conversation) return false;
     const active: ActiveRun = {
       run: { ...run, brief: { ...run.brief, origin: { ...run.brief.origin, caller: input.caller } } },
-      version: stored.version, scope, controller: new AbortController(), transitions: Promise.resolve(),
+      version: stored.version, scope, controller: new AbortController(), transitions: Promise.resolve(), changed: new Set(),
     };
     if (run.state.phase === RunPhase.Completed && run.state.delivery !== DeliveryState.Delivered) {
       const state = run.state;
@@ -268,6 +269,7 @@ export class CouncilRunner {
         active.run = { ...active.run, ...patch };
         active.version = row.version;
       }
+      for (const wake of [...active.changed]) wake();
       return active.run;
     });
     active.transitions = next.catch(() => undefined);
@@ -392,6 +394,55 @@ export class CouncilRunner {
       }
       await this.transition(active, { kind: RunEventKind.MemberSettled, index, result });
     }));
+    await this.untilSettled(active);
+  }
+
+  /** A member that failed can run again in its own session: the run keeps waiting while any member is working. */
+  private async untilSettled(active: ActiveRun): Promise<void> {
+    const working = (): boolean => active.run.state.phase === RunPhase.Deliberating && active.run.state.members.some((member) => member.status === MemberStatus.Pending);
+    while (working() && !active.controller.signal.aborted) {
+      await new Promise<void>((resolve) => {
+        const wake = (): void => { active.changed.delete(wake); active.controller.signal.removeEventListener("abort", wake); resolve(); };
+        active.changed.add(wake);
+        active.controller.signal.addEventListener("abort", wake, { once: true });
+      });
+    }
+  }
+
+  private readonly reconciling = new Map<string, Promise<unknown>>();
+
+  /** Follow a member's own session: a failed member whose session runs again is working again, and settles when that turn ends. */
+  reconcileMember(port: CouncilPort, input: { readonly sessionId: string; readonly runId: string; readonly index: number; readonly outcome: MemberOutcome }): Promise<void> {
+    const next = (this.reconciling.get(input.runId) ?? Promise.resolve()).catch(() => undefined).then(() => this.reconcileNow(port, input));
+    this.reconciling.set(input.runId, next);
+    return next.finally(() => { if (this.reconciling.get(input.runId) === next) this.reconciling.delete(input.runId); });
+  }
+
+  private async reconcileNow(port: CouncilPort, input: { readonly sessionId: string; readonly runId: string; readonly index: number; readonly outcome: MemberOutcome }): Promise<void> {
+    const live = this.active.get(input.runId);
+    if (live !== undefined && live.scope.id !== input.sessionId) return;
+    let active = live;
+    if (active === undefined) {
+      const scope = sessionScope(input.sessionId);
+      const stored = await this.runs.get(input.runId, [scope]);
+      if (stored === null) return;
+      const run = stored.data as unknown as StoredRun;
+      if (run.mode === CouncilRunMode.Conversation) return;
+      active = { run, version: stored.version, scope, controller: new AbortController(), transitions: Promise.resolve(), changed: new Set() };
+    }
+    const before = active.run.state.phase;
+    await this.transition(active, { kind: RunEventKind.MemberReopened, index: input.index });
+    if (input.outcome.kind === "settled") {
+      await this.transition(active, { kind: RunEventKind.MemberSettled, index: input.index, result: input.outcome.result });
+    }
+    const state = active.run.state;
+    if (live === undefined && state.phase === RunPhase.Synthesizing && before !== RunPhase.Synthesizing) {
+      const settled = active;
+      this.launch(settled, this.retain(), async () => {
+        const answer = await this.coordinate(port, settled, async () => this.chairBrief(settled.run, state.members));
+        await this.finishChair(port, settled, state.attempt, answer);
+      });
+    }
   }
 
   private chairBrief(run: StoredRun, members: Extract<RunState, { phase: typeof RunPhase.Synthesizing }>["members"]): string {

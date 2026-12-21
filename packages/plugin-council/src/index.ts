@@ -4,4 +4,4 @@ export type { CouncilBrief, CouncilDelivery, CouncilInvocation, CouncilOrigin, C
 export { CouncilRunner } from "./Runner";
 export { CouncilConversation } from "./Conversation";
 export { RunEventKind, stepRun } from "./Run";
-export type { RunEvent } from "./Run";
+export type { MemberOutcome, RunEvent, Settled } from "./Run";

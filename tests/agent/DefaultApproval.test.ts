@@ -27,6 +27,7 @@ import { AiToolFailure, LocalRuntime } from "@agent-harness/agent/tools/Local";
 import type { AiGraphStep } from "@agent-harness/agent/engine/Step";
 import { AiPermissionSettingsSchema } from "@agent-harness/agent/tools/Permissions";
 import { FakeRuntime, runDefault } from "./DefaultSupport";
+import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { AT, SETTINGS, ScriptedGenerator, answer, eventsOf, recordingStep, toolCall, user } from "./EngineSupport";
 
 const runtime = (): FakeRuntime => new FakeRuntime(() => aiToolCompleted("saved"));
@@ -297,9 +298,10 @@ describe("every failure kind reaches the model as text", () => {
       throw new Error("the disk is gone");
     });
 
-  type Row = { name: string; kind: AiToolErrorKind; make: () => LocalRuntime; tool: string; input: Record<string, unknown>; options?: Partial<AiGraphStep> };
+  type Row = { name: string; kind: AiToolErrorKind; make: () => LocalRuntime; tool: string; input: Record<string, unknown>; options?: Partial<AiGraphStep>; repair?: boolean };
   const rows: Row[] = [
-    { name: "input refused by the schema", kind: AiToolErrorKind.Input, make: fine, tool: "probe", input: {} },
+    { name: "input refused by the schema", kind: AiToolErrorKind.Input, make: fine, tool: "probe", input: {}, repair: true },
+    { name: "non-retryable input refusal", kind: AiToolErrorKind.Input, make: throws(AiToolErrorKind.Input, "review_refused"), tool: "probe", input: { n: 1 } },
     { name: "a tool that throws", kind: AiToolErrorKind.Target, make: broken, tool: "probe", input: { n: 1 } },
     { name: "a path outside the root", kind: AiToolErrorKind.Denied, make: files, tool: "file_read", input: { op: "read", path: "../elsewhere.txt" } },
     { name: "a secret path", kind: AiToolErrorKind.Input, make: files, tool: "file_read", input: { op: "read", path: ".env" } },
@@ -318,6 +320,8 @@ describe("every failure kind reaches the model as text", () => {
 
     expect(ran.result.status).toBe(AiTurnOutcome.Completed);
     expect(generator.calls).toBe(2);
+    expect(eventsOf(ran.events, AiAgentEventKind.ToolRepairRequested)).toHaveLength(row.repair ? 1 : 0);
+    expect(ran.result.context.turn.messages.filter((m) => m.role === AiRole.USER)).toHaveLength(row.repair ? 2 : 1);
     const block = ran.result.context.turn.messages.find((m) => m.role === AiRole.TOOL)?.content[0];
     expect(block).toMatchObject({ isError: true });
     const text = (block as { output: string }).output;

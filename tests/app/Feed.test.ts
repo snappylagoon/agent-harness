@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { FEED_KINDS } from "@agent-harness/protocol";
-import { AiMessageSource, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { AiMessageSource, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 
 import { AiTurnOutcome } from "../../packages/agent/src/records/Outcome";
 
@@ -147,6 +147,23 @@ describe("viewOfTranscript", () => {
 
   test.each(["failed", "canceled", "awaiting_approval"])("a turn that is %s has no answer to branch from", (state) => {
     expect(viewOfTranscript(stored(state)).answerMessageId).toBeNull();
+  });
+
+  test.each([false, true])("only retryable legacy repairs appear in chat (retryable=%s)", (retryable) => {
+    const item = stored("final_answer");
+    const message = { role: "user", content: [{ kind: "text", text: "Call the tool again." }] };
+    const metadata = { role: "step", content: [{ kind: "extension", type: REPAIR_REQUESTED_EXTENSION, messageId: "repair", toolUseIds: ["u1"] }] };
+    const view = viewOfTranscript({
+      ...item,
+      messages: [...item.messages,
+        { id: "step", sequence: 4, message: metadata },
+        { id: "repair", sequence: 5, message },
+        { id: "person", sequence: 6, message },
+      ],
+      toolCalls: [{ callId: "c1", toolUseId: "u1", state: "failed", call: { name: "write_note", state: "failed", error: { message: "Refused", retryable } } }],
+    } as unknown as TranscriptTurn);
+    expect(view.userMessages.map(({ messageId }) => messageId)).toEqual(retryable ? ["m1", "repair", "person"] : ["m1", "person"]);
+    expect(view.tools["c1"]).toMatchObject({ status: "failed", output: "Refused" });
   });
 });
 

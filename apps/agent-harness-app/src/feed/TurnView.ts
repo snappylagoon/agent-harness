@@ -1,5 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
@@ -80,10 +80,12 @@ const usageOf = (turn: TranscriptTurn["turn"]): Usage | null =>
 
 export function viewOfTranscript(item: TranscriptTurn): TurnView {
   const calls = new Map<string, ToolView>();
+  const nonRetryableCalls = new Set<string>();
   for (const stored of item.toolCalls) {
     const call = asDict(stored.call);
     const result = readResult(call["result"]);
     const error = asDict(call["error"]);
+    if (error["retryable"] === false) nonRetryableCalls.add(stored.toolUseId);
     const status = toolStatusOf(call["state"] ?? stored.state);
     calls.set(stored.toolUseId, {
       callId: stored.callId,
@@ -109,21 +111,25 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
   let userMessageId: string | null = null;
   let answerMessageId: string | null = null;
   const messages = [...item.messages].sort((a, b) => a.sequence - b.sequence);
-  const summaries = new Set<string>();
+  const hidden = new Set<string>();
   for (const { message } of messages) {
     if (message.role !== "step") continue;
     for (const raw of asArray(message.content)) {
       const part = asDict(raw);
-      if (part["kind"] !== "extension" || part["type"] !== SUMMARIZED_EXTENSION) continue;
-      const id = asString(pick(part, "summaryMessageId", "summary_message_id"));
-      if (id !== "") summaries.add(id);
+      if (part["kind"] !== "extension") continue;
+      if (part["type"] === SUMMARIZED_EXTENSION) {
+        hidden.add(asString(pick(part, "summaryMessageId", "summary_message_id")));
+      } else if (part["type"] === REPAIR_REQUESTED_EXTENSION &&
+        asArray(pick(part, "toolUseIds", "tool_use_ids")).some((id) => nonRetryableCalls.has(asString(id)))) {
+        hidden.add(asString(pick(part, "messageId", "message_id")));
+      }
     }
   }
   for (const stored of messages) {
     const message = stored.message as unknown as Dict;
     const role = message["role"];
     if (role === "user") {
-      if (summaries.has(stored.id)) continue;
+      if (hidden.has(stored.id)) continue;
       const { results, rest } = parseDelegateResults(textOf(message));
       delegateResults.push(...results);
       const said = { messageId: stored.id, text: rest, attachments: attachmentsOf(message), skills: skillsOf(message) };

@@ -207,7 +207,7 @@ export function validated<S extends z.ZodType>(
   return new HostedTool(toolSpec, async (input, caller, where) => {
     const asked = schema.safeParse(input);
     if (!asked.success) {
-      return aiToolError(AiToolErrorKind.Input, "invalid_input", validationMessage(asked.error), false);
+      return aiToolError(AiToolErrorKind.Input, "invalid_input", validationMessage(asked.error), true);
     }
     return answer(asked.data, caller, where);
   });

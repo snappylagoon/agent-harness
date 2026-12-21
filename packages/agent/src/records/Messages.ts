@@ -13,7 +13,7 @@ import {
 import { AiStopReasonSchema } from "@agent-harness/core/generation/index";
 import type { AiUsage } from "@agent-harness/core/generation/index";
 import type { AiContent } from "@agent-harness/core/Messages";
-import { SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 import { AiToolErrorSchema } from "../tools/Contract";
 import { AiDecimalSchema } from "./Money";
 import { AiCatalogSelectedExtension } from "./Catalog";
@@ -124,7 +124,7 @@ export const AiToolClosedExtension = defineExtension("tool_closed", {
 export const AiToolClosedSchema = AiToolClosedExtension.schema;
 export type AiToolClosed = z.infer<typeof AiToolClosedSchema>;
 
-export const AiRepairRequestedExtension = defineExtension("repair_requested", {
+export const AiRepairRequestedExtension = defineExtension(REPAIR_REQUESTED_EXTENSION, {
   messageId: z.string().min(1),
   toolUseIds: z.array(z.string()).min(1).readonly(),
   tools: z.array(z.string()).min(1).readonly(),

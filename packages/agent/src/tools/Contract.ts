@@ -37,7 +37,7 @@ export const AiToolErrorSchema = z
 export type AiToolError = z.infer<typeof AiToolErrorSchema>;
 
 export function aiToolErrorRepairable(error: AiToolError): boolean {
-  return error.kind === AiToolErrorKind.Input;
+  return error.kind === AiToolErrorKind.Input && error.retryable;
 }
 
 export function aiToolErrorForModel(error: AiToolError): string {

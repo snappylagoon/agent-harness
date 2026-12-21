@@ -179,7 +179,7 @@ export class LocalRuntime implements IAiToolRuntime {
     }
     const parsed = registered.arguments.safeParse(call.input);
     if (!parsed.success) {
-      return failed(AiToolErrorKind.Input, "invalid_input", validationMessage(parsed.error));
+      return failed(AiToolErrorKind.Input, "invalid_input", validationMessage(parsed.error), true);
     }
     const spec = registered.spec;
     const jobs = call.jobs;

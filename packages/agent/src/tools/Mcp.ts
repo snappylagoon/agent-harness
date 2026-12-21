@@ -188,7 +188,7 @@ export class McpRuntime implements IAiToolRuntime {
       throw error;
     }
     if (invalidInput !== null) {
-      return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", invalidInput);
+      return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", invalidInput, true);
     }
     const again = spec.access === AiToolAccess.Read;
     let session: IAiMcpSession;

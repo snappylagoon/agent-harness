@@ -11,3 +11,4 @@ export const AiMessageSource = {
 export type AiMessageSource = (typeof AiMessageSource)[keyof typeof AiMessageSource];
 
 export const SUMMARIZED_EXTENSION = "summarized";
+export const REPAIR_REQUESTED_EXTENSION = "repair_requested";

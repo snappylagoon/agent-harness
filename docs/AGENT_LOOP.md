@@ -240,7 +240,7 @@ at a time, for the exact input, with `tool.approval_requested`, then `accepted` 
 - Dispatches runnable calls through `AiToolBatch` ([tools/Execution.ts](../packages/agent/src/tools/Execution.ts)), at most `maxConcurrentTools` at once; outcomes are consumed as they finish, then written as one `tool` message in call order.
 - A call whose tool needs approval and was not approved is never sent, whatever graph led here: it fails `denied` (`not_approved`). A graph with no `ask` node fails `ask_user_question` closed (`not_asked`).
 - A runtime that throws, or is missing, becomes a failed result for the model, never an exception for the loop (`invokeSafely`). A `deferred` outcome fails as `deferral_unavailable` in this node.
-- Input errors are repaired: for a failure of kind `input` with attempts left (`maxToolAttempts`, 3), a final `user` message asks the model to call the same tool again corrected; `tool.repair_requested` records it, and `tool.repaired` records when the corrected call worked, after which `toContext()` hides the failed attempt (the transcript and events keep it).
+- A retryable `input` error with attempts left (`maxToolAttempts`, 3) generates a `user` message asking the model for corrected arguments. `tool.repair_requested` records the request, and `tool.repaired` records success so `toContext()` can hide the failed attempt. A non-retryable error stays in the tool result. The app also hides older repair bubbles linked to non-retryable failures and keeps their tool results visible.
 - A cancel while results arrive stops the rest; what arrived is appended and `close` answers the others.
 
 **Delegates** ([Delegates.ts](../packages/agent/src/Delegates.ts)). `new AiAgent(..., { delegates: [{ name, description, agent }] })` mounts an `AiDelegateRuntime` (namespace `agents`) as the agent's own tools, so each delegate is just a tool `name(task)` to the loop.
@@ -297,7 +297,7 @@ Everything else is information for the model and the loop goes on: a failing com
 | `content_filter` stop | Turn `failed`; usage still recorded | Generate.ts |
 | Stream with no terminal value | `stream_incomplete`, transport error, not retryable | ModelCall.ts |
 | Rule/condition throws or times out | Turn `failed`, `routing_failed` | Graph.ts |
-| Tool fails | Error result for the model, loop continues; `input` errors get a repair request | RunTools.ts |
+| Tool fails | Error result for the model, loop continues. Retryable `input` errors can get a repair request | RunTools.ts |
 | Tool runtime throws / missing | Failed result (`runtime_raised`, `no_runtime`), never an exception | tools/Execution.ts |
 | Denied by a person | Default: turn ends `canceled` (`approval_declined`); `tell_model`: loop goes on | Approval.ts |
 | Approval timeout / approver throws | Turn `failed` | Approval.ts |

@@ -192,6 +192,7 @@ The catalogue is closed (`AiAgentEventKind`, [events/Kinds.ts](../packages/agent
 | `model.retrying` | O | `callModel` via `AiCall.onRetry` (binding retry); `Recovery.announce` with `reason` and what changed |
 | `model.failed` | O | `callModel` (unless the caller will retry); `Recovery.failed`; `drive` |
 | `skill.tools_checked` | O | the first pass of `generate` (`default/nodes/Generate.ts`): the tools the turn's loaded skills name in `allowed-tools`; `loaded` lists those taken from the lazy catalog, `unavailable` lists `{ name, why }` (`denied`, `disabled`, `missing`, `deferred_refused`). Not emitted when both are empty |
+| `compaction.started` | O | the `summarize` node (`default/nodes/Summarize.ts`), just before the summary call: `node`, `reason`, `scope` (`turns` or `tool_loop`), `estimatedTokens`, `limit`, `covers`, `address`. The app shows a running row; the `compacted` separator replaces it when the summary is stored |
 | `model.cache_miss_suspected` | O | `announceCacheMiss` (engine/CacheMiss.ts) in `generate`: a cache point was sent, an earlier call exists, `cacheReadTokens` is 0 |
 | `message.appended` | C | `appendMessages` (engine/Transcript.ts) for every node message; `start` for the user message |
 | `tool.calls_requested` | C | `appendMessages`, the moment an assistant message asks for tools |

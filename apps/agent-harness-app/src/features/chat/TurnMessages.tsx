@@ -22,6 +22,7 @@ import { LightbulbIcon } from "lucide-react";
 import { TOOL_ICONS } from "../kinds/KindIcons";
 import { toolIconKindOf } from "./ToolIcons";
 import { Trace, TraceChevron, TraceCollapsible, TraceIcon, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
+import { CompactionRow } from "./Separators";
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
 import { show } from "../../lib/Json";
@@ -405,6 +406,8 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                     {userRow(part.message, 1)}
                   </div>
                 );
+              case "compaction":
+                return <CompactionRow key={`p${index}`} part={part} />;
               case "report":
                 return <SubAgentGroup key={`p${index}`} kind={GroupKind.Reported} entries={entriesOfResults(part.results)} sessionId={sessionId ?? ""} />;
               case "tool": {

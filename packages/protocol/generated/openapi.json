@@ -83962,6 +83962,17 @@
                   }
                 ]
               },
+              "summary_message_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "revision": {
                 "anyOf": [
                   {
@@ -83995,6 +84006,7 @@
             "required": [
               "kind",
               "summary_id",
+              "summary_message_id",
               "revision",
               "turns_covered",
               "trigger",
@@ -90215,6 +90227,74 @@
                       "skill": {},
                       "loaded": {},
                       "unavailable": {}
+                    },
+                    "required": [
+                      "kind",
+                      "seq"
+                    ],
+                    "additionalProperties": {}
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "compaction.started"
+                      },
+                      "id": {
+                        "description": "`<turnId>:<seq>`",
+                        "type": "string"
+                      },
+                      "seq": {
+                        "type": "integer"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "agentId": {
+                        "type": "string"
+                      },
+                      "conversationId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "caller": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Caller"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "turnId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "messageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "node": {
+                        "type": "string"
+                      },
+                      "reason": {},
+                      "scope": {},
+                      "estimatedTokens": {},
+                      "limit": {},
+                      "covers": {},
+                      "address": {}
                     },
                     "required": [
                       "kind",

@@ -39,6 +39,7 @@ export const LOOP_EVENTS: readonly EventSpec[] = [
   { kind: "model.failed", cls: "observe", fields: ["step", "purpose", "node", "error"] },
   { kind: "model.cache_miss_suspected", cls: "observe", fields: ["step", "node", "model", "inputTokens", "cacheWriteTokens"] },
   { kind: "skill.tools_checked", cls: "observe", fields: ["skill", "loaded", "unavailable"] },
+  { kind: "compaction.started", cls: "observe", fields: ["node", "reason", "scope", "estimatedTokens", "limit", "covers", "address"] },
   { kind: "message.appended", cls: "commit", fields: ["message", "index", "producedBy"] },
   { kind: "tool.calls_requested", cls: "commit", fields: ["step", "calls"] },
   { kind: "tool.approval_requested", cls: "commit", fields: ["call", "access", "askId", "accessReason"] },

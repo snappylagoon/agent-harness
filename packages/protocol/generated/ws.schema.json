@@ -43,6 +43,7 @@
       "model.failed",
       "model.cache_miss_suspected",
       "skill.tools_checked",
+      "compaction.started",
       "tool.redacted",
       "tool.mock_applied",
       "graph.entered",

@@ -39,8 +39,11 @@ export const TurnSeparatorSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal(SeparatorKind.Compacted),
     summaryId: z.string().nullable().default(null),
+    summaryMessageId: z.string().nullable().default(null),
     revision: z.number().int().min(1).nullable().default(null),
     turnsCovered: z.number().int().min(0).default(0),
+    replacedTokens: z.number().int().min(0).nullable().default(null),
+    summaryTokens: z.number().int().min(0).nullable().default(null),
     trigger: z.enum(["tokens", "manual"]).default("tokens"),
     placement: z.enum(["before", "after"]).default("before"),
   }),

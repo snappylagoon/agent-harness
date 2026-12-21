@@ -14,13 +14,16 @@ import {
   roughTokenCounter,
   summarize,
   OPERATIONS,
+  AiErrorCode,
 } from "@agent-harness/core";
 import type { AiTokenCounter } from "@agent-harness/core/Tokens";
 import { saidBlock } from "@agent-harness/core/operations/index";
 import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
+import { emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
+import { AiCompactionStartedEvent } from "../../events/Kinds";
 import { HookEvent } from "../../hooks/Names";
 import { aiAgentContextAppended, aiAgentContextEstimatedTokens } from "../../records/Context";
 import type { AiAgentContext } from "../../records/Context";
@@ -30,6 +33,7 @@ import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "../Defaults";
 import { AiRead, messagesRead } from "./Read";
 import type { SessionSummaryInput } from "../../operations/Chat";
 import { SUMMARY_ATTEMPT_TIMEOUT_MS, runOperation } from "../../operations/RunOperation";
+import type { OperationOutcome } from "../../operations/RunOperation";
 import { operationContextOf } from "../../operations/Wire";
 import { capSpent, resolveOperation } from "./SideCall";
 
@@ -83,7 +87,7 @@ export class Summarize extends AiNode {
 
   async run(input: AiNodeInput, step: AiGraphStep): Promise<AiNodeOutput> {
     const context = input.context;
-    if (this.failedThisTurn(context)) {
+    if (this.blockedByFailure(context)) {
       return AiNodeOutput.success();
     }
     const over = await this.threshold(context, step.generator);
@@ -128,13 +132,27 @@ export class Summarize extends AiNode {
         kept: Math.max(0, messagesRead(context, AiRead.Transcript).length - covered.length),
         address,
       });
+      await emitEvent(step, AiCompactionStartedEvent, {
+        node: this.name,
+        reason: this.reason(over),
+        scope: inside ? "tool_loop" : "turns",
+        estimatedTokens: tokensBefore,
+        limit: over,
+        covers: covered.length,
+        address,
+      });
     }
     const given: SessionSummaryInput = { input: fresh, extra };
-    const outcome = await runOperation<SessionSummaryInput, AiSummary>(
-      { id, required: this.required },
-      given,
-      operationContextOf(step, context, { operation: id, node: this.name, trigger: OperationTrigger.Turn, timeoutMs: SUMMARY_ATTEMPT_TIMEOUT_MS }),
-    );
+    const attempt = (): Promise<OperationOutcome<AiSummary>> =>
+      runOperation<SessionSummaryInput, AiSummary>(
+        { id, required: this.required },
+        given,
+        operationContextOf(step, context, { operation: id, node: this.name, trigger: OperationTrigger.Turn, timeoutMs: SUMMARY_ATTEMPT_TIMEOUT_MS }),
+      );
+    let outcome = await attempt();
+    for (let retry = 0; retry < INVALID_OUTPUT_RETRIES && outcome.error?.code === AiErrorCode.InvalidOutput && outcome.run.status === OperationRunStatus.Failed; retry += 1) {
+      outcome = await attempt();
+    }
     if (outcome.run.skipReason === OperationSkipReason.Canceled) {
       return AiNodeOutput.canceled(outcome.error?.message ?? "canceled");
     }
@@ -165,7 +183,8 @@ export class Summarize extends AiNode {
     if (!isAiCallError(found) && found.input.maxTokens) {
       window = found.input.maxTokens;
     }
-    return Math.max(1, Math.trunc(ratio * window) - context.settings.maxOutputTokens);
+    const share = Math.trunc(ratio * window);
+    return Math.max(1, share - Math.min(context.settings.maxOutputTokens, Math.trunc(share * MAX_OUTPUT_DEDUCTION)));
   }
 
   private reason(over: number | null): "over_ratio" | "over_limit" | "always" {
@@ -184,10 +203,13 @@ export class Summarize extends AiNode {
     return covered.some((message) => message.id === null || !summaries.has(message.id));
   }
 
-  private failedThisTurn(context: AiAgentContext): boolean {
-    return context.turn.messages.some((message) =>
+  /** A failed summary pauses compaction for a few steps, not for the rest of the turn: the context keeps growing. */
+  private blockedByFailure(context: AiAgentContext): boolean {
+    const messages = context.turn.messages;
+    const failedAt = messages.findLastIndex((message) =>
       aiMessageExtensions(message, AiSummaryFailedExtension).some((record) => record.node === this.name),
     );
+    return failedAt >= 0 && messages.length - failedAt - 1 < RETRY_AFTER_MESSAGES;
   }
 
   private covered(context: AiAgentContext, over: number | null): readonly AiMessage[] {
@@ -267,6 +289,15 @@ export class Summarize extends AiNode {
 }
 
 export const DEFAULT_CONTEXT_TOKENS = 200_000;
+
+/** Messages the turn adds after a failed summary before the next try (three tool batches). */
+export const RETRY_AFTER_MESSAGES = 6;
+
+/** Tries again at once when the model answered, but not in the shape asked for. */
+export const INVALID_OUTPUT_RETRIES = 1;
+
+/** The output allowance takes at most this share off the share of the window, so a large allowance cannot make compaction run at every step. */
+export const MAX_OUTPUT_DEDUCTION = 0.5;
 
 const SUMMARY_LEAD =
   "Summary of the earlier conversation (the messages before this point are left out; this stands in for them):";

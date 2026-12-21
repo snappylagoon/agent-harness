@@ -133,8 +133,11 @@ async function summary(
     const separator: TurnSeparator = {
       kind: SeparatorKind.Compacted,
       summaryId: added.id,
+      summaryMessageId: stored !== null ? messageId : null,
       revision: added.revision,
       turnsCovered: added.turnsCovered,
+      replacedTokens: added.replacedTokenCount,
+      summaryTokens: added.tokenCount,
       trigger: added.trigger,
       placement: added.trigger === SummaryTrigger.Manual ? "after" : "before",
     };

@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { Minimize2Icon } from "lucide-react";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { Link, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
-import { separatorLabel } from "./SeparatorText";
-import type { TurnSeparator } from "../../feed/Reducer";
+import { compactionLabel, separatorLabel } from "./SeparatorText";
+import { CompactionStatus } from "../../feed/Reducer";
+import type { Part, TurnSeparator } from "../../feed/Reducer";
 
 
 function Divider({ kind, children }: { readonly kind: string; readonly children: React.ReactNode }) {
@@ -34,6 +36,21 @@ function BranchedDivider({ sessionId, timelineId }: { readonly sessionId: string
       )}{" "}
       (timeline {timelineId.length > 12 ? timelineId.slice(0, 8) : timelineId})
     </Divider>
+  );
+}
+
+const addressText = (address: string): string => address;
+
+export function CompactionRow({ part }: { readonly part: Extract<Part, { readonly kind: "compaction" }> }) {
+  return (
+    <div role="separator" data-separator="compacted" data-compaction={part.status} aria-busy={part.status === CompactionStatus.Running} className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
+      <span aria-hidden className="h-px flex-1 bg-border" />
+      <span className={part.status === CompactionStatus.Running ? "flex max-w-[80%] animate-pulse items-center gap-1.5 text-center" : "flex max-w-[80%] items-center gap-1.5 text-center"}>
+        <Minimize2Icon aria-hidden className="size-3.5 shrink-0" />
+        {compactionLabel(part, addressText)}
+      </span>
+      <span aria-hidden className="h-px flex-1 bg-border" />
+    </div>
   );
 }
 

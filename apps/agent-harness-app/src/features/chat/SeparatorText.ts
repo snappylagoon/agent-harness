@@ -1,4 +1,4 @@
-import { WorkspaceSeparatorKind } from "../../feed/Reducer";
+import { CompactionStatus, WorkspaceSeparatorKind } from "../../feed/Reducer";
 import type { TurnSeparator } from "../../feed/Reducer";
 import { effortLabel } from "./Models";
 
@@ -18,6 +18,18 @@ const effortText = (effort: string | null): string => (effort === null ? "the mo
 const harnessText = (harness: string | null): string => harness ?? "none";
 
 const branchText = (branch: string | null): string => branch ?? "detached";
+
+const tokenText = (tokens: number): string => (tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens));
+
+export function compactionLabel(part: { readonly status: string; readonly tokens: number | null; readonly separator: TurnSeparator | null }, modelName: (address: string) => string): string {
+  if (part.separator !== null) {
+    return separatorLabel(part.separator, modelName);
+  }
+  if (part.status === CompactionStatus.Running) {
+    return part.tokens === null ? "Compacting context…" : `Compacting context · about ${Math.max(1, Math.round(part.tokens / 1000))}k tokens`;
+  }
+  return part.status === CompactionStatus.Failed ? "Context compaction did not finish" : "Context compacted";
+}
 
 export function separatorLabel(separator: TurnSeparator, modelName: (address: string) => string): string {
   if (separator.kind === "day_gap") {
@@ -46,7 +58,11 @@ export function separatorLabel(separator: TurnSeparator, modelName: (address: st
   }
   if (separator.kind === "compacted") {
     const parts = ["Context compacted"];
-    if (separator.turnsCovered > 0) {
+    const replaced = separator.replacedTokens ?? null;
+    const summary = separator.summaryTokens ?? null;
+    if (replaced !== null && summary !== null && replaced > 0) {
+      parts.push(`${tokenText(replaced)} → ${tokenText(summary)} tokens`);
+    } else if (separator.turnsCovered > 0) {
       parts.push(separator.turnsCovered === 1 ? "1 turn summarised" : `${separator.turnsCovered} turns summarised`);
     } else if (separator.revision !== null) {
       parts.push(`revision ${separator.revision}`);

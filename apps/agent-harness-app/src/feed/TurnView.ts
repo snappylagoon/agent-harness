@@ -1,11 +1,12 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { QUESTION_TOOL } from "../features/chat/ComposerContextMenuAsk";
 import { inlineParts, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
 import { parseDelegateResults } from "@agent-harness/client-sdk";
+import { CompactionStatus } from "./Reducer";
 import type { DelegateResult, LiveTurn, Part, SkillLoad, SkillToolsCheck, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, stageOf } from "./TurnStage";
 import { attachmentsOf } from "../features/attachments/MessageAttachments";
@@ -125,10 +126,25 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
       }
     }
   }
+  const placed = new Map<string, TurnSeparator>();
+  const turnSeparators = item.separators ?? [];
+  for (const separator of turnSeparators) {
+    if (separator.kind !== "compacted" || separator.placement === "after") continue;
+    const anchor = separator.summaryMessageId;
+    if (anchor != null && messages.some((one) => one.id === anchor)) placed.set(anchor, separator);
+  }
   for (const stored of messages) {
     const message = stored.message as unknown as Dict;
     const role = message["role"];
+    if ((role as string) === "step") {
+      if (asArray(message["content"]).some((raw) => asDict(raw)["type"] === SUMMARY_FAILED_EXTENSION)) {
+        parts.push({ kind: "compaction", node: null, status: CompactionStatus.Failed, tokens: null, separator: null });
+      }
+      continue;
+    }
     if (role === "user") {
+      const compacted = placed.get(stored.id);
+      if (compacted !== undefined) parts.push({ kind: "compaction", node: null, status: CompactionStatus.Done, tokens: null, separator: compacted });
       if (hidden.has(stored.id)) continue;
       const { results, rest } = parseDelegateResults(textOf(message));
       delegateResults.push(...results);
@@ -210,7 +226,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     harness: item.turn.harness ?? null,
     answerMessageId: state === TurnStage.FinalAnswer && last?.kind === "text" ? answerMessageId : null,
     userMessageId,
-    separators: item.separators,
+    separators: turnSeparators.filter((separator) => !(separator.kind === "compacted" && separator.summaryMessageId != null && placed.get(separator.summaryMessageId) === separator)),
     skillLoads: [],
     skillChecks: [],
     startedAt: timeOf(item.turn.startedAt),

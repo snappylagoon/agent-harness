@@ -132,6 +132,20 @@ Settings > Sessions has five views: General, Memory & Compaction, Operations, Ho
 - **Memory & Compaction** holds the compaction section (the switch, the fixed token cap `summarize_over_tokens`, the window share `over_ratio` as a percentage from 30 to 95, the recent turns and the recent tool steps kept verbatim) and the memory section. The Summaries card of Operations no longer repeats these four options (`COMPACTION_OPTIONS` in `OperationCard.tsx`); it keeps the per-turn summary and the other settings of the aspect.
 - **Search** filters the rows of General, Memory & Compaction and Operations together (`SettingsSearchContext` in `Group.tsx`): a row stays when its label or description holds the text, a category whose title matches keeps all its rows, and a category with no row left is hidden. Escape clears it.
 
+## In the chat
+
+A compaction is one row of the turn, at the place where it happened, like a tool call.
+
+| Moment | Event | Row |
+|---|---|---|
+| The summary call starts | agent event `compaction.started` (observe): `node`, `reason`, `scope`, `estimatedTokens`, `limit`, `covers`, `address` | "Compacting context · about 367k tokens", pulsing |
+| The summary is stored | session event `turn.separator` with a `compacted` separator (`summaryMessageId`, `replacedTokens`, `summaryTokens`) | "Context compacted · 367.1k → 17.9k tokens" |
+| The summary fails or is skipped | `operation.failed` or `operation.skipped` of the same `node` | "Context compaction did not finish" |
+
+The row is a `compaction` part of the turn (`feed/Reducer.ts`) and is placed outside the work drawer (`Placement.Outside`), so a mid-turn compaction splits the drawer in two and stays visible when a drawer is closed. A stored turn finds the place from the `summaryMessageId` of the separator; a separator without one (older data) and a manual compaction stay above or below the turn.
+
+After a failed summary the node waits `RETRY_AFTER_MESSAGES` (6) new messages of the turn, then tries again; one answer in the wrong shape (`invalid_output`) is tried once more at once (`INVALID_OUTPUT_RETRIES`). The output allowance of the model takes at most half of the window share off the limit (`MAX_OUTPUT_DEDUCTION`), so a large allowance cannot make the limit tiny.
+
 ## Not done
 
 - **A real tokenizer.** The seam exists and the default is better than four characters a token, but it is still an estimate; the

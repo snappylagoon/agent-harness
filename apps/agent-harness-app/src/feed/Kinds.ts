@@ -23,6 +23,10 @@ export const FeedKind = {
   turnSeparator: "turn.separator",
   skillLoaded: "skill.loaded",
   skillToolsChecked: "skill.tools_checked",
+  compactionStarted: "compaction.started",
+  operationCompleted: "operation.completed",
+  operationFailed: "operation.failed",
+  operationSkipped: "operation.skipped",
   feedEnd: "feed.end",
   feedGap: "feed.gap",
 } as const;

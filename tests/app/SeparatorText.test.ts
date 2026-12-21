@@ -34,6 +34,7 @@ describe("the words of a separator", () => {
     [{ kind: "day_gap", fromDay: "2026-12-02", toDay: "2026-12-05", days: 3 }, "Saturday 5 December 2026 (3 days later)"],
     [{ kind: "compacted", summaryId: "sum_1", revision: 2, turnsCovered: 4, trigger: "tokens", placement: "before" }, "Context compacted · 4 turns summarised"],
     [{ kind: "compacted", summaryId: "sum_2", revision: 1, turnsCovered: 1, trigger: "manual", placement: "after" }, "Context compacted · 1 turn summarised"],
+    [{ kind: "compacted", summaryId: "sum_4", revision: 4, turnsCovered: 2, replacedTokens: 367_100, summaryTokens: 17_900, trigger: "tokens", placement: "before" }, "Context compacted · 367.1k → 17.9k tokens"],
     [{ kind: "compacted", summaryId: "sum_3", revision: 3, turnsCovered: 0, trigger: "tokens", placement: "before" }, "Context compacted · revision 3"],
     [{ kind: "compacted", summaryId: null, revision: null, turnsCovered: 0, trigger: "tokens", placement: "before" }, "Context compacted"],
   ] as const)("%o reads %s", (separator, text) => {
@@ -45,7 +46,8 @@ describe("the live feed keeps the separators it knows", () => {
   test.each([
     [{ kind: "branch_changed", path: "C:/w/shop", from: "main", to: "dev" }, 1],
     [{ kind: "folder_added", path: "C:/w/api", branch: null }, 1],
-    [{ kind: "compacted", summaryId: "sum_1", revision: 1, turnsCovered: 2, trigger: "tokens", placement: "before" }, 1],
+    [{ kind: "compacted", summaryId: "sum_1", revision: 1, turnsCovered: 2, trigger: "tokens", placement: "before" }, 0],
+    [{ kind: "compacted", summaryId: "sum_2", revision: 2, turnsCovered: 1, trigger: "manual", placement: "after" }, 1],
     [{ kind: "not_a_kind" }, 0],
   ])("%o: %i kept", (separator, kept) => {
     const state = reduceFeed(emptyLiveTurn("hi", "t1"), { e: { kind: "turn.separator", separator } } as never);

@@ -92,8 +92,8 @@ describe("the feed line", () => {
   };
   const all = Object.entries(FEED_KINDS).flatMap(([cls, kinds]) => kinds.map((kind) => [cls, kind] as const));
 
-  test("45 loop events, 3 hook events, 14 session events and 3 markers", () => {
-    expect(all).toHaveLength(45 + 3 + 14 + 3);
+  test("46 loop events, 3 hook events, 14 session events and 3 markers", () => {
+    expect(all).toHaveLength(46 + 3 + 14 + 3);
   });
 
   test.each(all)("%s line, kind %s", (cls, kind) => {

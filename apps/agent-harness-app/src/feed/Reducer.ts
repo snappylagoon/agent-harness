@@ -34,7 +34,26 @@ export type Part =
   | { readonly kind: "reasoning"; readonly text: string }
   | { readonly kind: "tool"; readonly callId: string }
   | { readonly kind: "user"; readonly message: UserMessageView }
-  | { readonly kind: "report"; readonly results: readonly DelegateResult[] };
+  | { readonly kind: "report"; readonly results: readonly DelegateResult[] }
+  | { readonly kind: "compaction"; readonly node: string | null; readonly status: CompactionStatus; readonly tokens: number | null; readonly separator: TurnSeparator | null };
+
+export const CompactionStatus = { Running: "running", Done: "done", Failed: "failed" } as const;
+export type CompactionStatus = (typeof CompactionStatus)[keyof typeof CompactionStatus];
+
+type CompactionPart = Extract<Part, { readonly kind: "compaction" }>;
+
+const compactionAt = (parts: readonly Part[], wanted: (part: CompactionPart) => boolean): number =>
+  parts.findLastIndex((part) => part.kind === "compaction" && wanted(part));
+
+function withCompaction(parts: readonly Part[], at: number, next: Partial<CompactionPart>): readonly Part[] {
+  return parts.map((part, index) => (index === at && part.kind === "compaction" ? { ...part, ...next } : part));
+}
+
+function endCompactions(state: LiveTurn): LiveTurn {
+  return state.parts.some((part) => part.kind === "compaction" && part.status === CompactionStatus.Running)
+    ? { ...state, parts: state.parts.map((part) => (part.kind === "compaction" && part.status === CompactionStatus.Running ? { ...part, status: CompactionStatus.Failed } : part)) }
+    : state;
+}
 
 export type TurnSeparator = MethodResult<"sessions.transcript">["items"][number]["separators"][number] | WorkspaceSeparator;
 
@@ -321,8 +340,29 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       return withTool(state, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.toolResult:
       return withTool(state, asDict(event["call"]), "succeeded");
+    case FeedKind.compactionStarted: {
+      const tokens = event["estimatedTokens"];
+      const started: CompactionPart = { kind: "compaction", node: asString(event["node"]) || null, status: CompactionStatus.Running, tokens: typeof tokens === "number" ? tokens : null, separator: null };
+      return { ...state, parts: [...state.parts, started] };
+    }
+    case FeedKind.operationFailed:
+    case FeedKind.operationSkipped:
+    case FeedKind.operationCompleted: {
+      const node = asString(event["node"]);
+      const at = compactionAt(state.parts, (part) => part.status === CompactionStatus.Running && part.node !== null && part.node === node);
+      if (at < 0) return state;
+      return { ...state, parts: withCompaction(state.parts, at, { status: kind === FeedKind.operationCompleted ? CompactionStatus.Done : CompactionStatus.Failed }) };
+    }
     case FeedKind.turnSeparator: {
       const separator = asDict(event["separator"]);
+      if (separator["kind"] === "compacted" && separator["placement"] !== "after") {
+        const placed = separator as unknown as TurnSeparator;
+        const at = compactionAt(state.parts, (part) => part.separator === null && part.status !== CompactionStatus.Failed);
+        return {
+          ...state,
+          parts: at < 0 ? [...state.parts, { kind: "compaction", node: null, status: CompactionStatus.Done, tokens: null, separator: placed }] : withCompaction(state.parts, at, { status: CompactionStatus.Done, separator: placed }),
+        };
+      }
       return ["settings_changed", "day_gap", "branched", "compacted", ...Object.values(WorkspaceSeparatorKind)].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;
     }
     case FeedKind.skillLoaded: {
@@ -362,10 +402,10 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     }
     case FeedKind.turnEnded: {
       const error = errorText(event["error"]);
-      return { ...state, turnId, state: endStage(state, event), ended: true, textBlocks: {}, retrying: null, error: error === "" ? state.error : error };
+      return endCompactions({ ...state, turnId, state: endStage(state, event), ended: true, textBlocks: {}, retrying: null, error: error === "" ? state.error : error });
     }
     case FeedKind.feedEnd:
-      return { ...state, state: endStage(state, event), ended: true, textBlocks: {}, retrying: null };
+      return endCompactions({ ...state, state: endStage(state, event), ended: true, textBlocks: {}, retrying: null });
     case FeedKind.feedGap:
       return { ...state, gap: true };
     default:

@@ -5,6 +5,7 @@ import { textInTextOut } from "@agent-harness/core/models/Capabilities";
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { Summarize } from "@agent-harness/agent/default/nodes/Operations";
+import { INVALID_OUTPUT_RETRIES } from "@agent-harness/agent/default/nodes/Summarize";
 import { conversationGraph } from "@agent-harness/agent/default/graphs/index";
 import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "@agent-harness/agent/default/Defaults";
 import type { AiGraph } from "@agent-harness/agent/engine/Graph";
@@ -75,7 +76,7 @@ describe("the compaction node", () => {
     const context = agentContext(conversation(), { turnLength: 1 });
     const out = await node.run({ context }, step);
     expect(out.outcome).toBe(AiOutcome.Success);
-    expect(eventsOf(events, "operation.failed")).toHaveLength(1);
+    expect(eventsOf(events, "operation.failed")).toHaveLength(1 + INVALID_OUTPUT_RETRIES);
     const [marker] = out.messages;
     expect(aiMessageExtensions(marker!, AiSummaryFailedExtension)).toHaveLength(1);
     const callsAfterFirst = generator.calls;

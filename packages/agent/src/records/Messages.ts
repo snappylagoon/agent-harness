@@ -13,7 +13,7 @@ import {
 import { AiStopReasonSchema } from "@agent-harness/core/generation/index";
 import type { AiUsage } from "@agent-harness/core/generation/index";
 import type { AiContent } from "@agent-harness/core/Messages";
-import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 import { AiToolErrorSchema } from "../tools/Contract";
 import { AiDecimalSchema } from "./Money";
 import { AiCatalogSelectedExtension } from "./Catalog";
@@ -244,7 +244,7 @@ export const AiSummarizedExtension = defineExtension(SUMMARIZED_EXTENSION, {
 export const AiSummarizedSchema = AiSummarizedExtension.schema;
 export type AiSummarized = z.infer<typeof AiSummarizedSchema>;
 
-export const AiSummaryFailedExtension = defineExtension("summary_failed", {
+export const AiSummaryFailedExtension = defineExtension(SUMMARY_FAILED_EXTENSION, {
   node: z.string().min(1),
   code: z.string(),
   message: z.string().default(""),

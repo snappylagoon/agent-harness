@@ -198,8 +198,8 @@ describe("the feed", () => {
   const own = (specs: typeof LOOP_EVENTS) => specs.map((spec) => ({ kind: spec.kind, cls: spec.cls, fields: [...spec.fields].sort() }));
   const documentedRows = (list: { kind: string; cls: string; fields: string[] }[]) => list.map((row) => ({ ...row, fields: [...row.fields].sort() }));
 
-  test("the 45 loop events with their class and payload fields", () => {
-    expect(rows.loop).toHaveLength(45);
+  test("the 46 loop events with their class and payload fields", () => {
+    expect(rows.loop).toHaveLength(46);
     expect(own(LOOP_EVENTS)).toEqual(documentedRows(rows.loop) as never);
   });
 
@@ -212,7 +212,7 @@ describe("the feed", () => {
     expect(rows.markers.map((row) => row.kind)).toEqual([...FEED_KINDS.marker]);
   });
 
-  test("the kinds of the code: the loop's 45 and the 3 hook events the document lacks; the 14 session events", () => {
+  test("the kinds of the code: the loop's 46 and the 3 hook events the document lacks; the 14 session events", () => {
     expect(Object.values(AiAgentEventKind).sort() as string[]).toEqual([...LOOP_EVENTS.map((spec) => spec.kind), ...HOOK_EVENT_KINDS].sort());
     expect(Object.values(SessionEventKind).sort() as string[]).toEqual(SESSION_EVENTS.map((spec) => spec.kind).sort());
   });

@@ -30,6 +30,7 @@ export const AiAgentEventKind = {
   ContextBuilding: "context.building",
   ContextBuilt: "context.built",
   SkillToolsChecked: "skill.tools_checked",
+  CompactionStarted: "compaction.started",
   ModelRequested: "model.requested",
   ModelDelta: "model.delta",
   ModelGenerated: "model.generated",
@@ -92,6 +93,7 @@ export const EVENT_CLASS: Readonly<Record<AiAgentEventKind, AiEventClass>> = {
   [K.ContextBuilding]: OBSERVE,
   [K.ContextBuilt]: COMMIT,
   [K.SkillToolsChecked]: OBSERVE,
+  [K.CompactionStarted]: OBSERVE,
   [K.ModelRequested]: COMMIT,
   [K.ModelDelta]: OBSERVE,
   [K.ModelGenerated]: COMMIT,
@@ -274,6 +276,15 @@ export const AiSkillToolsCheckedEvent = defineEvent(K.SkillToolsChecked, {
   unavailable: z.array(z.strictObject({ name: z.string(), why: SkillToolWhySchema }).readonly()).readonly(),
 });
 
+export const AiCompactionStartedEvent = defineEvent(K.CompactionStarted, {
+  node: z.string(),
+  reason: z.string(),
+  scope: z.string(),
+  estimatedTokens: z.number().int().min(0),
+  limit: z.number().int().min(0).nullable().default(null),
+  covers: z.number().int().min(0),
+  address: z.string(),
+});
 
 export const AiModelRequestedEvent = defineEvent(K.ModelRequested, {
   step,
@@ -565,6 +576,7 @@ export const AiTurnResumedEventSchema = AiTurnResumedEvent.schema;
 export const AiContextBuildingEventSchema = AiContextBuildingEvent.schema;
 export const AiContextBuiltEventSchema = AiContextBuiltEvent.schema;
 export const AiSkillToolsCheckedEventSchema = AiSkillToolsCheckedEvent.schema;
+export const AiCompactionStartedEventSchema = AiCompactionStartedEvent.schema;
 export const AiModelRequestedEventSchema = AiModelRequestedEvent.schema;
 export const AiModelDeltaEventSchema = AiModelDeltaEvent.schema;
 export const AiModelGeneratedEventSchema = AiModelGeneratedEvent.schema;
@@ -614,6 +626,7 @@ export type AiTurnResumedEvent = z.infer<typeof AiTurnResumedEventSchema>;
 export type AiContextBuildingEvent = z.infer<typeof AiContextBuildingEventSchema>;
 export type AiContextBuiltEvent = z.infer<typeof AiContextBuiltEventSchema>;
 export type AiSkillToolsCheckedEvent = z.infer<typeof AiSkillToolsCheckedEventSchema>;
+export type AiCompactionStartedEvent = z.infer<typeof AiCompactionStartedEventSchema>;
 export type AiModelRequestedEvent = z.infer<typeof AiModelRequestedEventSchema>;
 export type AiModelDeltaEvent = z.infer<typeof AiModelDeltaEventSchema>;
 export type AiModelGeneratedEvent = z.infer<typeof AiModelGeneratedEventSchema>;
@@ -664,6 +677,7 @@ export const AiAgentEventSchema = z.discriminatedUnion("kind", [
   AiContextBuildingEventSchema,
   AiContextBuiltEventSchema,
   AiSkillToolsCheckedEventSchema,
+  AiCompactionStartedEventSchema,
   AiModelRequestedEventSchema,
   AiModelDeltaEventSchema,
   AiModelGeneratedEventSchema,

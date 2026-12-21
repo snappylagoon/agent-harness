@@ -1,4 +1,4 @@
-import { readAntigravityAccountUsage, readCodexAccountUsage } from "@agent-harness/harnesses";
+import { readAntigravityAccountUsage, readClaudeAccountUsage, readCodexAccountUsage } from "@agent-harness/harnesses";
 import { AccountUsageKind, UsageAccountId, type AccountUsageRow } from "@agent-harness/protocol";
 
 type Row = Record<string, unknown>;
@@ -26,7 +26,7 @@ export function openRouterBalance(credits: unknown, key: unknown): Pick<Extract<
   return { balances, spent, note: total === null || used === null ? "Account balance unavailable with this key; showing key usage." : null };
 }
 
-export type AccountUsageDependencies = { readonly env?: Readonly<Record<string, string | undefined>>; readonly fetch?: typeof globalThis.fetch; readonly codex?: typeof readCodexAccountUsage; readonly antigravity?: typeof readAntigravityAccountUsage; readonly now?: () => number };
+export type AccountUsageDependencies = { readonly env?: Readonly<Record<string, string | undefined>>; readonly fetch?: typeof globalThis.fetch; readonly codex?: typeof readCodexAccountUsage; readonly antigravity?: typeof readAntigravityAccountUsage; readonly claude?: typeof readClaudeAccountUsage; readonly now?: () => number };
 const CachePhase = { Empty: "empty", Loading: "loading", Ready: "ready" } as const;
 type Snapshot = { readonly accounts: readonly AccountUsageRow[] };
 type Cache = { readonly phase: typeof CachePhase.Empty } | { readonly phase: typeof CachePhase.Loading; readonly request: Promise<Snapshot> } | { readonly phase: typeof CachePhase.Ready; readonly expiresAt: number; readonly value: Snapshot };
@@ -81,8 +81,16 @@ export class AccountUsageState {
         return { id: UsageAccountId.Antigravity, name: "Antigravity", checkedAt, state: AccountUsageKind.Limits, ...usage };
       } catch { return unavailable(UsageAccountId.Antigravity, "Antigravity", "Could not read Antigravity limits. Check the CLI login and try Refresh."); }
     };
-    const accounts = await Promise.all([codex(), antigravity(), provider(UsageAccountId.DeepSeek, "DeepSeek", "DEEPSEEK_API_KEY"), provider(UsageAccountId.OpenRouter, "OpenRouter", "OPENROUTER_API_KEY")]);
-    accounts.push(...([[UsageAccountId.ClaudeCode, "Claude Code"], [UsageAccountId.Grok, "Grok"]] as const).map(([id, name]) => unavailable(id, name, "Account usage is not available through this harness integration.")));
+    const claude = async (): Promise<AccountUsageRow> => {
+      try {
+        const usage = await (this.dependencies.claude ?? readClaudeAccountUsage)();
+        if (usage === null) return unavailable(UsageAccountId.ClaudeCode, "Claude Code", "Sign in to Claude Code with a Claude subscription (run `claude login`).");
+        if (usage.windows.length === 0) return unavailable(UsageAccountId.ClaudeCode, "Claude Code", "This account did not report subscription windows.");
+        return { id: UsageAccountId.ClaudeCode, name: "Claude Code", checkedAt, state: AccountUsageKind.Limits, ...usage };
+      } catch { return unavailable(UsageAccountId.ClaudeCode, "Claude Code", "Could not read Claude Code limits. Run `claude login` if the session expired, then try Refresh."); }
+    };
+    const accounts = await Promise.all([codex(), antigravity(), provider(UsageAccountId.DeepSeek, "DeepSeek", "DEEPSEEK_API_KEY"), provider(UsageAccountId.OpenRouter, "OpenRouter", "OPENROUTER_API_KEY"), claude()]);
+    accounts.push(...([[UsageAccountId.Grok, "Grok"]] as const).map(([id, name]) => unavailable(id, name, "Account usage is not available through this harness integration.")));
     return { accounts };
   }
 }

@@ -14,6 +14,7 @@ import { CodexBinding } from "./codex/Binding";
 
 export { discoverCodexModels, readCodexAccountUsage, parseCodexAccountUsage } from "./codex/Account";
 export { codexRuntime } from "./codex/Runtime";
+export { readClaudeAccountUsage, parseClaudeAccountUsage, type ClaudeAccountUsage } from "./claude/Account";
 export { codexPermissionsFor } from "./codex/Binding";
 export { claudePermissionMode } from "./bindings/ClaudeCode";
 export { CodexApprovalPolicy, CodexModelRouteKind, CodexSandbox, nativeCodexModelId, type CodexModelRoute } from "./codex/Protocol";

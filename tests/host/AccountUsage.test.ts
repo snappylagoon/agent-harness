@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AccountUsageState, deepSeekBalances, openRouterBalance } from "@agent-harness/host/methods/AccountUsage";
-import { parseCodexAccountUsage } from "@agent-harness/harnesses";
+import { parseClaudeAccountUsage, parseCodexAccountUsage, readClaudeAccountUsage } from "@agent-harness/harnesses";
 
 describe("account usage snapshots", () => {
   test.each([
@@ -19,7 +19,7 @@ describe("account usage snapshots", () => {
   test.each([{}, { rateLimits: { primary: { usedPercent: -1 } } }, { rateLimits: { primary: { usedPercent: "0" } } }])("unknown Codex data is not zero usage: %j", value => expect(parseCodexAccountUsage(value).windows).toEqual([]));
   test("cache joins concurrent reads, expires, and explicit refresh retries failures without exposing keys", async () => {
     let time = 0, calls = 0;
-    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "private-key" }, now: () => time, codex: async () => null, antigravity: async () => null, fetch: (async (_url, init) => { calls++; expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer private-key"); throw new Error("private-key"); }) as typeof fetch });
+    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "private-key" }, now: () => time, codex: async () => null, antigravity: async () => null, claude: async () => null, fetch: (async (_url, init) => { calls++; expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer private-key"); throw new Error("private-key"); }) as typeof fetch });
     const first = state.read();
     expect(state.read()).toBe(first);
     const snapshot = await first;
@@ -30,7 +30,7 @@ describe("account usage snapshots", () => {
     time = 60_001; await state.read(); expect(calls).toBe(3);
   });
   test("one denied provider does not hide another provider's balance", async () => {
-    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "d", OPENROUTER_API_KEY: "o" }, codex: async () => null, antigravity: async () => null, fetch: (async url => new Response(JSON.stringify(String(url).includes("deepseek") ? { balance_infos: [{ currency: "USD", total_balance: "76.44" }] } : {}), { status: String(url).includes("deepseek") ? 200 : 401 })) as typeof fetch });
+    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "d", OPENROUTER_API_KEY: "o" }, codex: async () => null, antigravity: async () => null, claude: async () => null, fetch: (async url => new Response(JSON.stringify(String(url).includes("deepseek") ? { balance_infos: [{ currency: "USD", total_balance: "76.44" }] } : {}), { status: String(url).includes("deepseek") ? 200 : 401 })) as typeof fetch });
     const result = await state.read();
     expect(result.accounts.find(row => row.id === "deepseek")?.state).toBe("balance");
     expect(result.accounts.find(row => row.id === "openrouter")?.state).toBe("unavailable");
@@ -39,6 +39,7 @@ describe("account usage snapshots", () => {
     const state = new AccountUsageState({
       env: {},
       codex: async () => null,
+      claude: async () => null,
       antigravity: async () => ({ plan: null, windows: [{ label: "Gemini 7d", usedPercent: 18, resetsAt: "2026-12-23T22:54:24.000Z" }] }),
     });
     const result = await state.read();
@@ -46,5 +47,13 @@ describe("account usage snapshots", () => {
       state: "limits",
       windows: [{ label: "Gemini 7d", usedPercent: 18, resetsAt: "2026-12-23T22:54:24.000Z" }],
     });
+  });
+  test("Claude Code reports usage windows from the CLI login", async () => {
+    const state = new AccountUsageState({ env: {}, codex: async () => null, antigravity: async () => null, claude: async () => ({ plan: "max", windows: [{ label: "5h", usedPercent: 40, resetsAt: null }] }) });
+    expect((await state.read()).accounts.find(row => row.id === "claude_code")).toMatchObject({ state: "limits", windows: [{ label: "5h", usedPercent: 40 }] });
+  });
+  test("Claude usage parses windows, ignores bad values, and signed-out is null", async () => {
+    expect(parseClaudeAccountUsage({ five_hour: { utilization: 12.5, resets_at: "2026-12-21T18:00:00Z" }, seven_day: { utilization: -1 }, seven_day_opus: null }, "pro")).toEqual({ plan: "pro", windows: [{ label: "5h", usedPercent: 12.5, resetsAt: "2026-12-21T18:00:00.000Z" }] });
+    expect(await readClaudeAccountUsage({ credentialsPath: "does-not-exist.json" })).toBeNull();
   });
 });

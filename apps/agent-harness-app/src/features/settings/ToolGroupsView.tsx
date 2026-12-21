@@ -13,7 +13,7 @@ import type { GroupedTool, ToolSection } from "./ToolGroups";
 function SectionHead({ section, open, onToggle, onEdit, onDelete }: { readonly section: ToolSection; readonly open: boolean; readonly onToggle: () => void; readonly onEdit: () => void; readonly onDelete: () => void }) {
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
   return (
-    <div className="flex h-(--chrome-control-height) items-center gap-2">
+    <div data-slot="group-head" className="sticky top-0 z-20 flex h-(--chrome-control-height) items-center gap-2 bg-background">
       <h3 className="min-w-0 flex-1 text-sm font-medium">
         <button type="button" className="flex h-(--chrome-control-height) w-full min-w-0 items-center gap-2 text-left" aria-expanded={open} aria-controls={`tool-group-${section.id}`} onClick={onToggle}>
           <Chevron className="size-4 shrink-0" aria-hidden="true" />
@@ -57,7 +57,7 @@ export function ToolGroupsView<T extends GroupedTool>({
           {visible.map((section) => {
             const open = !collapsed.has(section.id);
             return (
-              <section key={section.id} data-group={section.id} aria-label={`Group ${section.name}`} className="flex flex-col gap-2">
+              <section key={section.id} data-group={section.id} aria-label={`Group ${section.name}`} className="flex flex-col gap-2 [&_[data-slot=table-header]_th]:top-(--chrome-control-height)!">
                 <SectionHead section={section} open={open} onToggle={() => onToggle(section.id)} onEdit={() => onEdit(section.id)} onDelete={() => onDelete(section.id)} />
                 <div id={`tool-group-${section.id}`} hidden={!open}>
                   {open ? (section.tools.length === 0 ? <p data-slot="matches-nothing" className="text-sm text-muted-foreground">This group matches nothing now: its members name no tool that is mounted.</p> : children(section.tools)) : null}

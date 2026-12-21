@@ -4,7 +4,7 @@ import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } from "@agent-harness
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { QUESTION_TOOL } from "../features/chat/ComposerContextMenuAsk";
-import { inlineParts, readResult, reasoningOf, skillsOf, textOf, toolStatusOf } from "./Reducer";
+import { inlineParts, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
 import { parseDelegateResults } from "@agent-harness/client-sdk";
 import type { DelegateResult, LiveTurn, Part, SkillLoad, SkillToolsCheck, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, stageOf } from "./TurnStage";
@@ -55,7 +55,7 @@ export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
     delegateResults: live.delegateResults,
     parts: live.parts,
     tools: live.tools,
-    streaming: live.streaming,
+    streaming: streamingTextOf(live),
     reasoning: live.reasoning,
     error: live.error,
     retrying: live.retrying,

@@ -7,6 +7,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { resetSessionFeeds } from "@agent-harness/app/features/chat/SessionFeeds";
 import { useFollow } from "@agent-harness/app/features/chat/useFollow";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
+import { streamingTextOf } from "@agent-harness/app/feed/Reducer";
 import type { FeedLine } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import { renderProbe } from "@agent-harness/app/lib/RenderProbe";
@@ -63,7 +64,7 @@ test.each(["streaming", "completed", "cancelled", "failed"] as const)("a hidden 
   if (result !== "streaming") await waitFor(() => expect(ended + failed).toBe(1));
   screen.rerender(<Probe visible />);
   await waitFor(() => {
-    if (result === "streaming") expect(latest!.live?.streaming).toBe("background answer");
+    if (result === "streaming") expect(latest!.live && streamingTextOf(latest!.live)).toBe("background answer");
     else if (result === "completed") expect(latest!.live?.ended).toBe(true);
     else if (result === "cancelled") expect(latest!.live?.state).toBe(TurnStage.Canceled);
     else expect(latest!.error).toBe("disconnected");
@@ -103,9 +104,9 @@ test("60 feed lines of one burst make a few renders, and the text is the whole o
   const Probe = () => { renders += 1; latest = useFollow(client as never, "s1"); return null; };
   render(createElement(Probe));
   latest!.follow("t1", "hi");
-  await waitFor(() => expect(latest!.live?.streaming).toContain("w57 "), { timeout: 3000 });
+  await waitFor(() => expect(latest!.live && streamingTextOf(latest!.live)).toContain("w57 "), { timeout: 3000 });
   expect(renders).toBeLessThanOrEqual(20);
-  expect(latest!.live?.streaming.split(" ").length).toBe(59);
+  expect(latest!.live && streamingTextOf(latest!.live).split(" ").length).toBe(59);
 });
 
 test("the composer is not rendered again for each delta of an answer", async () => {

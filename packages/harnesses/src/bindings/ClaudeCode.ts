@@ -287,7 +287,8 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       case "content_block_delta": {
         const delta = rowOf(event.delta);
         if (delta.type === "text_delta") {
-          return [{ type: "text_delta", text: text(delta.text) }];
+          const index = event.index;
+          return [{ type: "text_delta", text: text(delta.text), ...(typeof index === "number" && Number.isSafeInteger(index) && index >= 0 ? { index } : {}) }];
         }
         if (delta.type === "thinking_delta") {
           return [{ type: "reasoning_delta", text: text(delta.thinking) }];

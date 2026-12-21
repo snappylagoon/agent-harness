@@ -6,7 +6,7 @@ import { AiMessageSource, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } fro
 import { AiTurnOutcome } from "../../packages/agent/src/records/Outcome";
 
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
-import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
+import { emptyLiveTurn, reduceFeed, streamingTextOf } from "@agent-harness/app/feed/Reducer";
 import type { FeedLine, LiveTurn } from "@agent-harness/app/feed/Reducer";
 import { viewOfLive, viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
@@ -58,14 +58,32 @@ describe("reduceFeed", () => {
   test("a streamed answer: deltas accumulate, the stored message replaces them, the end closes the turn", () => {
     const delta = (seq: number, value: string) => line(seq, FeedKind.modelDelta, { delta: { kind: "text", index: 0, text: value } });
     const streaming = fold([line(1, FeedKind.turnStarted), delta(2, "Hel"), delta(3, "lo")]);
-    expect(streaming.streaming).toBe("Hello");
+    expect(streamingTextOf(streaming)).toBe("Hello");
     expect(streaming.state).toBe("running");
 
     const done = fold([line(4, FeedKind.messageAppended, { message: text("Hello") }), line(5, FeedKind.turnPersisted, { state: "final_answer" }), line(5, FeedKind.feedEnd, { state: "final_answer" })], streaming);
-    expect(done.streaming).toBe("");
+    expect(streamingTextOf(done)).toBe("");
     expect(done.parts).toEqual([{ kind: "text", text: "Hello" }]);
     expect(done.ended).toBe(true);
     expect(done.state).toBe("final_answer");
+  });
+
+  test("separate assistant text blocks keep their boundary through streaming, completion, and reload", () => {
+    const delta = (seq: number, index: number, value: string) => line(seq, FeedKind.modelDelta, { delta: { kind: "text", index, text: value } });
+    const streaming = fold([delta(1, 0, "I’ll check"), delta(2, 1, "I’ll use"), delta(3, 0, " the change."), delta(4, 1, " the tools.")]);
+    const expected = "I’ll check the change.\n\nI’ll use the tools.";
+    expect(streamingTextOf(streaming)).toBe(expected);
+
+    const message = { role: "assistant", content: [...text("I’ll check the change.").content, ...text("I’ll use the tools.").content] };
+    const live = viewOfLive(fold([line(5, FeedKind.messageAppended, { message })], streaming), "t1");
+    const stored = viewOfTranscript({
+      turn: { id: "t1", state: "final_answer" },
+      messages: [{ id: "answer", sequence: 0, message }],
+      toolCalls: [], separators: [],
+    } as unknown as TranscriptTurn);
+    expect(live.streaming).toBe("");
+    expect(live.parts).toEqual([{ kind: "text", text: expected }]);
+    expect(stored.parts).toEqual(live.parts);
   });
 
   test("a tool call goes pending, waiting for approval, running, done, and keeps its place among the parts", () => {

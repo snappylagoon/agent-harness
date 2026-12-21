@@ -78,7 +78,7 @@ export type LiveTurn = {
   readonly delegateResults: readonly DelegateResult[];
   readonly parts: readonly Part[];
   readonly tools: Readonly<Record<string, ToolView>>;
-  readonly streaming: string;
+  readonly textBlocks: Readonly<Record<number, string>>;
   readonly reasoning: string;
   readonly state: TurnStage | null;
   readonly ended: boolean;
@@ -106,7 +106,7 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null): Live
   delegateResults: [],
   parts: [],
   tools: {},
-  streaming: "",
+  textBlocks: {},
   reasoning: "",
   state: null,
   ended: false,
@@ -193,6 +193,10 @@ export const skillsOf = (message: Dict): string[] =>
     .map((part) => asString(asDict(part["source"])["name"]))
     .filter((name) => name !== "");
 
+const TEXT_BLOCK_SEPARATOR = "\n\n";
+
+export const streamingTextOf = (state: LiveTurn): string => Object.values(state.textBlocks).join(TEXT_BLOCK_SEPARATOR);
+
 export const textOf = (message: Dict): string =>
   asArray(message["content"])
     .map(asDict)
@@ -207,7 +211,8 @@ export const textOf = (message: Dict): string =>
       return part["kind"] === "text" && !note && !isHiddenContextPart(part);
     })
     .map((part) => asString(part["text"]))
-    .join("");
+    .filter((text) => text !== "")
+    .join(message["role"] === "assistant" ? TEXT_BLOCK_SEPARATOR : "");
 
 const errorText = (error: unknown): string => asString(asDict(error)["message"], typeof error === "string" ? error : "");
 
@@ -269,7 +274,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       }
       if (message["role"] === "assistant") {
         const thought = state.reasoning !== "" ? state.reasoning : reasoningOf(message);
-        return { ...state, turnId, streaming: "", reasoning: "", attachments: [...state.attachments, ...attachmentsOf(message)], parts: [...state.parts, ...(thought === "" ? [] : [{ kind: "reasoning" as const, text: thought }]), ...(text === "" ? [] : [{ kind: "text" as const, text }])] };
+        return { ...state, turnId, textBlocks: {}, reasoning: "", attachments: [...state.attachments, ...attachmentsOf(message)], parts: [...state.parts, ...(thought === "" ? [] : [{ kind: "reasoning" as const, text: thought }]), ...(text === "" ? [] : [{ kind: "text" as const, text }])] };
       }
       return state;
     }
@@ -279,12 +284,15 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     case FeedKind.modelDelta: {
       const delta = asDict(event["delta"]);
       if (delta["kind"] === "text") {
-        return { ...state, streaming: state.streaming + asString(delta["text"]), retrying: null };
+        const index = typeof delta["index"] === "number" ? delta["index"] : 0;
+        const text = asString(delta["text"]);
+        if (text === "") return state;
+        return { ...state, textBlocks: { ...state.textBlocks, [index]: (state.textBlocks[index] ?? "") + text }, retrying: null };
       }
       return delta["kind"] === "reasoning" ? { ...state, reasoning: state.reasoning + asString(delta["text"]) } : state;
     }
     case FeedKind.modelRetrying:
-      return { ...state, streaming: "", retrying: asString(event["reason"], "retrying the model call") };
+      return { ...state, textBlocks: {}, retrying: asString(event["reason"], "retrying the model call") };
     case FeedKind.modelFailed:
       return { ...state, error: errorText(event["error"]) || state.error };
     case FeedKind.toolCallsRequested:
@@ -354,10 +362,10 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     }
     case FeedKind.turnEnded: {
       const error = errorText(event["error"]);
-      return { ...state, turnId, state: endStage(state, event), ended: true, streaming: "", retrying: null, error: error === "" ? state.error : error };
+      return { ...state, turnId, state: endStage(state, event), ended: true, textBlocks: {}, retrying: null, error: error === "" ? state.error : error };
     }
     case FeedKind.feedEnd:
-      return { ...state, state: endStage(state, event), ended: true, streaming: "", retrying: null };
+      return { ...state, state: endStage(state, event), ended: true, textBlocks: {}, retrying: null };
     case FeedKind.feedGap:
       return { ...state, gap: true };
     default:

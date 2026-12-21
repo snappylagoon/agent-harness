@@ -243,8 +243,10 @@ function messageId(message: Row): string {
 
 function update(event: Row, message: Row): AiCliEvent[] {
   switch (event.type) {
-    case "text_delta":
-      return [{ type: "text_delta", text: text(event.delta) }];
+    case "text_delta": {
+      const index = event.contentIndex;
+      return [{ type: "text_delta", text: text(event.delta), ...(typeof index === "number" && Number.isSafeInteger(index) && index >= 0 ? { index } : {}) }];
+    }
     case "thinking_delta":
       return [{ type: "reasoning_delta", text: text(event.delta) }];
     case "toolcall_start": {

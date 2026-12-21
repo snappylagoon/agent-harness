@@ -42,7 +42,7 @@ describe("demo backend", () => {
     const { client, newSession, follow, say } = setup();
     const sessionId = await newSession();
     const live = await follow(sessionId, await say(sessionId, "hello there"));
-    expect(live).toMatchObject({ ended: true, state: "final_answer", streaming: "" });
+    expect(live).toMatchObject({ ended: true, state: "final_answer", textBlocks: {} });
     expect(live.parts).toEqual([{ kind: "text", text: "You said: hello there" }]);
 
     const transcript = await client.sessions.transcript({ sessionId });

@@ -1,14 +1,48 @@
 import { describe, expect, test } from "bun:test";
 import { CodexReader, usageOf } from "@agent-harness/harnesses/codex/Reader";
 import { approvalReplyOf, approvalRequestOf } from "@agent-harness/harnesses/codex/Approvals";
-import { CodexApprovalRequest } from "@agent-harness/harnesses/codex/Protocol";
-import { CodexBinding } from "@agent-harness/harnesses";
+import { CodexApprovalRequest, CodexNotification } from "@agent-harness/harnesses/codex/Protocol";
+import { ClaudeCodeBinding, CodexBinding, PiBinding } from "@agent-harness/harnesses";
+import { Normaliser } from "@agent-harness/agent/harness/cli/Normaliser";
 
 function read(method: string, params: Record<string, unknown>, reader = new CodexReader()) {
   return reader.read(method, params);
 }
 
 const command = { id: "c1", type: "commandExecution", command: "ls", status: "inProgress" };
+
+test.each([
+  {
+    name: "Codex",
+    binding: new CodexBinding(),
+    start: null,
+    frame: (index: number, text: string) => ({ method: CodexNotification.AgentMessageDelta, params: { itemId: `item-${index}`, delta: text } }),
+  },
+  {
+    name: "Claude Code",
+    binding: new ClaudeCodeBinding(),
+    start: { type: "stream_event", event: { type: "message_start", message: { id: "m1" } } },
+    frame: (index: number, text: string) => ({ type: "stream_event", event: { type: "content_block_delta", index, delta: { type: "text_delta", text } } }),
+  },
+  {
+    name: "Pi",
+    binding: new PiBinding(),
+    start: { type: "message_start", message: { role: "assistant", timestamp: 1 } },
+    frame: (index: number, text: string) => ({ type: "message_update", message: { role: "assistant", timestamp: 1 }, assistantMessageEvent: { type: "text_delta", contentIndex: index, delta: text } }),
+  },
+])("$name preserves the text block index across chunks", ({ binding, start, frame }) => {
+  const normaliser = new Normaliser({ address: "fixture:model" });
+  if (start !== null) normaliser.feed(binding.parse(JSON.stringify(start)));
+  const chunks = [[0, "One"], [0, "."], [1, "Two."]] as const;
+  const signals = chunks.flatMap(([index, text]) =>
+    normaliser.feed(binding.parse(JSON.stringify(frame(index, text)))),
+  );
+  expect(signals.filter((signal) => signal.signal === "model_delta").map((signal) => signal.delta)).toEqual([
+    { kind: "text", index: 0, text: "One" },
+    { kind: "text", index: 0, text: "." },
+    { kind: "text", index: 1, text: "Two." },
+  ]);
+});
 
 describe("codex reader: one notification, its events", () => {
   const table: [string, string, Record<string, unknown>, unknown][] = [

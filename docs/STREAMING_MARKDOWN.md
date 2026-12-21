@@ -21,6 +21,10 @@ definitions. Streamdown memoizes the blocks: a delta updates the open block,
 rather than reparsing all finished blocks. Ending the stream permits one final
 pass per block to turn incomplete-syntax repair off.
 
+The chat keeps text deltas grouped by their content block index. Chunks within
+one block join as sent. Separate assistant text blocks render as paragraphs
+during streaming and when read back from the transcript.
+
 Streamdown's default remark plugins enable GitHub-flavored Markdown, including
 tables. Tables use the app's shared Table components: headers, aligned cells,
 row borders and horizontal overflow follow the existing styling and tokens.

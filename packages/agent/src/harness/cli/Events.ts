@@ -16,7 +16,7 @@ export type AiCliMessageStart = {
   readonly model?: string | null;
 };
 
-export type AiCliTextDelta = { readonly type: "text_delta"; readonly text: string };
+export type AiCliTextDelta = { readonly type: "text_delta"; readonly text: string; readonly index?: number };
 
 export type AiCliReasoningDelta = { readonly type: "reasoning_delta"; readonly text: string };
 

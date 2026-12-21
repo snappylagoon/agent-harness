@@ -62,6 +62,7 @@ export class CodexReader {
   private counter = 0;
   private message: string | null = null;
   private started = false;
+  private readonly textItems = new Map<string, number>();
   private readonly shown = new Set<string>();
   private readonly openCalls = new Set<string>();
   private readonly deferred: { readonly method: string; readonly params: Row }[] = [];
@@ -167,7 +168,12 @@ export class CodexReader {
         return [];
       case CodexNotification.AgentMessageDelta: {
         const delta = text(params.delta);
-        return delta === "" ? [] : [...this.begin(), { type: "text_delta", text: delta }];
+        if (delta === "") return [];
+        const events = this.begin();
+        const itemId = text(params.itemId);
+        const index = this.textItems.get(itemId) ?? this.textItems.size;
+        this.textItems.set(itemId, index);
+        return [...events, { type: "text_delta", text: delta, index }];
       }
       case CodexNotification.ReasoningSummaryTextDelta:
       case CodexNotification.ReasoningTextDelta: {
@@ -205,6 +211,7 @@ export class CodexReader {
       this.counter += 1;
       this.message = `${this.thread || "codex"}-m${this.counter}`;
       this.started = false;
+      this.textItems.clear();
     }
     return this.message;
   }

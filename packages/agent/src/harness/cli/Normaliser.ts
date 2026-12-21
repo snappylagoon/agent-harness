@@ -73,7 +73,6 @@ export class Normaliser {
 
   private apiError: string | null = null;
 
-  private index = 0;
 
   constructor(options: { address: string; starts?: (name: string) => boolean; route?: string | null }) {
     this.address = options.address;
@@ -105,14 +104,14 @@ export class Normaliser {
         return [...out, aiModelStarted(this.id ?? event.messageId, event.model || this.address)];
       }
       case "text_delta":
-        return this.delta({ kind: "text", index: this.index, text: event.text });
+        return this.delta({ kind: "text", index: event.index ?? 0, text: event.text });
       case "reasoning_delta":
-        return this.delta({ kind: "reasoning", index: this.index, text: event.text, signature: null, redactedData: null });
+        return this.delta({ kind: "reasoning", index: 0, text: event.text, signature: null, redactedData: null });
       case "tool_use_start": {
         if (!event.toolUseId || !event.name) {
           return [];
         }
-        return this.delta({ kind: "tool_use_start", index: this.index, toolUseId: event.toolUseId, name: event.name });
+        return this.delta({ kind: "tool_use_start", index: 0, toolUseId: event.toolUseId, name: event.name });
       }
       case "block": {
         this.ranOn(event.model);
@@ -181,7 +180,6 @@ export class Normaliser {
     this.parts = [];
     this.usage = null;
     this.stop = null;
-    this.index = 0;
   }
 
   private delta(delta: AiTextDelta | AiReasoningDelta | AiToolUseStart): AiHarnessSignal[] {

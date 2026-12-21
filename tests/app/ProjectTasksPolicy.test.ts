@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { Axis, LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
-import { defaultLayout, groupsOf, normalize } from "@agent-harness/app/features/layout/Layout";
+import { closePane, defaultLayout, groupsOf, normalize } from "@agent-harness/app/features/layout/Layout";
 import type { DockGroup, LayoutDoc, PaneRef } from "@agent-harness/app/features/layout/Layout";
 import { reconcileProjectTasks } from "@agent-harness/app/features/layout/ProjectTasks";
 import { isProjectTasksPane, projectTasksPaneId } from "@agent-harness/app/features/layout/ProjectTasksIdentity";
@@ -17,6 +17,17 @@ const make = (project: boolean, tasks: Record<string, PaneRef>, active: string |
 });
 
 describe("project Tasks policy", () => {
+  test("a project session opens Tasks beside its chat and removes it when its chat closes", () => {
+    const doc = make(true, {});
+    const scoped = { ...doc, scope: { ...doc.scope, sessionId: "unresolved-session" } };
+    const next = reconcileProjectTasks(scoped);
+    expect(groupsOf(next.dock)[0]?.tabs).toEqual([canonical, "chat"]);
+    expect(next.active).toBe("chat");
+    expect(isProjectTasksPane(next, canonical)).toBe(true);
+    expect(reconcileProjectTasks(next)).toBe(next);
+    expect(reconcileProjectTasks(closePane(next, "chat")).panes).toEqual({});
+  });
+
   test("retains the live project task count without keeping a session association", () => {
     const doc = make(true, { [canonical]: { kind: PaneKind.Tasks, title: "Tasks (9)" } });
     expect(reconcileProjectTasks(doc).panes[canonical]).toEqual({ kind: PaneKind.Tasks, title: "Tasks (9)" });

@@ -308,7 +308,9 @@ describe("scope-resolved activation", () => {
     updateLayout(GLOBAL_WORKSPACE, (doc) => openPane(openSessionPane(doc, session.id, { mode: "open-or-activate" }), "browser", { kind: PaneKind.Browser }));
     const { nav } = owner(demo.client);
     await nav.request(`/sessions/${session.id}`);
-    expect(Object.keys(getLayout({ ...projectScope(project.id), sessionId: session.id }).panes)).toEqual([`chat:${session.id}`]);
+    const sessionDock = getLayout({ ...projectScope(project.id), sessionId: session.id });
+    expect(Object.keys(sessionDock.panes)).toEqual([`chat:${session.id}`, projectTasksPaneId(project.id)]);
+    expect(sessionDock.active).toBe(`chat:${session.id}`);
     expect(Object.keys(getLayout(GLOBAL_WORKSPACE).panes)).toEqual([`chat:${session.id}`, "browser"]);
   });
   test("a current project deletion returns to project list without mounting an unbound fallback", async () => {
@@ -364,17 +366,18 @@ describe("scope-resolved activation", () => {
     const { session: child } = await demo.client.sessions.create({ ...input, title: "Child" });
     const { nav, history } = owner(demo.client);
     const aScope = { ...scope, sessionId: a.id };
+    const tasks = project === null ? [] : [projectTasksPaneId(project.id)];
     await nav.request(sessionPath(scope, a.id));
     await nav.request(sessionPaneRequestPath(aScope, [child.id], SessionPlacement.Tab)!);
     const childAddress = panePath(aScope, `chat:${child.id}`);
     expect(nav.snapshot().target).toBe(childAddress);
     await nav.request(sessionPath(scope, b.id));
-    expect(Object.keys(getLayout({ ...scope, sessionId: b.id }).panes)).toEqual([`chat:${b.id}`]);
+    expect(Object.keys(getLayout({ ...scope, sessionId: b.id }).panes).sort()).toEqual([`chat:${b.id}`, ...tasks].sort());
     flushLayouts();
     resetLayouts();
     await nav.request(sessionPath(scope, a.id));
     expect(history.at(-1)).toEqual({ path: childAddress, replace: false });
-    expect(Object.keys(getLayout(aScope).panes)).toEqual([`chat:${a.id}`, `chat:${child.id}`]);
+    expect(Object.keys(getLayout(aScope).panes).sort()).toEqual([`chat:${a.id}`, `chat:${child.id}`, ...tasks].sort());
     await nav.request(sessionPath(scope, a.id), "observed");
     expect(getLayout(aScope).active).toBe(`chat:${a.id}`);
     await nav.request(childAddress, "observed");

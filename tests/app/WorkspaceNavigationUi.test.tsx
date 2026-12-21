@@ -111,6 +111,17 @@ describe("real route-owned sidebar activation", () => {
     await waitFor(() => expect(demo.calls.some((call) => call.method === "terminals.close" && call.params.id === terminal.id)).toBe(true));
   });
 
+  test.each([true, false])("dock=%s: selecting a project session opens a single Tasks tab and keeps chat focused", async (dock) => {
+    const { view, a, b } = await world(dock);
+    await view.findByRole("tab", { name: /^Tasks/ });
+    await clickSession(view, b.id);
+    await waitFor(() => expect(focused(view.container, b.id)).toBe(true));
+    expect(await view.findAllByRole("tab", { name: /^Tasks/ })).toHaveLength(1);
+    await clickSession(view, a.id);
+    await waitFor(() => expect(focused(view.container, a.id)).toBe(true));
+    expect(view.getAllByRole("tab", { name: /^Tasks/ })).toHaveLength(1);
+  });
+
   test.each([true, false])("dock=%s: project Tasks has no close affordance", async (dock) => {
     const { view, scope } = await world(dock);
     await act(async () => navigate(workspacePath(scope)));

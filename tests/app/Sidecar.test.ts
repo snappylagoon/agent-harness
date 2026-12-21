@@ -1,8 +1,22 @@
 import { expect,test } from "bun:test";
 import { ManagedSidecarManager } from "@agent-harness/app/sidecar/Managed";
+import { connectManagedDesktop } from "@agent-harness/app/connection/Managed";
 import type { ManagedDesktopOffer,ManagedDesktopPort } from "@agent-harness/app/sidecar/Managed";
 
 const offer=():ManagedDesktopOffer=>({version:1,clientTier:"desktop",connectionRef:"connection-fixture",generation:1,process:{pid:2,createdAt:"123"},owner:{pid:1,createdAt:"122"},sourceGeneration:1,leaseGeneration:1,artifactDigest:"a".repeat(64),buildId:"fixture",context:{kind:"bootstrap"}});
+test.each([
+  ["managed_desktop_reviewed_bootstrap_unconfirmed", " (managed_desktop_reviewed_bootstrap_unconfirmed)"],
+  ["opaque transport detail", ""],
+])("startup reports the failed connection stage with sanitized detail", async (failure, detail) => {
+  const unused = () => { throw new Error("unexpected engine call"); };
+  await expect(connectManagedDesktop({
+    async connect() { throw failure; },
+    bootstrap: unused, resolve: unused, observe: unused, acknowledge: unused, shutdown: unused,
+  }, () => {})).rejects.toMatchObject({
+    message: "managed_desktop_unavailable",
+    log: [`Startup failed during native connection${detail}.`],
+  });
+});
 function fixture(){
   let resolveCalls=0,shutdownCalls=0,ackCalls=0;let resume!:()=>void;let observed:ManagedDesktopOffer|undefined;
   const port:ManagedDesktopPort={async bootstrap(){return offer();},async resolve(input){resolveCalls++;observed=structuredClone(input);await new Promise<void>((done)=>{resume=done;});throw new Error("synthetic_unavailable");},async observe(){return{phase:"probation",acceptedUserWrites:false,releaseConfirmed:false};},async acknowledge(input){ackCalls++;return input;},async shutdown(){shutdownCalls++;}};

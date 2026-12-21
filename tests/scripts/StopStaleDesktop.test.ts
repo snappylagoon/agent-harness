@@ -65,7 +65,7 @@ test("shutdown remains bounded and reports the surviving checkout process", () =
 import { clearStaleRegistration, staleRegistration } from "../../scripts/StopStaleDesktop";
 import type { RegistrationPorts } from "../../scripts/StopStaleDesktop";
 
-describe("a registration of another build", () => {
+describe("a desktop registration", () => {
   const generation = "a".repeat(64);
   const nextGeneration = "b".repeat(64);
   const helper = (digest: string, directory = generation) => ({ helper: { digest, program: win("D:", "managed", directory, "owner.exe") }, resource: { owner: { pid: 5 } } });
@@ -101,19 +101,34 @@ describe("a registration of another build", () => {
     expect(calls).toEqual([`backup ${win("C:", "Data", "managed-desktop", "deployment")}-backup-STAMP`, `remove ${win("C:", "Data", "managed-desktop", "deployment", "native-desktop-registration.json")}`]);
   });
 
-  test("a matching registration is not touched", () => {
+  test("a matching registration is retired when its owner has exited", () => {
     const { ports, calls } = files(generation);
-    expect(clearStaleRegistration(ROOT, win("C:", "Data"), ports).cleared).toBe(false);
-    expect(calls).toEqual([]);
+    expect(clearStaleRegistration(ROOT, win("C:", "Data"), ports).cleared).toBe(true);
+    expect(calls.map((entry) => entry.split(" ")[0])).toEqual(["backup", "remove"]);
   });
 
   test.each([
     ["helper path", one(6, "owner.exe", win("D:", "managed", nextGeneration, "owner.exe"))],
     ["recorded owner PID with hidden metadata", one(5, "owner.exe", null)],
   ])("a registration with a live %s is left alone", (_name, running) => {
-    const { ports, calls } = files(nextGeneration, [running]);
-    const result = clearStaleRegistration(ROOT, win("C:", "Data"), ports);
-    expect(result.cleared).toBe(false);
+    for (const directory of [generation, nextGeneration]) {
+      const current = running.path === null ? running : { ...running, path: helper("same", directory).helper.program };
+      const { ports, calls } = files(directory, [current]);
+      expect(clearStaleRegistration(ROOT, win("C:", "Data"), ports).cleared).toBe(false);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  test("a newly published registration is preserved if it replaces the old one during backup", () => {
+    const { ports, calls } = files(generation);
+    let replaced = false;
+    expect(clearStaleRegistration(ROOT, win("C:", "Data"), {
+      ...ports,
+      read: (path) => replaced && path.endsWith("native-desktop-registration.json")
+        ? { ...helper("same"), resource: { owner: { pid: 70 } } }
+        : ports.read(path),
+      backup: () => { replaced = true; },
+    }).cleared).toBe(false);
     expect(calls).toEqual([]);
   });
 });

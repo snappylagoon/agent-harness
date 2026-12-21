@@ -58,6 +58,7 @@ type DesktopRegistration = {
 };
 
 type DesktopInstall = { readonly directory?: unknown; readonly helper?: { readonly digest?: unknown } };
+const isGeneration = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 
 export function staleRegistration(registration: unknown, installed: unknown): string | null {
   const registered = (registration as DesktopRegistration | null)?.helper;
@@ -69,7 +70,6 @@ export function staleRegistration(registration: unknown, installed: unknown): st
   }
   const oldDirectory = typeof registered?.program === "string" ? win32.basename(win32.dirname(registered.program)) : null;
   const newDirectory = current?.directory;
-  const isGeneration = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
   if (isGeneration(oldDirectory) && isGeneration(newDirectory) && oldDirectory !== newDirectory) {
     return `it names generation ${oldDirectory.slice(0, 12)}, this build has ${newDirectory.slice(0, 12)}`;
   }
@@ -97,19 +97,34 @@ export function clearStaleRegistration(root: string, dataDir: string, ports: Reg
   } catch {
     return { cleared: false, note: "the registration could not be read, left alone" };
   }
+  const record = registration as DesktopRegistration | null;
+  const current = installed as DesktopInstall | null;
+  const helper = record?.helper?.program;
+  const ownerPid = record?.resource?.owner?.pid;
+  if (!isGeneration(current?.directory) || typeof current.helper?.digest !== "string" || typeof record?.helper?.digest !== "string") {
+    return { cleared: false, note: "the build or registration has no usable helper identity, left alone" };
+  }
+  if (typeof helper !== "string" || !win32.isAbsolute(helper) || win32.basename(helper).toLowerCase() !== "owner.exe"
+      || !isGeneration(win32.basename(win32.dirname(helper))) || typeof ownerPid !== "number" || !Number.isSafeInteger(ownerPid) || ownerPid <= 0) {
+    return { cleared: false, note: "the registration has no usable owner identity, left alone" };
+  }
   const why = staleRegistration(registration, installed);
-  if (why === null) return { cleared: false, note: "the registration matches this build" };
-  const record = registration as DesktopRegistration;
-  const helper = record.helper?.program;
-  const ownerPid = record.resource?.owner?.pid;
-  const inUse = ports.running().some((one) => one.id === ownerPid || (
-    typeof helper === "string" && one.path !== null && norm(one.path) === norm(helper)
-  ));
-  if (inUse) return { cleared: false, note: "the registration is of another build but its helper is running: quit the app first" };
+  const inUse = () => ports.running().some((one) => one.id === ownerPid || (one.path !== null && norm(one.path) === norm(helper)));
+  if (inUse()) return { cleared: false, note: why === null ? "the matching registration has a running owner" : "the registration is of another build but its helper is running: quit the app first" };
   const backup = `${deployment}-backup-${stamp}`;
   ports.backup(deployment, backup);
+  if (!ports.exists(file) || JSON.stringify(ports.read(file)) !== JSON.stringify(registration) || inUse()) {
+    return { cleared: false, note: "the registration changed or its helper started during backup, left alone" };
+  }
   ports.remove(file);
-  return { cleared: true, note: `removed the registration of another build (${why}); the deployment folder is saved as ${backup}` };
+  return { cleared: true, note: `removed the registration of an exited owner (PID ${ownerPid}${why === null ? "" : `, ${why}`}); the deployment folder is saved as ${backup}` };
+}
+
+export function checkLocalDesktopRegistration(root: string = ROOT): void {
+  const data = appData();
+  if (data === null || process.platform !== "win32") return;
+  const result = clearStaleRegistration(root, data, { read: (path) => JSON.parse(readFileSync(path, "utf8")), exists: existsSync, backup: (from, to) => cpSync(from, to, { recursive: true }), remove: (path) => rmSync(path), running: listRunning });
+  console.log(`desktop: ${result.note}`);
 }
 
 export type DesktopStopPorts = { list(): Running[]; stop(process: Running, timeoutMs: number): string | null };
@@ -144,12 +159,8 @@ export function stopStaleDesktop(root: string = ROOT, ports?: DesktopStopPorts):
 
 if (import.meta.main) {
   try {
-    const data = appData();
     const registrationOnly = process.argv.includes("--registration");
-    if (data !== null && process.platform === "win32") {
-      const result = clearStaleRegistration(ROOT, data, { read: (path) => JSON.parse(readFileSync(path, "utf8")), exists: existsSync, backup: (from, to) => cpSync(from, to, { recursive: true }), remove: (path) => rmSync(path), running: listRunning });
-      console.log(`desktop: ${result.note}`);
-    }
+    checkLocalDesktopRegistration();
     if (registrationOnly) process.exit(process.exitCode ?? 0);
     const { stopped, failed } = stopStaleDesktop();
     console.log(stopped.length === 0 ? "desktop: nothing left over from an earlier run" : `desktop: stopped what an earlier run left: ${stopped.map((one) => `${one.name} (${one.id})`).join(", ")}`);

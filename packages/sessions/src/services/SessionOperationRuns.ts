@@ -173,6 +173,21 @@ export async function runSessionOperation(env: SessionEnv, input: RunSessionOper
   return { run: await viewOf(env, run), result: run.result };
 }
 
+export type OperationUnit = <T>(work: (env: SessionEnv) => Promise<T>) => Promise<T>;
+
+/** Same as runSessionOperation, but a summary makes its model call outside the unit, so a slow call does not hold the database connection. */
+export async function runSessionOperationApart(inUnit: OperationUnit, input: RunSessionOperationInput): Promise<RunSessionOperationOutput> {
+  if (input.operation !== OPERATIONS["summaries.session"].id) {
+    return await inUnit((env) => runSessionOperation(env, input));
+  }
+  const prepared = await inUnit((env) => prepareSummary(env, input));
+  const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null });
+  return await inUnit(async (env) => {
+    const run = await storeSummary(env, input, prepared, outcome);
+    return { run: await viewOf(env, run), result: run.result };
+  });
+}
+
 async function storedRun(env: SessionEnv, id: string | null): Promise<SessionOperationRun> {
   const run = id === null ? null : await env.uow.operationRuns.get(id);
   if (run === null) {
@@ -232,6 +247,12 @@ async function titleNow(env: SessionEnv, input: RunSessionOperationInput): Promi
 }
 
 async function summaryNow(env: SessionEnv, input: RunSessionOperationInput): Promise<SessionOperationRun> {
+  const prepared = await prepareSummary(env, input);
+  const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null });
+  return await storeSummary(env, input, prepared, outcome);
+}
+
+async function summaryScope(env: SessionEnv, input: RunSessionOperationInput) {
   const session = await loadSession(env, input.sessionId, input.caller, { lock: true, action: SessionAction.Run });
   requireState(session, [SessionState.Active], "run an operation");
   if (await env.uow.turns.inFlight(session.id)) {
@@ -244,8 +265,27 @@ async function summaryNow(env: SessionEnv, input: RunSessionOperationInput): Pro
     throw nothing();
   }
   const history = hydrate(turns, await env.uow.messages.ofTurns(turns.map((turn) => turn.id)));
-  const { agent, context } = await operationContext(env, session, history, input.caller);
-  const outcome = await agent.compact(context, { instructions: input.input?.guidance ?? null });
+  return { session, timeline, turns, history, nothing };
+}
+
+export type PreparedSummary = Awaited<ReturnType<typeof prepareSummary>>;
+
+export async function prepareSummary(env: SessionEnv, input: RunSessionOperationInput) {
+  const scope = await summaryScope(env, input);
+  const { agent, context } = await operationContext(env, scope.session, scope.history, input.caller);
+  return { agent, context, headId: scope.turns[scope.turns.length - 1]!.id };
+}
+
+export async function storeSummary(
+  env: SessionEnv,
+  input: RunSessionOperationInput,
+  prepared: PreparedSummary,
+  outcome: Awaited<ReturnType<PreparedSummary["agent"]["compact"]>>,
+): Promise<SessionOperationRun> {
+  const { session, timeline, turns, nothing } = await summaryScope(env, input);
+  if (turns[turns.length - 1]!.id !== prepared.headId) {
+    throw new SessionConflict(SessionActionErrorCode.Busy, "the session changed while the summary was made: run the operation again");
+  }
   switch (outcome.kind) {
     case CompactionKind.NothingToCompact:
       throw nothing();

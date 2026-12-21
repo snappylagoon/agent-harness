@@ -1,5 +1,5 @@
 
-import { getOperationRun, listOperationRuns, runSessionOperation } from "@agent-harness/sessions/services";
+import { getOperationRun, listOperationRuns, runSessionOperationApart } from "@agent-harness/sessions/services";
 import type {
   GetOperationRunInput,
   ListOperationRunsInput,
@@ -19,5 +19,5 @@ export async function getOperationRunOf(ctx: MethodsContext, input: GetOperation
 }
 
 export async function runSessionOperationOf(ctx: MethodsContext, input: RunSessionOperationInput): Promise<RunSessionOperationOutput> {
-  return await ctx.withEnv((env) => runSessionOperation(env, input));
+  return await runSessionOperationApart((work) => ctx.withEnv(work), input);
 }

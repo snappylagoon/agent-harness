@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Minimize2Icon } from "lucide-react";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -22,13 +21,10 @@ function Divider({ kind, children }: { readonly kind: string; readonly children:
 
 function CompactionRule({ kind, label, running = false, status }: { readonly kind: "compacting" | "compacted"; readonly label: string; readonly running?: boolean; readonly status?: CompactionStatus }) {
   return (
-    <div role="separator" data-separator={kind} data-compaction={status} aria-busy={running || undefined} className="flex items-center justify-center gap-2.5 py-2 text-xs text-muted-foreground">
-      <span aria-hidden className="h-px w-10 bg-gradient-to-r from-transparent to-border" />
-      <span className="inline-flex max-w-[80%] items-center gap-1.5 text-center">
-        <Minimize2Icon aria-hidden className="size-3.5 shrink-0" />
-        <span className={running ? "shimmer-text" : undefined}>{label}</span>
-      </span>
-      <span aria-hidden className="h-px w-10 bg-gradient-to-l from-transparent to-border" />
+    <div role="separator" data-separator={kind} data-compaction={status} aria-busy={running || undefined} className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
+      <span aria-hidden className="h-px flex-1 bg-border" />
+      <span className={running ? "shimmer-text max-w-[80%] text-center" : "max-w-[80%] text-center"}>{label}</span>
+      <span aria-hidden className="h-px flex-1 bg-border" />
     </div>
   );
 }

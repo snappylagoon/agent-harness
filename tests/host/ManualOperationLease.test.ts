@@ -55,3 +55,34 @@ test.each([
   expect(done).not.toBe("hung");
   expect((done as Awaited<ReturnType<IHost["runSessionOperation"]>>).run.status).toBe(OperationRunStatus.Ok);
 }, 30_000);
+
+test("a slow summary by hand leaves the connection free while the model answers", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "host-manual-slow-"));
+  dirs.push(dir);
+  const host = await createHost({
+    plugins: [
+      { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/host.db` } },
+      {
+        id: "fake",
+        module: "@agent-harness/plugin-providers/Fake",
+        options: { replies: ["hello", { text: '{"summary":"We said hello.","left_out":"","keep_messages":[]}', delayMs: 4000 }], cycle: false },
+      },
+      { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
+      { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
+    ] as never,
+    agent: { model: "fake:scripted" },
+    embedding: "none",
+    loops: { embedding: false, files: false, recovery: false, turns: false } as never,
+  });
+  hosts.push(host);
+  await quietChat(host);
+  const { session } = await host.createSession({ caller });
+  await host.generate({ caller, sessionId: session.id, message: "say hello" });
+
+  const running = host.runSessionOperation({ caller, sessionId: session.id, operation: OPERATIONS["summaries.session"].id });
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const started = Date.now();
+  await host.withEnv(async (env) => await env.uow.sessions.get(session.id));
+  expect(Date.now() - started).toBeLessThan(2000);
+  expect((await running).run.status).toBe(OperationRunStatus.Ok);
+}, 30_000);

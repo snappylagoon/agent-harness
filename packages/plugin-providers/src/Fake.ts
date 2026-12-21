@@ -39,6 +39,7 @@ export const ScriptedReplySchema = z.union([
     text: z.string().optional(),
     tools: z.array(ScriptedToolCallSchema).default(() => []),
     usage: z.strictObject({ input: z.number().int().min(0), output: z.number().int().min(0) }).optional(),
+    delayMs: z.number().int().min(0).optional(),
   }),
 ]);
 export type ScriptedReply = z.input<typeof ScriptedReplySchema>;
@@ -93,11 +94,14 @@ export class ScriptedBinding implements IAiBinding {
     this.replies = replies.map((reply) => ScriptedReplySchema.parse(reply));
   }
 
+  private delay = 0;
+
   private reply(request: ChatRequest): ChatResult {
     this.requests.push(request);
     const at = this.cycle ? this.next % this.replies.length : Math.min(this.next, this.replies.length - 1);
     const scripted = this.replies[at]!;
     this.next += 1;
+    this.delay = typeof scripted === "string" ? 0 : (scripted.delayMs ?? 0);
     const answer: ScriptedChatAnswer =
       typeof scripted === "string"
         ? { text: filled(scripted, request) }
@@ -110,11 +114,19 @@ export class ScriptedBinding implements IAiBinding {
   }
 
   async generate(request: ChatRequest, _route?: ChatRoute, _signal?: AbortSignal): Promise<ChatResult> {
-    return this.reply(request);
+    const result = this.reply(request);
+    await this.wait();
+    return result;
+  }
+
+  private async wait(): Promise<void> {
+    if (this.delay > 0) await new Promise((resolve) => setTimeout(resolve, this.delay));
   }
 
   async *stream(request: ChatRequest, _route?: ChatRoute, _signal?: AbortSignal): AsyncGenerator<ChatStreamItem> {
-    yield* chatChunksOf(this.reply(request));
+    const result = this.reply(request);
+    await this.wait();
+    yield* chatChunksOf(result);
   }
 }
 

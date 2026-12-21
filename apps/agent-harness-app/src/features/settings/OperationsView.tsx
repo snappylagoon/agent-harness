@@ -16,7 +16,7 @@ import { getIn, setIn } from "./TypeSettings";
 import type { Dict as Draft } from "./TypeSettings";
 
 
-export const VIEW_LABEL: Readonly<Record<SessionsView, string>> = { [SessionsView.General]: "General", [SessionsView.MemoryCompaction]: "Memory & Compaction", [SessionsView.Operations]: "Operations", [SessionsView.Hooks]: "Hooks", [SessionsView.Archived]: "Archived" };
+export const VIEW_LABEL: Readonly<Record<SessionsView, string>> = { [SessionsView.General]: "General", [SessionsView.Memory]: "Memory", [SessionsView.Compaction]: "Compaction", [SessionsView.Operations]: "Operations", [SessionsView.Hooks]: "Hooks", [SessionsView.Archived]: "Archived" };
 const OPERATIONS_PATH = "operations";
 
 export function SessionsViewToggle({ address, view, operator }: { address: string; view: SessionsView; operator: boolean }) {

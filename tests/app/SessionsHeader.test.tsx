@@ -9,24 +9,26 @@ const header = (view: SessionsView, query = "", operator = true) =>
   renderToStaticMarkup(<SessionsHeader address="#/settings?tab=types" view={view} operator={operator} query={query} onQuery={() => undefined} />);
 
 describe("the header that stays at the top of the Sessions settings", () => {
-  test("is sticky and names where you are: settings, sessions, the view", () => {
-    const html = header(SessionsView.MemoryCompaction);
-    expect(html).toContain("sticky top-0");
-    expect(html).toContain('aria-label="Where you are"');
-    expect(html.indexOf("Settings")).toBeLessThan(html.indexOf("Sessions"));
-    expect(html).toMatch(/data-slot="sessions-header-title">Memory &amp; Compaction</);
+  test("is sticky, opaque, has no breadcrumb and feathers below instead of a border", () => {
+    const html = header(SessionsView.Memory);
+    expect(html).toContain("sticky -top-6");
+    expect(html).toContain("bg-background");
+    expect(html).toContain("sessions-header-feather");
+    expect(html).not.toContain("Where you are");
+    expect(html).not.toContain("border-b");
   });
 
-  test("lists the views in order, with Memory & Compaction after General", () => {
+  test("lists the views in order, with Memory and Compaction after General", () => {
     const html = header(SessionsView.General);
-    const order = ["General", "Memory &amp; Compaction", "Operations", "Hooks", "Archived"].map((label) => html.indexOf(`aria-label="${label}"`));
+    const order = ["General", "Memory", "Compaction", "Operations", "Hooks", "Archived"].map((label) => html.indexOf(`aria-label="${label}"`));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
   test.each([
     [SessionsView.General, true],
-    [SessionsView.MemoryCompaction, true],
+    [SessionsView.Memory, true],
+    [SessionsView.Compaction, true],
     [SessionsView.Operations, true],
     [SessionsView.Hooks, false],
     [SessionsView.Archived, false],
@@ -35,8 +37,4 @@ describe("the header that stays at the top of the Sessions settings", () => {
     expect(header(view).includes('aria-label="Search session settings"')).toBe(shown);
   });
 
-  test("a search names the page Search results", () => {
-    expect(header(SessionsView.Operations, "memory")).toContain(">Search results<");
-    expect(header(SessionsView.Hooks, "memory")).toContain(">Hooks<");
-  });
 });

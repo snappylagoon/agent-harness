@@ -7,6 +7,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
 
+const COMPACTION_VIEW = "#/settings?tab=types&view=compaction";
 const MEMORY_VIEW = "#/settings?tab=types&view=memory";
 
 function open(hash: string) {
@@ -22,27 +23,29 @@ export function sessionsSettingsTests(): void {
   describe("the Sessions settings page", () => {
     afterEach(() => cleanup());
 
-    test("Memory & Compaction lists compaction and memory, and none of the general sections", async () => {
-      const { view } = open(MEMORY_VIEW);
+    test("Compaction lists only compaction, Memory only memory", async () => {
+      const { view } = open(COMPACTION_VIEW);
       await waitFor(() => view.getByRole("region", { name: "Compaction" }));
-      expect(view.getByRole("region", { name: "Memory" })).toBeTruthy();
+      expect(view.queryByRole("region", { name: "Memory" })).toBeNull();
       expect(view.queryByRole("region", { name: "Limits" })).toBeNull();
-      expect(view.queryByRole("region", { name: "Approvals" })).toBeNull();
-      expect(header(view.container).textContent).toContain("Memory & Compaction");
+      view.unmount();
+      const memory = open(MEMORY_VIEW);
+      await waitFor(() => memory.view.getByRole("region", { name: "Memory" }));
+      expect(memory.view.queryByRole("region", { name: "Compaction" })).toBeNull();
     });
 
-    test("the header stays on top and says where you are, in every view", async () => {
-      const { view } = open(MEMORY_VIEW);
+    test("the header stays on top and switches views", async () => {
+      const { view } = open(COMPACTION_VIEW);
       await waitFor(() => view.getByRole("region", { name: "Compaction" }));
       const bar = header(view.container);
       expect(bar.className).toContain("sticky");
-      expect(within(bar).getByRole("navigation", { name: "Where you are" }).textContent).toBe("Settings/Sessions/Memory & Compaction");
+      expect(within(bar).queryByRole("navigation")).toBeNull();
       fireEvent.click(within(bar).getByRole("button", { name: "Operations" }));
-      await waitFor(() => expect(header(view.container).querySelector("[data-slot=sessions-header-title]")?.textContent).toBe("Operations"));
+      await waitFor(() => view.getByText("Operations model"));
     });
 
     test("the compaction switch is saved as the session override and leaves per-turn summaries alone", async () => {
-      const { view, connection } = open(MEMORY_VIEW);
+      const { view, connection } = open(COMPACTION_VIEW);
       const compaction = await waitFor(() => view.getByRole("region", { name: "Compaction" }));
       const toggle = within(compaction).getByRole("switch", { name: "Compact context automatically" });
       fireEvent.click(toggle);
@@ -62,7 +65,6 @@ export function sessionsSettingsTests(): void {
       const box = view.getByLabelText("Search session settings");
       fireEvent.change(box, { target: { value: "compact above" } });
       await waitFor(() => view.getByText("Compact above (tokens)"));
-      expect(header(view.container).querySelector("[data-slot=sessions-header-title]")?.textContent).toBe("Search results");
       expect(view.queryByText("Remember facts")).toBeNull();
       fireEvent.change(box, { target: { value: "zzzzqq" } });
       await waitFor(() => view.getByText("No setting matches your search."));

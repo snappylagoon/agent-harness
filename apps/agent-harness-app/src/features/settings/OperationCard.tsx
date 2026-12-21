@@ -49,7 +49,7 @@ function OptionRow({ field, scope, value, onChange, defaults }: Edit & { field: 
   );
 }
 
-/** Options of the summaries aspect that belong to compaction: they have their own section, Memory & Compaction. */
+/** Options of the summaries aspect that belong to compaction: they have their own view, Compaction. */
 export const COMPACTION_OPTIONS: ReadonlySet<string> = new Set(["summarize_over_tokens", "over_ratio", "keep_recent_turns", "keep_recent_batches"]);
 
 type FieldsProps = Edit & {

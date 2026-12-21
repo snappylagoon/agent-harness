@@ -5,7 +5,7 @@ import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 
 
-const running = { turnId: "t1", live: emptyLiveTurn("hello", "t1"), error: null };
+const running = { turnId: "t1", timelineId: null, live: emptyLiveTurn("hello", "t1"), error: null };
 
 const staleLine = { e: { seq: 1, kind: FeedKind.modelDelta, delta: { kind: "text", text: "old" } } };
 test.each([
@@ -17,7 +17,7 @@ test.each([
 
 describe("followReducer, a failed feed", () => {
   test("clears the live view, keeps the turn id (no second follow) and the message", () => {
-    expect(followReducer(running, { type: "failed", turnId: "t1", message: "dropped" })).toEqual({ turnId: "t1", live: null, error: "dropped" });
+    expect(followReducer(running, { type: "failed", turnId: "t1", message: "dropped" })).toEqual({ turnId: "t1", timelineId: null, live: null, error: "dropped" });
   });
 
   test("of another turn changes nothing", () => {
@@ -27,5 +27,11 @@ describe("followReducer, a failed feed", () => {
   test("a new follow starts again with no error", () => {
     const failed = followReducer(running, { type: "failed", turnId: "t1", message: "dropped" });
     expect(followReducer(failed, { type: "begin", turnId: "t2", userText: "again" })).toMatchObject({ turnId: "t2", error: null });
+  });
+});
+
+describe("followReducer, the timeline of the followed turn", () => {
+  test("a follow of a turn on a timeline remembers that timeline", () => {
+    expect(followReducer(running, { type: "begin", turnId: "t2", userText: "again", timelineId: "tl2" })).toMatchObject({ turnId: "t2", timelineId: "tl2" });
   });
 });

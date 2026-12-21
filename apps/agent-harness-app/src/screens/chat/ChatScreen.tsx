@@ -205,7 +205,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     void queries.invalidateQueries({ queryKey: ["sessions", "context", sessionId] });
   };
 
-  const watch = (turnId: string, userText: string): void => {
+  const watch = (turnId: string, userText: string, timelineId: string | null = null): void => {
     follower.follow(
       turnId,
       userText,
@@ -215,12 +215,13 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       },
       () => void refresh(),
       refreshContext,
+      timelineId,
     );
   };
 
-  const settle = (started: { readonly turn: { readonly id: string } | null }, text: string): void => {
+  const settle = (started: { readonly turn: { readonly id: string; readonly originTimelineId?: string | null } | null }, text: string): void => {
     if (started.turn !== null) {
-      watch(started.turn.id, text);
+      watch(started.turn.id, text, started.turn.originTimelineId ?? null);
     }
     void refresh();
   };
@@ -282,7 +283,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
           queries.setQueryData(keys.sessions.thread(sessionId, result.timeline.id), { ...seeded, timeline: result.timeline });
           setTimelineId(result.timeline.id);
         }
-        watch(result.turn.id, userText);
+        watch(result.turn.id, userText, result.timeline.id);
         for (const key of [keys.sessions.timelines(sessionId), keys.sessions.get(sessionId), keys.sessions.queue(sessionId)]) void queries.invalidateQueries({ queryKey: key });
       },
       (error: unknown) => {
@@ -336,7 +337,9 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last?.turnId, last?.state, follower.turnId]);
 
-  const liveId = follower.live === null ? null : follower.turnId;
+  // A turn streaming into another timeline is not part of the one shown: it appears when that timeline is shown.
+  const liveHere = follower.timelineId === null || activeTimeline === null || follower.timelineId === activeTimeline;
+  const liveId = follower.live === null || !liveHere ? null : follower.turnId;
   const liveUserText = follower.live?.userText ?? "";
   const merged: TurnView[] = useMemo(() => {
     probeRender("transcript-structure");

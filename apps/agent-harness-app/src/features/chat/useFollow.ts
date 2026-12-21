@@ -8,21 +8,21 @@ import { emptyLiveTurn, reduceFeed } from "../../feed/Reducer";
 import type { FeedLine, LiveTurn } from "../../feed/Reducer";
 
 
-type State = { readonly turnId: string | null; readonly live: LiveTurn | null; readonly error: string | null };
+type State = { readonly turnId: string | null; readonly timelineId: string | null; readonly live: LiveTurn | null; readonly error: string | null };
 
 type Action =
-  | { readonly type: "begin"; readonly turnId: string; readonly userText: string }
+  | { readonly type: "begin"; readonly turnId: string; readonly timelineId: string | null; readonly userText: string }
   | { readonly type: "line"; readonly turnId: string; readonly line: FeedLine }
   | { readonly type: "lines"; readonly turnId: string; readonly lines: readonly FeedLine[] }
   | { readonly type: "failed"; readonly turnId: string; readonly message: string }
   | { readonly type: "clear" };
 
-const idle: State = { turnId: null, live: null, error: null };
+const idle: State = { turnId: null, timelineId: null, live: null, error: null };
 
 export function followReducer(state: State, action: Action): State {
   switch (action.type) {
     case "begin":
-      return { turnId: action.turnId, live: emptyLiveTurn(action.userText, action.turnId), error: null };
+      return { turnId: action.turnId, timelineId: action.timelineId, live: emptyLiveTurn(action.userText, action.turnId), error: null };
     case "line":
       return state.turnId !== action.turnId || state.live === null ? state : { ...state, live: reduceFeed(state.live, action.line) };
     case "lines":
@@ -38,9 +38,11 @@ export function followReducer(state: State, action: Action): State {
 
 export type Follower = {
   readonly turnId: string | null;
+  /** The timeline the followed turn began on, when the caller knows it: a stream into another timeline is not this one's. */
+  readonly timelineId: string | null;
   readonly live: LiveTurn | null;
   readonly error: string | null;
-  follow(turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void): void;
+  follow(turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void, timelineId?: string | null): void;
   clear(): void;
 };
 
@@ -84,9 +86,9 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
   }, [dispatch]);
 
   const follow = useCallback(
-    (turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void) => {
+    (turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void, timelineId: string | null = null) => {
       stop.current?.();
-      dispatch({ type: "begin", turnId, userText });
+      dispatch({ type: "begin", turnId, timelineId, userText });
       const stream = client.turns.follow({ sessionId, turnId });
       let stopped = false;
       let queued: FeedLine[] = [];

@@ -20,3 +20,7 @@ examples/.live-*
 /.stignore
 /PROVENANCE.local.md
 /agent-harness-worktrees
+# a model profile for one machine (docs/MODELS.md, "Profiles"): a folder of config/profiles/ named local-<something> stays on that machine
+/config/profiles/local-*/
+# a script for one machine: a file in scripts/local/ stays on that machine
+/scripts/local/

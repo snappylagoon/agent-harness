@@ -69,8 +69,6 @@ const turn = (change: Partial<TurnView> = {}): TurnView => ({
   answerMessageId: null,
   userMessageId: "u1",
   separators: [],
-  skillLoads: [],
-  skillChecks: [],
   startedAt: Date.now() - 12_000,
   endedAt: null,
   ...change,

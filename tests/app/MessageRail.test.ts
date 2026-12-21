@@ -29,8 +29,6 @@ const view = (change: Partial<TurnView> = {}): TurnView => ({
   answerMessageId: "m1",
   userMessageId: "u1",
   separators: [],
-  skillLoads: [],
-  skillChecks: [],
   ...change,
 });
 const markOf = (change: Partial<TurnView>): RailMark => railMarksOf([view(change)])[0]!;

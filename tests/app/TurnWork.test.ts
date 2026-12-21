@@ -44,8 +44,6 @@ function build(spec: Spec): TurnView {
     answerMessageId: null,
     userMessageId: null,
     separators: [],
-    skillLoads: [],
-    skillChecks: [],
     ...spec.change,
   };
 }

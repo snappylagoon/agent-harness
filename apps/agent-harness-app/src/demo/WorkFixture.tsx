@@ -48,8 +48,6 @@ const base = (turnId: string, change: Partial<TurnView>): TurnView => ({
   answerMessageId: null,
   userMessageId: null,
   separators: [],
-  skillLoads: [],
-  skillChecks: [],
   startedAt: NOW - 600_000,
   endedAt: NOW - 600_000 + 76_000,
   ...change,

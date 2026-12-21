@@ -7,7 +7,7 @@ import { QUESTION_TOOL } from "../features/chat/ComposerContextMenuAsk";
 import { inlineParts, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
 import { parseDelegateResults } from "@agent-harness/client-sdk";
 import { CompactionStatus } from "./Reducer";
-import type { DelegateResult, LiveTurn, Part, SkillLoad, SkillToolsCheck, ToolView, TurnSeparator, Usage } from "./Reducer";
+import type { DelegateResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, stageOf } from "./TurnStage";
 import { attachmentsOf } from "../features/attachments/MessageAttachments";
 import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
@@ -35,8 +35,6 @@ export type TurnView = {
   readonly answerMessageId: string | null;
   readonly userMessageId: string | null;
   readonly separators: readonly TurnSeparator[];
-  readonly skillLoads: readonly SkillLoad[];
-  readonly skillChecks: readonly SkillToolsCheck[];
   readonly startedAt?: number | null;
   readonly endedAt?: number | null;
 };
@@ -65,8 +63,6 @@ export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
     answerMessageId: null,
     userMessageId: null,
     separators: live.separators,
-    skillLoads: live.skillLoads,
-    skillChecks: live.skillChecks,
     startedAt: live.startedAt,
     endedAt: live.endedAt,
   };
@@ -236,8 +232,6 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     answerMessageId: state === TurnStage.FinalAnswer && last?.kind === "text" ? answerMessageId : null,
     userMessageId,
     separators: turnSeparators.filter((separator) => !(separator.kind === "compacted" && separator.summaryMessageId != null && placed.get(separator.summaryMessageId) === separator)),
-    skillLoads: [],
-    skillChecks: [],
     startedAt: timeOf(item.turn.startedAt),
     endedAt: timeOf(item.turn.endedAt),
   };

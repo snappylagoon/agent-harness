@@ -180,8 +180,6 @@ describe("the chip on a TurnCard", () => {
     answerMessageId: null,
     userMessageId: null,
     separators: [],
-    skillLoads: [],
-    skillChecks: [],
   });
   const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
 

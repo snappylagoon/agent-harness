@@ -3,10 +3,12 @@ import { describe, expect, test } from "bun:test";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 import type { FeedLine } from "@agent-harness/app/feed/Reducer";
-import { loadedText, toolsLoadedText, toolsUnavailableText, unavailableGroups, unresolvedText } from "@agent-harness/app/features/chat/SkillLoadedText";
+import { isFamilyOff, loadedText, toolsLoadedText, toolsOffText, toolsUnavailableText, unavailableGroups, unresolvedText } from "@agent-harness/app/features/chat/SkillLoadedText";
 
 const loaded = (fields: Record<string, unknown>): FeedLine => ({ v: 1, c: "commit", e: { kind: FeedKind.skillLoaded, seq: 1, turnId: "t1", ...fields } });
-const loadsOf = (fields: Record<string, unknown>) => reduceFeed(emptyLiveTurn("hi", "t1"), loaded(fields)).skillLoads;
+const checkLine = (fields: Record<string, unknown>): FeedLine => ({ v: 1, c: "observe", e: { kind: FeedKind.skillToolsChecked, seq: 2, turnId: "t1", ...fields } });
+const text = (value: string): FeedLine => ({ v: 1, c: "commit", e: { kind: FeedKind.messageAppended, seq: 1, turnId: "t1", message: { role: "assistant", content: [{ kind: "text", text: value }] } } });
+const loadsOf = (fields: Record<string, unknown>) => reduceFeed(emptyLiveTurn("hi", "t1"), loaded(fields)).parts.flatMap((part) => (part.kind === "skill" && part.load !== null ? [part.load] : []));
 
 describe("the skill.loaded event in the live turn", () => {
   test.each([
@@ -34,8 +36,7 @@ describe("the words of the rows", () => {
 });
 
 describe("the skill.tools_checked event", () => {
-  const checked = (fields: Record<string, unknown>) =>
-    reduceFeed(emptyLiveTurn("hi", "t1"), { v: 1, c: "observe", e: { kind: FeedKind.skillToolsChecked, seq: 2, turnId: "t1", ...fields } }).skillChecks;
+  const checked = (fields: Record<string, unknown>) => reduceFeed(emptyLiveTurn("hi", "t1"), checkLine(fields)).parts.flatMap((part) => (part.kind === "skill" ? part.checks : []));
 
   test("the loaded tools and an unavailable one are kept, an empty event is not", () => {
     expect(checked({ skill: "a", loaded: ["x"], unavailable: [{ name: "y", why: "missing" }] })).toEqual([{ skill: "a", loaded: ["x"], unavailable: [{ name: "y", why: "missing" }] }]);
@@ -61,5 +62,39 @@ describe("the skill.tools_checked event", () => {
 
   test("the loaded tools read as one line", () => {
     expect(toolsLoadedText({ skill: "a", loaded: ["x", "y"], unavailable: [] })).toBe("Skill a: tools loaded: x, y");
+  });
+});
+
+describe("a family of tools that is off", () => {
+  test.each([
+    ["every tool missing", [], [{ name: "a", why: "missing" }, { name: "b", why: "missing" }], true],
+    ["a partial set missing", ["x"], [{ name: "a", why: "missing" }], false],
+    ["one tool denied", [], [{ name: "a", why: "missing" }, { name: "b", why: "denied" }], false],
+    ["nothing unavailable", ["x"], [], false],
+  ] as const)("%s", (_name, loadedTools, unavailable, off) => {
+    expect(isFamilyOff({ skill: "s", loaded: loadedTools, unavailable })).toBe(off);
+  });
+
+  test("the note is quiet and lists the tools", () => {
+    expect(toolsOffText({ skill: "computer-use", loaded: [], unavailable: [{ name: "computer_apps", why: "missing" }, { name: "computer_click", why: "missing" }] })).toBe(
+      "Skill computer-use needs tools this session does not offer: computer_apps, computer_click",
+    );
+  });
+});
+
+describe("the skill part in the turn", () => {
+  test("it lands between the messages that surround it, with its check", () => {
+    let seq = 0;
+    const state = [text("before"), loaded({ skills: [{ name: "a", size: 1 }], unresolved: [], tools: [] }), checkLine({ skill: "a", loaded: [], unavailable: [{ name: "y", why: "missing" }] }), text("after")].reduce((turn, line) => reduceFeed(turn, { ...line, e: { ...line.e, seq: ++seq } }), emptyLiveTurn("hi", "t1"));
+    expect(state.parts.map((part) => part.kind)).toEqual(["text", "skill", "text"]);
+    const skill = state.parts[1]!;
+    expect(skill.kind === "skill" && skill.checks.map((check) => check.skill)).toEqual(["a"]);
+  });
+
+  test("a check without a load right before it stands alone", () => {
+    let seq = 0;
+    const state = [text("before"), checkLine({ skill: "a", loaded: ["x"], unavailable: [] })].reduce((turn, line) => reduceFeed(turn, { ...line, e: { ...line.e, seq: ++seq } }), emptyLiveTurn("hi", "t1"));
+    expect(state.parts.map((part) => part.kind)).toEqual(["text", "skill"]);
+    expect(state.parts[1]).toEqual({ kind: "skill", load: null, checks: [{ skill: "a", loaded: ["x"], unavailable: [] }] });
   });
 });

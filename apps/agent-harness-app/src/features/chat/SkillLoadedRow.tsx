@@ -1,58 +1,59 @@
 import { TriangleAlertIcon } from "lucide-react";
 
 import { SkillIcon } from "../kinds/KindIcons";
-import type { SkillLoad, SkillToolsCheck } from "../../feed/Reducer";
-import { loadedText, toolsLoadedText, toolsUnavailableText, unavailableGroups, unresolvedText } from "./SkillLoadedText";
+import type { Part, SkillToolsCheck } from "../../feed/Reducer";
+import { isFamilyOff, loadedText, toolsLoadedText, toolsOffText, toolsUnavailableText, unavailableGroups, unresolvedText } from "./SkillLoadedText";
 
+const NOTE = "flex items-center gap-1.5 text-xs text-muted-foreground";
+const WARNING = "flex items-center gap-1.5 text-xs text-destructive";
 
-export function SkillLoadedRows({ loads }: { readonly loads: readonly SkillLoad[] }) {
+function ChecksRows({ check }: { readonly check: SkillToolsCheck }) {
+  const loaded = toolsLoadedText(check);
   return (
     <>
-      {loads.map((load, index) => {
-        const loaded = loadedText(load);
-        return (
-          <div key={`skill${index}`} className="flex flex-col gap-1">
-            {loaded === null ? null : (
-              <p data-slot="skill-loaded" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <SkillIcon aria-hidden className="size-3.5 shrink-0" />
-                <span>{loaded}</span>
-              </p>
-            )}
-            {load.unresolved.map((name) => (
-              <p key={name} role="status" data-slot="skill-unresolved" className="flex items-center gap-1.5 text-xs text-destructive">
-                <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-                <span>{unresolvedText(name)}</span>
-              </p>
-            ))}
-          </div>
-        );
-      })}
+      {loaded === null ? null : (
+        <p data-slot="skill-tools-loaded" className={NOTE}>
+          <SkillIcon aria-hidden className="size-3.5 shrink-0" />
+          <span>{loaded}</span>
+        </p>
+      )}
+      {isFamilyOff(check) ? (
+        <p data-slot="skill-tools-off" className={NOTE}>
+          <SkillIcon aria-hidden className="size-3.5 shrink-0" />
+          <span>{toolsOffText(check)}</span>
+        </p>
+      ) : (
+        unavailableGroups(check.unavailable).map((group) => (
+          <p key={group.why} role="status" data-slot="skill-tool-unavailable" className={WARNING}>
+            <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+            <span>{toolsUnavailableText(check.skill, group)}</span>
+          </p>
+        ))
+      )}
     </>
   );
 }
 
-export function SkillToolsRows({ checks }: { readonly checks: readonly SkillToolsCheck[] }) {
+/** A skill load and the check of its tools, drawn where they happened in the turn. */
+export function SkillRows({ part }: { readonly part: Extract<Part, { readonly kind: "skill" }> }) {
+  const loaded = part.load === null ? null : loadedText(part.load);
   return (
-    <>
-      {checks.map((check, index) => {
-        const loaded = toolsLoadedText(check);
-        return (
-          <div key={`skilltools${index}`} className="flex flex-col gap-1">
-            {loaded === null ? null : (
-              <p data-slot="skill-tools-loaded" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <SkillIcon aria-hidden className="size-3.5 shrink-0" />
-                <span>{loaded}</span>
-              </p>
-            )}
-            {unavailableGroups(check.unavailable).map((group) => (
-              <p key={group.why} role="status" data-slot="skill-tool-unavailable" className="flex items-center gap-1.5 text-xs text-destructive">
-                <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-                <span>{toolsUnavailableText(check.skill, group)}</span>
-              </p>
-            ))}
-          </div>
-        );
-      })}
-    </>
+    <div className="flex flex-col gap-1">
+      {loaded === null ? null : (
+        <p data-slot="skill-loaded" className={NOTE}>
+          <SkillIcon aria-hidden className="size-3.5 shrink-0" />
+          <span>{loaded}</span>
+        </p>
+      )}
+      {(part.load?.unresolved ?? []).map((name) => (
+        <p key={name} role="status" data-slot="skill-unresolved" className={WARNING}>
+          <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+          <span>{unresolvedText(name)}</span>
+        </p>
+      ))}
+      {part.checks.map((check, index) => (
+        <ChecksRows key={`${check.skill}${index}`} check={check} />
+      ))}
+    </div>
   );
 }

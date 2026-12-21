@@ -49,8 +49,6 @@ const view = (change: Partial<TurnView> = {}): TurnView => ({
   answerMessageId: "m1",
   userMessageId: "u1",
   separators: [],
-  skillLoads: [],
-  skillChecks: [],
   startedAt: 1_000,
   endedAt: 77_000,
   ...change,

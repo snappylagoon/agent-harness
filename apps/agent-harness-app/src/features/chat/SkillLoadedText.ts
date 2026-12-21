@@ -39,3 +39,8 @@ export const toolsUnavailableText = (skill: string, group: UnavailableGroup): st
     ? `Skill ${skill}: tool ${group.names[0]} is ${why} and was not loaded`
     : `Skill ${skill}: ${group.names.length} tools are ${why} and were not loaded: ${group.names.join(", ")}`;
 };
+
+/** Every tool the skill names is absent from the session (a tool family that is off): a quiet note, not an error. */
+export const isFamilyOff = (check: SkillToolsCheck): boolean => check.loaded.length === 0 && check.unavailable.length > 0 && check.unavailable.every((tool) => tool.why === "missing");
+
+export const toolsOffText = (check: SkillToolsCheck): string => `Skill ${check.skill} needs tools this session does not offer: ${check.unavailable.map((tool) => tool.name).join(", ")}`;

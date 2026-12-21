@@ -36,6 +36,7 @@ export type Part =
   | { readonly kind: "tool"; readonly callId: string }
   | { readonly kind: "user"; readonly message: UserMessageView }
   | { readonly kind: "report"; readonly results: readonly DelegateResult[] }
+  | { readonly kind: "skill"; readonly load: SkillLoad | null; readonly checks: readonly SkillToolsCheck[] }
   | { readonly kind: "compaction"; readonly node: string | null; readonly status: CompactionStatus; readonly separator: CompactedSeparator | null };
 
 type CompactedSeparator = Extract<TurnSeparator, { readonly kind: "compacted" }>;
@@ -112,8 +113,6 @@ export type LiveTurn = {
   readonly model: string | null;
   readonly gap: boolean;
   readonly separators: readonly TurnSeparator[];
-  readonly skillLoads: readonly SkillLoad[];
-  readonly skillChecks: readonly SkillToolsCheck[];
   readonly startedAt: number | null;
   readonly endedAt: number | null;
   readonly lastSeq: number;
@@ -140,8 +139,6 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null): Live
   model: null,
   gap: false,
   separators: [],
-  skillLoads: [],
-  skillChecks: [],
   startedAt: null,
   endedAt: null,
   lastSeq: 0,
@@ -380,7 +377,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         return name === "" ? [] : [{ name, size: typeof skill["size"] === "number" ? skill["size"] : 0 }];
       });
       const load: SkillLoad = { skills, unresolved: names(event["unresolved"]), tools: names(event["tools"]) };
-      return skills.length + load.unresolved.length + load.tools.length === 0 ? state : { ...state, skillLoads: [...state.skillLoads, load] };
+      return skills.length + load.unresolved.length + load.tools.length === 0 ? state : { ...state, parts: [...state.parts, { kind: "skill", load, checks: [] }] };
     }
     case FeedKind.skillToolsChecked: {
       const skill = asString(event["skill"]);
@@ -391,7 +388,13 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         const why = asString(row["why"]);
         return name === "" || why === "" ? [] : [{ name, why: why as SkillToolWhyName }];
       });
-      return skill === "" || loaded.length + unavailable.length === 0 ? state : { ...state, skillChecks: [...state.skillChecks, { skill, loaded, unavailable }] };
+      if (skill === "" || loaded.length + unavailable.length === 0) return state;
+      const check: SkillToolsCheck = { skill, loaded, unavailable };
+      const last = state.parts[state.parts.length - 1];
+      // The check follows the load that named the skill; without a load right before it, it stands alone.
+      return last?.kind === "skill"
+        ? { ...state, parts: [...state.parts.slice(0, -1), { ...last, checks: [...last.checks, check] }] }
+        : { ...state, parts: [...state.parts, { kind: "skill", load: null, checks: [check] }] };
     }
     case FeedKind.turnPersisted: {
       const stage = stageOf(asString(event["state"]));

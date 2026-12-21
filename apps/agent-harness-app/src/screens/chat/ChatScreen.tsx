@@ -41,6 +41,8 @@ import { useOfferings } from "../../features/models/Offerings";
 import { MODEL_LABEL, turnSettings } from "../../features/chat/Settings";
 import { Suggestions } from "../../features/chat/Suggestions";
 import { useMarkSeen } from "../../features/chat/useMarkSeen";
+import { useManualCompacting } from "../../features/chat/CompactingStore";
+import { CompactingDivider } from "../../features/chat/Separators";
 import { TurnCard } from "../../features/chat/TurnCard";
 import { CouncilTranscriptRows, pendingCouncilQuestion, useCouncilTranscript } from "../../features/council/CouncilTranscript";
 import { councilKeys } from "../../features/council/useCouncil";
@@ -435,6 +437,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const lastView = views[views.length - 1];
   const open = lastView === undefined ? undefined : presented(lastView);
   const running = open !== undefined && open.live;
+  const manuallyCompacting = useManualCompacting(sessionId);
   useMarkSeen(sessionId, running);
   const archived = session.data !== undefined && isArchived(session.data.session);
   const transcriptState = loadState(transcript);
@@ -564,6 +567,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                   </Fragment>
                   );
                 })}
+                {manuallyCompacting ? <CompactingDivider /> : null}
                 {testMessagesSession === sessionId ? <Suspense fallback={<p role="status">Loading test messages?</p>}><TestChatMessages onClose={() => setTestMessagesSession(null)} /></Suspense> : null}
                 <Slot slot={UiSlot.ChatThreadAfter} ctx={slotContext} />
               </MessageScrollerContent>

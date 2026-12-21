@@ -39,7 +39,7 @@ describe("a long turn is compacted again each time it grows past the limit", () 
     const two = await node().run({ context: grown }, step);
     expect(two.messages).toHaveLength(2);
     expect(generator.calls).toBe(2);
-    expect(eventsOf(events, "compaction.started")).toHaveLength(2);
+    expect(eventsOf(events, "operation.started")).toHaveLength(2);
   });
 });
 

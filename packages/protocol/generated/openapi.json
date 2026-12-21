@@ -83988,6 +83988,28 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "tokens_before": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tokens_after": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "trigger": {
                 "type": "string",
                 "enum": [
@@ -83999,6 +84021,7 @@
                 "type": "string",
                 "enum": [
                   "before",
+                  "during",
                   "after"
                 ]
               }
@@ -90239,74 +90262,6 @@
                     "properties": {
                       "kind": {
                         "type": "string",
-                        "const": "compaction.started"
-                      },
-                      "id": {
-                        "description": "`<turnId>:<seq>`",
-                        "type": "string"
-                      },
-                      "seq": {
-                        "type": "integer"
-                      },
-                      "at": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "agentId": {
-                        "type": "string"
-                      },
-                      "conversationId": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "caller": {
-                        "anyOf": [
-                          {
-                            "$ref": "#/components/schemas/Caller"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "turnId": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "messageId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "node": {
-                        "type": "string"
-                      },
-                      "reason": {},
-                      "scope": {},
-                      "estimatedTokens": {},
-                      "limit": {},
-                      "covers": {},
-                      "address": {}
-                    },
-                    "required": [
-                      "kind",
-                      "seq"
-                    ],
-                    "additionalProperties": {}
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
                         "const": "tool.redacted"
                       },
                       "id": {
@@ -90684,6 +90639,71 @@
                       },
                       "remaining": {},
                       "spent": {}
+                    },
+                    "required": [
+                      "kind",
+                      "seq"
+                    ],
+                    "additionalProperties": {}
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "operation.started"
+                      },
+                      "id": {
+                        "description": "`<turnId>:<seq>`",
+                        "type": "string"
+                      },
+                      "seq": {
+                        "type": "integer"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "agentId": {
+                        "type": "string"
+                      },
+                      "conversationId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "caller": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Caller"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "turnId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "messageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "node": {
+                        "type": "string"
+                      },
+                      "runId": {},
+                      "operation": {},
+                      "trigger": {}
                     },
                     "required": [
                       "kind",

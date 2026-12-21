@@ -32,6 +32,8 @@ export const AiSummarySchema = z
     skippedMessages: z.array(z.string()).readonly(),
     droppedKeepIds: z.array(z.string()).readonly().default(() => []),
     keptTokens: z.number().int().min(0),
+    tokensBefore: z.number().int().min(0).nullable().optional(),
+    tokensAfter: z.number().int().min(0).nullable().optional(),
   })
   .readonly();
 export type AiSummary = z.infer<typeof AiSummarySchema>;

@@ -1,6 +1,7 @@
 import { TURN_TRIGGERS, parseDelegateResults } from "@agent-harness/client-sdk";
 import type { MethodResult } from "@agent-harness/client-sdk";
 
+import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
 import { TextSourceKind, isHiddenTextSource } from "@agent-harness/protocol/TextSourceKind";
 import { AiMessageSource } from "@agent-harness/protocol/TranscriptMessages";
 import { asArray, asDict, asString, pick } from "../lib/Json";
@@ -35,10 +36,14 @@ export type Part =
   | { readonly kind: "tool"; readonly callId: string }
   | { readonly kind: "user"; readonly message: UserMessageView }
   | { readonly kind: "report"; readonly results: readonly DelegateResult[] }
-  | { readonly kind: "compaction"; readonly node: string | null; readonly status: CompactionStatus; readonly tokens: number | null; readonly separator: TurnSeparator | null };
+  | { readonly kind: "compaction"; readonly node: string | null; readonly status: CompactionStatus; readonly separator: CompactedSeparator | null };
+
+type CompactedSeparator = Extract<TurnSeparator, { readonly kind: "compacted" }>;
 
 export const CompactionStatus = { Running: "running", Done: "done", Failed: "failed" } as const;
 export type CompactionStatus = (typeof CompactionStatus)[keyof typeof CompactionStatus];
+
+const COMPACTION_OPERATION: string = OPERATIONS["summaries.session"].id;
 
 type CompactionPart = Extract<Part, { readonly kind: "compaction" }>;
 
@@ -340,27 +345,29 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       return withTool(state, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.toolResult:
       return withTool(state, asDict(event["call"]), "succeeded");
-    case FeedKind.compactionStarted: {
-      const tokens = event["estimatedTokens"];
-      const started: CompactionPart = { kind: "compaction", node: asString(event["node"]) || null, status: CompactionStatus.Running, tokens: typeof tokens === "number" ? tokens : null, separator: null };
-      return { ...state, parts: [...state.parts, started] };
+    case FeedKind.operationStarted: {
+      if (asString(event["operation"]) !== COMPACTION_OPERATION) return state;
+      const node = asString(event["node"]) || null;
+      const again = compactionAt(state.parts, (part) => part.status === CompactionStatus.Failed && part.separator === null);
+      if (again === state.parts.length - 1 && again >= 0) return { ...state, parts: withCompaction(state.parts, again, { status: CompactionStatus.Running }) };
+      return { ...state, parts: [...state.parts, { kind: "compaction", node, status: CompactionStatus.Running, separator: null }] };
     }
     case FeedKind.operationFailed:
     case FeedKind.operationSkipped:
     case FeedKind.operationCompleted: {
-      const node = asString(event["node"]);
-      const at = compactionAt(state.parts, (part) => part.status === CompactionStatus.Running && part.node !== null && part.node === node);
+      if (asString(asDict(event["run"])["operation"]) !== COMPACTION_OPERATION) return state;
+      const at = compactionAt(state.parts, (part) => part.status === CompactionStatus.Running);
       if (at < 0) return state;
       return { ...state, parts: withCompaction(state.parts, at, { status: kind === FeedKind.operationCompleted ? CompactionStatus.Done : CompactionStatus.Failed }) };
     }
     case FeedKind.turnSeparator: {
       const separator = asDict(event["separator"]);
       if (separator["kind"] === "compacted" && separator["placement"] !== "after") {
-        const placed = separator as unknown as TurnSeparator;
+        const placed = separator as unknown as CompactedSeparator;
         const at = compactionAt(state.parts, (part) => part.separator === null && part.status !== CompactionStatus.Failed);
         return {
           ...state,
-          parts: at < 0 ? [...state.parts, { kind: "compaction", node: null, status: CompactionStatus.Done, tokens: null, separator: placed }] : withCompaction(state.parts, at, { status: CompactionStatus.Done, separator: placed }),
+          parts: at < 0 ? [...state.parts, { kind: "compaction", node: null, status: CompactionStatus.Done, separator: placed }] : withCompaction(state.parts, at, { status: CompactionStatus.Done, separator: placed }),
         };
       }
       return ["settings_changed", "day_gap", "branched", "compacted", ...Object.values(WorkspaceSeparatorKind)].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;

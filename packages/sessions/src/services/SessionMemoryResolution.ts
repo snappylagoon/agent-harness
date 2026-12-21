@@ -1,4 +1,5 @@
 
+import { OperationEventKind } from "@agent-harness/core/operations/Run";
 import {
   newId,
   type IAiGenerator,
@@ -306,6 +307,9 @@ async function askJudge(
       sideBudget: { cap: judge.cap, spent: () => context.judgeTokens },
       now: () => env.clock.now(),
       report: async (event) => {
+        if (event.kind === OperationEventKind.Started) {
+          return;
+        }
         await recordOperationRun(tenantScope(env, boundary.tenant), event.run, event.attempts, env.clock.now());
       },
     });

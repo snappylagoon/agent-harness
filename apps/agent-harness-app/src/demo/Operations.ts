@@ -217,6 +217,8 @@ export function createOperations(context: DemoContext): DemoOperations {
           summaryId: `${session.id}-summary-${revision}`,
           revision,
           turnsCovered: ended,
+          tokensBefore: result.tokensBefore,
+          tokensAfter: result.tokensAfter,
           trigger: "manual",
           placement: "after",
         });

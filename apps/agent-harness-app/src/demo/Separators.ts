@@ -5,7 +5,7 @@ export type DemoSeparator =
   | { kind: "branched"; sessionId: string; timelineId: string; messageId: string }
   | { kind: "folder_added"; path: string; branch: string | null }
   | { kind: "branch_changed"; path: string; from: string | null; to: string | null }
-  | { kind: "compacted"; summaryId: string | null; revision: number | null; turnsCovered: number; trigger: "tokens" | "manual"; placement: "before" | "after" };
+  | { kind: "compacted"; summaryId: string | null; revision: number | null; turnsCovered: number; tokensBefore?: number | null; tokensAfter?: number | null; trigger: "tokens" | "manual"; placement: "before" | "during" | "after" };
 
 export type DemoFacts = {
   readonly model: string;

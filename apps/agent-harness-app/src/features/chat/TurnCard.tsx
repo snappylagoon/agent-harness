@@ -15,7 +15,7 @@ import { MessageStop } from "./StopButton";
 import { Slot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
 import type { Cycles } from "./Versions";
-import { TurnSeparators, isAfterSeparator } from "./Separators";
+import { TurnSeparators, isAfterSeparator, isDuringSeparator } from "./Separators";
 import { SkillLoadedRows, SkillToolsRows } from "./SkillLoadedRow";
 import { TurnMessages } from "./TurnMessages";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
@@ -128,7 +128,7 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
       </TooltipGroup>
     );
 
-  const beforeSeparators = view.separators.filter((separator) => !isAfterSeparator(separator));
+  const beforeSeparators = view.separators.filter((separator) => !isAfterSeparator(separator) && !isDuringSeparator(separator));
   const afterSeparators = view.separators.filter(isAfterSeparator);
 
   return (

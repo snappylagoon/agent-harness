@@ -126,7 +126,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
       }
     }
   }
-  const placed = new Map<string, TurnSeparator>();
+  const placed = new Map<string, Extract<TurnSeparator, { readonly kind: "compacted" }>>();
   const turnSeparators = item.separators ?? [];
   for (const separator of turnSeparators) {
     if (separator.kind !== "compacted" || separator.placement === "after") continue;
@@ -138,13 +138,13 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     const role = message["role"];
     if ((role as string) === "step") {
       if (asArray(message["content"]).some((raw) => asDict(raw)["type"] === SUMMARY_FAILED_EXTENSION)) {
-        parts.push({ kind: "compaction", node: null, status: CompactionStatus.Failed, tokens: null, separator: null });
+        parts.push({ kind: "compaction", node: null, status: CompactionStatus.Failed, separator: null });
       }
       continue;
     }
     if (role === "user") {
       const compacted = placed.get(stored.id);
-      if (compacted !== undefined) parts.push({ kind: "compaction", node: null, status: CompactionStatus.Done, tokens: null, separator: compacted });
+      if (compacted !== undefined) parts.push({ kind: "compaction", node: null, status: CompactionStatus.Done, separator: compacted });
       if (hidden.has(stored.id)) continue;
       const { results, rest } = parseDelegateResults(textOf(message));
       delegateResults.push(...results);
@@ -205,6 +205,15 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
   }
   const last = parts[parts.length - 1];
   const state = stageOf(item.turn.state);
+  const duringCompactions = turnSeparators.filter(
+    (separator): separator is Extract<TurnSeparator, { readonly kind: "compacted" }> =>
+      separator.kind === "compacted" && separator.placement === "during" && !(separator.summaryMessageId != null && placed.get(separator.summaryMessageId) === separator),
+  );
+  if (duringCompactions.length > 0) {
+    // Place mid-turn compactions before the final answer text (or at the end of work if no final text yet).
+    const insertAt = last?.kind === "text" ? parts.length - 1 : parts.length;
+    parts.splice(insertAt, 0, ...duringCompactions.map((separator): Part => ({ kind: "compaction", node: null, status: CompactionStatus.Done, separator })));
+  }
   return {
     turnId: item.turn.id,
     state,

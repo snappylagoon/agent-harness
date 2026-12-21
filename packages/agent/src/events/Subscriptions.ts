@@ -86,10 +86,6 @@ export abstract class AiSubscriptions<R> {
     return this.on(AiAgentEventKind.SkillToolsChecked, handler);
   }
 
-  onCompactionStarted(handler: AiEventSink): R {
-    return this.on(AiAgentEventKind.CompactionStarted, handler);
-  }
-
   onModelRequested(handler: AiEventSink): R {
     return this.on(AiAgentEventKind.ModelRequested, handler);
   }

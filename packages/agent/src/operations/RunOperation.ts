@@ -16,6 +16,7 @@ import { aiCallError } from "@agent-harness/core/generation/index";
 import type { AiUsage } from "@agent-harness/core/generation/index";
 import {
   OperationDecidedBy,
+  OperationEventKind,
   OperationRunStatus,
   OperationSkipReason,
   DEFAULT_OPERATION_RETENTION_DAYS,
@@ -42,6 +43,8 @@ export type OperationDefinition<I, V> = {
   readonly skip?: (input: I) => OperationSkipReason | null;
   readonly accepts?: (value: V) => boolean;
   readonly digestOf?: (input: I) => unknown;
+  readonly decorate?: (value: V) => V;
+  readonly announceStart?: boolean;
 };
 
 export type OperationContext = {
@@ -280,11 +283,12 @@ export async function runOperation<I, V>(
     attempts: readonly OperationAttempt[],
     extra: { skipReason?: OperationSkipReason; value?: V; error?: AiCallError; decidedBy?: OperationDecidedBy } = {},
   ): Promise<OperationOutcome<V>> => {
+    const decorated = extra.value === undefined ? undefined : definition.decorate !== undefined ? definition.decorate(extra.value) : extra.value;
     const run: OperationRun = {
       ...base,
       status,
       skipReason: extra.skipReason ?? null,
-      result: extra.value === undefined ? null : extra.value,
+      result: decorated === undefined ? null : decorated,
       decidedBy: extra.decidedBy ?? OperationDecidedBy.Executor,
       finishedAt: now(),
     };
@@ -293,7 +297,7 @@ export async function runOperation<I, V>(
     return {
       run,
       attempts,
-      ...(extra.value === undefined ? {} : { value: extra.value }),
+      ...(decorated === undefined ? {} : { value: decorated }),
       ...(extra.error === undefined ? {} : { error: extra.error }),
       propagate: required && failed,
     };
@@ -339,6 +343,9 @@ export async function runOperation<I, V>(
   const merges: ((value: V) => V)[] = [];
   const live = runnable.filter((entry) => entry.shadow !== true);
   const shadows = runnable.filter((entry) => entry.shadow === true);
+  if (definition.announceStart === true && live.length > 0 && !spentSide()) {
+    await context.emit({ kind: OperationEventKind.Started, node: context.node, runId, operation: id, trigger: context.trigger });
+  }
   const attempts: OperationAttempt[] = [];
   const startedLive = Date.now();
   const retained = (context.featuresRetentionDays ?? DEFAULT_OPERATION_RETENTION_DAYS) > 0;

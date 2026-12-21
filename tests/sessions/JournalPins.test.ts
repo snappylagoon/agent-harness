@@ -106,6 +106,32 @@ describe("the summary a run projects", () => {
       expect.objectContaining({ kind: "compacted", summaryId: latest?.id, revision: 2, turnsCovered: 1, trigger: "tokens", placement: "before" }),
     ]);
   });
+
+  test("a mid-turn compaction (after assistant work has started) records placement 'during' and keeps token counts", async () => {
+    const w = await world({ summary: true });
+    await w.journal.record(userMessage("m1", "first"));
+    await w.journal.record(aiMessageFromText(AiRole.ASSISTANT, "working...", { id: "a1" }));
+    await w.journal.record(aiMessageFromText(AiRole.USER, "compacted mid-turn", { id: "sum-mid" }));
+    await w.journal.handle(
+      runEvent(
+        w,
+        OPERATIONS["summaries.session"].id,
+        { ...made.summary("compacted mid-turn", ["m1"]), tokensBefore: 80_000, tokensAfter: 12_500 },
+        { refs: { summaryMessageId: "sum-mid" } },
+      ).event,
+    );
+    const storedTurn = await w.uow.turns.get(w.turn.id);
+    expect(storedTurn?.snapshot["separators"]).toEqual([
+      expect.objectContaining({
+        kind: "compacted",
+        revision: 1,
+        tokensBefore: 80_000,
+        tokensAfter: 12_500,
+        trigger: "tokens",
+        placement: "during",
+      }),
+    ]);
+  });
 });
 
 describe("the beat in the transaction of an event", () => {

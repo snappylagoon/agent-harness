@@ -192,7 +192,6 @@ The catalogue is closed (`AiAgentEventKind`, [events/Kinds.ts](../packages/agent
 | `model.retrying` | O | `callModel` via `AiCall.onRetry` (binding retry); `Recovery.announce` with `reason` and what changed |
 | `model.failed` | O | `callModel` (unless the caller will retry); `Recovery.failed`; `drive` |
 | `skill.tools_checked` | O | the first pass of `generate` (`default/nodes/Generate.ts`): the tools the turn's loaded skills name in `allowed-tools`; `loaded` lists those taken from the lazy catalog, `unavailable` lists `{ name, why }` (`denied`, `disabled`, `missing`, `deferred_refused`). Not emitted when both are empty |
-| `compaction.started` | O | the `summarize` node (`default/nodes/Summarize.ts`), just before the summary call: `node`, `reason`, `scope` (`turns` or `tool_loop`), `estimatedTokens`, `limit`, `covers`, `address`. The app shows a running row; the `compacted` separator replaces it when the summary is stored |
 | `model.cache_miss_suspected` | O | `announceCacheMiss` (engine/CacheMiss.ts) in `generate`: a cache point was sent, an earlier call exists, `cacheReadTokens` is 0 |
 | `message.appended` | C | `appendMessages` (engine/Transcript.ts) for every node message; `start` for the user message |
 | `tool.calls_requested` | C | `appendMessages`, the moment an assistant message asks for tools |
@@ -206,6 +205,7 @@ The catalogue is closed (`AiAgentEventKind`, [events/Kinds.ts](../packages/agent
 | `graph.entered`, `graph.exited` | O | `AiNode.invoke`, around every node |
 | `graph.routed` | O | `AiGraph.routed`, the transition taken |
 | `graph.budget_checked` | O | `AiGraph.budget`, before each model-call node |
+| `operation.started` | O | `runOperation` when the definition has `announceStart` (the `summarize` node does), just before the first live attempt: `node`, `runId`, `operation`, `trigger`. Not recorded in the journal; the app shows a running row until `operation.completed/failed/skipped` or the `compacted` separator |
 | `operation.completed/failed/skipped` | O | one event per run of an operation, carrying the run and its attempts (`runOperation` in `operations/`; the aspect nodes in `default/nodes/` and `ByHand.ts` call it) |
 | `control.accepted/applied` | C | engine/Transcript.ts and Graph.ts: a gate first sees a cancel or steer; applied when the transcript has the message |
 | `control.rejected` | O | Transcript.ts: a repeat cancel, or a steer the turn ended before applying |

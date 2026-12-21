@@ -19,14 +19,20 @@ const harnessText = (harness: string | null): string => harness ?? "none";
 
 const branchText = (branch: string | null): string => branch ?? "detached";
 
-const tokenText = (tokens: number): string => (tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens));
+function formatCompactedTokens(tokens: number): string {
+  if (tokens < 1000) {
+    return String(tokens);
+  }
+  const scaled = tokens < 1_000_000 ? ([tokens / 1000, "k"] as const) : ([tokens / 1_000_000, "M"] as const);
+  return `${Number(scaled[0].toFixed(1))}${scaled[1]}`;
+}
 
-export function compactionLabel(part: { readonly status: string; readonly tokens: number | null; readonly separator: TurnSeparator | null }, modelName: (address: string) => string): string {
+export function compactionLabel(part: { readonly status: string; readonly separator: TurnSeparator | null }, modelName: (address: string) => string): string {
   if (part.separator !== null) {
     return separatorLabel(part.separator, modelName);
   }
   if (part.status === CompactionStatus.Running) {
-    return part.tokens === null ? "Compacting context…" : `Compacting context · about ${Math.max(1, Math.round(part.tokens / 1000))}k tokens`;
+    return "Compacting context…";
   }
   return part.status === CompactionStatus.Failed ? "Context compaction did not finish" : "Context compacted";
 }
@@ -58,10 +64,10 @@ export function separatorLabel(separator: TurnSeparator, modelName: (address: st
   }
   if (separator.kind === "compacted") {
     const parts = ["Context compacted"];
-    const replaced = separator.replacedTokens ?? null;
-    const summary = separator.summaryTokens ?? null;
-    if (replaced !== null && summary !== null && replaced > 0) {
-      parts.push(`${tokenText(replaced)} → ${tokenText(summary)} tokens`);
+    const before = separator.tokensBefore ?? null;
+    const after = separator.tokensAfter ?? null;
+    if (before !== null && after !== null) {
+      parts.push(`${formatCompactedTokens(before)} \u2192 ${formatCompactedTokens(after)} tokens`);
     } else if (separator.turnsCovered > 0) {
       parts.push(separator.turnsCovered === 1 ? "1 turn summarised" : `${separator.turnsCovered} turns summarised`);
     } else if (separator.revision !== null) {

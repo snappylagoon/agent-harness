@@ -42,10 +42,10 @@ export const TurnSeparatorSchema = z.discriminatedUnion("kind", [
     summaryMessageId: z.string().nullable().default(null),
     revision: z.number().int().min(1).nullable().default(null),
     turnsCovered: z.number().int().min(0).default(0),
-    replacedTokens: z.number().int().min(0).nullable().default(null),
-    summaryTokens: z.number().int().min(0).nullable().default(null),
+    tokensBefore: z.number().int().min(0).nullable().default(null),
+    tokensAfter: z.number().int().min(0).nullable().default(null),
     trigger: z.enum(["tokens", "manual"]).default("tokens"),
-    placement: z.enum(["before", "after"]).default("before"),
+    placement: z.enum(["before", "during", "after"]).default("before"),
   }),
 ]);
 export type TurnSeparator = z.infer<typeof TurnSeparatorSchema>;
@@ -203,7 +203,9 @@ export function describeSeparator(separator: TurnSeparator): string {
   }
   if (separator.kind === SeparatorKind.Compacted) {
     const parts = ["context compacted"];
-    if (separator.revision !== null) {
+    if (separator.tokensBefore !== null && separator.tokensAfter !== null) {
+      parts.push(`${separator.tokensBefore} -> ${separator.tokensAfter} tokens`);
+    } else if (separator.revision !== null) {
       parts.push(`revision ${separator.revision}`);
     }
     if (separator.turnsCovered > 0) {

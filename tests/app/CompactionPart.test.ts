@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { OPERATIONS } from "@agent-harness/core/operations/Names";
 import { CompactionStatus, emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 import type { LiveTurn } from "@agent-harness/app/feed/Reducer";
 import { viewOfTranscript } from "@agent-harness/app/feed/TurnView";
@@ -9,8 +10,9 @@ import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { compactionLabel } from "@agent-harness/app/features/chat/SeparatorText";
 
 const feed = (state: LiveTurn, seq: number, event: Record<string, unknown>): LiveTurn => reduceFeed(state, { e: { seq, ...event } } as never);
-const started = { kind: "compaction.started", node: "compaction", estimatedTokens: 367_000 };
-const compacted = { kind: "compacted", summaryId: "s1", summaryMessageId: "m-sum", revision: 1, turnsCovered: 2, replacedTokens: 367_100, summaryTokens: 17_900, trigger: "tokens", placement: "before" };
+const started = { kind: "operation.started", node: "compaction", operation: OPERATIONS["summaries.session"].id, runId: "r1", trigger: "turn" };
+const runOf = { operation: OPERATIONS["summaries.session"].id };
+const compacted = { kind: "compacted", summaryId: "s1", summaryMessageId: "m-sum", revision: 1, turnsCovered: 2, tokensBefore: 367_100, tokensAfter: 17_900, trigger: "tokens", placement: "before" };
 const message = (text: string) => ({ role: "assistant", content: [{ kind: "text", text }] });
 
 describe("a compaction in the live feed is one part that goes from running to done", () => {
@@ -18,7 +20,7 @@ describe("a compaction in the live feed is one part that goes from running to do
     let state = feed(emptyLiveTurn("hi", "t1"), 1, { kind: "message.appended", message: message("Looking.") });
     state = feed(state, 2, started);
     expect(state.parts.map((part) => part.kind)).toEqual(["text", "compaction"]);
-    expect(state.parts[1]).toMatchObject({ status: CompactionStatus.Running, tokens: 367_000 });
+    expect(state.parts[1]).toMatchObject({ status: CompactionStatus.Running });
     state = feed(state, 3, { kind: "turn.separator", separator: compacted });
     state = feed(state, 4, { kind: "message.appended", message: message("Done.") });
     expect(state.parts.map((part) => part.kind)).toEqual(["text", "compaction", "text"]);
@@ -27,10 +29,10 @@ describe("a compaction in the live feed is one part that goes from running to do
   });
 
   test.each([
-    ["the operation fails", { kind: "operation.failed", node: "compaction" }, CompactionStatus.Failed],
-    ["the operation is skipped", { kind: "operation.skipped", node: "compaction" }, CompactionStatus.Failed],
-    ["the operation completes", { kind: "operation.completed", node: "compaction" }, CompactionStatus.Done],
-    ["another node's operation fails", { kind: "operation.failed", node: "title" }, CompactionStatus.Running],
+    ["the operation fails", { kind: "operation.failed", node: "compaction", run: runOf }, CompactionStatus.Failed],
+    ["the operation is skipped", { kind: "operation.skipped", node: "compaction", run: runOf }, CompactionStatus.Failed],
+    ["the operation completes", { kind: "operation.completed", node: "compaction", run: runOf }, CompactionStatus.Done],
+    ["another node's operation fails", { kind: "operation.failed", node: "title", run: { operation: OPERATIONS["title.generate"].id } }, CompactionStatus.Running],
     ["the turn ends while it runs", { kind: "turn.ended", state: "canceled" }, CompactionStatus.Failed],
   ])("%s: the part is %s", (_name, event, status) => {
     const state = feed(feed(emptyLiveTurn("hi", "t1"), 1, started), 2, event);
@@ -80,11 +82,19 @@ describe("a stored turn puts the compaction where the summary message sits", () 
 
 describe("the words of a compaction row", () => {
   test.each([
-    [{ status: CompactionStatus.Running, tokens: 367_000, separator: null }, "Compacting context · about 367k tokens"],
-    [{ status: CompactionStatus.Running, tokens: null, separator: null }, "Compacting context…"],
-    [{ status: CompactionStatus.Failed, tokens: null, separator: null }, "Context compaction did not finish"],
-    [{ status: CompactionStatus.Done, tokens: null, separator: null }, "Context compacted"],
+    [{ status: CompactionStatus.Running, separator: null }, "Compacting context…"],
+    [{ status: CompactionStatus.Failed, separator: null }, "Context compaction did not finish"],
+    [{ status: CompactionStatus.Done, separator: null }, "Context compacted"],
   ])("%o reads %s", (part, text) => {
     expect(compactionLabel(part, (address) => address)).toBe(text);
+  });
+});
+
+describe("a retry after a failed summary reuses the failed row", () => {
+  test("started, failed, started again: one row, running again", () => {
+    let state = feed(emptyLiveTurn("hi", "t1"), 1, started);
+    state = feed(state, 2, { kind: "operation.failed", node: "compaction", run: runOf });
+    state = feed(state, 3, started);
+    expect(state.parts).toEqual([expect.objectContaining({ kind: "compaction", status: CompactionStatus.Running })]);
   });
 });

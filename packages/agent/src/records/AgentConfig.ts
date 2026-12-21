@@ -132,6 +132,7 @@ export const AiLoopBudgetPatchSchema = z
     maxSteps: z.number().int().min(1).nullable().optional(),
     maxTotalTokens: z.number().int().min(1).nullable().optional(),
     maxSeconds: z.number().gt(0).nullable().optional(),
+    wrapUpSeconds: z.number().gt(0).nullable().optional(),
     maxCostUsd: z.number().gt(0).nullable().optional(),
     maxOperationTokens: z.number().int().min(1).nullable().optional(),
     countCachedTokens: z.boolean().optional(),

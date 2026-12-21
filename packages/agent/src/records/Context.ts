@@ -56,6 +56,7 @@ export const AI_LOOP_BUDGET_DEFAULTS: {
   readonly maxSteps: number | null;
   readonly maxTotalTokens: number | null;
   readonly maxSeconds: number | null;
+  readonly wrapUpSeconds: number | null;
   readonly maxCostUsd: number | null;
   readonly maxOperationTokens: number | null;
   readonly countCachedTokens: boolean;
@@ -63,6 +64,7 @@ export const AI_LOOP_BUDGET_DEFAULTS: {
   maxSteps: null,
   maxTotalTokens: null,
   maxSeconds: null,
+  wrapUpSeconds: null,
   maxCostUsd: null,
   maxOperationTokens: null,
   countCachedTokens: false,
@@ -73,6 +75,7 @@ export const AiLoopBudgetSchema = z
     maxSteps: z.number().int().min(1).nullable().default(AI_LOOP_BUDGET_DEFAULTS.maxSteps),
     maxTotalTokens: z.number().int().min(1).nullable().default(AI_LOOP_BUDGET_DEFAULTS.maxTotalTokens),
     maxSeconds: z.number().gt(0).nullable().default(AI_LOOP_BUDGET_DEFAULTS.maxSeconds),
+    wrapUpSeconds: z.number().gt(0).nullable().default(null),
     maxCostUsd: z.number().gt(0).nullable().default(null),
     maxOperationTokens: z.number().int().min(1).nullable().default(null),
     countCachedTokens: z.boolean().default(false),

@@ -55,3 +55,12 @@ export function budgetRemaining(context: AiAgentContext, now: Date): AiBudgetRem
     costUsd: costLeft(context),
   };
 }
+
+/** The soft limit: the turn may go on, but it must stop using tools and write what it found. */
+export function wrapUpReached(context: AiAgentContext, now: Date): boolean {
+  const limit = context.budget.wrapUpSeconds;
+  return limit !== null && limit !== undefined && elapsedSeconds(context, now) >= limit;
+}
+
+export const WRAP_UP_TEXT =
+  "Your time is up. Tools are no longer available. Do not call any tool. Write your final answer now: summarise everything you found so far, say what you did not get to, and give your conclusion.";

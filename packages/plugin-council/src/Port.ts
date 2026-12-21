@@ -26,6 +26,8 @@ export interface CouncilInvocation {
   readonly instructions: string;
   readonly prompt: string;
   readonly signal: AbortSignal;
+  /** After this many seconds the member gets no tools and must write up what it found; it is not stopped. */
+  readonly wrapUpSeconds?: number;
   readonly mode?: CouncilRunMode;
   readonly parent?: CouncilOrigin;
   readonly callId?: string;

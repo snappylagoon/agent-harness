@@ -23,6 +23,9 @@ export const COUNCIL_CONTEXT_LIMIT = 12_000;
 export const CouncilCollection = { Presets: "presets", BoardPresets: "board-presets", Runs: "runs", Rosters: "rosters" } as const;
 export const DEFAULT_PRESET = "ask";
 export const MAX_MEMBERS = 8;
+/** How long a member may work with tools before it must write up what it found (seconds). */
+export const DEFAULT_WRAP_UP_SECONDS = 300;
+export const WRAP_UP_SECONDS_RANGE = { min: 10, max: 3600 } as const;
 export const COUNCIL_BOARD_MAX_MEMBERS = 6;
 export const COUNCIL_SKILL_LIMIT = 16;
 export const COUNCIL_READ_TOOLS = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep] as const;
@@ -54,6 +57,7 @@ const councilOptions = {
   sharedInstructions: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
   synthesisInstructions: z.string().trim().max(2000).optional(),
   minimumReplies: z.number().int().min(1).max(MAX_MEMBERS).optional(),
+  wrapUpSeconds: z.number().int().min(WRAP_UP_SECONDS_RANGE.min).max(WRAP_UP_SECONDS_RANGE.max).optional(),
 };
 
 export const rosterSchema = z.strictObject({
@@ -93,6 +97,7 @@ export const presetSchema = z.strictObject({
   chairReasoning: AiReasoningEffortSchema.optional(),
   instructions: z.string().trim().max(2000),
   minimumReplies: z.number().int().min(1).max(MAX_MEMBERS),
+  wrapUpSeconds: z.number().int().min(WRAP_UP_SECONDS_RANGE.min).max(WRAP_UP_SECONDS_RANGE.max).optional(),
   // Accept saved presets from before Council used session limits.
   timeoutSeconds: z.number().int().min(1).max(600).optional(),
 }).refine((preset) => preset.minimumReplies <= preset.count && preset.count <= preset.members.length, {

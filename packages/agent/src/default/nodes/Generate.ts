@@ -3,13 +3,14 @@ import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import { AiStopReason, aiCallError, isAiCallError, log } from "@agent-harness/core/generation/index";
 import { aiMessageSkills, aiMessageToolUses, aiMessageWithId } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core";
+import { WRAP_UP_TEXT, wrapUpReached } from "../../engine/Budget";
 import { announceCacheMiss } from "../../engine/CacheMiss";
 import { withCachePoint } from "../../engine/Caching";
 import { callModel } from "../../engine/ModelCall";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import { recoverable, recovered } from "../../engine/Recovery";
-import { aiGraphStepPrice, emitEvent } from "../../engine/Step";
+import { aiGraphStepNow, aiGraphStepPrice, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
 import { AiContextBuildingEvent, AiContextBuiltEvent, AiModelPurpose, AiSkillToolsCheckedEvent } from "../../events/Kinds";
 import { HookEvent } from "../../hooks/Names";
@@ -100,10 +101,14 @@ export class Generate extends AiNode {
       stored.push(skillTools);
       context = aiAgentContextAppended(context, skillTools);
     }
-    const tools = step.toolset.catalog.size > 0 || skillTools !== null ? aiToolSetTools(step.toolset) : context.tools;
+    const offered = step.toolset.catalog.size > 0 || skillTools !== null ? aiToolSetTools(step.toolset) : context.tools;
+    // Time is up: no new tools. A history that already used tools must still declare them, so the call is answered, not refused, by the tool node.
+    const timeUp = wrapUpReached(context, aiGraphStepNow(step));
+    const replays = context.messages.some((message) => aiMessageToolUses(message).length > 0);
+    const tools = timeUp && !replays ? [] : offered;
     const declared = declaredBy(context, step, tools);
     const recorded = stepMessage([declared]);
-    let request = aiAgentContextToContext(context, { tools, instructions: this.instructions, resume: RESUME });
+    let request = aiAgentContextToContext(context, { tools, instructions: timeUp ? [this.instructions, WRAP_UP_TEXT].filter(Boolean).join("\n\n") : this.instructions, resume: RESUME });
     if (isAiCallError(request)) {
       return AiNodeOutput.failed(request, [...stored, recorded]);
     }

@@ -129,7 +129,7 @@ export function emitSubagentStart(
     readonly parentCallId: string;
     readonly delegate: string;
     readonly task: string;
-    readonly budget: { readonly maxSteps?: number; readonly maxSeconds?: number };
+    readonly budget: { readonly maxSteps?: number; readonly maxSeconds?: number; readonly wrapUpSeconds?: number };
   },
 ): void {
   if (env.hooks === null) {

@@ -153,9 +153,12 @@ export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; rea
   const delegates = useDelegatesOfRoot(open && memberSessions.length > 0 ? sessionId : null).query.data;
   return <Trace data-tool="council">
     <TraceCollapsible open={open} onOpenChange={setOpen}>
-      <TraceCollapsibleTrigger chevron="after-title">
-        <TraceLine><TraceIcon><UsersIcon /></TraceIcon><TraceTitle>Starting Council</TraceTitle><TraceChevron /></TraceLine>
-      </TraceCollapsibleTrigger>
+      <div className="flex items-center gap-2">
+        <TraceCollapsibleTrigger chevron="after-title" className="w-auto">
+          <TraceLine><TraceIcon><UsersIcon /></TraceIcon><TraceTitle>Starting Council</TraceTitle><TraceChevron /></TraceLine>
+        </TraceCollapsibleTrigger>
+        {dock && memberSessions.length > 0 ? <OpenSessionsBesideButton name="all members" sessionIds={memberSessions} /> : null}
+      </div>
       <TraceCollapsibleContent className="space-y-2 text-sm">
         {memberSessions.length === 0 ? null : <ul className="space-y-1">
           {run.preset.members.map((member, index) => {
@@ -167,7 +170,6 @@ export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; rea
             return <li key={childId} className="flex items-center gap-2 text-sm">
               <button type="button" className="underline" onClick={() => navigate(`${SESSIONS_ROUTE}/${encodeURIComponent(childId)}`)}>{name}</button>
               <span className="text-muted-foreground">{state !== undefined && state.status !== MemberStatus.Pending ? state.status : delegate?.agentState ?? "working"}</span>
-              {dock ? <OpenSessionsBesideButton name={name} sessionIds={[childId]} /> : null}
             </li>;
           })}
         </ul>}

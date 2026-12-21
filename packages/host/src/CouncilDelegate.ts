@@ -140,7 +140,7 @@ export async function invokeCouncilDelegate(
         instructions: input.instructions,
         ...(modelOverride === undefined ? {} : { model: modelOverride }),
         ...(member.reasoning === undefined ? {} : { reasoning: member.reasoning }),
-        budget: {},
+        budget: input.wrapUpSeconds === undefined ? {} : { wrapUpSeconds: input.wrapUpSeconds },
       });
       input.signal.throwIfAborted();
       if (result.response.status !== AiTurnOutcome.Completed) throw new Error(`Council agent ended with ${result.response.status}`);

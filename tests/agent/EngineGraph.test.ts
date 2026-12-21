@@ -176,6 +176,29 @@ describe("a graph runs itself", () => {
   });
 });
 
+describe("the wrap-up time is soft: the call still happens, with no tools and an instruction to write up", () => {
+  const run = async (seconds: number) => {
+    const generator = new ScriptedGenerator(answer("summary"));
+    const clock = new ManualClock(AT);
+    clock.advance(seconds);
+    const { step } = recordingStep(generator, { clock });
+    const result = await graphOf(GENERATE, GENERATE.transitions(to(END.completed))).run(
+      agentContext(undefined, { budget: AiLoopBudgetSchema.parse({ wrapUpSeconds: 30 }) }),
+      { step },
+    );
+    return { result, request: JSON.stringify(generator.requests[0]) };
+  };
+
+  test.each([
+    { name: "before the time", seconds: 29, told: false },
+    { name: "at the time", seconds: 30, told: true },
+  ])("$name", async ({ seconds, told }) => {
+    const { result, request } = await run(seconds);
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(request.includes("Your time is up")).toBe(told);
+  });
+});
+
 describe("the budget is the graph's, before every model call", () => {
   const cases: readonly [string, object, object, number, AiBudgetDimension][] = [
     ["steps", { maxSteps: 2 }, { steps: 2 }, 0, AiBudgetDimension.Steps],

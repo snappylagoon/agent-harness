@@ -82,7 +82,7 @@ export interface IAiDelegateRunner {
     readonly taskFolder?: string;
     readonly model?: string;
     readonly reasoning?: AiReasoningEffort;
-    readonly budget: { readonly maxSteps?: number; readonly maxSeconds?: number };
+    readonly budget: { readonly maxSteps?: number; readonly maxSeconds?: number; readonly wrapUpSeconds?: number };
     readonly onSession?: (childSessionId: string) => void;
   }): Promise<AiDelegateRun>;
 }

@@ -5,7 +5,7 @@ import { AiAnswerSchema, checkAnswer, type AiQuestionAsk } from "@agent-harness/
 import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
 import { z } from "zod";
 
-import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, presetSchema, sessionRosterSchema, usesNativeHarness } from "./Config";
+import { builtInPreset, COUNCIL_CONTEXT_LIMIT, DEFAULT_WRAP_UP_SECONDS, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, presetSchema, sessionRosterSchema, usesNativeHarness } from "./Config";
 import type { CouncilReference, CouncilRoster, CouncilSessionRoster, Member } from "./Config";
 import type { CouncilBrief, CouncilOrigin, CouncilPort } from "./Port";
 import { CouncilQuestionStatus, CouncilRunMode, DeliveryState, MemberStatus, RunEventKind, RunPhase, stepRun } from "./Run";
@@ -160,6 +160,7 @@ export class CouncilRunner {
           instructions: input.roster?.synthesisInstructions ?? preset.instructions,
           sharedInstructions: input.roster?.sharedInstructions ?? preset.sharedInstructions,
           minimumReplies: Math.min(count, input.roster?.minimumReplies ?? preset.minimumReplies),
+          wrapUpSeconds: input.roster?.wrapUpSeconds ?? preset.wrapUpSeconds ?? DEFAULT_WRAP_UP_SECONDS,
         },
         chair: await snapshot(input.roster?.chair ?? {
           kind: MemberKind.Model, model: preset.chair, reasoning: preset.chairReasoning,
@@ -378,6 +379,7 @@ export class CouncilRunner {
       try {
         const reply = await withAbort(signal, () => port.invoke({
           runId: run.id, origin: brief.origin, member, signal, prompt,
+          ...(preset.wrapUpSeconds === undefined ? {} : { wrapUpSeconds: preset.wrapUpSeconds }),
           ...(parent === undefined ? {} : { parent }),
           callId: `${run.id}:member:${index}`,
           onSession: (childSessionId) => {

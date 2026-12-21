@@ -17,6 +17,7 @@ import type { AiToolCompleted, AiToolFailed, AiToolOutcome } from "../../tools/C
 import { AiToolBatch, ended } from "../../tools/Execution";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
+import { wrapUpReached } from "../../engine/Budget";
 import { aiGraphStepNow, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
 import { announce } from "../../engine/ToolNotes";
@@ -100,11 +101,12 @@ export class RunTools extends AiNode {
           await emitEvent(step, AiToolResultEvent, { call: done, why: null });
           continue;
         }
-        if (needsApproval(step, call)) {
+        const timeUp = wrapUpReached(input.context, now);
+        if (timeUp || needsApproval(step, call)) {
           const error = AiToolErrorSchema.parse({
             kind: AiToolErrorKind.Denied,
-            code: AiErrorCode.NotApproved,
-            message: "it needs a person's approval, and has none",
+            code: timeUp ? AiErrorCode.BudgetSpent : AiErrorCode.NotApproved,
+            message: timeUp ? "the time for this turn is up: tools are off, write your final answer now" : "it needs a person's approval, and has none",
             retryable: false,
           });
           const result = aiToolCallErrorResult(call, aiToolErrorForModel(error));
@@ -112,7 +114,7 @@ export class RunTools extends AiNode {
           recorded.push(AiToolErroredSchema.parse({ toolUseId: call.toolUseId, error }));
           results.set(call.toolUseId, result);
           settled.set(call.toolUseId, refused);
-          await emitEvent(step, AiToolResultEvent, { call: refused, why: "not approved" });
+          await emitEvent(step, AiToolResultEvent, { call: refused, why: timeUp ? "time is up" : "not approved" });
           continue;
         }
         recorded.push(AiToolDispatchedSchema.parse({ toolUseId: call.toolUseId, attempt: call.attempt, at: now }));

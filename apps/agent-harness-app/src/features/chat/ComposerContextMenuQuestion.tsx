@@ -3,6 +3,7 @@ import { useReducer } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemHeader, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { messageOf } from "../../lib/Errors";
@@ -106,14 +107,23 @@ export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: C
         {question.description === "" ? null : <p className="text-xs text-muted-foreground">{question.description}</p>}
         {question.options.map((option) => (
           <label key={option.id} className="flex items-start gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted">
-            <input
-              type={question.multiple ? "checkbox" : "radio"}
-              name={`${ask.askId}/${question.id}`}
-              className="mt-1"
-              checked={choice.chosen.includes(option.id)}
-              onChange={() => undefined}
-              onClick={() => send({ type: AnswerEventType.Chose, question: question.id, option: option.id, multiple: question.multiple })}
-            />
+            {question.multiple ? (
+              <Checkbox
+                className="mt-1"
+                disabled={busy}
+                checked={choice.chosen.includes(option.id)}
+                onCheckedChange={() => send({ type: AnswerEventType.Chose, question: question.id, option: option.id, multiple: true })}
+              />
+            ) : (
+              <input
+                type="radio"
+                name={`${ask.askId}/${question.id}`}
+                className="mt-1"
+                checked={choice.chosen.includes(option.id)}
+                onChange={() => undefined}
+                onClick={() => send({ type: AnswerEventType.Chose, question: question.id, option: option.id, multiple: false })}
+              />
+            )}
             <span className="flex flex-col">
               <span>{option.title}</span>
               {option.description === "" ? null : <span className="text-xs text-muted-foreground">{option.description}</span>}

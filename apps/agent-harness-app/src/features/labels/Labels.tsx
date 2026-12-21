@@ -5,6 +5,7 @@ import { TagIcon } from "lucide-react";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -105,7 +106,7 @@ function LabelPicker({ labels, targetId, name, onClose }: { labels: Labels; targ
         <fieldset disabled={save.isPending} className="flex flex-col gap-2">
           <legend className="sr-only">Assigned labels</legend>
           {shown.map((one) => <div key={one.id} className="flex items-center gap-2">
-            <label className="flex min-w-0 flex-1 items-center gap-2"><input type="checkbox" checked={draft.includes(one.id)} onChange={() => setDraft((now) => toggleLabel(now, one.id))} /><LabelBadge label={one} /></label>
+            <label className="flex min-w-0 flex-1 items-center gap-2"><Checkbox aria-label={one.name} checked={draft.includes(one.id)} disabled={save.isPending} onCheckedChange={() => setDraft((now) => toggleLabel(now, one.id))} /><LabelBadge label={one} /></label>
             <Button type="button" variant="ghost" size="sm" aria-label={`Edit label ${one.name}`} onClick={() => setEditor({ kind: "edit", label: one })}>Edit</Button>
           </div>)}
           {shown.length === 0 ? <p className="text-sm text-muted-foreground">No labels match.</p> : null}

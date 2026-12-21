@@ -7,6 +7,7 @@ import { hasDefaultSound, HOOK_SOUND_CHANNELS, HookSound, NotificationKind, sele
 import { Button } from "@/components/ui/button";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -114,7 +115,7 @@ function ScriptEditor({ row }: { row: ScriptRow }) {
         </label>
         <label className="grid gap-1">
           Arguments, one per line
-          <textarea value={args} onChange={(event) => setArgs(event.target.value)} rows={2} className="resize-y rounded-md border bg-background px-2 py-1" />
+          <Textarea value={args} onChange={(event) => setArgs(event.target.value)} rows={2} className="resize-y rounded-md border bg-background px-2 py-1" />
         </label>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" type="submit" disabled={save.isPending || executable.trim() === ""}>Save script</Button>

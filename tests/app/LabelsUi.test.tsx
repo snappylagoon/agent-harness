@@ -46,11 +46,15 @@ function open(projectId?: string, failSave = false) {
   return calls;
 }
 
+const toggleReview = (): void => {
+  fireEvent.click(body().getByRole("checkbox", { name: "review" }).closest("label")!);
+};
+
 test("cancel discards draft assignments", async () => {
   const calls = open();
   await waitFor(() => expect(body().getByRole("button", { name: "Labels for Docs" }).hasAttribute("disabled")).toBe(false));
   fireEvent.click(body().getByRole("button", { name: "Labels for Docs" }));
-  fireEvent.click(body().getByRole("checkbox", { name: "review" }));
+  toggleReview();
   fireEvent.click(body().getByRole("button", { name: "Cancel", exact: true }));
   expect(calls.filter((one) => one.method === "labels.assignments.set")).toHaveLength(0);
 });
@@ -59,10 +63,10 @@ test("failed assignment preserves the draft for retry and uses project scope", a
   const calls = open("project-a", true);
   await waitFor(() => expect(body().getByRole("button", { name: "Labels for Docs" }).hasAttribute("disabled")).toBe(false));
   fireEvent.click(body().getByRole("button", { name: "Labels for Docs" }));
-  fireEvent.click(body().getByRole("checkbox", { name: "review" }));
+  toggleReview();
   await waitFor(() => expect(body().getByRole("button", { name: "Save labels" }).hasAttribute("disabled")).toBe(false)); fireEvent.click(body().getByRole("button", { name: "Save labels" }));
   await body().findByText("Save failed");
-  expect((body().getByRole("checkbox", { name: "review" }) as HTMLInputElement).checked).toBe(true);
+  expect(body().getByRole("checkbox", { name: "review" }).getAttribute("aria-checked")).toBe("true");
   await waitFor(() => expect(body().getByRole("button", { name: "Save labels" }).hasAttribute("disabled")).toBe(false)); fireEvent.click(body().getByRole("button", { name: "Save labels" }));
   await waitFor(() => expect(document.querySelector('[role="dialog"]') === null).toBe(true)); expect(calls.filter((one) => one.method === "labels.assignments.set").at(-1)?.params).toEqual({ project_id: "project-a", target_kind: LabelTargetKind.Issue, target_id: "one", label_ids: ["red"] });
   fireEvent.change(body().getByRole("textbox", { name: "Search catalogue" }), { target: { value: "review docs" } });
@@ -87,7 +91,7 @@ test("deleting a label removes its pending assignment before saving", async () =
   const calls = open();
   await waitFor(() => expect(body().getByRole("button", { name: "Labels for Docs" }).hasAttribute("disabled")).toBe(false));
   fireEvent.click(body().getByRole("button", { name: "Labels for Docs" }));
-  fireEvent.click(body().getByRole("checkbox", { name: "review" }));
+  toggleReview();
   fireEvent.click(body().getByRole("button", { name: "Edit label review" }));
   fireEvent.click(body().getByRole("button", { name: "Delete label", exact: true }));
   const confirmation = body().getByRole("alertdialog");

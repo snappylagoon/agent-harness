@@ -4,11 +4,16 @@ import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
+import { BoardView } from "@agent-harness/app/features/board/BoardView";
 import { DelegateTasksView } from "@agent-harness/app/features/board/DelegateTasksView";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { DEMO_UI } from "@agent-harness/app/demo/Ui";
+import { registerBundledUiModules } from "@agent-harness/app/modules/BundledModules";
+import { installHostObject } from "@agent-harness/app/modules/HostObject";
 import { IssueLinkRole } from "@agent-harness/core/Issues";
+import { TASK_BOARD_UI_ENTRY_ID, TASK_BOARD_UI_MODULE_FILE, TASK_BOARD_UI_MODULE_HASH, TASK_BOARD_UI_PLUGIN_ID } from "@agent-harness/plugin-task-board/Ui";
 
-import { cleanup, fireEvent, pressTab, render, waitFor, within } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, pressTab, render, waitFor, within } from "./Dom";
 
 
 const GIT = String.raw`C:\Work\shop-git`;
@@ -24,17 +29,20 @@ async function world() {
   const { session } = await demo.client.sessions.create({ title: "In shop", project: project.id, agent: "orchestrator" });
   const { session: other } = await demo.client.sessions.create({ title: "Other chat", project: project.id, agent: "orchestrator" });
   window.localStorage.setItem(PROJECT_KEY, project.id);
-  return { connection, client: demo.client, link: demo.linkIssue, project, session, other };
+  return { connection, demo, client: demo.client, link: demo.linkIssue, project, session, other };
 }
 
-const openBoard = (connection: Connection) => {
-  window.location.hash = `#/projects/${window.localStorage.getItem(PROJECT_KEY) ?? ""}`;
-  return render(<App connection={connection} />);
-};
+const openBoard = (connection: Connection) => render(
+  <ClientProvider value={{ client: connection.client, mode: "demo", label: "Board fixture" }}>
+    <QueryClientProvider client={createQueryClient()}>
+      <BoardView scope={{ kind: "project", projectId: window.localStorage.getItem(PROJECT_KEY)! }} title="Tasks" />
+    </QueryClientProvider>
+  </ClientProvider>,
+);
 const column = (name: string): HTMLElement => body().getByRole("region", { name, hidden: true });
-const move = (title: string, to: string): void => {
+const move = (title: string, to: string): Promise<void> => {
   const card = body().getByText(title).closest("[data-slot=board-card]") as HTMLElement;
-  fireEvent.change(within(card).getByLabelText(/^Move #\d+ to$/), { target: { value: to } });
+  return choosePopupOption(within(card).getByLabelText(/^Move #\d+ to$/), to);
 };
 
 export function boardTests(): void {
@@ -54,9 +62,9 @@ export function boardTests(): void {
       fireEvent.change(await body().findByLabelText("Title"), { target: { value: "Fix the cart" } });
       fireEvent.click(body().getByRole("button", { name: "Create task" }));
       await waitFor(() => within(column("Open")).getByText("Fix the cart"));
-      move("Fix the cart", "in_progress");
+      await move("Fix the cart", "In progress");
       await waitFor(() => within(column("In progress")).getByText("Fix the cart"));
-      move("Fix the cart", "closed");
+      await move("Fix the cart", "Done");
       await waitFor(() => within(column("Done")).getByText("Fix the cart"));
       expect(within(column("Open")).queryByText("Fix the cart")).toBeNull();
     });
@@ -67,7 +75,7 @@ export function boardTests(): void {
       openBoard(connection);
       await waitFor(() => within(column("Open")).getByText("Old title"));
       await client.issues.update({ issueId: issue.id, title: "New title" });
-      move("Old title", "in_progress");
+      await move("Old title", "In progress");
       await waitFor(() => within(column("Open")).getByText("New title"));
       expect((await client.issues.get({ issueId: issue.id })).state).toBe("open");
     });
@@ -137,7 +145,7 @@ export function boardTests(): void {
 
     test.each([
       ["state", "closed", ["Mine"], () => fireEvent.click(within(body().getByRole("group", { name: "Filter by state" })).getByRole("button", { name: "Done" }))],
-      ["assignee", "agent:explorer", ["Scout"], () => fireEvent.change(body().getByLabelText("Filter by assignee"), { target: { value: "agent:explorer" } })],
+      ["assignee", "agent:explorer", ["Scout"], () => choosePopupOption(body().getByLabelText("Filter by assignee"), /explorer/i)],
       ["search", "", ["Scout"], () => fireEvent.change(body().getByLabelText("Search tasks"), { target: { value: "sco" } })],
     ])("the filter by %s hides the other cards", async (_name, value, shown, apply) => {
       const { connection, client, project } = await world();
@@ -149,7 +157,7 @@ export function boardTests(): void {
       }
       openBoard(connection);
       await waitFor(() => body().getByText("Scout"));
-      apply();
+      await apply();
       await waitFor(() => expect(Array.from(document.querySelectorAll("[data-slot=board-card] .font-medium")).map((card) => card.textContent)).toEqual(shown));
     });
 
@@ -157,9 +165,17 @@ export function boardTests(): void {
       ["the project board", false],
       ["the chat's Tasks tab", true],
     ])("%s lays the four columns in one focusable, snapping row of fixed-width columns", async (_name, inChat) => {
-      const { connection, session } = await world();
+      const { connection, demo, project, session } = await world();
       if (inChat) {
-        window.location.hash = `#/sessions/${session.id}`;
+        installHostObject();
+        registerBundledUiModules();
+        demo.setUi([...DEMO_UI, {
+          id: `${TASK_BOARD_UI_PLUGIN_ID}/${TASK_BOARD_UI_ENTRY_ID}`,
+          owner: TASK_BOARD_UI_PLUGIN_ID,
+          entry: { slot: "app.pane", order: 100, kind: "module", title: "Tasks", entry: TASK_BOARD_UI_MODULE_FILE, replaces: "tasks" },
+          module: { plugin: TASK_BOARD_UI_PLUGIN_ID, file: TASK_BOARD_UI_MODULE_FILE, hash: TASK_BOARD_UI_MODULE_HASH },
+        }]);
+        window.location.hash = `#/projects/${project.id}/sessions/${session.id}`;
         const view = render(<App connection={connection} />);
         pressTab(await view.findByRole("tab", { name: /^Tasks/ }));
       } else {
@@ -167,7 +183,7 @@ export function boardTests(): void {
       }
       const scroller = await body().findByRole("group", { name: "Board columns" });
       expect(scroller.getAttribute("tabindex")).toBe("0");
-      expect(scroller.className).toContain("overflow-x-auto");
+      expect(scroller.className).toContain("overflow-x-scroll");
       expect(scroller.className).toContain("snap-x");
       for (const name of ["Open", "In progress", "In review", "Done"]) {
         const one = column(name);
@@ -235,7 +251,7 @@ export function boardTests(): void {
         openBoard(connection);
         await waitFor(() => expect(rows()).toEqual(["Mine"]));
         const row = document.querySelector("[data-slot=task-row]") as HTMLElement;
-        fireEvent.change(within(row).getByLabelText(/^Move #\d+ to$/), { target: { value: "in_progress" } });
+        await choosePopupOption(within(row).getByLabelText(/^Move #\d+ to$/), "In progress");
         await waitFor(() => expect(within(document.querySelector("[data-slot=task-row]") as HTMLElement).getByText("In progress")).not.toBeNull());
         fireEvent.click(within(row).getByRole("button", { name: "Mine" }));
         await body().findByRole("dialog");
@@ -248,7 +264,7 @@ export function boardTests(): void {
         window.localStorage.setItem("agent-harness-app.tasks.view", "list");
         openBoard(connection);
         await waitFor(() => expect(rows()).toEqual(["Scout", "Mine"]));
-        fireEvent.change(body().getByLabelText("Filter by assignee"), { target: { value: "agent:explorer" } });
+        await choosePopupOption(body().getByLabelText("Filter by assignee"), /explorer/i);
         await waitFor(() => expect(rows()).toEqual(["Scout"]));
       });
     });
@@ -276,7 +292,8 @@ export function boardTests(): void {
     test("without a project the screen asks for one", async () => {
       const { connection } = await world();
       window.localStorage.clear();
-      openBoard(connection);
+      window.location.hash = "#/projects/";
+      render(<App connection={connection} />);
       await body().findByRole("region", { name: "Projects" });
     });
   });

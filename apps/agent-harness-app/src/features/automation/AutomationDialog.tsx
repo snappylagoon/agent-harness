@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Button } from "@/components/ui/button";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -118,7 +119,7 @@ export function AutomationDialog({ sessionId, onClose }: { sessionId: string; on
                 {history ? <Button variant="outline" onClick={() => void load(history.document.id)}>Edit current</Button> : null}
               </div>
               <label className="automation-source-label" htmlFor="automation-source">Source</label>
-              <textarea id="automation-source" aria-label="Script source" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={source} readOnly={state.phase !== EditorPhase.Draft} onChange={(event) => { if (draft) send({ type: EditorEvent.Change, draft: { ...draft, source: editSource(draft.source, event.target.value) } }); }} />
+              <Textarea id="automation-source" aria-label="Script source" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={source} readOnly={state.phase !== EditorPhase.Draft} onChange={(event) => { if (draft) send({ type: EditorEvent.Change, draft: { ...draft, source: editSource(draft.source, event.target.value) } }); }} />
               <div className="automation-metadata"><span>{bytes.toLocaleString()} / {AUTOMATION_SOURCE_MAX_BYTES.toLocaleString()} UTF-8 bytes</span>{document ? <span className="automation-hash" title={document.sourceSha256}>{changed ? "Saved revision SHA-256" : "SHA-256"} {document.sourceSha256}</span> : null}</div>
               {bytes > AUTOMATION_SOURCE_MAX_BYTES ? <p role="alert">Source exceeds the 256 KiB limit.</p> : null}
               {state.phase === EditorPhase.ConfirmDelete ? <div role="alert"><p>Delete “{state.draft.name}”? Its source history remains stored. Session Admin permission is required.</p><Button variant="outline" onClick={() => send({ type: EditorEvent.CancelDelete })}>Keep script</Button><Button variant="destructive" onClick={() => void remove()}>Confirm delete</Button></div> : null}

@@ -8,7 +8,7 @@ const UI = join(import.meta.dir, "..", "..", "apps", APP, "src", "components", "
 const source = (name: string): string => readFileSync(join(UI, `${name}.tsx`), "utf8");
 
 describe("input focus ring is inset", () => {
-  test.each(["input", "textarea", "native-select", "select", "input-group"])("%s has ring-inset and no ring-offset", (name) => {
+  test.each(["input", "textarea", "select", "input-group"])("%s has ring-inset and no ring-offset", (name) => {
     const text = source(name);
     expect(text).toContain("ring-inset");
     expect(text).not.toContain("ring-offset");

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
@@ -149,7 +150,7 @@ export function CreateWorkspaceDialog({ projectId, sessionId, taken, onClose }: 
             </label>
             <label className="flex flex-col gap-1">
               Shared directories (one per line)
-              <textarea aria-label="Shared directories" className="min-h-16 rounded-md border bg-transparent p-2" value={shared} disabled={!editable} onChange={(event) => setShared(event.target.value)} />
+              <Textarea aria-label="Shared directories" className="min-h-16 rounded-md border bg-transparent p-2" value={shared} disabled={!editable} onChange={(event) => setShared(event.target.value)} />
             </label>
             <label className="flex flex-col gap-1">
               Setup command

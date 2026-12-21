@@ -8,6 +8,7 @@ import { keys } from "../../client/Query";
 import { Button } from "../../components/ui/button";
 import { ChoiceSelect } from "../../components/ui/choice-select";
 import { Switch } from "../../components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { ProblemAlert } from "../../components/ProblemAlert";
 import { messageOf } from "../../lib/Errors";
 import { useDisplayFormat } from "../localization/DisplayFormat";
@@ -79,7 +80,7 @@ export function Consent({ sessionId }: { sessionId: string }) {
       {loadResult?.kind === "loaded" && loadResult.skippedWildcards > 0 ? <p role="status">{engine.t("app.browserConsent.loadSkipped", { count: loadResult.skippedWildcards })}</p> : null}
       {loadResult?.kind === "loaded" && loadResult.truncated > 0 ? <p role="status">{engine.t("app.browserConsent.loadTruncated", { count: loadResult.truncated, max: BROWSER_CONSENT_MAX_ORIGINS })}</p> : null}
       <label htmlFor="browser-consent-origins">{engine.t("app.browserConsent.origins")}</label>
-      <textarea id="browser-consent-origins" value={origins} disabled={saving} maxLength={32768} spellCheck={false} onChange={event => { setOrigins(event.target.value); setLoadResult(null); }} aria-describedby="browser-consent-origin-help" />
+      <Textarea id="browser-consent-origins" value={origins} disabled={saving} maxLength={32768} spellCheck={false} onChange={event => { setOrigins(event.target.value); setLoadResult(null); }} aria-describedby="browser-consent-origin-help" />
       <p id="browser-consent-origin-help">{engine.t("app.browserConsent.originHelp")}</p>
       <div className="flex items-center gap-3">
         <Switch id="browser-consent-screenshots" checked={screenshots} disabled={saving} onCheckedChange={setScreenshots} />

@@ -98,7 +98,7 @@ export function CollectionToolbar<V extends string = CollectionView>({
           )}
         </div>
       </div>
-      {filters === undefined ? null : <div className="flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0 [&_button]:h-(--chrome-control-height) [&_select[data-slot=native-select]]:h-(--chrome-control-height)" role="group" aria-label={`Filters for the ${noun}`}>{filters}</div>}
+      {filters === undefined ? null : <div className="flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0 [&_button]:h-(--chrome-control-height)" role="group" aria-label={`Filters for the ${noun}`}>{filters}</div>}
     </div>
   );
 }

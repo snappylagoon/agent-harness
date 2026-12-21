@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChromeSwitch } from "@/components/ChromeSwitch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -68,15 +68,13 @@ function CreateDialog({ open, onClose, scope, assignees, milestones, initialMile
           <IssueDescriptionField value={body} onChange={setBody} rows={4} />
           {milestones.length === 0 ? null : <MilestoneSelect milestones={milestones} value={milestoneId} onChange={setMilestoneId} />}
           {assignees.length === 0 ? null : (
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              Assignee
-              <NativeSelect value={assignee} onChange={(event) => setAssignee(event.target.value)}>
-                <option value={ALL}>Nobody</option>
-                {assignees.map((one) => (
-                  <option key={one.ref} value={one.ref}>{one.label}</option>
-                ))}
-              </NativeSelect>
-            </label>
+            <div className="flex flex-col gap-1 text-sm font-medium">
+              <label htmlFor="new-task-assignee">Assignee</label>
+              <ChoiceSelect id="new-task-assignee" value={assignee} onChange={setAssignee} options={[
+                { value: ALL, label: "Nobody" },
+                ...assignees.map((one) => ({ value: one.ref, label: one.label })),
+              ]} />
+            </div>
           )}
           {create.isError ? <p role="alert" className="text-sm text-destructive">{messageOf(create.error)}</p> : null}
           <DialogFooter>
@@ -92,7 +90,7 @@ function Card({ issue, onOpen, onMove, onPress, hidden, readOnly }: { issue: Boa
   return (
     <li data-slot="board-card" data-issue={issue.id} onPointerDown={readOnly ? undefined : onPress} className={`${CARD_SURFACE} ${CARD_CONTAIN} relative ${readOnly ? "" : "cursor-grab"} ${hidden ? "invisible" : ""}`}>
       <CardFace issue={issue} onOpen={onOpen} />
-      {readOnly ? null : <div data-no-drag className="sr-only focus-within:not-sr-only"><MoveSelect issue={issue} onMove={onMove} /></div>}
+      {readOnly ? null : <div data-no-drag className="sr-only focus-within:not-sr-only has-aria-expanded:not-sr-only"><MoveSelect issue={issue} onMove={onMove} /></div>}
     </li>
   );
 }
@@ -100,12 +98,7 @@ function Card({ issue, onOpen, onMove, onPress, hidden, readOnly }: { issue: Boa
 function MoveSelect({ issue, onMove }: { issue: BoardIssue; onMove: (to: BoardColumn) => void }) {
   const targets = targetsOf(issue);
   return targets.length === 0 ? null : (
-    <NativeSelect size="sm" aria-label={`Move #${issue.number} to`} value="" onChange={(event) => (event.target.value === "" ? undefined : onMove(event.target.value as BoardColumn))}>
-      <option value="">Move to…</option>
-      {targets.map((target) => (
-        <option key={target.id} value={target.id}>{target.label}</option>
-      ))}
-    </NativeSelect>
+    <ChoiceSelect size="sm" aria-label={`Move #${issue.number} to`} value={null} placeholder="Move to…" onChange={onMove} options={targets.map((target) => ({ value: target.id, label: target.label }))} />
   );
 }
 
@@ -231,21 +224,19 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
               onChange={setState}
               options={[{ value: ALL, label: "All states" }, ...BOARD_COLUMNS.map((column) => ({ value: column.id, label: column.label }))]}
             />
-            <NativeSelect size="sm" aria-label="Filter by assignee" value={assignee} onChange={(event) => setAssignee(event.target.value)}>
-              <option value={ALL}>All assignees</option>
-              {assignees.map((one) => (
-                <option key={one.ref} value={one.ref}>{one.label}</option>
-              ))}
-            </NativeSelect>
-            <NativeSelect size="sm" aria-label="Filter by label" value={selectedLabel} onChange={(event) => setLabelFilter(event.target.value)}>
-              <option value={ALL}>All labels</option>
-              {labelNames.map((name) => <option key={name} value={name}>{name}</option>)}
-            </NativeSelect>
+            <ChoiceSelect size="sm" aria-label="Filter by assignee" value={assignee} onChange={setAssignee} options={[
+              { value: ALL, label: "All assignees" },
+              ...assignees.map((one) => ({ value: one.ref, label: one.label })),
+            ]} />
+            <ChoiceSelect size="sm" aria-label="Filter by label" value={selectedLabel} onChange={setLabelFilter} options={[
+              { value: ALL, label: "All labels" },
+              ...labelNames.map((name) => ({ value: name, label: name })),
+            ]} />
             {milestones.data === undefined || milestones.data.length === 0 ? null : (
-              <NativeSelect size="sm" aria-label="Filter by milestone" value={milestoneFilter} onChange={(event) => setMilestoneFilter(event.target.value)}>
-                <option value={ALL}>All milestones</option>
-                {milestones.data.map((milestone) => <option value={milestone.id} key={milestone.id}>{milestone.title}</option>)}
-              </NativeSelect>
+              <ChoiceSelect size="sm" aria-label="Filter by milestone" value={milestoneFilter} onChange={setMilestoneFilter} options={[
+                { value: ALL, label: "All milestones" },
+                ...milestones.data.map((milestone) => ({ value: milestone.id, label: milestone.title })),
+              ]} />
             )}
             {projectId === null || readOnly ? null : <Button type="button" size="sm" variant="outline" onClick={() => setManagingMilestones(true)}>Milestones</Button>}
             <label className="flex items-center gap-1.5 text-sm">

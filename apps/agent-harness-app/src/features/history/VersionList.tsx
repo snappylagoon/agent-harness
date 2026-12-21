@@ -2,6 +2,7 @@ import type { ConfigDocumentKind } from "@agent-harness/client-sdk";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import { useState } from "react";
 
@@ -27,12 +28,10 @@ export function VersionList({ rows, selected, onToggle, onRestore }: VersionList
     <ul aria-label="Versions" className="flex flex-col divide-y rounded-lg border">
       {rows.map((row) => (
         <li key={row.version} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
+          <Checkbox
             aria-label={`Select version ${row.version}`}
             checked={selected.includes(row.version)}
-            onChange={() => onToggle(row.version)}
+            onCheckedChange={() => onToggle(row.version)}
           />
           <span className="font-medium tabular-nums">v{row.version}</span>
           {row.version === latest ? <Badge variant="outline">current</Badge> : null}
@@ -74,7 +73,7 @@ export function VersionKeyList({ kind, onPick, deletedOnly = false }: VersionKey
   return (
     <div className="flex flex-col gap-2">
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" className="size-4 accent-primary" checked={onlyDeleted} onChange={(event) => setOnlyDeleted(event.target.checked)} />
+        <Checkbox checked={onlyDeleted} onCheckedChange={setOnlyDeleted} />
         Deleted
       </label>
       {items.length === 0 ? <p className="text-sm text-muted-foreground">{onlyDeleted ? "Nothing was deleted." : "No history yet."}</p> : null}

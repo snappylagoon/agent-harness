@@ -12,7 +12,10 @@ import type { TurnWork } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
 import { FINAL_ANCHOR } from "./TranscriptJump";
 import { setDrawerOpen, useDrawerOpen, useSecondClock } from "./WorkDrawerState";
+import { useStickyWorkDrawer } from "./WorkDrawerSticky";
 
+
+const STICKY_TRIGGER = "data-[stuck=true]:sticky data-[stuck=true]:z-20 data-[stuck=true]:bg-background data-[stuck=true]:py-1.5 data-[stuck=true]:rounded-none data-[header-position=sticky]:shadow-[0_1px_0_var(--border)]";
 
 function useWorkingLength(view: TurnView): string | null {
   const now = useSecondClock();
@@ -38,11 +41,26 @@ function WorkingTitle({ view, activity, active, label }: { readonly view: TurnVi
 
 function WorkingDrawer({ drawerId, view, active, harnessName, label, children, recipientOf }: { readonly drawerId: string; readonly view: TurnView; readonly active: boolean; readonly harnessName: string | null; readonly label?: string; readonly children: ReactNode; readonly recipientOf?: (tool: ToolView) => string | undefined }): ReactNode {
   const open = useDrawerOpen(drawerId);
+  const sticky = useStickyWorkDrawer(open);
   const hasOutput = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
   const text = active && hasOutput ? activityText(activityOf(view, recipientOf)) : null;
   return (
-    <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(drawerId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
-      <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
+    <TraceCollapsible
+      ref={sticky.rootRef}
+      open={open}
+      onOpenChange={(next) => sticky.onOpenChange(next, (value) => setDrawerOpen(drawerId, value))}
+      data-slot="work-drawer"
+      data-open={open ? "true" : "false"}
+      data-header-position={sticky.position}
+    >
+      <TraceCollapsibleTrigger
+        ref={sticky.triggerRef}
+        data-slot="work-drawer-trigger"
+        data-stuck={open ? "true" : "false"}
+        data-header-position={sticky.position}
+        style={sticky.triggerStyle}
+        className={STICKY_TRIGGER}
+      >
         <TraceLine status={active ? "running" : undefined}>
           {label === undefined ? null : <TraceIcon><BotIcon /></TraceIcon>}
           <WorkingTitle view={view} activity={text} active={active} label={label} />
@@ -60,10 +78,25 @@ function WorkingDrawer({ drawerId, view, active, harnessName, label, children, r
 
 function WorkDrawer({ drawerId, view, label, children }: { readonly drawerId: string; readonly view: TurnView; readonly label?: string; readonly children: ReactNode }): ReactNode {
   const open = useDrawerOpen(drawerId);
+  const sticky = useStickyWorkDrawer(open);
   const length = formatElapsed(elapsedOf(view, 0));
   return (
-    <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(drawerId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
-      <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
+    <TraceCollapsible
+      ref={sticky.rootRef}
+      open={open}
+      onOpenChange={(next) => sticky.onOpenChange(next, (value) => setDrawerOpen(drawerId, value))}
+      data-slot="work-drawer"
+      data-open={open ? "true" : "false"}
+      data-header-position={sticky.position}
+    >
+      <TraceCollapsibleTrigger
+        ref={sticky.triggerRef}
+        data-slot="work-drawer-trigger"
+        data-stuck={open ? "true" : "false"}
+        data-header-position={sticky.position}
+        style={sticky.triggerStyle}
+        className={STICKY_TRIGGER}
+      >
         <TraceLine>
           {label === undefined ? null : <TraceIcon><BotIcon /></TraceIcon>}
           <TraceTitle>{label === undefined ? null : `${label} · `}{length === null ? "Worked" : `Worked for ${length}`}</TraceTitle>

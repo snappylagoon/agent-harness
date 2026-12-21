@@ -34,6 +34,17 @@ function MessageScroller({
   )
 }
 
+function stuckWorkDrawerHeight(viewport: HTMLElement): number {
+  const top = viewport.getBoundingClientRect().top
+  for (const trigger of viewport.querySelectorAll<HTMLElement>("[data-slot=work-drawer-trigger][data-header-position=sticky]")) {
+    const rect = trigger.getBoundingClientRect()
+    if (rect.height > 0 && rect.top <= top + 1 && rect.bottom > top) {
+      return rect.height
+    }
+  }
+  return 0
+}
+
 function MessageScrollerViewport({
   className,
   style,
@@ -41,7 +52,7 @@ function MessageScrollerViewport({
   ref,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
-  const fade = useFadeScroll<HTMLDivElement>({ ref, style, onScroll, scope: ".chat-transcript-column" })
+  const fade = useFadeScroll<HTMLDivElement>({ ref, style, onScroll, scope: ".chat-transcript-column", inset: stuckWorkDrawerHeight })
   return (
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"
@@ -81,7 +92,7 @@ function MessageScrollerItem({
       data-slot="message-scroller-item"
       scrollAnchor={scrollAnchor}
       className={cn(
-        "min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]",
+        "min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto] has-[[data-slot=work-drawer][data-open=true]]:[content-visibility:visible]",
         className
       )}
       {...props}

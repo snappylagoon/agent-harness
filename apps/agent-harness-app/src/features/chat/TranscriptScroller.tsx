@@ -177,7 +177,7 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   const onClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
     const target = event.target instanceof Element ? event.target : null;
     const trigger = target === null ? null : target.closest("[data-slot=work-drawer-trigger]");
-    if (trigger?.getAttribute("aria-expanded") === "false") { cancelByInput(); send({ type: FollowEventType.WorkOpened }); return; }
+    if (trigger !== null) { cancelByInput(); if (trigger.getAttribute("aria-expanded") === "false") { send({ type: FollowEventType.WorkOpened }); } else if (trigger.getAttribute("data-header-position") !== "flow") { send({ type: FollowEventType.JumpedAway }); } return; }
     const current = reveal.current;
     if (current === null || current.target === null || (target !== null && current.target.contains(target))) return;
     finish(current.token);

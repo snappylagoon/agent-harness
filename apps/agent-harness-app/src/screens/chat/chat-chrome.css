@@ -58,3 +58,7 @@
   mask-size: auto !important;
   -webkit-mask-size: auto !important;
 }
+
+.chat-transcript-column:has([data-slot="work-drawer-trigger"][data-header-position="sticky"])::before {
+  opacity: 0;
+}

@@ -161,16 +161,16 @@ export function permissionTests(): void {
         window.location.hash = "#/settings?tab=folders";
         const add = await waitFor(() => body().getByRole("button", { name: "Add folder" }));
         fireEvent.click(add);
-        const select = await waitFor(() => body().getByLabelText("What the model may do there") as HTMLSelectElement);
-        return select.value;
+        const select = await waitFor(() => body().getByRole("combobox", { name: "What the model may do there" }));
+        return select.querySelector("[data-slot=select-value]")?.textContent ?? "";
       };
-      expect(await offered()).toBe("ask");
+      expect(await offered()).toBe("Ask before writing");
       cleanup();
       window.localStorage.setItem(KEY, "full_access");
       window.location.hash = `#/sessions/${ui.sessionId}`;
       const second = render(<App connection={connectionOf(ui.client)} />);
       await waitFor(() => second.getByLabelText("Message"));
-      expect(await offered()).toBe("full");
+      expect(await offered()).toBe("Full access");
     });
   });
 }

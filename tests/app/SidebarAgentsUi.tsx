@@ -8,7 +8,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { ProjectSelector } from "@agent-harness/app/features/sidebar/ProjectSelector";
 import { useSidebarProject } from "@agent-harness/app/features/sidebar/CurrentProject";
 
-import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
 
 const GIT = String.raw`C:\Work\shop-git`;
@@ -115,7 +115,7 @@ export function sidebarAgentsTests(): void {
       fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Project settings" })));
       const dialog = await waitFor(() => body().getByRole("dialog", { name: "Project settings: Shop" }));
       fireEvent.change(within(dialog).getByLabelText("Person"), { target: { value: "ana" } });
-      fireEvent.change(within(dialog).getByLabelText("Role"), { target: { value: "editor" } });
+      await choosePopupOption(within(dialog).getByRole("combobox", { name: "Role" }), "Editor");
       fireEvent.click(within(dialog).getByRole("button", { name: "Add person" }));
       await waitFor(() => within(dialog).getByText("Editor"));
       fireEvent.click(within(dialog).getByRole("button", { name: "Remove ana" }));

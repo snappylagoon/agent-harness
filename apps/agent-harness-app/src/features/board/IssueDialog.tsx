@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { FadeScroll } from "@/components/ui/fade-scroll";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Textarea } from "@/components/ui/textarea";
 
 import { useBoardClient } from "./BoardClient";
@@ -307,14 +307,7 @@ function IssueForm({ issue, onMove, readOnly, onClose, onOpenIssue }: {
             </SideSection>
             {targets.length === 0 ? null : (
               <SideSection title="Issue actions">
-                <NativeSelect size="sm" aria-label="Move to" value="" onChange={(event) => (event.target.value === "" ? undefined : onMove(issue, event.target.value as BoardColumn))}>
-                  <option value="">Move to…</option>
-                  {targets.map((target) => (
-                    <option key={target.id} value={target.id}>
-                      {target.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <ChoiceSelect size="sm" aria-label="Move to" value={null} placeholder="Move to…" options={targets.map((target) => ({ value: target.id, label: target.label }))} onChange={(column) => onMove(issue, column)} />
               </SideSection>
             )}
           </aside>

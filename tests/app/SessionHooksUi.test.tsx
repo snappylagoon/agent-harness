@@ -5,7 +5,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { eventHubOf } from "@agent-harness/app/features/events/EventHub";
 import { clientIdOfWindow, NOTIFICATION_EVENTS } from "@agent-harness/app/features/notifications/Notifications";
 import { setNative } from "@agent-harness/app/native/Native";
-import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 
 releaseDom();
 afterEach(cleanup);
@@ -18,7 +18,7 @@ test("the Session hooks page saves the approval sound separately from the questi
   fireEvent.click(view.getByRole("button", { name: "Hooks", exact: true }));
   await waitFor(() => expect(window.location.hash).toBe("#/settings?tab=types&view=hooks"));
   const approval = await view.findByRole("combobox", { name: "Sound for Session requests approval" });
-  fireEvent.change(approval, { target: { value: HookSound.Bell } });
+  await choosePopupOption(approval, "Bell");
   await waitFor(async () => {
     const { preferences } = await demo.client.notifications.settings.get({});
     expect(preferences[NotificationKind.ApprovalNeeded]?.[HookSound.Bell]).toBe(true);
@@ -49,7 +49,7 @@ test("an imported clip is selected for both preview and notifications", async ()
     window.location.hash = "#/settings?tab=types&view=hooks";
     const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
     fireEvent.click(await view.findByRole("button", { name: "Browse for a sound for Session requests approval" }));
-    await waitFor(() => expect((view.getByRole("combobox", { name: "Sound for Session requests approval" }) as HTMLSelectElement).value).toBe(HookSound.Custom));
+    await waitFor(() => expect(view.getByRole("combobox", { name: "Sound for Session requests approval" }).querySelector("[data-slot=select-value]")?.textContent).toBe("my sound.wav"));
     const preview = view.getByRole("button", { name: "Preview sound for Session requests approval" }) as HTMLButtonElement;
     await waitFor(() => expect(preview.disabled).toBe(false));
     fireEvent.click(preview);

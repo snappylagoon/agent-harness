@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -47,6 +47,7 @@ const ACCESS_FILTER: readonly { readonly value: Access; readonly label: string }
 ];
 
 const NO_PROJECT_HINT = "This chat has no project";
+const ACCESS_CHOICES = (["ask", "full"] as const).map((value) => ({ value, label: ACCESS_LABEL[value] }));
 
 const notConfigured = (error: unknown): boolean => isAgentError(error) && error.status === 501;
 
@@ -62,23 +63,17 @@ function AccessSelect({ folder, actions }: { folder: FolderRow; actions: RowActi
   const inGlobal = actions.chat && originOf(folder) === FolderOrigin.Global;
   return (
     <div className="flex flex-wrap gap-1">
-      <NativeSelect
+      <ChoiceSelect
         size="sm"
         aria-label={actions.chat ? `Access of ${folder.path} in this chat` : `Access of ${folder.path}`}
         title={actions.chat ? "Access in this chat" : undefined}
         value={folder.access}
         disabled={actions.busy}
-        onChange={(event) => actions.onAccess(folder, event.target.value as FolderAccess, FolderScope.Chat)}
-      >
-        <option value="ask">{ACCESS_LABEL.ask}</option>
-        <option value="full">{ACCESS_LABEL.full}</option>
-      </NativeSelect>
+        options={ACCESS_CHOICES}
+        onChange={(access) => actions.onAccess(folder, access, FolderScope.Chat)}
+      />
       {inGlobal ? (
-        <NativeSelect size="sm" aria-label={`Access of ${folder.path} in Global`} title="Access in the Global list" value="" disabled={actions.busy} onChange={(event) => actions.onAccess(folder, event.target.value as FolderAccess, FolderScope.Global)}>
-          <option value="" disabled>Set in Global…</option>
-          <option value="ask">{ACCESS_LABEL.ask}</option>
-          <option value="full">{ACCESS_LABEL.full}</option>
-        </NativeSelect>
+        <ChoiceSelect size="sm" aria-label={`Access of ${folder.path} in Global`} title="Access in the Global list" value={null} placeholder="Set in Global…" disabled={actions.busy} options={ACCESS_CHOICES} onChange={(access) => actions.onAccess(folder, access, FolderScope.Global)} />
       ) : null}
     </div>
   );
@@ -165,20 +160,13 @@ export function AddFolderForm({ onAdded, sessionId = null }: { onAdded: () => vo
           </Field>
           <Field>
             <FieldLabel htmlFor="folder-access">What the model may do there</FieldLabel>
-            <NativeSelect id="folder-access" value={access} onChange={(event) => setAccess(event.target.value as FolderAccess)}>
-              <option value="ask">{ACCESS_LABEL.ask}</option>
-              <option value="full">{ACCESS_LABEL.full}</option>
-            </NativeSelect>
+            <ChoiceSelect id="folder-access" value={access} options={ACCESS_CHOICES} onChange={setAccess} />
             <FieldDescription>{ACCESS_LEGEND[access]}</FieldDescription>
           </Field>
           {sessionId === null ? null : (
             <Field>
               <FieldLabel htmlFor="folder-scope">Where to add it</FieldLabel>
-              <NativeSelect id="folder-scope" value={scope} onChange={(event) => setScope(event.target.value as FolderScope)}>
-                {SCOPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </NativeSelect>
+              <ChoiceSelect id="folder-scope" value={scope} options={SCOPE_OPTIONS} onChange={setScope} />
               <FieldDescription>{scope === FolderScope.Chat ? "Only this chat reaches it. A new chat does not get it." : "It joins the Global list, which every new chat starts with, and this chat's list."}</FieldDescription>
             </Field>
           )}

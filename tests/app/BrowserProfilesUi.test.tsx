@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -26,9 +26,9 @@ const open = async (seed: readonly { name: string; description: string; mode: "a
 
 const row = (region: HTMLElement, id: string): HTMLElement | null => region.querySelector<HTMLElement>(`[data-profile="${id}"]`);
 
-function fill(name: string, patterns: string, mode: string = BrowserAccessProfileMode.DenyList): void {
+async function fill(name: string, patterns: string, mode: string = BrowserAccessProfileMode.DenyList): Promise<void> {
   fireEvent.change(body().getByLabelText("Profile name"), { target: { value: name } });
-  fireEvent.change(body().getByLabelText("Profile mode"), { target: { value: mode } });
+  await choosePopupOption(body().getByRole("combobox", { name: "Profile mode" }), mode === BrowserAccessProfileMode.AllowList ? /^Allow list/ : /^Deny list/);
   fireEvent.change(body().getByLabelText("Profile patterns"), { target: { value: patterns } });
 }
 
@@ -47,7 +47,7 @@ describe("the Browser profiles tab", () => {
     const ui = await open();
     fireEvent.click(within(ui.region).getByRole("button", { name: "New profile" }));
     expect(save().disabled).toBe(true);
-    fill("No ads", "ads.example.com");
+    await fill("No ads", "ads.example.com");
     expect(save().disabled).toBe(false);
     fireEvent.click(save());
     await waitFor(() => expect(row(ui.region, "no-ads")).not.toBeNull());
@@ -60,7 +60,7 @@ describe("the Browser profiles tab", () => {
   ])("%s is refused inline and blocks Save", async (_why, name, patterns, slot) => {
     const ui = await open();
     fireEvent.click(within(ui.region).getByRole("button", { name: "New profile" }));
-    fill(name, patterns);
+    await fill(name, patterns);
     expect(document.querySelector(`[data-slot=${slot}]`)).not.toBeNull();
     expect(save().disabled).toBe(true);
   });
@@ -68,7 +68,7 @@ describe("the Browser profiles tab", () => {
   test("an allow list with no site is warned", async () => {
     const ui = await open();
     fireEvent.click(within(ui.region).getByRole("button", { name: "New profile" }));
-    fill("Nothing", "", BrowserAccessProfileMode.AllowList);
+    await fill("Nothing", "", BrowserAccessProfileMode.AllowList);
     expect(document.querySelector("[data-slot=empty-allow-warning]")).not.toBeNull();
   });
 
@@ -80,7 +80,7 @@ describe("the Browser profiles tab", () => {
   ])("the preview of %s", async (_why, mode, url, verdict, rule) => {
     const ui = await open();
     fireEvent.click(within(ui.region).getByRole("button", { name: "New profile" }));
-    fill("Preview", "ads.example.com", mode);
+    await fill("Preview", "ads.example.com", mode);
     fireEvent.change(body().getByLabelText("Sample URL"), { target: { value: url } });
     const result = body().getByRole("status", { name: "Preview result" });
     expect(result.getAttribute("data-verdict")).toBe(verdict);

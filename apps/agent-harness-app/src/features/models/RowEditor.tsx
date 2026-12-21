@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DocumentView, DocumentViewSwitch, YamlPreview } from "@/components/ui/document-view";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
 import { SettingsCategory, SettingsGroup } from "../settings/Group";
@@ -59,12 +60,14 @@ export function unsetBoolLabel(inherited: string): string {
 
 function FieldInput({ field, id, value, onChange, locked, invalid, inherited = "" }: { field: FieldSpec; id: string; value: string; onChange: (next: string) => void; locked: boolean; invalid: boolean; inherited?: string }) {
   if (field.kind === FieldKind.Bool) {
+    const fallback = field.id === "enabled" ? "true" : inherited;
+    const checked = (value || fallback) === "true";
     return (
-      <NativeSelect id={id} aria-label={field.label} aria-invalid={invalid} value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{unsetBoolLabel(inherited)}</option>
-        <option value="true">On</option>
-        <option value="false">Off</option>
-      </NativeSelect>
+      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
+        <Switch id={id} aria-label={field.label} aria-invalid={invalid} aria-describedby={`${id}-state`} checked={checked} onCheckedChange={(next) => onChange(String(next))} />
+        <span id={`${id}-state`} className="text-sm text-muted-foreground">{value === "" ? unsetBoolLabel(fallback) : checked ? "On" : "Off"}</span>
+        {value === "" ? null : <Button type="button" size="xs" variant="ghost" aria-label={`Reset ${field.label} to default`} onClick={() => onChange("")}>Use default</Button>}
+      </div>
     );
   }
   return (
@@ -179,14 +182,10 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
           {isNew ? (
             <div className="flex flex-wrap items-end gap-3 p-3">
               {kind === KIND.Link ? (
-                <label className="flex flex-col gap-1 text-sm">
-                  Provider
-                  <NativeSelect value={providerId} onChange={(event) => setProviderId(event.target.value)}>
-                    {catalogue.providers.map((one) => (
-                      <option key={one.id} value={one.id}>{one.id}</option>
-                    ))}
-                  </NativeSelect>
-                </label>
+                <div className="flex flex-col gap-1 text-sm">
+                  <label htmlFor="link-provider">Provider</label>
+                  <ChoiceSelect id="link-provider" value={providerId || null} placeholder="Choose a provider" options={catalogue.providers.map((one) => ({ value: one.id, label: one.id }))} onChange={setProviderId} />
+                </div>
               ) : null}
               <label className="flex flex-1 flex-col gap-1 text-sm">
                 {kind === KIND.Link ? "Id the provider knows it by" : "Id"}
@@ -198,30 +197,29 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
             <div className="grid gap-3 p-3 sm:grid-cols-3">
               <label className="flex flex-col gap-1 text-sm">
                 Model
-                <NativeSelect id="link-model" value={draft["model"] ?? ""} onChange={(event) => setDraft({ ...draft, model: event.target.value })}>
-                  <option value="">None (complete on its own)</option>
-                  {catalogue.models.map((one) => (
-                    <option key={one.id} value={one.id}>{nameOf(one)}</option>
-                  ))}
-                </NativeSelect>
+                <ChoiceSelect id="link-model" value={draft["model"] ?? ""} onChange={(model) => setDraft({ ...draft, model })} options={[
+                  { value: "", label: "None (complete on its own)" },
+                  ...(modelRow === undefined && draft["model"] ? [{ value: draft["model"], label: draft["model"] }] : []),
+                  ...catalogue.models.map((one) => ({ value: one.id, label: nameOf(one) })),
+                ]} className="w-full" />
               </label>
               <label className="flex flex-col gap-1 text-sm">
                 Key
                 {box(LINK_OWN_FIELDS[1]!)}
               </label>
-              <label className="flex flex-col gap-1 text-sm">
-                Enabled
+              <div className="flex flex-col gap-1 text-sm">
+                <label htmlFor="link-enabled">Enabled</label>
                 {box(LINK_OWN_FIELDS[2]!)}
-              </label>
+              </div>
             </div>
           ) : (
             <div className="grid gap-3 p-3 sm:grid-cols-2">
               {specs.map((field) => (
-                <label key={field.id} className="flex flex-col gap-1 text-sm">
-                  {field.label}
+                <div key={field.id} className="flex flex-col gap-1 text-sm">
+                  <label htmlFor={`${kind}-${field.id}`}>{field.label}</label>
                   {box(field)}
                   {field.help === undefined ? null : <span className="text-xs text-muted-foreground">{field.help}</span>}
-                </label>
+                </div>
               ))}
             </div>
           )}
@@ -245,7 +243,7 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
                   <span className="flex flex-col gap-1">
                     {box(view.field, "", view.inherited)}
                     {errors[view.field.id] === undefined ? null : <span className="text-xs text-destructive">{errors[view.field.id]}</span>}
-                    {(draft[view.field.id] ?? "") === "" ? null : (
+                    {(draft[view.field.id] ?? "") === "" || view.field.kind === FieldKind.Bool ? null : (
                       <Button type="button" size="sm" variant="ghost" className="self-start" aria-label={`Reset ${view.field.label} to inherited`} onClick={() => set(view.field, "")}>
                         Reset to inherited
                       </Button>

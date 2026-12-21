@@ -5,6 +5,7 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 import { hasDefaultSound, HOOK_SOUND_CHANNELS, HookSound, NotificationKind, selectedHookSound, SESSION_HOOK_NOTICES, type SessionHookNotice } from "@agent-harness/protocol/NotificationKinds";
 
 import { Button } from "@/components/ui/button";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useClient } from "../../client/ClientProvider";
@@ -57,24 +58,21 @@ function SoundPicker({ kind, sound, disabled, save }: {
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex flex-wrap items-center justify-end gap-1">
-        <select
+        <ChoiceSelect
           aria-label={`Sound for ${LABEL[kind]}`}
-          className="h-(--chrome-control-height) max-w-48 rounded-md border bg-background px-2 text-sm"
+          className="max-w-48"
           disabled={disabled || browse.isPending}
           value={sound}
-          onChange={(event) => {
+          onChange={(next) => {
             preview.reset();
-            void save(event.target.value as HookSound).catch(() => undefined);
+            void save(next).catch(() => undefined);
           }}
-        >
-          {Object.values(HookSound).filter((value) => {
+          options={Object.values(HookSound).filter((value) => {
             if (value === HookSound.Default) return hasDefaultSound(kind) || sound === value;
             if (value === HookSound.Custom) return Boolean(file.data) || sound === value;
             return true;
-          }).map((value) => (
-            <option key={value} value={value}>{value === HookSound.Custom ? file.data ?? SOUND_LABEL[value] : SOUND_LABEL[value]}</option>
-          ))}
-        </select>
+          }).map((value) => ({ value, label: value === HookSound.Custom ? file.data ?? SOUND_LABEL[value] : SOUND_LABEL[value] }))}
+        />
         {desktop === undefined ? null : (
           <Button type="button" variant="ghost" size="icon-sm" title="Browse for a sound" aria-label={`Browse for a sound for ${LABEL[kind]}`} disabled={disabled || browse.isPending} onClick={() => {
             preview.reset();

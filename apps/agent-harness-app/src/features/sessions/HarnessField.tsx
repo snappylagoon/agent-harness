@@ -1,5 +1,5 @@
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { HarnessId } from "@agent-harness/core/Harnesses";
 
 import { useHarnessStatus } from "../settings/UseHarnessStatus";
@@ -20,13 +20,7 @@ export function HarnessField({ value, inherited, onChange }: HarnessFieldProps) 
   return (
     <Field>
       <FieldLabel htmlFor="session-harness">Harness</FieldLabel>
-      <NativeSelect id="session-harness" value={shown} onChange={(event) => onChange(event.target.value === INHERIT_HARNESS ? null : event.target.value)}>
-        {choices.map((choice) => (
-          <NativeSelectOption key={choice.value} value={choice.value} disabled={choice.disabled}>
-            {choice.label}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      <ChoiceSelect id="session-harness" value={shown} options={choices} onChange={(next) => onChange(next === INHERIT_HARNESS ? null : next)} />
       <FieldDescription data-slot="harness-note">
         {value === null ? `Inherited from the session type${inherited === null ? "" : `: ${inherited}`}. ` : ""}
         {chosen?.hint === null || chosen === undefined ? "" : `${chosen.hint}. `}

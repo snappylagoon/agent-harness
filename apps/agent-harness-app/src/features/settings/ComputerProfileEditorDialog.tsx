@@ -5,7 +5,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Textarea } from "@/components/ui/textarea";
 import { isAgentError } from "@agent-harness/client-sdk";
 import { COMPUTER_PROFILE_LIMITS } from "@agent-harness/protocol/ComputerAutomation";
@@ -84,12 +84,10 @@ export function ComputerProfileEditorDialog({ state, dispatch }: { readonly stat
               <Textarea aria-label="Profile description" rows={2} aria-invalid={errors.description !== null} value={draft.description} disabled={saving} onChange={(event) => change({ description: event.target.value })} />
               {errors.description === null ? null : <span role="alert" className="text-xs text-destructive">{errors.description}</span>}
             </label>
-            <label className="flex flex-col gap-1 text-sm">
-              Mode
-              <NativeSelect aria-label="Profile mode" value={draft.mode} disabled={saving} onChange={(event) => change({ mode: event.target.value as ComputerAccessProfileMode })}>
-                {Object.values(ComputerAccessProfileMode).map((mode) => <option key={mode} value={mode}>{MODE_LABEL[mode]}</option>)}
-              </NativeSelect>
-            </label>
+            <div className="flex flex-col gap-1 text-sm">
+              <label htmlFor="computer-profile-mode">Mode</label>
+              <ChoiceSelect id="computer-profile-mode" aria-label="Profile mode" value={draft.mode} disabled={saving} options={Object.values(ComputerAccessProfileMode).map((mode) => ({ value: mode, label: MODE_LABEL[mode] }))} onChange={(mode) => change({ mode })} />
+            </div>
             <label className="flex flex-col gap-1 text-sm">
               Windows, one pattern per line
               <Textarea aria-label="Profile patterns" rows={5} className="font-mono text-xs" placeholder={"process:notepad.exe\ntitle:*invoice*"} aria-invalid={patternsText !== null} value={draft.patterns} disabled={saving} onChange={(event) => change({ patterns: event.target.value })} />

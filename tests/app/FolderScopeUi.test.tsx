@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
-import { cleanup, fireEvent, releaseDom, waitFor, within } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, releaseDom, waitFor, within } from "./Dom";
 
 import { FolderScope } from "@agent-harness/core/SessionFolders";
 
@@ -41,7 +41,7 @@ async function addFolder(dialog: HTMLElement, path: string, scope?: FolderScope)
   const form = await waitFor(() => body().getByRole("dialog", { name: "Add a folder for this chat" }));
   fireEvent.change(within(form).getByLabelText("Folder"), { target: { value: path } });
   if (scope !== undefined) {
-    fireEvent.change(within(form).getByLabelText("Where to add it"), { target: { value: scope } });
+    await choosePopupOption(within(form).getByRole("combobox", { name: "Where to add it" }), scope === FolderScope.Chat ? "This chat only" : "Global (every new chat, and this chat)");
   }
   fireEvent.click(within(form).getByRole("button", { name: "Add folder" }));
 }
@@ -56,9 +56,11 @@ describe("the scope of an added folder", () => {
     const dialog = await openDialog(ui);
     fireEvent.click(within(dialog).getByRole("button", { name: "Add folder" }));
     const form = await waitFor(() => body().getByRole("dialog", { name: "Add a folder for this chat" }));
-    const scope = within(form).getByLabelText("Where to add it") as HTMLSelectElement;
-    expect(scope.value).toBe(FolderScope.Chat);
-    expect([...scope.options].map((option) => option.text)).toEqual(["This chat only", "Global (every new chat, and this chat)"]);
+    const scope = within(form).getByRole("combobox", { name: "Where to add it" });
+    expect(scope.querySelector("[data-slot=select-value]")?.textContent).toBe("This chat only");
+    fireEvent.click(scope);
+    const popup = await body().findByRole("listbox");
+    expect(within(popup).getAllByRole("option").map((option) => option.textContent)).toEqual(["This chat only", "Global (every new chat, and this chat)"]);
   });
 
   test.each([
@@ -103,7 +105,7 @@ describe("the origin badge and the removals", () => {
     const ui = await chat(false);
     const dialog = await openDialog(ui);
     const setAccess = spyOn(ui.client.session.folders, "setAccess");
-    fireEvent.change(within(rowOf(dialog, LIBRARY)).getByLabelText(`Access of ${LIBRARY} in Global`), { target: { value: "ask" } });
+    await choosePopupOption(within(rowOf(dialog, LIBRARY)).getByRole("combobox", { name: `Access of ${LIBRARY} in Global` }), "Ask before writing");
     await waitFor(() => expect(setAccess.mock.calls[0]![0]).toMatchObject({ path: LIBRARY, scope: FolderScope.Global }));
     await addFolder(dialog, SHARED);
     await waitFor(() => expect(rowOf(dialog, SHARED)).toBeTruthy());

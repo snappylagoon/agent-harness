@@ -4,7 +4,8 @@ import type { FormEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
+import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Markdown } from "../features/markdown/Markdown";
 import { Link } from "../router/Router";
@@ -114,15 +115,9 @@ function Form({ block, given }: { block: FormBlock; given: Bindings }) {
         <div key={field.name} className="flex flex-col gap-1">
           <Label htmlFor={FIELD(field.name)}>{bind(field.label, given)}</Label>
           {field.type === "enum" ? (
-            <NativeSelect id={FIELD(field.name)} value={values[field.name]} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}>
-              {field.choices.map((choice) => (
-                <NativeSelectOption key={choice} value={choice}>
-                  {choice}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <ChoiceSelect id={FIELD(field.name)} value={values[field.name] ?? null} options={field.choices.map((choice) => ({ value: choice, label: choice }))} onChange={(value) => setValues({ ...values, [field.name]: value })} />
           ) : field.type === "boolean" ? (
-            <input id={FIELD(field.name)} type="checkbox" className="size-4" checked={values[field.name] === "true"} onChange={(event) => setValues({ ...values, [field.name]: String(event.target.checked) })} />
+            <Switch id={FIELD(field.name)} checked={values[field.name] === "true"} onCheckedChange={(checked) => setValues({ ...values, [field.name]: String(checked) })} />
           ) : (
             <Input id={FIELD(field.name)} type={field.type === "number" ? "number" : "text"} required={field.required} value={values[field.name]} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />
           )}

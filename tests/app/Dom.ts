@@ -16,6 +16,12 @@ export { setOnScreen } from "./DomRegister";
 rtl.configure({ asyncUtilTimeout: 10_000 });
 export const { fireEvent, waitFor, within } = rtl;
 
+export async function choosePopupOption(trigger: HTMLElement, name: string | RegExp): Promise<void> {
+  if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger);
+  const popup = await within(document.body).findByRole("listbox");
+  pressTab(await within(popup).findByRole("option", { name }));
+}
+
 export function render(ui: ReactNode, options?: RenderOptions) {
   const Wrapper = options?.wrapper;
   return rtl.render(ui, { ...options, wrapper: ({ children }) => createElement(AppLocalization, { development: false, children: Wrapper ? createElement(Wrapper, null, children) : children }) });

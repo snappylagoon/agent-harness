@@ -14,7 +14,7 @@ import { DocumentView, DocumentViewSwitch } from "@/components/ui/document-view"
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -292,11 +292,7 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
                 ))}
                 <Field>
                   <FieldLabel htmlFor="agent-access">Tool access</FieldLabel>
-                  <NativeSelect id="agent-access" value={form.access} disabled={view} onChange={(event) => set("access", event.target.value)}>
-                    {ACCESS_CHOICES.map((one) => (
-                      <NativeSelectOption key={one.value} value={one.value}>{one.label}</NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+                  <ChoiceSelect id="agent-access" value={form.access} disabled={view} options={ACCESS_CHOICES} onChange={(access) => set("access", access)} />
                   <FieldDescription>The most a tool may do. An agent can only narrow what the session allows.</FieldDescription>
                 </Field>
                 <div className="grid grid-cols-2 gap-3">

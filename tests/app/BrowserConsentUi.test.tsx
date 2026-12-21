@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, releaseDom, waitFor, within } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, render, releaseDom, waitFor, within } from "./Dom";
 import { afterEach, expect, test } from "bun:test";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, QueryClientProvider, keys } from "@agent-harness/app/client/Query";
@@ -29,7 +29,7 @@ test("person reviews exact origins with screenshot off, approves and revokes whi
   fireEvent.change(body().getByLabelText("Script source"), { target: { value: "// retained draft\r\n" } });
   fireEvent.click(body().getByRole("tab", { name: "Browser consent" }));
   await waitFor(() => expect(body().getByLabelText("Approved origins")).toBeTruthy());
-  expect((body().getByLabelText("Allow viewport screenshots") as HTMLInputElement).checked).toBe(false);
+  expect(body().getByRole("switch", { name: "Allow viewport screenshots" }).getAttribute("aria-checked")).toBe("false");
   fireEvent.change(body().getByLabelText("Approved origins"), { target: { value: "https://*.example.com" } });
   expect((body().getByRole("button", { name: "Review consent" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(body().getByLabelText("Approved origins"), { target: { value: "https://example.com" } });
@@ -67,8 +67,7 @@ test("foreign refetch cannot reuse cached available consent to approve", async (
 test("loading an allow list fills the origins, shows the skipped wildcards and grants nothing", async () => {
   const f = await setup(); await f.demo.client.browserProfiles.put({ name: "News", mode: BrowserAccessProfileMode.AllowList, patterns: ["news.example.com", "*.cdn.example.com"] });
   fireEvent.click(body().getByRole("tab", { name: "Browser consent" }));
-  await body().findByRole("option", { name: "News" });
-  fireEvent.change(body().getByLabelText("Access profile"), { target: { value: "news" } });
+  await choosePopupOption(body().getByRole("combobox", { name: "Access profile" }), "News");
   fireEvent.click(body().getByRole("button", { name: "Load allow list into origins" }));
   expect((body().getByLabelText("Approved origins") as HTMLTextAreaElement).value).toBe("https://news.example.com");
   expect(body().getByText("1 wildcard pattern was skipped: consent needs exact origins")).toBeTruthy(); expect(f.writes).toEqual([]);
@@ -76,8 +75,7 @@ test("loading an allow list fills the origins, shows the skipped wildcards and g
 test("a deny list keeps the load action disabled with its reason", async () => {
   const f = await setup(); await f.demo.client.browserProfiles.put({ name: "Blocked", mode: BrowserAccessProfileMode.DenyList, patterns: ["bad.example.com"] });
   fireEvent.click(body().getByRole("tab", { name: "Browser consent" }));
-  await body().findByRole("option", { name: "Blocked" });
-  fireEvent.change(body().getByLabelText("Access profile"), { target: { value: "blocked" } });
+  await choosePopupOption(body().getByRole("combobox", { name: "Access profile" }), "Blocked");
   expect((body().getByRole("button", { name: "Load allow list into origins" }) as HTMLButtonElement).disabled).toBe(true);
   expect(body().getByText(/A deny list has no consent equivalent/)).toBeTruthy(); expect(f.writes).toEqual([]);
 });

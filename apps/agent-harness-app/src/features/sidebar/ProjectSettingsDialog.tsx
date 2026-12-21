@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -58,14 +58,10 @@ function GeneralSection({ project }: { project: ProjectDetailView }) {
             <Input id="project-settings-name" className="w-56" autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} />
           </SettingsRow>
           <SettingsRow label="Kind" htmlFor="project-settings-kind" description="Coding when a repo is a git working tree. Pick one to pin it, or let it follow the repos.">
-            <NativeSelect id="project-settings-kind" value={kind} onChange={(event) => setKind(event.target.value)}>
-              {KIND_CHOICES.map((choice) => (
-                <NativeSelectOption key={choice} value={choice}>
-                  {KIND_LABEL[choice]}
-                </NativeSelectOption>
-              ))}
-              <NativeSelectOption value={FOLLOW_REPOS}>Follow the repos</NativeSelectOption>
-            </NativeSelect>
+            <ChoiceSelect id="project-settings-kind" value={kind} onChange={setKind} options={[
+              ...KIND_CHOICES.map((choice) => ({ value: choice, label: KIND_LABEL[choice] })),
+              { value: FOLLOW_REPOS, label: "Follow the repos" },
+            ]} />
           </SettingsRow>
           <SettingsFact label="Folder">
             <code className="font-mono text-xs break-all">{project.rootPath}</code>
@@ -119,13 +115,7 @@ function PeopleSection({ projectId }: { projectId: string }) {
           }}
         >
           <Input aria-label="Person" className="w-44" placeholder="Person id" autoComplete="off" value={person} onChange={(event) => setPerson(event.target.value)} />
-          <NativeSelect aria-label="Role" value={role} onChange={(event) => setRole(event.target.value as ProjectRole)}>
-            {GRANTABLE_ROLES.map((choice) => (
-              <NativeSelectOption key={choice} value={choice}>
-                {ROLE_LABEL[choice]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <ChoiceSelect aria-label="Role" value={role} onChange={setRole} options={GRANTABLE_ROLES.map((choice) => ({ value: choice, label: ROLE_LABEL[choice] }))} />
           <Button type="submit" size="sm" variant="outline" disabled={person.trim() === "" || add.isPending}>
             Add person
           </Button>

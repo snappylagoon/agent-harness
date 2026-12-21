@@ -4,6 +4,7 @@ import { AUTOMATION_SOURCE_MAX_BYTES, isAgentError } from "@agent-harness/client
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { useClient } from "../../client/ClientProvider";
@@ -103,7 +104,13 @@ export function AutomationDialog({ sessionId, onClose }: { sessionId: string; on
             {draft !== undefined || history !== null ? <>
               <div className="automation-chrome automation-fields">
                 <label>Name<Input aria-label="Script name" value={draft?.name ?? history!.document.name} maxLength={200} readOnly={state.phase !== EditorPhase.Draft} onChange={(event) => { if (draft) send({ type: EditorEvent.Change, draft: { ...draft, name: event.target.value } }); }} /></label>
-                <label>Language<select aria-label="Script language" value={draft?.language ?? history!.document.manifest.language} disabled={state.phase !== EditorPhase.Draft} onChange={(event) => { if (draft) send({ type: EditorEvent.Change, draft: { ...draft, language: event.target.value === "javascript" ? "javascript" : "typescript" } }); }}><option value="typescript">TypeScript</option><option value="javascript">JavaScript</option></select></label>
+                <div>
+                  <label htmlFor="automation-script-language">Language</label>
+                  <ChoiceSelect id="automation-script-language" aria-label="Script language" value={draft?.language ?? history!.document.manifest.language} disabled={state.phase !== EditorPhase.Draft} options={[
+                    { value: "typescript", label: "TypeScript" },
+                    { value: "javascript", label: "JavaScript" },
+                  ]} onChange={(language) => { if (draft) send({ type: EditorEvent.Change, draft: { ...draft, language } }); }} />
+                </div>
               </div>
               <div className="automation-chrome automation-history">
                 <span>{document === null ? "New script" : `Revision ${document.revision}`}{history ? " · Read-only history" : changed ? " · Unsaved draft" : ""}</span>

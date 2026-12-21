@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { useClient } from "../../client/ClientProvider";
@@ -219,10 +219,10 @@ export function ToolsTab() {
             <FilterGroup label="Access" options={ACCESS_FILTER} value={access} onChange={setAccess} />
             <LabelFilter />
             {grouped ? (
-              <NativeSelect size="sm" aria-label="Group" title="Show the tools of one group" value={selected} onChange={(event) => setGroup(event.target.value)}>
-                <option value={ALL_GROUPS}>All groups</option>
-                {[...groupTools([], known)].map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
-              </NativeSelect>
+              <ChoiceSelect size="sm" aria-label="Group" title="Show the tools of one group" value={selected} onChange={setGroup} options={[
+                { value: ALL_GROUPS, label: "All groups" },
+                ...[...groupTools([], known)].map((one) => ({ value: one.id, label: one.name })),
+              ]} />
             ) : null}
           </>
         }

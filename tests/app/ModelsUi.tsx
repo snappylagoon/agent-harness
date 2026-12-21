@@ -5,7 +5,7 @@ import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { LOCKED_HEADER } from "@agent-harness/app/features/settings/ScrollPages";
 
-import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
 
 const wait = <T,>(find: () => T): Promise<T> => waitFor(find, { timeout: 5000 });
@@ -80,8 +80,8 @@ export function modelsTests(): void {
     test.each([
       ["a model shows its lab, in the name and the Lab column", MODELS, "anthropic/claude-x", ["anthropic", "anthropic"]],
       ["a model of an unknown lab keeps the letter", MODELS, "acme/swift", ["", ""]],
-      ["a provider shows its own icon", `${MODELS}&view=providers`, "openrouter", ["openrouter"]],
-      ["a provider of no icon keeps the letter", `${MODELS}&view=providers`, "demo-cloud", [""]],
+      ["a provider shows its own icon and the served model icon", `${MODELS}&view=providers`, "openrouter", ["openrouter", "anthropic"]],
+      ["a provider and models without known icons use the fallback", `${MODELS}&view=providers`, "demo-cloud", ["", "", ""]],
       ["a provider model shows the lab of its model and the icon of its provider", `${MODELS}&view=provider_models`, "openrouter:anthropic/claude-x", ["anthropic", "openrouter"]],
       ["a provider model of unknown ids keeps the letters", `${MODELS}&view=provider_models`, "demo-cloud:acme.swift-v1", ["", ""]],
     ])("icons: %s", async (_label, hash, id, expected) => {
@@ -97,12 +97,35 @@ export function modelsTests(): void {
       await inMode(view, "List view");
       const swift = await row(view, "acme/swift");
       expect(swift.textContent).toContain("Acme");
-      expect(swift.textContent).toContain("200k window");
+      expect(swift.textContent).toContain("200,000");
       expect(swift.textContent).toContain("text, image");
       expect(swift.textContent).toContain("served by 1 provider");
       fireEvent.change(view.getByLabelText("Search models"), { target: { value: "northwind" } });
       await waitUntilGone(() => view.container.querySelector("[data-row='acme/swift']"));
       expect(view.container.querySelector("[data-row='northwind/open']")).not.toBeNull();
+    });
+
+    test("provider model choices use a popup and a boolean switch can restore its default", async () => {
+      const target = "demo-cloud:acme.swift-v1";
+      const view = open(`${MODELS}&view=provider_models`);
+      await inMode(view, "List view");
+      const link = await row(view, target);
+      expect(within(link).getByText("Enabled")).toBeTruthy();
+      fireEvent.click(within(link).getByRole("button", { name: `Edit ${target}` }));
+      const form = within(await dialogForm(`Edit ${target}`));
+      const enabled = form.getByRole("switch", { name: "Enabled" });
+      expect(enabled.getAttribute("aria-checked")).toBe("true");
+      await choosePopupOption(form.getByRole("combobox", { name: "Model", exact: true }), "Acme Deep");
+      fireEvent.click(enabled);
+      expect(enabled.getAttribute("aria-checked")).toBe("false");
+      fireEvent.click(form.getByRole("button", { name: "Reset Enabled to default" }));
+      expect(enabled.getAttribute("aria-checked")).toBe("true");
+      const apply = spyOn(view.demo.client.modelCatalogue, "apply");
+      fireEvent.click(form.getByRole("button", { name: "Save" }));
+      await wait(() => expect(apply.mock.calls[0]?.[0].ops).toEqual([
+        { kind: "link", op: "upsert", id: target, patch: { model: "acme/deep" } },
+        { kind: "link", op: "unset", id: target, patch: { enabled: null } },
+      ]));
     });
 
     test.each(["List view", "Grid view"] as const)("(%s) a click on a row opens the editor in a dialog, and the page has no inline form", async (mode) => {
@@ -208,7 +231,8 @@ export function modelsTests(): void {
       await inMode(view, "List view");
       const cloud = await row(view, "demo-cloud");
       expect(cloud.textContent).toContain("eu-west-1");
-      expect(within(cloud).getByLabelText("Provider models of demo-cloud").textContent).toContain("acme.swift-v1");
+      const links = within(cloud).getByRole("list", { name: "Provider models of demo-cloud" });
+      expect(within(links).getByRole("button", { name: /Acme Swift.*acme.swift-v1/ })).toBeTruthy();
       fireEvent.click(within(cloud).getByRole("button", { name: "Test connection" }));
       const checks = await wait(() => within(cloud).getByLabelText("Checks"));
       expect(checks.textContent).toContain("Passed: reachable");
@@ -233,7 +257,7 @@ export function modelsTests(): void {
       fireEvent.click(within(await row(view, "acme/deep")).getByRole("button", { name: "Serve Acme Deep from a provider" }));
       await wait(() => expect(window.location.hash).toBe("#/settings?tab=models&view=provider_models"));
       const form = await dialogForm("Add provider model");
-      expect(within(form).getByLabelText("Model")).toHaveProperty("value", "acme/deep");
+      expect(within(form).getByRole("combobox", { name: "Model", exact: true }).querySelector("[data-slot=select-value]")?.textContent).toBe("Acme Deep");
       fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
       await waitUntilGone(() => document.body.querySelector("[data-slot=row-editor-dialog] form"));
     });

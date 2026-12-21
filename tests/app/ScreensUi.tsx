@@ -11,7 +11,7 @@ import { resetFlags } from "@agent-harness/app/features/settings/Flags";
 import { PAGE_SIZE, ScrollPages } from "@agent-harness/app/features/settings/ScrollPages";
 import { setNative } from "@agent-harness/app/native/Native";
 
-import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
 
 const HOSTILE = `<script>window.pwned=1</script><img src=x onerror="window.pwned=2"> [click](javascript:alert(1)) <iframe src="https://evil.example"></iframe>`;
@@ -612,10 +612,10 @@ export function screenTests(): void {
         fireEvent.click(within(dialog).getByRole("button", { name: "Add folder" }));
         await waitFor(() => within(dialog).getByText(/is not an absolute path/));
         fireEvent.change(within(dialog).getByLabelText("Folder"), { target: { value: WORK } });
-        fireEvent.change(within(dialog).getByLabelText("What the model may do there"), { target: { value: "full" } });
+        await choosePopupOption(within(dialog).getByRole("combobox", { name: "What the model may do there" }), "Full access");
         fireEvent.click(within(dialog).getByRole("button", { name: "Add folder" }));
         await waitFor(() => expect(row()?.getAttribute("data-access")).toBe("full"));
-        fireEvent.change(within(row()!).getByLabelText(/^Access of /), { target: { value: "ask" } });
+        await choosePopupOption(within(row()!).getByRole("combobox", { name: /^Access of / }), "Ask before writing");
         await waitFor(() => expect(row()?.getAttribute("data-access")).toBe("ask"));
         fireEvent.click(within(region).getByRole("button", { name: "Full" }));
         await waitFor(() => within(region).getByText("No folder matches."));

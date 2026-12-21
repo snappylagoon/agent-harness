@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
@@ -50,7 +50,7 @@ describe("the grouped Tools tab", () => {
 
   test("the switcher narrows the list to one group", async () => {
     const ui = await open();
-    fireEvent.change(within(ui.region).getByLabelText("Group"), { target: { value: topic(ToolTopic.Utilities) } });
+    await choosePopupOption(within(ui.region).getByRole("combobox", { name: "Group" }), "Utilities");
     await waitFor(() => expect(ui.region.querySelectorAll("[data-group]").length).toBe(1));
     expect(ui.region.querySelector("[data-tool=bash]")).toBeNull();
     expect(ui.region.querySelector("[data-tool=current_time]")).not.toBeNull();

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, releaseDom, waitFor } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, render, releaseDom, waitFor, within } from "./Dom";
 import { act, useEffect } from "react";
 import { createLocalization } from "@agent-harness/i18n";
 import { useLocalization } from "@agent-harness/i18n/react";
@@ -22,11 +22,13 @@ test.each([
 
 test("production language settings offer only System and English, preserving explicit versus detected preference", async () => {
   const view = render(<LanguageSettings />);
-  const select = view.getByLabelText("Language") as HTMLSelectElement;
-  expect([...select.options].map((option) => option.value)).toEqual(["system", "en"]);
-  await act(async () => fireEvent.change(select, { target: { value: "en" } }));
+  const select = view.getByRole("combobox", { name: "Language" });
+  fireEvent.click(select);
+  const popup = await view.findByRole("listbox");
+  expect(within(popup).getAllByRole("option").map((option) => option.textContent)).toEqual(["System", "English"]);
+  await choosePopupOption(select, "English");
   expect(readLanguagePreference(false)).toBe("en");
-  await act(async () => fireEvent.change(select, { target: { value: "system" } }));
+  await choosePopupOption(select, "System");
   expect(explicitLanguage(readLanguagePreference(false))).toBeUndefined();
 });
 
@@ -41,7 +43,7 @@ test("locale changes preserve mounted draft content, update action labels and do
   const view = render(<AppLocalization development engine={engine}><LanguageSettings /><Draft /></AppLocalization>);
   const draft = view.getByLabelText("fixture draft");
   const stop = view.getByRole("button", { name: "Stop" });
-  await act(async () => fireEvent.change(view.getByLabelText("Language"), { target: { value: "en-XA" } }));
+  await choosePopupOption(view.getByRole("combobox", { name: "Language" }), "Pseudo (development only)");
   await waitFor(() => expect(document.documentElement.lang).toBe("en-XA"));
   expect(document.documentElement.dir).toBe("ltr");
   expect(view.getByLabelText("fixture draft")).toBe(draft);
@@ -55,8 +57,8 @@ test("locale changes preserve mounted draft content, update action labels and do
 test("failed catalog selection keeps English actions usable and exposes the engine failure", async () => {
   const engine = createLocalization({ development: true, loadCatalog: async () => { throw Error("fixture missing catalog"); } });
   const view = render(<AppLocalization development engine={engine}><LanguageSettings /><ComposerStop onStop={() => {}} /></AppLocalization>);
-  await act(async () => fireEvent.change(view.getByLabelText("Language"), { target: { value: "en-XA" } }));
-  expect(view.getByRole("alert").textContent).toBe("The selected language could not be loaded. English is available.");
+  await choosePopupOption(view.getByRole("combobox", { name: "Language" }), "Pseudo (development only)");
+  expect((await view.findByRole("alert")).textContent).toBe("The selected language could not be loaded. English is available.");
   expect(view.getByRole("button", { name: "Stop" })).toBeTruthy();
   expect(document.documentElement.lang).toBe("en");
 });
@@ -73,10 +75,10 @@ test("rapid selection keeps the latest preference and ignores a late pseudo cata
   let release: ((messages: {}) => void) | undefined;
   const engine = createLocalization({ development: true, loadCatalog: () => new Promise((resolve) => { release = resolve; }) });
   const view = render(<AppLocalization development engine={engine}><LanguageSettings /><ComposerStop onStop={() => {}} /></AppLocalization>);
-  const select = view.getByLabelText("Language");
-  await act(async () => fireEvent.change(select, { target: { value: "en-XA" } }));
+  const select = view.getByRole("combobox", { name: "Language" });
+  await choosePopupOption(select, "Pseudo (development only)");
   expect(view.getByRole("status").textContent).toBe("Loading language…");
-  await act(async () => fireEvent.change(select, { target: { value: "en" } }));
+  await choosePopupOption(select, "English");
   await act(async () => { release?.({}); });
   expect(engine.getState().locale).toBe("en");
   expect(readLanguagePreference(true)).toBe("en");

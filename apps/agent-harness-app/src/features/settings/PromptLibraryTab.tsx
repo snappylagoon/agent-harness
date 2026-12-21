@@ -13,7 +13,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { DocumentView, DocumentViewSwitch } from "@/components/ui/document-view";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -27,7 +27,7 @@ import { useCopied } from "../../lib/UseCopied";
 import { native } from "../../native/Native";
 import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionToolbar";
 import { ARGUMENT_TYPES, NEW_ARGUMENT, NEW_PROMPT, ORIGIN_FILTERS, checkPrompt, checkPromptText, duplicateOf, originLabel, originOf, parsePrompt, promptsOf, serializePrompt, visiblePrompts } from "./PromptCommands";
-import type { ArgumentType, OriginFilter, PromptArgumentForm, PromptCheck, PromptForm, PromptRow } from "./PromptCommands";
+import type { OriginFilter, PromptArgumentForm, PromptCheck, PromptForm, PromptRow } from "./PromptCommands";
 import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
 import { PersonalityLibrary } from "../personalities/PersonalityLibrary";
@@ -173,11 +173,7 @@ function ArgumentRows({ args, view, onChange }: { args: readonly PromptArgumentF
         <div key={index} className="flex flex-col gap-2 rounded-md border p-3" data-argument={index}>
           <div className="grid grid-cols-2 gap-2">
             <Input aria-label={`Argument ${index + 1} name`} placeholder="focus" value={argument.name} readOnly={view} onChange={(event) => set(index, { name: event.target.value })} />
-            <NativeSelect aria-label={`Argument ${index + 1} type`} value={argument.type} disabled={view} onChange={(event) => set(index, { type: event.target.value as ArgumentType })}>
-              {ARGUMENT_TYPES.map((type) => (
-                <NativeSelectOption key={type} value={type}>{type}</NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <ChoiceSelect aria-label={`Argument ${index + 1} type`} value={argument.type} disabled={view} options={ARGUMENT_TYPES.map((type) => ({ value: type, label: type }))} onChange={(type) => set(index, { type })} />
           </div>
           <Input aria-label={`Argument ${index + 1} description`} placeholder="What to give it" value={argument.description} readOnly={view} onChange={(event) => set(index, { description: event.target.value })} />
           {argument.type === "enum" ? <Input aria-label={`Argument ${index + 1} choices`} placeholder="Choices, separated by commas" value={argument.choices} readOnly={view} onChange={(event) => set(index, { choices: event.target.value })} /> : null}

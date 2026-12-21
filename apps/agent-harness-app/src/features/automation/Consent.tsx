@@ -6,6 +6,8 @@ import { BROWSER_CONSENT_MAX_ORIGINS, BrowserConsentState, browserNavigationAuth
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { Button } from "../../components/ui/button";
+import { ChoiceSelect } from "../../components/ui/choice-select";
+import { Switch } from "../../components/ui/switch";
 import { ProblemAlert } from "../../components/ProblemAlert";
 import { messageOf } from "../../lib/Errors";
 import { useDisplayFormat } from "../localization/DisplayFormat";
@@ -67,7 +69,10 @@ export function Consent({ sessionId }: { sessionId: string }) {
       <div className="automation-chrome"><Button variant="outline" onClick={() => send({ type: "edit" })}>{engine.t("app.browserConsent.cancel")}</Button><Button disabled={!available || mutation.request.expiresAt <= now} onClick={() => void create()}>{engine.t("app.browserConsent.confirm")}</Button></div>
     </div> : <form onSubmit={event => { event.preventDefault(); review(); }}>
       <label htmlFor="browser-consent-profile">{engine.t("app.browserConsent.profile")}</label>
-      <select id="browser-consent-profile" value={profileId} disabled={saving} onChange={event => { setProfileId(event.target.value); setLoadResult(null); }}><option value="">{engine.t("app.browserConsent.profileNone")}</option>{profileRows.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>
+      <ChoiceSelect id="browser-consent-profile" value={profileId} disabled={saving} onChange={(next) => { setProfileId(next); setLoadResult(null); }} options={[
+        { value: "", label: engine.t("app.browserConsent.profileNone") },
+        ...profileRows.map((row) => ({ value: row.id, label: row.name })),
+      ]} />
       <Button type="button" variant="outline" disabled={saving || !profile || denied} onClick={load}>{engine.t("app.browserConsent.loadProfile")}</Button>
       {denied ? <p>{engine.t("app.browserConsent.loadDenyList")}</p> : null}
       {loadResult?.kind === "nothing" ? <p role="status">{engine.t("app.browserConsent.loadNothing")}</p> : null}
@@ -76,8 +81,14 @@ export function Consent({ sessionId }: { sessionId: string }) {
       <label htmlFor="browser-consent-origins">{engine.t("app.browserConsent.origins")}</label>
       <textarea id="browser-consent-origins" value={origins} disabled={saving} maxLength={32768} spellCheck={false} onChange={event => { setOrigins(event.target.value); setLoadResult(null); }} aria-describedby="browser-consent-origin-help" />
       <p id="browser-consent-origin-help">{engine.t("app.browserConsent.originHelp")}</p>
-      <label><input type="checkbox" checked={screenshots} disabled={saving} onChange={event => setScreenshots(event.target.checked)} /> {engine.t("app.browserConsent.screenshots")}</label>
-      <label htmlFor="browser-consent-duration">{engine.t("app.browserConsent.duration")}</label><select id="browser-consent-duration" value={minutes} disabled={saving} onChange={event => setMinutes(Number(event.target.value))}>{[1, 5, 10].map(count => <option key={count} value={count}>{engine.t("app.browserConsent.minutes", { count })}</option>)}</select>
+      <div className="flex items-center gap-3">
+        <Switch id="browser-consent-screenshots" checked={screenshots} disabled={saving} onCheckedChange={setScreenshots} />
+        <label htmlFor="browser-consent-screenshots">{engine.t("app.browserConsent.screenshots")}</label>
+      </div>
+      <label htmlFor="browser-consent-duration">{engine.t("app.browserConsent.duration")}</label>
+      <ChoiceSelect id="browser-consent-duration" value={String(minutes)} disabled={saving} onChange={(next) => setMinutes(Number(next))} options={[1, 5, 10].map((count) => ({
+        value: String(count), label: engine.t("app.browserConsent.minutes", { count }),
+      }))} />
       {origins && !parsed ? <p role="alert">{engine.t("app.browserConsent.invalid")}</p> : null}
       <div className="automation-chrome"><Button type="submit" disabled={saving || !parsed || !available}>{engine.t("app.browserConsent.review")}</Button></div>
     </form>}

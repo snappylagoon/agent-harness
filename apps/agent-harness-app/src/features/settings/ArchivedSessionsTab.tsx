@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -150,13 +150,11 @@ export function ArchivedSessionsTab() {
         filters={
           <div className="flex flex-wrap items-center gap-2">
             <FilterGroup label="Kind" options={KIND_FILTERS} value={filters.kind} onChange={(kind) => setFilters({ ...filters, kind })} />
-            <NativeSelect aria-label="Project" value={filters.project} onChange={(event) => setFilters({ ...filters, project: event.target.value })}>
-              <NativeSelectOption value={ALL}>All projects</NativeSelectOption>
-              <NativeSelectOption value={NO_PROJECT}>No project</NativeSelectOption>
-              {projects.map((project) => (
-                <NativeSelectOption key={project.id} value={project.id}>{project.name}</NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <ChoiceSelect aria-label="Project" value={filters.project} onChange={(project) => setFilters({ ...filters, project })} options={[
+              { value: ALL, label: "All projects" },
+              { value: NO_PROJECT, label: "No project" },
+              ...projects.map((project) => ({ value: project.id, label: project.name })),
+            ]} />
           </div>
         }
       />

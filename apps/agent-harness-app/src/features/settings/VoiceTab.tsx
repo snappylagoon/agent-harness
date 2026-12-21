@@ -5,6 +5,7 @@ import { useLocalization } from "@agent-harness/i18n/react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 
@@ -174,9 +175,10 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
         <SettingsGroup>
           <SettingsRow label={t("app.voice.transcriptionModel")} htmlFor="voice-model" description={t("app.voice.transcriptionModelHelp")}>
             {picker.kind === TranscriptionPickerKind.Ready ? (
-              <select id="voice-model" value={address} onChange={(event) => setVoicePrefs({ model: event.target.value })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
-                {picker.choices.map((choice) => <option key={choice.address} value={choice.address}>{choice.available ? (choice.address === DEFAULT_DICTATION_MODEL ? withDefaultText(choice.label) : choice.label) : t("app.voice.transcriptionUnavailable", { name: choice.label })}</option>)}
-              </select>
+              <ChoiceSelect id="voice-model" value={address} onChange={(model) => setVoicePrefs({ model })} options={picker.choices.map((choice) => ({
+                value: choice.address,
+                label: choice.available ? (choice.address === DEFAULT_DICTATION_MODEL ? withDefaultText(choice.label) : choice.label) : t("app.voice.transcriptionUnavailable", { name: choice.label }),
+              }))} />
             ) : (
               <span id="voice-model" role="status" className="text-sm">{picker.kind === TranscriptionPickerKind.Loading ? t("app.voice.transcriptionModelsLoading") : picker.kind === TranscriptionPickerKind.None ? t("app.voice.transcriptionModelsNone") : t("app.voice.transcriptionModelsFailed", { reason: listed.error instanceof Error ? listed.error.message : String(listed.error) })}</span>
             )}
@@ -220,31 +222,31 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
       <SettingsCategory title={t("app.voice.preferencesTitle")}>
         <SettingsGroup>
           <SettingsRow label={t("app.voice.language")} htmlFor="voice-language" description={t("app.voice.languageHelp")}>
-            <select id="voice-language" value={prefs.language} onChange={(event) => setVoicePrefs({ language: event.target.value as typeof prefs.language })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
-              {VOICE_LANGUAGES.map((code) => <option key={code} value={code}>{code === VOICE_LANGUAGE_AUTO ? t("app.voice.languageAuto") : languageName(code)}</option>)}
-            </select>
+            <ChoiceSelect id="voice-language" value={prefs.language} onChange={(language) => setVoicePrefs({ language })} options={VOICE_LANGUAGES.map((code) => ({
+              value: code, label: code === VOICE_LANGUAGE_AUTO ? t("app.voice.languageAuto") : languageName(code),
+            }))} />
           </SettingsRow>
           <SettingsRow label={t("app.voice.microphone")} htmlFor="voice-microphone" description={t("app.voice.microphoneHelp")}>
-            <select id="voice-microphone" value={prefs.deviceId ?? ""} onChange={(event) => setVoicePrefs({ deviceId: event.target.value === "" ? null : event.target.value })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
-              <option value="">{defaultMicrophone === null ? t("app.voice.microphoneDefault") : withDefaultText(defaultMicrophone)}</option>
-              {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label === "" ? t("app.voice.microphoneNumbered", { number: index + 1 }) : device.label}</option>)}
-              {prefs.deviceId !== null && !devices.some((device) => device.deviceId === prefs.deviceId) ? <option value={prefs.deviceId}>{t("app.voice.microphoneMissing")}</option> : null}
-            </select>
+            <ChoiceSelect id="voice-microphone" value={prefs.deviceId ?? ""} onChange={(deviceId) => setVoicePrefs({ deviceId: deviceId === "" ? null : deviceId })} options={[
+              { value: "", label: defaultMicrophone === null ? t("app.voice.microphoneDefault") : withDefaultText(defaultMicrophone) },
+              ...devices.filter((device) => device.deviceId !== "").map((device, index) => ({ value: device.deviceId, label: device.label === "" ? t("app.voice.microphoneNumbered", { number: index + 1 }) : device.label })),
+              ...(prefs.deviceId !== null && prefs.deviceId !== "" && !devices.some((device) => device.deviceId === prefs.deviceId) ? [{ value: prefs.deviceId, label: t("app.voice.microphoneMissing") }] : []),
+            ]} />
           </SettingsRow>
           <SettingsRow label={t("app.voice.liveText")} htmlFor="voice-live-text" description={t("app.voice.liveTextHelp")}>
             <Switch id="voice-live-text" checked={prefs.liveText} onCheckedChange={(checked) => setVoicePrefs({ liveText: checked })} aria-label={t("app.voice.liveText")} />
           </SettingsRow>
           <SettingsRow label={t("app.voice.vad")} htmlFor="voice-vad" description={t("app.voice.vadHelp")}>
-            <select id="voice-vad" value={prefs.vad} onChange={(event) => setVoicePrefs({ vad: event.target.value as SpeechVad })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
-              <option value={SpeechVad.Energy}>{t("app.voice.vadEnergy")}</option>
-              <option value={SpeechVad.Adaptive}>{t("app.voice.vadAdaptive")}</option>
-            </select>
+            <ChoiceSelect id="voice-vad" value={prefs.vad} onChange={(vad) => setVoicePrefs({ vad })} options={[
+              { value: SpeechVad.Energy, label: t("app.voice.vadEnergy") },
+              { value: SpeechVad.Adaptive, label: t("app.voice.vadAdaptive") },
+            ]} />
           </SettingsRow>
           <SettingsRow label={t("app.voice.early")} htmlFor="voice-early" description={t("app.voice.earlyHelp")}>
-            <select id="voice-early" value={prefs.early} onChange={(event) => setVoicePrefs({ early: event.target.value as SpeechEarly })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
-              <option value={SpeechEarly.Auto}>{t("app.voice.earlyAuto")}</option>
-              <option value={SpeechEarly.Off}>{t("app.voice.earlyOff")}</option>
-            </select>
+            <ChoiceSelect id="voice-early" value={prefs.early} onChange={(early) => setVoicePrefs({ early })} options={[
+              { value: SpeechEarly.Auto, label: t("app.voice.earlyAuto") },
+              { value: SpeechEarly.Off, label: t("app.voice.earlyOff") },
+            ]} />
           </SettingsRow>
           <SettingsRow label={t("app.voice.shortcut", { chord: DICTATION_CHORD })}>
             <div role="radiogroup" aria-label={t("app.voice.shortcut", { chord: DICTATION_CHORD })} className="flex flex-col gap-1 text-sm">

@@ -5,7 +5,7 @@ import { MilestoneState } from "@agent-harness/protocol/MilestoneState";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 
 import { messageOf } from "../../lib/Errors";
 import { useCreateMilestone, useMilestones, useUpdateMilestone } from "./useBoard";
@@ -14,15 +14,13 @@ export type MilestoneItem = MethodResult<"milestones.list">["items"][number];
 
 export function MilestoneSelect({ milestones, value, onChange }: { milestones: readonly MilestoneItem[]; value: string; onChange: (id: string) => void }) {
   return (
-    <label className="flex flex-col gap-1 text-sm font-medium">
+    <div className="flex flex-col gap-1 text-sm font-medium">
       Milestone
-      <NativeSelect value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">No milestone</option>
-        {milestones.map(({ id, title, state }) => (
-          <option value={id} key={id}>{title}{state === MilestoneState.Closed ? " (closed)" : ""}</option>
-        ))}
-      </NativeSelect>
-    </label>
+      <ChoiceSelect aria-label="Milestone" value={value} onChange={onChange} options={[
+        { value: "", label: "No milestone" },
+        ...milestones.map(({ id, title, state }) => ({ value: id, label: state === MilestoneState.Closed ? `${title} (closed)` : title })),
+      ]} />
+    </div>
   );
 }
 

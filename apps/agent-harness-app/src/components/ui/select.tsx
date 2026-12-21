@@ -45,11 +45,9 @@ function SelectTrigger({
       {...props}
     >
       <FadeText className="flex-1 text-left">{children}</FadeText>
-      <SelectPrimitive.Icon
-        render={
-          <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
-        }
-      />
+      <SelectPrimitive.Icon className="shrink-0">
+        <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
+      </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   )
 }
@@ -108,9 +106,10 @@ function SelectLabel({
 
 function SelectItem({
   className,
+  textClassName,
   children,
   ...props
-}: SelectPrimitive.Item.Props) {
+}: SelectPrimitive.Item.Props & { textClassName?: string }) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -120,7 +119,7 @@ function SelectItem({
       )}
       {...props}
     >
-      <SelectPrimitive.ItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
+      <SelectPrimitive.ItemText className={cn("flex flex-1 shrink-0 gap-2 whitespace-nowrap", textClassName)}>
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator

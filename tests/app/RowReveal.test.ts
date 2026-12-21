@@ -31,8 +31,8 @@ describe("session row surface", () => {
   const source = readFileSync(new URL(`../../apps/${APP}/src/features/sidebar/SessionList.tsx`, import.meta.url), "utf8");
 
   test("the hover surface is the container, not the link", () => {
-    expect(source).toMatch(/const ROW = "[^"]*"/);
-    expect(source.match(/const ROW = "([^"]*)"/)![1]).not.toContain("bg-sidebar-accent");
+    expect(source).toMatch(/const SESSION_LINK = "[^"]*"/);
+    expect(source.match(/const SESSION_LINK = "([^"]*)"/)![1]).not.toContain("bg-sidebar-accent");
     expect(source).toMatch(/const SESSION_ROW = [^\n]*hover:bg-sidebar-accent/);
   });
 });
@@ -90,9 +90,9 @@ describe("session row padding", () => {
   const APP = ["agent", "harness", "app"].join("-");
   const source = readFileSync(new URL(`../../apps/${APP}/src/features/sidebar/SessionList.tsx`, import.meta.url), "utf8");
 
-  test("the container pads both sides by the link's vertical 4px, and the button has no padding of its own", () => {
+  test("the link target spans the row and its 4px side padding", () => {
     expect(source).toMatch(/const SESSION_ROW = [^\n]*rounded-lg px-1 /);
     expect(source).not.toContain("rounded-lg pr-1 ");
-    expect(source).toMatch(/const ROW = "block rounded-lg py-1 /);
+    expect(source).toMatch(/const SESSION_LINK = [^\n]*after:inset-y-0 after:-inset-x-1/);
   });
 });

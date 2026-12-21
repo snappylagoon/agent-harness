@@ -9,6 +9,7 @@ import { useSidebarEntries } from "../../slots/Entries";
 import { SlotEntry } from "../../slots/Slot";
 import { FileExplorer } from "../files/FileExplorer";
 import { useFocusedWorkspaceSession } from "../navigation/WorkspaceNavigation";
+import { TooltipGroup } from "../sidebar/Tip";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { WorkspacesTab } from "../workspaces/WorkspacesTab";
 import { ChildSessionsTable } from "../workspaces/ChildSessionsTable";
@@ -19,6 +20,7 @@ import { GIT_HISTORY_TAB, RightSidebarEventKind, RightSidebarPhase, dispatchRigh
 import { WindowControlsSpace } from "../shell/WindowControls";
 import { dragRegionProps } from "../shell/WindowFrame";
 import { useWindowFrame } from "../shell/WindowFrameState";
+import { RightSidebarTabs } from "./RightSidebarTabs";
 import { RightSidebarToggle, RightSidebarToggleSite } from "./RightSidebarToggle";
 import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 import { useResizeDrag } from "../../lib/useResizeDrag";
@@ -107,13 +109,25 @@ export function RightSidebar() {
   const historyTarget = gitHistory?.projectId === projectId ? gitHistory : null;
   const historySession = withFiles ? historyTarget?.sessionId ?? sessionId : undefined;
   const historyActive = historySession !== undefined && tab === GIT_HISTORY_TAB;
-  const tabCount = entries.length + (withFiles ? 3 : 0) + (withChildren ? 1 : 0) + (historySession === undefined ? 0 : 1);
   const found = entries.find((entry) => entry.id === tab);
   const workspacesActive = withFiles && tab === WORKSPACES_TAB;
   const branchesActive = withFiles && tab === BRANCHES_TAB;
   const childrenActive = withChildren && tab === CHILD_SESSIONS_TAB;
   const filesActive = withFiles && !workspacesActive && !branchesActive && !childrenActive && !historyActive && (tab === FILES_TAB || found === undefined);
   const active = filesActive || workspacesActive || branchesActive || childrenActive || historyActive ? null : (found ?? entries[0]!);
+
+  const icons = "size-4";
+  const tabs = [
+    ...(withFiles ? [
+      { id: FILES_TAB, label: "Files", icon: <FolderTreeIcon aria-hidden className={icons} /> },
+      { id: WORKSPACES_TAB, label: "Workspaces", icon: <GitBranchIcon aria-hidden className={icons} /> },
+      { id: BRANCHES_TAB, label: "Git branches", icon: <GitForkIcon aria-hidden className={icons} /> },
+    ] : []),
+    ...(withChildren ? [{ id: CHILD_SESSIONS_TAB, label: "Child sessions", icon: <UsersIcon aria-hidden className={icons} /> }] : []),
+    ...(historySession === undefined ? [] : [{ id: GIT_HISTORY_TAB, label: "Git history", icon: <HistoryIcon aria-hidden className={icons} /> }]),
+    ...entries.map((entry) => ({ id: entry.id, label: entry.label ?? entry.id })),
+  ];
+  const showTabs = tabs.length > 1 || withFiles;
 
   const onKey = (event: KeyboardEvent<HTMLElement>): void => {
     const next = event.key === "ArrowLeft" ? width + KEY_STEP : event.key === "ArrowRight" ? width - KEY_STEP : event.key === "Home" ? SIDEBAR_MIN : event.key === "End" ? SIDEBAR_MAX : null;
@@ -128,43 +142,14 @@ export function RightSidebar() {
       <div data-slot="right-sidebar-clip" className="flex min-h-0 w-full overflow-hidden">
         <aside aria-label="Right sidebar" data-surface="sidebar-right" style={{ width: `var(${RIGHT_WIDTH_VARIABLE})` }} className="flex shrink-0 flex-col border-l bg-background">
           <div data-slot="right-sidebar-header" {...dragRegionProps(windowFrame, "deep")} className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-1">
-            {tabCount > 1 || withFiles ? (
-              <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs h-full flex-1 [--tab-strip-background:transparent]">
-                {withFiles ? (
-                  <button type="button" role="tab" className="app-tab" aria-label="Files" title="Files" aria-selected={filesActive} onClick={() => setRightSidebarTab(FILES_TAB)}>
-                    <FolderTreeIcon className="size-4" />
-                  </button>
-                ) : null}
-                {withFiles ? (
-                  <button type="button" role="tab" className="app-tab" aria-label="Workspaces" title="Workspaces" aria-selected={workspacesActive} onClick={() => setRightSidebarTab(WORKSPACES_TAB)}>
-                    <GitBranchIcon className="size-4" />
-                  </button>
-                ) : null}
-                {withFiles ? (
-                  <button type="button" role="tab" className="app-tab" aria-label="Git branches" title="Git branches" aria-selected={branchesActive} onClick={() => setRightSidebarTab(BRANCHES_TAB)}>
-                    <GitForkIcon className="size-4" />
-                  </button>
-                ) : null}
-                {withChildren ? (
-                  <button type="button" role="tab" className="app-tab" aria-label="Child sessions" title="Child sessions" aria-selected={childrenActive} onClick={() => setRightSidebarTab(CHILD_SESSIONS_TAB)}>
-                    <UsersIcon className="size-4" />
-                  </button>
-                ) : null}
-                {historySession === undefined ? null : (
-                  <button type="button" role="tab" className="app-tab" aria-label="Git history" title="Git history" aria-selected={historyActive} onClick={() => setRightSidebarTab(GIT_HISTORY_TAB)}>
-                    <HistoryIcon className="size-4" />
-                  </button>
-                )}
-                {entries.map((entry) => (
-                  <button key={entry.id} type="button" role="tab" className="app-tab" aria-selected={entry.id === active?.id} onClick={() => setRightSidebarTab(entry.id)}>
-                    {entry.label ?? entry.id}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span className="min-w-0 flex-1 truncate text-sm font-medium" title={active!.label ?? active!.id}>{active!.label ?? active!.id}</span>
-            )}
-            <RightSidebarToggle site={RightSidebarToggleSite.Column} />
+            <TooltipGroup>
+              {showTabs ? (
+                <RightSidebarTabs tabs={tabs} activeId={filesActive ? FILES_TAB : (active?.id ?? tab ?? FILES_TAB)} onSelect={setRightSidebarTab} />
+              ) : (
+                <span className="min-w-0 flex-1 truncate text-sm font-medium" title={tabs[0]?.label}>{tabs[0]?.label}</span>
+              )}
+              <RightSidebarToggle site={RightSidebarToggleSite.Column} />
+            </TooltipGroup>
             <WindowControlsSpace className="-mr-1" />
           </div>
           {workspacesActive ? (
@@ -188,7 +173,7 @@ export function RightSidebar() {
               <FileExplorer key={`${projectId}:${sessionId ?? ""}`} projectId={projectId!} {...(sessionId === undefined ? {} : { sessionId })} />
             </div>
           ) : (
-            <div role={tabCount > 1 || withFiles ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-1 py-3">
+            <div role={showTabs ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-1 py-3">
               <SlotEntry key={sidebarEntryKey(active.id, ctx)} entry={active} ctx={ctx} position={{ index: 0, count: 1 }} />
             </div>
           )}

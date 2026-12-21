@@ -58,7 +58,7 @@ export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclo
         aria-controls={listId}
         title={name}
         onClick={toggle}
-        className="inline-flex size-(--chrome-control-height) shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent/50 hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
+        className="relative z-10 inline-flex size-(--chrome-control-height) shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent/50 hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
       >
         <ChevronDownIcon className={expanded ? "size-4 rotate-180" : "size-4"} aria-hidden="true" />
       </button>

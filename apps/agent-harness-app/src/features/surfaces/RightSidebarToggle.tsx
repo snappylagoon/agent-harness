@@ -29,22 +29,21 @@ export function RightSidebarToggle({ site, className }: { site: RightSidebarTogg
   if (!rightToggleDraws(site, { open: isOpen, available })) {
     return null;
   }
-  return (
-    <TooltipGroup>
-      <Tip label={`Toggle right sidebar (${RIGHT_SIDEBAR_CHORD})`} side="bottom" align="end">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          data-right-sidebar-toggle={site}
-          className={cn("size-(--chrome-control-height) shrink-0 aria-expanded:bg-transparent aria-expanded:hover:bg-muted", className)}
-          aria-label={isOpen ? "Hide the right sidebar" : "Show the right sidebar"}
-          aria-expanded={isOpen}
-          onClick={() => dispatchRightSidebar({ kind: RightSidebarEventKind.Toggle })}
-        >
-          <SidebarToggleIcon side={SidebarSide.Right} open={isOpen} />
-        </Button>
-      </Tip>
-    </TooltipGroup>
+  const button = (
+    <Tip label={`Toggle right sidebar (${RIGHT_SIDEBAR_CHORD})`} side="bottom" align="end">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        data-right-sidebar-toggle={site}
+        className={cn("size-(--chrome-control-height) shrink-0 aria-expanded:bg-transparent aria-expanded:hover:bg-muted", className)}
+        aria-label={isOpen ? "Hide the right sidebar" : "Show the right sidebar"}
+        aria-expanded={isOpen}
+        onClick={() => dispatchRightSidebar({ kind: RightSidebarEventKind.Toggle })}
+      >
+        <SidebarToggleIcon side={SidebarSide.Right} open={isOpen} />
+      </Button>
+    </Tip>
   );
+  return site === RightSidebarToggleSite.Main ? <TooltipGroup>{button}</TooltipGroup> : button;
 }

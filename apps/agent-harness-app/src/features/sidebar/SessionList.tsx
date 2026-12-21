@@ -67,7 +67,7 @@ function RowDot({ blocked }: { blocked: boolean }) {
 
 const WorkingChildren = createContext<ReadonlySet<string>>(new Set());
 
-const ROW = "block rounded-lg py-1 outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring/50";
+const SESSION_LINK = "block pt-1 outline-none after:absolute after:inset-y-0 after:-inset-x-1 after:z-[1] after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-sidebar-ring/50";
 
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
@@ -115,9 +115,9 @@ function SessionItem({ row, current, tier, approval = false, showTier = false, c
   const council = isCouncilConversation({ sessionType: row.sessionType ?? "", labels: row.labels });
   const Icon = council ? UsersIcon : agentIconOf(row.agentRef);
   return (
-    <div className="relative min-w-0 pb-1 text-muted-foreground">
+    <div className="min-w-0 pb-1 text-muted-foreground">
       <Tip label={sessionTitle(row)} side="right">
-        <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "pb-0 after:absolute after:inset-0 aria-[current=page]:text-foreground")}>
+        <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
           <span className="flex min-w-0 items-center gap-1.5">
             {approval ? <RowDot blocked /> : null}
             <span className="shrink-0" role={council ? "img" : undefined} aria-label={council ? "Council session" : undefined} title={council ? "Council session" : agentDisplayName(row.agentRef)}>
@@ -148,10 +148,10 @@ function SessionSection({ row, label, actions, run, menu, currentId, isRoot, che
   };
   return (
     <div data-slot="session-section" className={SESSION_ROW}>
-      <RowContextMenu className={disclosure.hasChildren ? REVEAL_ROW_WIDE : REVEAL_ROW} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
+      <RowContextMenu className={cn("relative", disclosure.hasChildren ? REVEAL_ROW_WIDE : REVEAL_ROW)} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
         <WorkingChildren.Provider value={working}>{item}</WorkingChildren.Provider>
         {disclosure.hasChildren ? <SubAgentToggle disclosure={disclosure} title={title} /> : null}
-        <div className={REVEAL_CELL} data-reveal={reveal.revealed}>
+        <div className={cn("relative z-10", REVEAL_CELL)} data-reveal={reveal.revealed}>
           {menu(menuOpenChange)}
         </div>
       </RowContextMenu>

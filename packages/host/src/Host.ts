@@ -1,5 +1,5 @@
-import { hostListLabels, hostCreateLabel, hostUpdateLabel, hostDeleteLabel, hostListLabelAssignments, hostSetLabelAssignments } from "./methods/Labels";
-import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignmentsInput, LabelAssignmentsSetInput } from "@agent-harness/sessions/services";
+import { hostListLabels, hostCreateLabel, hostUpdateLabel, hostDeleteLabel, hostListLabelAssignments, hostSetLabelAssignments, hostCreateLabelCategory, hostRenameLabelCategory, hostDeleteLabelCategory } from "./methods/Labels";
+import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignmentsInput, LabelAssignmentsSetInput, LabelCategoryIdentity, LabelCategoryCreateInput, LabelCategoryRenameInput } from "@agent-harness/sessions/services";
 import type { Milestone } from "@agent-harness/sessions";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -776,6 +776,9 @@ export interface IHost {
   deleteLabel(input: LabelContext & { readonly labelId: string }): ReturnType<typeof hostDeleteLabel>;
   listLabelAssignments(input: LabelAssignmentsInput): ReturnType<typeof hostListLabelAssignments>;
   setLabelAssignments(input: LabelAssignmentsSetInput): ReturnType<typeof hostSetLabelAssignments>;
+  createLabelCategory(input: LabelCategoryCreateInput): ReturnType<typeof hostCreateLabelCategory>;
+  renameLabelCategory(input: LabelCategoryRenameInput): ReturnType<typeof hostRenameLabelCategory>;
+  deleteLabelCategory(input: LabelCategoryIdentity): ReturnType<typeof hostDeleteLabelCategory>;
   getIssue(input: IssueCaller & { readonly issueId: string }): Promise<IssueView>;
   listIssues(input: IssueCaller & ListIssuesInput): Promise<IssueView[]>;
   updateIssue(input: IssueCaller & UpdateIssueInput & { readonly issueId: string }): Promise<IssueView>;
@@ -2481,6 +2484,9 @@ class Host implements IHost {
   deleteLabel(input: LabelContext & { readonly labelId: string }): ReturnType<typeof hostDeleteLabel> { return hostDeleteLabel(this, input); }
   listLabelAssignments(input: LabelAssignmentsInput): ReturnType<typeof hostListLabelAssignments> { return hostListLabelAssignments(this, input); }
   setLabelAssignments(input: LabelAssignmentsSetInput): ReturnType<typeof hostSetLabelAssignments> { return hostSetLabelAssignments(this, input); }
+  createLabelCategory(input: LabelCategoryCreateInput): ReturnType<typeof hostCreateLabelCategory> { return hostCreateLabelCategory(this, input); }
+  renameLabelCategory(input: LabelCategoryRenameInput): ReturnType<typeof hostRenameLabelCategory> { return hostRenameLabelCategory(this, input); }
+  deleteLabelCategory(input: LabelCategoryIdentity): ReturnType<typeof hostDeleteLabelCategory> { return hostDeleteLabelCategory(this, input); }
 
   getIssue(input: IssueCaller & { readonly issueId: string }): Promise<IssueView> {
     return hostGetIssue(this, input);

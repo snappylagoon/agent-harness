@@ -4,7 +4,7 @@ import { EventType, type EventTypeName } from "@agent-harness/event-bus";
 import type { Issue, IssueEvent, IssueFilter, IssueLabel, IssueLink, Milestone, IIssueRepository } from "@agent-harness/sessions";
 import { IssueEntity, IssueEventEntity, IssueLabelEntity, IssueLinkEntity, MilestoneEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
-import { LabelEntity, LabelAssignmentEntity } from "../EntitiesLabels";
+import { LabelEntity, LabelAssignmentEntity, LabelCategoryEntity } from "../EntitiesLabels";
 import type { Label, LabelAssignment } from "@agent-harness/sessions";
 import { MikroLabelRepository } from "./Labels";
 import { emitEvent } from "./Emit";
@@ -73,7 +73,7 @@ export class MikroIssueRepository implements IIssueRepository {
     for (const name of new Set(names)) {
       let label = await this.unit.one<Label>(LabelEntity, { ...scope, name });
       if (label === null) {
-        label = { ...scope, id: newId(), name, color: null };
+        label = { ...scope, id: newId(), name, color: null, categoryId: null };
         await repository.create(label);
       }
       labelIds.push(label.id);
@@ -169,6 +169,7 @@ export class MikroIssueRepository implements IIssueRepository {
     }
     await this.unit.delete(LabelAssignmentEntity, { tenant, projectId });
     await this.unit.delete(LabelEntity, { tenant, projectId });
+    await this.unit.delete(LabelCategoryEntity, { tenant, projectId });
     await this.unit.delete(IssueEntity, { tenant, projectId });
     await this.unit.delete(MilestoneEntity, { tenant, projectId });
   }

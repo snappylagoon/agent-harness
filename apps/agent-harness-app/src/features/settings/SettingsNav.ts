@@ -28,6 +28,7 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "core-plugins", label: "Core Plugins", about: "Plugins that ship with the host: turn them on or off, restore defaults and inspect their status.", group: "Plugins", operator: true },
   { id: "community-plugins", label: "Community Plugins", about: "Installed and community plugins: browse, install, review permissions and manage versions.", group: "Plugins", operator: true },
   { id: "folders", label: "Folders", about: "Folders for chats.", group: "Data", operator: true },
+  { id: "labels", label: "Labels", about: "Create labels and group them into categories for yourself or a project.", group: "Data", operator: false },
   { id: "files", label: "Files and embedding", about: "How files are read and how the engine searches by meaning.", group: "Data", operator: true },
   { id: "webhooks", label: "Webhooks", about: "Send the events of this engine to a URL, signed, with a history of what was delivered.", group: "Data", operator: true },
   { id: "harnesses", label: "Harnesses", about: "The coding CLIs agha can run, each with its state.", group: "This app", operator: false },

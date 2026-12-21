@@ -21,6 +21,13 @@ async function world() {
 }
 
 describe("reusable labels", () => {
+  test("a label can only join a category in its scope", async () => {
+    const { labels, project } = await world();
+    const { category } = await labels.createCategory({ ...personal, name: "Workflow" });
+    await expect(labels.create({ caller: ann, projectId: project.id, name: "Review", categoryId: category.id })).rejects.toMatchObject({ code: AiErrorCode.LabelNotFound });
+    await expect(labels.create({ caller: bob, name: "Review", categoryId: category.id })).rejects.toMatchObject({ code: AiErrorCode.LabelNotFound });
+  });
+
   test.each([LabelTargetKind.Prompt, LabelTargetKind.Skill, LabelTargetKind.Tool, LabelTargetKind.Agent, LabelTargetKind.Plugin])("personal %s assignment survives a rename, deletion removes it", async targetKind => {
     const { labels } = await world();
     const { label } = await labels.create({ ...personal, name: " Favourite ", color: "#AABBCC" });
@@ -110,9 +117,11 @@ describe("reusable labels", () => {
     await labels.create({ ...personal, name: "personal" });
     await issues.create(ann, { projectId: project.id, title: "A", labels: ["bug"] });
     await labels.create({ caller: ann, projectId: project.id, name: "unused" });
+    await labels.createCategory({ caller: ann, projectId: project.id, name: "workflow" });
     await uow.projects.remove("default", project.id);
     const scope = { tenant: "default", projectId: project.id, ownerId: "" };
     expect(await uow.labels.list(scope)).toEqual([]);
+    expect(await uow.labels.listCategories(scope)).toEqual([]);
     expect(await uow.labels.listAssignments(scope, LabelTargetKind.Issue)).toEqual([]);
     expect((await labels.list(personal)).items.map(label => label.name)).toEqual(["personal"]);
   });

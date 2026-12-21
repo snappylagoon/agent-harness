@@ -5,9 +5,9 @@ import { createPortal } from "react-dom";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChromeSwitch } from "@/components/ChromeSwitch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { messageOf } from "../../lib/Errors";
 import { formatRelative } from "../../lib/Format";
 import { CollectionToolbar, FilterGroup } from "../settings/CollectionToolbar";
+import { useLabelCatalogue } from "../labels/Labels";
 import { BOARD_COLUMNS, ISSUE_STATE, TASKS_VIEWS, assigneeLabel, assigneesOf, filterIssues, groupIssues, isSetAside, parseAssignee, readTasksView, stateLabel, targetsOf, writeTasksView } from "./Board";
 import type { BoardColumn, BoardIssue, BoardScope, IssueStateId, TasksView } from "./Board";
 import { DragPhase, applyMove, positionPlan } from "./BoardDrag";
@@ -164,6 +165,14 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
   const [milestoneFilter, setMilestoneFilter] = useState(ALL);
   const [managingMilestones, setManagingMilestones] = useState(false);
   const projectId = scope.kind === "project" ? scope.projectId : null;
+  const { items: projectLabels, categories } = useLabelCatalogue(projectId ?? undefined, projectId !== null);
+  const [categoryFilter, setCategoryFilter] = useState(ALL);
+  const selectedCategory = categories.some((one) => one.id === categoryFilter) ? categoryFilter : ALL;
+  const categoryByLabel = useMemo(() => {
+    const names = new Map(categories.map((one) => [one.id, one.name]));
+    return new Map(projectLabels.map((one) => [one.name, names.get(one.categoryId ?? "") ?? ""]));
+  }, [categories, projectLabels]);
+  const categoryLabels = useMemo(() => new Set(projectLabels.filter((one) => one.categoryId === selectedCategory).map((one) => one.name)), [projectLabels, selectedCategory]);
   const milestones = useMilestones(projectId);
   const [pending, setPending] = useState<{ id: string; to: BoardColumn; index: number } | null>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
@@ -173,8 +182,11 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
   const selectedLabel = labelNames.includes(labelFilter) ? labelFilter : ALL;
   const sorted = useMemo(() => {
     const scoped = all.filter((issue) => (milestoneFilter === ALL || issue.milestoneId === milestoneFilter) && (selectedLabel === ALL || issue.labels.includes(selectedLabel)));
-    return groupIssues(filterIssues(scoped, { state: state === ALL ? null : state, assignee: assignee === ALL ? null : assignee, query: search }), showSetAside);
-  }, [all, milestoneFilter, selectedLabel, search, state, assignee, showSetAside]);
+    return groupIssues(filterIssues(scoped, {
+      state: state === ALL ? null : state, assignee: assignee === ALL ? null : assignee, query: search, categoryByLabel,
+      ...(selectedCategory === ALL ? {} : { categoryLabels }),
+    }), showSetAside);
+  }, [all, milestoneFilter, selectedLabel, selectedCategory, categoryLabels, categoryByLabel, search, state, assignee, showSetAside]);
   const groups = useMemo(() => (pending === null ? sorted : applyMove(sorted, pending.id, pending.to, pending.index)), [sorted, pending]);
   const rows = useMemo(() => Object.values(sorted).flat().sort((a, b) => b.number - a.number), [sorted]);
   const local = all.find((issue) => selection?.kind === "card"
@@ -232,6 +244,8 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
               { value: ALL, label: "All labels" },
               ...labelNames.map((name) => ({ value: name, label: name })),
             ]} />
+            {categories.length === 0 ? null : <ChoiceSelect size="sm" aria-label="Filter by label category" value={selectedCategory} onChange={setCategoryFilter}
+              options={[{ value: ALL, label: "All categories" }, ...categories.map((category) => ({ value: category.id, label: category.name }))]} />}
             {milestones.data === undefined || milestones.data.length === 0 ? null : (
               <ChoiceSelect size="sm" aria-label="Filter by milestone" value={milestoneFilter} onChange={setMilestoneFilter} options={[
                 { value: ALL, label: "All milestones" },

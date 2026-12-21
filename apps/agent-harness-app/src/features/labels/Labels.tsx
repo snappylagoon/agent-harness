@@ -6,35 +6,45 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useClient } from "../../client/ClientProvider";
 import { useFadeScroll } from "../../lib/useFadeScroll";
 import { useHorizontalWheel } from "../../lib/HorizontalScroll";
 import { messageOf } from "../../lib/Errors";
-import { labelKeys, labelsOf, matchesLabels, toggleLabel } from "./Model";
-import type { CatalogueLabel, LabelTargetKind } from "./Model";
+import { labelGroups, labelKeys, labelsOf, matchesLabels, toggleLabel, UNCATEGORIZED } from "./Model";
+import type { CatalogueLabel, LabelCategory, LabelTargetKind } from "./Model";
 
-export function useLabels(targetKind: LabelTargetKind, projectId?: string) {
+const EMPTY_LABELS: readonly CatalogueLabel[] = [];
+const EMPTY_CATEGORIES: readonly LabelCategory[] = [];
+
+export function useLabelCatalogue(projectId?: string, enabled = true) {
   const client = useClient();
   const queries = useQueryClient();
   const scope = projectId === undefined ? {} : { projectId };
-  const list = useQuery({ queryKey: labelKeys.list(projectId), queryFn: async () => (await client.labels.list(scope)).items, retry: false });
+  const list = useQuery({ queryKey: labelKeys.list(projectId), queryFn: () => client.labels.list(scope), retry: false, enabled });
+  const data = enabled ? list.data : undefined;
+  return { scope, items: data?.items ?? EMPTY_LABELS, categories: data?.categories ?? EMPTY_CATEGORIES, ready: enabled && list.isSuccess, error: enabled ? list.error : null, refresh: () => queries.invalidateQueries({ queryKey: labelKeys.all }) };
+}
+
+export function useLabels(targetKind: LabelTargetKind, projectId?: string) {
+  const client = useClient();
+  const catalogue = useLabelCatalogue(projectId);
+  const { scope, items, categories } = catalogue;
   const assignments = useQuery({ queryKey: labelKeys.assignments(targetKind, projectId), queryFn: async () => (await client.labels.assignments.list({ ...scope, targetKind })).items, retry: false });
   const [selected, setSelected] = useState("");
-  const items = list.data ?? [];
   const links = assignments.data ?? [];
-  // Deleting a label clears a now-stale filter without a second state update.
-  const filter = items.some((one) => one.id === selected) ? selected : "";
+  const filter = items.some((one) => one.id === selected) || categories.some((one) => one.id === selected) ? selected : "";
+  const categoryNames = new Map(categories.map((one) => [one.id, one.name]));
+  const searchText = (targetId: string) => labelsOf(targetId, items, links).flatMap((one) => [one.name, categoryNames.get(one.categoryId ?? "") ?? ""]).join(" ");
   return {
-    targetKind, scope, items, links, filter, setSelected,
-    ready: list.isSuccess && assignments.isSuccess,
-    error: list.error ?? assignments.error,
-    refresh: () => queries.invalidateQueries({ queryKey: labelKeys.all }),
-    matches: (targetId: string, search: string, ...texts: string[]) => matchesLabels(targetId, filter, search, items, links, ...texts),
-    searchText: (targetId: string) => labelsOf(targetId, items, links).map((one) => one.name).join(" "),
+    ...catalogue, targetKind, links, filter, setSelected, searchText,
+    ready: catalogue.ready && assignments.isSuccess,
+    error: catalogue.error ?? assignments.error,
+    matches: (targetId: string, search: string, ...texts: string[]) => matchesLabels(targetId, filter, search, items, links, ...texts, searchText(targetId)),
   };
 }
 
@@ -48,8 +58,15 @@ export function LabelFilter() {
   if (labels === null) return null;
   return <>
     <Select value={labels.filter} disabled={!labels.ready} onValueChange={(value) => labels.setSelected(value ?? "")}>
-      <SelectTrigger aria-label="Filter by label"><SelectValue>{labels.items.find((one) => one.id === labels.filter)?.name ?? "All labels"}</SelectValue></SelectTrigger>
-      <SelectContent><SelectItem value="">All labels</SelectItem>{labels.items.map((one) => <SelectItem key={one.id} value={one.id}>{one.name}</SelectItem>)}</SelectContent>
+      <SelectTrigger aria-label="Filter by label"><SelectValue>{[...labels.items, ...labels.categories].find((one) => one.id === labels.filter)?.name ?? "All labels"}</SelectValue></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="">All labels</SelectItem>
+        {labelGroups(labels.items, labels.categories).map((group) => group.id === "" && group.labels.length === 0 ? null : <SelectGroup key={group.id}>
+          {labels.categories.length === 0 ? null : <SelectLabel>{group.name}</SelectLabel>}
+          {group.id === "" ? null : <SelectItem value={group.id}>All in {group.name}</SelectItem>}
+          {group.labels.map((one) => <SelectItem key={one.id} value={one.id}>{one.name}</SelectItem>)}
+        </SelectGroup>)}
+      </SelectContent>
     </Select>
     {labels.error === null ? null : <Button type="button" variant="outline" size="sm" title={messageOf(labels.error)} onClick={() => void labels.refresh()}>Retry labels</Button>}
   </>;
@@ -97,7 +114,10 @@ function LabelPicker({ labels, targetId, name, onClose }: { labels: Labels; targ
     mutationFn: () => client.labels.assignments.set({ ...labels.scope, targetKind: labels.targetKind, targetId, labelIds: draft.filter((id) => labels.items.some((one) => one.id === id)) }),
     onSuccess: async () => { await labels.refresh(); onClose(); },
   });
-  const shown = labels.items.filter((one) => one.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const needle = search.trim().toLocaleLowerCase();
+  const shown = labelGroups(labels.items, labels.categories).map((group) => ({
+    ...group, labels: group.name.toLocaleLowerCase().includes(needle) ? group.labels : group.labels.filter((one) => one.name.toLocaleLowerCase().includes(needle)),
+  })).filter((group) => group.labels.length > 0);
   return <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) onClose(); }}>
     <DialogContent scrollable>
       <DialogHeader><DialogTitle>Labels for {name}</DialogTitle><DialogDescription>Select labels, then save. Renaming or deleting a label changes it everywhere in this scope.</DialogDescription></DialogHeader>
@@ -105,9 +125,12 @@ function LabelPicker({ labels, targetId, name, onClose }: { labels: Labels; targ
         <Input type="search" aria-label="Search labels" value={search} onChange={(event) => setSearch(event.target.value)} />
         <fieldset disabled={save.isPending} className="flex flex-col gap-2">
           <legend className="sr-only">Assigned labels</legend>
-          {shown.map((one) => <div key={one.id} className="flex items-center gap-2">
-            <label className="flex min-w-0 flex-1 items-center gap-2"><Checkbox aria-label={one.name} checked={draft.includes(one.id)} disabled={save.isPending} onCheckedChange={() => setDraft((now) => toggleLabel(now, one.id))} /><LabelBadge label={one} /></label>
-            <Button type="button" variant="ghost" size="sm" aria-label={`Edit label ${one.name}`} onClick={() => setEditor({ kind: "edit", label: one })}>Edit</Button>
+          {shown.map((group) => <div key={group.id} className="flex flex-col gap-2">
+            {labels.categories.length === 0 ? null : <h3 className="text-sm font-medium">{group.name}</h3>}
+            {group.labels.map((one) => <div key={one.id} className="flex items-center gap-2">
+              <label className="flex min-w-0 flex-1 items-center gap-2"><Checkbox aria-label={one.name} checked={draft.includes(one.id)} disabled={save.isPending} onCheckedChange={() => setDraft((now) => toggleLabel(now, one.id))} /><LabelBadge label={one} /></label>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Edit label ${one.name}`} onClick={() => setEditor({ kind: "edit", label: one })}>Edit</Button>
+            </div>)}
           </div>)}
           {shown.length === 0 ? <p className="text-sm text-muted-foreground">No labels match.</p> : null}
           <Button type="button" variant="outline" onClick={() => setEditor({ kind: "create" })}>New label</Button>
@@ -120,14 +143,18 @@ function LabelPicker({ labels, targetId, name, onClose }: { labels: Labels; targ
   </Dialog>;
 }
 
-function LabelEditor({ labels, label, onClose, onCreated }: { labels: Labels; label: CatalogueLabel | null; onClose: () => void; onCreated: (id: string) => void }) {
+export function LabelEditor({ labels, label, onClose, onCreated, defaultCategoryId }: {
+  labels: { scope: { projectId?: string }; categories: readonly LabelCategory[]; refresh: () => Promise<unknown> };
+  label: CatalogueLabel | null; onClose: () => void; onCreated?: (id: string) => void; defaultCategoryId?: string;
+}) {
   const client = useClient();
   const [name, setName] = useState(label?.name ?? "");
   const [color, setColor] = useState(label?.color ?? "#64748b");
+  const [categoryId, setCategoryId] = useState(label?.categoryId ?? defaultCategoryId ?? "");
   const save = useMutation({
     mutationFn: async () => {
-      if (label === null) { const result = await client.labels.create({ ...labels.scope, name: name.trim(), color }); onCreated(result.label.id); }
-      else await client.labels.update({ ...labels.scope, labelId: label.id, name: name.trim(), color });
+      if (label === null) { const result = await client.labels.create({ ...labels.scope, name: name.trim(), color, ...(categoryId === "" ? {} : { categoryId }) }); onCreated?.(result.label.id); }
+      else await client.labels.update({ ...labels.scope, labelId: label.id, name: name.trim(), color, ...(categoryId === (label.categoryId ?? "") ? {} : { categoryId: categoryId || null }) });
     },
     onSuccess: async () => { await labels.refresh(); onClose(); },
   });
@@ -137,6 +164,11 @@ function LabelEditor({ labels, label, onClose, onCreated }: { labels: Labels; la
     <legend>{label === null ? "New label" : `Edit ${label.name}`}</legend>
     <Input aria-label="Label name" value={name} onChange={(event) => setName(event.target.value)} />
     <label className="flex items-center gap-2 text-sm">Color<input aria-label="Label color" type="color" value={color} onChange={(event) => setColor(event.target.value)} /></label>
+    {labels.categories.length === 0 && categoryId === "" ? null : <div className="flex items-center gap-2 text-sm">
+      <span>Category</span>
+      <ChoiceSelect aria-label="Label category" value={categoryId} onChange={setCategoryId}
+        options={[{ value: "", label: UNCATEGORIZED }, ...labels.categories.map((one) => ({ value: one.id, label: one.name }))]} />
+    </div>}
     <div className="flex gap-2"><Button type="button" size="sm" disabled={name.trim() === ""} onClick={() => save.mutate()}>Save label</Button><Button type="button" variant="outline" size="sm" onClick={onClose}>Cancel edit</Button></div>
     {label === null ? null : <AlertDialog>
       <AlertDialogTrigger render={<Button type="button" variant="destructive" size="sm" />}>Delete label</AlertDialogTrigger>

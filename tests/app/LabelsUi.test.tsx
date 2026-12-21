@@ -5,6 +5,8 @@ import { createLocalClient, type AgentClient } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, QueryClientProvider } from "@agent-harness/app/client/Query";
 import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "@agent-harness/app/features/labels/Labels";
+import { LabelsTab } from "@agent-harness/app/features/settings/LabelsTab";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import { KINDS } from "@agent-harness/app/features/pickers/Kinds";
 import type { PickerKind } from "@agent-harness/app/features/pickers/Kinds";
@@ -13,6 +15,23 @@ releaseDom();
 const clients: AgentClient[] = [];
 afterEach(async () => { cleanup(); await Promise.all(clients.splice(0).map((client) => client.close())); });
 const body = () => within(document.body);
+
+test("Labels settings creates a category and finds its labels by category name", async () => {
+  const { client } = createDemoBackend({ validate: true });
+  clients.push(client);
+  await client.labels.create({ name: "standalone" });
+  render(<ClientProvider value={{ client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><LabelsTab /></QueryClientProvider></ClientProvider>);
+  fireEvent.click(await body().findByRole("button", { name: "New category", exact: true }));
+  fireEvent.change(body().getByRole("textbox", { name: "Category name" }), { target: { value: "Workflow" } });
+  fireEvent.click(body().getByRole("button", { name: "Save category" }));
+  fireEvent.click(await body().findByRole("button", { name: "New label in workflow" }));
+  fireEvent.change(body().getByRole("textbox", { name: "Label name" }), { target: { value: "review" } });
+  fireEvent.click(body().getByRole("button", { name: "Save label", exact: true }));
+  await body().findByRole("button", { name: "Edit label review" });
+  fireEvent.change(body().getByRole("searchbox", { name: "Search labels and categories" }), { target: { value: "workflow" } });
+  expect(body().getByRole("button", { name: "Edit label review" })).toBeTruthy();
+  expect(body().queryByRole("button", { name: "Edit label standalone" })).toBeNull();
+});
 
 function Catalogue({ projectId }: { projectId?: string }) {
   const labels = useLabels(projectId === undefined ? LabelTargetKind.Skill : LabelTargetKind.Issue, projectId);
@@ -103,11 +122,11 @@ test("deleting a label removes its pending assignment before saving", async () =
   expect(calls.find((one) => one.method === "labels.assignments.set")?.params.label_ids).toEqual([]);
 });
 
-test.each<[PickerKind, string]>([["agents", LabelTargetKind.Agent], ["prompts", LabelTargetKind.Prompt], ["skills", LabelTargetKind.Skill], ["tools", LabelTargetKind.Tool]])("%s entity picker adds assigned label names to its search text", async (kind, targetKind) => {
+test.each<[PickerKind, string]>([["agents", LabelTargetKind.Agent], ["prompts", LabelTargetKind.Prompt], ["skills", LabelTargetKind.Skill], ["tools", LabelTargetKind.Tool]])("%s entity picker searches assigned labels and their categories", async (kind, targetKind) => {
   const row = { id: "one", name: "one", description: "Docs", origin: "user", missing: { skills: [], mcp: [], tools: [] }, scope: null, server: null, plugin: null, access: "read" };
   const calls: Record<string, unknown>[] = [];
   const client = createLocalClient(async (request) => {
-    if (request.method === "labels.list") return { items: [{ id: "red", name: "shipping", color: null }] };
+    if (request.method === "labels.list") return { items: [{ id: "red", name: "shipping", color: null, category_id: "cat" }], categories: [{ id: "cat", name: "workflow" }] };
     if (request.method === "labels.assignments.list") { calls.push(request.params); return { items: [{ target_id: "one", label_id: "red" }] }; }
     return { items: [row] };
   });
@@ -117,6 +136,6 @@ test.each<[PickerKind, string]>([["agents", LabelTargetKind.Agent], ["prompts", 
     return <output>{source.items[0]?.searchText ?? ""}</output>;
   }
   render(<ClientProvider value={{ client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><PickerSource /></QueryClientProvider></ClientProvider>);
-  await waitFor(() => expect(document.querySelector("output")?.textContent?.includes("shipping")).toBe(true));
+  await waitFor(() => expect(document.querySelector("output")?.textContent).toContain("shipping workflow"));
   expect(calls[0]?.target_kind).toBe(targetKind);
 });

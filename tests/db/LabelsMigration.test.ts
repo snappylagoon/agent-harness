@@ -7,6 +7,32 @@ import type { MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 import { IssueLabelEntity } from "@agent-harness/storage/orm/mikro/EntitiesIssues";
 import { EventLogEntity } from "@agent-harness/storage/orm/mikro/EntitiesEvents";
 
+test("upgrading a catalogue without categories keeps labels and assignments", async () => {
+  const storage = await openStorage("libsql::memory:");
+  try {
+    await storage.createSchema();
+    const scope = { tenant: "default", projectId: "", ownerId: "ann" };
+    const label = { ...scope, id: "existing", name: "review", color: null, categoryId: null };
+    const write = await storage.unitOfWork();
+    await write.labels.create(label);
+    await write.labels.setAssignments(scope, LabelTargetKind.Skill, "skill", [label.id]);
+    await write.commit();
+
+    const connection = (storage as MikroStorage).mikro.em.getConnection();
+    await connection.execute("alter table labels drop column category_id");
+    await connection.execute("drop table label_categories");
+    await storage.createSchema();
+
+    const read = await storage.unitOfWork();
+    expect(await read.labels.list(scope)).toEqual([label]);
+    expect(await read.labels.listCategories(scope)).toEqual([]);
+    expect(await read.labels.listAssignments(scope, LabelTargetKind.Skill)).toMatchObject([{ targetId: "skill", labelId: label.id }]);
+    await read.commit();
+  } finally {
+    await storage.close();
+  }
+});
+
 test("schema upgrade migrates legacy names once, sharing labels only within a project and tenant", async () => {
   const storage = await openStorage("libsql::memory:");
   try {
@@ -43,27 +69,31 @@ test("schema upgrade migrates legacy names once, sharing labels only within a pr
   }
 });
 
-test("label changes and their bus events commit or roll back together", async () => {
+test("label categories, labels and their bus events commit or roll back together", async () => {
   const storage = await openStorage("libsql::memory:");
   try {
     await storage.createSchema();
     const scope = { tenant: "default", projectId: "", ownerId: "ann" };
-    const label = { ...scope, id: "rolled-back", name: "private", color: null };
+    const category = { ...scope, id: "category", name: "workflow" };
+    const label = { ...scope, id: "rolled-back", name: "private", color: null, categoryId: category.id };
     const rolledBack = await storage.unitOfWork();
+    await rolledBack.labels.createCategory(category);
     await rolledBack.labels.create(label);
     await rolledBack.labels.setAssignments(scope, LabelTargetKind.Agent, "agent", [label.id]);
     await rolledBack.rollback();
     const read = await storage.unitOfWork();
     expect(await read.labels.list(scope)).toEqual([]);
+    expect(await read.labels.listCategories(scope)).toEqual([]);
     expect(await read.labels.listAssignments(scope, LabelTargetKind.Agent)).toEqual([]);
     await read.commit();
     const em = (storage as MikroStorage).mikro.em.fork();
     expect(await em.count(EventLogEntity, { type: EventType.LabelsChanged })).toBe(0);
     const committed = await storage.unitOfWork();
+    await committed.labels.createCategory(category);
     await committed.labels.create({ ...label, id: "committed" });
     await committed.commit();
     const events = await em.find(EventLogEntity, { type: EventType.LabelsChanged });
-    expect(events).toHaveLength(1);
+    expect(events).toHaveLength(2);
     expect(events[0]!.data).toMatchObject({ tenant: "default", owner_id: "ann", project_id: null });
   } finally {
     await storage.close();
@@ -76,10 +106,10 @@ test("database uniqueness collisions become typed label conflicts and preserve c
     await storage.createSchema();
     const scope = { tenant: "default", projectId: "", ownerId: "ann" };
     const first = await storage.unitOfWork();
-    await first.labels.create({ ...scope, id: "first", name: "same", color: null });
+    await first.labels.create({ ...scope, id: "first", name: "same", color: null, categoryId: null });
     await first.commit();
     const duplicate = await storage.unitOfWork();
-    await expect(duplicate.labels.create({ ...scope, id: "second", name: "same", color: null })).rejects.toMatchObject({ code: AiErrorCode.LabelConflict });
+    await expect(duplicate.labels.create({ ...scope, id: "second", name: "same", color: null, categoryId: null })).rejects.toMatchObject({ code: AiErrorCode.LabelConflict });
     await duplicate.rollback();
     const read = await storage.unitOfWork();
     expect((await read.labels.list(scope)).map(label => label.id)).toEqual(["first"]);

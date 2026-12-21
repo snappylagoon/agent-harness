@@ -1,9 +1,9 @@
 import { UniqueConstraintViolationException } from "@mikro-orm/core";
 import { AiErrorCode, LabelTargetKind, newId } from "@agent-harness/core";
-import { SessionConflict } from "@agent-harness/sessions/services";
+import { SessionConflict, SessionNotFound } from "@agent-harness/sessions/services";
 import { EventType } from "@agent-harness/event-bus";
-import type { ILabelRepository, Label, LabelAssignment, LabelScope, Issue, IssueLabel } from "@agent-harness/sessions";
-import { LabelEntity, LabelAssignmentEntity } from "../EntitiesLabels";
+import type { ILabelRepository, Label, LabelAssignment, LabelCategory, LabelScope, Issue, IssueLabel } from "@agent-harness/sessions";
+import { LabelEntity, LabelAssignmentEntity, LabelCategoryEntity } from "../EntitiesLabels";
 import { IssueEntity, IssueLabelEntity } from "../EntitiesIssues";
 import type { MikroUnit } from "../Unit";
 import { emitEvent } from "./Emit";
@@ -31,7 +31,7 @@ export async function migrateIssueLabels(unit: MikroUnit): Promise<void> {
     const scope = { tenant: issue.tenant, projectId: issue.projectId, ownerId: "" };
     let label = await unit.one<Label>(LabelEntity, { ...scope, name: row.label });
     if (label === null) {
-      label = { ...scope, id: newId(), name: row.label, color: null };
+      label = { ...scope, id: newId(), name: row.label, color: null, categoryId: null };
       await unit.insert(LabelEntity, label);
     }
     const assignment = { ...scope, targetKind: LabelTargetKind.Issue, targetId: issue.id, labelId: label.id };
@@ -48,13 +48,15 @@ export class MikroLabelRepository implements ILabelRepository {
   }
 
   async create(label: Label): Promise<void> {
+    if (label.categoryId !== null) await this.lockCategory(label, label.categoryId);
     await labelWrite(() => this.unit.insert(LabelEntity, label));
     await this.publish(label, label.id);
   }
 
   async update(label: Label): Promise<void> {
-    const { id, tenant, projectId, ownerId, name, color } = label;
-    await labelWrite(() => this.unit.update(LabelEntity, { id, tenant, projectId, ownerId }, { name, color }));
+    const { id, tenant, projectId, ownerId, name, color, categoryId } = label;
+    if (categoryId !== null) await this.lockCategory({ tenant, projectId, ownerId }, categoryId);
+    await labelWrite(() => this.unit.update(LabelEntity, { id, tenant, projectId, ownerId }, { name, color, categoryId }));
     await this.publish(label, id);
   }
 
@@ -66,6 +68,36 @@ export class MikroLabelRepository implements ILabelRepository {
 
   async listAssignments(scope: LabelScope, targetKind: LabelTargetKind): Promise<readonly LabelAssignment[]> {
     return await this.unit.rows<LabelAssignment>(LabelAssignmentEntity, { ...scope, targetKind }, { orderBy: { targetId: "asc", labelId: "asc" } });
+  }
+
+  async listCategories(scope: LabelScope): Promise<readonly LabelCategory[]> {
+    return await this.unit.rows<LabelCategory>(LabelCategoryEntity, scope, { orderBy: { name: "asc", id: "asc" } });
+  }
+
+  async createCategory(category: LabelCategory): Promise<void> {
+    await labelWrite(() => this.unit.insert(LabelCategoryEntity, category));
+    await this.publish(category, category.id);
+  }
+
+  async renameCategory(category: LabelCategory): Promise<void> {
+    const { id, tenant, projectId, ownerId, name } = category;
+    await this.lockCategory({ tenant, projectId, ownerId }, id);
+    await labelWrite(() => this.unit.update(LabelCategoryEntity, { id, tenant, projectId, ownerId }, { name }));
+    await this.publish(category, id);
+  }
+
+  async deleteCategory(scope: LabelScope, categoryId: string): Promise<void> {
+    await this.lockCategory(scope, categoryId);
+    await labelWrite(async () => {
+      await this.unit.update(LabelEntity, { ...scope, categoryId }, { categoryId: null });
+      await this.unit.delete(LabelCategoryEntity, { ...scope, id: categoryId });
+    });
+    await this.publish(scope, categoryId);
+  }
+
+  private async lockCategory({ tenant, projectId, ownerId }: LabelScope, id: string): Promise<void> {
+    const category = await this.unit.one<LabelCategory>(LabelCategoryEntity, { tenant, projectId, ownerId, id }, "update");
+    if (category === null) throw new SessionNotFound(AiErrorCode.LabelNotFound, "no label category in this scope");
   }
 
   async setAssignments(scope: LabelScope, targetKind: LabelTargetKind, targetId: string, labelIds: readonly string[]): Promise<void> {

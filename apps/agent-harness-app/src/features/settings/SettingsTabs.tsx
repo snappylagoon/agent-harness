@@ -13,6 +13,7 @@ import { ExtensionsTab, PluginPageKind } from "./ExtensionsTab";
 import { FoldersSections } from "./FoldersTab";
 import { Experimental, FilesAndEmbedding, Host, SessionTypes } from "./HostTabs";
 import { HarnessesTab } from "./HarnessesTab";
+import { LabelsTab } from "./LabelsTab";
 import { McpServers } from "./McpServers";
 import { ProjectsTab } from "./ProjectsTab";
 import { PromptLibraryTab } from "./PromptLibraryTab";
@@ -47,6 +48,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   "core-plugins": () => <ExtensionsTab key="core" kind={PluginPageKind.Core} />,
   "community-plugins": () => <ExtensionsTab key="community" kind={PluginPageKind.Community} />,
   folders: () => <FoldersSections />,
+  labels: () => <LabelsTab />,
   projects: () => <ProjectsTab />,
   webhooks: () => <WebhooksTab />,
   files: (ctx) => (ctx.report === null ? null : <FilesAndEmbedding report={ctx.report} />),

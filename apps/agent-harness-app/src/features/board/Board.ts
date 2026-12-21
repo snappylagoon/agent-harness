@@ -113,16 +113,27 @@ export function parseAssignee(ref: string): { kind: "person" | "agent"; ref: str
   return (kind === "person" || kind === "agent") && ref.length > at + 1 ? { kind, ref: ref.slice(at + 1) } : null;
 }
 
-export type BoardFilter = { readonly state?: IssueStateId | null; readonly assignee?: string | null;  readonly query?: string };
+export type BoardFilter = {
+  readonly state?: IssueStateId | null;
+  readonly assignee?: string | null;
+  readonly query?: string;
+  readonly categoryByLabel?: ReadonlyMap<string, string>;
+  readonly categoryLabels?: ReadonlySet<string>;
+};
 
-const matchesQuery = (issue: BoardIssue, query: string): boolean => {
+const matchesQuery = (issue: BoardIssue, query: string, categoryByLabel?: ReadonlyMap<string, string>): boolean => {
   const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
-  const haystack = `#${issue.number} ${issue.title} ${issue.labels.join(" ")} ${assigneeLabel(issue)}`.toLowerCase();
+  const categories = issue.labels.map((label) => categoryByLabel?.get(label) ?? "");
+  const haystack = `#${issue.number} ${issue.title} ${issue.labels.join(" ")} ${categories.join(" ")} ${assigneeLabel(issue)}`.toLowerCase();
   return words.every((word) => haystack.includes(word));
 };
 
 export const filterIssues = (issues: readonly BoardIssue[], filter: BoardFilter): BoardIssue[] =>
-  issues.filter((issue) => (filter.state == null || issue.state === filter.state) && (filter.assignee == null || assigneeRef(issue) === filter.assignee) && (filter.query === undefined || matchesQuery(issue, filter.query)));
+  issues.filter((issue) =>
+    (filter.state == null || issue.state === filter.state)
+    && (filter.assignee == null || assigneeRef(issue) === filter.assignee)
+    && (filter.categoryLabels === undefined || issue.labels.some((label) => filter.categoryLabels?.has(label)))
+    && (filter.query === undefined || matchesQuery(issue, filter.query, filter.categoryByLabel)));
 
 export function assigneesOf(issues: readonly BoardIssue[]): { ref: string; label: string }[] {
   const seen = new Map<string, string>();

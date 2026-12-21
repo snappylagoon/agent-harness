@@ -47,6 +47,22 @@ test("simultaneous same-name creates return one label and a typed conflict", asy
   expect(list.json.data.items.filter((label: { name: string }) => label.name === "parallel")).toHaveLength(1);
 });
 
+test("category edits preserve label identity and task assignments", async () => {
+  const project = (await call(running, "POST", `${HARNESS_PREFIX}/projects`, { body: { name: "Categorized tasks" } })).json.data;
+  const projectId = project.id;
+  const issue = (await call(running, "POST", `${HARNESS_PREFIX}/issues`, { body: { project_id: projectId, title: "Task", labels: ["review"] } })).json.data;
+  const scope = `project_id=${projectId}`;
+  const { items: [label] } = (await call(running, "GET", `${path}?${scope}`)).json.data;
+  const made = await call(running, "POST", `${path}/categories`, { body: { project_id: projectId, name: "Workflow" } });
+  expect(made.status).toBe(201);
+  const { id } = made.json.data.category;
+  expect((await call(running, "PATCH", `${path}/${label.id}`, { body: { project_id: projectId, category_id: id } })).json.data.label).toMatchObject({ id: label.id, category_id: id });
+  expect((await call(running, "PATCH", `${path}/categories/${id}`, { body: { project_id: projectId, name: "Stages" } })).json.data.category).toEqual({ id, name: "stages" });
+  expect((await call(running, "DELETE", `${path}/categories/${id}?${scope}`)).json.data).toEqual({ ok: true });
+  expect((await call(running, "GET", `${path}?${scope}`)).json.data.items).toEqual([label]);
+  expect((await call(running, "GET", `${path}/assignments?${scope}&target_kind=issue`)).json.data.items).toEqual([{ target_id: issue.id, label_id: label.id }]);
+});
+
 test("simultaneous legacy issue writes reuse one project label ID", async () => {
   const project = (await call(running, "POST", `${HARNESS_PREFIX}/projects`, { body: { name: "Parallel issues" } })).json.data;
   const results = await Promise.all(["A", "B"].map(title => call(running, "POST", `${HARNESS_PREFIX}/issues`, { body: { project_id: project.id, title, labels: ["same"] } })));

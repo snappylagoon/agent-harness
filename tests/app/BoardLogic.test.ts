@@ -133,6 +133,15 @@ describe("board logic", () => {
     expect(filterIssues(list, { state: null, assignee: null })).toEqual(list);
     expect(assigneesOf(list)).toEqual([{ ref: "person:ana", label: "ana" }, { ref: "agent:builder", label: "builder" }]);
   });
+
+  test.each(["search", "filter"] as const)("project board category %s matches tasks through their assigned labels", (mode) => {
+    const tagged = issue(1, { labels: ["review"] });
+    const other = issue(2, { labels: ["urgent"] });
+    const filter = mode === "search"
+      ? { query: "workflow", categoryByLabel: new Map([["review", "workflow"]]) }
+      : { categoryLabels: new Set(["review"]) };
+    expect(filterIssues([tagged, other], filter)).toEqual([tagged]);
+  });
 });
 
 describe("issue links on the board", () => {

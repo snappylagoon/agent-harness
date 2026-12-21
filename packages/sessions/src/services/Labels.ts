@@ -1,30 +1,36 @@
 import { AiErrorCode, ISSUE_LIMITS, LabelTargetKind, LABEL_TARGET_KINDS, newId, type AiCaller } from "@agent-harness/core";
 import { ProjectAction, projectAllowed, withProjectPeople, type IAccessPolicy } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
-import type { Label, LabelScope } from "../records/Label";
+import type { Label, LabelCategory, LabelScope } from "../records/Label";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import { IssueService } from "./Issues";
 
 export type LabelContext = { readonly caller: AiCaller; readonly projectId?: string };
-export type LabelView = Pick<Label, "id" | "name" | "color">;
-export type LabelCreateInput = LabelContext & { readonly name: string; readonly color?: string | null };
-export type LabelUpdateInput = LabelContext & { readonly labelId: string; readonly name?: string; readonly color?: string | null };
+export type LabelView = Pick<Label, "id" | "name" | "color"> & { readonly categoryId?: string };
+export type LabelCreateInput = LabelContext & { readonly name: string; readonly color?: string | null; readonly categoryId?: string | null };
+export type LabelUpdateInput = LabelContext & { readonly labelId: string; readonly name?: string; readonly color?: string | null; readonly categoryId?: string | null };
+export type LabelCategoryIdentity = LabelContext & { readonly categoryId: string };
+export type LabelCategoryCreateInput = LabelContext & { readonly name: string };
+export type LabelCategoryRenameInput = LabelCategoryIdentity & { readonly name: string };
+type CategoryView = Pick<LabelCategory, "id" | "name">;
 export type LabelAssignmentsInput = LabelContext & { readonly targetKind: LabelTargetKind };
 export type LabelAssignmentsSetInput = LabelAssignmentsInput & { readonly targetId: string; readonly labelIds: readonly string[] };
 export type LabelServiceOptions = { readonly uow: ISessionUnitOfWork; readonly tenant: string; readonly access: IAccessPolicy };
 
-const view = ({ id, name, color }: Label): LabelView => ({ id, name, color });
+const view = ({ id, name, color, categoryId }: Label): LabelView => ({ id, name, color, ...(categoryId == null ? {} : { categoryId }) });
+const categoryView = ({ id, name }: LabelCategory): CategoryView => ({ id, name });
 const invalid = (message: string): never => { throw new SessionRefused(AiErrorCode.InvalidInput, message); };
 
 // Transitions: absent --create--> present --update--> present --delete--> absent.
-// Assignment replacement is atomic; every ID belongs to the same scope. A failed
-// validation leaves both labels and assignments untouched; deletion removes edges.
+// Labels and categories share one scope. Moving a label preserves its assignment
+// edges, and deleting a category moves its labels back to Uncategorized.
 export class LabelService {
   constructor(private readonly options: LabelServiceOptions) {}
 
-  async list(input: LabelContext): Promise<{ items: LabelView[] }> {
+  async list(input: LabelContext): Promise<{ items: LabelView[]; categories?: CategoryView[] }> {
     const scope = await this.scope(input, ProjectAction.View);
-    return { items: (await this.options.uow.labels.list(scope)).map(view) };
+    const categories = (await this.options.uow.labels.listCategories(scope)).map(categoryView);
+    return { items: (await this.options.uow.labels.list(scope)).map(view), ...(categories.length === 0 ? {} : { categories }) };
   }
 
   async create(input: LabelCreateInput): Promise<{ label: LabelView }> {
@@ -32,7 +38,9 @@ export class LabelService {
     const name = this.name(input.name);
     const color = this.color(input.color ?? null);
     await this.unique(scope, name);
-    const label: Label = { ...scope, id: newId(), name, color };
+    const categoryId = input.categoryId ?? null;
+    if (categoryId !== null) await this.category(scope, categoryId);
+    const label: Label = { ...scope, id: newId(), name, color, categoryId };
     await this.options.uow.labels.create(label);
     return { label: view(label) };
   }
@@ -43,8 +51,11 @@ export class LabelService {
     const name = input.name === undefined ? label.name : this.name(input.name);
     const color = input.color === undefined ? label.color : this.color(input.color);
     await this.unique(scope, name, label.id);
-    await this.options.uow.labels.update({ ...label, name, color });
-    return { label: view({ ...label, name, color }) };
+    const categoryId = input.categoryId === undefined ? label.categoryId : input.categoryId;
+    if (input.categoryId != null) await this.category(scope, input.categoryId);
+    const updated = { ...label, name, color, categoryId };
+    await this.options.uow.labels.update(updated);
+    return { label: view(updated) };
   }
 
   async delete(input: LabelContext & { readonly labelId: string }): Promise<{ ok: true }> {
@@ -52,6 +63,33 @@ export class LabelService {
     await this.find(scope, input.labelId);
     await this.options.uow.labels.delete(scope, input.labelId);
     return { ok: true };
+  }
+
+  async createCategory(input: LabelCategoryCreateInput): Promise<{ category: CategoryView }> {
+    const scope = await this.scope(input, ProjectAction.Admin);
+    const category = { ...scope, id: newId(), name: this.name(input.name) };
+    await this.options.uow.labels.createCategory(category);
+    return { category: categoryView(category) };
+  }
+
+  async renameCategory(input: LabelCategoryRenameInput): Promise<{ category: CategoryView }> {
+    const scope = await this.scope(input, ProjectAction.Admin);
+    const category = { ...await this.category(scope, input.categoryId), name: this.name(input.name) };
+    await this.options.uow.labels.renameCategory(category);
+    return { category: categoryView(category) };
+  }
+
+  async deleteCategory(input: LabelCategoryIdentity): Promise<{ ok: true }> {
+    const scope = await this.scope(input, ProjectAction.Admin);
+    await this.category(scope, input.categoryId);
+    await this.options.uow.labels.deleteCategory(scope, input.categoryId);
+    return { ok: true };
+  }
+
+  private async category(scope: LabelScope, id: string): Promise<LabelCategory> {
+    const found = (await this.options.uow.labels.listCategories(scope)).find((one) => one.id === id);
+    if (found === undefined) throw new SessionNotFound(AiErrorCode.LabelNotFound, "no label category in this scope");
+    return found;
   }
 
   async listAssignments(input: LabelAssignmentsInput): Promise<{ items: { targetId: string; labelId: string }[] }> {

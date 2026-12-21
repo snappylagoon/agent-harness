@@ -16,14 +16,14 @@ describe("the options", () => {
       ["host", "types", "projects"],
       ["models", "prompts", "tools", "skills", "mcp", "agents", "council"],
       ["core-plugins", "community-plugins"],
-      ["folders", "files", "webhooks"],
+      ["folders", "labels", "files", "webhooks"],
       ["harnesses", "voice", "browser-profiles", "computer", "experimental"],
     ]);
   });
 
   test("another caller is offered the non-operator settings and empty groups are dropped", () => {
-    expect(ids(false)).toEqual(["host", "types", "council", "harnesses", "voice", "computer", "experimental"]);
-    expect(offered(false).map((group) => group.title)).toEqual(["General", "AI", "This app"]);
+    expect(ids(false)).toEqual(["host", "types", "council", "labels", "harnesses", "voice", "computer", "experimental"]);
+    expect(offered(false).map((group) => group.title)).toEqual(["General", "AI", "Data", "This app"]);
   });
 
   test("every option has a label, a line of what it is for and a group", () => {

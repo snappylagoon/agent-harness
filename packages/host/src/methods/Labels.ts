@@ -1,6 +1,6 @@
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { LabelService } from "@agent-harness/sessions/services";
-import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignmentsInput, LabelAssignmentsSetInput } from "@agent-harness/sessions/services";
+import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignmentsInput, LabelAssignmentsSetInput, LabelCategoryIdentity, LabelCategoryCreateInput, LabelCategoryRenameInput } from "@agent-harness/sessions/services";
 import type { IHost } from "../Host";
 
 type LabelsHost = Pick<IHost, "kernel" | "tenant" | "withEnv">;
@@ -13,3 +13,6 @@ export const hostUpdateLabel = (host: LabelsHost, input: LabelUpdateInput) => ru
 export const hostDeleteLabel = (host: LabelsHost, input: LabelContext & { readonly labelId: string }) => run(host, service => service.delete(input));
 export const hostListLabelAssignments = (host: LabelsHost, input: LabelAssignmentsInput) => run(host, service => service.listAssignments(input));
 export const hostSetLabelAssignments = (host: LabelsHost, input: LabelAssignmentsSetInput) => run(host, service => service.setAssignments(input));
+export const hostCreateLabelCategory = (host: LabelsHost, input: LabelCategoryCreateInput) => run(host, service => service.createCategory(input));
+export const hostRenameLabelCategory = (host: LabelsHost, input: LabelCategoryRenameInput) => run(host, service => service.renameCategory(input));
+export const hostDeleteLabelCategory = (host: LabelsHost, input: LabelCategoryIdentity) => run(host, service => service.deleteCategory(input));

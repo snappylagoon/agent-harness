@@ -51,6 +51,8 @@ const SummaryResultSchema = z.looseObject({
   covers: z.array(z.string()),
   address: z.string(),
   usage: z.looseObject({ inputTokens: z.number(), outputTokens: z.number() }),
+  tokensBefore: z.number().int().min(0).nullable().optional(),
+  tokensAfter: z.number().int().min(0).nullable().optional(),
 });
 
 export async function projectRun(scope: ProjectionScope, run: OperationRun): Promise<ProjectedRefs> {
@@ -101,7 +103,14 @@ async function title(scope: ProjectionScope, run: OperationRun, text: string, ad
 async function summary(
   scope: ProjectionScope,
   run: OperationRun,
-  made: { readonly text: string; readonly covers: readonly string[]; readonly address: string; readonly usage: Spent },
+  made: {
+    readonly text: string;
+    readonly covers: readonly string[];
+    readonly address: string;
+    readonly usage: Spent;
+    readonly tokensBefore?: number | null | undefined;
+    readonly tokensAfter?: number | null | undefined;
+  },
   timelineId: string,
 ): Promise<ProjectedRefs> {
   const messageId = typeof run.refs["summaryMessageId"] === "string" ? run.refs["summaryMessageId"] : null;
@@ -130,13 +139,23 @@ async function summary(
   await scope.uow.summaries.add(added);
   const target = await scope.uow.turns.get(scope.turnId);
   if (target !== null) {
+    const existingMessages = await scope.uow.messages.ofTurns([scope.turnId]);
+    const hasAssistantWork = existingMessages.some((entry) => entry.message.role.value === "assistant");
+    const placement =
+      added.trigger === SummaryTrigger.Manual
+        ? "after"
+        : hasAssistantWork
+          ? "during"
+          : "before";
     const separator: TurnSeparator = {
       kind: SeparatorKind.Compacted,
       summaryId: added.id,
       revision: added.revision,
       turnsCovered: added.turnsCovered,
+      tokensBefore: made.tokensBefore ?? null,
+      tokensAfter: made.tokensAfter ?? null,
       trigger: added.trigger,
-      placement: added.trigger === SummaryTrigger.Manual ? "after" : "before",
+      placement,
     };
     appendTurnSeparator(target, separator);
     await scope.uow.turns.save(target);

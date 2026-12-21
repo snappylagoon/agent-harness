@@ -58,6 +58,7 @@ export const AiAgentEventKind = {
   GraphExited: "graph.exited",
   GraphRouted: "graph.routed",
   GraphBudgetChecked: "graph.budget_checked",
+  OperationStarted: OperationEventKind.Started,
   OperationCompleted: OperationEventKind.Completed,
   OperationFailed: OperationEventKind.Failed,
   OperationSkipped: OperationEventKind.Skipped,
@@ -120,6 +121,7 @@ export const EVENT_CLASS: Readonly<Record<AiAgentEventKind, AiEventClass>> = {
   [K.GraphExited]: OBSERVE,
   [K.GraphRouted]: OBSERVE,
   [K.GraphBudgetChecked]: OBSERVE,
+  [K.OperationStarted]: OBSERVE,
   [K.OperationCompleted]: COMMIT,
   [K.OperationFailed]: COMMIT,
   [K.OperationSkipped]: COMMIT,
@@ -489,6 +491,13 @@ const operationRun = {
   required: z.boolean().default(false),
 };
 
+export const AiOperationStartedEvent = defineEvent(K.OperationStarted, {
+  node: nodeName,
+  runId: z.string().min(1),
+  operation: z.string().min(1),
+  trigger: z.string().min(1),
+});
+
 export const AiOperationCompletedEvent = defineEvent(K.OperationCompleted, operationRun);
 export const AiOperationFailedEvent = defineEvent(K.OperationFailed, operationRun);
 export const AiOperationSkippedEvent = defineEvent(K.OperationSkipped, operationRun);
@@ -593,6 +602,7 @@ export const AiGraphEnteredEventSchema = AiGraphEnteredEvent.schema;
 export const AiGraphExitedEventSchema = AiGraphExitedEvent.schema;
 export const AiGraphRoutedEventSchema = AiGraphRoutedEvent.schema;
 export const AiBudgetCheckedEventSchema = AiBudgetCheckedEvent.schema;
+export const AiOperationStartedEventSchema = AiOperationStartedEvent.schema;
 export const AiOperationCompletedEventSchema = AiOperationCompletedEvent.schema;
 export const AiOperationFailedEventSchema = AiOperationFailedEvent.schema;
 export const AiOperationSkippedEventSchema = AiOperationSkippedEvent.schema;
@@ -642,6 +652,7 @@ export type AiGraphEnteredEvent = z.infer<typeof AiGraphEnteredEventSchema>;
 export type AiGraphExitedEvent = z.infer<typeof AiGraphExitedEventSchema>;
 export type AiGraphRoutedEvent = z.infer<typeof AiGraphRoutedEventSchema>;
 export type AiBudgetCheckedEvent = z.infer<typeof AiBudgetCheckedEventSchema>;
+export type AiOperationStartedEvent = z.infer<typeof AiOperationStartedEventSchema>;
 export type AiOperationCompletedEvent = z.infer<typeof AiOperationCompletedEventSchema>;
 export type AiOperationFailedEvent = z.infer<typeof AiOperationFailedEventSchema>;
 export type AiOperationSkippedEvent = z.infer<typeof AiOperationSkippedEventSchema>;
@@ -692,6 +703,8 @@ export const AiAgentEventSchema = z.discriminatedUnion("kind", [
   AiGraphExitedEventSchema,
   AiGraphRoutedEventSchema,
   AiBudgetCheckedEventSchema,
+  AiOperationStartedEventSchema,
+  AiOperationStartedEventSchema,
   AiOperationCompletedEventSchema,
   AiOperationFailedEventSchema,
   AiOperationSkippedEventSchema,

@@ -49,6 +49,7 @@
       "graph.exited",
       "graph.routed",
       "graph.budget_checked",
+      "operation.started",
       "control.rejected",
       "job.started",
       "job.settled",

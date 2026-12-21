@@ -252,8 +252,10 @@ export const TurnSeparator = z.discriminatedUnion("kind", [
     summary_id: Id.nullable(),
     revision: int.min(1).nullable(),
     turns_covered: Count,
+    tokens_before: Count.nullable().optional(),
+    tokens_after: Count.nullable().optional(),
     trigger: z.enum(["tokens", "manual"]),
-    placement: z.enum(["before", "after"]),
+    placement: z.enum(["before", "during", "after"]),
   }),
 ]);
 

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Minimize2Icon } from "lucide-react";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -16,6 +17,27 @@ function Divider({ kind, children }: { readonly kind: string; readonly children:
       <span aria-hidden className="h-px flex-1 bg-border" />
     </div>
   );
+}
+
+function CompactionRule({ kind, label, running = false }: { readonly kind: "compacting" | "compacted"; readonly label: string; readonly running?: boolean }) {
+  return (
+    <div role="separator" data-separator={kind} className="flex items-center justify-center gap-2.5 py-2 text-xs text-muted-foreground">
+      <span aria-hidden className="h-px w-10 bg-gradient-to-r from-transparent to-border" />
+      <span className="inline-flex max-w-[80%] items-center gap-1.5 text-center">
+        <Minimize2Icon aria-hidden className="size-3.5 shrink-0" />
+        <span className={running ? "shimmer-text" : undefined}>{label}</span>
+      </span>
+      <span aria-hidden className="h-px w-10 bg-gradient-to-l from-transparent to-border" />
+    </div>
+  );
+}
+
+export function CompactingDivider() {
+  return <CompactionRule kind="compacting" label="Compacting context…" running />;
+}
+
+export function CompactedDivider({ separator, modelName }: { readonly separator: Extract<TurnSeparator, { readonly kind: "compacted" }>; readonly modelName: (address: string) => string }) {
+  return <CompactionRule kind="compacted" label={separatorLabel(separator, modelName)} />;
 }
 
 function BranchedDivider({ sessionId, timelineId }: { readonly sessionId: string; readonly timelineId: string }) {
@@ -41,12 +63,18 @@ export function isAfterSeparator(separator: TurnSeparator): boolean {
   return separator.kind === "compacted" && separator.placement === "after";
 }
 
+export function isDuringSeparator(separator: TurnSeparator): boolean {
+  return separator.kind === "compacted" && separator.placement === "during";
+}
+
 export function TurnSeparators({ separators, modelName }: { readonly separators: readonly TurnSeparator[]; readonly modelName: (address: string) => string }) {
   return (
     <>
       {separators.map((separator, index) =>
         separator.kind === "branched" ? (
           <BranchedDivider key={`branched${index}`} sessionId={separator.sessionId} timelineId={separator.timelineId} />
+        ) : separator.kind === "compacted" ? (
+          <CompactedDivider key={`compacted${index}`} separator={separator} modelName={modelName} />
         ) : (
           <Divider key={`${separator.kind}${index}`} kind={separator.kind}>
             {separatorLabel(separator, modelName)}

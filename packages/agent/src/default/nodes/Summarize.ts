@@ -130,8 +130,19 @@ export class Summarize extends AiNode {
       });
     }
     const given: SessionSummaryInput = { input: fresh, extra };
+    let builtMessages: readonly [AiMessage, AiMessage] | null = null;
     const outcome = await runOperation<SessionSummaryInput, AiSummary>(
-      { id, required: this.required },
+      {
+        id,
+        required: this.required,
+        announceStart: true,
+        decorate: (value) => {
+          const made = summaryMessages({ node: this.name, result: value, covered, fresh, carried, ids: step.ids });
+          builtMessages = made.messages;
+          const after = this.size(aiAgentContextAppended(aiAgentContextAppended(context, made.messages[0]), made.messages[1]));
+          return { ...value, tokensBefore, tokensAfter: after };
+        },
+      },
       given,
       operationContextOf(step, context, { operation: id, node: this.name, trigger: OperationTrigger.Turn, timeoutMs: SUMMARY_ATTEMPT_TIMEOUT_MS }),
     );
@@ -139,7 +150,9 @@ export class Summarize extends AiNode {
       return AiNodeOutput.canceled(outcome.error?.message ?? "canceled");
     }
     if (outcome.run.status === OperationRunStatus.Ok && outcome.value !== undefined) {
-      return AiNodeOutput.success(summaryMessages({ node: this.name, result: outcome.value, covered, fresh, carried, ids: step.ids }).messages);
+      return AiNodeOutput.success(
+        builtMessages ?? summaryMessages({ node: this.name, result: outcome.value, covered, fresh, carried, ids: step.ids }).messages,
+      );
     }
     if (outcome.propagate && outcome.error !== undefined) {
       return AiNodeOutput.failed(outcome.error);

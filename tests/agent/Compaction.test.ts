@@ -65,6 +65,9 @@ describe("the compaction node", () => {
     expect(event).toMatchObject({ address: "test:m", text: "the earlier talk" });
     expect(event!.covers).toHaveLength(4);
     expect(event!.usage!.inputTokens).toBeGreaterThan(0);
+    expect(event!.tokensBefore).toBeGreaterThan(event!.tokensAfter);
+    expect(event!.tokensAfter).toBeGreaterThan(0);
+    expect(eventsOf(events, "operation.started").map((e) => e.operation)).toEqual([OPERATIONS["summaries.session"].id]);
     expect(eventsOf(events, "operation.completed")).toHaveLength(1);
   });
 

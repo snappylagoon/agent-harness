@@ -61,6 +61,7 @@ export const LOOP_EVENTS: readonly EventSpec[] = [
   { kind: "graph.exited", cls: "observe", fields: ["node", "step", "outcome", "elapsedMs"] },
   { kind: "graph.routed", cls: "observe", fields: ["step", "fromNode", "edge", "label", "toNode", "ends", "condition", "by"] },
   { kind: "graph.budget_checked", cls: "observe", fields: ["step", "remaining", "spent"] },
+  { kind: "operation.started", cls: "observe", fields: ["node", "runId", "operation", "trigger"] },
   { kind: "operation.completed", cls: "commit", fields: ["node", "run", "attempts", "error", "required"] },
   { kind: "operation.failed", cls: "commit", fields: ["node", "run", "attempts", "error", "required"] },
   { kind: "operation.skipped", cls: "commit", fields: ["node", "run", "attempts", "error", "required"] },

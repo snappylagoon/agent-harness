@@ -32,6 +32,7 @@ export function workOf(view: TurnView): TurnWork {
       }
       case "user":
       case "report":
+      case "compaction":
         return Placement.Outside;
       case "text":
       case "reasoning":

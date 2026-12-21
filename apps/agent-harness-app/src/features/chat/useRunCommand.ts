@@ -9,6 +9,7 @@ import { navigate } from "../../router/Router";
 import { SESSIONS_ROUTE } from "../../screens/sessions/paths";
 import { FailureKind, OutcomeKind, Stale, deletedSession, failureOf, outcomeOf, staleOf, usageText } from "./RunCommand";
 import type { CommandLine, RunResult, Started } from "./RunCommand";
+import { beginManualCompaction } from "./CompactingStore";
 
 
 export const FeedbackKind = { None: "none", Usage: "usage", Problem: "problem" } as const;
@@ -89,10 +90,12 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
   const runLine = useCallback(
     async (line: CommandLine, confirmed = false): Promise<RunEnd> => {
       setFeedback(NO_FEEDBACK);
+      const stopCompacting = sessionId !== null && line.name === "compact" ? beginManualCompaction(sessionId) : null;
       let result: RunResult;
       try {
         result = await client.commands.run({ ...(sessionId === null ? {} : { sessionId }), command: line.name, arguments: line.arguments, ...(confirmed ? { confirmed: true } : {}) });
       } catch (error) {
+        stopCompacting?.();
         const failure = failureOf(error, line);
         switch (failure.kind) {
           case FailureKind.Confirm:
@@ -117,10 +120,15 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
       const outcome = outcomeOf(result);
       switch (outcome.kind) {
         case OutcomeKind.Started:
+          stopCompacting?.();
           onStarted(outcome);
           return RunEnd.Done;
         case OutcomeKind.Notice:
-          await refresh(outcome.effects);
+          try {
+            await refresh(outcome.effects);
+          } finally {
+            stopCompacting?.();
+          }
           if (!outcome.ok) {
             setFeedback({ kind: FeedbackKind.Problem, title: `/${line.name} did not run`, message: outcome.message });
             return RunEnd.Keep;
@@ -131,9 +139,11 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
           }
           return RunEnd.Done;
         case OutcomeKind.Client:
+          stopCompacting?.();
           await perform(outcome.action, outcome.arguments);
           return RunEnd.Done;
         default:
+          stopCompacting?.();
           return assertNever(outcome, "command outcome");
       }
     },

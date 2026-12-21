@@ -31,6 +31,7 @@ export type TurnView = {
   readonly usage: Usage | null;
   readonly model: string | null;
   readonly harness?: string | null;
+  readonly compacting?: boolean;
   readonly answerMessageId: string | null;
   readonly userMessageId: string | null;
   readonly separators: readonly TurnSeparator[];
@@ -61,6 +62,7 @@ export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
     retrying: live.retrying,
     usage: live.usage,
     model: live.model,
+    compacting: live.compacting,
     answerMessageId: null,
     userMessageId: null,
     separators: live.separators,
@@ -189,6 +191,15 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
   }
   const last = parts[parts.length - 1];
   const state = stageOf(item.turn.state);
+  const duringCompactions = item.separators.filter(
+    (separator): separator is Extract<TurnSeparator, { readonly kind: "compacted" }> =>
+      separator.kind === "compacted" && separator.placement === "during",
+  );
+  if (duringCompactions.length > 0) {
+    // Place mid-turn compactions before the final answer text (or at the end of work if no final text yet).
+    const insertAt = last?.kind === "text" ? parts.length - 1 : parts.length;
+    parts.splice(insertAt, 0, ...duringCompactions.map((separator): Part => ({ kind: "compaction", separator })));
+  }
   return {
     turnId: item.turn.id,
     state,
@@ -208,6 +219,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     usage: usageOf(item.turn),
     model: item.turn.model ?? null,
     harness: item.turn.harness ?? null,
+    compacting: false,
     answerMessageId: state === TurnStage.FinalAnswer && last?.kind === "text" ? answerMessageId : null,
     userMessageId,
     separators: item.separators,

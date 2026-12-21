@@ -354,7 +354,7 @@ export type {
   OperationRunEvent,
   ResolvedPrompt,
 } from "./operations";
-export { AiOperationCompletedEvent, AiOperationFailedEvent, AiOperationSkippedEvent } from "./events/Kinds";
+export { AiOperationStartedEvent, AiOperationCompletedEvent, AiOperationFailedEvent, AiOperationSkippedEvent } from "./events/Kinds";
 export { skillSummary } from "./SkillsTool";
 export {
   AiSlotState,

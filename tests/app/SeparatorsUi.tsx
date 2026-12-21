@@ -113,7 +113,7 @@ export function separatorsTests(): void {
       await say(connection.client, session.id, "second");
       await connection.client.commands.run({ sessionId: session.id, command: "compact" });
       const chat = await openChat(connection, session.id);
-      expect(chat.dividers()).toEqual([[], ["Context compacted · 2 turns summarised"]]);
+      expect(chat.dividers()).toEqual([[], ["Context compacted · 320 → 200 tokens"]]);
       const secondTurn = chat.view.container.querySelectorAll<HTMLElement>("article[data-turn]")[1]!;
       const separator = secondTurn.querySelector<HTMLElement>("[data-separator=compacted]")!;
       const reply = within(secondTurn).getByText("You said: second");

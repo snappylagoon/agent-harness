@@ -55,6 +55,7 @@ export type OperationAttemptStatus = (typeof OperationAttemptStatus)[keyof typeo
 export const OPERATION_ATTEMPT_STATUSES = Object.freeze(Object.values(OperationAttemptStatus)) as readonly OperationAttemptStatus[];
 
 export const OperationEventKind = {
+  Started: "operation.started",
   Completed: "operation.completed",
   Failed: "operation.failed",
   Skipped: "operation.skipped",
@@ -62,7 +63,12 @@ export const OperationEventKind = {
 export type OperationEventKind = (typeof OperationEventKind)[keyof typeof OperationEventKind];
 export const OPERATION_EVENT_KINDS = Object.freeze(Object.values(OperationEventKind)) as readonly OperationEventKind[];
 
-export function operationEventKindOf(status: OperationRunStatus): OperationEventKind {
+export type OperationTerminalEventKind =
+  | typeof OperationEventKind.Completed
+  | typeof OperationEventKind.Failed
+  | typeof OperationEventKind.Skipped;
+
+export function operationEventKindOf(status: OperationRunStatus): OperationTerminalEventKind {
   switch (status) {
     case OperationRunStatus.Ok:
       return OperationEventKind.Completed;

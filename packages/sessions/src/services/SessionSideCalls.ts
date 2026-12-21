@@ -13,7 +13,7 @@ import {
 import type { ExtractInput, TitleInput, TurnSummaryInput } from "@agent-harness/agent/operations/Chat";
 import { aiAgentContextSentMessages } from "@agent-harness/agent/records/Context";
 import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS } from "@agent-harness/core";
-import { OperationDecidedBy, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
+import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
 import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
 import { operationHistoryOf } from "../OperationRuns";
@@ -61,6 +61,9 @@ export function sideCallContext(env: SessionEnv, scope: SideCallScope): Operatio
 
 export function emitThrough(env: SessionEnv, journal: SessionJournal, adjust: (run: OperationRun) => OperationRun = (run) => run): OperationContext["emit"] {
   return async (event) => {
+    if (event.kind === OperationEventKind.Started) {
+      return;
+    }
     await journal.recordRun(adjust(event.run), event.attempts as readonly OperationAttempt[], env.clock.now());
   };
 }

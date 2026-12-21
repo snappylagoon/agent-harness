@@ -41,6 +41,7 @@ import { QUESTION_TOOL } from "./ComposerContextMenuAsk";
 import { openedTerminal } from "../terminal/OpenedTerminal";
 import { TerminalCard } from "../terminal/TerminalCard";
 import { workOf } from "../../feed/TurnWork";
+import { CompactedDivider, CompactingDivider } from "./Separators";
 import { WorkLayout } from "./WorkDrawer";
 import { TurnPartToolApproval, TurnPartToolQuestion } from "./TurnPartToolAsks";
 import { MessageAttachmentCard } from "../attachments/MessageAttachmentCard";
@@ -250,6 +251,7 @@ export type TurnMessagesProps = {
   readonly userFooter?: ReactNode;
   readonly sessionType?: string | null;
   readonly sessionId?: string;
+  readonly modelName?: (address: string) => string;
   readonly harnessName?: string | null;
   readonly councilRun?: CouncilRun | null | undefined;
 };
@@ -407,6 +409,8 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                 );
               case "report":
                 return <SubAgentGroup key={`p${index}`} kind={GroupKind.Reported} entries={entriesOfResults(part.results)} sessionId={sessionId ?? ""} />;
+              case "compaction":
+                return <CompactedDivider key={`p${index}`} separator={part.separator} modelName={modelName} />;
               case "tool": {
                 const group = delegationGroups.get(index);
                 if (group !== undefined) {
@@ -436,6 +440,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
           })}
           />}
           {view.streaming === "" ? null : <Markdown streaming>{view.streaming}</Markdown>}
+          {view.compacting ? <CompactingDivider /> : null}
           {view.retrying === null ? null : <p className="text-sm text-muted-foreground">Retrying: {view.retrying}</p>}
           {children}
           {view.error === null ? null : (

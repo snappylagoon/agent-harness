@@ -1,6 +1,7 @@
 import { TURN_TRIGGERS, parseDelegateResults } from "@agent-harness/client-sdk";
 import type { MethodResult } from "@agent-harness/client-sdk";
 
+import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
 import { TextSourceKind, isHiddenTextSource } from "@agent-harness/protocol/TextSourceKind";
 import { AiMessageSource } from "@agent-harness/protocol/TranscriptMessages";
 import { asArray, asDict, asString, pick } from "../lib/Json";
@@ -34,7 +35,8 @@ export type Part =
   | { readonly kind: "reasoning"; readonly text: string }
   | { readonly kind: "tool"; readonly callId: string }
   | { readonly kind: "user"; readonly message: UserMessageView }
-  | { readonly kind: "report"; readonly results: readonly DelegateResult[] };
+  | { readonly kind: "report"; readonly results: readonly DelegateResult[] }
+  | { readonly kind: "compaction"; readonly separator: Extract<TurnSeparator, { readonly kind: "compacted" }> };
 
 export type TurnSeparator = MethodResult<"sessions.transcript">["items"][number]["separators"][number] | WorkspaceSeparator;
 
@@ -87,6 +89,7 @@ export type LiveTurn = {
   readonly usage: Usage | null;
   readonly model: string | null;
   readonly gap: boolean;
+  readonly compacting: boolean;
   readonly separators: readonly TurnSeparator[];
   readonly skillLoads: readonly SkillLoad[];
   readonly skillChecks: readonly SkillToolsCheck[];
@@ -115,6 +118,7 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null): Live
   usage: null,
   model: null,
   gap: false,
+  compacting: false,
   separators: [],
   skillLoads: [],
   skillChecks: [],
@@ -321,9 +325,26 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       return withTool(state, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.toolResult:
       return withTool(state, asDict(event["call"]), "succeeded");
+    case FeedKind.operationStarted:
+      return asString(event["operation"]) === OPERATIONS["summaries.session"].id ? { ...state, compacting: true } : state;
+    case FeedKind.operationCompleted:
+    case FeedKind.operationFailed:
+    case FeedKind.operationSkipped: {
+      const run = asDict(event["run"]);
+      return asString(run["operation"]) === OPERATIONS["summaries.session"].id ? { ...state, compacting: false } : state;
+    }
     case FeedKind.turnSeparator: {
       const separator = asDict(event["separator"]);
-      return ["settings_changed", "day_gap", "branched", "compacted", ...Object.values(WorkspaceSeparatorKind)].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;
+      const sepKind = asString(separator["kind"]);
+      if (!["settings_changed", "day_gap", "branched", "compacted", ...Object.values(WorkspaceSeparatorKind)].includes(sepKind)) {
+        return state;
+      }
+      const typed = separator as unknown as TurnSeparator;
+      const nextState = sepKind === "compacted" ? { ...state, compacting: false } : state;
+      if (typed.kind === "compacted" && typed.placement === "during") {
+        return { ...nextState, separators: [...nextState.separators, typed], parts: [...nextState.parts, { kind: "compaction", separator: typed }] };
+      }
+      return { ...nextState, separators: [...nextState.separators, typed] };
     }
     case FeedKind.skillLoaded: {
       const names = (value: unknown): string[] => asArray(value).filter((name): name is string => typeof name === "string" && name !== "");
@@ -362,10 +383,10 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     }
     case FeedKind.turnEnded: {
       const error = errorText(event["error"]);
-      return { ...state, turnId, state: endStage(state, event), ended: true, textBlocks: {}, retrying: null, error: error === "" ? state.error : error };
+      return { ...state, turnId, state: endStage(state, event), ended: true, compacting: false, textBlocks: {}, retrying: null, error: error === "" ? state.error : error };
     }
     case FeedKind.feedEnd:
-      return { ...state, state: endStage(state, event), ended: true, textBlocks: {}, retrying: null };
+      return { ...state, state: endStage(state, event), ended: true, compacting: false, textBlocks: {}, retrying: null };
     case FeedKind.feedGap:
       return { ...state, gap: true };
     default:

@@ -66,7 +66,7 @@ export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclo
   );
 }
 
-export function NestedChildren({ rootId, currentId, disclosure, showStatus = true, checkoutOf }: { rootId: string; currentId: string | null; disclosure: NestedDisclosure; showStatus?: boolean; checkoutOf: (id: string) => Checkout | undefined }) {
+export function NestedChildren({ rootId, currentId, title, disclosure, showStatus = true, checkoutOf }: { rootId: string; currentId: string | null; title: string; disclosure: NestedDisclosure; showStatus?: boolean; checkoutOf?: (id: string) => Checkout | undefined }) {
   const { query, children, expanded, toggle, listId } = disclosure;
   const dock = useFlag("dockEnabled");
   const run = useRowActionRunner();
@@ -117,6 +117,9 @@ export function NestedChildren({ rootId, currentId, disclosure, showStatus = tru
           })}
           {strip.more > 0 ? <li className="shrink-0 px-0.5 text-xs text-muted-foreground tabular-nums" title={`${strip.more} more sub-agents`}>+{strip.more}</li> : null}
         </ul>
+        <div className="ml-auto shrink-0" onClick={(event) => event.stopPropagation()}>
+          <SubAgentToggle disclosure={disclosure} title={title} />
+        </div>
       </div>
       {query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null}
       <ul id={listId} aria-label="Sub-agents" hidden={!expanded} className={expanded ? "ml-5 flex flex-col pt-1" : "hidden"}>
@@ -137,7 +140,7 @@ export function NestedChildren({ rootId, currentId, disclosure, showStatus = tru
                 <span className="truncate">{child.name}</span>
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="min-w-0 flex-1 text-muted-foreground" title={child.model ?? undefined}><ModelText address={child.model} /></span>
-                  <SessionRowTail updatedAt={child.updatedAt} checkout={checkoutOf(child.id)} />
+                  <SessionRowTail updatedAt={child.updatedAt} checkout={checkoutOf?.(child.id)} />
                 </span>
               </span>
               <StateBadge view={child.view} />

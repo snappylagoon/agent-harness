@@ -21,10 +21,10 @@ import { RowIndicator, SortMode, groupSessions, rowIndicatorOf, sessionTitle } f
 import { useAttentionTiers } from "./AttentionTiers";
 import { setSortMode, toggleSort, useSortMode } from "./SortPref";
 import { workingSessionsOf } from "./Agents";
-import { NestedChildren, SubAgentToggle, useNestedDisclosure } from "./NestedChildren";
+import { NestedChildren, useNestedDisclosure } from "./NestedChildren";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
-import { REVEAL_CELL, REVEAL_ROW, REVEAL_ROW_WIDE, useRowReveal } from "./RowReveal";
+import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
 import type { RowAction } from "./RowMenu";
 import { rowActions, rowKind } from "./RowMenu";
 import { useScopedSessions } from "./ScopedSessions";
@@ -87,14 +87,13 @@ function SessionSection({ row, label, actions, run, menu, currentId, isRoot, che
   };
   return (
     <div data-slot="session-section" className={SESSION_ROW}>
-      <RowContextMenu className={cn("relative", disclosure.hasChildren ? REVEAL_ROW_WIDE : REVEAL_ROW)} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
+      <RowContextMenu className={cn("relative", REVEAL_ROW)} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
         <WorkingChildren.Provider value={working}>{item}</WorkingChildren.Provider>
-        {disclosure.hasChildren ? <SubAgentToggle disclosure={disclosure} title={title} /> : null}
         <div className={cn("relative z-10", REVEAL_CELL)} data-reveal={reveal.revealed}>
           {menu(menuOpenChange)}
         </div>
       </RowContextMenu>
-      <NestedChildren rootId={row.id} currentId={currentId} disclosure={disclosure} showStatus={isRoot} checkoutOf={checkoutOf} />
+      <NestedChildren rootId={row.id} currentId={currentId} title={title} disclosure={disclosure} showStatus={isRoot} checkoutOf={checkoutOf} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { COUNCIL_BOARD_MAX_MEMBERS, MemberKind, type Member } from "@agent-harness/plugin-council/Ui";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,9 @@ import { CouncilModelPicker } from "./CouncilModelPicker";
 import { CouncilPromptPicker } from "./CouncilPromptPicker";
 
 export type BoardMember = { readonly id: string; readonly definition: Member };
-type MemberDrag = { readonly id: string; readonly pointerId: number; readonly target: string | null };
+type DragPreview = { readonly card: HTMLElement; readonly width: number; readonly offsetX: number; readonly offsetY: number };
+type MemberDrag = { readonly id: string; readonly pointerId: number; readonly target: string | null; readonly preview: DragPreview };
+type DropSide = "before" | "after";
 
 const CUSTOM_AGENT = { id: ":custom", label: "Custom", searchText: "Custom" };
 const SKILL_LIMIT = 16;
@@ -23,6 +26,10 @@ const SKILL_LIMIT = 16;
 function targetAt(board: HTMLElement, x: number, y: number): string | null {
   const card = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-council-member]");
   return card && board.contains(card) ? card.dataset.councilMember ?? null : null;
+}
+
+function positionPreview(node: HTMLElement, preview: DragPreview, point: { x: number; y: number }): void {
+  node.style.transform = `translate3d(${point.x - preview.offsetX}px, ${point.y - preview.offsetY}px, 0)`;
 }
 
 export function CouncilMemberBoard({ members, disabled, sessionRoster, chatModel, onAdd, onRemove, onChange, onMove }: {
@@ -39,8 +46,12 @@ export function CouncilMemberBoard({ members, disabled, sessionRoster, chatModel
   const [drag, setDrag] = useState<MemberDrag | null>(null);
   const board = useRef<HTMLDivElement>(null);
   const point = useRef({ x: 0, y: 0 });
+  const ghost = useRef<HTMLDivElement | null>(null);
   const helpId = useId();
   const dragging = drag !== null && !disabled;
+  const from = members.findIndex((member) => member.id === drag?.id);
+  const to = members.findIndex((member) => member.id === drag?.target);
+  const dropSide: DropSide | undefined = dragging && from >= 0 && to >= 0 && from !== to ? (from < to ? "after" : "before") : undefined;
   useEffect(() => {
     if (!dragging) return;
     let frame = requestAnimationFrame(scroll);
@@ -65,6 +76,7 @@ export function CouncilMemberBoard({ members, disabled, sessionRoster, chatModel
       onPointerMove={(event) => {
         if (disabled || drag?.pointerId !== event.pointerId) return;
         point.current = { x: event.clientX, y: event.clientY };
+        if (ghost.current !== null) positionPreview(ghost.current, drag.preview, point.current);
         const target = targetAt(event.currentTarget, event.clientX, event.clientY);
         if (drag.target !== target) setDrag({ ...drag, target });
       }}
@@ -91,17 +103,27 @@ export function CouncilMemberBoard({ members, disabled, sessionRoster, chatModel
             title={title}
             member={definition}
             memberId={id}
-            dragStyle={disabled ? "" : drag?.id === id ? "opacity-60" : drag?.target === id ? "ring-2 ring-inset ring-ring" : ""}
+            lifted={dragging && drag.id === id}
+            dropSide={index === to ? dropSide : undefined}
             handle={editingDefaults ? (
               <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
                 aria-label={`Reorder ${title}`} aria-describedby={helpId} disabled={disabled || members.length < 2}
                 onPointerDown={(event) => {
                   if (event.button !== 0 || drag !== null) return;
+                  const source = event.currentTarget.closest<HTMLElement>("[data-council-member]");
+                  if (source === null) return;
+                  const bounds = source.getBoundingClientRect();
+                  const card = source.cloneNode(true) as HTMLElement;
+                  card.removeAttribute("id");
+                  card.removeAttribute("data-council-member");
+                  for (const element of card.querySelectorAll("[id]")) element.removeAttribute("id");
                   event.preventDefault();
                   event.currentTarget.focus();
                   event.currentTarget.setPointerCapture?.(event.pointerId);
                   point.current = { x: event.clientX, y: event.clientY };
-                  setDrag({ id, pointerId: event.pointerId, target: id });
+                  setDrag({ id, pointerId: event.pointerId, target: id, preview: {
+                    card, width: bounds.width, offsetX: event.clientX - bounds.left, offsetY: event.clientY - bounds.top,
+                  } });
                 }}
                 onKeyDown={(event) => {
                   const to = event.key === "ArrowLeft" ? index - 1 : event.key === "ArrowRight" ? index + 1
@@ -129,6 +151,18 @@ export function CouncilMemberBoard({ members, disabled, sessionRoster, chatModel
         <Button type="button" variant="outline" className="h-auto min-h-24 w-36 shrink-0 self-stretch justify-center border-dashed" disabled={disabled} onClick={onAdd}><PlusIcon aria-hidden /> Add member</Button>
       ) : null}
     </FadeScroll>
+    {!dragging ? null : createPortal(
+      <div data-slot="council-drag-ghost" aria-hidden="true" inert
+        className="pointer-events-none fixed top-0 left-0 z-[1000] rounded-lg bg-card opacity-75 shadow-xl ring-1 ring-foreground/10 will-change-transform"
+        style={{ width: drag.preview.width }}
+        ref={(node) => {
+          ghost.current = node;
+          if (node === null) return;
+          if (!node.hasChildNodes()) node.append(drag.preview.card);
+          positionPreview(node, drag.preview, point.current);
+        }} />,
+      document.body,
+    )}
   </>;
 }
 
@@ -143,7 +177,8 @@ type AgentCardProps = {
   readonly onRemove?: () => void;
   readonly removeDisabled?: boolean;
   readonly memberId?: string;
-  readonly dragStyle?: string;
+  readonly lifted?: boolean;
+  readonly dropSide?: DropSide;
   readonly handle?: ReactNode;
   readonly editableName?: boolean;
   readonly defaultLabel?: string;
@@ -152,7 +187,7 @@ type AgentCardProps = {
   readonly chatModel: string;
 };
 
-function AgentCard({ title, member, onChange, onRemove, removeDisabled, memberId, dragStyle = "", handle, editableName, disabled, sessionRoster, chatModel, defaultLabel = sessionRoster ? "Default model" : "Chat model" }: AgentCardProps) {
+function AgentCard({ title, member, onChange, onRemove, removeDisabled, memberId, lifted, dropSide, handle, editableName, disabled, sessionRoster, chatModel, defaultLabel = sessionRoster ? "Default model" : "Chat model" }: AgentCardProps) {
   const horizontal = onRemove === undefined;
   const agentId = member.kind === MemberKind.Agent ? member.agentId : null;
   const selected = agentId ?? CUSTOM_AGENT.id;
@@ -165,7 +200,10 @@ function AgentCard({ title, member, onChange, onRemove, removeDisabled, memberId
       : { kind: MemberKind.Agent, agentId: next, role, harness, personality });
   };
   return (
-    <fieldset aria-label={title} data-council-member={memberId} className={`${CARD_FRAME} ${COLUMN_BACKGROUND} min-w-0 ${onRemove === undefined ? "" : "w-56 shrink-0"} ${dragStyle}`}>
+    <fieldset aria-label={title} data-council-member={memberId}
+      className={`${CARD_FRAME} ${COLUMN_BACKGROUND} relative min-w-0 ${horizontal ? "" : "w-56 shrink-0"} ${lifted ? "opacity-40" : ""}`}>
+      {dropSide === undefined ? null : <span aria-hidden="true" data-slot="council-drop-marker" data-side={dropSide}
+        className={`pointer-events-none absolute inset-y-0 z-10 w-1 rounded-full bg-primary ${dropSide === "before" ? "left-0" : "right-0"}`} />}
       <div className="flex min-h-7 min-w-0 items-center justify-between gap-1">
         {handle}
         {horizontal ? <h3 className="shrink-0 pr-2 font-medium">Chair</h3> : null}

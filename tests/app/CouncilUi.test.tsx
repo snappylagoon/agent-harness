@@ -85,12 +85,24 @@ test.each(["drag", "keyboard"] as const)("Council settings save member order aft
       const hit = spyOn(document, "elementFromPoint").mockReturnValue(target);
       try {
         fireEvent.pointerDown(handle, { button: 0, pointerId: 1 });
+        const ghost = document.querySelector('[data-slot="council-drag-ghost"]');
+        expect(ghost?.getAttribute("aria-hidden")).toBe("true");
+        expect(ghost?.querySelector("fieldset")?.getAttribute("aria-label")).toBe("Skeptic");
         fireEvent.pointerMove(region, { pointerId: 1 });
+        expect(target.querySelector('[data-slot="council-drop-marker"]')?.getAttribute("data-side")).toBe("before");
+        const last = board.getByRole("group", { name: "Pragmatist" });
+        hit.mockReturnValue(last);
+        fireEvent.pointerMove(region, { pointerId: 1 });
+        expect(last.querySelector('[data-slot="council-drop-marker"]')?.getAttribute("data-side")).toBe("after");
         fireEvent.keyDown(handle, { key: "Escape" });
         fireEvent.pointerUp(region, { pointerId: 1 });
+        expect(document.querySelector('[data-slot="council-drag-ghost"]')).toBeNull();
+        expect(region.querySelector('[data-slot="council-drop-marker"]')).toBeNull();
         expect(region.querySelector("fieldset")).toBe(target);
+        hit.mockReturnValue(target);
         fireEvent.pointerDown(handle, { button: 0, pointerId: 2 });
         fireEvent.pointerUp(region, { pointerId: 2 });
+        expect(document.querySelector('[data-slot="council-drag-ghost"]')).toBeNull();
       } finally {
         hit.mockRestore();
       }

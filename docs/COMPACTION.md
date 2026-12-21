@@ -138,13 +138,13 @@ A compaction is one row of the turn, at the place where it happened, like a tool
 
 | Moment | Event | Row |
 |---|---|---|
-| The summary call starts | agent event `operation.started` (observe) for `summaries.session`: `node`, `runId`, `operation`, `trigger` | "Compacting context…", shimmering |
+| The summary call starts | agent event `operation.started` (observe) for `summaries.session`: `node`, `runId`, `operation`, `trigger` | "Compacting context", shimmering |
 | The summary is stored | session event `turn.separator` with a `compacted` separator (`summaryMessageId`, `tokensBefore`, `tokensAfter`, `placement`) | "Context compacted · 367.1k → 17.9k tokens" |
 | The summary fails or is skipped | `operation.failed` or `operation.skipped` of the same `node` | "Context compaction did not finish" |
 
 `tokensBefore` is the size of the context before the summary and `tokensAfter` its size with the summary in place of what it covers (both measured by the summarize node in `decorate`). `placement` is `before` (no assistant work yet in the turn), `during` (mid-turn) or `after` (a manual compaction).
 
-The row is a `compaction` part of the turn (`feed/Reducer.ts`) and is placed outside the work drawer (`Placement.Outside`), so a mid-turn compaction splits the drawer in two and stays visible when a drawer is closed. A stored turn finds the place from the `summaryMessageId` of the separator; a `during` separator without one (older data) goes before the final answer, a `before` one stays above the turn, and a manual compaction stays below it. A manual compaction (the `/compact` command or the Operations run) has no turn feed, so the app shows "Compacting context…" from a client store (`features/chat/CompactingStore.ts`) while the call runs.
+The row is a `compaction` part of the turn (`feed/Reducer.ts`) and is placed outside the work drawer (`Placement.Outside`), so a mid-turn compaction splits the drawer in two and stays visible when a drawer is closed. A stored turn finds the place from the `summaryMessageId` of the separator; a `during` separator without one (older data) goes before the final answer, a `before` one stays above the turn, and a manual compaction stays below it. A manual compaction (the `/compact` command or the Operations run) has no turn feed, so the app shows "Compacting context" from a client store (`features/chat/CompactingStore.ts`) while the call runs.
 
 After a failed summary the node waits `RETRY_AFTER_MESSAGES` (6) new messages of the turn, then tries again; one answer in the wrong shape (`invalid_output`) is tried once more at once (`INVALID_OUTPUT_RETRIES`). The output allowance of the model takes at most half of the window share off the limit (`MAX_OUTPUT_DEDUCTION`), so a large allowance cannot make the limit tiny.
 

@@ -82,7 +82,7 @@ describe("a stored turn puts the compaction where the summary message sits", () 
 
 describe("the words of a compaction row", () => {
   test.each([
-    [{ status: CompactionStatus.Running, separator: null }, "Compacting context…"],
+    [{ status: CompactionStatus.Running, separator: null }, "Compacting context"],
     [{ status: CompactionStatus.Failed, separator: null }, "Context compaction did not finish"],
     [{ status: CompactionStatus.Done, separator: null }, "Context compacted"],
   ])("%o reads %s", (part, text) => {

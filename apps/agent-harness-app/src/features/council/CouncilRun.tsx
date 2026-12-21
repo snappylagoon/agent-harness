@@ -154,7 +154,7 @@ export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; rea
   return <Trace data-tool="council">
     <TraceCollapsible open={open} onOpenChange={setOpen}>
       <div className="flex items-center gap-2">
-        <TraceCollapsibleTrigger chevron="after-title" className="w-auto">
+        <TraceCollapsibleTrigger chevron="after-title" className="min-w-0 flex-1">
           <TraceLine><TraceIcon><UsersIcon /></TraceIcon><TraceTitle>Starting Council</TraceTitle><TraceChevron /></TraceLine>
         </TraceCollapsibleTrigger>
         {dock && memberSessions.length > 0 ? <OpenSessionsBesideButton name="all members" sessionIds={memberSessions} /> : null}

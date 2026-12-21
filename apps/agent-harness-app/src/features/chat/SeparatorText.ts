@@ -32,7 +32,7 @@ export function compactionLabel(part: { readonly status: string; readonly separa
     return separatorLabel(part.separator, modelName);
   }
   if (part.status === CompactionStatus.Running) {
-    return "Compacting context…";
+    return "Compacting context";
   }
   return part.status === CompactionStatus.Failed ? "Context compaction did not finish" : "Context compacted";
 }

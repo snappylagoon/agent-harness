@@ -30,7 +30,7 @@ function CompactionRule({ kind, label, running = false, status }: { readonly kin
 }
 
 export function CompactingDivider() {
-  return <CompactionRule kind="compacting" label="Compacting context…" running />;
+  return <CompactionRule kind="compacting" label="Compacting context" running />;
 }
 
 export function CompactedDivider({ separator, modelName }: { readonly separator: Extract<TurnSeparator, { readonly kind: "compacted" }>; readonly modelName: (address: string) => string }) {

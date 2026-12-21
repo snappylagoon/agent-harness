@@ -366,6 +366,11 @@ describe("what a run projects", () => {
     expect(journalPolicyOf(kind, { operations: { memory: { options: { labels: { mode: "existing" } } } } } as never, "tl").memoryLabelsMode).toBe("existing");
     expect(journalPolicyOf(null, { operations: { title: { enabled: true } } } as never, "tl").title).toBe(false);
   });
+
+  test("a delegate with no graph kind keeps the compaction separator; a plain null-kind session does not", () => {
+    expect(journalPolicyOf(null, {} as never, "tl", false, true).summary).toBe(true);
+    expect(journalPolicyOf(null, {} as never, "tl").summary).toBe(false);
+  });
 });
 
 describe("the heartbeat", () => {

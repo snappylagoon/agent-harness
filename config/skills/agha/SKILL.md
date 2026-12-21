@@ -17,8 +17,10 @@ Choose the closest skill by name or search with `skills` op `list`. Load its ins
 | Use a desktop application | `computer-use` |
 | Review code, a diff, or a pull request | `agha-code-review` |
 | Track project work items | `task-board` |
-| Extend the running app's UI | `agha-ui-plugin` |
+| Change desktop app source, including the chat or Settings | `agha-edit-ui` |
+| Extend the running app with a UI plugin | `agha-ui-plugin` |
 | Add a skill, tool, or MCP server | `agha-add-skill`, `agha-add-tool`, or `agha-add-mcp` |
-| Edit the product repo, model catalogue, or prompts | `agha-edit-core`, `agha-edit-models`, or `agha-edit-prompts` |
+| Change harness core with the candidate tools | `agha-edit-core` |
+| Change the model catalogue or operation prompts | `agha-edit-models` or `agha-edit-prompts` |
 
 For each action, use the tool listed by the skill. Call `load_tools` with its exact name when it is not already offered. If the harness exposes `call_loaded_tool`, pass the loaded tool's name and input to it. A denied or unavailable tool does not change the workspace scope or approval rules. Verify the requested result before reporting that the work is done.

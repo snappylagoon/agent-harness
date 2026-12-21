@@ -4,7 +4,7 @@ import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Count, Id, Timestamp } from "../wire/Primitives";
-import { SESSION_HOOK_NOTICES } from "../NotificationKinds";
+import { NOTIFICATION_SESSION_KINDS, SESSION_HOOK_NOTICES } from "../NotificationKinds";
 
 
 const str = z.string();
@@ -14,6 +14,9 @@ export const NotificationView = z.object({
   kind: str.meta({ description: "approval_needed, question_waiting, turn_finished, turn_failed or self_edit_approval" }),
   title: str.meta({ description: "The fixed title of the kind" }),
   session_id: Id.nullable(),
+  session_title: str.nullable().meta({ description: "The title of the session, or null when it has none yet or the notification has no session" }),
+  session_kind: z.enum(NOTIFICATION_SESSION_KINDS).nullable().meta({ description: "chat, council, project or sub_agent; null when the notification has no session" }),
+  project_name: str.nullable().meta({ description: "The project the session is bound to, if any" }),
   created_at: Timestamp,
   seen_at: Timestamp.nullable(),
   dismissed_at: Timestamp.nullable(),

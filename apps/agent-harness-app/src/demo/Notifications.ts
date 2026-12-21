@@ -58,7 +58,7 @@ export function createNotifications(deps: { readonly nextId: (prefix: string) =>
     script: {
       "notifications.list": (params) => {
         const items = rows.filter((row) => row.dismissedAt === null && (params.includeSeen === true || row.seenAt === null)).slice().reverse();
-        return { items: items.slice(0, typeof params.limit === "number" ? params.limit : 100), unseenCount: unseen().length };
+        return { items: items.slice(0, typeof params.limit === "number" ? params.limit : 100).map((row) => ({ ...row, sessionTitle: row.sessionId === null ? null : "Demo session", sessionKind: row.sessionId === null ? null : "chat", projectName: null })), unseenCount: unseen().length };
       },
       "notifications.mark_seen": (params) => ({ marked: markSeen(params.all === true ? unseen().map((row) => row.id) : ((params.ids as string[] | undefined) ?? [])) }),
       "notifications.dismiss": (params) => {

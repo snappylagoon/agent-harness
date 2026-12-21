@@ -2,6 +2,8 @@
 import { NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
 import { AiErrorCode, IssueActorKind, SelfEditPhase, SelfEditChildState, type AiCaller } from "@agent-harness/core";
 import { canConfigureTypes, eligibleApprovers, loadSession, SessionAction, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
+import { NotificationSessionKind } from "@agent-harness/protocol/NotificationKinds";
+import { isCouncilConversation } from "@agent-harness/plugin-council";
 import { canSessionDo, canViewSession } from "./SessionAccess";
 import { EventType } from "@agent-harness/event-bus";
 import type { ConsumerFactory } from "@agent-harness/event-bus";
@@ -21,6 +23,9 @@ export type NotificationView = {
   readonly kind: string;
   readonly title: string;
   readonly sessionId: string | null;
+  readonly sessionTitle: string | null;
+  readonly sessionKind: NotificationSessionKind | null;
+  readonly projectName: string | null;
   readonly createdAt: Date;
   readonly seenAt: Date | null;
   readonly dismissedAt: Date | null;
@@ -164,21 +169,51 @@ async function visibleTo(host: OpsHost, caller: AiCaller, rows: readonly Notific
   });
 }
 
-const viewOf = (row: NotificationRecord): NotificationView => ({
-  id: row.id,
-  kind: row.kind,
-  title: NOTIFICATION_TITLES[row.kind as NotificationKind] ?? row.kind,
-  sessionId: row.sessionId,
-  createdAt: row.createdAt,
-  seenAt: row.seenAt,
-  dismissedAt: row.dismissedAt,
-});
+export type NotificationSessionContext = { readonly title: string | null; readonly kind: NotificationSessionKind; readonly projectName: string | null };
+
+const viewOf = (row: NotificationRecord, context: ReadonlyMap<string, NotificationSessionContext>): NotificationView => {
+  const about = row.sessionId === null ? undefined : context.get(row.sessionId);
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: NOTIFICATION_TITLES[row.kind as NotificationKind] ?? row.kind,
+    sessionId: row.sessionId,
+    sessionTitle: about?.title ?? null,
+    sessionKind: about?.kind ?? null,
+    projectName: about?.projectName ?? null,
+    createdAt: row.createdAt,
+    seenAt: row.seenAt,
+    dismissedAt: row.dismissedAt,
+  };
+};
+
+/** What each notification's session is: its title, whether it is a chat, a council, a project session or a sub-agent, and the project. */
+export async function sessionContextOf(host: OpsHost, rows: readonly NotificationRecord[]): Promise<Map<string, NotificationSessionContext>> {
+  const ids = [...new Set(rows.flatMap((row) => (row.sessionId === null ? [] : [row.sessionId])))];
+  const found = new Map<string, NotificationSessionContext>();
+  if (ids.length === 0) return found;
+  await host.withReadEnv(async (env) => {
+    for (const id of ids) {
+      const session = await env.uow.sessions.get(id);
+      if (session === null) continue;
+      const bound = await env.uow.sessionProjects.get(id);
+      const project = bound === null ? null : await env.uow.projects.get(session.tenant, bound.projectId);
+      const kind = session.parentSessionId !== null ? NotificationSessionKind.SubAgent
+        : isCouncilConversation(session) ? NotificationSessionKind.Council
+        : project !== null ? NotificationSessionKind.Project
+        : NotificationSessionKind.Chat;
+      found.set(id, { title: session.title, kind, projectName: project?.name ?? null });
+    }
+  });
+  return found;
+}
 
 export async function listNotificationsOf(host: OpsHost, service: NotificationService, input: ListNotificationsInput): Promise<ListNotificationsOutput> {
   const person = input.caller.id;
   const shown = await visibleTo(host, input.caller, await service.inbox.list(person, { includeSeen: input.includeSeen ?? false, ...(input.limit === undefined ? {} : { limit: input.limit }) }));
   const unseen = input.includeSeen === true ? await visibleTo(host, input.caller, await service.inbox.list(person, { includeSeen: false })) : shown;
-  return { items: shown.map(viewOf), unseenCount: unseen.length };
+  const context = await sessionContextOf(host, shown);
+  return { items: shown.map((row) => viewOf(row, context)), unseenCount: unseen.length };
 }
 
 export async function markSeenOf(host: OpsHost, service: NotificationService, input: MarkNotificationsSeenInput): Promise<number> {

@@ -446,6 +446,18 @@ export const messages: Messages = {
   "app.notifications.empty": [
     "Nôôthïïng nëëw."
   ],
+  "app.notifications.kindChat": [
+    "Cháát"
+  ],
+  "app.notifications.kindCouncil": [
+    "Côôüüncïïl"
+  ],
+  "app.notifications.kindProject": [
+    "Prôôjëëct"
+  ],
+  "app.notifications.kindSubAgent": [
+    "Süüb-áágëënt"
+  ],
   "app.notifications.list": [
     "Nôôtïïfïïcáátïïôôn lïïst"
   ],
@@ -490,6 +502,28 @@ export const messages: Messages = {
       }
     ]
   ],
+  "app.notifications.session": [
+    [
+      "kind"
+    ],
+    " · ",
+    [
+      "title"
+    ]
+  ],
+  "app.notifications.sessionInProject": [
+    [
+      "kind"
+    ],
+    " · ",
+    [
+      "project"
+    ],
+    " · ",
+    [
+      "title"
+    ]
+  ],
   "app.notifications.title": [
     "Nôôtïïfïïcáátïïôôns"
   ],
@@ -499,6 +533,9 @@ export const messages: Messages = {
       "count"
     ],
     " üünsëëëën"
+  ],
+  "app.notifications.untitled": [
+    "ÜÜntïïtlëëd sëëssïïôôn"
   ],
   "app.projects.addFolder": [
     "ÁÁdd fôôldëër"

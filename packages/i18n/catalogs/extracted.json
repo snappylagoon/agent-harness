@@ -439,6 +439,22 @@
     "message": "Nothing new.",
     "comment": "Empty inbox text."
   },
+  "app.notifications.kindChat": {
+    "message": "Chat",
+    "comment": "Inbox row: the notification comes from a plain chat session."
+  },
+  "app.notifications.kindCouncil": {
+    "message": "Council",
+    "comment": "Inbox row: the notification comes from a council session."
+  },
+  "app.notifications.kindProject": {
+    "message": "Project",
+    "comment": "Inbox row: the notification comes from a session bound to a project."
+  },
+  "app.notifications.kindSubAgent": {
+    "message": "Sub-agent",
+    "comment": "Inbox row: the notification comes from a sub-agent session."
+  },
   "app.notifications.list": {
     "message": "Notification list",
     "comment": "Accessible name of the inbox list."
@@ -459,6 +475,14 @@
     "message": "{count, plural, one {# other person is viewing this chat} other {# other people are viewing this chat}}",
     "comment": "Chat header: accessible name of the list of other people who have this chat open; count is numeric."
   },
+  "app.notifications.session": {
+    "message": "{kind} · {title}",
+    "comment": "Inbox row second line: kind of session, then its title; title is external content and must stay intact."
+  },
+  "app.notifications.sessionInProject": {
+    "message": "{kind} · {project} · {title}",
+    "comment": "Inbox row second line: kind of session, the project name, then the session title; project and title are external content and must stay intact."
+  },
   "app.notifications.title": {
     "message": "Notifications",
     "comment": "Rail label, tooltip and inbox accessible name and heading."
@@ -466,6 +490,10 @@
   "app.notifications.unseen": {
     "message": "Notifications, {count} unseen",
     "comment": "Bell accessible name when there are unseen notifications."
+  },
+  "app.notifications.untitled": {
+    "message": "Untitled session",
+    "comment": "Inbox row: name shown when the session has no title yet."
   },
   "app.projects.addFolder": {
     "message": "Add folder",

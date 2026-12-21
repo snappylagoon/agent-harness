@@ -446,6 +446,18 @@ export const messages: Messages = {
   "app.notifications.empty": [
     "Nothing new."
   ],
+  "app.notifications.kindChat": [
+    "Chat"
+  ],
+  "app.notifications.kindCouncil": [
+    "Council"
+  ],
+  "app.notifications.kindProject": [
+    "Project"
+  ],
+  "app.notifications.kindSubAgent": [
+    "Sub-agent"
+  ],
   "app.notifications.list": [
     "Notification list"
   ],
@@ -490,6 +502,28 @@ export const messages: Messages = {
       }
     ]
   ],
+  "app.notifications.session": [
+    [
+      "kind"
+    ],
+    " · ",
+    [
+      "title"
+    ]
+  ],
+  "app.notifications.sessionInProject": [
+    [
+      "kind"
+    ],
+    " · ",
+    [
+      "project"
+    ],
+    " · ",
+    [
+      "title"
+    ]
+  ],
   "app.notifications.title": [
     "Notifications"
   ],
@@ -499,6 +533,9 @@ export const messages: Messages = {
       "count"
     ],
     " unseen"
+  ],
+  "app.notifications.untitled": [
+    "Untitled session"
   ],
   "app.projects.addFolder": [
     "Add folder"

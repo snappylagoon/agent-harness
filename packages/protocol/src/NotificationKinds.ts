@@ -50,3 +50,7 @@ export const SOUND_WHEN_FOCUSED_CHANNEL = "sound_when_focused" as const;
 export function playsSoundWhenFocused(channels: Readonly<Record<string, boolean>> | undefined): boolean {
   return channels?.[SOUND_WHEN_FOCUSED_CHANNEL] === true;
 }
+
+export const NotificationSessionKind = { Chat: "chat", Council: "council", Project: "project", SubAgent: "sub_agent" } as const;
+export type NotificationSessionKind = (typeof NotificationSessionKind)[keyof typeof NotificationSessionKind];
+export const NOTIFICATION_SESSION_KINDS = Object.values(NotificationSessionKind) as [NotificationSessionKind, ...NotificationSessionKind[]];

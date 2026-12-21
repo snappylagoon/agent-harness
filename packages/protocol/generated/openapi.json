@@ -77780,6 +77780,37 @@
                                   }
                                 ]
                               },
+                              "session_title": {
+                                "description": "The title of the session, or null when it has none yet or the notification has no session",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "session_kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "chat",
+                                      "council",
+                                      "project",
+                                      "sub_agent"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "chat, council, project or sub_agent; null when the notification has no session"
+                              },
+                              "project_name": {
+                                "description": "The project the session is bound to, if any",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "created_at": {
                                 "type": "string",
                                 "format": "date-time"
@@ -77812,6 +77843,9 @@
                               "kind",
                               "title",
                               "session_id",
+                              "session_title",
+                              "session_kind",
+                              "project_name",
                               "created_at",
                               "seen_at",
                               "dismissed_at"

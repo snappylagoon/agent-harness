@@ -22,7 +22,7 @@ async function rpc<T = Record<string, unknown>>(method: string, params: Record<s
   return output.data as T;
 }
 
-type Item = { id: string; kind: string; title: string; session_id: string | null; seen_at: string | null };
+type Item = { id: string; kind: string; title: string; session_id: string | null; session_title: string | null; session_kind: string | null; project_name: string | null; seen_at: string | null };
 const list = (params: Record<string, unknown> = {}, caller = ANN) => rpc<{ items: Item[]; unseen_count: number }>("notifications.list", params, caller);
 
 let nextAsk = 0;
@@ -72,6 +72,18 @@ describe("the inbox and the OS notice", () => {
     await waiting(sessionId);
     expect((await list({}, ANN)).items.some((item) => item.session_id === sessionId)).toBe(true);
     expect((await list({}, BOB)).items.some((item) => item.session_id === sessionId)).toBe(false);
+  });
+});
+
+describe("what a row says about its session", () => {
+  test.each([
+    ["a chat", {}, "chat"],
+    ["a council", { sessionType: "council" }, "council"],
+  ])("%s: the row carries the session title and kind", async (_name, extra, kind) => {
+    const sessionId = (await running.host.createSession({ caller: ANN, title: "Plan the launch", ...extra })).session.id;
+    await waiting(sessionId);
+    const row = (await list()).items.find((item) => item.session_id === sessionId);
+    expect(row).toMatchObject({ session_title: "Plan the launch", session_kind: kind, project_name: null });
   });
 });
 

@@ -80,7 +80,7 @@ A client reports `presence.set { client_id, visible, focused_session_id }` when 
 
 | Method | Scope | Params | Result |
 |---|---|---|---|
-| `notifications.list` | `notifications:read` | `include_seen?`, `limit?` | `items[]` (`id`, `kind`, `title`, `session_id`, `created_at`, `seen_at`, `dismissed_at`), `unseen_count`; only sessions the caller may view, newest first |
+| `notifications.list` | `notifications:read` | `include_seen?`, `limit?` | `items[]` (`id`, `kind`, `title`, `session_id`, `session_title`, `session_kind` (`chat`, `council`, `project` or `sub_agent`), `project_name`, `created_at`, `seen_at`, `dismissed_at`), `unseen_count`; only sessions the caller may view, newest first |
 | `notifications.mark_seen` | `notifications:write` | `ids` or `all` | the rows changed |
 | `notifications.dismiss` | `notifications:write` | `ids` | the rows changed |
 | `notifications.settings.get` | `notifications:read` | none | the preferences |

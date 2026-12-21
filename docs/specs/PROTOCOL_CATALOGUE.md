@@ -1395,7 +1395,7 @@ The inbox of the host, its preferences and the presence a client reports ([EVENT
 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
-| `notifications.list` | `include_seen` = false; `limit` = 100 (1 to 100) | `{ items: { id, kind, title, session_id, created_at, seen_at, dismissed_at }[], unseen_count }` | none | newest first; the count is of the caller's own unseen rows |
+| `notifications.list` | `include_seen` = false; `limit` = 100 (1 to 100) | `{ items: { id, kind, title, session_id, session_title, session_kind, project_name, created_at, seen_at, dismissed_at }[], unseen_count }` | none | newest first; the count is of the caller's own unseen rows |
 | `notifications.mark_seen` | `ids` list, or `all` = false | `{ marked }` | none | neither or both of `ids` and `all` is invalid_params; publishes `notification.seen` per row, so every window clears its badge |
 | `notifications.dismiss` | `ids` list | `{ dismissed }` | none | the row leaves the inbox and counts as seen |
 | `notifications.answer_self_edit` | `approval_id` *req*; `decision` *req* (`approve`, `reject`) | `{ ok }` | `self_edit_not_found`, `self_edit_conflict` | Answers only a retained approval card in the visible session at its current attempt and proof pins; missing/private cards return 404 and stale cards return 409 |

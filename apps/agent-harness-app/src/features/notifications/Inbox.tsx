@@ -10,6 +10,7 @@ import { SelfEditApprovalCards, useSelfEditApprovalEvents } from "./SelfEditAppr
 import { useAskNotices } from "./AskNotices";
 import { useDismiss, useMarkSeen, useNotificationEvents, useNotifications, usePresence } from "./Notifications";
 import type { NotificationItem } from "./Notifications";
+import { NotificationSessionKind } from "@agent-harness/protocol/NotificationKinds";
 import { Tip } from "../sidebar/Tip";
 
 
@@ -21,9 +22,24 @@ export function NotificationSync() {
   return null;
 }
 
+export function sessionLine(item: NotificationItem, t: (id: string, values?: Record<string, string>) => string): string | null {
+  if (item.sessionKind === null) return null;
+  const kind = t(
+    item.sessionKind === NotificationSessionKind.Council ? "app.notifications.kindCouncil"
+      : item.sessionKind === NotificationSessionKind.Project ? "app.notifications.kindProject"
+      : item.sessionKind === NotificationSessionKind.SubAgent ? "app.notifications.kindSubAgent"
+      : "app.notifications.kindChat",
+  );
+  const title = item.sessionTitle ?? t("app.notifications.untitled");
+  return item.projectName === null && item.sessionKind !== NotificationSessionKind.Project
+    ? t("app.notifications.session", { kind, title })
+    : t("app.notifications.sessionInProject", { kind, project: item.projectName ?? "", title });
+}
+
 function Row({ item, onOpen, onDismiss }: { item: NotificationItem; onOpen: (item: NotificationItem) => void; onDismiss: (id: string) => void }) {
   const { engine } = useLocalization();
   const display = useDisplayFormat();
+  const line = sessionLine(item, (id, values) => engine.t(id as never, values as never));
   return (
     <li data-notification={item.id} data-seen={item.seenAt === null ? "false" : "true"} className="flex items-center gap-1">
       <button
@@ -32,6 +48,7 @@ function Row({ item, onOpen, onDismiss }: { item: NotificationItem; onOpen: (ite
         className="flex min-w-0 flex-1 flex-col items-start rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <span className={item.seenAt === null ? "font-medium" : "text-muted-foreground"}>{item.title}</span>
+        {line === null ? null : <span className="max-w-full truncate text-xs text-foreground/80" title={line}>{line}</span>}
         <span className="text-xs text-muted-foreground">{display.formatRelative(item.createdAt)}</span>
       </button>
       <Button variant="ghost" size="icon-xs" aria-label={engine.t("app.notifications.dismiss", { title: item.title })} onClick={() => onDismiss(item.id)}>

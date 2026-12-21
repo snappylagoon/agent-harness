@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { AgentError } from "@agent-harness/client-sdk";
+import { AgentError, DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { createQueryClient } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -54,7 +54,7 @@ describe("initial project session tabs", () => {
     const doc = getLayout(scope);
     const sessionId = doc.projectSetup!.sessionId;
     expect(Object.values(doc.panes).map((pane) => pane.kind)).toEqual([PaneKind.Tasks, PaneKind.Chat]);
-    expect((await demo.client.sessions.agent.get({ sessionId })).binding?.agentId).toBe("orchestrator");
+    expect((await demo.client.sessions.agent.get({ sessionId })).binding?.agentId).toBe(DEFAULT_PROJECT_AGENT);
     expect((await demo.client.sessions.project.get({ sessionId })).project?.id).toBe(project.id);
     expect((await demo.client.sessions.get({ sessionId })).turnCount).toBe(0);
     expect(Object.keys(getLayout(GLOBAL_WORKSPACE).panes)).toHaveLength(0);

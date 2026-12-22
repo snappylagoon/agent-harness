@@ -7,5 +7,5 @@ export type { CouncilBoardPreset } from "./Config";
 export * from "./Personalities";
 export { usesNativeHarness } from "./Config";
 export { COUNCIL_SKILL_LIMIT } from "./Config";
-export { MemberStatus, CouncilQuestionStatus, RunPhase, isLegacyBackgroundRun } from "./Run";
-export type { CouncilQuestion, CouncilRun, MemberState, Reply, RunState } from "./Run";
+export { MemberStatus, CouncilQuestionStatus, RunPhase, JoinIsolation, DEFAULT_ISOLATION, isLegacyBackgroundRun, readJoin } from "./Run";
+export type { CouncilQuestion, CouncilRun, JoinMember, JoinIsolationValue, Reply, RunPhaseValue } from "./Run";

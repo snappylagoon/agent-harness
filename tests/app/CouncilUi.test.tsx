@@ -8,7 +8,7 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { AiQuestionAskSchema } from "@agent-harness/core/ask/index";
 import { chat, type } from "./ComposerUi";
 import { COUNCIL_CONFIGURE_COMMAND, PersonalityCollection, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
-import type { CouncilBoardPreset, CouncilRun, RunState } from "@agent-harness/plugin-council/Ui";
+import type { CouncilBoardPreset, CouncilRun, JoinMember } from "@agent-harness/plugin-council/Ui";
 import { activeCouncil } from "@agent-harness/app/features/council/Council";
 import { CouncilSettings } from "@agent-harness/app/features/council/CouncilSettings";
 import { CouncilModelPicker } from "@agent-harness/app/features/council/CouncilModelPicker";
@@ -38,10 +38,10 @@ afterEach(cleanup);
 
 describe("Council app boundary", () => {
   test.each([
-    [RunPhase.Queued, true], [RunPhase.Deliberating, true], [RunPhase.Synthesizing, true],
-    [RunPhase.Completed, false], [RunPhase.Failed, false], [RunPhase.Canceled, false],
+    [RunPhase.FanningOut, true], [RunPhase.Waiting, true],
+    [RunPhase.HandedOver, false], [RunPhase.Failed, false], [RunPhase.Canceled, false],
   ])("%s determines active controls", (phase, active) => {
-    expect(activeCouncil({ phase } as RunState)).toBe(active);
+    expect(activeCouncil({ phase })).toBe(active);
   });
 
   test.each(['job="run-1"', "job=run-1"])("attributes Council result from %s", (attribute) => {
@@ -245,25 +245,31 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
   const { client } = createDemoBackend({ validate: true });
   const { session } = await client.sessions.create({});
   const list = offerCouncil(client);
+  const preset = builtInPreset("ask", "test:model")!;
+  const members: JoinMember[] = [
+    { index: 0, sessionId: "child-1", status: MemberStatus.Completed, reply: { text: "Run the rollout on staging.", childSessionId: "child-1", model: "test:review-model", totalTokens: 118_100, elapsedMs: 229_000, endedAt: "2026-12-20T13:51:00Z" } },
+    { index: 1, status: MemberStatus.Completed, reply: { text: "Keep rollback ready.", totalTokens: 1200 } },
+    { index: 2, status: MemberStatus.TimedOut },
+  ];
+  // The join record the engine writes: the chair answer is the turn's own text, not a field of the run.
   const run: CouncilRun = {
-    id: "council-run", focus: "Check the deployment", preset: builtInPreset("ask", "test:model")!,
-    brief: { context: "" },
-    startedAt: Date.parse("2026-12-20T13:47:00Z"),
-    synthesisStartedAt: Date.parse("2026-12-20T13:50:54Z"),
-    memberSessions: { 0: "child-1" },
+    id: "council-run", turnId: "turn-1", phase: RunPhase.HandedOver, members, minimumReplies: 2, wrapUpSeconds: 120, readOnly: false, isolation: "shared",
+    focus: "Check the deployment", preset, brief: { context: "" }, startedAt: Date.parse("2026-12-20T13:47:00Z"),
+  };
+  // A run stored before the join record: it still renders, with the chair answer it stored.
+  const oldStored = {
+    id: "council-run", focus: "Check the deployment", preset, brief: { context: "" }, mode: "background",
+    startedAt: Date.parse("2026-12-20T13:47:00Z"), synthesisStartedAt: Date.parse("2026-12-20T13:50:54Z"), memberSessions: { 0: "child-1" },
     state: {
-      phase: RunPhase.Completed, answer: { text: "The chair recommends staging.", model: "test:chair-model", totalTokens: 700, elapsedMs: 6_000, endedAt: "2026-12-20T13:51:00Z" },
-      members: [
-        { status: MemberStatus.Completed, reply: { text: "Run the rollout on staging.", childSessionId: "child-1", model: "test:review-model", totalTokens: 118_100, elapsedMs: 229_000, endedAt: "2026-12-20T13:51:00Z" } },
-        { status: MemberStatus.Completed, reply: { text: "Keep rollback ready.", totalTokens: 1200 } },
-        { status: MemberStatus.TimedOut },
-      ],
+      phase: "completed", answer: { text: "The chair recommends staging.", model: "test:chair-model", totalTokens: 700, elapsedMs: 6_000, endedAt: "2026-12-20T13:51:00Z" },
+      members: members.map(({ index: _index, sessionId: _session, ...member }) => member),
     },
   };
-  const collection = spyOn(client.pluginData, "collection").mockReturnValue({ all: async function* () { yield { data: run }; } } as never);
+  const stored = mode === "background" ? oldStored : run;
+  const collection = spyOn(client.pluginData, "collection").mockReturnValue({ all: async function* () { yield { data: stored }; } } as never);
   const marker = '<council_result job="council-run">\nThe chair recommends staging.\n</council_result>';
   const inline = mode !== "background";
-  const text = mode === "legacy" ? marker : run.state.phase === RunPhase.Completed ? run.state.answer.text : "";
+  const text = mode === "legacy" ? marker : "The chair recommends staging.";
   const turn = viewOfLive(emptyLiveTurn(inline ? "Check the deployment" : marker, "council-result"), "council-result");
   const inspection = {
     callId: "read-reply", toolUseId: "read-reply", name: AGENT_SESSION, input: { target: "child-1" },
@@ -290,7 +296,7 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
       </QueryClientProvider>
     </ClientProvider>);
     if (mode === "conversation") {
-      const chair = ui.getByRole("button", { name: "Starting Chair Synthesis · Worked for 6s" });
+      const chair = ui.getByRole("button", { name: /^Starting Chair Synthesis/ });
       expect(chair.getAttribute("aria-expanded")).toBe("false");
       expect(ui.queryByRole("button", { name: "Read messages from Analyst" })).toBeNull();
       fireEvent.click(chair);
@@ -305,8 +311,8 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
     const message = ui.getByRole("button", { name: "Message from Council" });
     expect(message.getAttribute("aria-expanded")).toBe("false");
     expect(ui.queryByRole("region", { name: "Council member replies" })).toBeNull();
-    expect(ui.getByText(/^Chair · chair-model · 700 tokens · Ended .+ · 6s$/)).toBeTruthy();
-    expect(ui.getByText("Council total · 120k reported tokens · 4m 0s")).toBeTruthy();
+    expect(ui.queryByText(/^Chair · chair-model · 700 tokens · Ended .+ · 6s$/) !== null).toBe(mode === "background");
+    expect(ui.queryByText("Council total · 120k reported tokens · 4m 0s") !== null).toBe(mode === "background");
     expect(ui.getByRole("button", { name: "View run" })).toBeTruthy();
     fireEvent.click(message);
     const replyRegion = await ui.findByRole("region", { name: "Council member replies" });
@@ -510,9 +516,8 @@ test("a Council member’s question follows the starting input in the transcript
       if (scopeId === undefined) return;
       const { session } = await client.sessions.get({ sessionId: scopeId });
       const data: CouncilRun = {
-        id: "council-run", focus: "Check the deployment", preset: builtInPreset("code-plan", "test:model")!, startedAt: 1, mode: "background",
+        id: "council-run", focus: "Check the deployment", preset: builtInPreset("code-plan", "test:model")!, startedAt: 1, mode: "background", turnId: "turn-1", phase: RunPhase.Waiting, members: [{ index: 0, status: MemberStatus.Pending }], minimumReplies: 1, wrapUpSeconds: 120, readOnly: false, isolation: "shared",
         brief: { context: "", origin: { timelineId: session.activeTimelineId!, turnId: null } },
-        state: { phase: RunPhase.Deliberating, members: [{ status: MemberStatus.Pending }] },
         questions: [{
           id: "question-one", status: CouncilQuestionStatus.Pending, text: "Which environment?",
           afterTurnId: null, askedAt: 2, memberIndex: 0, model: "test:actual-model",

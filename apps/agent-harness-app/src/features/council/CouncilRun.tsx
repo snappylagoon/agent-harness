@@ -24,8 +24,8 @@ import { activeCouncil, memberLabel } from "./Council";
 import { useCouncilAvailable, useCouncilRun } from "./useCouncil";
 
 const PHASE_LABEL = {
-  [RunPhase.Queued]: "Queued", [RunPhase.Deliberating]: "Members working", [RunPhase.Synthesizing]: "Chair preparing answer",
-  [RunPhase.Completed]: "Completed", [RunPhase.Failed]: "Failed", [RunPhase.Canceled]: "Canceled",
+  [RunPhase.FanningOut]: "Starting members", [RunPhase.Waiting]: "Members working", [RunPhase.HandedOver]: "Chair answering",
+  [RunPhase.Failed]: "Failed", [RunPhase.Canceled]: "Canceled",
 };
 
 export function CouncilReplyMetadata({ label, reply, fallbackModel }: {
@@ -46,10 +46,10 @@ export function CouncilReplyMetadata({ label, reply, fallbackModel }: {
 }
 
 export function CouncilTotals({ run }: { readonly run: CouncilRun }) {
-  if (run.state.phase !== RunPhase.Completed) return null;
-  const { answer, members } = run.state;
+  const { answer, members } = run;
+  if (answer === undefined) return null;
   const counts = [answer.totalTokens, ...members.map((member) =>
-    member.status === MemberStatus.Completed ? member.reply.totalTokens : undefined)];
+    member.reply?.totalTokens)];
   const reported = counts.filter((count) => count !== undefined);
   const total = reported.reduce((sum, count) => sum + count, 0);
   const took = answer.endedAt === undefined || run.startedAt === undefined ? NaN
@@ -62,9 +62,8 @@ export function CouncilTotals({ run }: { readonly run: CouncilRun }) {
 }
 
 function RunSummary({ run }: { readonly run: CouncilRun }) {
-  const members = "members" in run.state ? run.state.members : [];
-  const settled = members.filter((member) => member.status !== MemberStatus.Pending).length;
-  return <span role="status">{PHASE_LABEL[run.state.phase]} · {settled}/{run.preset.count} members settled</span>;
+  const settled = run.members.filter((member) => member.status !== MemberStatus.Pending).length;
+  return <span role="status">{PHASE_LABEL[run.phase]} · {settled}/{run.preset.count} members settled</span>;
 }
 
 function StopCouncil({ run, sessionId }: { readonly run: CouncilRun; readonly sessionId: string }) {
@@ -73,7 +72,7 @@ function StopCouncil({ run, sessionId }: { readonly run: CouncilRun; readonly se
     const result = await client.commands.run({ sessionId, command: "council:stop", arguments: `run="${run.id.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"` });
     if (result.kind === "action" && !result.ok) throw new Error(result.message);
   } });
-  if (!activeCouncil(run.state)) return null;
+  if (!activeCouncil(run)) return null;
   return <>
     <Button type="button" size="sm" variant="outline" disabled={stop.isPending} onClick={() => stop.mutate()}>{stop.isPending ? "Stopping…" : "Stop Council"}</Button>
     {stop.isError ? <p role="alert" className="text-destructive">{messageOf(stop.error)}</p> : null}
@@ -81,8 +80,8 @@ function StopCouncil({ run, sessionId }: { readonly run: CouncilRun; readonly se
 }
 
 function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessionId: string }) {
-  const members = "members" in run.state ? run.state.members : [];
-  const answer = run.state.phase === RunPhase.Completed ? run.state.answer : null;
+  const members = run.members;
+  const answer = run.answer ?? null;
   const chairSessionId = answer?.childSessionId;
   return <div className="space-y-4 text-sm">
     <div className="flex flex-wrap items-center gap-3"><RunSummary run={run} />{isLegacyBackgroundRun(run) ? null : <StopCouncil run={run} sessionId={sessionId} />}<RetryCouncil run={run} sessionId={sessionId} /></div>
@@ -93,17 +92,17 @@ function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessio
       <dt>Minimum replies</dt><dd>{run.preset.minimumReplies}</dd>
     </dl>
     {run.brief.context === "" ? null : <details><summary className="cursor-pointer">Saved context</summary><pre className="whitespace-pre-wrap break-words text-xs">{run.brief.context}</pre></details>}
-    {run.state.phase === RunPhase.Failed ? <p role="alert">Council failed: {run.state.failure.kind === "quorum" ? "too few successful replies" : run.state.failure.kind === "chair" ? "the chair could not prepare an answer" : "the worker was lost"}. Saved replies are below.</p> : null}
+    {run.phase === RunPhase.Failed ? <p role="alert">Council failed: too few successful replies. Saved replies are below.</p> : null}
     {run.preset.members.map((member, index) => {
       const state = members[index];
       return <section key={index} className="space-y-2 rounded border p-3">
         <h3 className="font-medium">{memberLabel(member)}</h3>
         <p className="text-xs text-muted-foreground">{state?.status ?? MemberStatus.Pending}</p>
-        {state?.status === MemberStatus.Completed ? <>
+        {state?.status === MemberStatus.Completed && state.reply !== undefined ? <>
           <Markdown>{state.reply.text}</Markdown>
           <CouncilReplyMetadata label={member.role ?? "Member"} reply={state.reply} fallbackModel={member.model} />
           {state.reply.costUsd === undefined ? null : <p className="text-xs">Usage: ${state.reply.costUsd.toFixed(4)}</p>}
-          {state.reply.childSessionId === undefined ? null : <button type="button" className="underline" onClick={() => navigate(`${SESSIONS_ROUTE}/${encodeURIComponent(state.reply.childSessionId!)}`)}>Open member session</button>}
+          {(state.sessionId ?? state.reply.childSessionId) === undefined ? null : <button type="button" className="underline" onClick={() => navigate(`${SESSIONS_ROUTE}/${encodeURIComponent((state.sessionId ?? state.reply?.childSessionId)!)}`)}>Open member session</button>}
         </> : state?.status === MemberStatus.Failed ? <p role="alert">{state.reason}</p> : null}
       </section>;
     })}
@@ -133,7 +132,7 @@ export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; rea
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
   const dock = useFlag("dockEnabled");
-  const memberSessions = Object.values(run.memberSessions ?? {});
+  const memberSessions = run.members.flatMap((member) => member.sessionId === undefined ? [] : [member.sessionId]);
   const delegates = useDelegatesOfRoot(open && memberSessions.length > 0 ? sessionId : null).query.data;
   return <Trace data-tool="council">
     <TraceCollapsible open={open} onOpenChange={setOpen}>
@@ -146,10 +145,10 @@ export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; rea
       <TraceCollapsibleContent className="space-y-2 text-sm">
         {memberSessions.length === 0 ? null : <ul className="space-y-1">
           {run.preset.members.map((member, index) => {
-            const childId = run.memberSessions?.[index];
+            const state = run.members[index];
+            const childId = state?.sessionId;
             if (childId === undefined) return null;
             const delegate = delegates?.find(({ id }) => id === childId);
-            const state = "members" in run.state ? run.state.members[index] : undefined;
             const name = memberLabel(member);
             return <li key={childId} className="flex items-center gap-2 text-sm">
               <button type="button" className="underline" onClick={() => navigate(`${SESSIONS_ROUTE}/${encodeURIComponent(childId)}`)}>{name}</button>
@@ -173,9 +172,9 @@ export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; rea
 export function CouncilQuestionRow({ run, question, sessionId }: { readonly run: CouncilRun; readonly question: CouncilQuestion; readonly sessionId: string }) {
   const [open, setOpen] = useState(true);
   const member = run.preset.members[question.memberIndex];
-  const state = "members" in run.state ? run.state.members[question.memberIndex] : undefined;
-  const savedModel = question.model || (state?.status === MemberStatus.Completed ? state.reply.model : undefined) || member?.model;
-  const childId = run.memberSessions?.[question.memberIndex];
+  const state = run.members[question.memberIndex];
+  const savedModel = question.model || state?.reply?.model || member?.model;
+  const childId = state?.sessionId;
   const { query } = useDelegatesOfRoot(open && !savedModel && childId !== undefined ? sessionId : null);
   const model = savedModel || query.data?.find(({ id }) => id === childId)?.model;
   const identity = member?.role ?? (member?.kind === MemberKind.Agent ? member.agentId : "Member");

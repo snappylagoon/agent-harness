@@ -1,6 +1,6 @@
 # Code-navigation plugin (`plugin-code-graph`): plan
 
-Status: Plan (nothing built), written 2026-12-22. Concrete design for `packages/plugin-code-graph` (`@agent-harness/plugin-code-graph`, plugin id `code-graph`): a bundled read-only code-navigation plugin that gives agents edit-ready `<line>\t<code>` call spines, blast-radius analysis with residual lexical verification, and worktree-shared incremental indexing across session folders and multi-repo projects. Evidence base: [the eight-repository comparison](research/2026-12-22-code-graph-navigation-comparison.md).
+Status: Built (`cg0` to `cg4` and documentation in [CODE_GRAPH.md](../CODE_GRAPH.md), 2026-12-22): `packages/plugin-code-graph` (`@agent-harness/plugin-code-graph`, plugin id `code-graph`) with the three pure state machines, proportional `<22,000`-char `<line>\t<code>` `explore` spine + off-spine skeletons, Tier-0 TS/JS and polyglot extractors with `surface_sha` early cutoff, `bun:sqlite` WAL+FTS5 per-family store with content-addressed worktree sharing, `impact` blast radius with `rg` lexical residual cross-check and `unknown` zero-caller risk protection, Cordis/EventBus/HTTP framework synthesizers, and deployment/module registration. Open: `cg5` (live model benchmark report in `docs/specs/reports/`) and `cg6` (optional sidecar Tree-sitter `.wasm` pack and SCIP protobuf overlay). Evidence base: [the eight-repository comparison](research/2026-12-22-code-graph-navigation-comparison.md).
 
 ---
 

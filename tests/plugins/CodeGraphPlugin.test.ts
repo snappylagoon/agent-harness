@@ -133,13 +133,15 @@ describe("plugin-code-graph end-to-end", () => {
     });
 
     const kernel = await bootHarness({
+      builtins: {
+        "workspace-stub": workspaceStub,
+      },
       modules: modulesOf({
-        "stub:workspace": workspaceStub,
-        "@agent-harness/plugin-code-graph": codeGraphModule,
+        "@agent-harness/plugin-code-graph/CodeGraph": codeGraphModule,
       }),
       plugins: [
-        { id: "workspace-stub", module: "stub:workspace", enabled: true },
-        { id: CODE_GRAPH_PLUGIN, module: "@agent-harness/plugin-code-graph", enabled: true, options: { dataDir } },
+        { id: "workspace-stub", module: "cordis:workspace-stub", enabled: true },
+        { id: CODE_GRAPH_PLUGIN, module: "@agent-harness/plugin-code-graph/CodeGraph", enabled: true, options: { dataDir } },
       ],
     });
     kernels.push(kernel);

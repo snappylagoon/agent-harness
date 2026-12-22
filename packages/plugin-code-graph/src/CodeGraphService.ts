@@ -338,7 +338,7 @@ export class CodeGraphService {
     return formatExploreOutput({
       state: state.phase,
       repo: resolved.target.name,
-      headSha: snapshot.headSha,
+      ...(snapshot.headSha === null ? {} : { headSha: snapshot.headSha }),
       query,
       files: renderFiles,
       spineHops: spine.hops,
@@ -472,7 +472,7 @@ export class CodeGraphService {
     return formatImpactOutput({
       state: state.phase,
       repo: resolved.target.name,
-      headSha: snapshot.headSha,
+      ...(snapshot.headSha === null ? {} : { headSha: snapshot.headSha }),
       targetLabel,
       targets: targetList,
       blast,
@@ -527,7 +527,7 @@ export class CodeGraphService {
     return formatOutlineOutput({
       state: state.phase,
       repo: resolved.target.name,
-      headSha: snapshot.headSha,
+      ...(snapshot.headSha === null ? {} : { headSha: snapshot.headSha }),
       pathPrefix: cleanPrefix || ".",
       files: items,
       omittedFiles: Math.max(0, depthFiltered.length - shown.length),

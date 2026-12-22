@@ -24,19 +24,19 @@ export interface ExploreFileRenderInput {
 export interface FormatExploreInput {
   readonly state: string;
   readonly repo: string;
-  readonly headSha: string | null;
+  readonly headSha?: string;
   readonly query: string;
   readonly files: readonly ExploreFileRenderInput[];
   readonly spineHops: readonly SpineHop[];
   readonly dynamicBoundaries: readonly DynamicBoundary[];
-  readonly blastSummary?: string | null;
+  readonly blastSummary?: string;
   readonly maxChars?: number;
 }
 
 export interface FormatImpactInput {
   readonly state: string;
   readonly repo: string;
-  readonly headSha: string | null;
+  readonly headSha?: string;
   readonly targetLabel: string;
   readonly targets: readonly SymbolNodeRow[];
   readonly blast: BlastRadiusResult;
@@ -56,7 +56,7 @@ export interface OutlineFileItem {
 export interface FormatOutlineInput {
   readonly state: string;
   readonly repo: string;
-  readonly headSha: string | null;
+  readonly headSha?: string;
   readonly pathPrefix: string;
   readonly files: readonly OutlineFileItem[];
   readonly omittedFiles: number;
@@ -183,7 +183,7 @@ export function formatExploreOutput(input: FormatExploreInput): string {
     const headerYaml = yamlText({
       state: input.state,
       repo: input.repo,
-      head_sha: input.headSha,
+      head_sha: input.headSha ?? null,
       files_shown: kept.length,
       files_omitted: allOmitted.length,
       stale_files: staleFiles,
@@ -225,7 +225,7 @@ export function formatImpactOutput(input: FormatImpactInput): string {
   const header = yamlText({
     state: input.state,
     repo: input.repo,
-    head_sha: input.headSha,
+    head_sha: input.headSha ?? null,
     target: input.targetLabel,
     matched_symbols: input.targets.map((t) => `${t.name} (${t.relPath}:${t.startLine})`),
     epistemic: {
@@ -269,7 +269,7 @@ export function formatOutlineOutput(input: FormatOutlineInput): string {
   const header = yamlText({
     state: input.state,
     repo: input.repo,
-    head_sha: input.headSha,
+    head_sha: input.headSha ?? null,
     path: input.pathPrefix || ".",
     files_shown: input.files.length,
     files_omitted: input.omittedFiles,

@@ -125,6 +125,7 @@
     "@agent-harness/plugin-storage": "workspace:*",
     "@agent-harness/plugin-data": "workspace:*",
     "@agent-harness/plugin-notes-data": "workspace:*",
+    "@agent-harness/plugin-code-graph": "workspace:*",
     "@agent-harness/plugin-code-review": "workspace:*",
     "@agent-harness/plugin-council": "workspace:*",
     "@agent-harness/plugin-issue-gate": "workspace:*",

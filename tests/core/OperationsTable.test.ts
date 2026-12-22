@@ -25,14 +25,15 @@ const TABLE: readonly (readonly [OperationId, string, string, readonly string[],
   ["decisions.classify", "decisions", "op_decisions_classify", [Decision, Chat], { maxOutputTokens: 512, temperature: 0.1 }],
   ["permission.check", "permission", "op_decide", [Decision, Chat], { maxOutputTokens: 512, temperature: 0.1 }],
   ["summaries.session", "summaries", "op_summaries_session", [Chat], {}],
+  ["compaction.context", "compaction", "op_summaries_session", [Chat], {}],
   ["summaries.turn", "summaries", "op_summaries_turn", [Chat], {}],
   ["catalogue.select", "catalogue", "op_catalogue_select", [Rerank, Decision, Chat], { maxOutputTokens: 512, temperature: 0.1 }],
 ];
 
 describe("the operations table", () => {
-  test("it lists the ten operations of the six aspects, and nothing else", () => {
+  test("it lists the eleven operations of the seven aspects, and nothing else", () => {
     expect([...OPERATION_IDS]).toEqual(TABLE.map(([id]) => id));
-    expect([...ASPECT_IDS]).toEqual(["title", "memory", "decisions", "permission", "summaries", "catalogue"]);
+    expect([...ASPECT_IDS]).toEqual(["title", "memory", "decisions", "permission", "summaries", "compaction", "catalogue"]);
     expect(new Set(OPERATION_PROMPT_IDS).size).toBe(OPERATION_PROMPT_IDS.length);
   });
 
@@ -52,7 +53,7 @@ describe("the operations table", () => {
     ["a value out of range", "memory.recall", { candidates: 101 }],
     ["a camelCase spelling", "memory.recall", { maxItems: 3 }],
     ["a label mode that does not exist", "memory.extract", { labels: { mode: "any" } }],
-    ["an unknown strategy", "summaries.session", { strategy: "truncate" }],
+    ["an unknown strategy", "compaction.context", { strategy: "truncate" }],
     ["a key of another operation", "memory.resolve", { sources: "tenant" }],
   ] as const)("the option schema refuses %s", (_name, id, options) => {
     expect(OPERATIONS[id].optionsSchema.safeParse(options).success).toBe(false);
@@ -63,7 +64,7 @@ describe("the operations table", () => {
     ["memory.extract", { kinds: ["fact"], max_items: 5, visibility: "owner", labels: { mode: "off" } }],
     ["memory.recall", { sources: "tenant", candidates: 10, min_relevance: 0.2, max_items: 3, max_tokens: 100, judge: false }],
     ["memory.resolve", { same_above: 0.9, ask_above: 0.4, candidates: 3 }],
-    ["summaries.session", { strategy: "window", window_tokens: 1000, keep_recent_turns: 1, over_ratio: 0.5, keep_recent_batches: 2 }],
+    ["compaction.context", { strategy: "window", window_tokens: 1000, keep_recent_turns: 1, over_ratio: 0.5, keep_recent_batches: 2 }],
     ["catalogue.select", { recent: 4, recent_chars: 200 }],
   ] as const)("the option schema of %s takes its knobs", (id, options) => {
     expect(OPERATIONS[id].optionsSchema.parse(options)).toEqual(options as never);
@@ -75,8 +76,8 @@ describe("the operations table", () => {
     }
   });
 
-  test("the summaries defaults are the ones the default graphs use", () => {
-    expect(OPERATIONS["summaries.session"].optionDefaults).toEqual({
+  test("the compaction defaults are the ones the default graphs use", () => {
+    expect(OPERATIONS["compaction.context"].optionDefaults).toEqual({
       over_ratio: OVER_RATIO,
       keep_recent_turns: KEEP_RECENT_TURNS,
       keep_recent_batches: KEEP_RECENT_BATCHES,

@@ -12,6 +12,7 @@ import {
   MemoryRecallOptionsSchema,
   MemoryResolveOptionsSchema,
   RECALL_SOURCES,
+  CompactionOptionsSchema,
   SessionSummaryOptionsSchema,
   TitleOptionsSchema,
   TurnSummaryOptionsSchema,
@@ -151,6 +152,17 @@ const ENTRIES = [
     enabled: false,
     inherits: true,
     options: SessionSummaryOptionsSchema,
+    optionDefaults: {},
+  }),
+  entry({
+    aspect: "compaction",
+    operation: "context",
+    prompt: "op_summaries_session",
+    endpoints: [Chat],
+    defaults: {},
+    enabled: false,
+    inherits: true,
+    options: CompactionOptionsSchema,
     optionDefaults: { over_ratio: 0.7, keep_recent_turns: 2, keep_recent_batches: 3 },
   }),
   entry({
@@ -183,7 +195,7 @@ export const OPERATIONS = Object.freeze(Object.fromEntries(ENTRIES.map((operatio
 export type OperationId = keyof typeof OPERATIONS;
 export const OPERATION_IDS = Object.freeze(ENTRIES.map((operation) => operation.id)) as readonly OperationId[];
 
-export const ASPECT_IDS = ["title", "memory", "decisions", "permission", "summaries", "catalogue"] as const;
+export const ASPECT_IDS = ["title", "memory", "decisions", "permission", "summaries", "compaction", "catalogue"] as const;
 export type AspectId = (typeof ASPECT_IDS)[number];
 
 const aspectOptions = {
@@ -192,6 +204,7 @@ const aspectOptions = {
   decisions: GuidanceOptionsSchema,
   permission: GuidanceOptionsSchema,
   summaries: SessionSummaryOptionsSchema,
+  compaction: CompactionOptionsSchema,
   catalogue: CatalogueOptionsSchema,
 } as const satisfies Record<AspectId, z.ZodType>;
 

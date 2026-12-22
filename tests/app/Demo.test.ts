@@ -155,3 +155,57 @@ describe("the seen marker", () => {
     expect(after!.agentState).not.toBe("done");
   });
 });
+
+describe("demo backend: git.* working tree", () => {
+  const target = (sessionId: string) => ({ sessionId });
+  const withRepo = async () => {
+    const { client } = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [String.raw`C:\Work\shop-repo`] });
+    const session = (await client.sessions.create({ title: "In shop", project: project.id })).session.id;
+    const repo = (await client.git.status({ target: target(session) })).repos[0]!;
+    return { client, session, repo };
+  };
+
+  test("git.status answers the protocol shape and starts with staged, unstaged and untracked files", async () => {
+    const { client, session, repo } = await withRepo();
+    const result = await client.git.status({ target: target(session) });
+    const wire = toWire(METHODS["git.status"].result, result);
+    expect(METHODS["git.status"].result.safeParse(wire).success).toBe(true);
+    expect(repo.files.map((file) => [file.path, file.stagedStatus, file.unstagedStatus])).toEqual([
+      ["src/index.ts", null, "modified"], ["src/Feature.ts", "added", null], ["README.md", "modified", "modified"], ["notes/todo.md", null, "untracked"],
+    ]);
+  });
+
+  test("stage, unstage, commit and discard mutate the tree; the diff and the message answer the protocol shape", async () => {
+    const { client, session, repo } = await withRepo();
+    const t = target(session);
+    const staged = await client.git.stage({ target: t, repo: repo.path, paths: ["src/index.ts"] });
+    expect(staged.files.find((file) => file.path === "src/index.ts")?.stagedStatus).toBe("modified");
+    const unstaged = await client.git.unstage({ target: t, repo: repo.path, paths: ["src/index.ts"] });
+    expect(unstaged.files.find((file) => file.path === "src/index.ts")?.stagedStatus).toBeNull();
+
+    const diff = await client.git.diff({ target: t, repo: repo.path, scope: "all" });
+    expect(METHODS["git.diff"].result.safeParse(toWire(METHODS["git.diff"].result, diff)).success).toBe(true);
+    const message = await client.git.commitMessage({ target: t, repo: repo.path, scope: "staged" });
+    expect(message.message.length).toBeGreaterThan(0);
+
+    const committed = await client.git.commit({ target: t, repo: repo.path, message: "Add feature", stageAll: true });
+    expect(METHODS["git.commit"].result.safeParse(toWire(METHODS["git.commit"].result, committed)).success).toBe(true);
+    expect(committed.status.files).toEqual([]);
+    await expect(client.git.commit({ target: t, repo: repo.path, message: "again" })).rejects.toMatchObject({ code: "nothing_to_commit" });
+  });
+
+  test("a turn that runs refuses a mutation with turn_in_progress", async () => {
+    const { client, session, repo } = await withRepo();
+    const started = await client.turns.start({ sessionId: session, message: "hello" });
+    expect(started.turn).toBeDefined();
+    await expect(client.git.stage({ target: target(session), repo: repo.path })).rejects.toMatchObject({ code: "turn_in_progress" });
+  });
+
+  test("git.branches.create switches the branch", async () => {
+    const { client, session, repo } = await withRepo();
+    const created = await client.git.branches.create({ target: target(session), repo: repo.path, name: "feat/new" });
+    expect(created.branch).toBe("feat/new");
+    await expect(client.git.branches.create({ target: target(session), repo: repo.path, name: "bad..name" })).rejects.toMatchObject({ code: "invalid_input" });
+  });
+});

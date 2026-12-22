@@ -173,7 +173,7 @@ export async function branchesSwitch(host: BranchesHost, input: BranchesSwitchIn
   return after;
 }
 
-async function resolveProjectGitFolders(
+export async function resolveProjectGitFolders(
   host: ProjectBranchesHost,
   input: { readonly caller: AiCaller; readonly projectId: string; readonly workspace?: string | undefined; readonly action: ProjectAction },
 ): Promise<{ readonly projectId: string; readonly workspace: string | null; readonly folders: readonly string[] }> {
@@ -229,4 +229,32 @@ export async function projectBranchesSwitch(host: ProjectBranchesHost, input: Pr
     await publishHostEvent(host, EventType.ProjectBranchSwitched, projectId, { project_id: projectId, workspace, repo: folder, from: before.current, to: after.current });
   }
   return after;
+}
+
+/** Whose git folders: one session's, or a project's root repos or one task folder. */
+export type GitTargetInput = { readonly sessionId: string } | { readonly projectId: string; readonly workspace?: string | undefined };
+
+export type ResolvedGitTarget = { readonly folders: readonly string[]; readonly sessionId: string | null; readonly projectId: string | null; readonly workspace: string | null };
+
+/** The git folders of a target, after the caller's access is checked (a change needs more than a view). */
+export async function resolveGitTarget(host: BranchesHost & ProjectBranchesHost, input: { readonly caller: AiCaller; readonly target: GitTargetInput; readonly write: boolean }): Promise<ResolvedGitTarget> {
+  if ("sessionId" in input.target) {
+    const sessionId = input.target.sessionId;
+    await host.withEnv(async (env) => await loadSession(env, sessionId, input.caller, { action: input.write ? SessionAction.Run : SessionAction.View }));
+    return { folders: await host.sessionGitFolders(sessionId), sessionId, projectId: null, workspace: null };
+  }
+  const found = await resolveProjectGitFolders(host, { caller: input.caller, projectId: input.target.projectId, workspace: input.target.workspace, action: input.write ? ProjectAction.Admin : ProjectAction.View });
+  return { folders: found.folders, sessionId: null, projectId: found.projectId, workspace: found.workspace };
+}
+
+/** A request refusal of a git call: a conflict (409) or a refused input (422). */
+export const gitRefusal = (conflict: boolean, code: string, message: string): Error => (conflict ? new SessionConflict(code, message, {}) : new SessionRefused(code, message, {}));
+export const isGitRefusal = (error: unknown): boolean => error instanceof SessionConflict || error instanceof SessionRefused;
+
+/** A mutation waits for the turns of the session: they may be editing the files. */
+export async function refuseWhileTurnRuns(host: BranchesHost, caller: AiCaller, sessionId: string): Promise<void> {
+  const turns = await host.listTurns({ caller, sessionId });
+  if (turns.items.some((turn) => !sessionTurnStateTerminal(turn.state))) {
+    throw new SessionConflict(AiErrorCode.TurnInProgress, "a turn of this session runs: wait for it to finish", {});
+  }
 }

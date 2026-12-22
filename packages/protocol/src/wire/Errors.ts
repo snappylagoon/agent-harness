@@ -50,6 +50,7 @@ const FORBIDDEN = [
 ] as const;
 
 const CONFLICT = [
+  "turn_in_progress", "nothing_to_commit", "git_failed",
   "self_edit_conflict",
   "session_state", "session_being_made", "session_type_exists", "session_type_in_use", "session_graph_fixed", "settings_version_conflict",
   "turn_in_flight", "timeline_exists", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
@@ -59,6 +60,7 @@ const CONFLICT = [
 ] as const;
 
 const REFUSED = [
+  "no_model_configured",
   "self_edit_invalid",
   "invalid_input", "invalid_cursor", "bad_cursor", "invalid_limit", "approval_needs_answer", "invalid_answer", "cancel_is_not_a_resolution",
   "conflicting_resolutions", "redirect_is_a_steer", "resolution_not_outstanding", "not_due", "not_a_steer", "not_a_user_message",
@@ -130,6 +132,7 @@ const LOOKUP: readonly (readonly [number, string])[] = [
 
 export const AI_ERROR_CODES = [
   "self_edit_invalid", "self_edit_not_found", "self_edit_conflict",
+  "turn_in_progress", "nothing_to_commit", "git_failed", "no_model_configured",
   "automation_script_not_found", "automation_resource_not_found", "browser_resource_not_found", "automation_authorization_required", "invalid_input",
   "agent_unresolved", "approval_denied", "approval_timeout", "approver_failed", "ask_failed", "auth_invalid", "auth_not_configured", "auth_required", "bad_secret_reference", "binary_file", "budget_spent", "canceled",
   "catalogue_unavailable", "cli_api_error", "cli_approval_unavailable", "cli_exit_code", "cli_no_result", "cli_not_found", "cli_route_unresolvable", "cli_route_unsupported", "cli_signed_out", "closed",

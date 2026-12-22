@@ -44,6 +44,9 @@
       "name": "projects"
     },
     {
+      "name": "git"
+    },
+    {
       "name": "approvals"
     },
     {
@@ -29512,6 +29515,3314 @@
             },
             "x-error-codes": [
               "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/status": {
+      "post": {
+        "operationId": "git_status",
+        "summary": "The working tree of each git folder of a target (a session, or a project root or task folder): branch, upstream, state and the changed files with their staged and unstaged status (at most 500, then `truncated`); at most two git calls per repo",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.status",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "description": "Only this folder; omit for all",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "target"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "repos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "description": "The folder, as the target reaches it"
+                              },
+                              "branch": {
+                                "description": "The checked out branch; null on a detached head",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "detached": {
+                                "type": "boolean"
+                              },
+                              "upstream": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "ahead": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      },
+                                      "behind": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "ahead",
+                                      "behind"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "merge_base": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "ref": {
+                                        "type": "string"
+                                      },
+                                      "behind_base": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "ref",
+                                      "behind_base"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "clean",
+                                  "dirty",
+                                  "merging",
+                                  "rebasing",
+                                  "cherry_picking"
+                                ]
+                              },
+                              "files": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "old_path": {
+                                      "description": "The old path of a rename",
+                                      "type": "string"
+                                    },
+                                    "staged_status": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "added",
+                                            "modified",
+                                            "deleted",
+                                            "renamed",
+                                            "copied",
+                                            "type_changed",
+                                            "untracked",
+                                            "conflicted"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "The change in the index; null when none"
+                                    },
+                                    "unstaged_status": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "added",
+                                            "modified",
+                                            "deleted",
+                                            "renamed",
+                                            "copied",
+                                            "type_changed",
+                                            "untracked",
+                                            "conflicted"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "The change in the working tree; null when none"
+                                    },
+                                    "added": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Lines added against HEAD; 0 for a binary file"
+                                    },
+                                    "removed": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Lines removed against HEAD; 0 for a binary file"
+                                    },
+                                    "binary": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "path",
+                                    "staged_status",
+                                    "unstaged_status",
+                                    "added",
+                                    "removed",
+                                    "binary"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "At most 500 files"
+                              },
+                              "truncated": {
+                                "type": "boolean"
+                              },
+                              "omitted": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "branch",
+                              "detached",
+                              "upstream",
+                              "merge_base",
+                              "state",
+                              "files",
+                              "truncated",
+                              "omitted"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "repos"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/diff": {
+      "post": {
+        "operationId": "git_diff",
+        "summary": "The parsed unified diff of one repo folder (or one `path`): `unstaged`, `staged` or `all` against HEAD; untracked files are all-added; each file cut at 1 MiB (`truncated`)",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.diff",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "unstaged",
+                      "staged",
+                      "all"
+                    ]
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo",
+                  "scope"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "added",
+                                  "modified",
+                                  "deleted",
+                                  "renamed"
+                                ]
+                              },
+                              "from": {
+                                "description": "The old path of a rename",
+                                "type": "string"
+                              },
+                              "added": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Lines added; null for a binary file"
+                              },
+                              "removed": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Lines removed; null for a binary file"
+                              },
+                              "binary": {
+                                "type": "boolean"
+                              },
+                              "hunks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "header": {
+                                      "type": "string",
+                                      "description": "The `@@ -a,b +c,d @@` line"
+                                    },
+                                    "lines": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "same",
+                                              "removed",
+                                              "added"
+                                            ]
+                                          },
+                                          "text": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "header",
+                                    "lines"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "truncated": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "status",
+                              "added",
+                              "removed",
+                              "binary",
+                              "hunks",
+                              "truncated"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "files"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/stage": {
+      "post": {
+        "operationId": "git_stage",
+        "summary": "Stage paths (`git add`) or every change; refused `turn_in_progress` while a turn of the session runs; answers the new status of the repo",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.stage",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "paths": {
+                    "description": "Paths relative to the repo; omit for all changes",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "The folder, as the target reaches it"
+                        },
+                        "branch": {
+                          "description": "The checked out branch; null on a detached head",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "detached": {
+                          "type": "boolean"
+                        },
+                        "upstream": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "ahead": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "behind": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "ahead",
+                                "behind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "merge_base": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "behind_base": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "ref",
+                                "behind_base"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "clean",
+                            "dirty",
+                            "merging",
+                            "rebasing",
+                            "cherry_picking"
+                          ]
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "old_path": {
+                                "description": "The old path of a rename",
+                                "type": "string"
+                              },
+                              "staged_status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "added",
+                                      "modified",
+                                      "deleted",
+                                      "renamed",
+                                      "copied",
+                                      "type_changed",
+                                      "untracked",
+                                      "conflicted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The change in the index; null when none"
+                              },
+                              "unstaged_status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "added",
+                                      "modified",
+                                      "deleted",
+                                      "renamed",
+                                      "copied",
+                                      "type_changed",
+                                      "untracked",
+                                      "conflicted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The change in the working tree; null when none"
+                              },
+                              "added": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Lines added against HEAD; 0 for a binary file"
+                              },
+                              "removed": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Lines removed against HEAD; 0 for a binary file"
+                              },
+                              "binary": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "staged_status",
+                              "unstaged_status",
+                              "added",
+                              "removed",
+                              "binary"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "At most 500 files"
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "omitted": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "branch",
+                        "detached",
+                        "upstream",
+                        "merge_base",
+                        "state",
+                        "files",
+                        "truncated",
+                        "omitted"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed, turn_in_progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed",
+              "turn_in_progress"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/unstage": {
+      "post": {
+        "operationId": "git_unstage",
+        "summary": "Unstage paths (`git restore --staged`) or everything; refused `turn_in_progress` while a turn of the session runs; answers the new status of the repo",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.unstage",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "paths": {
+                    "description": "Paths relative to the repo; omit for all changes",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "The folder, as the target reaches it"
+                        },
+                        "branch": {
+                          "description": "The checked out branch; null on a detached head",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "detached": {
+                          "type": "boolean"
+                        },
+                        "upstream": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "ahead": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "behind": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "ahead",
+                                "behind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "merge_base": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "behind_base": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "ref",
+                                "behind_base"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "clean",
+                            "dirty",
+                            "merging",
+                            "rebasing",
+                            "cherry_picking"
+                          ]
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "old_path": {
+                                "description": "The old path of a rename",
+                                "type": "string"
+                              },
+                              "staged_status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "added",
+                                      "modified",
+                                      "deleted",
+                                      "renamed",
+                                      "copied",
+                                      "type_changed",
+                                      "untracked",
+                                      "conflicted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The change in the index; null when none"
+                              },
+                              "unstaged_status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "added",
+                                      "modified",
+                                      "deleted",
+                                      "renamed",
+                                      "copied",
+                                      "type_changed",
+                                      "untracked",
+                                      "conflicted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The change in the working tree; null when none"
+                              },
+                              "added": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Lines added against HEAD; 0 for a binary file"
+                              },
+                              "removed": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Lines removed against HEAD; 0 for a binary file"
+                              },
+                              "binary": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "staged_status",
+                              "unstaged_status",
+                              "added",
+                              "removed",
+                              "binary"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "At most 500 files"
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "omitted": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "branch",
+                        "detached",
+                        "upstream",
+                        "merge_base",
+                        "state",
+                        "files",
+                        "truncated",
+                        "omitted"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed, turn_in_progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed",
+              "turn_in_progress"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/discard": {
+      "post": {
+        "operationId": "git_discard",
+        "summary": "Throw away working tree changes of named paths (`git restore --worktree`); named untracked files are deleted only with `include_untracked`; never `git clean`; a path outside the repo is `invalid_input`; refused `turn_in_progress` while a turn runs",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.discard",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "paths": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "include_untracked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo",
+                  "paths"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "The folder, as the target reaches it"
+                        },
+                        "branch": {
+                          "description": "The checked out branch; null on a detached head",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "detached": {
+                          "type": "boolean"
+                        },
+                        "upstream": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "ahead": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "behind": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "ahead",
+                                "behind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "merge_base": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "behind_base": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "ref",
+                                "behind_base"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "clean",
+                            "dirty",
+                            "merging",
+                            "rebasing",
+                            "cherry_picking"
+                          ]
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "old_path": {
+                                "description": "The old path of a rename",
+                                "type": "string"
+                              },
+                              "staged_status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "added",
+                                      "modified",
+                                      "deleted",
+                                      "renamed",
+                                      "copied",
+                                      "type_changed",
+                                      "untracked",
+                                      "conflicted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The change in the index; null when none"
+                              },
+                              "unstaged_status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "added",
+                                      "modified",
+                                      "deleted",
+                                      "renamed",
+                                      "copied",
+                                      "type_changed",
+                                      "untracked",
+                                      "conflicted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The change in the working tree; null when none"
+                              },
+                              "added": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Lines added against HEAD; 0 for a binary file"
+                              },
+                              "removed": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Lines removed against HEAD; 0 for a binary file"
+                              },
+                              "binary": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "staged_status",
+                              "unstaged_status",
+                              "added",
+                              "removed",
+                              "binary"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "At most 500 files"
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "omitted": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "branch",
+                        "detached",
+                        "upstream",
+                        "merge_base",
+                        "state",
+                        "files",
+                        "truncated",
+                        "omitted"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed, turn_in_progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed",
+              "turn_in_progress"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/commit": {
+      "post": {
+        "operationId": "git_commit",
+        "summary": "Commit the index (all changes first with `stage_all`; `amend` rewrites the last commit): an empty message is `invalid_input`, an empty index `nothing_to_commit`; refused `turn_in_progress` while a turn runs",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.commit",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "amend": {
+                    "type": "boolean"
+                  },
+                  "stage_all": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "sha": {
+                          "type": "string"
+                        },
+                        "subject": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "description": "The folder, as the target reaches it"
+                            },
+                            "branch": {
+                              "description": "The checked out branch; null on a detached head",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "detached": {
+                              "type": "boolean"
+                            },
+                            "upstream": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "ahead": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "behind": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "ahead",
+                                    "behind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "merge_base": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "behind_base": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "ref",
+                                    "behind_base"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "clean",
+                                "dirty",
+                                "merging",
+                                "rebasing",
+                                "cherry_picking"
+                              ]
+                            },
+                            "files": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "old_path": {
+                                    "description": "The old path of a rename",
+                                    "type": "string"
+                                  },
+                                  "staged_status": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "added",
+                                          "modified",
+                                          "deleted",
+                                          "renamed",
+                                          "copied",
+                                          "type_changed",
+                                          "untracked",
+                                          "conflicted"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The change in the index; null when none"
+                                  },
+                                  "unstaged_status": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "added",
+                                          "modified",
+                                          "deleted",
+                                          "renamed",
+                                          "copied",
+                                          "type_changed",
+                                          "untracked",
+                                          "conflicted"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "The change in the working tree; null when none"
+                                  },
+                                  "added": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Lines added against HEAD; 0 for a binary file"
+                                  },
+                                  "removed": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Lines removed against HEAD; 0 for a binary file"
+                                  },
+                                  "binary": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "staged_status",
+                                  "unstaged_status",
+                                  "added",
+                                  "removed",
+                                  "binary"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "At most 500 files"
+                            },
+                            "truncated": {
+                              "type": "boolean"
+                            },
+                            "omitted": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "branch",
+                            "detached",
+                            "upstream",
+                            "merge_base",
+                            "state",
+                            "files",
+                            "truncated",
+                            "omitted"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "sha",
+                        "subject",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed, nothing_to_commit, turn_in_progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed",
+              "nothing_to_commit",
+              "turn_in_progress"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/sync": {
+      "post": {
+        "operationId": "git_sync",
+        "summary": "`fetch --prune`, `pull --ff-only` or `push` (`-u origin HEAD` with `set_upstream`), never asking for a password; a pull is refused `turn_in_progress` while a turn runs; answers the new status of the repo",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.sync",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "fetch",
+                      "pull",
+                      "push"
+                    ]
+                  },
+                  "set_upstream": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo",
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "The folder, as the target reaches it"
+                        },
+                        "branch": {
+                          "description": "The checked out branch; null on a detached head",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "detached": {
+                          "type": "boolean"
+                        },
+                        "upstream": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "ahead": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "behind": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "ahead",
+                                "behind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "merge_base": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "behind_base": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "ref",
+                                "behind_base"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "clean",
+                            "dirty",
+                            "merging",
+                            "rebasing",
+                            "cherry_picking"
+                          ]
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "old_path": {
+                                "description": "The old path of a rename",
+                                "type": "string"
+                              },
+                              "staged_status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "added",
+                                      "modified",
+                                      "deleted",
+                                      "renamed",
+                                      "copied",
+                                      "type_changed",
+                                      "untracked",
+                                      "conflicted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The change in the index; null when none"
+                              },
+                              "unstaged_status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "added",
+                                      "modified",
+                                      "deleted",
+                                      "renamed",
+                                      "copied",
+                                      "type_changed",
+                                      "untracked",
+                                      "conflicted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The change in the working tree; null when none"
+                              },
+                              "added": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Lines added against HEAD; 0 for a binary file"
+                              },
+                              "removed": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Lines removed against HEAD; 0 for a binary file"
+                              },
+                              "binary": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "staged_status",
+                              "unstaged_status",
+                              "added",
+                              "removed",
+                              "binary"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "At most 500 files"
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "omitted": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "branch",
+                        "detached",
+                        "upstream",
+                        "merge_base",
+                        "state",
+                        "files",
+                        "truncated",
+                        "omitted"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed, turn_in_progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed",
+              "turn_in_progress"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/branches/create": {
+      "post": {
+        "operationId": "git_branches_create",
+        "summary": "Create a local branch (from `base`, default HEAD) and switch to it unless `checkout` is false; an invalid name is `invalid_input`; a switch is refused `turn_in_progress` while a turn runs",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.branches.create",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "base": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "checkout": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "The folder, as the target reaches it"
+                        },
+                        "branch": {
+                          "description": "The checked out branch; null on a detached head",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "detached": {
+                          "type": "boolean"
+                        },
+                        "upstream": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "ahead": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "behind": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "ahead",
+                                "behind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "merge_base": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "behind_base": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "ref",
+                                "behind_base"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "clean",
+                            "dirty",
+                            "merging",
+                            "rebasing",
+                            "cherry_picking"
+                          ]
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "old_path": {
+                                "description": "The old path of a rename",
+                                "type": "string"
+                              },
+                              "staged_status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "added",
+                                      "modified",
+                                      "deleted",
+                                      "renamed",
+                                      "copied",
+                                      "type_changed",
+                                      "untracked",
+                                      "conflicted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The change in the index; null when none"
+                              },
+                              "unstaged_status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "added",
+                                      "modified",
+                                      "deleted",
+                                      "renamed",
+                                      "copied",
+                                      "type_changed",
+                                      "untracked",
+                                      "conflicted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The change in the working tree; null when none"
+                              },
+                              "added": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Lines added against HEAD; 0 for a binary file"
+                              },
+                              "removed": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Lines removed against HEAD; 0 for a binary file"
+                              },
+                              "binary": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "staged_status",
+                              "unstaged_status",
+                              "added",
+                              "removed",
+                              "binary"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "At most 500 files"
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "omitted": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "branch",
+                        "detached",
+                        "upstream",
+                        "merge_base",
+                        "state",
+                        "files",
+                        "truncated",
+                        "omitted"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed, turn_in_progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed",
+              "turn_in_progress"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/commit-message": {
+      "post": {
+        "operationId": "git_commit_message",
+        "summary": "A commit message written by the commit summary operation of the model from the diff of the repo (staged, or all; cut at 32 KiB); `nothing_to_commit` when there is no diff, `no_model_configured` when the host has no model",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.commit_message",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "staged",
+                      "all"
+                    ]
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: nothing_to_commit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "nothing_to_commit"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, no_model_configured, operation_failed, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "no_model_configured",
+              "operation_failed",
               "workspace_name_invalid"
             ]
           },
@@ -82470,6 +85781,7 @@
           "file_unsupported",
           "files_not_configured",
           "forbidden_scope",
+          "git_failed",
           "graph_setting_not_allowed",
           "harness_no_install_command",
           "harness_no_login_command",
@@ -82551,6 +85863,7 @@
           "no_agent_spec",
           "no_live_feed",
           "no_mcp_endpoints",
+          "no_model_configured",
           "no_redactor",
           "no_session",
           "no_store",
@@ -82568,6 +85881,7 @@
           "not_resolved",
           "not_running",
           "not_steerable",
+          "nothing_to_commit",
           "nothing_to_edit",
           "nothing_to_remember_from",
           "nothing_to_run",
@@ -82670,6 +85984,7 @@
           "turn_changes_conflict",
           "turn_closed",
           "turn_in_flight",
+          "turn_in_progress",
           "turn_not_found",
           "turn_not_on_timeline",
           "turn_not_pending",

@@ -1,4 +1,4 @@
-import type { CommandHolds } from "@agent-harness/host";
+import type { CommandHolds, GitTargetInput } from "@agent-harness/host";
 import { AiErrorCode } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import { selfEditJobStatus } from "@agent-harness/host";
@@ -31,6 +31,7 @@ export type Binding = (c: CallContext, p: Params) => unknown;
 export type StreamBinding = (c: CallContext, p: Params) => AsyncGenerator<StreamItem, void, undefined>;
 
 const who = (c: CallContext) => c.caller.caller;
+const gitTarget = (target: Params): GitTargetInput => (typeof target["sessionId"] === "string" ? { sessionId: target["sessionId"] } : { projectId: target["projectId"], ...(target["workspace"] === undefined ? {} : { workspace: target["workspace"] }) });
 const labelCaller = (c: CallContext) => {
   if (c.caller.tenant !== c.host.tenant) throw ApiError.fromBody({ code: AiErrorCode.LabelNotFound, message: "no label in this scope", details: null });
   return who(c);
@@ -433,6 +434,15 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "projects.branches.list": (c, p) => c.host.projectBranchesList({ caller: who(c), projectId: p.projectId, ...(p.workspace === undefined ? {} : { workspace: p.workspace }) }),
   "projects.branches.history": (c, p) => c.host.projectBranchesHistory({ caller: who(c), projectId: p.projectId, ...(p.workspace === undefined ? {} : { workspace: p.workspace }) }),
   "projects.branches.switch": (c, p) => c.host.projectBranchesSwitch({ caller: who(c), projectId: p.projectId, ...(p.workspace === undefined ? {} : { workspace: p.workspace }), repo: p.repo, branch: p.branch }),
+  "git.status": (c, p) => c.host.gitStatus({ caller: who(c), target: gitTarget(p.target), ...(p.repo === undefined ? {} : { repo: p.repo }) }),
+  "git.diff": (c, p) => c.host.gitDiff({ caller: who(c), target: gitTarget(p.target), repo: p.repo, scope: p.scope, ...(p.path === undefined ? {} : { path: p.path }) }),
+  "git.stage": (c, p) => c.host.gitStage({ caller: who(c), target: gitTarget(p.target), repo: p.repo, ...(p.paths === undefined ? {} : { paths: p.paths }) }),
+  "git.unstage": (c, p) => c.host.gitUnstage({ caller: who(c), target: gitTarget(p.target), repo: p.repo, ...(p.paths === undefined ? {} : { paths: p.paths }) }),
+  "git.discard": (c, p) => c.host.gitDiscard({ caller: who(c), target: gitTarget(p.target), repo: p.repo, paths: p.paths, ...(p.includeUntracked === undefined ? {} : { includeUntracked: p.includeUntracked }) }),
+  "git.commit": (c, p) => c.host.gitCommit({ caller: who(c), target: gitTarget(p.target), repo: p.repo, message: p.message, ...(p.amend === undefined ? {} : { amend: p.amend }), ...(p.stageAll === undefined ? {} : { stageAll: p.stageAll }) }),
+  "git.sync": (c, p) => c.host.gitSync({ caller: who(c), target: gitTarget(p.target), repo: p.repo, action: p.action, ...(p.setUpstream === undefined ? {} : { setUpstream: p.setUpstream }) }),
+  "git.branches.create": (c, p) => c.host.gitCreateBranch({ caller: who(c), target: gitTarget(p.target), repo: p.repo, name: p.name, ...(p.base === undefined ? {} : { base: p.base }), ...(p.checkout === undefined ? {} : { checkout: p.checkout }) }),
+  "git.commit_message": (c, p) => c.host.gitCommitMessage({ caller: who(c), target: gitTarget(p.target), repo: p.repo, ...(p.scope === undefined ? {} : { scope: p.scope }) }),
   "sessions.turn_changes.undo": (c, p) => c.host.turnChangesUndo({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, after: p.after }),
   "mcp.servers.list": (c) => pageOf(c.host.listMcpServers().items.map(mcpServerWire)),
   "mcp.servers.connect": (c, p) => c.host.connectMcpServer({ serverId: p.serverId, ...(p.url === undefined ? {} : { url: p.url }), ...(p.headers === undefined ? {} : { headers: p.headers }), trustAnnotations: p.trustAnnotations }).then(mcpServerWire),

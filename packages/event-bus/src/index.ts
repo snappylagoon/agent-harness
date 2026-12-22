@@ -40,4 +40,4 @@ export {
   pluginEventSource,
   pluginSubscribeTopicProblem,
 } from "./Types";
-export type { EventTypeName, PluginAuditPayload, PluginEventCheck } from "./Types";
+export type { EventTypeName, GitWorkingTreeChangedPayload, PluginAuditPayload, PluginEventCheck } from "./Types";

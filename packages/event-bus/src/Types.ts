@@ -26,6 +26,7 @@ export const EventType = {
   TaskFolderChanged: "task_folder.changed",
   ProjectWorktreesChanged: "project.worktrees_changed",
   ProjectBranchSwitched: "project.branch_switched",
+  GitWorkingTreeChanged: "git.working_tree_changed",
   SessionCreated: "session.created",
   SessionUpdated: "session.updated",
   SessionDeleted: "session.deleted",
@@ -161,4 +162,12 @@ export function pluginSubscribeTopicProblem(topic: string): string | null {
     return "`*` is a whole segment and `**` only the last";
   }
   return null;
+}
+
+/** Data of `git.working_tree_changed`: the target of the call (`session_id`, or `project_id` with `workspace`) and the repo folder. */
+export interface GitWorkingTreeChangedPayload {
+  readonly repo: string;
+  readonly session_id?: string;
+  readonly project_id?: string;
+  readonly workspace?: string | null;
 }

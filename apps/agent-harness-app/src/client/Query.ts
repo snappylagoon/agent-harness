@@ -71,6 +71,7 @@ export const keys = {
     branchChanges: (sessionId: string) => ["sessions", "branch_changes", sessionId] as const,
     gitBranches: (sessionId: string) => ["sessions", "git_branches", sessionId] as const,
     gitHistory: (sessionId: string) => ["sessions", "git_history", sessionId] as const,
+    branchHistoryAll: ["sessions", "git_history"] as const,
     transcript: (sessionId: string, timelineId: string | null) => ["sessions", "transcript", sessionId, timelineId] as const,
     reportTurn: (sessionId: string | null, reportId: string) => ["sessions", "transcript", sessionId, "report", reportId] as const,
     thread: (sessionId: string, timelineId: string | null) => ["sessions", "thread", sessionId, timelineId] as const,
@@ -178,6 +179,13 @@ export const keys = {
   workspaceFolders: ["workspace", "folders"] as const,
   sessionFoldersAll: ["session", "folders"] as const,
   sessionFolders: (sessionId: string) => ["session", "folders", sessionId] as const,
+  git: {
+    all: ["git"] as const,
+    status: ["git", "status"] as const,
+    diff: ["git", "diff"] as const,
+    statusOf: (target: unknown, repo: string | null) => ["git", "status", target, repo] as const,
+    diffOf: (target: unknown, repo: string, scope: string, path: string | null) => ["git", "diff", target, repo, scope, path] as const,
+  },
   projects: {
     all: ["projects"] as const,
     list: ["projects", "list"] as const,
@@ -190,6 +198,7 @@ export const keys = {
     workspaceStatus: (id: string) => ["projects", "workspaces", "status", id] as const,
     gitBranches: (id: string, workspace: string | null) => ["projects", "git_branches", id, workspace] as const,
     branchHistory: (id: string, workspace?: string | null) => ["projects", "git_history", id, workspace ?? null] as const,
+    branchHistoryAll: ["projects", "git_history"] as const,
     sharedFolders: (excludeProjectId: string) => ["projects", "folders", "shared", excludeProjectId] as const,
   },
   webhooks: {

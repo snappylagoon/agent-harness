@@ -98,6 +98,8 @@ import { branchChangesDiff, branchChangesList } from "./methods/BranchChanges";
 import { branchesHistory, branchesList, branchesSwitch, projectBranchesHistory, projectBranchesList, projectBranchesSwitch } from "./methods/Branches";
 import type { BranchHistory, BranchesInput, BranchesListOutput, BranchesSwitchInput, ProjectBranchesInput, ProjectBranchesSwitchInput, RepoBranches } from "./methods/Branches";
 import type { BranchChangesDiffOutput, BranchChangesListOutput } from "./methods/BranchChanges";
+import { gitCommit, gitCommitMessage, gitCreateBranch, gitDiff, gitDiscard, gitStage, gitStatus, gitSync, gitUnstage } from "./methods/Git";
+import type { GitCommitInput, GitCommitMessageInput, GitCreateBranchInput, GitDiffInput, GitDiffOutput, GitDiscardInput, GitPathsInput, GitRepoStatusOutput, GitStatusInput, GitSyncInput } from "./methods/Git";
 import { RepoMode, removeTurnCheckpoints } from "./methods/TurnCheckpoints";
 import type { TrackedRepos } from "./methods/TurnCheckpoints";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
@@ -1001,6 +1003,15 @@ export interface IHost {
   projectBranchesList(input: ProjectBranchesInput): Promise<BranchesListOutput>;
   projectBranchesHistory(input: ProjectBranchesInput): Promise<BranchHistory>;
   projectBranchesSwitch(input: ProjectBranchesSwitchInput): Promise<RepoBranches>;
+  gitStatus(input: GitStatusInput): Promise<{ readonly repos: readonly GitRepoStatusOutput[] }>;
+  gitDiff(input: GitDiffInput): Promise<GitDiffOutput>;
+  gitStage(input: GitPathsInput): Promise<GitRepoStatusOutput>;
+  gitUnstage(input: GitPathsInput): Promise<GitRepoStatusOutput>;
+  gitDiscard(input: GitDiscardInput): Promise<GitRepoStatusOutput>;
+  gitCommit(input: GitCommitInput): Promise<{ readonly sha: string; readonly subject: string; readonly status: GitRepoStatusOutput }>;
+  gitSync(input: GitSyncInput): Promise<GitRepoStatusOutput>;
+  gitCreateBranch(input: GitCreateBranchInput): Promise<GitRepoStatusOutput>;
+  gitCommitMessage(input: GitCommitMessageInput): Promise<{ readonly message: string }>;
   listMcpServers(): { readonly items: readonly McpServerListed[] };
   connectMcpServer(input: ConnectMcpInput): Promise<McpServerListed>;
   disconnectMcpServer(serverId: string): Promise<McpServerListed>;
@@ -3634,6 +3645,20 @@ class Host implements IHost {
   projectBranchesSwitch(input: ProjectBranchesSwitchInput): Promise<RepoBranches> {
     return projectBranchesSwitch(this, input);
   }
+
+  get configuredModel(): string | undefined {
+    return this.options.agent?.model;
+  }
+
+  gitStatus(input: GitStatusInput) { return gitStatus(this, input); }
+  gitDiff(input: GitDiffInput) { return gitDiff(this, input); }
+  gitStage(input: GitPathsInput) { return gitStage(this, input); }
+  gitUnstage(input: GitPathsInput) { return gitUnstage(this, input); }
+  gitDiscard(input: GitDiscardInput) { return gitDiscard(this, input); }
+  gitCommit(input: GitCommitInput) { return gitCommit(this, input); }
+  gitSync(input: GitSyncInput) { return gitSync(this, input); }
+  gitCreateBranch(input: GitCreateBranchInput) { return gitCreateBranch(this, input); }
+  gitCommitMessage(input: GitCommitMessageInput) { return gitCommitMessage(this, input); }
 
   async sessionGitFolders(sessionId: string, uow?: ISessionUnitOfWork): Promise<readonly string[]> {
     const session = uow === undefined ? await this.withEnv((env) => env.uow.sessions.get(sessionId)) : await uow.sessions.get(sessionId);

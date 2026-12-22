@@ -2,7 +2,7 @@ import { conversationGraph } from "@agent-harness/agent/default/graphs/index";
 import type { ConversationGraphOptions } from "@agent-harness/agent/default/graphs/index";
 import { type AiGraph, operationSettings } from "@agent-harness/agent";
 import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "@agent-harness/agent/default/Defaults";
-import { OPERATIONS } from "@agent-harness/core";
+import { MEMORY_TIMING, memoryTimingOf, OPERATIONS } from "@agent-harness/core";
 import type { SessionConfig } from "../records/Settings";
 import { checkingCatalog, compacted, recalling, compactionOf, summarisesHistory } from "./Compaction";
 
@@ -21,7 +21,8 @@ export function chatGraph(config: SessionConfig): AiGraph {
     // Managed turns gate title generation on the saved title, not a graph message.
     titleOnce: false,
     titleGuidance: title.options.guidance ?? null,
-    facts: facts.enabled,
+    // after_turn: the host runs the extraction once the turn is final, so the graph has no FactExtraction node.
+    facts: facts.enabled && memoryTimingOf(facts.options) === MEMORY_TIMING.InTurn,
     kinds: facts.options.kinds ?? null,
     turnSummary: turnSummary.enabled,
   };

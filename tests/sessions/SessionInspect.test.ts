@@ -67,7 +67,7 @@ async function stampFirstStep(host: IHost, sessionId: string): Promise<void> {
     await env.uow.usage.recordPromptSnapshot({
       tenant: usage.tenant,
       digest: DIGEST,
-      systemParts: [{ kind: "system", name: null, text: "Be brief." }],
+      systemParts: [{ kind: "system", name: "instructions", text: "Be brief." }],
       tools: [{ name: "current_time", description: null, parameters: {} }],
       createdAt: null,
     });

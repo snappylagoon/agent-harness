@@ -1,6 +1,6 @@
 # Split summaries and compaction into two operations: reviewed plan
 
-Status: Plan, reviewed against the code on 2026-12-22. Not built. Phase 1 is the decision asked for ("two separate operations"). Phases 2 to 4 are optional and each needs its own go-ahead.
+Status: Plan, reviewed against the code on 2026-12-22. Phase 1 built (aspect `compaction`, `compaction.context`, settings read fallback, sessions and agent reads, docs); phases 2 to 4 not built. Phase 1 is the decision asked for ("two separate operations"). Phases 2 to 4 are optional and each needs its own go-ahead.
 
 ## Goal
 

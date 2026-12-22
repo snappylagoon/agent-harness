@@ -1,4 +1,5 @@
 
+import { requestShape } from "../../records/RequestShape";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import { AiStopReason, aiCallError, isAiCallError, log } from "@agent-harness/core/generation/index";
 import { aiMessageSkills, aiMessageToolUses, aiMessageWithId } from "@agent-harness/core/Messages";
@@ -9,7 +10,7 @@ import { withCachePoint } from "../../engine/Caching";
 import { callModel } from "../../engine/ModelCall";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
-import { recoverable, recovered } from "../../engine/Recovery";
+import { recoverable, recovered, recoveredWithoutReasoning, refusedReasoningReplay, withoutRefusedReasoning } from "../../engine/Recovery";
 import { aiGraphStepNow, aiGraphStepPrice, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
 import { AiContextBuildingEvent, AiContextBuiltEvent, AiModelPurpose, AiSkillToolsCheckedEvent } from "../../events/Kinds";
@@ -114,6 +115,7 @@ export class Generate extends AiNode {
       return AiNodeOutput.failed(request, [...stored, recorded]);
     }
     request = await withCachePoint(request, step);
+    request = await withoutRefusedReasoning(step, request);
     this.announce(context, step, pass);
     await emitEvent(step, AiContextBuiltEvent, {
       step: pass,
@@ -121,11 +123,12 @@ export class Generate extends AiNode {
       tools: request.tools.map((tool) => tool.name),
       unavailable: declared.undeclared,
     });
+    const sent = request;
     let result = await callModel(step, request, {
       pass,
       purpose: AiModelPurpose.Turn,
       node: this.name,
-      retryWithout: (error) => recoverable(error, step.recovery),
+      retryWithout: (error) => recoverable(error, step.recovery) || refusedReasoningReplay(error, sent),
       systemParts: aiAgentContextSystemParts(context, { instructions: this.instructions, loadedTools: new Set(step.toolset.specs.keys()) }),
     });
     if (isAiCallError(result) && recoverable(result, step.recovery)) {
@@ -136,12 +139,17 @@ export class Generate extends AiNode {
       result = outcome.result;
       request = outcome.request;
     }
+    if (isAiCallError(result) && refusedReasoningReplay(result, request)) {
+      const outcome = await recoveredWithoutReasoning(step, request, result, pass, this.name);
+      result = outcome.result;
+      request = outcome.request;
+    }
     if (isAiCallError(result)) {
       if (result.kind === AiCallErrorKind.Canceled) {
         return AiNodeOutput.canceled(null, { error: result, messages: [...stored, recorded] });
       }
       log.error(
-        `model call failed on ${request.settings.modelId} at step ${pass}: kind=${result.kind} code=${result.code} retryable=${result.retryable}: ${result.message}`,
+        `model call failed on ${request.settings.modelId} at step ${pass}: kind=${result.kind} code=${result.code} retryable=${result.retryable}: ${result.message}; request ${JSON.stringify(requestShape(request))}`,
       );
       return AiNodeOutput.failed(result, [...stored, recorded]);
     }

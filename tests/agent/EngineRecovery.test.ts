@@ -1,16 +1,30 @@
 import { describe, expect, test } from "bun:test";
 
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import type { AiCallError, AiMessage } from "@agent-harness/core";
+import type { ChatRequest } from "@agent-harness/core/converters/Converter";
 import { aiCallError } from "@agent-harness/core/generation/index";
-import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
+import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import { reasoningFromEfforts, textInTextOut } from "@agent-harness/core/models/Capabilities";
-import { shrink, recoverable, KEEP_CHARS } from "@agent-harness/agent/engine/Recovery";
+import {
+  CONTEXT_WINDOW,
+  KEEP_CHARS,
+  REASONING_REPLAY_REFUSED,
+  TRUNCATED,
+  recoverable,
+  refusedReasoningReplay,
+  replaysReasoning,
+  shrink,
+  withoutRefusedReasoning,
+} from "@agent-harness/agent/engine/Recovery";
+import { AiAgentContextSchema } from "@agent-harness/agent/records/Context";
+import { requestShape } from "@agent-harness/agent/records/RequestShape";
 import { resolveRecoverySettings } from "@agent-harness/agent/records/AgentConfig";
 import { ModelInputSchema } from "@agent-harness/agent/records/ModelInput";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { aiToolCompleted } from "@agent-harness/agent/tools/Contract";
 import { FakeRuntime, runDefault } from "./DefaultSupport";
-import { SETTINGS, ScriptedGenerator, answer, chatToolResults, eventsOf, toolCall, user } from "./EngineSupport";
+import { AT, SETTINGS, ScriptedGenerator, answer, chatToolResults, eventsOf, toolCall, user } from "./EngineSupport";
 import type { Scripted } from "./EngineSupport";
 
 const CARD_MAX = 4096;
@@ -209,5 +223,129 @@ describe("recoverable", () => {
     expect(recoverable(FULL, resolveRecoverySettings({ contextWindow: "fail" }))).toBe(false);
     expect(recoverable(cutOff("tu-1") as never, resolveRecoverySettings({ outputTruncated: "fail" }))).toBe(false);
     expect(recoverable(aiCallError({ kind: AiCallErrorKind.Request, code: "other", message: "x", retryable: false }), settings)).toBe(false);
+  });
+});
+
+const SIGNED = "SIGNATURE-1";
+const THINKING = { modelId: "test:m", maxOutputTokens: 100, reasoning: "medium" } as const;
+
+const refusedRequest = (): AiCallError =>
+  aiCallError({
+    kind: AiCallErrorKind.Request,
+    code: "ValidationException",
+    message: "The model returned the following errors: The provided request is not valid",
+    retryable: false,
+    status: 400,
+    errorType: "invalid_request",
+  });
+
+function history(withReasoning: boolean): AiMessage[] {
+  const reasoning = withReasoning ? [{ kind: "reasoning", text: "thinking it over", signature: SIGNED }] : [];
+  return [
+    user("m-1", "Go."),
+    AiMessageSchema.parse({ id: "a-1", role: AiRole.ASSISTANT, content: [...reasoning, { kind: "text", text: "Done." }] }),
+    user("m-2", "Go on."),
+  ];
+}
+
+const thinkingContext = (messages: readonly AiMessage[]) =>
+  AiAgentContextSchema.parse({
+    messages,
+    tools: [],
+    settings: THINKING,
+    turn: { messages: messages.slice(-1), settings: THINKING, turnId: "t1", startedAt: AT },
+  });
+
+const mentionsSignature = (request: ChatRequest | undefined): boolean => JSON.stringify(request?.messages ?? []).includes(SIGNED);
+
+class CannotStopThinking extends ScriptedGenerator {
+  override async capabilities(): Promise<ReturnType<typeof textInTextOut>> {
+    return textInTextOut({ contextTokens: 100_000, outputTokens: CARD_MAX, reasoning: reasoningFromEfforts(["low", "medium"]) });
+  }
+}
+
+describe("a request the provider refuses while it replays reasoning", () => {
+  test("is sent again without the reasoning blocks and with reasoning off, and the turn goes on", async () => {
+    const generator = new Reasoner(refusedRequest(), answer("ok"));
+
+    const { result, events } = await runDefault(okRuntime(), generator, {}, false, { context: thinkingContext(history(true)) });
+
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(generator.requests.map(mentionsSignature)).toEqual([true, false]);
+    const retrying = eventsOf(events, "model.retrying");
+    expect(retrying).toHaveLength(1);
+    expect([retrying[0]?.reason, retrying[0]?.reasoning, retrying[0]?.error.code]).toEqual([REASONING_REPLAY_REFUSED, "off", "ValidationException"]);
+    expect(retrying[0]?.shape?.reasoning).toEqual([{ message: 1, textChars: 16, signatureChars: SIGNED.length, redacted: false }]);
+    expect(eventsOf(events, "model.failed")).toEqual([]);
+  });
+
+  test("is not sent again when its history replays no reasoning: it fails, with the outline of the request", async () => {
+    const generator = new Reasoner(refusedRequest(), answer("never"));
+
+    const { result, events } = await runDefault(okRuntime(), generator, {}, false, { context: thinkingContext(history(false)) });
+
+    expect(result.status).toBe(AiTurnOutcome.Failed);
+    expect(generator.calls).toBe(1);
+    expect(eventsOf(events, "model.retrying")).toEqual([]);
+    const failed = eventsOf(events, "model.failed");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.shape).toMatchObject({ messages: 3, roles: { user: 2, assistant: 1 }, reasoning: [], settings: { reasoning: "medium", maxOutputTokens: 100 } });
+  });
+
+  test("is not sent again when the model cannot stop thinking: it fails once, with the outline of the request", async () => {
+    const generator = new CannotStopThinking(refusedRequest(), answer("never"));
+
+    const { result, events } = await runDefault(okRuntime(), generator, {}, false, { context: thinkingContext(history(true)) });
+
+    expect(result.status).toBe(AiTurnOutcome.Failed);
+    expect(generator.calls).toBe(1);
+    const failed = eventsOf(events, "model.failed");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.shape?.reasoning).toHaveLength(1);
+  });
+
+  test("leaves the blocks out of the rest of that turn", async () => {
+    const generator = new Reasoner(refusedRequest(), answer("ok"));
+    const { step } = await runDefault(okRuntime(), generator, {}, false, { context: thinkingContext(history(true)) });
+    const request = ModelInputSchema.parse({ messages: history(true), settings: THINKING });
+
+    const next = await withoutRefusedReasoning(step, request);
+
+    expect(replaysReasoning(next)).toBe(false);
+    expect(next.settings).toMatchObject({ reasoning: "off" });
+  });
+});
+
+describe("refusedReasoningReplay", () => {
+  const withReasoning = ModelInputSchema.parse({ messages: history(true), settings: THINKING });
+  const without = ModelInputSchema.parse({ messages: history(false), settings: THINKING });
+  const base = { kind: AiCallErrorKind.Request, code: "ValidationException", message: "refused", retryable: false, status: 400 } as const;
+
+  test.each([
+    ["a 400 on a history with reasoning", base, withReasoning, true],
+    ["a 400 on a history without reasoning", base, without, false],
+    ["a retryable error", { ...base, retryable: true }, withReasoning, false],
+    ["a server error", { ...base, status: 500 }, withReasoning, false],
+    ["a full context window", { ...base, code: CONTEXT_WINDOW }, withReasoning, false],
+    ["a cut-off answer", { ...base, code: TRUNCATED }, withReasoning, false],
+  ])("%s", (_name, error, request, expected) => {
+    expect(refusedReasoningReplay(aiCallError(error), request)).toBe(expected);
+  });
+});
+
+describe("the outline of a request", () => {
+  test("counts and sizes the blocks and never holds their content", () => {
+    const secret = "TOP-SECRET-TEXT";
+    const request = ModelInputSchema.parse({
+      messages: [user("m-1", secret), ...history(true).slice(1)],
+      settings: THINKING,
+    });
+
+    const shape = requestShape(request);
+
+    expect(shape).toMatchObject({ messages: 3, roles: { user: 2, assistant: 1 }, blocks: { text: 3, reasoning: 1 }, tools: 0 });
+    expect(shape.largest.length).toBeLessThanOrEqual(5);
+    expect(JSON.stringify(shape)).not.toContain(secret);
+    expect(JSON.stringify(shape)).not.toContain(SIGNED);
   });
 });

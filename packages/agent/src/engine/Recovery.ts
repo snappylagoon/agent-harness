@@ -14,6 +14,7 @@ import { aiAgentContextCalls } from "../records/Context";
 import type { AiAgentContext } from "../records/Context";
 import { AiToolErroredSchema, stepMessage } from "../records/Messages";
 import { CHARS_PER_TOKEN, FILL, KEEP_CHARS, messageText, shrinkToolResults } from "./Shrink";
+import { requestShape } from "../records/RequestShape";
 import { callModel } from "./ModelCall";
 import { emitEvent } from "./Step";
 import type { AiGraphStep } from "./Step";
@@ -24,6 +25,94 @@ export const OVERFLOW = "context_overflow";
 const E = AiReasoningEffort;
 const EFFORTS: readonly AiReasoningEffort[] = [E.Off, E.Low, E.Medium, E.High, E.XHigh, E.Max];
 export { CHARS_PER_TOKEN, KEEP_CHARS };
+
+/** The reason on `model.retrying` when a request was sent again without the reasoning blocks of its history. */
+export const REASONING_REPLAY_REFUSED = "reasoning_replay_refused";
+// Turns whose provider refused a replayed reasoning block: the rest of that turn does not send the blocks again. The graph copies the
+// step at each edge, so the turn is told apart by `step.deferred`, the one array every copy of the turn's step shares.
+const replayRefused = new WeakSet<object>();
+
+/** A history that carries signed or redacted reasoning blocks (the ones a provider checks when they are sent back). */
+export function replaysReasoning(request: ModelInput): boolean {
+  return request.messages.some((message) => message.content.some((part) => part.kind === "reasoning"));
+}
+
+/**
+ * The provider refused the request itself (a 400, never retryable as it is) and the request sends reasoning blocks back: a block it will
+ * not accept (for example a signature that no longer matches its text) is the one cause that can be removed without losing the answer.
+ */
+export function refusedReasoningReplay(error: AiCallError, request: ModelInput): boolean {
+  const refused = error.kind === AiCallErrorKind.Request && !error.retryable && (error.status === 400 || error.errorType === "invalid_request");
+  return refused && error.code !== TRUNCATED && error.code !== CONTEXT_WINDOW && error.code !== OVERFLOW && replaysReasoning(request);
+}
+
+/**
+ * The same request with no reasoning block in its history and reasoning off, or null when that is not possible: a model that cannot
+ * think with reasoning off needs its blocks, so it is left alone. Messages that held only reasoning are dropped.
+ */
+export function withoutReasoning(request: ModelInput, capabilities: AiModelCapabilities | null): ModelInput | null {
+  const settings = request.settings;
+  const thinks = settings.kind === "text" && settings.reasoning !== undefined && settings.reasoning !== E.Off;
+  if (thinks && (capabilities === null || !capabilities.input.reasoning.supportedEfforts.has(E.Off))) {
+    return null;
+  }
+  const messages = request.messages
+    .map((message) => ({ ...message, content: message.content.filter((part) => part.kind !== "reasoning") }))
+    .filter((message) => message.content.length > 0);
+  if (messages.length === 0) {
+    return null;
+  }
+  const quiet: AiResolvedTextSettings | typeof settings =
+    settings.kind === "text" && thinks ? { ...settings, reasoning: E.Off, reasoningBudgetTokens: undefined } : settings;
+  try {
+    return ModelInputSchema.parse({ ...request, messages, settings: quiet });
+  } catch (failure) {
+    log.exception(`could not rebuild the request to ${settings.modelId} without its reasoning blocks`, failure);
+    return null;
+  }
+}
+
+/** Once a turn has had its reasoning blocks refused, its next requests leave them out from the start. */
+export async function withoutRefusedReasoning(step: AiGraphStep, request: ModelInput): Promise<ModelInput> {
+  if (!replayRefused.has(step.deferred) || !replaysReasoning(request)) {
+    return request;
+  }
+  return withoutReasoning(request, await capabilitiesOf(step, request.settings.modelId)) ?? request;
+}
+
+/** Sends a refused request again without the reasoning blocks of its history. Ends the call as failed when that cannot be done. */
+export async function recoveredWithoutReasoning(
+  step: AiGraphStep,
+  request: ModelInput,
+  error: AiCallError,
+  pass: number,
+  node: string,
+): Promise<AiRecovered> {
+  const retry = withoutReasoning(request, await capabilitiesOf(step, request.settings.modelId));
+  if (retry === null) {
+    return failed(step, request, error, pass, node);
+  }
+  const dropped = requestShape(request).blocks["reasoning"] ?? 0;
+  console.warn(
+    `${request.settings.modelId} refused the request (${error.code}: ${error.message}); sending it again without ${dropped} replayed reasoning blocks and with reasoning off`,
+  );
+  await emitEvent(step, AiModelRetryingEvent, {
+    step: pass,
+    purpose: AiModelPurpose.Turn,
+    node,
+    attempt: 1,
+    delayS: 0,
+    error,
+    reason: REASONING_REPLAY_REFUSED,
+    reasoning: E.Off,
+    shape: requestShape(request),
+  });
+  const result = await callModel(step, retry, { pass, purpose: AiModelPurpose.Turn, node, retryWithout: null });
+  if (isAiTurn(result)) {
+    replayRefused.add(step.deferred);
+  }
+  return recoveredAs(result, retry);
+}
 
 export function recoverable(error: AiCallError, recovery: AiResolvedRecoverySettings): boolean {
   if (error.code === TRUNCATED) {
@@ -258,6 +347,6 @@ async function failed(
   pass: number,
   node: string,
 ): Promise<AiRecovered> {
-  await emitEvent(step, AiModelFailedEvent, { step: pass, purpose: AiModelPurpose.Turn, node, error });
+  await emitEvent(step, AiModelFailedEvent, { step: pass, purpose: AiModelPurpose.Turn, node, error, shape: requestShape(request) });
   return recoveredAs(error, request);
 }

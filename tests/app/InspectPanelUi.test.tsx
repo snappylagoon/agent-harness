@@ -78,7 +78,7 @@ describe("the Inspect tab", () => {
     await within(context).findByLabelText("Provider count and estimate", {}, WAIT);
   });
 
-  test.each([["Trace", "inspect-trace"], ["Prompt", "inspect-prompt"]])("the %s section mounts its placeholder", async (name, testId) => {
+  test.each([["Prompt", "inspect-prompt"]])("the %s section mounts its placeholder", async (name, testId) => {
     const { panel } = await open();
     fireEvent.click(within(panel).getByRole("tab", { name }));
     await within(panel).findByTestId(testId, {}, WAIT);

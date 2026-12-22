@@ -191,12 +191,13 @@ describe("agent_session", () => {
     const w = await world();
     const turn = await w.turnOn(w.child, 1, { state: SessionTurnState.Running });
     await w.turnOn(w.foreign, 1, { state: SessionTurnState.Running });
-    expect(JSON.parse(w.text(await w.call(AGENT_SESSION, {})))).toEqual([
-      { session_id: w.child.session.id, agent: w.child.session.agentRef, turn_id: turn.id, state: SessionTurnState.Running },
-    ]);
+    const listed = w.text(await w.call(AGENT_SESSION, {}));
+    expect(listed.split("\n")[0]).toBe("Sub-agents (1):");
+    expect(listed).toMatch(new RegExp(`  ${w.child.session.id}  ·  ${w.child.session.agentRef}  ·  working  ·  started `));
+    expect(listed).not.toContain(w.foreign.session.id);
     await w.made.uow.sessions.move(w.child.session, SessionMoveKind.Close);
     await w.made.uow.commit();
-    expect(JSON.parse(w.text(await w.call(AGENT_SESSION, {})))).toEqual([]);
+    expect(w.text(await w.call(AGENT_SESSION, {}))).toBe("Sub-agents (0): none is running.");
   });
 
   test("the old agent_output is gone: the group is agent_message, agent_session, agent_ask_parent", async () => {

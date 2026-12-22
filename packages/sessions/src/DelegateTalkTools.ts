@@ -18,7 +18,7 @@ import { AiCauseCode, AiJobState, AiToolErrorKind, DELEGATE_RESULT_MAX_CHARS, Ho
 import type { AiToolError, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent";
 import { OWNER_ONLY, SessionAction } from "./Access";
 import { readAgentSession } from "./AgentSessionRead";
-import { runningChildren } from "./RunningChildren";
+import { childListText, listRunningChildren } from "./RunningChildren";
 import { renderAgentSession } from "./AgentSessionRender";
 import { AgentSessionState } from "./AgentSessionState";
 import type { IAccessPolicy } from "./Access";
@@ -203,7 +203,7 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
       const target = input.target;
       if (target === undefined) {
         await loadSession(createSessionEnv({ uow: unit.uow, access: policy }), session.id, who, { action: SessionAction.View });
-        return JSON.stringify(await runningChildren(unit.uow, session.id));
+        return childListText(await listRunningChildren(unit.uow, session.id), new Date());
       }
       const stopped = () => where.signal?.aborted === true;
       const env = createSessionEnv({ uow: unit.uow, access: policy });

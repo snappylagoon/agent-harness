@@ -18,6 +18,7 @@ import {
 import { activeBindingOf } from "../EffectiveAgent";
 import { agentLayerOf, cappedOutput, effectiveRuntime, effectiveSessionConfig } from "../SettingsLadder";
 import { type AgentSpec, specOf } from "../Spec";
+import { cancelCheckpoint } from "./SessionCheckpoints";
 import { type TurnRequest, turnRequestStored } from "./TurnRequest";
 import type { RunSettings } from "./TurnTypes";
 import { type SessionEnv, requireState } from "./Support";
@@ -201,6 +202,7 @@ export async function createTurn(
   }
   await uow.turns.add(turn);
   await uow.timelines.append({ timelineId: timeline.id, turnId: turn.id, depth: turn.depth });
+  cancelCheckpoint(session.id, timeline.id);
   if (options.activate === true) {
     session.activeTimelineId = timeline.id;
   }

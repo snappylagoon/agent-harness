@@ -4,7 +4,7 @@ import { AiSummarizedExtension } from "@agent-harness/agent/records/Messages";
 import { aiMessageExtensions } from "@agent-harness/core";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { SessionSummaryOptionsSchema } from "@agent-harness/core/operations/Options";
-import { SummaryTrigger, newSessionSummary } from "@agent-harness/sessions/records/index";
+import { SummaryTrigger, newSessionSummary, newSessionType, newSessionTypeSettings } from "@agent-harness/sessions/records/index";
 import {
   CheckpointDecisionKind,
   CheckpointEventKind,
@@ -14,6 +14,8 @@ import {
   CheckpointReason,
   IDLE_CHECKPOINT_JOB,
   afterTurnClosedCheckpoint,
+  cancelCheckpoint,
+  cancelSessionCheckpoint,
   decideCheckpoint,
   reduceCheckpointJob,
   runCheckpointJob,
@@ -72,13 +74,23 @@ describe("the cadence options", () => {
   });
 });
 
+const EVERY_TURNS = { operations: { summaries: { operations: { session: { options: { every_turns: 3 } } } } } };
+
 async function world(...script: ReturnType<typeof answer>[]) {
+  return await worldWith(null, ...script);
+}
+
+async function worldWith(config: unknown, ...script: ReturnType<typeof answer>[]) {
   const made = fresh();
+  if (config !== null) {
+    await made.uow.sessionTypes.add(newSessionType({ code: "chat", name: "Chat" }));
+    await made.uow.sessionTypes.addSettings(newSessionTypeSettings({ sessionType: "chat", version: 1, config: config as never }));
+  }
   const seeded = await seedSession(made.uow, { ownerId: "ann", tenant: "acme" });
   await made.uow.commit();
   const model = new ScriptedGenerator(answer("one"), answer("two"), answer("three"), ...script);
-  const starts: string[] = [];
-  const env = createSessionEnv({ uow: made.uow, clock: made.clock, agents: sourceOf(model, { clock: made.clock }), heartbeatSeconds: 0, startCheckpoint: (input) => starts.push(input.sessionId) });
+  const starts: { readonly caller: typeof ann; readonly sessionId: string }[] = [];
+  const env = createSessionEnv({ uow: made.uow, clock: made.clock, agents: sourceOf(model, { clock: made.clock }), heartbeatSeconds: 0, startCheckpoint: (input) => starts.push(input) });
   for (const text of ["a", "b", "c"]) {
     await generate(env, { caller: ann, sessionId: seeded.session.id, message: text });
   }
@@ -149,4 +161,44 @@ describe("at the end of a turn", () => {
     await afterTurnClosedCheckpoint(w.env, w.session.id, w.turns[2]!.request);
     expect(w.starts).toEqual([]);
   });
+
+  test("every_turns reached: the job is started once, stores one cadence row and journals no summary message", async () => {
+    const w = await worldWith(EVERY_TURNS, SUMMARY);
+    expect(w.starts.map((start) => start.sessionId)).toEqual([w.session.id]);
+    const outcome = await runCheckpointJob(unit(w.env), { ...w.starts[0]!, jobs: w.jobs });
+    expect(outcome.kind).toBe(CheckpointOutcomeKind.Stored);
+    const rows = await rowsOf(w);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ trigger: SummaryTrigger.Cadence, content: "the new talk" });
+    const held = await w.uow.messages.ofTurns(w.turns.map((turn) => turn.id));
+    expect(held.flatMap((row) => aiMessageExtensions(row.message, AiSummarizedExtension))).toHaveLength(0);
+  });
+});
+
+describe("cancel and a moved head", () => {
+  const stop = {
+    cancel: (w: W) => cancelCheckpoint(w.session.id, w.timeline.id, w.jobs),
+    "close the session": (w: W) => cancelSessionCheckpoint(w.session, w.jobs),
+    "a new turn": async (w: W) => {
+      await generate(w.env, { caller: ann, sessionId: w.session.id, message: "d" });
+    },
+  };
+  test.each(Object.keys(stop) as (keyof typeof stop)[])("%s while the model runs drops the result and writes no row", async (name) => {
+    const w = await world(SUMMARY, answer("four"));
+    const key = CheckpointJobs.keyOf(w.session.id, w.timeline.id);
+    let seenRunning = false;
+    const inUnit = async <T>(work: (env: SessionEnv) => Promise<T>): Promise<T> => {
+      if (w.model.calls >= 4 && !seenRunning) {
+        seenRunning = true;
+        expect(w.jobs.running(key)).toBe(true);
+        await stop[name](w);
+      }
+      return await work(w.env);
+    };
+    const outcome = await runCheckpointJob(inUnit, { caller: ann, sessionId: w.session.id, jobs: w.jobs });
+    expect(outcome.kind).toBe(CheckpointOutcomeKind.Dropped);
+    expect(await rowsOf(w)).toHaveLength(0);
+    expect(w.jobs.running(key)).toBe(false);
+  });
+;
 });

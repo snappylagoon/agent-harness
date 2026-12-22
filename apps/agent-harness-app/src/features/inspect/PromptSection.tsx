@@ -10,7 +10,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { formatTime, formatTokens } from "../../lib/Format";
 import type { InspectResult } from "./InspectPanel";
-import { estimateTokens, formatPrompt, promptStepOf, type PromptSnapshotView } from "./PromptText";
+import { partTokenGuess, formatPrompt, promptStepOf, type PromptSnapshotView } from "./PromptText";
 
 const NO_PROMPT = "This step has no stored prompt. It ran before prompts were recorded.";
 const NOT_FOUND = "The stored prompt was not found.";
@@ -47,7 +47,7 @@ function Snapshot({ snapshot }: { readonly snapshot: PromptSnapshotView }) {
               <div className="flex items-center gap-2">
                 <Badge variant="secondary">{part.kind}</Badge>
                 <span className="min-w-0 truncate font-medium">{part.name}</span>
-                <span data-slot="prompt-tokens" className="ml-auto tabular-nums text-muted-foreground">{formatTokens(estimateTokens(part.text))} tokens</span>
+                <span data-slot="prompt-tokens" className="ml-auto tabular-nums text-muted-foreground">{formatTokens(partTokenGuess(part.text))} tokens</span>
               </div>
               <pre className="max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap">{part.text}</pre>
             </li>

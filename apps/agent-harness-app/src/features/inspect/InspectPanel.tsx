@@ -6,6 +6,7 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 import { Button } from "@/components/ui/button";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -69,12 +70,9 @@ export function InspectPanel({ sessionId }: { readonly sessionId: string }) {
       {data !== undefined && WITH_TURN.includes(section) && newestFirst.length > 0 ? (
         <div className="flex h-(--chrome-height) shrink-0 items-center gap-2 border-b px-2 text-sm">
           <label htmlFor="inspect-turn" className="shrink-0 text-muted-foreground">Turn</label>
-          <select id="inspect-turn" value={chosen ?? ""} className="h-(--chrome-control-height) min-w-0 flex-1 truncate rounded-md border bg-background px-2"
-            onChange={(event) => dispatchInspect(sessionId, { kind: InspectEventKind.SelectTurn, turnId: event.target.value })}>
-            {newestFirst.map((turn, index) => (
-              <option key={turn.id} value={turn.id}>{`${newestFirst.length - index}. ${turn.startedAt === null ? turn.id : formatShort(turn.startedAt)} (${turn.state})`}</option>
-            ))}
-          </select>
+          <ChoiceSelect id="inspect-turn" value={chosen} className="h-(--chrome-control-height) min-w-0 flex-1"
+            options={newestFirst.map((turn, index) => ({ value: turn.id, label: `${newestFirst.length - index}. ${turn.startedAt === null ? turn.id : formatShort(turn.startedAt)} (${turn.state})` }))}
+            onChange={(next) => dispatchInspect(sessionId, { kind: InspectEventKind.SelectTurn, turnId: next })} />
         </div>
       ) : null}
       {TABS.map(({ id, label }) => section !== id ? null : (

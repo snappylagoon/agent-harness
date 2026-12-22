@@ -24,3 +24,5 @@ examples/.live-*
 /config/profiles/local-*/
 # a script for one machine: a file in scripts/local/ stays on that machine
 /scripts/local/
+# machine-local extensions (docs/LOCAL_EXTENSIONS.md): the whole local/ folder, with its own git repo, stays on that machine
+/local/

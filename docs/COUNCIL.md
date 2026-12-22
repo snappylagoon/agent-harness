@@ -12,7 +12,7 @@ Members are as generic as the Assistant agent. They use the Assistant tools, can
 
 When automatic naming is enabled, Council chats use the first message to set an initial title before members respond. This title is saved even if the run fails. Council children inherit the regular sub-agent step budget, which is unlimited by default.
 
-Members using the internal harness can read, glob, and search their workspace and registered project repositories. Use an absolute path for repositories outside the workspace. Installed (native) harnesses run their selected agents with their own tool and approval settings, so `readOnly` cannot restrict them; the settings say so when such a member is selected.
+Members using the internal harness can read, glob, and search their workspace and registered project repositories. Use an absolute path for repositories outside the workspace. Installed (native) harnesses run their selected agents with their own tool and approval settings, so `readOnly` cannot restrict them; the settings say so when such a member is selected. The roster editor (composer and preset settings) has a Council read only checkbox and a Council isolation selector, and each member card can override both (Council default, read only or can change files, worktree or shared). The per-member read only control is disabled for a member that uses an installed harness.
 
 Members using the internal harness can ask for clarification with the standard question tool. **Question from Council** shows the asking model when available. Choose an option or enter an answer in the question panel above the composer, then select **Send answers**. If several members ask, the panel shows the oldest pending question first.
 
@@ -40,7 +40,7 @@ Open **Skills** to search and change the card's selections without expanding the
 
 Write your question in the chat composer. Text following `/council` stays in the draft. Use `$` to select skills and `@` to select workspace files or folders for Council. **Send to Council** submits the draft and its selected references, creates the chat if needed, and starts the run in the background. The chair runs in a child session and launches the members under that session. You can keep chatting and use **Stop Council** to cancel the run.
 
-The submitted message appears in a regular user bubble, followed by the expandable **Starting Council** tool row with the live member sessions. A member can ask a question through the composer while the main chat stays available. The chair’s answer stays visible. Expand **Message from Council** to scroll across the individual replies, each in its own scrollable column. The split-pane button opens the available member sessions beside the chat. **View run** shows the full run details.
+The submitted message appears in a regular user bubble, followed by the same child-session group card as a sub-agent group: one row per member session with its live state, a header that toggles the whole group, and an open-all-beside button. Under the group, a join summary shows the phase, the replies against the quorum, the wrap-up time, whether the run is read only or shares one workspace (a warning), and the files each member changed. A member can ask a question through the composer while the main chat stays available. The chair’s answer stays visible. Expand **Message from Council** to scroll across the individual replies, each in its own scrollable column. The split-pane button opens the available member sessions beside the chat. **View run** shows the full run details.
 
 ## Isolation
 

@@ -46,7 +46,7 @@ import { CompactingDivider } from "../../features/chat/Separators";
 import { TurnCard } from "../../features/chat/TurnCard";
 import { CouncilTranscriptRows, pendingCouncilQuestion, useCouncilTranscript } from "../../features/council/CouncilTranscript";
 import { councilKeys } from "../../features/council/useCouncil";
-import { COUNCIL_REPLY_COMMAND, COUNCIL_SESSION_TYPE, isCouncilConversation, isLegacyBackgroundRun } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_REPLY_COMMAND, COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council/Ui";
 import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
 import { useHarnessModels } from "../../features/models/UseHarnessModels";
@@ -543,8 +543,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                   const view = presented(storedView);
                   const index = hidden + offset;
                   const councilActivity = councilRows.get(view.turnId);
-                  const inlineCouncil = councilActivity?.filter(({ run }) => !isLegacyBackgroundRun(run));
-                  const councilRun = inlineCouncil?.find(({ kind }) => kind === "started")?.run;
+                  const councilRun = councilActivity?.find(({ kind }) => kind === "started")?.run;
                   return (
                   <Fragment key={slotKey(view.turnId)}>
                   <MessageScrollerItem messageId={slotKey(view.turnId)}>
@@ -563,7 +562,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       harnessName={activeHarnessName}
                       councilRun={councilRun ?? (view.live && view.parts.length === 0 && session.data !== undefined
                         && isCouncilConversation(session.data.session) ? null : undefined)}
-                      beforeAnswer={inlineCouncil?.length ? <CouncilTranscriptRows rows={inlineCouncil} sessionId={sessionId} inline /> : undefined}
+                      beforeAnswer={councilActivity?.length ? <CouncilTranscriptRows rows={councilActivity} sessionId={sessionId} inline /> : undefined}
                       actions={{
                         onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),
                         onRetry: () => send.mutate({ text: view.userText, files: [] }),
@@ -574,7 +573,6 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       }}
                     />
                   </MessageScrollerItem>
-                  <CouncilTranscriptRows rows={councilActivity?.filter(({ run }) => isLegacyBackgroundRun(run))} sessionId={sessionId} />
                   </Fragment>
                   );
                 })}

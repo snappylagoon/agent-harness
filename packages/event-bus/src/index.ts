@@ -19,6 +19,7 @@ export type { BusEvent, BusEventWire, BusGap, BusGapWire, NewEvent } from "./Env
 export { MemoryBus } from "./MemoryBus";
 export { parseProjectFact } from "./ProjectFacts";
 export type { ProjectFact, ProjectFactData, SessionFoldersChangedData, SessionProjectChangedData } from "./ProjectFacts";
+export type { SessionSummaryStoredData } from "./SummaryFacts";
 export { parseTaskFolderFact, TASK_FOLDER_FACT_PHASES } from "./TaskFolderFacts";
 export type { TaskFolderFact, TaskFolderFactData, TaskFolderRemovedData } from "./TaskFolderFacts";
 export type { Faults, MemoryBusOptions, Retention } from "./MemoryBus";

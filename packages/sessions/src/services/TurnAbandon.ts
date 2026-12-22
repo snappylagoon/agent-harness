@@ -8,6 +8,7 @@ import { writeTurnEdges } from "../TurnEdges";
 import { offeringPricesOf, settleTurn } from "../Usage";
 import type { SessionJournal } from "../Journal";
 import { afterTurnEnded } from "./QueueDrain";
+import { cancelCheckpoint } from "./SessionCheckpoints";
 import { resolveMemoriesByStatement } from "./SessionMemoryResolution";
 import { type SessionEnv, sessionEmbeddingOf } from "./Support";
 import { CONNECTION_LOST } from "./TurnTypes";
@@ -112,6 +113,7 @@ async function abandon(
       await events.persisted(turn);
       await events.flush();
       await env.uow.commit();
+      cancelCheckpoint(turn.sessionId, turn.originTimelineId);
       logTurnEnd(turn);
     }
   } catch (inner) {

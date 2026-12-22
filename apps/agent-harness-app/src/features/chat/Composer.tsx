@@ -113,11 +113,13 @@ export type ComposerProps = {
   readonly onAnswer?: (ask: OpenAsk, answer: AskAnswer) => Promise<void>;
   readonly sessionType?: string | null;
   readonly onSessionTypeChange?: (type: typeof COUNCIL_SESSION_TYPE | null) => void;
+  /** Filled with a function that saves unsaved Council member edits; false means they could not be saved. */
+  readonly councilFlush?: { current: (() => Promise<boolean>) | null };
 };
 
 export const READ_ONLY_NOTE = "Read-only: this session is focused in another pane";
 
-export function Composer({ sessionId, projectId = null, timelineId = null, contextWindow = null, labels, running, onSend, onFirstCouncil, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null, onSessionTypeChange }: ComposerProps) {
+export function Composer({ sessionId, projectId = null, timelineId = null, contextWindow = null, labels, running, onSend, onFirstCouncil, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null, onSessionTypeChange, councilFlush }: ComposerProps) {
   const { engine } = useLocalization();
   const display = useDisplayFormat();
   const boxId = boxKey(sessionId ?? undefined);
@@ -348,8 +350,8 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
 
   const messageReferences = (text: string) => referencesForSend(text, known, box.current?.editor?.pills(PillKind.Skill).map((pill) => pill.id));
 
-  const saveCouncilRoster = async () => {
-    if (sessionId === null || council.setup?.roster == null || !council.ready) return;
+  const saveCouncilRoster = async (): Promise<boolean> => {
+    if (sessionId === null || council.setup?.roster == null || !council.ready) return false;
     dispatch({ type: PendingEventType.BeginCommand });
     let saved = false;
     try {
@@ -362,7 +364,19 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     } finally {
       if (activeBox.current === boxId) dispatch({ type: saved ? PendingEventType.Answered : PendingEventType.Failed });
     }
+    return saved;
   };
+
+  useEffect(() => {
+    if (councilFlush === undefined) return;
+    councilFlush.current = continuousCouncil && sessionId !== null
+      ? async () => {
+        if (!council.unsaved) return true;
+        if (!council.ready) { notifyInfo("Finish the Council members before regenerating."); return false; }
+        return await saveCouncilRoster();
+      }
+      : null;
+  });
 
   const sendCouncil = async (question: string): Promise<void> => {
     const setup = council.setup;

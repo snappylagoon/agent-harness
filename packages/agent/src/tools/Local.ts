@@ -52,6 +52,7 @@ export type AiToolDeclaration = {
   readonly run: AiToolFunction;
   readonly background: boolean;
   readonly jobTimeoutSeconds: number | undefined;
+  readonly tolerated: Readonly<Record<string, string>>;
 };
 
 export type AiToolOptions<S extends z.ZodObject> = {
@@ -63,6 +64,8 @@ export type AiToolOptions<S extends z.ZodObject> = {
   timeoutSeconds?: number;
   background?: boolean;
   jobTimeoutSeconds?: number;
+  /** Foreign argument names (name -> reason) that are dropped, with a notice, instead of refused. */
+  tolerated?: Readonly<Record<string, string>>;
   run: (input: z.output<S>, context: AiToolContext) => unknown;
 };
 
@@ -79,6 +82,7 @@ export function tool<S extends z.ZodObject>(options: AiToolOptions<S>): AiToolDe
     run: options.run as AiToolFunction,
     background: options.background === true,
     jobTimeoutSeconds: options.jobTimeoutSeconds,
+    tolerated: Object.freeze({ ...(options.tolerated ?? {}) }),
   });
 }
 
@@ -104,6 +108,35 @@ export function inputSchemaOf(schema: z.ZodType): Record<string, unknown> {
   const json = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
   const { $schema: _draft, title: _title, ...rest } = json;
   return rest;
+}
+
+/**
+ * Splits a call's input into the part that is parsed and the tolerated foreign names that are dropped.
+ * Only a name that is in `tolerated` and is not declared in the schema `shape` is dropped.
+ * The notice is `ignored input: <names in call order> (<reasons, de-duplicated, joined with "; ">)`, or null.
+ */
+export function dropTolerated(
+  input: unknown,
+  tolerated: Readonly<Record<string, string>>,
+  shape: Readonly<Record<string, unknown>> = {},
+): { kept: unknown; notice: string | null } {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return { kept: input, notice: null };
+  }
+  const kept: Record<string, unknown> = {};
+  const names: string[] = [];
+  for (const [key, value] of Object.entries(input)) {
+    if (Object.hasOwn(tolerated, key) && !Object.hasOwn(shape, key)) {
+      names.push(key);
+    } else {
+      kept[key] = value;
+    }
+  }
+  if (names.length === 0) {
+    return { kept: input, notice: null };
+  }
+  const reasons = [...new Set(names.map((name) => tolerated[name] as string))];
+  return { kept, notice: `ignored input: ${names.join(", ")} (${reasons.join("; ")})` };
 }
 
 export class AiToolFiles {
@@ -177,7 +210,8 @@ export class LocalRuntime implements IAiToolRuntime {
     if (registered === undefined) {
       return failed(AiToolErrorKind.Denied, "unknown_tool", `no tool named '${call.tool}' runs here`);
     }
-    const parsed = registered.arguments.safeParse(call.input);
+    const { kept, notice } = dropTolerated(call.input, registered.declaration.tolerated, registered.declaration.input.shape);
+    const parsed = registered.arguments.safeParse(kept);
     if (!parsed.success) {
       return failed(AiToolErrorKind.Input, "invalid_input", validationMessage(parsed.error), true);
     }
@@ -206,7 +240,8 @@ export class LocalRuntime implements IAiToolRuntime {
       const result = await withTimeout(spec.timeoutSeconds, async (signal) =>
         registered.declaration.run(parsed.data as Record<string, unknown>, { signal, conversationId, caller }),
       );
-      return aiToolCompleted(output(result), null, result instanceof AiToolFiles ? result.files : []);
+      const text = output(result);
+      return aiToolCompleted(notice === null ? text : `${notice}\n${text}`, null, result instanceof AiToolFiles ? result.files : []);
     } catch (error) {
       if (error instanceof AiToolFailure) {
         return aiToolFailed(error.error);

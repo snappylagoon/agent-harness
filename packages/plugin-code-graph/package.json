@@ -1,0 +1,22 @@
+{
+  "name": "@agent-harness/plugin-code-graph",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only code navigation graph: bun:sqlite WAL+FTS5 store, worktree-shared parses, RWR explore spines, and impact analysis.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./CodeGraph": "./src/CodeGraph.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*"
+  }
+}

@@ -527,6 +527,15 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/plugin-code-graph": {
+      "name": "@agent-harness/plugin-code-graph",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/agent": "workspace:*",
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
+      },
+    },
     "packages/plugin-code-review": {
       "name": "@agent-harness/plugin-code-review",
       "version": "0.1.0",
@@ -1052,6 +1061,8 @@
     "@agent-harness/plugin-capability-sample": ["@agent-harness/plugin-capability-sample@workspace:packages/plugin-capability-sample"],
 
     "@agent-harness/plugin-clock": ["@agent-harness/plugin-clock@workspace:packages/plugin-clock"],
+
+    "@agent-harness/plugin-code-graph": ["@agent-harness/plugin-code-graph@workspace:packages/plugin-code-graph"],
 
     "@agent-harness/plugin-code-review": ["@agent-harness/plugin-code-review@workspace:packages/plugin-code-review"],
 

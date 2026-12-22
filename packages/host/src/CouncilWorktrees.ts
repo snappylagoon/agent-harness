@@ -4,6 +4,7 @@ import { MemberIsolation, type CouncilInvocation } from "@agent-harness/plugin-c
 import { runGitAsync } from "@agent-harness/plugin-projects";
 import { workspaceFolderName } from "@agent-harness/sessions/services";
 
+import type { SessionEnv } from "@agent-harness/sessions/services";
 import type { IHost } from "./Host";
 import { loadBinding } from "./ProjectBinding";
 
@@ -37,14 +38,16 @@ export function memberFolderName(runId: string, index: number): string {
   return workspaceFolderName(`council-${slug}-m${index}`);
 }
 
-export async function memberWorktreePlan(host: IHost, input: Pick<CouncilInvocation, "runId" | "origin" | "member" | "readOnly" | "isolation" | "callId">): Promise<MemberWorktreePlan> {
+export async function memberWorktreePlan(host: IHost, input: Pick<CouncilInvocation, "runId" | "origin" | "member" | "readOnly" | "isolation" | "callId">, held?: SessionEnv): Promise<MemberWorktreePlan> {
   if (input.readOnly ?? false) return { kind: "shared" };
   if (input.isolation === MemberIsolation.Shared) return { kind: "shared", warning: SHARED_OPTION_WARNING };
   if ((input.member.harness ?? HARNESS_NAME) !== HARNESS_NAME) return { kind: "shared", warning: SHARED_NATIVE_WARNING };
-  const binding = await host.withReadEnv(async (env) => {
+  const read = async (env: SessionEnv) => {
     const parent = await env.uow.sessions.get(input.origin.sessionId);
     return parent === null ? null : await loadBinding(env.uow, parent);
-  }, "council.worktree.plan");
+  };
+  // A caller that already holds a unit passes its env: a second lease in the same flow would wait for itself.
+  const binding = held !== undefined ? await read(held) : await host.withReadEnv(read, "council.worktree.plan");
   if (binding === null || !binding.repos.some((repo) => repo.kind === ProjectRepoKind.Git)) return { kind: "shared", warning: SHARED_NO_GIT_WARNING };
   return { kind: "worktree", projectId: binding.projectId, folder: memberFolderName(input.runId, memberIndexOf(input.callId)) };
 }

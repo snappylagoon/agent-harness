@@ -26,9 +26,9 @@ describe("the secret path guard asks about a command that names a place of secre
 });
 
 describe("PowerShell worktree marker metadata", () => {
-  const metadata = 'Get-Item "workspaces/ui-menu-slots/agent-harness/.git" | Select-Object FullName,Mode,Length,Attributes';
+  const metadata = 'Get-Item "workspaces/ui-menu-slots/repo/.git" | Select-Object FullName,Mode,Length,Attributes';
   test.each<[string, string, ShellSpec["kind"], boolean]>([
-    ["metadata with normal Git inspection", metadata + '; git -C "workspaces/ui-menu-slots/agent-harness" rev-parse --show-toplevel; git status --short', "powershell", false],
+    ["metadata with normal Git inspection", metadata + '; git -C "workspaces/ui-menu-slots/repo" rev-parse --show-toplevel; git status --short', "powershell", false],
     ["a literal Windows path and explicit properties", 'Get-Item -LiteralPath "C:\\My work\\repo\\.git" | Select-Object -Property Length, Attributes', "pwsh", false],
     ["Git internals", 'Get-Content "repo/.git/config"', "powershell", true],
     ["Git internals with a metadata projection", 'Get-Item "repo/.git/config" | Select-Object Length', "powershell", true],

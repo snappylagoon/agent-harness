@@ -68,7 +68,7 @@ function operationsOf(graph: Dict): Dict {
   const compaction = graph["compaction"];
   if (isDict(history) || isDict(compaction)) {
     const group = child(operations, "summaries");
-    const options = child(group, "options");
+    const options = child(child(operations, "compaction"), "options");
     if (isDict(history)) {
       put(options, "strategy", history["strategy"]);
       put(options, "window_tokens", pick(history, "windowTokens", "window_tokens"));

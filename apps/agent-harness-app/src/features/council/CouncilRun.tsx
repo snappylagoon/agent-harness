@@ -1,14 +1,12 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { CouncilQuestionStatus, MemberKind, isLegacyBackgroundRun, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
+import { CouncilQuestionStatus, JoinIsolation, MemberKind, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
 import type { CouncilQuestion, CouncilRun, Reply } from "@agent-harness/plugin-council/Ui";
 import { UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MessageContent } from "@/components/ui/message";
 import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
-import { useFlag } from "../settings/Flags";
-import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
@@ -19,7 +17,9 @@ import { MessageRow } from "../chat/MessageReveal";
 import { UserMessageBubble } from "../chat/UserMessageBubble";
 import { ReplyMetadata } from "../chat/ReplyMetadata";
 import { Markdown } from "../markdown/Markdown";
-import { formatElapsed, tokenLabel } from "../subagents/Rows";
+import { SubAgentGroup } from "../chat/SubAgentRows";
+import type { Entry } from "../chat/SubAgentRows";
+import { GroupKind, RowState, formatElapsed, tokenLabel } from "../subagents/Rows";
 import { activeCouncil, memberLabel } from "./Council";
 import { useCouncilAvailable, useCouncilRun } from "./useCouncil";
 
@@ -61,9 +61,41 @@ export function CouncilTotals({ run }: { readonly run: CouncilRun }) {
   return <p className="text-xs text-muted-foreground">{["Council total", tokens, elapsed].filter(Boolean).join(" · ")}</p>;
 }
 
-function RunSummary({ run }: { readonly run: CouncilRun }) {
-  const settled = run.members.filter((member) => member.status !== MemberStatus.Pending).length;
-  return <span role="status">{PHASE_LABEL[run.phase]} · {settled}/{run.preset.count} members settled</span>;
+const CHANGED_FILES_SHOWN = 5;
+
+/** The join summary line: phase, replies against the quorum. */
+export function RunSummary({ run }: { readonly run: CouncilRun }) {
+  const replies = run.members.filter((member) => member.status === MemberStatus.Completed).length;
+  return <span role="status">{PHASE_LABEL[run.phase]} · {replies}/{run.preset.count} replies, quorum {run.minimumReplies}</span>;
+}
+
+/** Wrap-up time, read-only and isolation facts of the join. */
+export function JoinFacts({ run }: { readonly run: CouncilRun }) {
+  const shared = !run.readOnly && run.isolation === JoinIsolation.Shared;
+  return <ul className="space-y-0.5 text-xs text-muted-foreground" data-slot="council-join-facts">
+    <li>Wrap-up after {run.wrapUpSeconds}s{run.wrapUpDue ? " · Wrap-up requested" : ""}</li>
+    {run.readOnly ? <li>Read only</li> : null}
+    {!run.readOnly && run.isolation === JoinIsolation.Worktree ? <li>Each member works in its own worktree</li> : null}
+    {shared ? <li role="alert" className="text-amber-600">Members share one workspace and may overwrite each other.</li> : null}
+  </ul>;
+}
+
+/** Per member changed files (truncated with a count) and the reply warning. */
+export function JoinChanges({ run }: { readonly run: CouncilRun }) {
+  const rows = run.members.flatMap((member) => {
+    const files = member.reply?.changedFiles ?? [];
+    const warning = member.reply?.warning;
+    if (files.length === 0 && warning === undefined) return [];
+    const preset = run.preset.members[member.index];
+    return [{ index: member.index, name: preset === undefined ? `Member ${member.index + 1}` : memberLabel(preset), files, warning }];
+  });
+  if (rows.length === 0) return null;
+  return <ul className="space-y-1 text-xs" data-slot="council-join-changes">
+    {rows.map(({ index, name, files, warning }) => <li key={index}>
+      {files.length === 0 ? null : <span><span className="font-medium">{name}</span> changed {files.slice(0, CHANGED_FILES_SHOWN).join(", ")}{files.length > CHANGED_FILES_SHOWN ? ` and ${files.length - CHANGED_FILES_SHOWN} more` : ""}</span>}
+      {warning === undefined ? null : <p className="text-amber-600">{files.length === 0 ? `${name}: ` : ""}{warning}</p>}
+    </li>)}
+  </ul>;
 }
 
 function StopCouncil({ run, sessionId }: { readonly run: CouncilRun; readonly sessionId: string }) {
@@ -84,7 +116,9 @@ function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessio
   const answer = run.answer ?? null;
   const chairSessionId = answer?.childSessionId;
   return <div className="space-y-4 text-sm">
-    <div className="flex flex-wrap items-center gap-3"><RunSummary run={run} />{isLegacyBackgroundRun(run) ? null : <StopCouncil run={run} sessionId={sessionId} />}<RetryCouncil run={run} sessionId={sessionId} /></div>
+    <div className="flex flex-wrap items-center gap-3"><RunSummary run={run} /><StopCouncil run={run} sessionId={sessionId} /></div>
+    <JoinFacts run={run} />
+    <JoinChanges run={run} />
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       {run.chair === undefined ? <><dt>Preset</dt><dd>{run.preset.name}</dd></> : null}
       <dt>Question</dt><dd className="break-words">{run.focus || "Current discussion"}</dd>
@@ -128,45 +162,36 @@ export function CouncilRunDetails({ sessionId, runId, onClose }: { readonly sess
   </Dialog>;
 }
 
+const SETTLED_ROW: Readonly<Record<string, RowState>> = {
+  [MemberStatus.Completed]: RowState.Done, [MemberStatus.Failed]: RowState.Failed,
+  [MemberStatus.TimedOut]: RowState.Failed, [MemberStatus.Canceled]: RowState.Failed,
+};
+
+/** One child-session entry per join member that has a session. */
+export function entriesOfJoin(run: CouncilRun): Entry[] {
+  return run.members.flatMap((state) => {
+    if (state.sessionId === undefined) return [];
+    const member = run.preset.members[state.index];
+    const agentRef = member === undefined ? "" : member.kind === MemberKind.Agent ? member.agentId : member.model ?? "";
+    return [{ key: state.sessionId, sessionId: state.sessionId, agentRef, task: member === undefined ? "" : memberLabel(member), result: null, settled: SETTLED_ROW[state.status] }];
+  });
+}
+
 export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; readonly sessionId: string }) {
-  const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
-  const dock = useFlag("dockEnabled");
-  const memberSessions = run.members.flatMap((member) => member.sessionId === undefined ? [] : [member.sessionId]);
-  const delegates = useDelegatesOfRoot(open && memberSessions.length > 0 ? sessionId : null).query.data;
-  return <Trace data-tool="council">
-    <TraceCollapsible open={open} onOpenChange={setOpen}>
-      <div className="flex items-center gap-2">
-        <TraceCollapsibleTrigger chevron="after-title" className="min-w-0 flex-1">
-          <TraceLine><TraceIcon><UsersIcon /></TraceIcon><TraceTitle>Starting Council</TraceTitle><TraceChevron /></TraceLine>
-        </TraceCollapsibleTrigger>
-        {dock && memberSessions.length > 0 ? <OpenSessionsBesideButton name="all members" sessionIds={memberSessions} /> : null}
-      </div>
-      <TraceCollapsibleContent className="space-y-2 text-sm">
-        {memberSessions.length === 0 ? null : <ul className="space-y-1">
-          {run.preset.members.map((member, index) => {
-            const state = run.members[index];
-            const childId = state?.sessionId;
-            if (childId === undefined) return null;
-            const delegate = delegates?.find(({ id }) => id === childId);
-            const name = memberLabel(member);
-            return <li key={childId} className="flex items-center gap-2 text-sm">
-              <button type="button" className="underline" onClick={() => navigate(`${SESSIONS_ROUTE}/${encodeURIComponent(childId)}`)}>{name}</button>
-              <span className="text-muted-foreground">{state !== undefined && state.status !== MemberStatus.Pending ? state.status : delegate?.agentState ?? "working"}</span>
-            </li>;
-          })}
-        </ul>}
-        {run.brief.context === "" ? null : <details><summary>Context</summary><Markdown>{run.brief.context}</Markdown></details>}
-        <div className="flex flex-wrap items-center gap-2">
-          <RunSummary run={run} />
-          <Button type="button" variant="ghost" size="sm" onClick={() => setDetails(true)}>View run</Button>
-          <StopCouncil run={run} sessionId={sessionId} />
-         
-        </div>
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
+  const entries = entriesOfJoin(run);
+  return <div data-tool="council" className="space-y-2 text-sm">
+    <SubAgentGroup kind={activeCouncil(run) ? GroupKind.KickedOff : GroupKind.Reported} entries={entries} sessionId={sessionId} grouped />
+    <JoinFacts run={run} />
+    <JoinChanges run={run} />
+    {run.brief.context === "" ? null : <details><summary>Context</summary><Markdown>{run.brief.context}</Markdown></details>}
+    <div className="flex flex-wrap items-center gap-2">
+      <RunSummary run={run} />
+      <Button type="button" variant="ghost" size="sm" onClick={() => setDetails(true)}>View run</Button>
+      <StopCouncil run={run} sessionId={sessionId} />
+    </div>
     {details ? <CouncilRunDetails sessionId={sessionId} runId={run.id} onClose={() => setDetails(false)} /> : null}
-  </Trace>;
+  </div>;
 }
 
 export function CouncilQuestionRow({ run, question, sessionId }: { readonly run: CouncilRun; readonly question: CouncilQuestion; readonly sessionId: string }) {

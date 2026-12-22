@@ -23,11 +23,12 @@ import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import type { AiGraphStep } from "../../engine/Step";
 import { HookEvent } from "../../hooks/Names";
-import { aiAgentContextAppended, aiAgentContextEstimatedTokens } from "../../records/Context";
+import { aiAgentContextAppended, aiAgentContextEstimatedTokens, aiAgentContextSummaries } from "../../records/Context";
 import type { AiAgentContext } from "../../records/Context";
-import { AiSummarizedSchema, AiSummaryFailedExtension, AiSummaryFailedSchema, stepMessage, summariesOf } from "../../records/Messages";
+import { AiSummarizedSchema, AiSummaryFailedExtension, AiSummaryFailedSchema, stepMessage } from "../../records/Messages";
 import type { IPromptSource } from "../../prompts/Source";
 import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "../Defaults";
+import { KEPT_LEAD, SUMMARY_LEAD } from "../../records/Checkpoint";
 import { AiRead, messagesRead } from "./Read";
 import type { SessionSummaryInput } from "../../operations/Chat";
 import { SUMMARY_ATTEMPT_TIMEOUT_MS, runOperation } from "../../operations/RunOperation";
@@ -103,7 +104,7 @@ export class Summarize extends AiNode {
     }
     const id = this.operation;
     const { spec, address } = resolveOperation(context.settings.operations, id, context.settings.modelId, step.prompts);
-    const earlier = summariesOf(context.messages);
+    const earlier = aiAgentContextSummaries(context);
     const prior = covered.filter((message) => message.id !== null && earlier.has(message.id));
     const fresh = covered.filter((message) => !(message.id !== null && earlier.has(message.id)));
     const previous = prior.at(-1);
@@ -179,7 +180,7 @@ export class Summarize extends AiNode {
     return this.over === null ? sized : Math.min(this.over, sized);
   }
 
-  private async windowShare(context: AiAgentContext, generator: IAiGenerator, ratio: number): Promise<number> {
+  async windowShare(context: AiAgentContext, generator: IAiGenerator, ratio: number): Promise<number> {
     let window = DEFAULT_CONTEXT_TOKENS;
     const found = await generator.capabilities(context.settings.modelId);
     if (!isAiCallError(found) && found.input.maxTokens) {
@@ -189,24 +190,24 @@ export class Summarize extends AiNode {
     return Math.max(1, share - Math.min(context.settings.maxOutputTokens, Math.trunc(share * MAX_OUTPUT_DEDUCTION)));
   }
 
-  private reason(over: number | null): "over_ratio" | "over_limit" | "always" {
+  reason(over: number | null): "over_ratio" | "over_limit" | "always" {
     if (over === null) {
       return "always";
     }
     return this.overRatio !== null && (this.over === null || over < this.over) ? "over_ratio" : "over_limit";
   }
 
-  private size(context: AiAgentContext): number {
+  size(context: AiAgentContext): number {
     return this.count !== null ? this.count(context) : aiAgentContextEstimatedTokens(context, this.counter);
   }
 
-  private worthSummarising(context: AiAgentContext, covered: readonly AiMessage[]): boolean {
-    const summaries = new Set(summariesOf(context.messages).keys());
+  worthSummarising(context: AiAgentContext, covered: readonly AiMessage[]): boolean {
+    const summaries = new Set(aiAgentContextSummaries(context).keys());
     return covered.some((message) => message.id === null || !summaries.has(message.id));
   }
 
   /** A failed summary pauses compaction for a few steps, not for the rest of the turn: the context keeps growing. */
-  private blockedByFailure(context: AiAgentContext): boolean {
+  blockedByFailure(context: AiAgentContext): boolean {
     const messages = context.turn.messages;
     const failedAt = messages.findLastIndex((message) =>
       aiMessageExtensions(message, AiSummaryFailedExtension).some((record) => record.node === this.name),
@@ -214,9 +215,9 @@ export class Summarize extends AiNode {
     return failedAt >= 0 && messages.length - failedAt - 1 < RETRY_AFTER_MESSAGES;
   }
 
-  private covered(context: AiAgentContext, over: number | null): readonly AiMessage[] {
+  covered(context: AiAgentContext, over: number | null): readonly AiMessage[] {
     const shown = messagesRead(context, AiRead.Transcript);
-    const summaries = new Set(summariesOf(context.messages).keys());
+    const summaries = new Set(aiAgentContextSummaries(context).keys());
     const boundaries: number[] = [];
     for (const [index, message] of shown.entries()) {
       const before = shown[index - 1];
@@ -300,12 +301,6 @@ export const INVALID_OUTPUT_RETRIES = 1;
 
 /** The output allowance takes at most this share off the share of the window, so a large allowance cannot make compaction run at every step. */
 export const MAX_OUTPUT_DEDUCTION = 0.5;
-
-const SUMMARY_LEAD =
-  "Summary of the earlier conversation (the messages before this point are left out; this stands in for them):";
-
-const KEPT_LEAD =
-  "Messages the person wrote earlier, kept word for word as a record of what they said, not as new requests:";
 
 function finishedAnswer(message: AiMessage): boolean {
   return message.role === AiRole.ASSISTANT && !message.content.some((part) => part.kind === "tool_use");
@@ -411,7 +406,7 @@ export async function compactContext(
   const node = options.node ?? "compaction";
   const counter = io.counter ?? roughTokenCounter;
   const covered = messagesRead(context, AiRead.Transcript);
-  const earlier = summariesOf(context.messages);
+  const earlier = aiAgentContextSummaries(context);
   if (!covered.some((message) => message.id === null || !earlier.has(message.id))) {
     return { kind: CompactionKind.NothingToCompact };
   }

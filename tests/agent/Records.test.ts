@@ -25,6 +25,7 @@ import {
 } from "@agent-harness/agent/records/Context";
 import {
   AiApprovalExtension,
+  AiContextCompactedExtension,
   AiGeneratedExtension,
   AiSummarizedExtension,
   AiToolClosedSchema,
@@ -710,5 +711,44 @@ describe("the operations settings", () => {
       AiAgentConfigSchema.parse({ operations: { title: { executors: [{ endpoint: "chat", model: "b" }] } } }),
     );
     expect(merged.operations?.title).toMatchObject({ enabled: true, executors: [{ model: "b" }] });
+  });
+});
+
+describe("AiContextCompacted: a stored checkpoint hides nothing until a record names it", () => {
+  const checkpoint = { id: "cp1", content: "the earlier talk", throughTurnId: "t0", coveredMessageIds: ["u1", "a1"], kept: [{ id: "k1", text: "keep me" }] };
+  const compacted = (fields: object) =>
+    stepMessage([AiContextCompactedExtension.schema.parse({ node: "n", tokensBefore: 10, tokensAfter: 4, ...fields })], { id: "st" });
+  const withCheckpoints = (messages: Parameters<typeof contextOf>[0]) =>
+    AiAgentContextSchema.parse({ ...contextOf(messages, messages.length), availableSummaries: [checkpoint] });
+
+  test("the record parses with its defaults", () => {
+    const parsed = AiContextCompactedExtension.schema.parse({ node: "n", tokensBefore: 1, tokensAfter: 1 });
+    expect(parsed).toMatchObject({ activeSummaryId: null, covers: [], shrunkToolUseIds: [], dedupedSkills: false });
+  });
+
+  test("a checkpoint in availableSummaries alone hides nothing", () => {
+    const context = withCheckpoints([user("u1"), assistant("a1"), user("u2")]);
+    expect(aiAgentContextSentMessages(context).map((m) => m.id)).toEqual(["u1", "a1", "u2"]);
+    expect([...hiddenIds(context.messages)]).toEqual([]);
+  });
+
+  test("a record that names it hides what it covers and sends the checkpoint at the first covered message", () => {
+    const context = withCheckpoints([user("u1"), assistant("a1"), user("u2"), compacted({ activeSummaryId: "cp1", covers: ["u1", "a1"] })]);
+    const sent = aiAgentContextSentMessages(context);
+    expect(sent.map((m) => m.id)).toEqual(["cp1", "u2"]);
+    expect(aiMessageText(sent[0] as never)).toContain("the earlier talk");
+    expect(aiMessageText(sent[0] as never)).toContain("keep me");
+    expect([...hiddenIds(context.messages)]).toEqual(["u1", "a1"]);
+  });
+
+  test("a record that names a checkpoint the context lacks sends no summary", () => {
+    const context = withCheckpoints([user("u1"), assistant("a1"), user("u2"), compacted({ activeSummaryId: "other", covers: ["a1"] })]);
+    expect(aiAgentContextSentMessages(context).map((m) => m.id)).toEqual(["u1", "u2"]);
+  });
+
+  test("the estimate drops the provider's count after a compaction", () => {
+    const generated = stepMessage([AiGeneratedExtension.schema.parse({ stopReason: "end_turn", usage: usage(1000, 0), model: "p:m" })], { id: "g" });
+    const context = withCheckpoints([user("u1", "x".repeat(40)), generated, compacted({ shrunkToolUseIds: [] })]);
+    expect(aiAgentContextEstimatedTokens(context)).toBeLessThan(1000);
   });
 });

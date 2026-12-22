@@ -67,6 +67,7 @@ export const CompactionOptionsSchema = sparseObject({
   keep_recent_turns: z.number().int().min(1).describe("Recent turns kept verbatim during compaction (falls back to 1 when the kept turns alone exceed the active model's window).").optional(),
   over_ratio: z.number().min(0.3).max(0.95).describe("Share of the active model's context window at which automatic compaction triggers (0.3 to 0.95).").optional(),
   keep_recent_batches: z.number().int().min(1).describe("Recent tool-call batches kept verbatim when compacting inside a single long turn.").optional(),
+  prune_tool_outputs: z.boolean().describe("Cut tool results older than the recent batches, and drop repeated skill payloads, before a summary is made. Default off.").optional(),
 }).readonly();
 
 export const SessionSummaryOptionsSchema = sparseObject({

@@ -32,7 +32,10 @@ import type { AiToolCall } from "../tools/Call";
 import { availableSkills, onDemand, skillsByName } from "../SkillsTool";
 import { callsOf } from "./Calls";
 import { withCatalog, withSkillsNote } from "./Catalog";
-import { STEP, AiGeneratedExtension, AiSummarizedExtension, hiddenIds, recalledIn, summariesOf } from "./Messages";
+import { saidBlock } from "@agent-harness/core/operations/index";
+import { cutToolResults, dedupeSkillParts } from "../engine/Shrink";
+import { AiCheckpointSchema, type AiCheckpoint, KEPT_LEAD, SUMMARY_LEAD } from "./Checkpoint";
+import { STEP, AiContextCompactedExtension, type AiContextCompacted, AiGeneratedExtension, AiSummarizedExtension, compactionsOf, hiddenIds, recalledIn, summariesOf } from "./Messages";
 import { AiDecimalSchema, decimalAdd } from "./Money";
 import { AiRecallSchema, recallMessage, recalledText } from "./Recall";
 import { ModelInputSchema } from "./ModelInput";
@@ -208,6 +211,7 @@ export const AiAgentContextSchema = z
       .array(AiSkillSchema)
       .readonly()
       .default(() => []),
+    availableSummaries: z.array(AiCheckpointSchema).readonly().default(() => []),
     turn: AiTurnContextSchema,
     budget: AiLoopBudgetSchema.default(() => AiLoopBudgetSchema.parse({})),
   })
@@ -263,21 +267,66 @@ export function aiAgentContextSentMessages(
       anchors.set(first, [...(anchors.get(first) ?? []), summaryId]);
     }
   }
+  const compactions = compactionsOf(context.messages);
+  const checkpoints = appliedCheckpoints(context, compactions);
+  const shrunk = new Set(compactions.flatMap((one) => one.shrunkToolUseIds));
+  for (const [checkpointId, made] of checkpoints) {
+    const first = context.messages.find((message) => message.id !== null && made.covers.has(message.id))?.id ?? null;
+    if (first !== null) {
+      anchors.set(first, [...(anchors.get(first) ?? []), checkpointId]);
+    }
+  }
   const shown: AiMessage[] = [];
   for (const message of context.messages) {
     for (const summaryId of anchors.get(message.id ?? "") ?? []) {
       if (!hidden.has(summaryId)) {
-        shown.push(byId.get(summaryId) as AiMessage);
+        shown.push(checkpoints.get(summaryId)?.message ?? (byId.get(summaryId) as AiMessage));
       }
     }
     if (message.id !== null && summaries.has(message.id)) {
       continue;
     }
     if (message.role.sent && !(message.id !== null && hidden.has(message.id))) {
-      shown.push(aiMessageForModel(message));
+      shown.push(aiMessageForModel(shrunk.size === 0 ? message : cutToolResults(message, shrunk)));
     }
   }
-  return shown;
+  return compactions.some((one) => one.dedupedSkills) ? dedupeSkillParts(shown) : shown;
+}
+
+type AppliedCheckpoint = { readonly covers: ReadonlySet<string>; readonly message: AiMessage; readonly checkpoint: AiCheckpoint };
+
+export type AiSummaryBody = { readonly body: string; readonly kept: readonly { readonly id: string; readonly text: string }[] };
+
+/** The summaries the context shows: the ones in the transcript (AiSummarized) and the checkpoints a record applies, by message id. */
+export function aiAgentContextSummaries(context: AiAgentContext): Map<string, AiSummaryBody> {
+  const found = new Map<string, AiSummaryBody>(summariesOf(context.messages));
+  for (const [id, applied] of appliedCheckpoints(context, compactionsOf(context.messages))) {
+    found.set(id, { body: applied.checkpoint.content, kept: applied.checkpoint.kept });
+  }
+  return found;
+}
+
+/** The stored checkpoints an AiContextCompacted record names (and the transcript does not already hold), as the summary messages they stand for. */
+function appliedCheckpoints(
+  context: AiAgentContext,
+  compactions: readonly AiContextCompacted[],
+): ReadonlyMap<string, AppliedCheckpoint> {
+  const found = new Map<string, AppliedCheckpoint>();
+  if (context.availableSummaries.length === 0) {
+    return found;
+  }
+  const byId = new Map(context.availableSummaries.map((one) => [one.id, one]));
+  for (const record of compactions) {
+    const checkpoint = record.activeSummaryId === null ? undefined : byId.get(record.activeSummaryId);
+    if (checkpoint === undefined || record.covers.length === 0) {
+      continue;
+    }
+    const said = checkpoint.kept.map((one) => saidBlock(one.id, one.text));
+    const kept = said.length > 0 ? `\n\n${KEPT_LEAD}\n\n${said.join("\n\n")}` : "";
+    const message = aiMessageFromText(AiRole.USER, `${SUMMARY_LEAD}\n\n${checkpoint.content}${kept}`, { id: checkpoint.id });
+    found.set(checkpoint.id, { covers: new Set(record.covers), message, checkpoint });
+  }
+  return found;
 }
 
 export function aiAgentContextEstimatedTokens(
@@ -290,7 +339,7 @@ export function aiAgentContextEstimatedTokens(
     if (message.role !== STEP) {
       continue;
     }
-    if (aiMessageExtensions(message, AiSummarizedExtension).length > 0) {
+    if (aiMessageExtensions(message, AiSummarizedExtension).length > 0 || aiMessageExtensions(message, AiContextCompactedExtension).length > 0) {
       base = null;
     }
     for (const generated of aiMessageExtensions(message, AiGeneratedExtension)) {

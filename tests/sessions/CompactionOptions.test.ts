@@ -30,11 +30,27 @@ describe("the compaction node takes its thresholds from compaction.context", () 
     ["on, old fields only (read fallback)", { summaries: { enabled: true, options: { over_ratio: 0.6, keep_recent_turns: 3 } } }, 0.6, 3],
   ])("%s", (_name, operations, ratio, turns) => {
     const node = compactionNode(SessionConfigSchema.parse({ operations }));
-    expect(node?.overRatio).toBe(ratio);
-    expect(node?.keepRecentTurns).toBe(turns);
+    expect(node?.summarizer.overRatio).toBe(ratio);
+    expect(node?.summarizer.keepRecentTurns).toBe(turns);
   });
 
   test("off when summaries is disabled", () => {
     expect(compactionNode(SessionConfigSchema.parse({ operations: { summaries: { enabled: false } } }))).toBeNull();
+  });
+});
+
+describe("the compaction node and prune_tool_outputs", () => {
+  test.each([
+    ["not set: off", { summaries: { enabled: true } }, false],
+    ["set on", { summaries: { enabled: true }, compaction: { options: { prune_tool_outputs: true } } }, true],
+    ["set off", { summaries: { enabled: true }, compaction: { options: { prune_tool_outputs: false } } }, false],
+  ])("%s", (_name, operations, expected) => {
+    expect(compactionNode(SessionConfigSchema.parse({ operations }))?.pruneToolOutputs).toBe(expected);
+  });
+
+  test("the node is the staged Compact node named compaction", () => {
+    const node = compactionNode(SessionConfigSchema.parse({ operations: { summaries: { enabled: true } } }));
+    expect(node?.name).toBe("compaction");
+    expect(node?.bindCheckpoints).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import type { IProvenanceRecord } from "@agent-harness/kernel";
 
+import { AiContextCompactedExtension } from "@agent-harness/agent/records/Messages";
 import { AiMemoryRecalledExtension } from "@agent-harness/agent/records/Recall";
 import { type AiCaller, OPERATIONS, cacheHitRate, aiMessageExtensions } from "@agent-harness/core";
 import { SessionEventKind, describeSeparator, type TurnSeparator, type Session, type SessionTurn } from "@agent-harness/sessions";
@@ -198,6 +199,28 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
           steps[held] = { ...node, data: { ...node.data, messageId: message["id"] } };
         }
       }
+      const compactions = stored.filter((one) => one.id === message["id"]).flatMap((one) => aiMessageExtensions(one, AiContextCompactedExtension));
+      compactions.forEach((made, index) => {
+        const applied = made.activeSummaryId === null ? "shrunk tool results" : "applied a stored summary";
+        steps.push({
+          ...base,
+          id: `${TraceKind.Summary}:${turn.id}:${ref}:${index}`,
+          kind: TraceKind.Summary,
+          parentId: turnNode,
+          at,
+          title: `compaction ${applied}: ${made.tokensBefore} -> ${made.tokensAfter} tokens`,
+          data: {
+            node: made.node,
+            activeSummaryId: made.activeSummaryId,
+            covers: made.covers.length,
+            tokensBefore: made.tokensBefore,
+            tokensAfter: made.tokensAfter,
+            shrunkToolUseIds: made.shrunkToolUseIds,
+            dedupedSkills: made.dedupedSkills,
+          },
+          provenance: [],
+        });
+      });
     } else if (kind === AiAgentEventKind.OperationCompleted || kind === AiAgentEventKind.OperationFailed || kind === AiAgentEventKind.OperationSkipped) {
       const run = e["run"] as Json;
       const attempts = (e["attempts"] ?? []) as Json[];

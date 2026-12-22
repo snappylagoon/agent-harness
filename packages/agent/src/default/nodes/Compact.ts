@@ -103,7 +103,7 @@ export type CompactOptions = NonNullable<ConstructorParameters<typeof Summarize>
 export class Compact extends AiNode {
   readonly pruneToolOutputs: boolean;
   readonly bindCheckpoints: boolean;
-  private readonly summarizer: Summarize;
+  readonly summarizer: Summarize;
 
   constructor(options: CompactOptions = {}) {
     super(options.name ?? OPERATIONS["summaries.session"].id);

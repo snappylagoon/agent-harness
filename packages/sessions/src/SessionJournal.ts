@@ -24,7 +24,7 @@ import type { AiUsage } from "@agent-harness/core/generation/index";
 import { SessionConflict } from "./Errors";
 import { JournalHeartbeat, type HeartbeatHooks, type StartHeartbeatOptions } from "./JournalHeartbeat";
 import { type JournalPolicy, newJournalPolicy } from "./JournalPolicy";
-import type { ProjectionScope } from "./JournalProjection";
+import { type ProjectionScope, projectCompaction } from "./JournalProjection";
 import { recordOperationRun } from "./OperationRuns";
 import { type JournalState, isAbort } from "./JournalState";
 import { sessionMessageOf } from "./records/Message";
@@ -415,6 +415,7 @@ export class SessionJournal implements IAiPricer {
 
   private async message(event: AiMessageAppendedEvent): Promise<void> {
     await this.store(event.message);
+    await projectCompaction(this.scope, event.message);
   }
 
   private async store(message: AiMessage): Promise<void> {

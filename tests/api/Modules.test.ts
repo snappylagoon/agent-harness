@@ -6,11 +6,16 @@ import { join } from "node:path";
 
 import { BUNDLED_MODULES, bundledOptions, isCompiled } from "@agent-harness/api/Modules";
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
+import { LOCAL_MODULES } from "@agent-harness/api/LocalModules";
 
 type Row = { readonly id: string; readonly module: string };
 const yamlRows = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config/plugins.consumer.yaml"), "utf8")) as { plugins: Row[] }).plugins;
 
 describe("the module map of a compiled program", () => {
+  test("holds no local module in a clean checkout (the bundler hook fills them from local/)", () => {
+    expect(Object.keys(LOCAL_MODULES)).toEqual([]);
+  });
+
   test("holds every module of config/plugins.consumer.yaml, and the libSQL driver", () => {
     expect(yamlRows.map((row) => row.module).filter((module) => BUNDLED_MODULES[module] === undefined)).toEqual([]);
     expect(Object.keys(BUNDLED_MODULES)).toContain("storage-mikro-libsql");

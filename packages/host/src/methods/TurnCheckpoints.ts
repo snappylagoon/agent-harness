@@ -7,7 +7,7 @@ import type { GitRunner, ICheckpoint, ICheckpointFile } from "@agent-harness/plu
 import { baseSnapshotId } from "../Snapshots";
 import type { SnapshotFileDiff, SnapshotFileStat, SnapshotHunk, SnapshotStatus } from "../Snapshots";
 
-export type TurnCheckpointHost = { taskFolderRepos?(sessionId: string): Promise<readonly string[]> };
+export type TurnCheckpointHost = { taskFolderRepos?(sessionId: string): Promise<readonly string[]>; trackedRepos?(sessionId: string): Promise<readonly string[]> };
 
 export type TurnCheckpointOptions = { readonly run?: GitRunner | undefined };
 
@@ -18,12 +18,18 @@ export async function taskFolderRepos(host: TurnCheckpointHost, sessionId: strin
   return host.taskFolderRepos === undefined ? [] : await host.taskFolderRepos(sessionId);
 }
 
+/** Where turn changes are recorded and read: the task folder's worktrees, or the linked repos edited in place. Those are view-only: nothing is undone in them. */
+export async function trackedRepos(host: TurnCheckpointHost, sessionId: string): Promise<readonly string[]> {
+  return host.trackedRepos === undefined ? await taskFolderRepos(host, sessionId) : await host.trackedRepos(sessionId);
+}
+
 export const gitOf = (repo: string, options: TurnCheckpointOptions) => ({ repo, ...(options.run === undefined ? {} : { run: options.run }) });
 
-export function checkpointTurnStart(repos: readonly string[], sessionId: string, turnId: string, options: TurnCheckpointOptions = {}): void {
+/** `every`: take a base at each turn start, so what the person changed between turns is not credited to the turn (a repo edited in place has such changes). */
+export function checkpointTurnStart(repos: readonly string[], sessionId: string, turnId: string, options: TurnCheckpointOptions = {}, every = false): void {
   for (const repo of repos) {
     try {
-      if (listCheckpoints({ ...gitOf(repo, options), sessionId }).length === 0) {
+      if (every || listCheckpoints({ ...gitOf(repo, options), sessionId }).length === 0) {
         takeCheckpoint({ ...gitOf(repo, options), sessionId, turnId: baseSnapshotId(turnId) });
       }
     } catch {

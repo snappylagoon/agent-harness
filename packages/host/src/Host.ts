@@ -3631,6 +3631,19 @@ class Host implements IHost {
     }
     return folder;
   }
+  /** The git repos whose changes a turn is diffed in: the task folder's worktrees, else, for a project session with no task folder, the linked git repos the agent edits in place. Undo and the branch view use `taskFolderRepos` only. */
+  async trackedRepos(sessionId: string): Promise<readonly string[]> {
+    const worktrees = await this.taskFolderRepos(sessionId);
+    if (worktrees.length > 0) {
+      return worktrees;
+    }
+    const session = await this.withEnv((env) => env.uow.sessions.get(sessionId));
+    const bound = session === null ? null : await this.bindings.refresh(session);
+    if (bound === null || bound.workspace !== null) {
+      return [];
+    }
+    return bound.repos.flatMap((repo) => (repo.kind === ProjectRepoKind.Git ? [repo.path] : []));
+  }
   async taskFolderRepos(sessionId: string): Promise<readonly string[]> {
     const session = await this.withEnv((env) => env.uow.sessions.get(sessionId));
     const bound = session === null ? null : await this.bindings.refresh(session);

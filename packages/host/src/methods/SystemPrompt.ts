@@ -7,9 +7,11 @@ import { EventType } from "@agent-harness/event-bus";
 import { SessionConflict, SessionRefused } from "@agent-harness/sessions/services";
 
 import type { Bus } from "@agent-harness/event-bus";
-import { readPromptFile, readSystemPrompt, SYSTEM_PROMPT_APPEND_FILE, SYSTEM_PROMPT_FILE } from "../SystemPrompt";
+import { readPromptFile, readSystemPrompt, SYSTEM_PROMPT_APPEND_FILE, SYSTEM_PROMPT_FILE, SYSTEM_PROMPT_HISTORY_FILE } from "../SystemPrompt";
 import type { SystemPromptSource } from "../SystemPrompt";
 import { publishHostEvent } from "./Changes";
+import { readHistory, withSave, writeHistory } from "./SystemPromptHistory";
+import type { SystemPromptVersion } from "./SystemPromptHistory";
 
 
 export type SystemPromptView = {
@@ -19,6 +21,8 @@ export type SystemPromptView = {
   readonly effective: string;
   readonly writable: boolean;
   readonly revision: string;
+  /** The last versions of the two texts, newest first. */
+  readonly versions: readonly SystemPromptVersion[];
 };
 
 export type SetSystemPromptInput = {
@@ -64,6 +68,7 @@ export function getSystemPrompt(host: Pick<SystemPromptHost, "systemPromptSource
     effective: readSystemPrompt(source) ?? "",
     writable: dir !== undefined,
     revision: revisionOf(dir),
+    versions: readHistory(dir),
   };
 }
 
@@ -114,11 +119,18 @@ export async function setSystemPrompt(host: SystemPromptHost, input: SetSystemPr
     throw new SessionConflict(AiErrorCode.VersionConflict, "the system prompt changed since it was read: read it again");
   }
   const targets = changes.flatMap(([name, text]) => (text === undefined ? [] : [{ path: targetOf(dir, name), text }]));
+  targetOf(dir, SYSTEM_PROMPT_HISTORY_FILE);
   if (targets.some((target) => target.text !== null)) {
     mkdirSync(dir, { recursive: true });
   }
   for (const target of targets) {
     write(target.path, target.text);
+  }
+  const after = getSystemPrompt(host);
+  const added = withSave(dir, { replacement: after.replacement, addition: after.addition });
+  if (added !== null) {
+    mkdirSync(dir, { recursive: true });
+    writeHistory(dir, added);
   }
   if (targets.length > 0) {
     await publishHostEvent(host, EventType.SystemPromptChanged, "system_prompt", {});

@@ -1,7 +1,7 @@
 export { boundAgentSource, createHost, registryAgentSource } from "./Host";
 export { DEFAULT_PROJECT_AGENT, boundAgentOverlay, catalogDelegates, hostAgentCatalog, missingOf, overlayOf, toolsOfOverlay } from "./BoundAgent";
 export type { AgentOverlay, AgentOverlayFor } from "./BoundAgent";
-export { SYSTEM_PROMPT_APPEND_FILE, SYSTEM_PROMPT_FILE, readSystemPrompt } from "./SystemPrompt";
+export { SYSTEM_PROMPT_APPEND_FILE, SYSTEM_PROMPT_FILE, SYSTEM_PROMPT_HISTORY_FILE, readSystemPrompt } from "./SystemPrompt";
 export type { SystemPromptSource } from "./SystemPrompt";
 export type { ApiTokenActor, CreateApiTokenInput, CreatedApiToken, HostAgent, HostExtractorsRow, HostLoops, HostOptions, IHost, IHostDescription } from "./Host";
 export { operationCatalogue } from "./OperationCatalogue";

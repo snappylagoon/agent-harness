@@ -14,3 +14,13 @@ export const SystemPromptErrorCode = {
   Invalid: "system_prompt_invalid",
 } as const;
 export type SystemPromptErrorCode = (typeof SystemPromptErrorCode)[keyof typeof SystemPromptErrorCode];
+
+/** How many versions of the two system prompt texts are kept, newest first; a ninth save drops the oldest (`system_prompt.get` `versions`). */
+export const SYSTEM_PROMPT_HISTORY_LIMIT = 8;
+
+/** The version that stands for the shipped text: both files absent. It is not stored; it is always there to compare with and restore. */
+export const SYSTEM_PROMPT_BUILTIN_VERSION = 0;
+
+/** What made a version of the system prompt texts. */
+export const SystemPromptVersionSource = { App: "app" } as const;
+export type SystemPromptVersionSource = (typeof SystemPromptVersionSource)[keyof typeof SystemPromptVersionSource];

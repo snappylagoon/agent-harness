@@ -9,6 +9,8 @@ export type SystemPromptSource = {
 
 export const SYSTEM_PROMPT_FILE = "system_prompt.md";
 export const SYSTEM_PROMPT_APPEND_FILE = "system_prompt.append.md";
+/** The last versions of the two texts, in the same folder (docs/SYSTEM_PROMPT.md). */
+export const SYSTEM_PROMPT_HISTORY_FILE = "system_prompt.history.json";
 
 export function readPromptFile(path: string | undefined): string | null {
   if (path === undefined || !existsSync(path)) {

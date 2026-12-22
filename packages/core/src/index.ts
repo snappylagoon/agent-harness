@@ -69,7 +69,7 @@ export { McpErrorCode } from "./McpServers";
 export { WorkspaceFolderErrorCode } from "./WorkspaceFolders";
 export { FolderOrigin, FolderScope, SessionFolderMethod } from "./SessionFolders";
 export { ModelCatalogueErrorCode } from "./ModelCatalogueErrors";
-export { PromptErrorCode, SYSTEM_PROMPT_MAX_BYTES, SystemPromptErrorCode } from "./PromptErrors";
+export { PromptErrorCode, SYSTEM_PROMPT_BUILTIN_VERSION, SYSTEM_PROMPT_HISTORY_LIMIT, SYSTEM_PROMPT_MAX_BYTES, SystemPromptErrorCode, SystemPromptVersionSource } from "./PromptErrors";
 export { CommandFileErrorCode } from "./CommandFileErrors";
 export { InspectErrorCode } from "./Inspect";
 export { jsonCopy } from "./JsonCopy";

@@ -1,4 +1,5 @@
 import { isAgentError } from "@agent-harness/client-sdk";
+import { lineDiff } from "@agent-harness/client-sdk";
 import type { DiffLine, MethodResult } from "@agent-harness/client-sdk";
 
 import { AiErrorCode } from "../../../../../packages/core/src/ErrorCodes";
@@ -10,6 +11,15 @@ export type TurnChanges = Exclude<ListResult, { off: string }>["turns"][number];
 export type ChangedFile = TurnChanges["files"][number];
 export type DiffFile = Exclude<DiffResult, { off: string }>["files"][number];
 export type Hunk = DiffFile["hunks"][number];
+
+/** Two texts as one diff file with one hunk of every line, so a text (not a file of a turn) can use the shared diff view. */
+export function textDiffFile(path: string, before: string, after: string): DiffFile {
+  const lines = lineDiff(before, after);
+  const removed = lines.filter((line) => line.kind === "removed").length;
+  const added = lines.filter((line) => line.kind === "added").length;
+  const same = lines.length - removed - added;
+  return { path, status: "modified", binary: false, added, removed, hunks: [{ header: `@@ -1,${same + removed} +1,${same + added} @@`, lines }] };
+}
 
 export const TASK_FOLDER_REQUIRED_TEXT = "Restoring files needs a workspace; this session works in a shared folder";
 

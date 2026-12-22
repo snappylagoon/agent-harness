@@ -6,6 +6,14 @@ import { HARNESS_PREFIX } from "../wire/Prefixes";
 
 const str = z.string();
 
+const SystemPromptVersion = z.object({
+  version: z.number().int().meta({ description: "The number of the version: counts up with every save that changed a text, and a number is never used twice" }),
+  at: str.meta({ description: "When the version was saved (ISO 8601)" }),
+  source: str.meta({ description: "What saved it: `app`" }),
+  replacement: str.nullable().meta({ description: "The replacement text at that version; null when there was no replacement file" }),
+  addition: str.nullable().meta({ description: "The addition text at that version; null when there was no addition file" }),
+});
+
 const SystemPromptView = z.object({
   builtin: str.meta({ description: "The prompt the program ships (`config/system_prompt.md`); empty when the host has none" }),
   replacement: str.nullable().meta({ description: "The text of `system_prompt.md` in the host's system prompt folder, which replaces the built-in one; null when there is no such file" }),
@@ -13,6 +21,7 @@ const SystemPromptView = z.object({
   effective: str.meta({ description: "The text the model gets as its system prompt: the replacement or else the built-in text, then the addition" }),
   writable: z.boolean().meta({ description: "True when the host has a system prompt folder, so `system_prompt.set` and `system_prompt.reset` can write" }),
   revision: str.meta({ description: "A hash of the two files as they are; pass it as `expected_revision` to refuse a write over a change made meanwhile" }),
+  versions: z.array(SystemPromptVersion).meta({ description: "The last 8 versions of the two texts, newest first. Every save that changes a text adds one; the ninth drops the oldest. Built-in (both texts null) is not listed: it is always there. Restore one by passing its two texts to `system_prompt.set`" }),
 });
 
 const text = str.nullable().optional();
@@ -35,7 +44,7 @@ export const systemPrompt = methodsOf([
     method: "system_prompt.set",
     transport: "rest",
     rest: { verb: "PUT", route: `${HARNESS_PREFIX}/system_prompt`, status: 200 },
-    summary: "Write the replacement file and/or the addition file of the system prompt. A key left out stays as it is; null or blank text removes that file. The next message of every session reads it",
+    summary: "Write the replacement file and/or the addition file of the system prompt. A key left out stays as it is; null or blank text removes that file. A save that changes a text adds a version to `versions`. The next message of every session reads it",
     params: z.strictObject({
       replacement: text.meta({ description: "The whole prompt, in place of the built-in text" }),
       addition: text.meta({ description: "Text added after the prompt (the common case)" }),

@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { EventType } from "@agent-harness/event-bus";
-import { SYSTEM_PROMPT_APPEND_FILE, SYSTEM_PROMPT_FILE, createHost, readSystemPrompt } from "@agent-harness/host";
+import { SYSTEM_PROMPT_HISTORY_LIMIT } from "@agent-harness/core";
+import { SYSTEM_PROMPT_APPEND_FILE, SYSTEM_PROMPT_FILE, SYSTEM_PROMPT_HISTORY_FILE, createHost, readSystemPrompt } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 
 
@@ -77,7 +78,7 @@ describe("system_prompt.set", () => {
   test("creates the folder and leaves no temporary file", async () => {
     const { host, dir } = await open();
     await host.setSystemPrompt({ addition: "One." });
-    expect(readdirSync(dir)).toEqual([SYSTEM_PROMPT_APPEND_FILE]);
+    expect(readdirSync(dir).sort()).toEqual([SYSTEM_PROMPT_APPEND_FILE, SYSTEM_PROMPT_HISTORY_FILE]);
     expect(readFileSync(join(dir, SYSTEM_PROMPT_APPEND_FILE), "utf8")).toBe("One.\n");
   });
 
@@ -124,5 +125,90 @@ describe("system_prompt.reset", () => {
     expect(await host.resetSystemPrompt()).toMatchObject({ replacement: null, addition: "Be brief.", effective: "Built-in text.\n\nBe brief." });
     expect(existsSync(join(dir, SYSTEM_PROMPT_FILE))).toBe(false);
     await expect(host.resetSystemPrompt()).resolves.toMatchObject({ replacement: null });
+  });
+});
+
+describe("the history of versions", () => {
+  test("no save yet means no version", async () => {
+    const { host } = await open();
+    expect(host.getSystemPrompt().versions).toEqual([]);
+  });
+
+  test("a save that changes a text adds a version with both texts, a number and the source", async () => {
+    const { host } = await open();
+    const view = await host.setSystemPrompt({ addition: "Be brief." });
+    expect(view.versions).toEqual([{ version: 1, at: expect.any(String), source: "app", replacement: null, addition: "Be brief." }]);
+    expect(Number.isNaN(Date.parse(view.versions[0]!.at))).toBe(false);
+  });
+
+  test("a save of the same content adds nothing", async () => {
+    const { host } = await open();
+    await host.setSystemPrompt({ addition: "Be brief." });
+    const again = await host.setSystemPrompt({ addition: "Be brief.\n" });
+    expect(again.versions.map((one) => one.version)).toEqual([1]);
+    expect((await host.setSystemPrompt({})).versions).toHaveLength(1);
+  });
+
+  test("saving nothing with no file adds nothing", async () => {
+    const { host } = await open();
+    expect((await host.setSystemPrompt({ addition: "  " })).versions).toEqual([]);
+  });
+
+  test.each([
+    ["resetting the replacement", async (host: IHost) => host.resetSystemPrompt(), { replacement: null, addition: "Be brief." }],
+    ["clearing the addition", async (host: IHost) => host.setSystemPrompt({ addition: null }), { replacement: "Mine.", addition: null }],
+  ])("%s adds a version", async (_name, change, texts) => {
+    const { host } = await open();
+    await host.setSystemPrompt({ replacement: "Mine.", addition: "Be brief." });
+    const view = await change(host);
+    expect(view.versions.map((one) => one.version)).toEqual([2, 1]);
+    expect(view.versions[0]).toMatchObject(texts);
+  });
+
+  test("a restore is a save of an older version's two texts and adds a version", async () => {
+    const { host } = await open();
+    await host.setSystemPrompt({ replacement: "Mine.", addition: "Be brief." });
+    await host.setSystemPrompt({ replacement: "Other.", addition: null });
+    const first = host.getSystemPrompt().versions.at(-1)!;
+    const view = await host.setSystemPrompt({ replacement: first.replacement, addition: first.addition });
+    expect(view).toMatchObject({ replacement: "Mine.", addition: "Be brief." });
+    expect(view.versions.map((one) => one.version)).toEqual([3, 2, 1]);
+  });
+
+  test("only the last 8 are kept, newest first, and numbers are never reused", async () => {
+    const { host } = await open();
+    let view = host.getSystemPrompt();
+    for (let n = 1; n <= SYSTEM_PROMPT_HISTORY_LIMIT + 2; n += 1) view = await host.setSystemPrompt({ addition: `Rule ${n}.` });
+    expect(SYSTEM_PROMPT_HISTORY_LIMIT).toBe(8);
+    expect(view.versions.map((one) => one.version)).toEqual([10, 9, 8, 7, 6, 5, 4, 3]);
+    expect(view.versions[0]!.addition).toBe("Rule 10.");
+    expect((await host.setSystemPrompt({ addition: "Rule 11." })).versions[0]!.version).toBe(11);
+  });
+
+  test.each([
+    ["not JSON", "{{"],
+    ["not an object", "[1]"],
+    ["versions of the wrong shape", JSON.stringify({ last: 3, versions: [{ version: "x" }] })],
+  ])("a damaged history file (%s) counts as empty and the next save starts it again", async (_name, text) => {
+    const { host, dir } = await open();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, SYSTEM_PROMPT_HISTORY_FILE), text);
+    expect(host.getSystemPrompt().versions).toEqual([]);
+    expect((await host.setSystemPrompt({ addition: "One." })).versions.map((one) => one.version)).toEqual([1]);
+  });
+
+  test("the history is one file in the folder, written through a rename that leaves no temporary file", async () => {
+    const { host, dir } = await open();
+    await host.setSystemPrompt({ addition: "One." });
+    await host.setSystemPrompt({ addition: "Two." });
+    expect(readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+    expect(JSON.parse(readFileSync(join(dir, SYSTEM_PROMPT_HISTORY_FILE), "utf8")).versions).toHaveLength(2);
+  });
+
+  test("a folder named like the history file refuses the save and nothing is written", async () => {
+    const { host, dir } = await open();
+    mkdirSync(join(dir, SYSTEM_PROMPT_HISTORY_FILE), { recursive: true });
+    await expect(host.setSystemPrompt({ addition: "One." })).rejects.toMatchObject({ code: "system_prompt_invalid" });
+    expect(existsSync(join(dir, SYSTEM_PROMPT_APPEND_FILE))).toBe(false);
   });
 });

@@ -40,6 +40,16 @@ describe("system_prompt.get, set and reset over REST", () => {
     expect(existsSync(join(base, "prompt", "system_prompt.md"))).toBe(false);
   });
 
+  test("each save that changes a text adds a version, and get lists them newest first", async () => {
+    await call(running, "PUT", route, { body: { addition: "One." } });
+    await call(running, "PUT", route, { body: { addition: "One." } });
+    await call(running, "PUT", route, { body: { addition: "Two." } });
+    const got = await call(running, "GET", route);
+    const versions = got.json.data.versions as { version: number; source: string; addition: string }[];
+    expect(versions.slice(0, 2).map((one) => [one.addition, one.source])).toEqual([["Two.", "app"], ["One.", "app"]]);
+    expect(versions[0]!.version).toBe(versions[1]!.version + 1);
+  });
+
   test("a stale expected_revision is 409 and a text above 64 KiB is 422", async () => {
     const stale = await call(running, "PUT", route, { body: { addition: "x", expected_revision: "old" } });
     expect(stale.status).toBe(409);

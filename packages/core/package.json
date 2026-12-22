@@ -24,6 +24,7 @@
     "./HostLog": "./src/HostLog.ts",
     "./ProcessTree": "./src/ProcessTree.ts",
     "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",
+    "./models/Capabilities": "./src/models/Capabilities.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

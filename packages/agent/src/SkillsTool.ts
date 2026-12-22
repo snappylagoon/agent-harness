@@ -9,8 +9,9 @@ import { LocalRuntime } from "./tools/Local";
 import { CATALOG_TOOLS, SKILL_TURN_TOOLS } from "@agent-harness/core";
 import { skillToolsFor } from "./Catalog";
 import { SkillsTaken, listSkillsText, resourceCounts, skillFileText } from "./SkillResources";
+import { SKILLS_TOOL } from "./tools/BuiltinNames";
 
-export const SKILLS_TOOL = "skills";
+export { SKILLS_TOOL };
 
 export const SKILL_MISSING = "No skill named ";
 

@@ -25,6 +25,8 @@ export const BuiltinTool = {
   TerminalWait: "terminal_wait",
   TerminalRun: "terminal_run",
 } as const;
+/** The skills tool: not a BuiltinTool (it is offered by the skills source), but the name is shared with browser-safe code. */
+export const SKILLS_TOOL = "skills";
 export type BuiltinTool = (typeof BuiltinTool)[keyof typeof BuiltinTool];
 
 export const FileReadOp = { List: "list", Read: "read", Image: "image" } as const;

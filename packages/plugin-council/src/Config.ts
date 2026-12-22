@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
-import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
+import { BuiltinTool, SKILLS_TOOL } from "@agent-harness/agent/tools/BuiltinNames";
 import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
 import { ISSUE_READ } from "@agent-harness/core/Issues";

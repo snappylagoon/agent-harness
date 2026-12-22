@@ -32,6 +32,7 @@ describe("what each operation's run projects", () => {
     ["memory.extract", () => made.facts({ text: "Ann uses bun" }), async (w) => (await w.uow.memories.active(w.session.id)).map((m) => m.statement), ["Ann uses bun"]],
     ["summaries.turn", () => made.turnSummary("Ann asked about bun"), async (w) => (await w.uow.summaries.turnSummary(w.turn.id, w.timeline.id))?.content, "Ann asked about bun"],
     ["summaries.session", () => made.summary("the gist", []), async (w) => (await w.uow.summaries.latest(w.session.id, w.timeline.id))?.content, "the gist"],
+    ["compaction.context", () => ({}), async () => null, null],
     ["memory.recall", () => ({ ids: ["m1"] }), async () => null, null],
     ["memory.resolve", () => ({ same: ["m1"], updates: [], contradicts: [] }), async () => null, null],
     ["decisions.decide", () => ({ yes: true, reason: "r" }), async () => null, null],

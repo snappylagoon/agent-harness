@@ -246,6 +246,8 @@ replace the connection of the provider called `ollama`.
 
 ### Profiles
 
+A profile name is searched first in `local/profiles/<name>/`, then in `config/profiles/<name>/` (see [LOCAL_EXTENSIONS.md](LOCAL_EXTENSIONS.md)).
+
 `config/profiles/<name>/` holds a pair of these files for one machine; point the two variables above at them to use it. `pc-aws-sso` is this PC's: the DeepSeek and OpenRouter providers of `config/`, plus the three Bedrock providers (`bedrock-eu`, `bedrock-us`, `bedrock-eu-north`) with the AWS SSO login named in `connection.profile` (`root-dev`; run `aws sso login --profile root-dev` first). The shipped files in `config/` are unchanged. A profile does not copy the local speech models: the host adds the `local` provider to every profile, so a profile written before it existed still lists the speech models (`tests/api/SpeechCatalogueFiles.test.ts` checks the shipped files and each `config/profiles/*`). The desktop engine mounts the Bedrock provider plugin (`config/plugins.desktop.yaml`, row `bedrock`; it registers a binding only for a provider row with protocol `bedrock_converse`, so the shipped catalogue gets none). A model is listed and resolved only when its provider has a binding: without that row a profile's Bedrock models were left out of the picker and an address answered `unknown_provider` ("no provider 'bedrock-eu' in the catalogue"). The engine runs with a cleared environment, so the profile is chosen when the managed desktop is built: `AGENT_HARNESS_MODEL_PROFILE=<name>` copies `config/profiles/<name>/` into the engine bundle (`AGENT_HARNESS_MODEL_LABS` and `AGENT_HARNESS_MODEL_PROVIDERS` name single files and win over it). For this PC, in PowerShell, after `aws sso login --profile root-dev`:
 
 ```

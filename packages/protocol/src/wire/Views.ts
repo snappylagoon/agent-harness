@@ -735,6 +735,72 @@ export const SessionContext = z.object({
   by_server: z.array(ContextServerShare).meta({ description: "The tool definitions added up per MCP server (the id before `___`), largest first; the tools of no server are one row with a null `server`" }),
 });
 
+export const InspectCall = z.object({
+  tool_name: str,
+  started_at: nts,
+  ended_at: nts,
+  outcome: z.enum(["ok", "error", "no_result"]),
+  argument_bytes: Count,
+});
+
+export const InspectStep = z.object({
+  step: int,
+  message_id: Id,
+  purpose: str,
+  model: str,
+  provider: nstr,
+  stop_reason: nstr,
+  latency_ms: int.nullable(),
+  input_tokens: Count,
+  cache_read_tokens: Count,
+  cache_write_tokens: Count,
+  output_tokens: Count,
+  cost_usd: Money.nullable(),
+  components: z.array(ContextComponent),
+  prompt_digest: nstr.meta({ description: "The digest of the prompt snapshot of this call (sessions.prompt_snapshot.get); null for a call made before snapshots were recorded" }),
+  calls: z.array(InspectCall).meta({ description: "The tool calls this step's answer made, read from the stored messages" }),
+});
+
+export const InspectTurn = z.object({
+  id: Id,
+  state: str,
+  model: nstr,
+  started_at: nts,
+  ended_at: nts,
+  duration_ms: Count,
+  tokens: Count,
+  cost_usd: Money.nullable(),
+  steps: z.array(InspectStep),
+});
+
+export const SessionInspect = z.object({
+  session: z.object({ id: Id, title: nstr, agent: str, session_type: str, created_at: nts, model: nstr }),
+  timeline_id: Id,
+  turns: z.array(InspectTurn),
+  totals: z.object({
+    by_model: z.array(
+      z.object({
+        model: str,
+        steps: Count,
+        input_tokens: Count,
+        cache_read_tokens: Count,
+        cache_write_tokens: Count,
+        output_tokens: Count,
+        cost_usd: Money,
+        unpriced_steps: Count,
+      }),
+    ),
+    by_tool: z.array(z.object({ tool_name: str, calls: Count, errors: Count, argument_bytes: Count })),
+  }),
+});
+
+export const PromptSnapshot = z.object({
+  digest: str,
+  system_parts: z.array(z.object({ kind: str, name: str, text: str })),
+  tools: z.array(z.object({ name: str, description: nstr, parameters: z.unknown() })),
+  created_at: nts,
+});
+
 export const TurnCall = z.object({
   message_id: Id,
   purpose: str,
@@ -1220,6 +1286,8 @@ const NAMED: Readonly<Record<string, z.ZodType>> = {
   UsageRow,
   SessionUsage,
   SessionContext,
+  SessionInspect,
+  PromptSnapshot,
   SessionWorkspace,
   SessionProject,
   TurnCall,

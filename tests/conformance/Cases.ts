@@ -91,6 +91,8 @@ export const CASES: readonly Case[] = [
   { method: "sessions.transcript", params: (w) => ({ ...sid(w), limit: 10 }) },
   { method: "sessions.summaries.list", params: sid },
   { method: "sessions.context.measure", params: sid },
+  { method: "sessions.inspect", params: sid },
+  { method: "sessions.prompt_snapshot.get", params: (w) => ({ ...sid(w), digest: FAKE }), error: "prompt_snapshot_not_found" },
   { method: "sessions.workspace.get", params: sid },
   { method: "sessions.project.get", params: sid },
   { method: "sessions.project.unbind", params: sid },

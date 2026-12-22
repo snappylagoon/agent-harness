@@ -282,6 +282,10 @@ import {
   type RunSessionOperationInput,
   type RunSessionOperationOutput,
   type MeasureSessionContextInput,
+  type InspectSessionInput,
+  type InspectSessionOutput,
+  type GetPromptSnapshotInput,
+  type GetPromptSnapshotOutput,
   type MeasureSessionContextOutput,
   type ListTimelinesOutput,
   type UpdateSessionInput,
@@ -419,7 +423,7 @@ import { editFeedbackOf, getFeedbackOf, rateFeedbackOf, removeFeedbackOf } from 
 import type { HostEditFeedbackInput, HostFeedbackRemoved, HostFeedbackWritten, HostGetFeedbackInput, HostRateFeedbackInput, HostRemoveFeedbackInput, GetFeedbackOutput } from "./methods/Feedback";
 import { meterReaderOf } from "./methods/MeterReader";
 import type { MeterReading } from "./MeterNote";
-import { branchFromMessageOf, getSessionOf, getTranscriptOf, listDelegateSessionsOf, markSessionSeenOf, listSessionsOf, listSubAgentSessionsOf, listSummariesOf, listTimelinesOf, measureContextOf, startEditOf, startRegenerateOf, updateSessionOf } from "./methods/Sessions";
+import { branchFromMessageOf, getPromptSnapshotOf, inspectSessionOf, getSessionOf, getTranscriptOf, listDelegateSessionsOf, markSessionSeenOf, listSessionsOf, listSubAgentSessionsOf, listSummariesOf, listTimelinesOf, measureContextOf, startEditOf, startRegenerateOf, updateSessionOf } from "./methods/Sessions";
 import type { HostStartAnswerAgainOutput, HostStartEditInput, HostStartRegenerateInput } from "./methods/Sessions";
 import type { IDoctorInput, IDoctorSecrets, IHostReport } from "./Doctor";
 import { liveSessionEnv } from "./Env";
@@ -741,6 +745,8 @@ export interface IHost {
   branchFromMessage(input: BranchFromMessageInput): Promise<BranchFromMessageOutput>;
   listTimelines(input: ListTimelinesInput): Promise<ListTimelinesOutput>;
   measureContext(input: MeasureSessionContextInput): Promise<MeasureSessionContextOutput>;
+  inspectSession(input: InspectSessionInput): Promise<InspectSessionOutput>;
+  getPromptSnapshot(input: GetPromptSnapshotInput): Promise<GetPromptSnapshotOutput>;
   sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean }>;
   sessionTaskFolder(input: GetSessionInput): Promise<SessionTaskFolder | null>;
   getSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
@@ -2491,6 +2497,14 @@ class Host implements IHost {
 
   measureContext(input: MeasureSessionContextInput): Promise<MeasureSessionContextOutput> {
     return measureContextOf(this.methods(), input);
+  }
+
+  inspectSession(input: InspectSessionInput): Promise<InspectSessionOutput> {
+    return inspectSessionOf(this.methods(), input);
+  }
+
+  getPromptSnapshot(input: GetPromptSnapshotInput): Promise<GetPromptSnapshotOutput> {
+    return getPromptSnapshotOf(this.methods(), input);
   }
 
   async sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean }> {

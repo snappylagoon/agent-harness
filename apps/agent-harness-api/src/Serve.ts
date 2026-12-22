@@ -141,9 +141,24 @@ export type ServeExtras = {
   readonly modules?: Readonly<Record<string, object>>;
   readonly extractors?: HostExtractorsRow;
   readonly defaultAgentModel?: string;
+  readonly operationModels?: Readonly<Record<string, string>>;
   readonly sessionHookScripts?: string;
   readonly defaultPlugins?: (dataDir: string | undefined) => HostOptions["plugins"];
 };
+
+/** Parses the `AGENT_HARNESS_OPERATION_MODELS` JSON map (operation id to model address); throws a clear error on anything else. */
+export function parseOperationModels(text: string): Record<string, string> {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error("AGENT_HARNESS_OPERATION_MODELS must be a JSON map of operation id to model address");
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value) || Object.values(value).some((model) => typeof model !== "string" || model === "")) {
+    throw new Error("AGENT_HARNESS_OPERATION_MODELS must be a JSON map of operation id to model address");
+  }
+  return value as Record<string, string>;
+}
 
 export type ServeResult = { readonly server: ApiServer; readonly host: IHost } | null;
 
@@ -191,6 +206,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const promptFile = one("system-prompt", "AGENT_HARNESS_SYSTEM_PROMPT");
   const promptDir = one("system-prompt-dir", "AGENT_HARNESS_SYSTEM_PROMPT_DIR");
   const model = one("agent-model", "AGENT_HARNESS_AGENT_MODEL") ?? (named === undefined ? extras.defaultAgentModel : undefined);
+  const operationModels = (env["AGENT_HARNESS_OPERATION_MODELS"] ?? "") !== "" ? parseOperationModels(env["AGENT_HARNESS_OPERATION_MODELS"] as string) : extras.operationModels;
   const launch = (env[LAUNCH_TOKEN_ENV] ?? "") !== "";
   const previousWorker = (env["AGENT_HARNESS_PREVIOUS_WORKER"] ?? "") === "" ? undefined : env["AGENT_HARNESS_PREVIOUS_WORKER"];
   const speech = createLocalSpeech({ dataDir: resolve(dataDir ?? "data"), ...(env[ENGINE_DIR_ENV] === undefined || env[ENGINE_DIR_ENV] === "" ? {} : { engineDir: env[ENGINE_DIR_ENV] }) });
@@ -213,6 +229,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     ...(prompts === undefined ? {} : { promptsDir: resolve(prompts) }),
     ...(promptFile === undefined && promptDir === undefined ? {} : { systemPrompt: { ...(promptFile === undefined ? {} : { file: resolve(promptFile) }), ...(promptDir === undefined ? {} : { dir: resolve(promptDir) }) } }),
     ...(model === undefined ? {} : { agent: { model } }),
+    ...(operationModels === undefined ? {} : { operationModels }),
     following: true,
     loops: { turns: {} },
     ...(extras.modules === undefined ? {} : { modules: extras.modules }),

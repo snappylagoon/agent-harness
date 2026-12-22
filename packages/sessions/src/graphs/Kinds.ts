@@ -62,8 +62,8 @@ export function sessionGraphKindProblems(kind: SessionGraphKind, config: Session
       }
     }
   }
-  const options = (config.operations?.summaries?.options ?? {}) as { readonly strategy?: HistoryStrategy };
-  const session = (config.operations?.summaries?.operations?.session?.options ?? {}) as { readonly strategy?: HistoryStrategy };
+  const options = (config.operations?.compaction?.options ?? {}) as { readonly strategy?: HistoryStrategy };
+  const session = (config.operations?.compaction?.operations?.context?.options ?? {}) as { readonly strategy?: HistoryStrategy };
   for (const strategy of [options.strategy, session.strategy]) {
     if (strategy !== undefined && !kind.strategies.has(strategy)) {
       found.push(`the ${kind.name} session graph does not support the ${strategy} history strategy`);

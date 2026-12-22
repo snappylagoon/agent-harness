@@ -4,7 +4,7 @@ import { roughMessageTokens } from "@agent-harness/core/Tokens";
 import type { TurnMessages } from "./Hydrate";
 import { HistoryStrategy } from "./records/Settings";
 
-export type HistoryOptions = OperationOptions<typeof OPERATIONS["summaries.session"]["id"]>;
+export type HistoryOptions = OperationOptions<typeof OPERATIONS["compaction.context"]["id"]>;
 
 export function estimatedTokens(message: AiMessage): number {
   return roughMessageTokens(message);

@@ -13,9 +13,12 @@ export function summariesOf(config: SessionConfig) {
   return operationSettings(config.operations, OPERATIONS["summaries.session"].id);
 }
 
+export function compactionOf(config: SessionConfig) {
+  return operationSettings(config.operations, OPERATIONS["compaction.context"].id);
+}
+
 export function summarisesHistory(config: SessionConfig): boolean {
-  const summary = summariesOf(config);
-  return summary.enabled && summary.options.strategy === HistoryStrategy.Summarize;
+  return summariesOf(config).enabled && compactionOf(config).options.strategy === HistoryStrategy.Summarize;
 }
 
 export function compactionNode(config: SessionConfig): Summarize | null {
@@ -23,7 +26,7 @@ export function compactionNode(config: SessionConfig): Summarize | null {
   if (!summary.enabled) {
     return null;
   }
-  const options = summary.options;
+  const options = compactionOf(config).options;
   return new Summarize({
     over: options.summarize_over_tokens ?? null,
     overRatio: options.over_ratio ?? OVER_RATIO,

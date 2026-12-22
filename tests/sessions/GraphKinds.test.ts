@@ -12,8 +12,8 @@ describe("the operations a session graph kind refuses", () => {
     ["every kind leaves decisions and permission to the agent", "evaluation", { decisions: { enabled: false }, permission: { enabled: false } }, []],
     ["evaluation reads no title", "evaluation", { title: { enabled: true } }, ["title is not a setting of the evaluation session graph"]],
     ["evaluation reads no turn summary", "evaluation", { summaries: { operations: { turn: { enabled: true } } } }, ["summaries.turn is not a setting of the evaluation session graph"]],
-    ["evaluation supports the window strategy only", "evaluation", { summaries: { options: { strategy: "summarize" } } }, ["the evaluation session graph does not support the summarize history strategy"]],
-    ["operation reads no history strategy", "operation", { summaries: { options: { strategy: "window" } } }, ["the operation session graph does not support the window history strategy"]],
+    ["evaluation supports the window strategy only", "evaluation", { compaction: { options: { strategy: "summarize" } } }, ["the evaluation session graph does not support the summarize history strategy"]],
+    ["operation reads no history strategy", "operation", { compaction: { options: { strategy: "window" } } }, ["the operation session graph does not support the window history strategy"]],
     ["operation reads no title", "operation", { title: { enabled: true } }, ["title is not a setting of the operation session graph"]],
   ] as const)("%s", (_name, kind, operations, problems) => {
     expect(sessionGraphKindProblems(graphKind(kind)!, config(operations))).toEqual([...problems]);

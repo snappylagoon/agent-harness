@@ -29,6 +29,6 @@ describe("the built-in chat settings", () => {
     const latest = await env.uow.sessionTypes.latestSettings("chat");
     expect(latest?.config.agent?.budget?.maxSteps).toBe(steps as never);
     expect(latest?.config.feedback?.collect).toBe(before === EDITED ? false : true);
-    expect(latest?.config.operations?.summaries?.options?.summarize_over_tokens).toBeUndefined();
+    expect(latest?.config.operations?.compaction?.options?.summarize_over_tokens).toBeUndefined();
   });
 });

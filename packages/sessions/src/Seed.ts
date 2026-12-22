@@ -24,7 +24,8 @@ const chatDefaults = {
   operations: {
     title: { enabled: true },
     memory: { enabled: true, operations: { recall: { enabled: true, options: { sources: "session" } } } },
-    summaries: { enabled: true, options: { strategy: HistoryStrategy.Summarize, keep_recent_turns: KEEP_RECENT_TURNS } },
+    summaries: { enabled: true },
+    compaction: { options: { strategy: HistoryStrategy.Summarize, keep_recent_turns: KEEP_RECENT_TURNS } },
   },
   feedback: { collect: true },
 };
@@ -39,7 +40,7 @@ export const CHAT: SessionTypeDefinition = sessionTypeDefinition({
     ...chatDefaults,
     operations: {
       ...chatDefaults.operations,
-      summaries: { ...chatDefaults.operations.summaries, options: { ...chatDefaults.operations.summaries.options, summarize_over_tokens: 120_000 } },
+      compaction: { options: { ...chatDefaults.operations.compaction.options, summarize_over_tokens: 120_000 } },
     },
   })],
 });
@@ -51,7 +52,7 @@ export const EVALUATION: SessionTypeDefinition = sessionTypeDefinition({
   runtime: SessionRuntimeSchema.parse({ graph: "evaluation" }),
   config: SessionConfigSchema.parse({
     agent: { generation: { text: { temperature: 0.0 } } },
-    operations: { summaries: { options: { strategy: HistoryStrategy.Window, window_tokens: 32_000 } } },
+    operations: { compaction: { options: { strategy: HistoryStrategy.Window, window_tokens: 32_000 } } },
     feedback: { collect: false },
     limits: { maxTurns: 50, maxCostUsd: 5.0 },
   }),

@@ -126,7 +126,7 @@ export async function* executeClaimed(
 
   const turns = [...(await uow.turns.onTimeline(timeline.id, { throughDepth: turn.depth - 1 }))];
   const grouped = hydrateTurns(turns, await uow.messages.ofTurns(turns.map((earlier) => earlier.id)));
-  const handed = fittedTurns(grouped, operationSettings(config.operations, OPERATIONS["summaries.session"].id).options);
+  const handed = fittedTurns(grouped, operationSettings(config.operations, OPERATIONS["compaction.context"].id).options);
   const history = handed.flatMap(([, group]) => [...group]);
 
   const resumed = sessionTurnResuming(turn);

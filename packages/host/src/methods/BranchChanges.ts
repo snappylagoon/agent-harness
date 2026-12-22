@@ -2,14 +2,14 @@
 import { basename } from "node:path";
 
 import type { AiCaller } from "@agent-harness/core";
-import { branchDiff, branchFileDiff, runGitAsync } from "@agent-harness/plugin-projects";
+import { branchDiff, branchFileDiff, parsePatch, runGitAsync } from "@agent-harness/plugin-projects";
 import type { BranchFileStatus, BranchLineCounts, GitRunnerLike } from "@agent-harness/plugin-projects";
 import { SessionAction, loadSession } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { SnapshotOff } from "../Snapshots";
 import type { SnapshotFileDiff, SnapshotOffResult, SnapshotStatus } from "../Snapshots";
-import { parsePatch, taskFolderRepos } from "./TurnCheckpoints";
+import { taskFolderRepos } from "./TurnCheckpoints";
 import type { TurnCheckpointHost } from "./TurnCheckpoints";
 
 export type BranchChangesHost = Pick<IHost, "withEnv"> & TurnCheckpointHost;

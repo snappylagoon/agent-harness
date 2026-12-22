@@ -9,6 +9,7 @@ import {
   OPERATIONS,
   type OperationId,
   catalogSelect,
+  commitSummary,
   factExtraction,
   memoryRecall,
   memoryResolve,
@@ -33,6 +34,7 @@ export type InputExtras = { readonly extra?: Readonly<Record<string, unknown>>; 
 export type TitleInput = InputExtras & { readonly messages: readonly AiMessage[]; readonly about: string };
 export type SessionSummaryInput = InputExtras & { readonly input: AiOperationInput };
 export type TurnSummaryInput = InputExtras & { readonly messages: readonly AiMessage[] };
+export type CommitSummaryInput = InputExtras & { readonly diff: string };
 export type CatalogueInput = InputExtras & {
   readonly incoming: string;
   readonly tools: readonly SelectableTool[];
@@ -60,6 +62,7 @@ const RUNNERS: Partial<Record<OperationId, Runner>> = {
   },
   [OPERATIONS["summaries.session"].id]: (address, input: SessionSummaryInput, options) => summarize(address, input.input, options),
   [OPERATIONS["summaries.turn"].id]: (address, input: TurnSummaryInput, options) => turnSummary(address, input.messages, options),
+  [OPERATIONS["summaries.commit"].id]: (address, input: CommitSummaryInput, options) => commitSummary(address, input.diff, options),
   [OPERATIONS["catalogue.select"].id]: (address, input: CatalogueInput, options, history) =>
     catalogSelect(address, input.incoming, {
       ...options,

@@ -164,6 +164,16 @@ const ENTRIES = [
     optionDefaults: {},
   }),
   entry({
+    aspect: "summaries",
+    operation: "commit",
+    endpoints: [Chat],
+    defaults: STABLE,
+    enabled: true,
+    inherits: true,
+    options: TurnSummaryOptionsSchema,
+    optionDefaults: {},
+  }),
+  entry({
     aspect: "catalogue",
     operation: "select",
     endpoints: [Rerank, Decision, Chat],

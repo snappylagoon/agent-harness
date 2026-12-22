@@ -23,6 +23,7 @@ import {
   SUMMARIZE_PROMPT,
   TITLE_PROMPT,
   TURN_SUMMARY_PROMPT,
+  COMMIT_SUMMARY_PROMPT,
   jsonSchemaOf,
 } from "@agent-harness/core/operations/index";
 
@@ -74,6 +75,7 @@ const DEFAULT_PROMPTS: Readonly<Record<OperationId, AiPrompt>> = {
   [OPERATIONS["permission.check"].id]: PERMISSION_CHECK_PROMPT,
   [OPERATIONS["summaries.session"].id]: SUMMARIZE_PROMPT,
   [OPERATIONS["summaries.turn"].id]: TURN_SUMMARY_PROMPT,
+  [OPERATIONS["summaries.commit"].id]: COMMIT_SUMMARY_PROMPT,
   [OPERATIONS["catalogue.select"].id]: CATALOG_SELECT_PROMPT,
 };
 

@@ -55,6 +55,33 @@ export {
 } from "./WorktreeInclude";
 export type { ICopyOptions, ICopyResult, ILinkResult, IParsedInclude } from "./WorktreeInclude";
 export { KeyedLock } from "./KeyedLock";
+export {
+  DiffScope,
+  FileChange,
+  SYNC_TIMEOUT_MS,
+  SyncAction,
+  UNTRACKED_COUNT_MAX_BYTES,
+  WORKING_TREE_FILE_DIFF_MAX_BYTES,
+  WORKING_TREE_MAX_FILES,
+  WorkingTreeError,
+  WorkingTreeErrorCode,
+  WorkingTreeState,
+  commitWorkingTree,
+  createBranch,
+  discardPaths,
+  parseNumstatZ,
+  parsePorcelainV2,
+  readWorkingTreeDiff,
+  readWorkingTreeStatus,
+  stagePaths,
+  syncWorkingTree,
+  unstagePaths,
+} from "./WorkingTree";
+export type { ICommitResult, IStatusOptions, IWorkingTreeDiffFile, IWorkingTreeFile, IWorkingTreeOptions, IWorkingTreeStatus } from "./WorkingTree";
+export { NO_PROMPT_ENV, parseRegistryQuery, userEnvironment } from "./UserEnv";
+export type { IUserEnvOptions, RegistryReader, UserEnvSource } from "./UserEnv";
+export { parsePatch } from "./Patch";
+export type { IPatchHunk, IPatchLine, IPatchSection } from "./Patch";
 export { parseCloneUrl, redactUrl } from "./CloneUrl";
 export type { ParsedCloneUrl } from "./CloneUrl";
 export { CHECKPOINT_REF_PREFIX, checkpointDiff, checkpointRef, encodeRefPart, listCheckpoints, removeCheckpoints, takeCheckpoint } from "./Checkpoints";

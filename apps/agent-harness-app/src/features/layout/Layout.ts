@@ -3,6 +3,9 @@ import { isProjectTasksPane } from "./ProjectTasksIdentity";
 
 
 export type PaneId = string;
+export const GitDiffScopes = ["staged", "unstaged", "all"] as const;
+export type GitDiffScope = (typeof GitDiffScopes)[number];
+const isGitDiffScope = (value: unknown): value is GitDiffScope => GitDiffScopes.some((one) => one === value);
 export type LayoutScope = { readonly kind: LayoutScopeKind; readonly id: string; readonly sessionId?: string };
 
 export type PaneRef = {
@@ -20,6 +23,10 @@ export type PaneRef = {
   readonly pluginEntry?: string;
   readonly pinned?: boolean;
   readonly color?: string;
+  /** A working-tree diff pane (`PaneKind.File` with a `gitDiffScope`): the repo folder, the scope and the task folder of a project target. */
+  readonly gitRepo?: string;
+  readonly gitDiffScope?: GitDiffScope;
+  readonly workspace?: string;
 };
 
 export type DockGroup = { readonly type: "group"; readonly id: string; readonly tabs: readonly PaneId[]; readonly active: PaneId | null };
@@ -137,9 +144,9 @@ function validTree(tree: unknown, depth = 0): boolean {
   );
 }
 
-const textFields = ["title", "sessionId", "draftSessionType", "turnId", "terminalId", "cwd", "projectId", "path", "url", "profile", "pluginEntry"] as const;
+const textFields = ["title", "sessionId", "draftSessionType", "turnId", "terminalId", "cwd", "projectId", "path", "url", "profile", "pluginEntry", "gitRepo", "workspace"] as const;
 function validPane(pane: unknown): pane is PaneRef {
-  return isRecord(pane) && isPaneKind(pane.kind) && textFields.every((field) => pane[field] === undefined || typeof pane[field] === "string") && (pane.color === undefined || typeof pane.color === "string") && (pane.pinned === undefined || typeof pane.pinned === "boolean");
+  return isRecord(pane) && isPaneKind(pane.kind) && textFields.every((field) => pane[field] === undefined || typeof pane[field] === "string") && (pane.color === undefined || typeof pane.color === "string") && (pane.pinned === undefined || typeof pane.pinned === "boolean") && (pane.gitDiffScope === undefined || isGitDiffScope(pane.gitDiffScope));
 }
 
 function validClosedTab(value: unknown): value is ClosedTab {
@@ -447,6 +454,21 @@ export function openTurnDiffPane(doc: LayoutDoc, sessionId: string, turnId: stri
   return openPane(doc, `diff:${sessionId}:${turnId}:${path}`, { kind: PaneKind.File, sessionId, turnId, path, title: `${fileTabTitle(path)} (diff)` });
 }
 
+export type GitDiffTarget = { readonly sessionId: string } | { readonly projectId: string; readonly workspace?: string | undefined };
+export const gitDiffTargetKey = (target: GitDiffTarget): string => ("sessionId" in target ? `s:${target.sessionId}` : `p:${target.projectId}:${target.workspace ?? ""}`);
+export const gitDiffPaneId = (target: GitDiffTarget, repo: string, diffScope: GitDiffScope, path?: string): PaneId => `git-diff:${gitDiffTargetKey(target)}:${repo}:${diffScope}:${path ?? "all"}`;
+
+/** Open (or focus) the read-only working-tree diff of one file, or of all changes when `path` is omitted. */
+export function openGitDiff(doc: LayoutDoc, scope: GitDiffScope, options: { readonly target: GitDiffTarget; readonly repo: string; readonly path?: string | undefined }): LayoutDoc {
+  const { target, repo, path } = options;
+  const title = path === undefined ? `All changes (${scope})` : `${fileTabTitle(path)} (${scope})`;
+  const ref: PaneRef = {
+    kind: PaneKind.File, gitRepo: repo, gitDiffScope: scope, title,
+    ...("sessionId" in target ? { sessionId: target.sessionId } : { projectId: target.projectId, ...(target.workspace === undefined ? {} : { workspace: target.workspace }) }),
+    ...(path === undefined ? {} : { path }),
+  };
+  return openPane(doc, gitDiffPaneId(target, repo, scope, path), ref);
+}
 
 export const pluginPaneId = (entryId: string): PaneId => `plugin:${entryId}`;
 

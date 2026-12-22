@@ -38,6 +38,7 @@ import { createTerminals } from "./Terminals";
 import { createWebhooks } from "./Webhooks";
 import { createBranchChanges } from "./BranchChanges";
 import { createGitBranches } from "./GitBranches";
+import { createGit } from "./Git";
 import { createProjects } from "./Projects";
 import { createPrompts } from "./Prompts";
 import { createVersions } from "./Versions";
@@ -897,6 +898,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...createFolders(context),
     ...projects.script,
     ...createBranchChanges(context),
+    ...createGit(context),
     ...createFileTree((projectId) => {
       const detail = (projects.script["projects.get"] as (input: { projectId: string }) => { rootPath: string; repos: { name: string; path: string }[] })({ projectId });
       return { root: detail.rootPath, repos: detail.repos };

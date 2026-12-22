@@ -10,7 +10,9 @@ import { nativeHalfOf } from "./NativeHalf";
 import type { PluginNativeHalf } from "./NativeHalf";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
 import type { ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@agent-harness/plugin-commands";
-import { skillSummary } from "@agent-harness/agent";
+import { aiSkillInvoke, skillSummary } from "@agent-harness/agent";
+import { aiSkillRender } from "@agent-harness/agent/skills/Skill";
+import type { AiSkill } from "@agent-harness/agent";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { countBroken, resolveSkillReferences } from "@agent-harness/plugin-skills";
 import type { IReferenceServer, IRegistryTool, ISkillReferenceScope, ISkillReferences } from "@agent-harness/plugin-skills";
@@ -29,6 +31,8 @@ import { fileURLToPath } from "node:url";
 
 import type { IHost } from "../Host";
 import { mayOffer } from "../PluginTurnTools";
+import { scanProjectContext } from "../ProjectContext";
+import type { DiscoveredFolderSkill } from "../ProjectContext";
 import { sessionWorkspace } from "../Workspace";
 import { originOfRow, providesSeam } from "./PluginOverrides";
 import { groupIdsByTool } from "./ToolGroupResolve";
@@ -212,8 +216,49 @@ export async function runCommand(host: IHost, input: RunCommandInput): Promise<C
 }
 
 
+function folderSkillEntry(found: DiscoveredFolderSkill): ISkillFolderEntry {
+  const { skill, origin } = found;
+  const inputs = Object.fromEntries(skill.parameters.map((parameter) => [parameter.name, parameter.description]));
+  return {
+    description: skill.description,
+    inputs,
+    skill,
+    directory: skill.directory,
+    ...(origin === SkillOrigin.User ? {} : { origin: origin as ISkillFolderEntry["origin"] }),
+    render: (given) => aiSkillRender(skill, given ?? {}),
+    invoke: (invocation) => aiSkillInvoke(skill, invocation),
+    userInvocable: skill.userInvocable,
+    version: skill.name,
+    ...(skill.allowedTools === null ? {} : { allowedTools: skill.allowedTools }),
+  };
+}
+
+type SessionSkillRow = { readonly id: string; readonly entry: ISkillEntry; readonly owner?: string | undefined; readonly folderOrigin?: SkillOrigin };
+
+function sessionSkillRows(host: IHost, sessionId?: string | null): readonly SessionSkillRow[] {
+  const mounted: readonly SessionSkillRow[] = host.kernel.root.skills.list();
+  if (sessionId === undefined || sessionId === null) {
+    return mounted;
+  }
+  const roots = host.sessionScanRoots(sessionId);
+  if (roots.length === 0) {
+    return mounted;
+  }
+  const scanned = scanProjectContext({ roots }).skills;
+  if (scanned.length === 0) {
+    return mounted;
+  }
+  const byName = new Map<string, SessionSkillRow>(mounted.map((row) => [row.id, row]));
+  for (const item of scanned) {
+    byName.set(item.name, { id: item.name, entry: folderSkillEntry(item), folderOrigin: item.origin });
+  }
+  return [...byName.values()];
+}
+
 function renderedSkill(host: IHost, name: string, mention?: { readonly arguments: string; readonly sessionId: string }): string | null {
-  const entry = host.kernel.root.skills.get(name);
+  const entry =
+    host.kernel.root.skills.get(name) ??
+    (mention === undefined ? undefined : sessionSkillRows(host, mention.sessionId).find((row) => row.id === name)?.entry);
   if (entry === undefined || entry.userInvocable === false) {
     return null;
   }
@@ -387,12 +432,13 @@ export async function pluginTurnToolRows(host: IHost, sessionId?: string | null,
 }
 
 export async function listSkills(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }> {
-  const rows = host.kernel.root.skills.list();
-  const references = referencesOf(host, rows, await referenceScopeOf(host, input));
+  const scoped = await referenceScopeOf(host, input);
+  const rows = sessionSkillRows(host, input.sessionId);
+  const references = referencesOf(host, rows, scoped);
   const links = linksOf(await pluginTurnToolRows(host, input.sessionId, input.caller));
   return {
-    items: rows.map(({ id, entry, owner }) => {
-      const origin = originOf(host, id, entry, owner);
+    items: rows.map(({ id, entry, owner, folderOrigin }) => {
+      const origin = folderOrigin ?? originOf(host, id, entry, owner);
       const found = references.get(id) as ISkillReferences;
       return {
         name: id,
@@ -401,7 +447,7 @@ export async function listSkills(host: IHost, input: { readonly caller: AiCaller
         plugin: owner ?? null,
         inputs: Object.entries(entry.inputs ?? {}).map(([name, description]) => ({ name, description })),
         origin,
-        editable: origin === SkillOrigin.User,
+        editable: folderOrigin === undefined && origin === SkillOrigin.User,
         referenceCount: found.tools.length + found.mcp_servers.length,
         brokenCount: countBroken(found),
         ...skillTokens(id, entry),
@@ -420,17 +466,17 @@ export type SkillDetailed = SkillListed & {
 
 export async function getSkill(host: IHost, name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed> {
   const scoped = await referenceScopeOf(host, input);
-  const detailed = skillDetailed(host, name, scoped);
+  const detailed = skillDetailed(host, name, scoped, input.sessionId);
   return { ...detailed, ...(linksOf(await pluginTurnToolRows(host, input.sessionId, input.caller)).get(name) ?? NO_LINKS) };
 }
 
-function skillDetailed(host: IHost, name: string, scoped: ReferenceScope): SkillDetailed {
-  const row = host.kernel.root.skills.list().find((one) => one.id === name);
+function skillDetailed(host: IHost, name: string, scoped: ReferenceScope, sessionId?: string | null): SkillDetailed {
+  const row = sessionSkillRows(host, sessionId).find((one) => one.id === name);
   if (row === undefined) {
     throw new SessionNotFound(InspectErrorCode.SkillNotFound, `no skill named '${name}' is mounted`);
   }
-  const { entry, owner } = row;
-  const origin = originOf(host, name, entry, owner);
+  const { entry, owner, folderOrigin } = row;
+  const origin = folderOrigin ?? originOf(host, name, entry, owner);
   const references = referencesOf(host, [row], scoped).get(name) as ISkillReferences;
   return {
     name,
@@ -439,7 +485,7 @@ function skillDetailed(host: IHost, name: string, scoped: ReferenceScope): Skill
     plugin: owner ?? null,
     inputs: Object.entries(entry.inputs ?? {}).map(([inputName, description]) => ({ name: inputName, description })),
     origin,
-    editable: origin === SkillOrigin.User,
+    editable: folderOrigin === undefined && origin === SkillOrigin.User,
     referenceCount: references.tools.length + references.mcp_servers.length,
     brokenCount: countBroken(references),
     ...skillTokens(name, entry),

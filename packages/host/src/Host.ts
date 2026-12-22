@@ -16,7 +16,7 @@ import { BrowserAutomationService, noteBrowserTurn } from "./browser/Port";
 import { HostComputerAutomationRelay } from "./computer/Relay";
 import { ComputerAutomationService, computerStatusReason, noteComputerTurn, type ComputerWindowDirectory } from "./computer/Port";
 import { decideAction, type ComputerDeciderConfig } from "./computer/Decider";
-import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
+import { AiAgentConfigSchema, AiSkillSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator, runCheckpointJob, runFactsJob } from "@agent-harness/sessions/services";
@@ -139,6 +139,8 @@ import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
 import { runningChildren } from "@agent-harness/sessions";
 import { ProjectBindings, loadBinding, projectHarnessCwd, repoPathOf } from "./ProjectBinding";
+import { renderProjectContextInstructions, scanProjectContext, scanRootsForSession, summarizeProjectContext } from "./ProjectContext";
+import type { ProjectContextScan, ProjectContextSummaryView } from "./ProjectContext";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue, hostCreateMilestone, hostListMilestones, hostUpdateMilestone } from "./methods/Issues";
 import * as pluginData from "./methods/PluginData";
 import type { PluginDataBatchOpInput, PluginDataSchemaView } from "./methods/PluginData";
@@ -185,7 +187,7 @@ import {
   hostUpdateProject,
   projectsBaseOf,
 } from "./methods/Projects";
-import type { CallerInput as ProjectCaller, SessionProjectView } from "./methods/Projects";
+import type { CallerInput as ProjectCaller, HostProjectView, SessionProjectView } from "./methods/Projects";
 import type { LineageRecord } from "@agent-harness/sessions";
 import type { CreateWorkspaceInput, GetSessionProjectInput, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState } from "@agent-harness/sessions/services";
 import { disposeStatusService } from "./methods/ProjectWorkspaceStatus";
@@ -748,7 +750,7 @@ export interface IHost {
   measureContext(input: MeasureSessionContextInput): Promise<MeasureSessionContextOutput>;
   inspectSession(input: InspectSessionInput): Promise<InspectSessionOutput>;
   getPromptSnapshot(input: GetPromptSnapshotInput): Promise<GetPromptSnapshotOutput>;
-  sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean }>;
+  sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean; readonly projectContext?: ProjectContextSummaryView }>;
   sessionTaskFolder(input: GetSessionInput): Promise<SessionTaskFolder | null>;
   getSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
   unbindSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
@@ -794,14 +796,14 @@ export interface IHost {
   removeSessionFolder(input: { readonly caller: AiCaller; readonly sessionId: string; readonly scope: FolderScope; readonly path: string }): Promise<Record<string, never>>;
   setSessionFolderAccess(input: { readonly caller: AiCaller; readonly sessionId: string; readonly scope: FolderScope; readonly path: string; readonly access: WorkspaceAccess }): Promise<SessionFolderRow>;
   setSessionProjectFolders(input: { readonly caller: AiCaller; readonly sessionId: string; readonly enabled: boolean }): Promise<{ readonly project_folders_enabled: boolean }>;
-  createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView>;
-  addProject(input: ProjectCaller & { readonly path: string }): Promise<ProjectView>;
-  getProject(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectView>;
+  createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<HostProjectView>;
+  addProject(input: ProjectCaller & { readonly path: string }): Promise<HostProjectView>;
+  getProject(input: ProjectCaller & { readonly projectId: string }): Promise<HostProjectView>;
   ensureProjectOrchestrator(input: ProjectCaller & { readonly projectId: string }): Promise<EnsureProjectOrchestratorOutput>;
   listProjects(input: ProjectCaller): Promise<Project[]>;
   listProjectSummaries(input: ProjectCaller): Promise<ProjectSummary[]>;
   listSharedFolders(input: ProjectCaller & { readonly excludeProjectId?: string }): Promise<SharedFolder[]>;
-  updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView>;
+  updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<HostProjectView>;
   createIssue(input: IssueCaller & CreateIssueInput): Promise<IssueView>;
   createSelfEditJob(input: SelfEditCallerInput & CreateSelfEditInput): Promise<SelfEditJob>;
   getSelfEditJob(input: SelfEditCallerInput & { readonly jobId: string }): Promise<SelfEditJob>;
@@ -963,6 +965,7 @@ export interface IHost {
   purgeVersion(input: Parameters<typeof purgeVersionOf>[1]): ReturnType<typeof purgeVersionOf>;
   exportAgent(id: string, includeSkills: boolean): ExportAgentOutput;
   exportSkill(name: string, format: "zip" | "inline"): ExportSkillOutput;
+  sessionScanRoots(sessionId: string): readonly { readonly label: string | null; readonly path: string }[];
   listSkills(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }>;
   getSkill(name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed>;
   putSkill(input: Parameters<typeof putSkill>[1]): ReturnType<typeof putSkill>;
@@ -1145,9 +1148,16 @@ export function registryAgentSource(
       const enabled = (effectiveConfig.agent as { readonly tools?: { readonly enabled?: readonly string[] | null } } | undefined)?.tools?.enabled;
       const folder = sessionWorkspace(root, session.id, agent.tools, enabled);
       const shell = folder === null ? null : sessionShell(root, agent.tools, enabled);
+      const redact = (text: string): string => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text;
+      const chatFolders = folder === null ? null : bindings?.chats.get(session.id) ?? [];
+      const scannedContext = scanProjectContext({
+        roots: scanRootsForSession({ project, folders: chatFolders, workspace: folder }),
+        redact,
+      });
       const prompt = readSystemPrompt(systemPrompt);
       const sessionText = bound === null ? null : config.instructions?.text;
-      const instructions = [prompt, agent.instructions, bound?.instructions, sessionText]
+      const projectContextText = renderProjectContextInstructions(scannedContext.contextFiles);
+      const instructions = [prompt, agent.instructions, bound?.instructions, sessionText, projectContextText]
         .filter((part): part is string => part !== null && part !== undefined && part !== "")
         .join("\n\n");
       const tools = bound === null ? agent.tools : toolsOfOverlay(root, bound, agent.tools);
@@ -1164,7 +1174,7 @@ export function registryAgentSource(
         : undefined;
       const notes = await composeNotes(
         NOTE_SOURCES,
-        { session, settings: config, folders: folder === null ? null : bindings?.chats.get(session.id) ?? [], project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }), ...(readChildren === undefined ? {} : { runningChildren: readChildren }) },
+        { session, settings: config, folders: chatFolders, project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }), ...(readChildren === undefined ? {} : { runningChildren: readChildren }) },
         { onSkip: onNoteSkipped },
       );
       if (options.services !== undefined) { noteBrowserTurn(session, options.services); noteComputerTurn(session, options.services); }
@@ -1188,6 +1198,11 @@ export function registryAgentSource(
       if (!runsOwnGraph && project === null && harnessCwd !== null && !existsSync(harnessCwd)) {
         mkdirSync(harnessCwd, { recursive: true });
       }
+      const allowScannedSkills = bound === null || bound.bootstrapSkill !== undefined || bound.skillNames === null;
+      const folderSkills = allowScannedSkills
+        ? scannedContext.skills.map((item) => AiSkillSchema.parse({ ...item.skill, loading: "on_demand" }))
+        : [];
+      const baseSkills = [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), ...folderSkills];
       const made = await Promise.resolve().then(() => registryAgent(root, {
         name: "agent",
         redactToolResults: secretsToolRedactor(root),
@@ -1199,10 +1214,10 @@ export function registryAgentSource(
         ...(turnTools === undefined ? {} : { turnTools }),
         ...(bound === null ? {} : {
           skillNames: bound.skillNames,
-          skills: [...(agent.skills ?? []), ...bound.inlineSkills],
           ...(bound.bootstrapSkill === undefined ? {} : { bootstrapSkill: bound.bootstrapSkill }),
         }),
-        ...(folder === null ? {} : { skills: [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), workspaceSkill(folder, project !== null, shell)], workspace: folder }),
+        ...(baseSkills.length > 0 && folder === null ? { skills: baseSkills } : {}),
+        ...(folder === null ? {} : { skills: [...baseSkills, workspaceSkill(folder, project !== null, shell)], workspace: folder }),
         ...(harnessCwd === null ? {} : { harnessCwd }),
         ...(notes.length === 0 ? {} : { note: notes }),
         settings: withLayerPermissions(withTypeLimits(options.wake === undefined ? agent.settings : aiAgentConfigOverriddenBy(AiAgentConfigSchema.parse(agent.settings ?? {}), AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } })), effectiveConfig), effectiveConfig),
@@ -1822,6 +1837,8 @@ class Host implements IHost {
     const made = await this.withEnv((env) => createSession(env, { ...input, ...(agent === undefined ? {} : { agent }), agentRef, tenant: input.tenant ?? this.tenant }));
     if (input.project !== undefined) {
       await this.bindings.refresh(made.session);
+    } else {
+      await this.bindings.chats.refresh(made.session);
     }
     return made;
   }
@@ -2511,11 +2528,14 @@ class Host implements IHost {
     return getPromptSnapshotOf(this.methods(), input);
   }
 
-  async sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean }> {
+  async sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean; readonly projectContext?: ProjectContextSummaryView }> {
     const { session } = await this.getSession(input);
-    await this.bindings.refresh(session);
+    const project = await this.bindings.refresh(session);
+    const folders = project !== null ? null : await this.bindings.chats.refresh(session);
     const path = sessionWorkspace(this.kernel.root, session.id);
-    return { path, exists: path !== null && existsSync(path) };
+    const roots = scanRootsForSession({ project, folders, workspace: path });
+    const projectContext = summarizeProjectContext(scanProjectContext({ roots }));
+    return { path, exists: path !== null && existsSync(path), projectContext };
   }
 
   async sessionTaskFolder(input: GetSessionInput): Promise<SessionTaskFolder | null> {
@@ -2733,15 +2753,15 @@ class Host implements IHost {
     return pluginData.hostPluginDataVectorSearch(this, input);
   }
 
-  createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {
+  createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<HostProjectView> {
     return hostCreateProject(this, input).finally(() => this.roleIndex?.invalidate());
   }
 
-  addProject(input: ProjectCaller & { readonly path: string }): Promise<ProjectView> {
+  addProject(input: ProjectCaller & { readonly path: string }): Promise<HostProjectView> {
     return hostAddProject(this, input);
   }
 
-  getProject(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectView> {
+  getProject(input: ProjectCaller & { readonly projectId: string }): Promise<HostProjectView> {
     return hostGetProject(this, input);
   }
 
@@ -2765,7 +2785,7 @@ class Host implements IHost {
     return hostListSharedFolders(this, input);
   }
 
-  updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView> {
+  updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<HostProjectView> {
     return hostUpdateProject(this, input);
   }
 
@@ -3519,6 +3539,13 @@ class Host implements IHost {
 
   exportSkill(name: string, format: "zip" | "inline"): ExportSkillOutput {
     return exportSkillOf(this, name, format);
+  }
+
+  sessionScanRoots(sessionId: string): readonly { readonly label: string | null; readonly path: string }[] {
+    const project = this.bindings.get(sessionId);
+    const folders = project !== null ? null : this.bindings.chats.get(sessionId);
+    const workspace = sessionWorkspace(this.kernel.root, sessionId);
+    return scanRootsForSession({ project, folders, workspace });
   }
 
   listSkills(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }> {

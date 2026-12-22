@@ -92249,11 +92249,39 @@
           },
           "exists": {
             "type": "boolean"
+          },
+          "project_context": {
+            "description": "Project instruction files and skills scanned from the session's working and granted folders",
+            "$ref": "#/components/schemas/ProjectContextSummary"
           }
         },
         "required": [
           "path",
           "exists"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectContextSummary": {
+        "type": "object",
+        "properties": {
+          "context_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Project instruction files found in the scanned folders (such as AGENTS.md, CLAUDE.md)"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Skills discovered from the scanned folders (sorted by name)"
+          }
+        },
+        "required": [
+          "context_files",
+          "skills"
         ],
         "additionalProperties": false
       },
@@ -100841,6 +100869,10 @@
             "items": {
               "$ref": "#/components/schemas/ProjectRepo"
             }
+          },
+          "project_context": {
+            "description": "Project instruction files and skills scanned from the project's folders",
+            "$ref": "#/components/schemas/ProjectContextSummary"
           }
         },
         "required": [

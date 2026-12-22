@@ -460,7 +460,15 @@ export const SharedFolder = z.object({
   projects: z.array(z.object({ id: Id, name: str })).meta({ description: "The projects that hold it (two or more), in the order of `projects.list`" }),
 });
 
-export const ProjectDetail = Project.extend({ repos: z.array(ProjectRepo) });
+export const ProjectContextSummary = z.object({
+  context_files: z.array(str).meta({ description: "Project instruction files found in the scanned folders (such as AGENTS.md, CLAUDE.md)" }),
+  skills: z.array(str).meta({ description: "Skills discovered from the scanned folders (sorted by name)" }),
+});
+
+export const ProjectDetail = Project.extend({
+  repos: z.array(ProjectRepo),
+  project_context: ProjectContextSummary.optional().meta({ description: "Project instruction files and skills scanned from the project's folders" }),
+});
 
 
 export const IssueActor = z.object({ kind: IssueActorKind, ref: str.min(1).meta({ description: "A caller id for a person; an agent name or session id for an agent" }) });
@@ -707,7 +715,11 @@ export const ContextComponent = z.object({
   cost_usd: Money.nullable(),
 });
 
-export const SessionWorkspace = z.object({ path: nstr, exists: z.boolean() });
+export const SessionWorkspace = z.object({
+  path: nstr,
+  exists: z.boolean(),
+  project_context: ProjectContextSummary.optional().meta({ description: "Project instruction files and skills scanned from the session's working and granted folders" }),
+});
 
 export const SessionProject = z.object({ project: Project.nullable(), workspace: nstr, writer: nstr });
 
@@ -1275,6 +1287,7 @@ const NAMED: Readonly<Record<string, z.ZodType>> = {
   ProjectRepo,
   ProjectPerson,
   ProjectDetail,
+  ProjectContextSummary,
   WorkspaceRepo,
   Workspace,
   WorkspaceCreatedRepo,

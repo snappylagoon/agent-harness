@@ -76,6 +76,7 @@ export function useFolderPaths(sessionId: string | null): FolderPaths {
   const refresh = useCallback(async (): Promise<void> => {
     await queries.invalidateQueries({ queryKey: keys.workspaceFolders });
     await queries.invalidateQueries({ queryKey: keys.sessionFoldersAll });
+    await queries.invalidateQueries({ queryKey: keys.sessions.workspaceAll });
     await queries.invalidateQueries({ queryKey: keys.projects.all });
   }, [queries]);
   const line = useRef<Promise<void>>(Promise.resolve());

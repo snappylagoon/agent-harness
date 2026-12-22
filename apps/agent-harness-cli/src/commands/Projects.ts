@@ -73,7 +73,13 @@ const projectPairs = (p: ProjectRow): string =>
     ["updated", p.updatedAt],
   ]);
 
-const detail = (p: ProjectRow & { repos: readonly RepoRow[] }): string => `${projectPairs(p)}\n\nrepos\n${reposTable(p.repos)}`;
+import { formatProjectContext } from "./Sessions";
+
+const detail = (p: ProjectRow & { repos: readonly RepoRow[]; projectContext?: { readonly contextFiles: readonly string[]; readonly skills: readonly string[] } }): string => {
+  const base = `${projectPairs(p)}\n\nrepos\n${reposTable(p.repos)}`;
+  const summary = formatProjectContext(p.projectContext);
+  return summary === null ? base : `${base}\n\n${summary}`;
+};
 
 const projectsCreate: Command = {
   path: ["projects", "create"],

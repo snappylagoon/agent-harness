@@ -183,6 +183,8 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
   const graph = harness === null && spec.compaction !== false ? compactedLoop(spec.compaction === true ? {} : spec.compaction) : null;
   const registered = new RegistryToolRuntime(ctx, spec.tools ?? null);
   const tools = spec.turnTools === undefined ? registered : new AiToolUnion([registered, spec.turnTools]);
+  const extraSkills = spec.skills ?? [];
+  const extraSkillNames = new Set(extraSkills.map((skill) => skill.name));
   const agent = new AiAgent(spec.name, {
     model: spec.model,
     client: registryClient(ctx),
@@ -192,8 +194,9 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
       : new ScreenedRuntime(tools, spec.redactToolResults),
     skills: [
       ...registrySkills(ctx, spec.workspace ?? null, spec.bootstrapSkill === undefined ? spec.skillNames ?? null : null)
+        .filter((skill) => !extraSkillNames.has(skill.name))
         .map((skill) => skill.name === spec.bootstrapSkill ? AiSkillSchema.parse({ ...skill, loading: "inline" }) : skill),
-      ...(spec.skills ?? []),
+      ...extraSkills.map((skill) => skill.name === spec.bootstrapSkill ? AiSkillSchema.parse({ ...skill, loading: "inline" }) : skill),
     ],
     catalog: mcpCatalogSource(ctx),
     progressive: spec.bootstrapSkill !== undefined,

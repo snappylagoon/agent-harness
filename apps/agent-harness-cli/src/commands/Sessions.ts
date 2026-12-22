@@ -688,6 +688,22 @@ const usage: Command = {
   },
 };
 
+type ProjectContextInfo = { readonly contextFiles: readonly string[]; readonly skills: readonly string[] };
+
+export function formatProjectContext(info: ProjectContextInfo | undefined): string | null {
+  if (info === undefined || (info.contextFiles.length === 0 && info.skills.length === 0)) {
+    return null;
+  }
+  const blocks: string[] = ["Project Context:"];
+  if (info.contextFiles.length > 0) {
+    blocks.push(["[Context]", ...info.contextFiles.map((file) => `  ${file}`)].join("\n"));
+  }
+  if (info.skills.length > 0) {
+    blocks.push(["[Skills]", `  ${info.skills.join(", ")}`].join("\n"));
+  }
+  return blocks.join("\n\n");
+}
+
 const workspace: Command = {
   path: ["sessions", "workspace"],
   summary: "The working folder of a session: where its file tools work",
@@ -699,12 +715,14 @@ const workspace: Command = {
   examples: ["agha sessions workspace ses_1"],
   async run(ctx) {
     const got = await ctx.client.sessions.workspace.get({ sessionId: ctx.args[0]! });
-    ctx.print(got, () =>
-      renderPairs([
+    ctx.print(got, () => {
+      const pairs = renderPairs([
         ["path", got.path],
         ["exists", got.exists],
-      ]),
-    );
+      ]);
+      const summary = formatProjectContext(got.projectContext);
+      return summary === null ? pairs : `${pairs}\n\n${summary}`;
+    });
   },
 };
 

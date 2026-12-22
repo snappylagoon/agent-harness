@@ -15,7 +15,7 @@ type Detected = NonNullable<Repo["detected"]>;
 type Remote = Detected["remotes"][number];
 type Kind = Detail["kind"];
 type Probe = { kind: Repo["kind"]; detected: Detected | null };
-type Stored = Omit<Detail, "repos" | "kind"> & { pinned: Kind | null; repos: Repo[] };
+type Stored = Omit<Detail, "repos" | "kind" | "projectContext"> & { pinned: Kind | null; repos: Repo[] };
 
 const ABSOLUTE = /^([A-Za-z]:[\\/]|\/|\\\\)/;
 const DRIVE_ROOT = /^([A-Za-z]:[\\/]?|\/)$/;
@@ -100,9 +100,19 @@ export function createProjects(context: DemoContext): DemoProjects {
   };
   const vanished = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
   const kindOf = (project: Stored): Kind => project.pinned ?? (project.repos.some((repo) => repo.kind === "git") ? "coding" : "folder");
+  const projectContextOf = (project: Stored): NonNullable<Detail["projectContext"]> => {
+    if (project.repos.length === 0) {
+      return { contextFiles: [], skills: [] };
+    }
+    const multiple = project.repos.length > 1;
+    return {
+      contextFiles: project.repos.map((repo) => (multiple ? `${repo.name}/AGENTS.md` : "AGENTS.md")),
+      skills: ["agha-code-review", "agha-research"],
+    };
+  };
   const detail = (project: Stored): Detail => {
     const { pinned: _pinned, repos, ...rest } = project;
-    return { ...rest, kind: kindOf(project), repos: repos.map((repo) => ({ ...repo })) };
+    return { ...rest, kind: kindOf(project), repos: repos.map((repo) => ({ ...repo })), projectContext: projectContextOf(project) };
   };
   const find = (idOrSlug: string): Stored => {
     const found = projects.find((project) => project.id === idOrSlug || project.slug === idOrSlug);
@@ -282,7 +292,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       if (project === undefined) {
         return { project: null, workspace: null, writer: null };
       }
-      const { repos: _repos, ...view } = detail(project);
+      const { repos: _repos, projectContext: _projectContext, ...view } = detail(project);
       return { project: view, workspace: binding?.workspace ?? null, writer: writerOf(project.id, binding?.workspace ?? null) };
     },
     "sessions.project.unbind": (params) => {
@@ -304,7 +314,7 @@ export function createProjects(context: DemoContext): DemoProjects {
     "projects.get": (params) => detail(find((params as { projectId: string }).projectId)),
     "projects.list": () => ({
       items: projects.map((project) => {
-        const { repos: _repos, ...rest } = detail(project);
+        const { repos: _repos, projectContext: _projectContext, ...rest } = detail(project);
         return rest;
       }),
       nextCursor: null,

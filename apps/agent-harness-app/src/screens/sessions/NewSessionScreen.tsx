@@ -40,6 +40,7 @@ import { useCreateSession } from "./useCreateSession";
 import { useFadeScroll } from "../../lib/useFadeScroll";
 import type { CouncilAsk } from "../../features/council/Council";
 import { useStartCouncil } from "../../features/council/useStartCouncil";
+import { NewSessionProjectContextNotice } from "../../features/chat/ProjectContextNotice";
 import { recordModel } from "../../features/chat/SessionModel";
 
 
@@ -154,6 +155,8 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
             <h2 className="shimmer-text text-4xl font-semibold tracking-tight sm:text-5xl">Agent Harness</h2>
             <p className="text-sm text-muted-foreground">v{APP_VERSION}</p>
           </div>
+
+          <NewSessionProjectContextNotice projectId={project} />
 
           <div className="flex w-full flex-col gap-2">
             <h3 className="text-sm font-medium text-muted-foreground">Last used</h3>

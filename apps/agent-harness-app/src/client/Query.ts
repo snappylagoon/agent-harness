@@ -66,6 +66,8 @@ export const keys = {
     timelines: (sessionId: string) => ["sessions", "timelines", sessionId] as const,
     agent: (sessionId: string) => ["sessions", "agent", sessionId] as const,
     project: (sessionId: string) => ["sessions", "project", sessionId] as const,
+    workspaceAll: ["sessions", "workspace"] as const,
+    workspace: (sessionId: string) => ["sessions", "workspace", sessionId] as const,
     agentHistory: (sessionId: string) => ["sessions", "agent", sessionId, "history"] as const,
     turnChanges: (sessionId: string) => ["sessions", "turn_changes", sessionId] as const,
     branchChanges: (sessionId: string) => ["sessions", "branch_changes", sessionId] as const,

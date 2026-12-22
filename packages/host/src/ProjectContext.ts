@@ -1,0 +1,284 @@
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+import type { AiSkill } from "@agent-harness/agent";
+import { EXTERNAL_SKILL_ORIGINS, SkillOrigin } from "@agent-harness/core/SkillOrigin";
+import { PROJECT_SKILLS_SUBDIR } from "@agent-harness/plugin-skills/Authored";
+import { externalSkillRoots, readSkillFolder, skillFolders } from "@agent-harness/plugin-skills/Directory";
+
+import type { SessionBinding } from "./ProjectBinding";
+import { repoPathOf } from "./ProjectBinding";
+import type { GivenFolder } from "./Workspace";
+
+export const CONTEXT_FILE_CANDIDATES = [
+  "AGENTS.md",
+  "AGENTS.override.md",
+  "CLAUDE.md",
+  "CLAUDE.local.md",
+  ".claude/CLAUDE.md",
+] as const;
+
+export const CONTEXT_FILE_LIMITS = {
+  fileBytes: 64 * 1024,
+  totalBytes: 128 * 1024,
+} as const;
+
+export type DiscoveredContextFile = {
+  readonly label: string;
+  readonly path: string;
+  readonly content: string;
+  readonly truncated: boolean;
+};
+
+export type DiscoveredFolderSkill = {
+  readonly name: string;
+  readonly origin: SkillOrigin;
+  readonly folder: string;
+  readonly skill: AiSkill;
+};
+
+export type ProjectContextScan = {
+  readonly roots: readonly { readonly label: string | null; readonly path: string }[];
+  readonly contextFiles: readonly DiscoveredContextFile[];
+  readonly skills: readonly DiscoveredFolderSkill[];
+};
+
+const EMPTY_SCAN: ProjectContextScan = { roots: [], contextFiles: [], skills: [] };
+
+function realOf(path: string): string | null {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}
+
+function foldersFromRepositoryRoot(from: string): string[] {
+  const chain: string[] = [];
+  for (let folder = resolve(from); ; folder = dirname(folder)) {
+    chain.push(folder);
+    if (existsSync(join(folder, ".git"))) {
+      return chain.reverse();
+    }
+    if (dirname(folder) === folder) {
+      return [chain[0]!];
+    }
+  }
+}
+
+function findCaseInsensitiveFile(dir: string, subPath: string): { readonly fullPath: string; readonly displayRel: string } | null {
+  const parts = subPath.split("/");
+  let current = dir;
+  const matchedParts: string[] = [];
+  for (let index = 0; index < parts.length; index += 1) {
+    const wanted = parts[index]!.toLowerCase();
+    let entries;
+    try {
+      entries = readdirSync(current, { withFileTypes: true });
+    } catch {
+      return null;
+    }
+    const isLast = index === parts.length - 1;
+    const match = entries.find((entry) => entry.name.toLowerCase() === wanted && (isLast ? entry.isFile() || entry.isSymbolicLink() : entry.isDirectory() || entry.isSymbolicLink()));
+    if (match === undefined) {
+      return null;
+    }
+    const next = join(current, match.name);
+    try {
+      const stat = statSync(next);
+      if (isLast ? !stat.isFile() : !stat.isDirectory()) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+    current = next;
+    matchedParts.push(match.name);
+  }
+  return { fullPath: current, displayRel: matchedParts.join("/") };
+}
+
+function readUtf8Bounded(path: string, maxBytes: number): { readonly text: string; readonly truncated: boolean; readonly bytes: number } | null {
+  try {
+    const bytes = readFileSync(path);
+    if (bytes.subarray(0, Math.min(bytes.length, 8192)).includes(0)) {
+      return null;
+    }
+    if (bytes.length <= maxBytes) {
+      return { text: new TextDecoder("utf-8", { fatal: false }).decode(bytes), truncated: false, bytes: bytes.length };
+    }
+    const slice = bytes.subarray(0, maxBytes);
+    const decoded = new TextDecoder("utf-8", { fatal: false }).decode(slice).replace(/\uFFFD+$/, "");
+    return { text: decoded, truncated: true, bytes: slice.length };
+  } catch {
+    return null;
+  }
+}
+
+function relativePosix(from: string, to: string): string {
+  const rel = relative(from, to);
+  if (rel === "" || rel.startsWith(`..${sep}`) || rel === ".." || isAbsolute(rel)) {
+    return basename(to);
+  }
+  return rel.replaceAll("\\", "/");
+}
+
+export type ScanInput = {
+  readonly roots: readonly { readonly label?: string | null; readonly path: string }[];
+  readonly redact?: (text: string) => string;
+};
+
+export function scanProjectContext(input: ScanInput): ProjectContextScan {
+  if (input.roots.length === 0) {
+    return EMPTY_SCAN;
+  }
+  const redact = input.redact ?? ((text: string) => text);
+  const resolvedRoots: { readonly label: string | null; readonly path: string; readonly real: string }[] = [];
+  const seenRoots = new Set<string>();
+  for (const root of input.roots) {
+    const real = realOf(root.path);
+    if (real === null || seenRoots.has(real)) {
+      continue;
+    }
+    seenRoots.add(real);
+    resolvedRoots.push({ label: root.label ?? null, path: resolve(root.path), real });
+  }
+  if (resolvedRoots.length === 0) {
+    return EMPTY_SCAN;
+  }
+
+  const multipleRoots = resolvedRoots.length > 1;
+  const contextFiles: DiscoveredContextFile[] = [];
+  const seenFiles = new Set<string>();
+  let totalBytes = 0;
+
+  for (const root of resolvedRoots) {
+    const chain = foldersFromRepositoryRoot(root.path);
+    const anchor = chain[0] ?? root.path;
+    const prefix = multipleRoots ? `${root.label ?? (basename(root.path) || root.path)}/` : "";
+    for (const dir of chain) {
+      for (const candidate of CONTEXT_FILE_CANDIDATES) {
+        if (totalBytes >= CONTEXT_FILE_LIMITS.totalBytes) {
+          break;
+        }
+        const found = findCaseInsensitiveFile(dir, candidate);
+        if (found === null) {
+          continue;
+        }
+        const realFile = realOf(found.fullPath);
+        if (realFile === null || seenFiles.has(realFile)) {
+          continue;
+        }
+        seenFiles.add(realFile);
+        const room = Math.min(CONTEXT_FILE_LIMITS.fileBytes, CONTEXT_FILE_LIMITS.totalBytes - totalBytes);
+        const read = readUtf8Bounded(found.fullPath, room);
+        if (read === null || read.text.trim() === "") {
+          continue;
+        }
+        totalBytes += read.bytes;
+        const rel = relativePosix(anchor, found.fullPath);
+        const content = redact(read.text.trim());
+        contextFiles.push({
+          label: `${prefix}${rel}`,
+          path: found.fullPath,
+          content: read.truncated ? `${content}\n\n[... truncated at ${room} bytes]` : content,
+          truncated: read.truncated,
+        });
+      }
+    }
+  }
+
+  const skillRoots: { readonly dir: string; readonly origin: SkillOrigin }[] = [];
+  const seenSkillDirs = new Set<string>();
+  const pushSkillDir = (dir: string, origin: SkillOrigin): void => {
+    const real = realOf(dir);
+    if (real === null || seenSkillDirs.has(real)) {
+      return;
+    }
+    try {
+      if (!statSync(real).isDirectory()) return;
+    } catch {
+      return;
+    }
+    seenSkillDirs.add(real);
+    skillRoots.push({ dir: resolve(dir), origin });
+  };
+
+  for (const root of resolvedRoots) {
+    for (const dir of foldersFromRepositoryRoot(root.path).reverse()) {
+      pushSkillDir(join(dir, ...PROJECT_SKILLS_SUBDIR), SkillOrigin.User);
+    }
+    for (const external of externalSkillRoots({ project: root.path, nested: true, sources: EXTERNAL_SKILL_ORIGINS })) {
+      pushSkillDir(external.dir, external.origin);
+    }
+  }
+
+  const skills: DiscoveredFolderSkill[] = [];
+  const seenSkillNames = new Set<string>();
+  for (const skillRoot of skillRoots) {
+    let folders: string[];
+    try {
+      folders = skillFolders(skillRoot.dir);
+    } catch {
+      continue;
+    }
+    for (const folder of folders) {
+      try {
+        const { skill } = readSkillFolder(folder);
+        if (seenSkillNames.has(skill.name)) {
+          continue;
+        }
+        seenSkillNames.add(skill.name);
+        skills.push({ name: skill.name, origin: skillRoot.origin, folder, skill });
+      } catch {
+      }
+    }
+  }
+
+  return {
+    roots: resolvedRoots.map(({ label, path }) => ({ label, path })),
+    contextFiles,
+    skills,
+  };
+}
+
+export function scanRootsForSession(input: {
+  readonly project: SessionBinding | null;
+  readonly folders: readonly GivenFolder[] | null;
+  readonly workspace: string | null;
+}): readonly { readonly label: string | null; readonly path: string }[] {
+  if (input.project !== null) {
+    if (input.project.repos.length > 0) {
+      return input.project.repos.map((repo) => ({ label: repo.name, path: repoPathOf(repo) }));
+    }
+    return [{ label: input.project.name, path: input.project.folder }];
+  }
+  const roots: { readonly label: string | null; readonly path: string }[] = [];
+  for (const folder of input.folders ?? []) {
+    roots.push({ label: basename(folder.path) || folder.path, path: folder.path });
+  }
+  if (roots.length === 0 && input.workspace !== null && existsSync(input.workspace)) {
+    roots.push({ label: null, path: input.workspace });
+  }
+  return roots;
+}
+
+export type ProjectContextSummaryView = {
+  readonly contextFiles: readonly string[];
+  readonly skills: readonly string[];
+};
+
+export function summarizeProjectContext(scan: ProjectContextScan): ProjectContextSummaryView {
+  return {
+    contextFiles: scan.contextFiles.map((file) => file.label),
+    skills: [...scan.skills.map((item) => item.name)].sort((a, b) => a.localeCompare(b)),
+  };
+}
+
+export function renderProjectContextInstructions(files: readonly DiscoveredContextFile[]): string | null {
+  if (files.length === 0) {
+    return null;
+  }
+  const sections = files.map((file) => `## ${file.label}\n\n${file.content}`);
+  return `# Project Context\n\nThe following project context files were loaded from the working folders:\n\n${sections.join("\n\n")}`;
+}

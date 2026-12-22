@@ -12,6 +12,8 @@ import type { ProjectWorkspaceServiceOptions, ISetupApprovalStore, CreateWorkspa
 
 import type { IHost } from "../Host";
 import { writerOf } from "../ProjectBinding";
+import { scanProjectContext, summarizeProjectContext } from "../ProjectContext";
+import type { ProjectContextSummaryView } from "../ProjectContext";
 import { publishHostEvent } from "./Changes";
 import { statusServiceOf } from "./ProjectWorkspaceStatus";
 import { worktreeWatchOf } from "./ProjectWorktreeWatch";
@@ -62,16 +64,25 @@ async function withWriter(env: { readonly uow: ISessionUnitOfWork }, out: GetSes
   return { ...out, writer: await writerOf(env.uow, out.project.id, out.workspace) };
 }
 
-export async function hostCreateProject(host: ProjectsHost, input: CallerInput & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {
-  return await run(host, (service) => service.create(input.caller, { name: input.name, repos: input.repos }));
+export type HostProjectView = ProjectView & { readonly projectContext: ProjectContextSummaryView };
+
+function withProjectContext(view: ProjectView): HostProjectView {
+  const roots = view.repos.length > 0
+    ? view.repos.map((repo) => ({ label: repo.name, path: repo.path }))
+    : [{ label: view.project.name, path: view.project.rootPath }];
+  return { ...view, projectContext: summarizeProjectContext(scanProjectContext({ roots })) };
 }
 
-export async function hostAddProject(host: ProjectsHost, input: CallerInput & { readonly path: string }): Promise<ProjectView> {
-  return await run(host, (service) => service.add(input.caller, { path: input.path }));
+export async function hostCreateProject(host: ProjectsHost, input: CallerInput & { readonly name: string; readonly repos?: readonly string[] }): Promise<HostProjectView> {
+  return withProjectContext(await run(host, (service) => service.create(input.caller, { name: input.name, repos: input.repos })));
 }
 
-export async function hostGetProject(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<ProjectView> {
-  return await run(host, (service) => service.get(input.caller, input.projectId));
+export async function hostAddProject(host: ProjectsHost, input: CallerInput & { readonly path: string }): Promise<HostProjectView> {
+  return withProjectContext(await run(host, (service) => service.add(input.caller, { path: input.path })));
+}
+
+export async function hostGetProject(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<HostProjectView> {
+  return withProjectContext(await run(host, (service) => service.get(input.caller, input.projectId)));
 }
 
 export async function hostListProjects(host: ProjectsHost, input: CallerInput): Promise<Project[]> {
@@ -86,9 +97,9 @@ export async function hostListSharedFolders(host: ProjectsHost, input: CallerInp
   return await run(host, (service) => service.sharedFolders(input.caller, { excludeProjectId: input.excludeProjectId }));
 }
 
-export async function hostUpdateProject(host: ProjectsHost, input: CallerInput & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView> {
+export async function hostUpdateProject(host: ProjectsHost, input: CallerInput & UpdateProjectInput & { readonly projectId: string }): Promise<HostProjectView> {
   const { caller, projectId, ...changes } = input;
-  return await run(host, (service) => service.update(caller, projectId, changes));
+  return withProjectContext(await run(host, (service) => service.update(caller, projectId, changes)));
 }
 
 export async function hostRemoveProject(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<Record<string, never>> {

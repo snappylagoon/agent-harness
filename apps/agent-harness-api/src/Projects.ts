@@ -1,7 +1,20 @@
 import type { LineageRecord, Project, ProjectRepo } from "@agent-harness/sessions";
 
-export function projectView(view: { readonly project: Project; readonly repos: readonly ProjectRepo[] }): Project & { readonly repos: readonly ProjectRepo[] } {
-  return { ...view.project, repos: view.repos };
+export type ProjectContextView = {
+  readonly contextFiles: readonly string[];
+  readonly skills: readonly string[];
+};
+
+export function projectView(view: {
+  readonly project: Project;
+  readonly repos: readonly ProjectRepo[];
+  readonly projectContext?: ProjectContextView;
+}): Project & { readonly repos: readonly ProjectRepo[]; readonly projectContext?: ProjectContextView } {
+  return {
+    ...view.project,
+    repos: view.repos,
+    ...(view.projectContext === undefined ? {} : { projectContext: view.projectContext }),
+  };
 }
 
 export function lineageView(row: LineageRecord) {

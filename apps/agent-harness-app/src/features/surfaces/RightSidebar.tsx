@@ -1,4 +1,4 @@
-import { FolderTreeIcon, GitBranchIcon, GitForkIcon, HistoryIcon, UsersIcon } from "lucide-react";
+import { FolderTreeIcon, GitBranchIcon, UsersIcon } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useEffect, useMemo } from "react";
 
@@ -11,12 +11,10 @@ import { FileExplorer } from "../files/FileExplorer";
 import { useFocusedWorkspaceSession } from "../navigation/WorkspaceNavigation";
 import { TooltipGroup } from "../sidebar/Tip";
 import { useSidebarProject } from "../sidebar/CurrentProject";
-import { WorkspacesTab } from "../workspaces/WorkspacesTab";
+import { GitPanel } from "../git/GitPanel";
 import { ChildSessionsTable } from "../workspaces/ChildSessionsTable";
-import { ProjectBranchInventory } from "../workspaces/ProjectBranchInventory";
-import { GitHistory } from "../workspaces/GitHistory";
 import { RIGHT_WIDTH_VARIABLE, KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
-import { GIT_HISTORY_TAB, RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, getRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, useRightSidebar } from "./RightSidebarState";
+import { GIT_TAB, NO_TAB, RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, getRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, useRightSidebar } from "./RightSidebarState";
 import { WindowControlsSpace } from "../shell/WindowControls";
 import { dragRegionProps } from "../shell/WindowFrame";
 import { useWindowFrame } from "../shell/WindowFrameState";
@@ -27,9 +25,8 @@ import { useResizeDrag } from "../../lib/useResizeDrag";
 
 
 const FILES_TAB = "builtin:files";
-const WORKSPACES_TAB = "builtin:workspaces";
-const BRANCHES_TAB = "builtin:branches";
 const CHILD_SESSIONS_TAB = "builtin:child-sessions";
+const GIT_TAB_LABEL = "Git branches & workspaces";
 
 export function RightSidebar() {
   const windowFrame = useWindowFrame();
@@ -39,7 +36,7 @@ export function RightSidebar() {
   const projectId = useSidebarProject();
   const ctx = useMemo(() => ({ ...(sessionId === undefined ? {} : { sessionId }), ...(projectId === null ? {} : { projectId }) }), [sessionId, projectId]);
   const entries = useSidebarEntries(ctx);
-  const { state, tab, gitHistory } = useRightSidebar();
+  const { state, tab } = useRightSidebar();
   const drag = useResizeDrag((event) => {
     const handle = event.currentTarget;
     const frameNode = handle.closest<HTMLElement>("[data-slot=right-sidebar-frame]");
@@ -106,25 +103,19 @@ export function RightSidebar() {
     return frame(null);
   }
   const withChildren = withFiles && sessionId !== undefined;
-  const historyTarget = gitHistory?.projectId === projectId ? gitHistory : null;
-  const historySession = withFiles ? historyTarget?.sessionId ?? sessionId : undefined;
-  const historyActive = historySession !== undefined && tab === GIT_HISTORY_TAB;
   const found = entries.find((entry) => entry.id === tab);
-  const workspacesActive = withFiles && tab === WORKSPACES_TAB;
-  const branchesActive = withFiles && tab === BRANCHES_TAB;
+  const gitActive = withFiles && tab === GIT_TAB;
   const childrenActive = withChildren && tab === CHILD_SESSIONS_TAB;
-  const filesActive = withFiles && !workspacesActive && !branchesActive && !childrenActive && !historyActive && (tab === FILES_TAB || found === undefined);
-  const active = filesActive || workspacesActive || branchesActive || childrenActive || historyActive ? null : (found ?? entries[0]!);
+  const filesActive = withFiles && !gitActive && !childrenActive && (tab === FILES_TAB || found === undefined);
+  const active = filesActive || gitActive || childrenActive ? null : (found ?? entries[0]!);
 
   const icons = "size-4";
   const tabs = [
     ...(withFiles ? [
       { id: FILES_TAB, label: "Files", icon: <FolderTreeIcon aria-hidden className={icons} /> },
-      { id: WORKSPACES_TAB, label: "Workspaces", icon: <GitBranchIcon aria-hidden className={icons} /> },
-      { id: BRANCHES_TAB, label: "Git branches", icon: <GitForkIcon aria-hidden className={icons} /> },
+      { id: GIT_TAB, label: GIT_TAB_LABEL, icon: <GitBranchIcon aria-hidden className={icons} /> },
     ] : []),
     ...(withChildren ? [{ id: CHILD_SESSIONS_TAB, label: "Child sessions", icon: <UsersIcon aria-hidden className={icons} /> }] : []),
-    ...(historySession === undefined ? [] : [{ id: GIT_HISTORY_TAB, label: "Git history", icon: <HistoryIcon aria-hidden className={icons} /> }]),
     ...entries.map((entry) => ({ id: entry.id, label: entry.label ?? entry.id })),
   ];
   const showTabs = tabs.length > 1 || withFiles;
@@ -144,7 +135,7 @@ export function RightSidebar() {
           <div data-slot="right-sidebar-header" {...dragRegionProps(windowFrame, "deep")} className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-1">
             <TooltipGroup>
               {showTabs ? (
-                <RightSidebarTabs tabs={tabs} activeId={filesActive ? FILES_TAB : (active?.id ?? tab ?? FILES_TAB)} onSelect={setRightSidebarTab} />
+                <RightSidebarTabs tabs={tabs} activeId={filesActive ? FILES_TAB : (active?.id ?? (tab === NO_TAB ? FILES_TAB : tab))} onSelect={setRightSidebarTab} />
               ) : (
                 <span className="min-w-0 flex-1 truncate text-sm font-medium" title={tabs[0]?.label}>{tabs[0]?.label}</span>
               )}
@@ -152,17 +143,9 @@ export function RightSidebar() {
             </TooltipGroup>
             <WindowControlsSpace className="-mr-1" />
           </div>
-          {workspacesActive ? (
-            <div role="tabpanel" aria-label="Workspaces" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <WorkspacesTab key={projectId} projectId={projectId!} sessionId={sessionId} />
-            </div>
-          ) : branchesActive ? (
-            <div role="tabpanel" aria-label="Git branches" className="min-h-0 flex-1 overflow-auto">
-              <ProjectBranchInventory key={projectId} projectId={projectId!} />
-            </div>
-          ) : historyActive ? (
-            <div role="tabpanel" aria-label="Git history" className="min-h-0 flex-1 overflow-auto">
-              <GitHistory key={historySession} sessionId={historySession} title={historyTarget?.title} />
+          {gitActive ? (
+            <div role="tabpanel" aria-label={GIT_TAB_LABEL} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <GitPanel key={projectId} projectId={projectId!} sessionId={sessionId} />
             </div>
           ) : childrenActive ? (
             <div role="tabpanel" aria-label="Child sessions" className="min-h-0 flex-1 overflow-auto">

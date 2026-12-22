@@ -34,12 +34,13 @@ const open = async (setup?: (demo: Demo, projectId: string) => Promise<void>, re
   window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
   window.location.hash = `#/projects/${project.id}`;
   const view = render(<App connection={connection} />);
-  fireEvent.click(await view.findByRole("tab", { name: "Workspaces" }, WAIT));
-  await view.findByRole("tabpanel", { name: "Workspaces" }, WAIT);
+  fireEvent.click(await view.findByRole("tab", { name: "Git branches & workspaces" }, WAIT));
+  fireEvent.click(await view.findByRole("tab", { name: "Worktrees" }, WAIT));
+  await view.findByRole("tabpanel", { name: "Worktrees" }, WAIT);
   return { view, demo, projectId: project.id };
 };
 
-const panel = (): HTMLElement => document.querySelector<HTMLElement>('[role="tabpanel"][aria-label="Workspaces"]')!;
+const panel = (): HTMLElement => document.querySelector<HTMLElement>('[role="tabpanel"][aria-label="Worktrees"]')!;
 
 export function workspacesTabTests(): void {
   beforeEach(() => {
@@ -56,18 +57,43 @@ export function workspacesTabTests(): void {
     resetRightSidebar();
   });
 
-  describe("the Workspaces tab of the right sidebar", () => {
-    test("project Git branches include branches without a checkout and show the occupied path", async () => {
+  describe("the Git tab of the right sidebar", () => {
+    test("the branch switcher lists branches without a checkout and the occupied path", async () => {
       const { view } = await open(undefined, GIT_REPO);
-      fireEvent.click(await view.findByRole("tab", { name: "Git branches" }, WAIT));
-      const table = await view.findByRole("table", { name: "Project Git branches" }, WAIT);
-      expect(within(table).getByText("feature/search").closest("tr")?.textContent).toContain("Not checked out");
-      expect(within(table).getByRole("button", { name: "Open folder for main" })).toBeTruthy();
+      fireEvent.click(await view.findByRole("tab", { name: "Changes" }, WAIT));
+      const changes = await view.findByRole("tabpanel", { name: "Changes" }, WAIT);
+      fireEvent.click(await within(changes).findByRole("button", { name: /^Git branch: / }, WAIT));
+      const list = await view.findByRole("list", { name: "Local branches" }, WAIT);
+      expect(list.querySelector('[data-branch="feature/search"]')?.textContent).toContain("Not checked out");
+      expect(list.querySelector('[data-current="true"]')?.textContent).toContain("Project checkout");
+      expect(within(list).getByRole("button", { name: "Open folder for main" })).toBeTruthy();
+    }, TEST_TIMEOUT);
+
+    test.each([
+      ["Changes", "Create PR"],
+      ["PR", "Pull requests are not available here yet."],
+      ["Worktrees", "No workspaces yet."],
+    ])("the %s sub-tab shows its own panel", async (name, text) => {
+      const { view } = await open(undefined, GIT_REPO);
+      fireEvent.click(await view.findByRole("tab", { name }, WAIT));
+      expect(view.getByRole("tab", { name }).getAttribute("aria-selected")).toBe("true");
+      const found = await view.findByRole("tabpanel", { name }, WAIT);
+      await waitFor(() => expect(found.textContent).toContain(text), WAIT);
+      expect(view.getAllByRole("tabpanel", { name }).length).toBe(1);
+    }, TEST_TIMEOUT);
+
+    test("the project history shows the commits when no session is focused", async () => {
+      const { view } = await open(undefined, GIT_REPO);
+      fireEvent.click(await view.findByRole("tab", { name: "Changes" }, WAIT));
+      fireEvent.click(await view.findByRole("button", { name: "HISTORY" }, WAIT));
+      const section = await view.findByRole("region", { name: "History" }, WAIT);
+      await waitFor(() => expect(section.querySelector("li")).not.toBeNull(), WAIT);
     }, TEST_TIMEOUT);
 
     test("is selected after a click and shows the empty text with no workspace", async () => {
       const { view } = await open();
-      expect(view.getByRole("tab", { name: "Workspaces" }).getAttribute("aria-selected")).toBe("true");
+      expect(view.getByRole("tab", { name: "Worktrees" }).getAttribute("aria-selected")).toBe("true");
+      expect(view.getByRole("tab", { name: "Git branches & workspaces" }).getAttribute("aria-selected")).toBe("true");
       await within(panel()).findByText("No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.", {}, WAIT);
       expect(view.getByRole("tab", { name: "Files" }).getAttribute("aria-selected")).toBe("false");
     }, TEST_TIMEOUT);
@@ -232,7 +258,7 @@ export function workspacesTabTests(): void {
         await waitUntilGone(() => document.querySelector('[data-surface="sidebar-right"]'), WAIT);
         fireEvent.click(branch);
         const timeline = await waitFor(() => {
-          const found = document.querySelector('[role="tabpanel"][aria-label="Git history"]');
+          const found = document.querySelector('section[aria-label="History"]');
           if (found?.querySelector("li") == null) throw new Error("Git history is loading");
           return found;
         }, WAIT);

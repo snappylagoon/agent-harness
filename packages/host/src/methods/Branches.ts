@@ -93,10 +93,7 @@ export type BranchHistory = { readonly repos: readonly {
   }[];
 }[] };
 
-export async function branchesHistory(host: BranchesHost, input: BranchesInput): Promise<BranchHistory> {
-  await host.withEnv(async (env) => await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View }));
-  const run = input.run ?? runGitAsync;
-  const folders = await host.sessionGitFolders(input.sessionId);
+async function readHistory(folders: readonly string[], run: GitRunnerLike): Promise<BranchHistory> {
   const repos = await Promise.all(folders.map(async (path) => {
     if (await ask(run, path, ["rev-parse", "--show-toplevel"]) === null) return null;
     const branch = await ask(run, path, ["symbolic-ref", "--short", "-q", "HEAD"]);
@@ -113,6 +110,11 @@ export async function branchesHistory(host: BranchesHost, input: BranchesInput):
     return { path, branch, commits };
   }));
   return { repos: repos.filter((repo) => repo !== null) };
+}
+
+export async function branchesHistory(host: BranchesHost, input: BranchesInput): Promise<BranchHistory> {
+  await host.withEnv(async (env) => await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View }));
+  return await readHistory(await host.sessionGitFolders(input.sessionId), input.run ?? runGitAsync);
 }
 
 const refusal = (error: unknown): SessionConflict => {
@@ -204,6 +206,11 @@ export async function projectBranchesList(host: ProjectBranchesHost, input: Proj
   const { folders } = await resolveProjectGitFolders(host, { caller: input.caller, projectId: input.projectId, workspace: input.workspace, action: ProjectAction.View });
   const read = await Promise.all(folders.map(async (folder) => await readRepoBranches(folder, input.run ?? runGitAsync)));
   return { repos: read.flatMap((repo) => (repo === null ? [] : [repo])) };
+}
+
+export async function projectBranchesHistory(host: ProjectBranchesHost, input: ProjectBranchesInput): Promise<BranchHistory> {
+  const { folders } = await resolveProjectGitFolders(host, { caller: input.caller, projectId: input.projectId, workspace: input.workspace, action: ProjectAction.View });
+  return await readHistory(folders, input.run ?? runGitAsync);
 }
 
 export async function projectBranchesSwitch(host: ProjectBranchesHost, input: ProjectBranchesSwitchInput): Promise<RepoBranches> {

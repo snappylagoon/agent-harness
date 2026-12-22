@@ -3,9 +3,11 @@ import { expect, test } from "bun:test";
 import { Axis } from "@agent-harness/app/features/layout/Constants";
 import { topRightGroup } from "@agent-harness/app/features/layout/Layout";
 import type { DockTree } from "@agent-harness/app/features/layout/Layout";
-import { RightSidebarEventKind as Kind, RightSidebarPhase as Phase, isRightSidebarKey, reduceRightSidebar } from "@agent-harness/app/features/surfaces/RightSidebarState";
+import { GIT_TAB, GitSubTab, NO_TAB, RightSidebarEventKind as Kind, RightSidebarPhase as Phase, getRightSidebar, isRightSidebarKey, reduceRightSidebar, resetRightSidebar, restoreRightSidebar, setRightSidebarGitTab, showGitHistory, showGitPanel } from "@agent-harness/app/features/surfaces/RightSidebarState";
 import type { RightSidebarEvent, RightSidebarState } from "@agent-harness/app/features/surfaces/RightSidebarState";
+import { releaseDom } from "./Dom";
 
+releaseDom();
 
 const closed: RightSidebarState = { phase: Phase.Closed, width: 320 };
 const opened: RightSidebarState = { phase: Phase.Open, width: 320 };
@@ -27,6 +29,29 @@ test.each<[string, RightSidebarState, RightSidebarEvent, RightSidebarState]>([
 
 test("a no-op event returns the same state object", () => {
   expect(reduceRightSidebar(closed, { kind: Kind.Hide }, VIEWPORT)).toBe(closed);
+});
+
+test.each<[string, unknown, string, GitSubTab, boolean]>([
+  ["nothing saved", undefined, NO_TAB, GitSubTab.Changes, false],
+  ["the Files tab is kept", { tab: "builtin:files", gitTab: "pr" }, "builtin:files", GitSubTab.Pr, false],
+  ["an unknown saved Git sub-tab falls back", { tab: GIT_TAB, gitTab: "nope" }, GIT_TAB, GitSubTab.Changes, false],
+  ["legacy workspaces", { tab: "builtin:workspaces" }, GIT_TAB, GitSubTab.Worktrees, false],
+  ["legacy branches", { tab: "builtin:branches" }, GIT_TAB, GitSubTab.Changes, false],
+  ["legacy Git history", { tab: "builtin:git-history" }, GIT_TAB, GitSubTab.Changes, true],
+])("restoring the saved state, %s", (_name, saved, tab, gitTab, expanded) => {
+  const restored = restoreRightSidebar(saved);
+  expect([restored.tab, restored.gitTab, restored.gitHistoryExpanded]).toEqual([tab, gitTab, expanded]);
+});
+
+test("showGitHistory opens the sidebar on the Changes sub-tab with the history expanded; showGitPanel picks the sub-tab", () => {
+  resetRightSidebar();
+  const target = { projectId: "p", sessionId: "s", title: "T" };
+  setRightSidebarGitTab(GitSubTab.Pr);
+  showGitHistory(target);
+  expect(getRightSidebar()).toMatchObject({ tab: GIT_TAB, gitTab: GitSubTab.Changes, gitHistory: target, gitHistoryExpanded: true });
+  showGitPanel(GitSubTab.Worktrees);
+  expect(getRightSidebar()).toMatchObject({ tab: GIT_TAB, gitTab: GitSubTab.Worktrees });
+  resetRightSidebar();
 });
 
 const base = { key: "b", ctrlKey: true, metaKey: false, shiftKey: true, altKey: false, repeat: false };

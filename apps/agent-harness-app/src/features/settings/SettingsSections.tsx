@@ -37,6 +37,7 @@ import {
   MEMORY_LABELS_PATH,
   MEMORY_LABEL_MODES,
   compactionEnabledOf,
+  compactionOptionOf,
   delegationReviewOn,
   memoryLabelsModeOf,
   parseSettings,
@@ -335,10 +336,10 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const labelsMode = memoryLabelsModeOf(view);
   const memoryOn = getIn(view, MEMORY_ENABLED_PATH) === true;
   const compactionOn = compactionEnabledOf(view);
-  const compactionOverTokens = getIn(view, COMPACTION_OVER_TOKENS_PATH);
-  const compactionOverRatio = getIn(view, COMPACTION_OVER_RATIO_PATH);
-  const compactionKeepTurns = getIn(view, COMPACTION_KEEP_TURNS_PATH);
-  const compactionKeepBatches = getIn(view, COMPACTION_KEEP_BATCHES_PATH);
+  const compactionOverTokens = compactionOptionOf(view, "summarize_over_tokens");
+  const compactionOverRatio = compactionOptionOf(view, "over_ratio");
+  const compactionKeepTurns = compactionOptionOf(view, "keep_recent_turns");
+  const compactionKeepBatches = compactionOptionOf(view, "keep_recent_batches");
   const profile = String(getIn(view, BROWSER_PROFILE_PATH) ?? "");
   const concurrent = getIn(view, MAX_CONCURRENT_PATH);
   const attempts = getIn(view, MAX_ATTEMPTS_PATH);
@@ -405,7 +406,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
       ) : null}
 
       {shown("compaction") ? (
-        <Section title="Compaction" help={`Keeps ${subject} inside the active model's context window by replacing earlier messages with a checkpoint summary. It runs before each model call, also inside a long turn. It is independent of per-turn summaries, which are under Operations.`}>
+        <Section title="Compaction" help={`Keeps ${subject} inside the active model's context window by replacing earlier messages with a checkpoint summary. It runs before each model call, also inside a long turn. The model, prompt and budget of the summary are set on Summaries.`}>
           <>
             <SettingsRow label="Compact context automatically" description="When the conversation grows past the limits below, earlier messages are replaced by a summary before the model is called." source={source(COMPACTION_ENABLED_PATH)}>
               <Switch aria-label="Compact context automatically" checked={compactionOn} onCheckedChange={(checked) => edit(setIn(draft, COMPACTION_ENABLED_PATH, checked))} />

@@ -20,7 +20,8 @@ const words = (text: string): string => text.replaceAll("_", " ");
 const capital = (text: string): string => (text === "" ? text : text[0]!.toUpperCase() + text.slice(1));
 
 const OPERATION_LABELS: Readonly<Record<string, string>> = {
-  [OPERATIONS["summaries.session"].id]: "Compaction (session summary)",
+  [OPERATIONS["summaries.session"].id]: "Session summary",
+  [OPERATIONS["compaction.context"].id]: "Compaction",
   [OPERATIONS["summaries.turn"].id]: "Turn summarization (search)",
 };
 

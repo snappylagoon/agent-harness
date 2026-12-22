@@ -38,7 +38,7 @@ describe("compaction settings read fallback", () => {
       },
     };
     const before = structuredClone(raw);
-    const out = compactionFromLegacy(raw) as typeof raw & { compaction: unknown };
+    const out = compactionFromLegacy(raw) as { summaries: unknown; compaction: unknown };
     expect(raw).toEqual(before);
     expect(out.summaries).toEqual({ enabled: true, prompt: "p", budget: { max_tokens: 10 }, operations: { session: { budget: { max_tokens: 5 } } } });
     expect(out.compaction).toEqual({ options: { window_tokens: 1000 }, operations: { context: { options: { over_ratio: 0.4 } } } });

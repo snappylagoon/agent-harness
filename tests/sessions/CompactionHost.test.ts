@@ -20,9 +20,9 @@ const reply = (id: string, text: string) => aiMessageFromText(AiRole.ASSISTANT, 
 async function world() {
   const made = fresh();
   const { session, timeline } = await seedSession(made.uow, { ownerId: "ann", tenant: "acme" });
-  const t1 = await seedTurn(made.uow, session, timeline, 1, { tenant: "acme", state: 1 === 3 ? SessionTurnState.Running : SessionTurnState.FinalAnswer });
-  const t2 = await seedTurn(made.uow, session, timeline, 2, { tenant: "acme", state: 2 === 3 ? SessionTurnState.Running : SessionTurnState.FinalAnswer });
-  const t3 = await seedTurn(made.uow, session, timeline, 3, { tenant: "acme", state: 3 === 3 ? SessionTurnState.Running : SessionTurnState.FinalAnswer });
+  const t1 = await seedTurn(made.uow, session, timeline, 1, { tenant: "acme", state: SessionTurnState.FinalAnswer });
+  const t2 = await seedTurn(made.uow, session, timeline, 2, { tenant: "acme", state: SessionTurnState.FinalAnswer });
+  const t3 = await seedTurn(made.uow, session, timeline, 3, { tenant: "acme", state: SessionTurnState.Running });
   const groups = [
     [t1, [say("u1", "one"), reply("a1", "ok")]],
     [t2, [say("u2", "two"), reply("a2", "ok")]],

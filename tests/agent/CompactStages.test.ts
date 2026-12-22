@@ -169,7 +169,7 @@ describe("the deterministic shrink", () => {
   test("a stored id list replays the same cut", () => {
     const message = tool("t1", big);
     const once = shrinkOldToolOutputs([user("u"), message, tool("t2", "s")], { keepRecentBatches: 1 });
-    expect(cutToolResults(message, new Set(once.toolUseIds))).toEqual(once.messages[1]);
+    expect(cutToolResults(message, new Set(once.toolUseIds))).toEqual(once.messages[1]!);
   });
 
   test("a repeated skill payload keeps only the newest", () => {

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
+import { FadeScroll } from "@/components/ui/fade-scroll";
 import { FadeText } from "@/components/ui/fade-text";
 import { DefaultMark } from "@/components/ui/default-mark";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -255,7 +256,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
   const headings = activeChip === FAVORITES_CHIP || activeChip === ALL_CHIP;
   let position = 0;
   return (
-    <div ref={root} className={cn("flex min-w-0 flex-col", field ? "h-80" : "h-[min(30rem,calc(100vh-6rem))] min-h-72")} onKeyDownCapture={onKeyDown}>
+    <div ref={root} className={cn("flex min-w-0 flex-col", field ? "h-80" : "h-[min(34rem,calc(100vh-6rem))] min-h-72")} onKeyDownCapture={onKeyDown}>
       <div className="shrink-0 p-2 pb-1">
         <InputGroup>
           <InputGroupAddon>
@@ -268,7 +269,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
       {rail ? null : <ChipRow chips={chips} value={activeChip} onSelect={choose} marks={!field} chipClassName={CHIP} />}
       <div className={cn("flex min-h-0 flex-1 border-t", rail ? "flex-row" : "flex-col")}>
         {rail ? <ProviderRail chips={chips} value={activeChip} onSelect={choose} /> : null}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
+        <FadeScroll axis="y" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
         {unknown ? (
           <button
             type="button"
@@ -368,7 +369,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
             {value === "" ? <CheckIcon aria-hidden className="size-4" /> : null}
           </button>
         )}
-        </div>
+        </FadeScroll>
       </div>
       {reasoning === undefined ? null : <ReasoningControl selected={reasoningModel} modelName={reasoningModel === undefined ? "" : shortName(reasoningModel, groups.find((one) => one.id === reasoningModel.groupId))} effort={effort} onChange={reasoning.onChange} onReset={reasoning.onReset} stable={pinned !== undefined} />}
     </div>
@@ -396,8 +397,8 @@ function ReasoningControl({ selected, modelName, effort, onChange, onReset, stab
   const native = selected?.groupId.startsWith("harness:") === true;
   const spoken = (index: number): string => effortLabel(levels[index] ?? "", native);
   return (
-    <section aria-label="Reasoning" className="shrink-0 border-t px-3 py-2.5">
-      <div className="mb-2 flex items-baseline justify-between gap-2 text-sm">
+    <section aria-label="Reasoning" className="shrink-0 border-t px-3 py-1.5">
+      <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
         <span className="flex items-baseline gap-2">
           <span className="text-muted-foreground">Reasoning</span>
           {levels.length === 0 ? null : <span className="font-medium">{spoken(at)}</span>}
@@ -422,7 +423,7 @@ function ReasoningControl({ selected, modelName, effort, onChange, onReset, stab
             }
           }}
         />
-        <div aria-hidden className="relative mt-1.5 h-4 text-xs">
+        <div aria-hidden className="relative mt-1 h-4 text-xs">
           {levels.map((level, index) => (
             <span
               key={level}
@@ -434,7 +435,7 @@ function ReasoningControl({ selected, modelName, effort, onChange, onReset, stab
           ))}
         </div>
       </div>
-      {note === null && !stable ? null : <p className={cn("mt-1.5 text-xs text-muted-foreground", stable && "min-h-8")}>{note}</p>}
+      {note === null && !stable ? null : <p className={cn("mt-1 text-xs text-muted-foreground", stable && "min-h-4")}>{note}</p>}
     </section>
   );
 }

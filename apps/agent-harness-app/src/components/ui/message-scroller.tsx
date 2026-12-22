@@ -7,6 +7,8 @@ import {
 } from "@shadcn/react/message-scroller"
 import { cn } from "cn"
 
+import { strongestCover } from "../../lib/HeaderCover"
+import { FEATHER_SIZE } from "../../lib/ScrollEdges"
 import { useFadeScroll } from "../../lib/useFadeScroll"
 
 import { Button } from "@/components/ui/button"
@@ -34,15 +36,10 @@ function MessageScroller({
   )
 }
 
-function stuckWorkDrawerHeight(viewport: HTMLElement): number {
-  const top = viewport.getBoundingClientRect().top
-  for (const trigger of viewport.querySelectorAll<HTMLElement>("[data-slot=work-drawer-trigger][data-header-position=sticky]")) {
-    const rect = trigger.getBoundingClientRect()
-    if (rect.height > 0 && rect.top <= top + 1 && rect.bottom > top) {
-      return rect.height
-    }
-  }
-  return 0
+/** How much an open "Working / Worked for" header owns the top edge now: it carries the feather instead of the panel. */
+function workDrawerCover(viewport: HTMLElement): number {
+  const rects = [...viewport.querySelectorAll<HTMLElement>("[data-slot=work-drawer-trigger][data-stuck=true]")].map((trigger) => trigger.getBoundingClientRect())
+  return strongestCover(rects, viewport.getBoundingClientRect().top, FEATHER_SIZE)
 }
 
 function MessageScrollerViewport({
@@ -52,7 +49,7 @@ function MessageScrollerViewport({
   ref,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
-  const fade = useFadeScroll<HTMLDivElement>({ ref, style, onScroll, scope: ".chat-transcript-column", inset: stuckWorkDrawerHeight })
+  const fade = useFadeScroll<HTMLDivElement>({ ref, style, onScroll, scope: ".chat-transcript-column", cover: workDrawerCover })
   return (
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"

@@ -9,6 +9,8 @@ export type FadeScrollOptions<E extends HTMLElement> = {
   readonly axis?: FadeAxis;
   readonly size?: number;
   readonly inset?: number | ((node: E) => number);
+  /** 0..1: how much a sticky header covers the top edge; the top feather fades out by that much. */
+  readonly cover?: (node: E) => number;
   readonly gutter?: "stable" | "auto";
   readonly scope?: string;
   readonly enabled?: boolean;
@@ -17,34 +19,36 @@ export type FadeScrollOptions<E extends HTMLElement> = {
   readonly onScroll?: ((event: UIEvent<E>) => void) | undefined;
 };
 
-type Measured = { readonly feather: Feather; readonly inset: number; readonly gutter: number };
-const NONE: Measured = { feather: NO_FEATHER, inset: 0, gutter: 0 };
-const same = (a: Measured, b: Measured): boolean => a.feather.top === b.feather.top && a.feather.bottom === b.feather.bottom && a.inset === b.inset && a.gutter === b.gutter;
+type Measured = { readonly feather: Feather; readonly inset: number; readonly gutter: number; readonly cover: number };
+const NONE: Measured = { feather: NO_FEATHER, inset: 0, gutter: 0, cover: 0 };
+const same = (a: Measured, b: Measured): boolean => a.feather.top === b.feather.top && a.feather.bottom === b.feather.bottom && a.inset === b.inset && a.gutter === b.gutter && a.cover === b.cover;
 
-function measure<E extends HTMLElement>(node: E, axis: FadeAxis, size: number, inset: number | ((node: E) => number)): Measured {
+function measure<E extends HTMLElement>(node: E, axis: FadeAxis, size: number, inset: number | ((node: E) => number), coverOf?: (node: E) => number): Measured {
   const vertical = axis === "y";
   const metrics = vertical
     ? { scrollTop: node.scrollTop, clientHeight: node.clientHeight, scrollHeight: node.scrollHeight }
     : { scrollTop: node.scrollLeft, clientHeight: node.clientWidth, scrollHeight: node.scrollWidth };
   const start = typeof inset === "function" ? inset(node) : inset;
   const gutter = vertical ? node.offsetWidth - node.clientWidth : node.offsetHeight - node.clientHeight;
-  const sizes = feather(metrics, size, start);
-  return { feather: sizes, inset: sizes.top > 0 ? start : 0, gutter: Math.max(0, gutter) };
+  const cover = coverOf === undefined ? 0 : Math.min(1, Math.max(0, Math.round(coverOf(node) * 100) / 100));
+  const full = feather(metrics, size, start);
+  const sizes = cover === 0 ? full : { top: full.top * (1 - cover), bottom: full.bottom };
+  return { feather: sizes, inset: sizes.top > 0 ? start : 0, gutter: Math.max(0, gutter), cover };
 }
 
-export function useFadeScroll<E extends HTMLElement = HTMLDivElement>({ axis = "y", size = FEATHER_SIZE, inset = 0, gutter = "stable", enabled = true, scope, ref: forwardedRef, style, onScroll }: FadeScrollOptions<E> = {}) {
+export function useFadeScroll<E extends HTMLElement = HTMLDivElement>({ axis = "y", size = FEATHER_SIZE, inset = 0, cover, gutter = "stable", enabled = true, scope, ref: forwardedRef, style, onScroll }: FadeScrollOptions<E> = {}) {
   const [node, setNode] = useState<E | null>(null);
   const [measured, setMeasured] = useState<Measured>(NONE);
-  const options = useRef({ axis, size, inset });
-  options.current = { axis, size, inset };
+  const options = useRef({ axis, size, inset, cover });
+  options.current = { axis, size, inset, cover };
   const frame = useRef<number | null>(null);
 
   const update = useCallback((): void => {
     if (node === null) {
       return;
     }
-    const { axis: a, size: s, inset: i } = options.current;
-    const next = measure(node, a, s, i);
+    const { axis: a, size: s, inset: i, cover: c } = options.current;
+    const next = measure(node, a, s, i, c);
     setMeasured((previous) => (same(previous, next) ? previous : next));
   }, [node]);
   const schedule = useCallback((): void => {
@@ -98,12 +102,14 @@ export function useFadeScroll<E extends HTMLElement = HTMLDivElement>({ axis = "
     target.style.setProperty("--feather-top", String(Math.min(1, measured.feather.top / size)));
     target.style.setProperty("--feather-bottom", String(Math.min(1, measured.feather.bottom / size)));
     target.style.setProperty("--scrollbar-gutter", `${measured.gutter}px`);
+    target.style.setProperty("--feather-cover", String(measured.cover));
     return () => {
+      target.style.removeProperty("--feather-cover");
       target.style.removeProperty("--feather-top");
       target.style.removeProperty("--feather-bottom");
       target.style.removeProperty("--scrollbar-gutter");
     };
-  }, [enabled, scope, node, measured.feather.top, measured.feather.bottom, measured.gutter, size]);
+  }, [enabled, scope, node, measured.feather.top, measured.feather.bottom, measured.gutter, measured.cover, size]);
 
   const ref = useCallback((next: E | null): void => {
     setNode(next);

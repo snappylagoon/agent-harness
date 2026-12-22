@@ -181,3 +181,9 @@ plugins:
   - id: computer-use-dictation
     module: "@agent-harness/plugin-computer-use-dictation/Bridge"
     enabled: false
+
+  # Code navigation graph (docs/CODE_GRAPH.md): per-family bun:sqlite WAL+FTS5 store and the read-only tool `code_graph`.
+  - id: code-graph
+    module: "@agent-harness/plugin-code-graph/CodeGraph"
+    options: { dataDir: ./data/code-graph }
+

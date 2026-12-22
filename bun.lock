@@ -102,6 +102,7 @@
         "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-browser-tools": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
+        "@agent-harness/plugin-code-graph": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
         "@agent-harness/plugin-computer-tools": "workspace:*",
         "@agent-harness/plugin-computer-use-dictation": "workspace:*",

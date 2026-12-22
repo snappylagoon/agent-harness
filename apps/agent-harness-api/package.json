@@ -27,6 +27,7 @@
     "@agent-harness/host": "workspace:*",
     "@agent-harness/plugin-auth": "workspace:*",
     "@agent-harness/plugin-clock": "workspace:*",
+    "@agent-harness/plugin-code-graph": "workspace:*",
     "@agent-harness/plugin-extractors": "workspace:*",
     "@agent-harness/plugin-harnesses": "workspace:*",
     "@agent-harness/plugin-models": "workspace:*",

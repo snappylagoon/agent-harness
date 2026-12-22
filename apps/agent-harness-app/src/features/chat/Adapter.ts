@@ -1,4 +1,5 @@
 import type { ToolStatus, ToolView } from "../../feed/Reducer";
+import { TURN_STATUS_COPY } from "../../feed/TurnStatus";
 import { sumDecimals } from "../../lib/Format";
 
 
@@ -53,7 +54,7 @@ export const toolLine = (tool: ToolView, outcome = toolPresentationOutcome(tool)
 });
 
 export const reasoningLine = (live: boolean): { readonly status: LineStatus; readonly title: string } =>
-  live ? { status: "running", title: "Thinking" } : { status: undefined, title: "Thought" };
+  live ? { status: "running", title: TURN_STATUS_COPY.thinking } : { status: undefined, title: "Thought" };
 
 
 

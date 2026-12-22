@@ -524,14 +524,27 @@ The "experimental toggles" are the options of **this app** (`src/features/settin
 
 ## Working and Worked for
 
-A turn shows its steps under one row of time and folds them when it ends. `feed/TurnWork.ts` derives it from the `TurnView` (`workOf`, a pure function; table tests in `tests/app/TurnWork.test.ts`, component tests in `tests/app/WorkDrawerUi.test.tsx`); `features/chat/WorkDrawer.tsx` draws it.
+A turn shows its steps under one row of time and folds them when it ends. `feed/TurnWork.ts` derives it from the `TurnView` (`workOf`, a pure function; table tests in `tests/app/TurnWork.test.ts`, component tests in `tests/app/WorkDrawerUi.test.tsx`); `features/chat/WorkDrawer.tsx` draws it. All wording of the row and the spinner comes from one pure module, `feed/TurnStatus.ts` (`TURN_STATUS_COPY`, `describeTurnStatus`, `describeActiveTurnLabel`; table tests in `tests/app/TurnStatus.test.ts`), described under "How the row reads" below.
 
 | Phase | When | What is drawn |
 |---|---|---|
 | Queued | live, state `pending` | nothing above the messages |
 | Working | live: running, or waiting for an approval or an answer | ONE closed row **Working for 12s** per chunk of steps (`data-slot="work-drawer-trigger"`, a chevron, `aria-expanded`, one shared timer, `aria-live="off"`): its steps (the running one shimmers), the text said between them and the reasoning still open are inside its **Work steps** region when the person opens it; what is placed outside stays in its place between the chunks; while the turn runs, the active (last) working row appends the activity inline as **Working for 12s · Thinking** \| **Running rg -n foo, Reading app.ts** (the labels in `data-slot="work-activity"`; `activityOf`: the tools whose status is `running`, in call order, else "Thinking", at most 3 then `+N more`), and at the end of the last expanded working section sits the spinner row (`data-slot="turn-spinner-row"`, spinner `data-slot="turn-spinner"`) reading **Working…** (or **Waiting for Codex…** while an external harness prepares the turn); neither the activity suffix nor the spinner row is drawn while the turn waits for a person |
-| Worked | ended (answered, failed, canceled, timed out, out of budget) and at least one step | ONE row **Worked for 1m 16s** with a chevron (right closed, down open), closed by default |
+| Worked | ended (answered, failed, canceled, timed out, out of budget) and at least one step | ONE row **Worked for 1m 16s** (**Interrupted after 1m 16s** when the turn was canceled, **Failed after 1m 16s** when it failed, timed out or ran out of budget) with a chevron (right closed, down open), closed by default; only the last row of a turn takes the outcome wording |
 | Plain | ended and no step | no row: the answer and the error as they are |
+
+### How the row reads
+
+`describeTurnStatus` picks the key and the length; the length is `ended_at - started_at` of the stored turn, and `now - started_at` while the turn runs. A turn with no known start shows no length (**Working**, **Worked**): the clock never restarts at 0s after a reload.
+
+| Turn | Row |
+|---|---|
+| running | Working for 12s |
+| answered | Worked for 12s |
+| canceled | Interrupted after 12s |
+| failed, timed out, out of budget | Failed after 12s |
+
+`describeActiveTurnLabel` picks what follows a running row and what the spinner row says, by priority: a stop in flight (`cancelling` of the stored turn), **Stopping**; a model retry, the reason of `retrying` (**Rate limited**); the live activity (**Thinking**, **Running rg -n foo**); the agent awaited (**Waiting for Codex…**); else **Working…**. The spinner row never shows the activity, because the row above it does.
 
 What folds into the drawer and what stays out, by part of the turn, in order:
 

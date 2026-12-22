@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { BotIcon, Loader2Icon } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import type { ReactNode } from "react";
 
@@ -8,7 +8,8 @@ import { CollapsibleContent } from "@/components/ui/collapsible";
 import { TraceCollapsible, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { TurnStage } from "../../feed/TurnStage";
 import type { ToolView } from "../../feed/Reducer";
-import { Placement, WorkPhase, activityOf, activityText, elapsedOf, formatElapsed, sectionSpanOf, turnSpinnerStatus } from "../../feed/TurnWork";
+import { ActiveSource, describeActiveTurnLabel, describeTurnStatus, formatActiveTurnLabel, formatTurnStatus } from "../../feed/TurnStatus";
+import { Placement, WorkPhase, activityOf, activityText, sectionSpanOf, turnSpinnerStatus } from "../../feed/TurnWork";
 import type { WorkSpan } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
@@ -43,22 +44,15 @@ function useFollowBottom(box: RefObject<HTMLDivElement | null>, enabled: boolean
   }, [box, enabled]);
 }
 
-function useWorkingLength(span: WorkSpan): string | null {
-  const now = useSecondClock();
-  const [seen] = useState(() => Date.now());
-  return formatElapsed(Math.max(0, elapsedOf({ live: true, startedAt: span.startedAt ?? seen, endedAt: null }, now) ?? 0));
-}
-
 /** The only part that ticks: a section that has ended is plain text and does not render every second. */
 function RunningLength({ span }: { readonly span: WorkSpan }): ReactNode {
-  const length = useWorkingLength(span);
-  return length === null ? "Working" : `Working for ${length}`;
+  const now = useSecondClock();
+  return formatTurnStatus(describeTurnStatus(span, now, { running: true }));
 }
 
 function sectionLength(span: WorkSpan): ReactNode {
   if (span.live || span.endedAt === null) return <RunningLength span={span} />;
-  const length = formatElapsed(elapsedOf(span, 0));
-  return length === null ? "Working" : `Working for ${length}`;
+  return formatTurnStatus(describeTurnStatus(span, 0, { running: true }));
 }
 
 function WorkingTitle({ span, activity, active, label }: { readonly span: WorkSpan; readonly activity: string | null; readonly active: boolean; readonly label?: string }): ReactNode {
@@ -82,7 +76,8 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
   const steps = useRef<HTMLDivElement>(null);
   useFollowBottom(steps, open && active);
   const hasOutput = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
-  const text = active && hasOutput ? activityText(activityOf(view, recipientOf)) : null;
+  const live = describeActiveTurnLabel({ cancelling: view.cancelling, retrying: view.retrying, activity: hasOutput ? activityText(activityOf(view, recipientOf)) : null });
+  const text = active && (live.source === ActiveSource.Stopping || live.source === ActiveSource.Retrying || live.source === ActiveSource.Activity) ? formatActiveTurnLabel(live).label : null;
   return (
     <TraceCollapsible
       ref={sticky.rootRef}
@@ -116,10 +111,10 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
   );
 }
 
-function WorkDrawer({ drawerId, span, label, children }: { readonly drawerId: string; readonly span: WorkSpan; readonly label?: string; readonly children: ReactNode }): ReactNode {
+function WorkDrawer({ drawerId, span, settledAs, label, children }: { readonly drawerId: string; readonly span: WorkSpan; readonly settledAs: TurnStage; readonly label?: string; readonly children: ReactNode }): ReactNode {
   const open = useDrawerOpen(drawerId);
   const sticky = useStickyWorkDrawer(open);
-  const length = formatElapsed(elapsedOf(span, 0));
+  const status = formatTurnStatus(describeTurnStatus(span, 0, { running: false, settledAs }));
   return (
     <TraceCollapsible
       ref={sticky.rootRef}
@@ -140,7 +135,7 @@ function WorkDrawer({ drawerId, span, label, children }: { readonly drawerId: st
       >
         <TraceLine>
           {label === undefined ? null : <TraceIcon><BotIcon /></TraceIcon>}
-          <TraceTitle>{label === undefined ? null : `${label} · `}{length === null ? "Worked" : `Worked for ${length}`}</TraceTitle>
+          <TraceTitle>{label === undefined ? null : `${label} · `}{status}</TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className={CAPPED_CONTENT}>
@@ -219,7 +214,7 @@ export function WorkLayout({
           {children}
         </WorkingDrawer>
       ) : (
-        <WorkDrawer key={drawerId} drawerId={drawerId} span={span} label={drawerLabel}>
+        <WorkDrawer key={drawerId} drawerId={drawerId} span={span} settledAs={isLast ? view.state : TurnStage.FinalAnswer} label={drawerLabel}>
           {children}
         </WorkDrawer>
       );

@@ -1,9 +1,10 @@
+import { TURN_STATUS_COPY } from "../../feed/TurnStatus";
 import { finalTextOf, workOf } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
 import { agentResultLabel } from "../subagents/Rows";
 
 
-export const RailLabel = { Attachment: "Attachment", SubAgent: "Sub-agent result", Message: "Message", Working: "Working…" } as const;
+export const RailLabel = { Attachment: "Attachment", SubAgent: "Sub-agent result", Message: "Message", Working: `${TURN_STATUS_COPY.working}\u2026` } as const;
 
 export type RailMark = {
   readonly turnId: string;

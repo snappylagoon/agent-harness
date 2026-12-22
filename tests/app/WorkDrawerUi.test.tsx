@@ -542,3 +542,28 @@ describe("a turn that ended", () => {
     expect(drawer(draw(view({ startedAt: null, endedAt: null })).container)!.textContent).toBe("Worked");
   });
 });
+
+describe("how the bar reads when a turn ends or is stopped", () => {
+  test.each([
+    ["answered", TurnStage.FinalAnswer, "Worked for 1m 16s"],
+    ["canceled", TurnStage.Canceled, "Interrupted after 1m 16s"],
+    ["failed", TurnStage.Failed, "Failed after 1m 16s"],
+    ["timed out", TurnStage.TimedOut, "Failed after 1m 16s"],
+    ["out of budget", TurnStage.Exhausted, "Failed after 1m 16s"],
+  ])("a %s turn", (_name, state, text) => {
+    expect(drawer(draw(view({ state })).container)!.textContent).toBe(text);
+  });
+
+  test("a stop in flight names Stopping in the running row", () => {
+    expect(activity(draw(working({ cancelling: true })).container)).toBe("Stopping");
+  });
+
+  test("a model retry is named in the running row", () => {
+    expect(activity(draw(working({ retrying: "rate limited" })).container)).toBe("Rate limited");
+  });
+
+  test("a running turn with no start time shows no length instead of restarting at 0s", () => {
+    expect(drawer(draw(working({ startedAt: null })).container)!.textContent).toMatch(/^Working/);
+    expect(drawer(draw(working({ startedAt: null })).container)!.textContent).not.toMatch(/\d+s/);
+  });
+});

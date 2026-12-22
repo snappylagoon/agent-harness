@@ -38,6 +38,8 @@ export type TurnView = {
   readonly startedAt?: number | null;
   readonly partTimes?: readonly (number | null)[];
   readonly endedAt?: number | null;
+  /** A stop is in flight: the turn still runs until the host settles it as canceled. */
+  readonly cancelling?: boolean;
 };
 
 export type TranscriptTurn = MethodResult<"sessions.transcript">["items"][number];
@@ -236,6 +238,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     separators: turnSeparators.filter((separator) => !(separator.kind === "compacted" && separator.summaryMessageId != null && placed.get(separator.summaryMessageId) === separator)),
     startedAt: timeOf(item.turn.startedAt),
     endedAt: timeOf(item.turn.endedAt),
+    cancelling: item.turn.cancelling,
   };
 }
 

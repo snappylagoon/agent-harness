@@ -1,10 +1,10 @@
 # Local extensions: profiles and plugins that exist on a few PCs only
 
-Status: Plan, not built. Steps l0 to l5. Step l6 (moving this PC's gateway files into `local/`) is done by hand in the main checkout, because a worktree holds tracked files only.
+Status: Built (steps l0 to l5; how it works is in [LOCAL_EXTENSIONS.md](../LOCAL_EXTENSIONS.md)). Step l6 (moving this PC's local files into `local/`) is done by hand in the main checkout, because a worktree holds tracked files only, and is not part of the repository.
 
 ## Why
 
-One PC uses a plugin and a model profile that must never enter git history (the OutSystems gateway: login, OAuth, profile files). Today it works through two fragile tricks:
+One PC uses a plugin and a model profile that must never enter git history (a machine-local gateway plugin: login, OAuth, profile files). Today it works through two fragile tricks:
 
 - `.git/info/exclude` hides the files. It is per clone: a new clone, a `git clean -fdx` or another PC loses them.
 - Three tracked files had the plugin wired in (`Modules.ts`, `DesktopProfile.ts`, `plugins` exports in `packages/plugin-secrets/package.json`). Commit `802537af6` removed that wiring so a clean checkout loads. The machine now keeps the wiring as local edits with `git update-index --skip-worktree`. A merge that touches those files breaks it.
@@ -78,13 +78,13 @@ The non-Windows `PrepareSidecar.ts` path gets the same copy.
 
 | Step | Title | Depends on |
 |---|---|---|
-| l0 | Facts: how `BuildSidecar.ts` takes plugins; which internals of `plugin-secrets` a gateway-like plugin needs (`Store`, `SecretStore` port) | none |
+| l0 | Facts: how `BuildSidecar.ts` takes plugins; which internals of `plugin-secrets` a local login plugin needs (`Store`, `SecretStore` port) | none |
 | l1 | Stub registry, the bundler plugin, the cache-key digest, `/local/` in `.gitignore`, a fixture-based test | l0 |
 | l2 | Profile search order, `profile_plugins.yaml` asset, `desktopRows` merge, duplicate-id error | l1 |
 | l3 | `scripts/Local.ts` runner and the `local` script in `package.json` | none |
 | l4 | Public exports that a local secret-provider plugin needs, if l0 finds a gap | l0 |
 | l5 | Docs (`docs/LOCAL_EXTENSIONS.md`, the Profiles part of `docs/MODELS.md`, indexes), the guard, CHANGELOG, this spec's status | l1, l2, l3, l4 |
-| l6 | By hand: move this PC's gateway files into `local/`; remove the `skip-worktree` edits; `git init local` | l5 merged |
+| l6 | By hand: move this PC's local files into `local/`; remove the `skip-worktree` edits; `git init local` | l5 merged |
 
 ## Tests
 
@@ -93,7 +93,7 @@ The non-Windows `PrepareSidecar.ts` path gets the same copy.
 - `desktopRows`: shipped rows alone; shipped plus profile rows; a duplicate id fails. One behaviour per test.
 - Cache key: an edit of a local module changes the key; an unchanged tree keeps it.
 - Runner: lists scripts; runs one with arguments; unknown name exits non-zero.
-- Guard (`tests/guards`): no tracked file contains an import path that starts with `local/` or a relative path into it, except `scripts/BuildSidecar.ts` and `scripts/Local.ts`; no tracked file contains the word `gateway-auth` or `@local/`, except docs and tests of this feature.
+- Guard (`tests/guards`): no tracked file contains an import path that starts with `local/` or a relative path into it, except `scripts/BuildSidecar.ts` and `scripts/Local.ts`; no tracked file contains a machine-local plugin name or `@local/`, except docs and tests of this feature.
 - A clean checkout (no `local/`): the golden gate stays as green as before.
 
 ## Not now

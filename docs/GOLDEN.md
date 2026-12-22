@@ -151,7 +151,7 @@ Title and one-line description of every golden id, from [tests/golden/support/Ti
 | G63 | Read-only agents refuse a push | Shipped explorer and reviewer cannot git push; a rule refuses it. |
 | G64 | Self-edit core candidate | An agent edits a core string, boots a candidate, sees it, reads the log. |
 | G65 | Chat folder scope | A chat list is per chat; the project toggle changes its reach. |
-| G66 | Background council | Chat continues during a council and receives one answer after it finishes. |
+| G66 | Council session | A council turn holds its members, then the chair answers in the same session turn. |
 | G67 | Assistant progressive agent | Assistant loads skills and authorized tools, runs the MCP relay, and delegates in the background. |
 
 ## Embeddings tests

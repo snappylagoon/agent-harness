@@ -1,4 +1,4 @@
-Status: Implemented. [Council](../COUNCIL.md) documents the chair-led chat and background child-session paths. G66 covers the member barrier, session hierarchy, per-agent harness selection, chat delivery, and cancellation.
+Status: Implemented, superseded in part by the [parent-session plan](2026-12-22-council-as-parent-session-plan.md): the background path, the chair child session and read-only-only members were removed. [Council](../COUNCIL.md) documents the chair-led chat and background child-session paths. G66 covers the member barrier, session hierarchy, per-agent harness selection, chat delivery, and cancellation.
 
 # Council plugin implementation plan
 

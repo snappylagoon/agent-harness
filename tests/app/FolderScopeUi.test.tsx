@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-const LIBRARY = String.raw`C:\Demo\Projects\agent-harness`;
+const LIBRARY = String.raw`C:\Demo\Projects\library`;
 const NOTES = String.raw`C:\Demo\Notes`;
 const SHARED = String.raw`C:\Demo\Shared`;
 const body = () => within(document.body);

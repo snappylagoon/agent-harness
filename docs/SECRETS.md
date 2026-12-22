@@ -63,6 +63,24 @@ store.addProvider({ scheme: "vault", resolve: async (ref, scope) => readFromMyVa
 
 The encrypted `db` scheme will be added to the store this way by its own plugin. `host.doctor()` and `explain("secrets")` list the schemes the store has now.
 
+## Add your own scheme from a plugin
+
+A plugin can add a scheme to the live store without a change to this package. It calls `liveSecrets(ctx)`, checks that the store has `addProvider` (the plugin bundle may load its own copy of the class, so `instanceof` is not reliable), and calls `addProvider` with an `ISecretProvider`. The plugin imports only public entry points: `definePlugin` from `@agent-harness/kernel`; `SecretStore` and `liveSecrets` from `@agent-harness/plugin-secrets`; the port types and `SecretError` from `@agent-harness/sessions/secrets/SecretStore`; `AiErrorCode` from `@agent-harness/core`.
+
+```ts
+export default definePlugin({
+  name: "my-secrets",
+  apply(ctx) {
+    const store = liveSecrets(ctx);
+    if (store !== null && "addProvider" in store) {
+      (store as SecretStore).addProvider({ scheme: "mine", resolve: async (ref, scope) => lookup(scope.tenant, ref.path) });
+    }
+  },
+});
+```
+
+Plugin order: list the `secrets` plugin first. When it is not mounted, `liveSecrets` returns null and the plugin adds nothing. `tests/secrets/LocalProviderPlugin.test.ts` proves this flow with a fake provider.
+
 ## The redactor
 
 `SecretRedactor` (`ISecretRedactor`) holds the values the store resolved. `store.resolve` registers each value under its reference without the `secret:` prefix, so a leaked key is printed `[secret:env:OPENAI_API_KEY]`. `scrub(text)` replaces the longest value first; the matcher is rebuilt once when the set changes, not per call (20 000 characters with 50 secrets take a few milliseconds).

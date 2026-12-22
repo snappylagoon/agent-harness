@@ -48,6 +48,7 @@ import * as skillsInternal from "@agent-harness/plugin-skills/Internal";
 import * as storage from "@agent-harness/plugin-storage/Storage";
 import * as data from "@agent-harness/plugin-data/Data";
 import * as notesData from "@agent-harness/plugin-notes-data/Notes";
+import * as codeGraph from "@agent-harness/plugin-code-graph/CodeGraph";
 import * as codeReview from "@agent-harness/plugin-code-review/CodeReview";
 import * as council from "@agent-harness/plugin-council/Council";
 import * as issueGate from "@agent-harness/plugin-issue-gate/IssueGate";
@@ -129,6 +130,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-storage/Storage": storage,
   "@agent-harness/plugin-data/Data": data,
   "@agent-harness/plugin-notes-data/Notes": notesData,
+  "@agent-harness/plugin-code-graph/CodeGraph": codeGraph,
   "@agent-harness/plugin-code-review/CodeReview": codeReview,
   "@agent-harness/plugin-council/Council": council,
   "@agent-harness/plugin-issue-gate/IssueGate": issueGate,

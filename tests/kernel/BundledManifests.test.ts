@@ -12,6 +12,7 @@ const manifestOf = (folder: string) => loadPluginManifest(join(PACKAGES, folder)
 
 const SINGLE_PLUGIN_IDS: ReadonlyArray<readonly [string, string]> = [
   ["plugin-auth", "auth"],
+  ["plugin-code-graph", "code-graph"],
   ["plugin-council", "council"],
   ["plugin-data", "data"],
   ["plugin-issue-gate", "issue-gate"],
@@ -24,7 +25,7 @@ const SINGLE_PLUGIN_IDS: ReadonlyArray<readonly [string, string]> = [
 
 describe("bundled plugin manifests", () => {
   test("the packages are found on disk", () => {
-    expect(folders.length).toBe(30);
+    expect(folders.length).toBe(33);
   });
 
   describe.each(folders)("%s", (folder) => {

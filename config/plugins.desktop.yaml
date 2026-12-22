@@ -27,6 +27,10 @@ plugins:
   - id: code-review
     module: "@agent-harness/plugin-code-review/CodeReview"
     options: {}
+  # code navigation graph: per-family bun:sqlite WAL+FTS5 store and the read-only tool `code_graph` (docs/CODE_GRAPH.md)
+  - id: code-graph
+    module: "@agent-harness/plugin-code-graph/CodeGraph"
+    options: { dataDir: ./code-graph }
   # who served each step of a turn, for the trace (relative to the sidecar's working folder, the app data folder; the trace store itself is AGENT_HARNESS_TRACE_DIR)
   - id: trace-archive
     module: "@agent-harness/plugin-trace/Archive"

@@ -27,6 +27,8 @@ export type Entry = {
   readonly agentRef: string;
   readonly task: string;
   readonly result: DelegateResult | null;
+  /** The row state to show when no child session state is known yet (a join member that already settled). */
+  readonly settled?: RowState;
 };
 
 export const entriesOfDelegations = (delegations: readonly Delegation[]): Entry[] =>
@@ -45,6 +47,9 @@ function stateOf(entry: Entry, item: DelegateItem | undefined): { readonly state
   if (item !== undefined) {
     const mark = markOf({ state: item.agentState, cause: item.agentStateCause });
     return { state: rowStateOf(mark), mark };
+  }
+  if (entry.settled !== undefined) {
+    return { state: entry.settled, mark: entry.settled === RowState.Done ? Mark.Check : Mark.Cross };
   }
   return { state: RowState.Working, mark: Mark.Spinner };
 }
@@ -144,11 +149,13 @@ type LaunchDisclosure = {
   readonly setGroupOpen: (open: boolean) => void;
 };
 
-export function SubAgentGroup({ kind, entries, sessionId, launch }: {
+export function SubAgentGroup({ kind, entries, sessionId, launch, grouped = false }: {
   readonly entries: readonly Entry[];
   readonly sessionId: string;
+  /** Always show the group header, also for one entry (a Council group). */
+  readonly grouped?: boolean;
 } & (
-  | { readonly kind: typeof GroupKind.KickedOff; readonly launch: LaunchDisclosure }
+  | { readonly kind: typeof GroupKind.KickedOff; readonly launch?: LaunchDisclosure }
   | { readonly kind: typeof GroupKind.Reported; readonly launch?: undefined }
 )): ReactNode {
   const delegates = useDelegatesOfRoot(sessionId === "" ? null : sessionId).query.data ?? [];
@@ -164,7 +171,7 @@ export function SubAgentGroup({ kind, entries, sessionId, launch }: {
   const dock = useFlag("dockEnabled");
   const [openedReports, setOpenedReports] = useState<Readonly<Record<string, boolean>>>({});
   const [reportGroupOpen, setReportGroupOpen] = useState(true);
-  const layout = layoutOf(kind, entries.length);
+  const layout = grouped && entries.length > 0 ? GroupLayout.Drawer : layoutOf(kind, entries.length);
   const row = ({ entry, item }: (typeof states)[number], merged = false): ReactNode => (
     <ChildRow
       key={entry.key}

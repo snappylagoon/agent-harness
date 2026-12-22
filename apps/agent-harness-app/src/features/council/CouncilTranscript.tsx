@@ -1,8 +1,8 @@
 import { Fragment, useMemo } from "react";
-import { CouncilQuestionStatus, RunPhase, isLegacyBackgroundRun, type CouncilQuestion, type CouncilRun } from "@agent-harness/plugin-council/Ui";
+import { CouncilQuestionStatus, RunPhase, type CouncilQuestion, type CouncilRun } from "@agent-harness/plugin-council/Ui";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import { questionAskOf } from "../chat/ComposerContextMenuAsk";
-import { CouncilQuestionRow, CouncilStart, CouncilUserMessage } from "./CouncilRun";
+import { CouncilQuestionRow, CouncilStart } from "./CouncilRun";
 import { useCouncilAvailable, useCouncilRuns } from "./useCouncil";
 
 const ActivityKind = { Started: "started", Question: "question" } as const;
@@ -53,10 +53,7 @@ export function useCouncilTranscript(sessionId: string, timelineId: string | nul
 
 export function CouncilTranscriptRows({ rows, sessionId, inline = false }: { readonly rows: readonly Activity[] | undefined; readonly sessionId: string; readonly inline?: boolean }) {
   return rows?.map((row) => {
-    const body = row.kind === ActivityKind.Started ? <>
-      {isLegacyBackgroundRun(row.run) ? <CouncilUserMessage id={row.id} text={row.run.focus} /> : null}
-      <CouncilStart run={row.run} sessionId={sessionId} />
-    </>
+    const body = row.kind === ActivityKind.Started ? <CouncilStart run={row.run} sessionId={sessionId} />
       : <CouncilQuestionRow run={row.run} question={row.question} sessionId={sessionId} />;
     return inline ? <Fragment key={row.id}>{body}</Fragment>
       : <MessageScrollerItem key={row.id} messageId={row.id}>{body}</MessageScrollerItem>;

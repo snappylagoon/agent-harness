@@ -37,7 +37,7 @@ describe.skipIf(!live)(goldenLabel("G13"), () => {
   beforeAll(async () => {
     shell = await openLiveHost();
     const { host, caller } = shell;
-    const operations = { summaries: { ...aspect.summaries(), executors: [{ endpoint: ENDPOINT_KINDS.Chat, model: BEDROCK_MODELS.Haiku45 }] } };
+    const operations = { compaction: aspect.compaction(), summaries: { ...aspect.summaries(), executors: [{ endpoint: ENDPOINT_KINDS.Chat, model: BEDROCK_MODELS.Haiku45 }] } };
     await host.withEnv((env) => updateSessionTypeSettings(env, { caller, code: "chat", config: SessionConfigSchema.parse({ operations }) }));
   });
   afterAll(async () => {

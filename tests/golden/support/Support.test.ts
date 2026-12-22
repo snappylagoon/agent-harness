@@ -102,14 +102,14 @@ describe("operationsSettings", () => {
     ["decisions chain", ["decisions"], (s) => s.decisions.executors.map((e: { endpoint: string }) => e.endpoint), ["decision", "chat"]],
     ["decision model", ["permission"], (s) => s.permission.executors[0].model, BEDROCK_MODELS.Haiku55],
     ["embedder", ["memory"], (s) => s.memory.operations.recall.executors[0].model, BEDROCK_MODELS.TitanV2],
-    ["summaries threshold", ["summaries"], (s) => s.summaries.options.summarize_over_tokens, 2000],
+    ["compaction threshold", ["compaction"], (s) => s.compaction.options.summarize_over_tokens, 2000],
     ["only the named aspects", ["title"], (s) => Object.keys(s), ["title"]],
   ];
   test.each(shapes)("%s", (_name, aspects, pick, expected) => {
     expect(pick(operationsSettings(aspects as never) as never)).toEqual(expected);
   });
 
-  test("all six aspects pass the real settings schema", () => {
+  test("all seven aspects pass the real settings schema", () => {
     expect(OperationsSettingsSchema.safeParse(operationsSettings()).success).toBe(true);
   });
 });

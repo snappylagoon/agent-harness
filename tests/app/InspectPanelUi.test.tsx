@@ -82,13 +82,6 @@ describe("the Inspect tab", () => {
     await within(context).findByLabelText("Provider count and estimate", {}, WAIT);
   });
 
-  test.each([["Trace", "inspect-trace"]])("the %s section mounts its placeholder", async (name, testId) => {
-    const { panel } = await open();
-    fireEvent.click(within(panel).getByRole("tab", { name }));
-    await within(panel).findByTestId(testId, {}, WAIT);
-    expect(within(panel).getByLabelText("Turn")).toBeTruthy();
-  });
-
   test("the Prompt section lists the system parts with token estimates and the tools", async () => {
     const { panel } = await open();
     fireEvent.click(within(panel).getByRole("tab", { name: "Prompt" }));

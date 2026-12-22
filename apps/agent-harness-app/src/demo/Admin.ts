@@ -6,7 +6,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { EMBEDDING_MAX_DIMENSIONS, EmbeddingSetStatus } from "@agent-harness/protocol/EmbeddingChange";
 
 import type { DemoTurn } from "./Backend";
-import { DEMO_PROMPT_DIGEST, DEMO_CACHED_TOKENS, DEMO_CALL_COST, DEMO_INPUT_TOKENS, DEMO_OUTPUT_TOKENS, demoCache, demoComposition, demoInputCost, demoOutputCost } from "./Composition";
+import { DEMO_PROMPT_DIGEST, DEMO_PROMPT_DIGEST_AFTER_TOOL, DEMO_CACHED_TOKENS, DEMO_CALL_COST, DEMO_INPUT_TOKENS, DEMO_OUTPUT_TOKENS, demoCache, demoComposition, demoInputCost, demoOutputCost } from "./Composition";
 import { money } from "./Context";
 import type { DemoContext } from "./Context";
 import type { DemoFiles } from "./Files";
@@ -45,6 +45,10 @@ const merge = (base: Dict, patch: Dict): Dict => {
   return out;
 };
 
+/** The invented length of a demo turn, and the argument sizes of the extra demo tool calls. */
+const DEMO_TURN_MS = 800;
+const DEMO_SECOND_CALL_BYTES = 24;
+const DEMO_THIRD_CALL_BYTES = 48;
 const AUTO_APPROVE = "agent.approvals.autoApprove";
 const AUTO_ORDER = ["", "read", "write", "delete"];
 
@@ -333,34 +337,52 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       const turns = context.timelineTurns(session.id, timelineId).filter((turn) => turn.ended);
       const inspected = turns.map((turn) => {
         const { components } = demoComposition(context.timelineTurns(session.id, timelineId).filter((other) => other.ended && other.depth <= turn.depth));
-        const at = turn.endedAt ?? turn.createdAt;
+        const begin = Date.parse(turn.createdAt);
+        const finish = Date.parse(turn.endedAt ?? turn.createdAt);
+        const at = finish > begin ? new Date(finish).toISOString() : new Date(begin + DEMO_TURN_MS).toISOString();
+        const span = Date.parse(at) - begin;
+        const iso = (fraction: number): string => new Date(begin + Math.round(span * fraction)).toISOString();
+        const first = {
+          step: 1,
+          messageId: turn.answerMessageId ?? `${turn.id}-call`,
+          purpose: "turn",
+          model: "demo:fast",
+          provider: "demo",
+          stopReason: turn.tool === null ? "end_turn" : "tool_use",
+          latencyMs: turn.tool === null ? DEMO_TURN_MS : Math.round(span * 0.3),
+          inputTokens: DEMO_INPUT_TOKENS,
+          ...demoCache(turn.depth),
+          outputTokens: DEMO_OUTPUT_TOKENS,
+          costUsd: money(DEMO_CALL_COST),
+          components,
+          promptDigest: DEMO_PROMPT_DIGEST,
+          // A tool turn makes two tool calls in step 1, then answers in step 2 with one more call.
+          calls: turn.tool === null ? [] : [
+            { toolName: turn.tool.name, startedAt: iso(0.3), endedAt: iso(0.5), outcome: "ok" as const, argumentBytes: JSON.stringify(turn.tool.input).length },
+            { toolName: "read_file", startedAt: iso(0.3), endedAt: iso(0.6), outcome: "ok" as const, argumentBytes: DEMO_SECOND_CALL_BYTES },
+          ],
+        };
+        const second = {
+          ...first,
+          step: 2,
+          messageId: `${turn.id}-call-2`,
+          stopReason: "end_turn",
+          latencyMs: Math.round(span * 0.2),
+          ...demoCache(Math.max(turn.depth, 2)),
+          promptDigest: DEMO_PROMPT_DIGEST_AFTER_TOOL,
+          calls: [{ toolName: "write_note", startedAt: iso(0.85), endedAt: iso(0.95), outcome: "ok" as const, argumentBytes: DEMO_THIRD_CALL_BYTES }],
+        };
+        const stepsOfTurn = turn.tool === null ? [first] : [first, second];
         return {
           id: turn.id,
           state: turn.state,
           model: "demo:fast",
           startedAt: turn.createdAt,
           endedAt: at,
-          durationMs: 800,
-          tokens: DEMO_INPUT_TOKENS + DEMO_OUTPUT_TOKENS,
-          costUsd: money(DEMO_CALL_COST),
-          steps: [
-            {
-              step: 1,
-              messageId: turn.answerMessageId ?? `${turn.id}-call`,
-              purpose: "turn",
-              model: "demo:fast",
-              provider: "demo",
-              stopReason: turn.tool === null ? "end_turn" : "tool_use",
-              latencyMs: 800,
-              inputTokens: DEMO_INPUT_TOKENS,
-              ...demoCache(turn.depth),
-              outputTokens: DEMO_OUTPUT_TOKENS,
-              costUsd: money(DEMO_CALL_COST),
-              components,
-              promptDigest: DEMO_PROMPT_DIGEST,
-              calls: turn.tool === null ? [] : [{ toolName: turn.tool.name, startedAt: turn.createdAt, endedAt: at, outcome: "ok", argumentBytes: JSON.stringify(turn.tool.input).length }],
-            },
-          ],
+          durationMs: DEMO_TURN_MS,
+          tokens: stepsOfTurn.length * (DEMO_INPUT_TOKENS + DEMO_OUTPUT_TOKENS),
+          costUsd: money(stepsOfTurn.length * DEMO_CALL_COST),
+          steps: stepsOfTurn,
         };
       });
       const steps = inspected.flatMap((turn) => turn.steps);

@@ -12,4 +12,4 @@ export const TURN_ENDED: readonly QueryKey[] = [...BOUNDARY, keys.projects.summa
 export const DELEGATE: readonly QueryKey[] = [...BOUNDARY, keys.tree.all, keys.agents.all];
 export const SESSION_UPDATED: readonly QueryKey[] = [keys.sessions.lists, ["sessions", "get"], keys.tree.all, keys.projects.summaries];
 export const QUEUE_CHANGED: readonly QueryKey[] = [["sessions", "queue"], ["sessions", "get"]];
-export const CHANGES_RECORDED: readonly QueryKey[] = keys.sessions.changesAll;
+export const CHANGES_RECORDED: readonly QueryKey[] = [...keys.sessions.changesAll, keys.git.status, keys.git.diff];

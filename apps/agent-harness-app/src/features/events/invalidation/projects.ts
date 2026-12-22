@@ -13,6 +13,7 @@ export const PROJECT_INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> 
   [EventType.ProjectWorktreesChanged]: [keys.projects.all],
   [EventType.ProjectBranchSwitched]: [keys.projects.all, ...SESSION],
   [EventType.SessionBranchSwitched]: [keys.projects.all, ...SESSION],
+  [EventType.GitWorkingTreeChanged]: [keys.git.status, keys.git.diff, keys.projects.branchHistoryAll, keys.sessions.branchHistoryAll],
   [EventType.ProjectUpdated]: [keys.projects.all, ...SESSION],
   [EventType.ProjectDeleted]: PROJECT,
   [EventType.SessionProjectChanged]: PROJECT,

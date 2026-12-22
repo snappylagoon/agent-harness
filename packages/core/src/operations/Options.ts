@@ -69,7 +69,11 @@ export const CompactionOptionsSchema = sparseObject({
   keep_recent_batches: z.number().int().min(1).describe("Recent tool-call batches kept verbatim when compacting inside a single long turn.").optional(),
 }).readonly();
 
-export const SessionSummaryOptionsSchema = sparseObject({}).readonly();
+export const SessionSummaryOptionsSchema = sparseObject({
+  every_turns: z.number().int().min(1).describe("Store a background checkpoint summary once this many turns are not yet covered by one. Blank: not by turn count.").optional(),
+  every_messages: z.number().int().min(1).describe("Store a background checkpoint summary once this many messages are not yet covered by one. Blank: not by message count.").optional(),
+  every_tokens: z.number().int().min(1).describe("Store a background checkpoint summary once the uncovered turns hold about this many tokens. Blank: not by token count.").optional(),
+}).readonly();
 
 export const TurnSummaryOptionsSchema = sparseObject({}).readonly();
 

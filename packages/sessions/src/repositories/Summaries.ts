@@ -7,6 +7,9 @@ export interface ISessionSummaryRepository {
 
   revisions(sessionId: string, timelineId: string): Promise<readonly SessionSummary[]>;
 
+  /** The checkpoints of the timeline whose covered turns all lie in `turnIds`, newest revision first. */
+  coveringTurns(sessionId: string, timelineId: string, turnIds: readonly string[]): Promise<readonly SessionSummary[]>;
+
   addTurnSummary(summary: SessionTurnSummary): Promise<void>;
 
   turnSummary(turnId: string, timelineId: string): Promise<SessionTurnSummary | null>;

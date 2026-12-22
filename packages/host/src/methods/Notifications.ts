@@ -198,6 +198,7 @@ export async function sessionContextOf(host: OpsHost, rows: readonly Notificatio
       if (session === null) continue;
       const bound = await env.uow.sessionProjects.get(id);
       const project = bound === null ? null : await env.uow.projects.get(session.tenant, bound.projectId);
+      // Children resolve to SubAgent first; Council is the session-kind label of the council parent only.
       const kind = session.parentSessionId !== null ? NotificationSessionKind.SubAgent
         : isCouncilConversation(session) ? NotificationSessionKind.Council
         : project !== null ? NotificationSessionKind.Project

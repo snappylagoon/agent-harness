@@ -180,7 +180,7 @@ export async function* executeClaimed(
         if (workflow.settings !== undefined) request = { ...request, settings: workflow.settings };
       }
     }
-    const policy = journalPolicyOf(runtime !== null ? graphKind(runtime.graph) : null, config, timeline.id, env.projectTitleForSession?.(session), session.parentSessionId !== null);
+    const policy = journalPolicyOf(runtime !== null ? graphKind(runtime.graph) : null, config, timeline.id, env.projectTitleForSession?.(session), session.parentSessionId !== null /* child */);
     const title = policy.title && turn.trigger !== TurnTrigger.JobResult && await needsAutomaticTitle(env, session);
     if (!title) {
       config = { ...config, operations: { ...config.operations, title: { ...config.operations?.title, enabled: false } } };

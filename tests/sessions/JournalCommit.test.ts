@@ -357,19 +357,25 @@ describe("what a run projects", () => {
     expect(world.unit.ledger).toEqual([`${one.run.id}:1`]);
   });
 
-  test("a policy projects only what its kind projects and its settings switch on", () => {
+  test.each([
+    ["plain chat", null, false, false, { title: false, summary: false }],
+    ["chat with a graph kind", ["title", "memory"], false, false, { title: true, summary: false, memory: true }],
+    ["sub-agent child", null, true, false, { title: false, summary: true }],
+    ["council member (a child like any sub-agent)", null, true, false, { title: false, summary: true }],
+    ["child with projectTitle", null, true, true, { title: true, summary: true }],
+  ] as const)("journalPolicyOf: %s", (_name, projects, child, projectTitle, expected) => {
+    const kind = projects === null ? null : ({ projects: new Set(projects) } as never);
+    const config = { operations: { title: { enabled: true }, memory: { enabled: true } } } as never;
+    expect(journalPolicyOf(kind, config, "tl", projectTitle, child)).toMatchObject({ ...expected, timelineId: "tl" });
+  });
+
+  test("a policy takes its memory settings from the config", () => {
     const kind = { projects: new Set(["title", "memory"]) } as never;
-    const on = journalPolicyOf(kind, { operations: { title: { enabled: true }, memory: { enabled: true, options: { max_items: 3 } } } } as never, "tl");
-    expect(on).toMatchObject({ title: true, summary: false, memory: true, maxItems: 3, timelineId: "tl" });
+    const on = journalPolicyOf(kind, { operations: { memory: { enabled: true, options: { max_items: 3 } } } } as never, "tl");
+    expect(on).toMatchObject({ memory: true, maxItems: 3 });
     const off = journalPolicyOf(kind, {} as never, "tl");
     expect(off).toMatchObject({ title: false, memory: false, maxItems: null, memoryLabelsMode: "create", memoryKinds: null });
     expect(journalPolicyOf(kind, { operations: { memory: { options: { labels: { mode: "existing" } } } } } as never, "tl").memoryLabelsMode).toBe("existing");
-    expect(journalPolicyOf(null, { operations: { title: { enabled: true } } } as never, "tl").title).toBe(false);
-  });
-
-  test("a delegate with no graph kind keeps the compaction separator; a plain null-kind session does not", () => {
-    expect(journalPolicyOf(null, {} as never, "tl", false, true).summary).toBe(true);
-    expect(journalPolicyOf(null, {} as never, "tl").summary).toBe(false);
   });
 });
 

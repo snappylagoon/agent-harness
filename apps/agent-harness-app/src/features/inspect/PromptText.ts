@@ -10,7 +10,7 @@ export type PromptStep = { readonly step: number; readonly digest: string | null
 const CHARS_PER_TOKEN = 4;
 
 /** The token estimate of a text: its length over four, rounded up. */
-export const estimateTokens = (text: string): number => Math.ceil(text.length / CHARS_PER_TOKEN);
+export const partTokenGuess = (text: string): number => Math.ceil(text.length / CHARS_PER_TOKEN);
 
 /** The last step of the chosen turn (the newest turn when none is chosen) and the digest of its stored prompt; null when the turn made no model call. */
 export function promptStepOf(inspect: InspectResult, turnId: string | null): PromptStep | null {

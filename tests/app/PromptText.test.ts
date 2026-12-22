@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { estimateTokens, formatPrompt, promptStepOf, type PromptSnapshotView } from "@agent-harness/app/features/inspect/PromptText";
+import { partTokenGuess, formatPrompt, promptStepOf, type PromptSnapshotView } from "@agent-harness/app/features/inspect/PromptText";
 import type { InspectResult } from "@agent-harness/app/features/inspect/InspectPanel";
 
 const step = (n: number, promptDigest: string | null) => ({ step: n, promptDigest });
@@ -18,9 +18,9 @@ describe("promptStepOf", () => {
   });
 });
 
-describe("estimateTokens", () => {
+describe("partTokenGuess", () => {
   test.each([["", 0], ["abcd", 1], ["abcde", 2]])("%p is %p tokens", (text, tokens) => {
-    expect(estimateTokens(text)).toBe(tokens);
+    expect(partTokenGuess(text)).toBe(tokens);
   });
 });
 

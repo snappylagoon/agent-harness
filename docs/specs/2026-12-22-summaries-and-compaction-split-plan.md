@@ -1,6 +1,6 @@
 # Split summaries and compaction into two operations: reviewed plan
 
-Status: Plan, reviewed against the code on 2026-12-22. Phase 1 built (aspect `compaction`, `compaction.context`, settings read fallback, sessions and agent reads, docs); Phase 2 built (checkpoint fields, branching copy, cadence options, producer job; the host does not set `SessionEnv.startCheckpoint` yet and no bus event is published); phases 3 and 4 not built. Phase 1 is the decision asked for ("two separate operations"). Phases 2 to 4 are optional and each needs its own go-ahead.
+Status: Plan, reviewed against the code on 2026-12-22. Phase 1 built (aspect `compaction`, `compaction.context`, settings read fallback, sessions and agent reads, docs); Phase 2 built (checkpoint fields, branching copy, cadence options, producer job; the host does not set `SessionEnv.startCheckpoint` yet and no bus event is published); Phase 3 built (AiContextCompacted, availableSummaries hydrated at turn start, the Compact node stages, `prune_tool_outputs` default off, journal separator; the PostCompact hook does not fire for AiContextCompacted yet); phase 4 not built. Phase 1 is the decision asked for ("two separate operations"). Phases 2 to 4 are optional and each needs its own go-ahead.
 
 ## Goal
 

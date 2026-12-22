@@ -1,10 +1,9 @@
 
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { type AiCallError, isAiCallError, type AiTurn, AiMessageSchema, AiRole, aiIsDisplayOnlyPart, type AiMessage } from "@agent-harness/core";
+import { type AiCallError, isAiCallError, type AiTurn, AiMessageSchema, AiRole, type AiMessage } from "@agent-harness/core";
 import { isAiTurn, log } from "@agent-harness/core/generation/index";
 import { AiReasoningEffort } from "@agent-harness/core/generation/Settings";
 import type { AiResolvedTextSettings } from "@agent-harness/core/generation/Settings";
-import type { AiToolResult } from "@agent-harness/core/Messages";
 import type { AiModelCapabilities } from "@agent-harness/core/models/Capabilities";
 import { AiToolErrorKind, AiToolErrorSchema } from "../tools/Contract";
 import { ModelInputSchema } from "../records/ModelInput";
@@ -14,6 +13,7 @@ import type { AiResolvedRecoverySettings } from "../records/AgentConfig";
 import { aiAgentContextCalls } from "../records/Context";
 import type { AiAgentContext } from "../records/Context";
 import { AiToolErroredSchema, stepMessage } from "../records/Messages";
+import { CHARS_PER_TOKEN, FILL, KEEP_CHARS, messageText, shrinkToolResults } from "./Shrink";
 import { callModel } from "./ModelCall";
 import { emitEvent } from "./Step";
 import type { AiGraphStep } from "./Step";
@@ -23,9 +23,7 @@ export const CONTEXT_WINDOW = "context_window_exceeded";
 export const OVERFLOW = "context_overflow";
 const E = AiReasoningEffort;
 const EFFORTS: readonly AiReasoningEffort[] = [E.Off, E.Low, E.Medium, E.High, E.XHigh, E.Max];
-export const CHARS_PER_TOKEN = 4;
-const FILL = 0.8;
-export const KEEP_CHARS = 2_000;
+export { CHARS_PER_TOKEN, KEEP_CHARS };
 
 export function recoverable(error: AiCallError, recovery: AiResolvedRecoverySettings): boolean {
   if (error.code === TRUNCATED) {
@@ -207,77 +205,18 @@ async function shrunkRetry(
 }
 
 export function shrink(request: ModelInput, window: number | null): readonly [ModelInput, Record<string, number>] | null {
-  const sizes = new Map<string, number>();
-  for (const message of request.messages) {
-    if (message.role === AiRole.TOOL) {
-      for (const part of message.content) {
-        if (part.kind === "tool_result") {
-          sizes.set(part.toolUseId, part.output.length);
-        }
-      }
-    }
-  }
-  if (sizes.size === 0) {
-    return null;
-  }
-  const sizeList = [...sizes.values()];
-  const toolChars = sizeList.reduce((a, b) => a + b, 0);
-  let total = toolChars + request.messages.reduce((sum, message) => sum + messageText(message).length, 0);
-  total += request.system !== null ? messageText(request.system).length : 0;
   let room: number | null = null;
   if (window !== null) {
     const reserve = request.settings.kind === "text" ? request.settings.maxOutputTokens : 0;
     room = Math.trunc(Math.max(window - reserve, 0) * CHARS_PER_TOKEN * FILL);
   }
-  const need = room !== null && total > room ? total - room : Math.floor(toolChars / 2);
-  const cap = Math.max(level([...sizeList].sort((a, b) => b - a), need), KEEP_CHARS);
-  const cut: Record<string, number> = {};
-  const messages: AiMessage[] = [];
-  for (const message of request.messages) {
-    if (message.role !== AiRole.TOOL) {
-      messages.push(message);
-      continue;
-    }
-    const content = message.content.map((part) => {
-      if (part.kind === "tool_result" && part.output.length > cap) {
-        cut[part.toolUseId] = part.output.length - cap;
-        const shortened: AiToolResult = { ...part, output: cutText(part.output, cap) };
-        return shortened;
-      }
-      return part;
-    });
-    messages.push(AiMessageSchema.parse({ ...message, content }));
-  }
-  if (Object.keys(cut).length === 0) {
+  const extraChars = request.system !== null ? messageText(request.system).length : 0;
+  const shrunk = shrinkToolResults(request.messages, { extraChars, room });
+  if (shrunk === null) {
     return null;
   }
-  return [ModelInputSchema.parse({ ...request, messages }), cut];
+  return [ModelInputSchema.parse({ ...request, messages: shrunk[0] }), shrunk[1]];
 }
-
-function messageText(message: AiMessage): string {
-  return message.content
-    .filter((part) => part.kind === "text" && !aiIsDisplayOnlyPart(part))
-    .map((part) => (part.kind === "text" ? part.text : ""))
-    .join("\n");
-}
-
-function level(sizes: readonly number[], need: number): number {
-  for (let k = 1; k <= sizes.length; k += 1) {
-    const cap = Math.floor((sizes.slice(0, k).reduce((a, b) => a + b, 0) - need) / k);
-    if (k === sizes.length || cap >= (sizes[k] as number)) {
-      return Math.max(cap, 0);
-    }
-  }
-  return 0;
-}
-
-function cutText(output: string, cap: number): string {
-  const head = output.slice(0, Math.floor(cap / 2));
-  const tail = output.slice(output.length - (cap - Math.floor(cap / 2)));
-  const gone = output.length - cap;
-  return `${head}\n\n[... ${gone} of ${output.length} characters cut here to fit the model's context window ...]\n\n${tail}`;
-}
-
 
 function any(): boolean {
   return true;

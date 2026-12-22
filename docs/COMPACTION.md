@@ -113,6 +113,29 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 - A session that switches harness between turns is therefore consistent: the transcript is ours and whole; each harness is shown
   the part it needs.
 
+## Stages: the Compact node
+
+`Compact` (`packages/agent/src/default/nodes/Compact.ts`) wraps `Summarize` in stages. It reads `context.availableSummaries` (stored checkpoints) and writes an `AiContextCompacted` record (`activeSummaryId`, `covers`, `tokensBefore`, `tokensAfter`, `shrunkToolUseIds`, `dedupedSkills`). `AiSummarized` stays readable and is still written by the summarizer.
+
+| State | Meaning | Next |
+|---|---|---|
+| `measuring` | start | `under_threshold` (fits: no output) or `still_over` |
+| `still_over` | over the threshold | `checkpoint_ready` (stage 1 bound a checkpoint, or stage 2 shrunk) or `gap` (nothing left to apply) |
+| `checkpoint_ready` | a stage ran, measure again | `done` (fits) or `still_over` |
+| `gap` | stage 3: `Summarize` for the uncovered gap, chaining `<previous_summary>` from the latest checkpoint | `done` or `summarizer_failed` |
+
+- Stage 1 applies the newest checkpoint whose covered messages all lie before the `keepRecentTurns` boundary and are not covered yet. It makes no call. A checkpoint in `availableSummaries` hides nothing until a record names it.
+- Stage 2 runs only with `prune_tool_outputs` (default off): it cuts tool results older than the recent batches (shared cutter in `engine/Shrink.ts`, also used by the context-window retry) and drops repeated skill payloads. The turn in flight is never touched.
+- Checkpoints bind at turn start (the turn has generated nothing yet), or mid-turn when the window itself is at risk (`bindCheckpoints`).
+
+### How the host wires it
+
+- **Hydration.** At turn start `executeClaimed` (`packages/sessions/src/services/TurnExecute.ts`) lists the stored checkpoints of the active timeline whose covered turns all lie in the history the turn receives (`uow.summaries.coveringTurns`, then `availableCheckpoints` in `CheckpointHydrate.ts`: newest revision first, with the ids of the covered messages). They go into `context.availableSummaries`. A checkpoint of another timeline, or one that covers a turn outside the history (for example cut off by the `window` strategy), is not listed. Listing hides nothing: the messages the model sees are the same until an `AiContextCompacted` record names a checkpoint. A resumed turn is not hydrated.
+- **The node.** `compactionNode` (sessions) and `compactedLoop` (plugin-agent) build `Compact` named `compaction`. `prune_tool_outputs` comes from `operations.compaction.options` and is off by default, so with default settings the model input is unchanged. `/compact` and the by-hand summary still use `Summarize` (`compactContext`).
+- **Journal.** An `AiContextCompacted` message adds a `compacted` separator to the turn (`projectCompaction`, `JournalProjection.ts`): `tokensBefore` and `tokensAfter` (shown as from > to), `summaryId` and `revision` of the applied checkpoint (null for a shrink only), placement `before` the work of the turn or `during` it. It adds no summary row: the checkpoint is already stored. A stage 3 summary still produces a `summaries.session` run and a summary row as before. It is projected only where the session journals summaries.
+- **Trace.** The trace of a turn shows a `summary` span for each `AiContextCompacted` record, next to the separator.
+- **Not yet.** The `PostCompact` hook is emitted from the `summaries.session` operation event; no hook fires for an `AiContextCompacted` record yet.
+
 ## Configuration
 
 | Where | What |
@@ -120,7 +143,7 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 | `registryAgent(ctx, { compaction })` | on by default for our own loop; `false` off; `{ overRatio, over, keepRecentTurns, keepRecentBatches, counter }`. Ignored for a CLI harness. |
 | `conversationGraph({ summarizeOver, summarizeOverRatio, keepRecentTurns, keepRecentBatches, counter })` | `summarizeOver: null` with no ratio: never |
 | `new Summarize({ over, overRatio, keepRecentTurns, keepRecentBatches, counter, count, required })` | `count` replaces the whole size (the provider's count too) |
-| session settings `operations.compaction` (operation `compaction.context`) | `options.over_ratio`, `summarize_over_tokens`, `keep_recent_turns`, `keep_recent_batches`, `window_tokens` and the history `strategy` (`window` or `summarize`). It holds no model and no prompt: the model, prompt and budget stay on `summaries.session`. Stored settings with these fields under `operations.summaries` (aspect or `session` operation) are still read when `operations.compaction` has no value; writes go to `operations.compaction` (`compactionFromLegacy`, `packages/agent/src/records/Settings.ts`) |
+| session settings `operations.compaction` (operation `compaction.context`) | `options.over_ratio`, `summarize_over_tokens`, `keep_recent_turns`, `keep_recent_batches`, `prune_tool_outputs`, `window_tokens` and the history `strategy` (`window` or `summarize`). It holds no model and no prompt: the model, prompt and budget stay on `summaries.session`. Stored settings with these fields under `operations.summaries` (aspect or `session` operation) are still read when `operations.compaction` has no value; writes go to `operations.compaction` (`compactionFromLegacy`, `packages/agent/src/records/Settings.ts`) |
 | `operations.summaries` | `enabled` (the compaction switch: compaction runs only while it is on) and `guidance` |
 | `operations.summaries.operations.session` | the executors, prompt and budget of the summarising call. Its `enabled` is the compaction switch: it is independent of `operations.summaries.operations.turn.enabled` (per-turn summaries). The master `operations.summaries.enabled: false` still turns both off |
 | the timeout of a summary | `SUMMARY_ATTEMPT_TIMEOUT_MS` (10 minutes, `agent/operations/RunOperation.ts`) for each attempt of the compaction summary and of the per-turn summary. Other operations keep 60 seconds. The model call itself can still be cut shorter by the provider's own read timeout (`connection.read_timeout`) |

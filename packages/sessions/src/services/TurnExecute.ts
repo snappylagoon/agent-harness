@@ -1,5 +1,7 @@
 
 import { AiAgentEventKind, AiMessageSource, type AiAgent, type AiAgentConfig, aiMessageWithTurnNote, operationSettings, type AiAgentResponse, type AiAgentRun } from "@agent-harness/agent";
+import type { AiAgentContext } from "@agent-harness/agent/records/Context";
+import { availableCheckpoints } from "../CheckpointHydrate";
 import { AiMessageAppendedEventSchema, type AiAgentEvent } from "@agent-harness/agent/events/Kinds";
 import type { IAiDelegateRunner } from "@agent-harness/agent/Delegates";
 import type { AiRecall } from "@agent-harness/agent/records/Recall";
@@ -356,13 +358,14 @@ export async function* executeClaimed(
     if (resumed) {
       agentRun = (await resumption(env, made, turn, history, request, effective, events.seq, hookScope)).run;
     } else {
-      let context = null;
+      let context: AiAgentContext | null = null;
       if (history.length > 0) {
         const rebuilt = await made.contextFrom(history, { conversationId: sessionId.replaceAll("-", "") });
         if (isAiCallError(rebuilt)) {
           throw new SessionRefused("history_unusable", `the stored history cannot be continued: ${rebuilt.message}`);
         }
-        context = rebuilt;
+        const stored = await uow.summaries.coveringTurns(sessionId, timeline.id, handed.map(([earlier]) => earlier.id));
+        context = { ...rebuilt, availableSummaries: availableCheckpoints(stored, handed) };
       }
       const permissions = aiPermissionSettingsNarrowed(made.defaults.permissions, effective.permissions);
       if (workflow?.recordInputBeforePrepare && !run.signal.aborted) {

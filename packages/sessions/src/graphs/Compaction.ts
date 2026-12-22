@@ -1,6 +1,6 @@
 import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO } from "@agent-harness/agent/default/Defaults";
 import { defaultGraph } from "@agent-harness/agent/default/graphs/index";
-import { Afterwards, CatalogCheck, FactExtraction, GENERATE, MemoryRecall, Summarize, TurnSummary } from "@agent-harness/agent/default/nodes/index";
+import { Afterwards, CatalogCheck, Compact, FactExtraction, GENERATE, MemoryRecall, TurnSummary } from "@agent-harness/agent/default/nodes/index";
 import { isFinalAnswer } from "@agent-harness/agent/default/Rules";
 import { operationSettings, type AiGraph, END, to } from "@agent-harness/agent";
 import { OPERATIONS } from "@agent-harness/core";
@@ -21,17 +21,18 @@ export function summarisesHistory(config: SessionConfig): boolean {
   return summariesOf(config).enabled && compactionOf(config).options.strategy === HistoryStrategy.Summarize;
 }
 
-export function compactionNode(config: SessionConfig): Summarize | null {
+export function compactionNode(config: SessionConfig): Compact | null {
   const summary = summariesOf(config);
   if (!summary.enabled) {
     return null;
   }
   const options = compactionOf(config).options;
-  return new Summarize({
+  return new Compact({
     over: options.summarize_over_tokens ?? null,
     overRatio: options.over_ratio ?? OVER_RATIO,
     keepRecentTurns: Math.max(1, options.keep_recent_turns ?? KEEP_RECENT_TURNS),
     keepRecentBatches: options.keep_recent_batches || KEEP_RECENT_BATCHES,
+    pruneToolOutputs: options.prune_tool_outputs ?? false,
     name: "compaction",
   });
 }

@@ -1,5 +1,6 @@
 export * from "./AgentConfig";
 export * from "./Calls";
+export * from "./Checkpoint";
 export * from "./Cause";
 export * from "./Context";
 export * from "./Messages";

@@ -15,6 +15,8 @@ import type { MessageAttachment, UserMessageView } from "../features/attachments
 
 export type TurnView = {
   readonly turnId: string;
+  /** A tool result in this view is clipped: the whole turn is read (`turns.get`) when a work drawer of it opens. */
+  readonly clipped?: boolean;
   readonly state: TurnStage;
   readonly live: boolean;
   readonly userText: string;
@@ -71,6 +73,8 @@ export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
     endedAt: live.endedAt,
   };
 }
+
+export const clippedNote = (bytes: number): string => `\n… clipped: ${bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`} in full. Open the work steps to load it.`;
 
 const timeOf = (stamp: string | null): number | null => (stamp === null || Number.isNaN(Date.parse(stamp)) ? null : Date.parse(stamp));
 
@@ -222,7 +226,9 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
         const useId = asString(pick(part, "toolUseId", "tool_use_id"));
         const found = Object.values(tools).find((tool) => tool.toolUseId === useId);
         if (part["kind"] === "tool_result" && found !== undefined && found.output === null) {
-          tools[found.callId] = { ...found, output: asString(part["output"]), isError: pick(part, "isError", "is_error") === true };
+          const bytes = pick(part, "outputBytes", "output_bytes");
+          const output = asString(part["output"]);
+          tools[found.callId] = { ...found, output: typeof bytes === "number" ? output + clippedNote(bytes) : output, isError: pick(part, "isError", "is_error") === true, ...(typeof bytes === "number" ? { outputBytes: bytes } : {}) };
         }
       }
     }
@@ -253,6 +259,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     parts,
     partTimes,
     tools,
+    ...(Object.values(tools).some((tool) => tool.outputBytes !== undefined) ? { clipped: true } : {}),
     streaming: "",
     reasoning: "",
     error: item.turn.errorMessage ?? item.turn.causeMessage ?? null,

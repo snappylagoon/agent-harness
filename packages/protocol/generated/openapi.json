@@ -20096,8 +20096,30 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "The last depth read, as a string",
+              "description": "The last depth read, as a string: with order asc the page starts after it, with order desc the page ends before it",
               "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "asc (the default) reads from the oldest turn; desc reads the newest turns first, one page at a time, and the items of a page are still oldest first",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "lean",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "true: a tool call whose result its tool message repeats exactly has `call.result` null (the reader takes it from the message), and a tool result longer than 1024 characters is clipped to them with `output_bytes` set to its full size; turns.get has every result whole. Most of the bytes of a tool-heavy turn",
+              "type": "boolean"
             }
           },
           {
@@ -83809,6 +83831,11 @@
               },
               "is_error": {
                 "type": "boolean"
+              },
+              "output_bytes": {
+                "description": "Set only when `output` was clipped (a lean transcript read): the size of the whole output in bytes. turns.get has it whole.",
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": [

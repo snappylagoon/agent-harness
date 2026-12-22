@@ -21,6 +21,7 @@ import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import { TurnChip } from "../changes/TurnChip";
 import { useNearViewport } from "./useNearViewport";
 import { usePublishBusy } from "./TurnBusy";
+import { useFullTurn } from "./useFullTurn";
 import { probeRender } from "../../lib/RenderProbe";
 
 
@@ -55,7 +56,17 @@ export type TurnCardProps = {
 export { turnSpinnerStatus } from "../../feed/TurnWork";
 
 
-function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null, beforeAnswer, councilRun, reserve = false }: TurnCardProps) {
+/** A turn with clipped tool results reads its whole self when a work drawer opens; any other turn is drawn as it is. */
+function TurnCardView(props: TurnCardProps) {
+  return props.view.clipped === true ? <ClippedTurnCard {...props} /> : <TurnCardBody {...props} />;
+}
+
+function ClippedTurnCard(props: TurnCardProps) {
+  const view = useFullTurn(props.sessionId, props.view);
+  return <TurnCardBody {...props} view={view} />;
+}
+
+function TurnCardBody({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null, beforeAnswer, councilRun, reserve = false }: TurnCardProps) {
   probeRender(`turn:${view.turnId}`);
   usePublishBusy(sessionId, isLast, busy);
   const [editing, setEditing] = useState<string | null>(null);

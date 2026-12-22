@@ -120,6 +120,16 @@ function withoutRepeatedResults(turn: TranscriptTurnOf, messages: readonly { rea
   });
 }
 
+/** A lean read sends no more than this much of a tool result; the rest comes from `turns.get`. */
+export const LEAN_OUTPUT_CHARS = 1024;
+
+function clipped<T extends { readonly kind: string }>(part: T): T {
+  const result = part as unknown as { readonly kind: string; readonly output?: unknown };
+  if (result.kind !== "tool_result" || typeof result.output !== "string" || result.output.length <= LEAN_OUTPUT_CHARS) return part;
+  const cut = result.output.charCodeAt(LEAN_OUTPUT_CHARS - 1) >= 0xd800 && result.output.charCodeAt(LEAN_OUTPUT_CHARS - 1) <= 0xdbff ? LEAN_OUTPUT_CHARS - 1 : LEAN_OUTPUT_CHARS;
+  return { ...part, output: result.output.slice(0, cut), outputBytes: Buffer.byteLength(result.output) };
+}
+
 export function transcriptTurnView(turn: TranscriptTurnOf, options: { readonly lean?: boolean } = {}): TranscriptTurnOf {
   const shown = new Set(["text", "reasoning", "tool_use", "tool_result", "file"]);
   const nonRetryableCalls = new Set(
@@ -149,10 +159,11 @@ export function transcriptTurnView(turn: TranscriptTurnOf, options: { readonly l
     .filter((entry) => entry.message.role.sent && !hidden.has(entry.id) && (entry.message.id === null || !hidden.has(entry.message.id)))
     .map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.filter((part) => shown.has(part.kind)) } }))
     .filter((entry) => entry.message.content.length > 0);
+  if (options.lean !== true) return { ...turn, messages: messages as never };
   return {
     ...turn,
-    messages: messages as never,
-    ...(options.lean === true ? { toolCalls: withoutRepeatedResults(turn, messages as never) } : {}),
+    messages: messages.map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.map(clipped) } })) as never,
+    toolCalls: withoutRepeatedResults(turn, messages as never),
   };
 }
 

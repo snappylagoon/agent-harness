@@ -16,6 +16,14 @@ export function setDrawerOpen(drawerId: string, open: boolean): void {
   for (const notify of [...watchers]) notify();
 }
 
+const anyOpen = (turnId: string): boolean => {
+  for (const [drawerId, open] of choices) if (open && drawerId.startsWith(`${turnId}:`)) return true;
+  return false;
+};
+
+/** A work drawer of this turn is open (a drawer id is `<turn id>:<part index>`). */
+export const useAnyDrawerOpen = (turnId: string): boolean => useSyncExternalStore(watch, () => anyOpen(turnId), () => false);
+
 export const useDrawerOpen = (drawerId: string): boolean => useSyncExternalStore(watch, () => drawerOpen(drawerId), () => false);
 
 export function resetDrawers(): void {

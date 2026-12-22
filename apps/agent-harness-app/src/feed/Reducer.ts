@@ -28,6 +28,8 @@ export type ToolView = {
   readonly access: string | null;
   readonly decidedBy: string | null;
   readonly reason: string | null;
+  /** Set when `output` is only the start of the result (a lean read): the size of the whole output in bytes. */
+  readonly outputBytes?: number;
 };
 
 export type Part =

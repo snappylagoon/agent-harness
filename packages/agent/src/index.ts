@@ -1,7 +1,7 @@
 export { aiToolCallStateTerminal } from "./tools/Call";
 
 export { AiAgent } from "./Agent";
-export type { AiAgentOptions, AiRequestOptions, AiResumeOptions } from "./Agent";
+export type { AiAgentConfigInput, AiAgentOptions, AiRequestOptions, AiResumeOptions } from "./Agent";
 export { decimalAdd, decimalShares } from "./records/Money";
 export { AiAgentIdentitySchema } from "./AgentIdentity";
 export type { AiAgentIdentity } from "./AgentIdentity";

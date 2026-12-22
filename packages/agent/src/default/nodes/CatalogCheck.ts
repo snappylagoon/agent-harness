@@ -10,7 +10,7 @@ import { OPERATIONS } from "@agent-harness/core";
 import { catalogEntries, catalogLoaded, selectTools } from "../../Catalog";
 import type { AiGraphStep } from "../../engine/Step";
 import type { AiAgentContext } from "../../records/Context";
-import type { OperationRun } from "@agent-harness/core/operations/Run";
+import type { OperationRun } from "@agent-harness/core";
 import type { AiCatalogSelected, AiSkillsSuggested, AiToolsLoaded } from "../../records/Catalog";
 import {
   CatalogSkipped,

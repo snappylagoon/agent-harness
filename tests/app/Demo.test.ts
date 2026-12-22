@@ -209,3 +209,74 @@ describe("demo backend: git.* working tree", () => {
     await expect(client.git.branches.create({ target: target(session), repo: repo.path, name: "bad..name" })).rejects.toMatchObject({ code: "invalid_input" });
   });
 });
+
+describe("demo backend: git.pr.* pull requests", () => {
+  const t = (sessionId: string) => ({ sessionId });
+  const withRepo = async (path = String.raw`C:\Work\shop-repo`) => {
+    const { client } = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [path] });
+    const session = (await client.sessions.create({ title: "In shop", project: project.id })).session.id;
+    const repo = (await client.git.status({ target: t(session) })).repos[0]!;
+    return { client, target: t(session), repo: repo.path, branch: repo.branch };
+  };
+  const open = async () => {
+    const world = await withRepo();
+    const current = await world.client.git.pr.current({ target: world.target, repo: world.repo });
+    if (current.status !== "ok") throw new Error(`no pull request: ${current.status} on ${world.branch}`);
+    return { ...world, pr: current.pr };
+  };
+  const valid = (method: "git.pr.current" | "git.pr.checks" | "git.pr.comments" | "git.pr.create", value: unknown): boolean =>
+    METHODS[method].result.safeParse(toWire(METHODS[method].result, value)).success;
+
+  test("current, checks and comments answer the protocol shape: #1562, linked issues, about 35 checks, human and bot threads", async () => {
+    const { client, target, repo, pr } = await open();
+    expect(valid("git.pr.current", { status: "ok", pr })).toBe(true);
+    expect([pr.number, pr.mergeStateStatus, pr.linkedIssues.map((one) => one.number)]).toEqual([1562, "BEHIND", [41, 37]]);
+    const checks = await client.git.pr.checks({ target, repo, prNumber: pr.number });
+    expect(valid("git.pr.checks", checks)).toBe(true);
+    expect([checks.checks.length, pr.counts.failing, pr.counts.pending]).toEqual([35, 2, 1]);
+    const comments = await client.git.pr.comments({ target, repo, prNumber: pr.number });
+    expect(valid("git.pr.comments", comments)).toBe(true);
+    expect(comments.threads.some((thread) => thread.comments.some((one) => one.isBot))).toBe(true);
+    expect(comments.threads.some((thread) => thread.isResolved)).toBe(true);
+    expect(comments.threads.some((thread) => thread.isOutdated)).toBe(true);
+    expect(comments.threads.some((thread) => thread.path === "src/index.ts" && thread.line === 12)).toBe(true);
+  });
+
+  test("update_branch makes the pull request CLEAN, comment and resolve_thread change the threads, merge sets MERGED", async () => {
+    const { client, target, repo, pr } = await open();
+    const call = { target, repo, prNumber: pr.number };
+    await client.git.pr.updateBranch(call);
+    await client.git.pr.comment({ ...call, body: "A reply", replyToThreadId: "thread-1" });
+    await client.git.pr.comment({ ...call, body: "A new comment" });
+    await client.git.pr.resolveThread({ ...call, threadId: "thread-1", resolved: true });
+    const threads = (await client.git.pr.comments(call)).threads;
+    expect(threads.find((thread) => thread.id === "thread-1")).toMatchObject({ isResolved: true });
+    expect(threads.find((thread) => thread.id === "thread-1")!.comments.length).toBe(3);
+    const refreshed = await client.git.pr.current({ target, repo });
+    expect(refreshed.status === "ok" && refreshed.pr.mergeStateStatus).toBe("CLEAN");
+    await client.git.pr.merge({ ...call, method: "squash" });
+    const merged = await client.git.pr.current({ target, repo });
+    expect(merged.status === "ok" && merged.pr.state).toBe("MERGED");
+    await expect(client.git.pr.merge({ ...call, method: "merge" })).rejects.toMatchObject({ code: "git_failed" });
+  });
+
+  test("a repo folder that ends with -noforge-repo is unavailable (no_remote)", async () => {
+    const { client, target, repo } = await withRepo(String.raw`C:\Work\shop-noforge-repo`);
+    expect(await client.git.pr.current({ target, repo })).toMatchObject({ status: "unavailable", reason: "no_remote" });
+  });
+
+  test("a repo folder that ends with -nopr-repo has none, and create opens a pull request", async () => {
+    const { client, target, repo } = await withRepo(String.raw`C:\Work\shop-nopr-repo`);
+    expect(await client.git.pr.current({ target, repo })).toMatchObject({ status: "none", defaultBranch: "main" });
+    const created = await client.git.pr.create({ target, repo, title: "New", body: "b", draft: true });
+    expect(valid("git.pr.create", created)).toBe(true);
+    expect(await client.git.pr.current({ target, repo })).toMatchObject({ status: "ok", pr: { title: "New", state: "DRAFT" } });
+  });
+
+  test("a turn that runs refuses merge with turn_in_progress", async () => {
+    const { client, target, repo, pr } = await open();
+    await client.turns.start({ sessionId: target.sessionId, message: "hello" });
+    await expect(client.git.pr.merge({ target, repo, prNumber: pr.number, method: "merge" })).rejects.toMatchObject({ code: "turn_in_progress" });
+  });
+});

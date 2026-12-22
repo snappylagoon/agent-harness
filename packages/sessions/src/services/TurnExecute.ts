@@ -8,7 +8,7 @@ import type { AiRecall } from "@agent-harness/agent/records/Recall";
 import { budgeted } from "@agent-harness/agent/records/Recall";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsNarrowed, type AiPermissionSettings } from "@agent-harness/agent";
-import { type AiCaller, AiRole, aiMessageFromText, OPERATIONS, TurnTrigger, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
+import { type AiCaller, AiRole, aiMessageFromText, MEMORY_TIMING, OPERATIONS, TurnTrigger, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
 import { aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
@@ -16,6 +16,7 @@ import { SessionApprover } from "../Answers";
 import { isBuiltAgent } from "../Agents";
 import { holdTurnUnit } from "../TurnUnits";
 import { needsAutomaticTitle, recordTitleFromInput, runAfterTurn } from "./SessionSideCalls";
+import { startFactsAfterTurn } from "./SessionFactsJob";
 import { fittedTurns } from "../Context";
 import { SessionRefused } from "../Errors";
 import { graphKind } from "../graphs/Kinds";
@@ -28,7 +29,7 @@ import { turnServices } from "../TurnServices";
 import { SkillLoadedEventSchema, TurnSeparatorEventSchema } from "../Events";
 import { recallCandidates, recallPolicy } from "../Recall";
 import type { Session, SessionTimeline, SessionTurn, SessionTurnTrace } from "../records";
-import { newSessionTurnTrace, sessionTurnResuming } from "../records";
+import { SessionTurnState, newSessionTurnTrace, sessionTurnResuming } from "../records";
 import { type TurnSeparator, type WorkspaceFolderFact, branchedFromOf, factsOfLast, reasoningOf, separatorsFor, workspaceOfTurn } from "../Separators";
 import { withoutMemory } from "../SettingsLadder";
 import { trustedWakeOf, withTrustedWake } from "./TrustedWake";
@@ -468,6 +469,9 @@ export async function* executeClaimed(
   endFeed(env, turnId, closed.state);
   if (!agent.harness.capabilities.graph) {
     await runAfterTurn(env, agent, done.context, session, journalPolicy, journal, turnId);
+  } else if (journalPolicy.memory && journalPolicy.memoryTiming === MEMORY_TIMING.AfterTurn && closed.state === SessionTurnState.FinalAnswer && done.context !== null) {
+    // The graph has no FactExtraction node for after_turn: the host extracts the facts apart, once the turn is final. The turn does not wait.
+    startFactsAfterTurn(env, { sessionId, turnId, timelineId: timeline.id, agent, agentContext: done.context, policy: journalPolicy });
   }
   await endEdges(env, turnId);
   yield { kind: "turn_result", turn: closed, response: done, nextTurn } satisfies TurnResult;

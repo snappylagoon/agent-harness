@@ -46,7 +46,7 @@ const REPOSITORIES = {
   embeddingJobs: { enqueue: true, get: true, claim: true, releaseClaims: true, lockJobs: true, recordAttempt: true, markDone: true, giveUp: true, requeue: true, statusCounts: true, remove: true, summarySources: true, fileUnitSources: true },
   search: { edges: true, summaries: true, fileUnits: true },
   traces: { add: true, get: true, save: true, ofTurn: true },
-  usage: { record: true, remove: true, totalsOfTurns: true, recordContext: true, contextsOfTurns: true, callsOfTurns: true, reportByOperation: true },
+  usage: { record: true, remove: true, totalsOfTurns: true, recordContext: true, contextsOfTurns: true, recordPromptSnapshot: true, promptSnapshot: true, callsOfTurns: true, reportByOperation: true },
   operationRuns: { insertRun: true, get: true, list: true, recent: true, attemptsFor: true, listAttempts: true, purgeOperationFeatures: true, agreement: true, calibration: true, latencyAndCost: true },
   requests: { add: true, get: true, save: true, move: true, saveWhileQueued: true, locked: true, nextSeq: true, byKey: true, queued: true, answers: true, steers: true, depth: true, ofSession: true, appliedTo: true, expired: true },
   jobs: { add: true, get: true, save: true, listBySession: true, running: true, runningOf: true, finish: true, markLost: true, claimDelivery: true, recordDelivery: true, undelivered: true },

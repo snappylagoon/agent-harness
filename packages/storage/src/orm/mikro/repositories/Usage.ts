@@ -1,14 +1,14 @@
 
 import { decimalAdd } from "@agent-harness/agent";
 import { OPERATION_IDS, OPERATIONS } from "@agent-harness/core";
-import type { SessionMessageContext, SessionMessageUsage, SessionUsageItem } from "@agent-harness/sessions";
+import type { SessionMessageContext, SessionPromptSnapshot, SessionMessageUsage, SessionUsageItem } from "@agent-harness/sessions";
 import {
   type ISessionUsageRepository,
   OperationUsageGroup,
   type UsageTotals,
   usageTotals,
 } from "@agent-harness/sessions/repositories/Usage";
-import { SessionMessageContextEntity, SessionMessageUsageEntity, SessionUsageItemEntity } from "../Entities";
+import { SessionMessageContextEntity, SessionPromptSnapshotEntity, SessionMessageUsageEntity, SessionUsageItemEntity } from "../Entities";
 import type { UsageFilter, UsageRow } from "@agent-harness/sessions/repositories/Turns";
 import type { MikroUnit } from "../Unit";
 import { allOf, inList, select } from "./Support";
@@ -42,6 +42,18 @@ export class MikroSessionUsageRepository implements ISessionUsageRepository {
     }
     context.createdAt ??= this.unit.now();
     await this.unit.insert(SessionMessageContextEntity, context);
+  }
+
+  async recordPromptSnapshot(snapshot: SessionPromptSnapshot): Promise<void> {
+    if ((await this.promptSnapshot(snapshot.tenant, snapshot.digest)) !== null) {
+      return;
+    }
+    snapshot.createdAt ??= this.unit.now();
+    await this.unit.insert(SessionPromptSnapshotEntity, snapshot);
+  }
+
+  async promptSnapshot(tenant: string, digest: string): Promise<SessionPromptSnapshot | null> {
+    return await this.unit.one<SessionPromptSnapshot>(SessionPromptSnapshotEntity, { tenant, digest });
   }
 
   async contextsOfTurns(turnIds: readonly string[]): Promise<SessionMessageContext[]> {

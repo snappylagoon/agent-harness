@@ -52,6 +52,7 @@ export async function callModel(
   const { pass, purpose, node } = options;
   const retryWithout = options.retryWithout ?? null;
   const compose = (context: ModelInput) => roughContextComponents(context, options.systemParts ?? []);
+  const sent = options.systemParts !== undefined && options.systemParts.length > 0 ? options.systemParts : null;
   const announced: Announced = { messageId: null };
 
   const started = async (call: AiCallStarted): Promise<void> => {
@@ -66,6 +67,7 @@ export async function callModel(
       messageId: call.messageId,
       context: request,
       composition: compose(request),
+      systemParts: sent,
     });
   };
 
@@ -92,6 +94,7 @@ export async function callModel(
         address: request.settings.modelId,
         context: request,
         composition: compose(request),
+        systemParts: sent,
       });
     }
     step.cancellation.holding(pending);

@@ -27,14 +27,14 @@ import type { Dict } from "./TypeSettings";
 
 export type StoredTypeSettings = MethodResult<"session_types.settings.get">["settings"];
 
-const ALL_SECTIONS: readonly SectionName[] = ["model", "approvals", "tasks", "automations", "compaction", "memory", "limits", "tools", "browser", "advanced"];
+const ALL_SECTIONS: readonly SectionName[] = ["model", "generation", "approvals", "tasks", "automations", "compaction", "memory", "limits", "tools", "browser", "advanced"];
 const MEMORY_SECTIONS: readonly SectionName[] = ["memory"];
 const COMPACTION_SECTIONS: readonly SectionName[] = ["compaction"];
 const hiding = (...keep: readonly (readonly SectionName[])[]): readonly SectionName[] => ALL_SECTIONS.filter((name) => !keep.some((list) => list.includes(name)));
 
 /** The sections a view lists. Automations are the title operation, which the Title tab has. */
 export const SECTIONS_OF_VIEW: Readonly<Record<string, readonly SectionName[]>> = {
-  [SessionsView.General]: hiding(["model", "approvals", "tasks", "limits", "tools", "browser", "advanced"]),
+  [SessionsView.General]: hiding(["model", "generation", "approvals", "tasks", "limits", "tools", "browser", "advanced"]),
   [SessionsView.Memory]: hiding(MEMORY_SECTIONS),
   [SessionsView.Compaction]: hiding(COMPACTION_SECTIONS),
 };

@@ -34,7 +34,7 @@ import { notifySuccess } from "../../lib/Toast";
 import { useCopied } from "../../lib/UseCopied";
 import { native } from "../../native/Native";
 import { navigate } from "../../router/Router";
-import { ACCESS_CHOICES, NEW_DEFINITION, copyOf, definitionOf, formOf, missingLines, missingText, originLabel, searchTexts, words } from "./Agents";
+import { ACCESS_CHOICES, REASONING_CHOICES, NEW_DEFINITION, copyOf, definitionOf, formOf, missingLines, missingText, originLabel, searchTexts, words } from "./Agents";
 import type { AgentForm, AgentMissing, AgentRow, Definition } from "./Agents";
 import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "../labels/Labels";
 import { ModelText } from "../models/AiIcon";
@@ -274,6 +274,11 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
                   <FieldLabel htmlFor="agent-model">Model</FieldLabel>
                   <ModelPicker id="agent-model" ariaLabel="Model" variant="field" storageKey={FIELD_STORAGE_KEY} value={form.model} emptyLabel="The session's own model" disabled={view} onChange={(address) => set("model", address)} />
                   <FieldDescription>The model the agent asks for. Left empty, the session's own model is used.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="agent-reasoning">Reasoning</FieldLabel>
+                  <ChoiceSelect id="agent-reasoning" value={form.reasoning} disabled={view} options={REASONING_CHOICES} onChange={(reasoning) => set("reasoning", reasoning)} />
+                  <FieldDescription>How hard the agent thinks. Left empty, the session's own level is used.</FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="agent-browser-profile">Browser profile</FieldLabel>

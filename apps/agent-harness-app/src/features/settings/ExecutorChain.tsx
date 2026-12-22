@@ -34,9 +34,10 @@ import type { DecisionOffering, Dict, Executor, OperationScope } from "../operat
 
 export const INHERIT = "inherit";
 const PROVIDER_ORDER = "order";
-const REQUEST_FIELDS = [
-  { key: "max_output_tokens", label: "Max reply", hint: "The most tokens one reply may have.", integer: true, icon: MessageSquareTextIcon },
-  { key: "temperature", label: "Randomness", hint: "Low is steady. High is varied.", integer: false, icon: DicesIcon },
+/** The request settings of a chat executor: `AiTextGenerationSettingsObject` spells them in camelCase and refuses any other key; the other endpoints take none of these. */
+export const REQUEST_FIELDS = [
+  { key: "maxOutputTokens", label: "Max reply", hint: "The most tokens one reply may have.", integer: true, min: 1, max: undefined, icon: MessageSquareTextIcon },
+  { key: "temperature", label: "Randomness", hint: "Low is steady. High is varied. 0 to 1.", integer: false, min: 0, max: 1, icon: DicesIcon },
 ] as const;
 
 /** How each endpoint reads in the list: a plain word and an icon. */
@@ -131,6 +132,7 @@ function ExecutorRow({ index, count, executor, scope, value, onChange, allowed, 
   const name = `Model ${index + 1}`;
   const decisionEntries = useDecisionEntries();
   const isDecision = executor.endpoint === ENDPOINT_KINDS.Decision;
+  const isChat = executor.endpoint === ENDPOINT_KINDS.Chat;
   const patch = (fields: Partial<Record<keyof Executor, unknown>>): void => onChange(patchExecutor(value, scope, index, fields));
   const endpoints = allowed.map((kind) => ({ value: kind, label: implemented.includes(kind) ? faceOf(kind).label : `${faceOf(kind).label} (soon)`, glyph: faceOf(kind).icon, disabled: !implemented.includes(kind) && kind !== executor.endpoint }));
   const order = isDict(executor.provider) && Array.isArray(executor.provider[PROVIDER_ORDER]) ? (executor.provider[PROVIDER_ORDER] as string[]).join(", ") : "";
@@ -168,13 +170,14 @@ function ExecutorRow({ index, count, executor, scope, value, onChange, allowed, 
               }}
             />
           </Knob>
-          {REQUEST_FIELDS.map((field) => (
+          {(isChat ? REQUEST_FIELDS : []).map((field) => (
             <Knob key={field.key} icon={field.icon} label={field.label} hint={field.hint}>
               <NumberBox
                 label={`${name} ${field.label.toLowerCase()}`}
                 value={typeof request[field.key] === "number" ? (request[field.key] as number) : undefined}
                 integer={field.integer}
-                min={0}
+                min={field.min}
+                {...(field.max === undefined ? {} : { max: field.max })}
                 onChange={(next) => {
                   const { [field.key]: _gone, ...rest } = request;
                   void _gone;

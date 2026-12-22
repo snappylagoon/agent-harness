@@ -49,3 +49,15 @@ describe("the agent form keeps the browser profile", () => {
     expect(formOf({ version: 1, agent: "a" }).browserProfile).toBe("");
   });
 });
+
+describe("the reasoning level of an agent", () => {
+  const base = { version: 1, agent: "a", description: "d", instructions: "i", reasoning: "high" };
+  test.each([
+    ["is read into the form", formOf(base).reasoning, "high"],
+    ["is kept when the form is unchanged", definitionOf(formOf(base), base)["reasoning"], "high"],
+    ["is changed by the form", definitionOf({ ...formOf(base), reasoning: "low" }, base)["reasoning"], "low"],
+    ["is removed when the form is empty", "reasoning" in definitionOf({ ...formOf(base), reasoning: "" }, base), false],
+  ])("%s", (_what, actual, expected) => {
+    expect(actual).toBe(expected);
+  });
+});

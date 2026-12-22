@@ -75,3 +75,26 @@ describe("the check of a form", () => {
     expect(credentialProblem(text) !== null).toBe(refused);
   });
 });
+
+describe("the four generation defaults of the catalogue", () => {
+  const cardDefaults: Dict = { default_parameters: { temperature: 0.4, top_p: 0.9 }, reasoning: { default_effort: "medium" } };
+  test.each([
+    ["overrides.defaults.temperature", "0.4"],
+    ["overrides.defaults.top_p", "0.9"],
+    ["overrides.defaults.reasoning", "medium"],
+    ["overrides.defaults.max_output_tokens", ""],
+  ])("a provider model shows %s inherited as %j", (id, inherited) => {
+    expect(inheritedView({}, cardDefaults, {}, {}).find((one) => one.field.id === id)?.inherited).toBe(inherited);
+  });
+
+  test("a provider model writes its own default under overrides.defaults", () => {
+    const specs = LINK_FIELDS.filter((one) => one.id.startsWith("overrides.defaults."));
+    const draft = { "overrides.defaults.max_output_tokens": "2048", "overrides.defaults.temperature": "0.2" };
+    expect(buildPatch(specs, undefined, draft).patch).toEqual({ overrides: { defaults: { max_output_tokens: 2048, temperature: 0.2 } } });
+  });
+
+  test("a randomness above 1 is refused", () => {
+    const specs = LINK_FIELDS.filter((one) => one.id === "overrides.defaults.temperature");
+    expect(Object.keys(buildPatch(specs, undefined, { "overrides.defaults.temperature": "1.5" }).errors)).toHaveLength(1);
+  });
+});

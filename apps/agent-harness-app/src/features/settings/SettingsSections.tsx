@@ -23,6 +23,7 @@ import { withQuery } from "../../lib/Hash";
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { useBrowserProfileList } from "../pickers/Hooks";
 import { missingProfileName } from "./BrowserProfileRefs";
+import { GenerationSection } from "./GenerationSection";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
 import {
   AUTO_RENAME_PATH,
@@ -94,7 +95,7 @@ export type Origin = {
 const OriginContext = createContext<Origin | null>(null);
 export const OriginProvider = OriginContext.Provider;
 
-export type SectionName = "model" | "approvals" | "tasks" | "automations" | "compaction" | "memory" | "limits" | "tools" | "browser" | "advanced";
+export type SectionName = "model" | "generation" | "approvals" | "tasks" | "automations" | "compaction" | "memory" | "limits" | "tools" | "browser" | "advanced";
 
 
 
@@ -372,6 +373,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
           </>
         </Section>
       ) : null}
+      {shown("generation") ? <GenerationSection draft={draft} view={view} inherited={origin === null ? {} : origin.inherited} edit={edit} report={report} source={source} /> : null}
 
       {shown("approvals") ? (
         <Section title="Approvals" help="Which tool calls run on their own and which wait for your answer.">

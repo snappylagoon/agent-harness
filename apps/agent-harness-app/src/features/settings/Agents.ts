@@ -1,5 +1,6 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
 
+import { effortLabel } from "../chat/Models";
 import { originLabel, missingText } from "../chat/AgentPicker";
 
 
@@ -15,6 +16,7 @@ export type AgentForm = {
   instructions: string;
   personality: string;
   model: string;
+  reasoning: string;
   browserProfile: string;
   skills: string;
   mcp: string;
@@ -23,6 +25,11 @@ export type AgentForm = {
   maxSteps: string;
   maxSeconds: string;
 };
+
+export const REASONING_CHOICES: readonly { readonly value: string; readonly label: string }[] = [
+  { value: "", label: "Not set (the session's own)" },
+  ...["off", "minimal", "low", "medium", "high", "xhigh", "max"].map((value) => ({ value, label: effortLabel(value) })),
+];
 
 export const ACCESS_CHOICES: readonly { readonly value: string; readonly label: string }[] = [
   { value: "", label: "Not narrowed" },
@@ -46,6 +53,7 @@ export function formOf(definition: Definition): AgentForm {
     instructions: String(definition["instructions"] ?? ""),
     personality: String(definition["personality"] ?? ""),
     model: String(definition["model"] ?? ""),
+    reasoning: String(definition["reasoning"] ?? ""),
     browserProfile: String(definition["browser_profile"] ?? ""),
     skills: list(definition["skills"])
       .filter((one) => typeof one === "string" || record(one)["body"] === undefined)
@@ -91,7 +99,7 @@ export function definitionOf(form: AgentForm, base: Definition): Definition {
     ...(form.personality === "" ? {} : { personality: form.personality }),
     ...(form.model.trim() === "" ? {} : { model: form.model.trim() }),
     ...(form.browserProfile.trim() === "" ? {} : { browser_profile: form.browserProfile.trim() }),
-    ...keep("reasoning"),
+    ...(form.reasoning === "" ? {} : { reasoning: form.reasoning }),
     ...(skills.length === 0 ? {} : { skills }),
     ...(mcp.length === 0 ? {} : { mcp }),
     ...(Object.keys(tools).length === 0 ? {} : { tools }),

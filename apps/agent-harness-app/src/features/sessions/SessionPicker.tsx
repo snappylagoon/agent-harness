@@ -72,10 +72,10 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
         run={(action) => go(() => run(action, { id: row.id, rootId: options.child === undefined ? null : rootId, dialogs: handlers(row) }))}
         render={<CommandItem aria-label={title} value={`${options.parent ? "Parent " : ""}${sessionSearchText(row)}`}
           data-checked={current} onSelect={() => go(() => openSession(row.id))} />}>
-        <div className="min-w-0 flex-1">
+        <div className="group/session-row min-w-0 flex-1">
           <SessionRowTitle row={row} title={title} approval={approval} indicator={indicator}
             badge={options.child === undefined ? undefined : <StateBadge view={options.child} />} />
-          <SessionRowDetails row={row} tier={smart ? tier : undefined} checkout={checkoutOf(row.id)} />
+          <SessionRowDetails row={row} approval={approval} indicator={indicator} tier={smart ? tier : undefined} checkout={checkoutOf(row.id)} />
         </div>
       </RowContextMenu>
     );

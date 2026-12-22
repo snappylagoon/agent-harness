@@ -17,6 +17,7 @@ import { rowView, stripDot, stripOf } from "./Agents";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
 import { RowAction, RowKind, rowActions } from "./RowMenu";
+import { ROW_MODEL_MARK_TONE } from "./SessionRow";
 import { Tip } from "./Tip";
 import type { AgentRowView } from "./Agents";
 import { SessionRowCheckout, SessionRowTime } from "./SessionRowTail";
@@ -135,14 +136,14 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
               type="button"
               aria-current={child.id === focusedId ? "page" : undefined}
               onClick={() => open(child.id)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+              className="group/session-row flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
             >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate">{child.name}</span>
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
                     {child.model === null || child.model === "" ? null : (
-                      <span title={child.model} className="shrink-0 opacity-70">
+                      <span title={child.model} className={`shrink-0 ${ROW_MODEL_MARK_TONE}`}>
                         <AiMark name={child.model} modelId={child.model} scope={AiIconScope.Lab} size={AiMarkSize.Sm} />
                       </span>
                     )}

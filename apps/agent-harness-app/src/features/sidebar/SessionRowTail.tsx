@@ -1,6 +1,8 @@
 import { useDisplayFormat } from "../localization/DisplayFormat";
 import { CheckoutSummary, type Checkout } from "../workspaces/ProjectCheckouts";
 
+const ROW_BRANCH_TONE = "text-muted-foreground transition-colors group-hover/session-row:text-primary";
+
 export function SessionRowCheckout({ checkout, onHistory, className = "min-w-0 [&_button]:relative [&_button]:z-10" }: {
   readonly checkout?: Checkout | undefined;
   readonly onHistory?: (() => void) | undefined;
@@ -8,7 +10,7 @@ export function SessionRowCheckout({ checkout, onHistory, className = "min-w-0 [
 }) {
   return checkout === undefined ? null : (
     <span className={className}>
-      <CheckoutSummary checkout={checkout} branchLast onHistory={onHistory} />
+      <CheckoutSummary checkout={checkout} branchLast branchTone={ROW_BRANCH_TONE} onHistory={onHistory} />
     </span>
   );
 }

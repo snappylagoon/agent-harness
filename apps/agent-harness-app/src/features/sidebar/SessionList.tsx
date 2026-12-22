@@ -65,13 +65,13 @@ function SessionItem({ row, current, tier, approval = false, showTier = false, c
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
   const indicator = approval ? (subAgentWorking ? RowIndicator.Working : RowIndicator.None) : rowIndicatorOf(tier?.tier, current, subAgentWorking);
   return (
-    <div className="min-w-0 pb-1 text-muted-foreground">
+    <div className="group/session-row min-w-0 pb-1 text-muted-foreground">
       <Tip label={sessionTitle(row)} side="right">
         <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
           <SessionRowTitle row={row} approval={approval} indicator={indicator} />
         </Link>
       </Tip>
-      <SessionRowDetails row={row} tier={showTier ? tier : undefined} checkout={checkout}
+      <SessionRowDetails row={row} approval={approval} indicator={indicator} tier={showTier ? tier : undefined} checkout={checkout}
         onHistory={projectId === null ? undefined : () => showGitHistory({ projectId, sessionId: row.id, title: sessionTitle(row) })} />
     </div>
   );

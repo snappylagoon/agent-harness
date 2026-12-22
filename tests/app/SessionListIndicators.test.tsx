@@ -71,7 +71,7 @@ describe("SessionList row indicators", () => {
     const queries = createQueryClient();
     const view = render(<HarnessWithQueries connection={connection} queries={queries} currentId={idle} />);
     const list = await waitFor(() => view.getByRole("list", { name: "Sessions" }));
-    const rowOf = (name: string): HTMLAnchorElement => within(list).getByText(name).closest("a")!;
+    const rowOf = (name: string): HTMLLIElement => within(list).getByText(name).closest("li")!;
 
     await waitFor(() => expect(rowOf("Beta").querySelector("[data-slot=session-working]")).not.toBeNull());
     expect(within(rowOf("Beta")).getByRole("img", { name: "Working" })).toBeTruthy();
@@ -122,7 +122,7 @@ describe("SessionList row indicators", () => {
     const queries = createQueryClient();
     const view = render(<HarnessWithQueries connection={connection} queries={queries} currentId={alpha} running={true} />);
     const list = await waitFor(() => view.getByRole("list", { name: "Sessions" }));
-    const rowOf = (name: string): HTMLAnchorElement => within(list).getByText(name).closest("a")!;
+    const rowOf = (name: string): HTMLLIElement => within(list).getByText(name).closest("li")!;
 
     await demo.client.turns.start({ sessionId: alpha, message: "hello" });
     await waitFor(async () => expect((await demo.client.sessions.attention({})).items.find((item) => item.sessionId === alpha)?.tier).toBe("recently_done"));
@@ -198,7 +198,7 @@ describe("SessionList row indicators", () => {
     const queries = createQueryClient();
     const view = render(<BusHarness connection={connection} queries={queries} currentId={other} />);
     const list = await waitFor(() => view.getByRole("list", { name: "Sessions" }));
-    const rowOf = (name: string): HTMLAnchorElement => within(list).getByText(name).closest("a")!;
+    const rowOf = (name: string): HTMLLIElement => within(list).getByText(name).closest("li")!;
 
     await demo.client.turns.start({ sessionId: alpha, message: "please approve saving a note" });
     const waiting = await waitFor(async () => {

@@ -84,10 +84,11 @@ async function openWorktree(path: string): Promise<void> {
   }
 }
 
-export function CheckoutSummary({ checkout, onHistory, branchLast = false }: {
+export function CheckoutSummary({ checkout, onHistory, branchLast = false, branchTone = "text-primary" }: {
   readonly checkout: Checkout;
   readonly onHistory?: (() => void) | undefined;
   readonly branchLast?: boolean;
+  readonly branchTone?: string;
 }) {
   const { workspace, branches, worktrees } = checkout;
   if (workspace === null && branches.length === 0 && worktrees.length === 0) return null;
@@ -97,9 +98,9 @@ export function CheckoutSummary({ checkout, onHistory, branchLast = false }: {
     ...worktrees.map((path) => `Worktree: ${path}`),
   ].filter(Boolean).join("\n");
   const branch = branches.length === 0 ? null : onHistory === undefined
-    ? <span className="flex min-w-0 flex-1 items-center gap-1 text-primary"><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Branch </span>{branches.join(", ")}</span></span>
+    ? <span className={`flex min-w-0 flex-1 items-center gap-1 ${branchTone}`}><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Branch </span>{branches.join(", ")}</span></span>
     : <button type="button" aria-label={`Open Git history: ${branches.join(", ")}`} onClick={onHistory}
-        className="flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded-sm text-left text-primary hover:underline focus-visible:outline focus-visible:outline-offset-[-1px]">
+        className={`flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded-sm text-left ${branchTone} hover:underline focus-visible:outline focus-visible:outline-offset-[-1px]`}>
         <GitBranchIcon aria-hidden className="size-3 shrink-0" />
         <FadeText className="min-w-0">{branches.join(", ")}</FadeText>
       </button>;

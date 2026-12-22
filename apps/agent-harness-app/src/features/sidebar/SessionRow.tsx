@@ -17,33 +17,11 @@ import type { AttentionItem, SessionRow } from "./Grouping";
 import { SessionRowCheckout, SessionRowTime } from "./SessionRowTail";
 import { useWhoami } from "./Whoami";
 
+export const ROW_MODEL_MARK_TONE = "opacity-60 grayscale transition-[opacity,filter] group-hover/session-row:opacity-100 group-hover/session-row:grayscale-0";
+
 function RowDot({ blocked }: { blocked: boolean }) {
   const dock = useFlag("dockEnabled");
   return dock && blocked ? <StateDot state={AttentionState.NeedsYou} /> : null;
-}
-
-export function SessionRowDetails({ row, tier, checkout, onHistory }: { row: SessionRow; tier?: AttentionItem; checkout?: Checkout; onHistory?: () => void }) {
-  const model = useRowModel(row);
-  const owner = ownerLabel(row, useWhoami());
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-      {owner === null ? null : <span data-owner-label className="max-w-[25%] truncate text-xs opacity-70">{owner}</span>}
-      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-        {model === null ? null : (
-          <span title={model} className="shrink-0 opacity-70">
-            <AiMark name={model} modelId={model} scope={AiIconScope.Lab} size={AiMarkSize.Sm} />
-          </span>
-        )}
-        <SessionRowCheckout checkout={checkout} onHistory={onHistory} />
-      </span>
-      {tier === undefined ? null : (
-        <span data-attention-tier={tier.tier} data-restored={tier.restored ? "true" : undefined} className="max-w-[25%] truncate text-xs">
-          {rowTierLabel(tier)}
-        </span>
-      )}
-      <SessionRowTime updatedAt={row.updatedAt} />
-    </span>
-  );
 }
 
 function RowStatus({ indicator }: { indicator: RowIndicator }) {
@@ -60,25 +38,51 @@ function RowStatus({ indicator }: { indicator: RowIndicator }) {
   );
 }
 
+export function SessionRowDetails({ row, approval = false, indicator = RowIndicator.None, tier, checkout, onHistory }: {
+  row: SessionRow; approval?: boolean; indicator?: RowIndicator; tier?: AttentionItem; checkout?: Checkout; onHistory?: () => void;
+}) {
+  const model = useRowModel(row);
+  const owner = ownerLabel(row, useWhoami());
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+      {owner === null ? null : <span data-owner-label className="max-w-[25%] truncate text-xs opacity-70">{owner}</span>}
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+        {model === null ? null : (
+          <span title={model} className={`shrink-0 ${ROW_MODEL_MARK_TONE}`}>
+            <AiMark name={model} modelId={model} scope={AiIconScope.Lab} size={AiMarkSize.Sm} />
+          </span>
+        )}
+        <SessionRowCheckout checkout={checkout} onHistory={onHistory} />
+        {approval ? <RowDot blocked /> : null}
+        <RowStatus indicator={indicator} />
+        {approval ? <>
+          <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+          <span className="sr-only">Needs approval</span>
+        </> : null}
+        {tier === undefined ? null : (
+          <span data-attention-tier={tier.tier} data-restored={tier.restored ? "true" : undefined} className="max-w-[40%] truncate text-xs">
+            {rowTierLabel(tier)}
+          </span>
+        )}
+      </span>
+      <SessionRowTime updatedAt={row.updatedAt} />
+    </span>
+  );
+}
+
 export function SessionRowTitle({ row, title = sessionTitle(row), approval = false, indicator = RowIndicator.None, badge }: {
   row: SessionRow; title?: string; approval?: boolean; indicator?: RowIndicator; badge?: ReactNode;
 }) {
   const council = isCouncilConversation({ sessionType: row.sessionType ?? "", labels: row.labels });
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      {approval ? <RowDot blocked /> : null}
       {council ? (
         <span className="shrink-0" role="img" aria-label="Council session" title="Council session">
           <UsersIcon aria-hidden className="size-3.5" />
         </span>
       ) : null}
       <FadeText className={cn("min-w-0 flex-1 text-sm", approval && "font-semibold text-foreground", indicator === RowIndicator.DoneUnseen && "font-medium text-foreground")}>{title}</FadeText>
-      <RowStatus indicator={indicator} />
       {badge}
-      {approval ? <>
-        <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
-        <span className="sr-only">Needs approval</span>
-      </> : null}
     </span>
   );
 }

@@ -178,6 +178,7 @@ export {
   MemoryRecallOptionsSchema,
   MemoryResolveOptionsSchema,
   MemoryTimingSchema,
+  type MemoryTiming,
   MemoryVisibilitySchema,
   memoryTimingOf,
   RECALL_SOURCES,

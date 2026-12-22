@@ -3,7 +3,7 @@ import { defaultGraph } from "@agent-harness/agent/default/graphs/index";
 import { Afterwards, CatalogCheck, Compact, FactExtraction, GENERATE, MemoryRecall, TurnSummary } from "@agent-harness/agent/default/nodes/index";
 import { isFinalAnswer } from "@agent-harness/agent/default/Rules";
 import { operationSettings, type AiGraph, END, to } from "@agent-harness/agent";
-import { APPLY_CHECKPOINTS, OPERATIONS } from "@agent-harness/core";
+import { APPLY_CHECKPOINTS, MEMORY_TIMING, memoryTimingOf, OPERATIONS } from "@agent-harness/core";
 import { HistoryStrategy } from "../records/Settings";
 import type { SessionConfig } from "../records/Settings";
 import { memoryRecall } from "../SettingsLadder";
@@ -87,6 +87,6 @@ export function operationGraph(config: SessionConfig): AiGraph | null {
   if (!facts.enabled && !recalls && !summarises) {
     return compactedGraph(config);
   }
-  const graph = afterTheAnswer(defaultGraph(), { facts: facts.enabled, kinds: facts.options.kinds, turnSummary: summarises });
+  const graph = afterTheAnswer(defaultGraph(), { facts: facts.enabled && memoryTimingOf(facts.options) === MEMORY_TIMING.InTurn, kinds: facts.options.kinds, turnSummary: summarises });
   return recalling(compacted(graph, config), config).named("agent-kit.operation");
 }

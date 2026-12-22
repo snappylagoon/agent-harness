@@ -110,20 +110,25 @@ const AFTERWARDS = {
   turnSummary: { id: OPERATIONS["summaries.turn"].id },
 } as const;
 
-async function attempt(name: string, work: () => Promise<OperationOutcome<unknown>>): Promise<void> {
+/** True when the step made no result or threw. */
+async function attempt(name: string, work: () => Promise<OperationOutcome<unknown>>): Promise<boolean> {
   try {
     const outcome = await work();
     if (outcome.error !== undefined) {
       console.warn(`the ${name} after the turn made no result: ${outcome.error.message}`);
+      return true;
     }
+    return false;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw error;
     }
     console.error(`the ${name} after the turn failed; the turn is as it ended`, error);
+    return true;
   }
 }
 
+/** Runs the side calls the policy asks for. Returns true when one of them made no result or threw. */
 export async function runAfterTurn(
   env: SessionEnv,
   agent: AiAgent,
@@ -132,10 +137,11 @@ export async function runAfterTurn(
   policy: JournalPolicy,
   journal: SessionJournal,
   turnId: string,
-): Promise<void> {
+): Promise<boolean> {
   if (agentContext === null || policy.timelineId === null) {
-    return;
+    return false;
   }
+  let failed = false;
   const scope: SideCallScope = {
     session,
     timelineId: policy.timelineId,
@@ -151,18 +157,19 @@ export async function runAfterTurn(
   const context = sideCallContext(env, scope);
   const sent = aiAgentContextSentMessages(agentContext);
   if (policy.title && agentContext.settings.operations?.title?.enabled !== false && await needsAutomaticTitle(env, session)) {
-    await attempt("title", () => runOperation<TitleInput, unknown>(AFTERWARDS.title, { messages: sent, about: "" }, context));
+    failed = (await attempt("title", () => runOperation<TitleInput, unknown>(AFTERWARDS.title, { messages: sent, about: "" }, context))) || failed;
   }
   if (policy.memory) {
     const known = [...knownFacts(agentContext.messages), ...givenStatements(agentContext.turn.messages)];
     const input: ExtractInput = { messages: sent, known, extra: policy.memoryKinds === null ? {} : { kinds: policy.memoryKinds } };
-    await attempt("fact extraction", () => runOperation<ExtractInput, unknown>(AFTERWARDS.facts, input, context));
+    failed = (await attempt("fact extraction", () => runOperation<ExtractInput, unknown>(AFTERWARDS.facts, input, context))) || failed;
   }
   if (policy.turnSummary) {
     const hidden = hiddenIds(agentContext.messages);
     const own = agentContext.turn.messages.filter((message) => message.role.sent && !(message.id !== null && hidden.has(message.id)));
-    await attempt("turn summary", () => runOperation<TurnSummaryInput, unknown>(AFTERWARDS.turnSummary, { messages: own }, context));
+    failed = (await attempt("turn summary", () => runOperation<TurnSummaryInput, unknown>(AFTERWARDS.turnSummary, { messages: own }, context))) || failed;
   }
+  return failed;
 }
 
 export async function needsAutomaticTitle(env: SessionEnv, session: Session): Promise<boolean> {

@@ -29,6 +29,7 @@ import type {
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { TraceSettings } from "../Trace";
 import type { TurnWakeups } from "../Wakeups";
+import type { FactsJobInput } from "./SessionFactsJob";
 import type { ITaskFolderMaker } from "./TaskFolderMaker";
 import type { IDelegateLifecycle } from "./DelegateLifecycle";
 import type { TurnWorkflowFor } from "./TurnWorkflow";
@@ -67,6 +68,8 @@ export type SessionEnv = {
   readonly onTurnPending: ((turnId: string) => void) | null;
   /** Set by the host: launches a due checkpoint job detached, in a unit of its own. Unset: no checkpoint starts. */
   readonly startCheckpoint?: ((input: { readonly caller: AiCaller; readonly sessionId: string }) => void) | undefined;
+  /** Set by the host: launches the facts job of a saved turn detached, in a unit of its own. Unset: after_turn facts are not extracted. */
+  readonly startFacts?: ((input: FactsJobInput) => void) | undefined;
   readonly commands: ICommandGate | null;
   readonly worker: string;
   readonly openUnit: (() => ISessionUnitOfWork) | null;

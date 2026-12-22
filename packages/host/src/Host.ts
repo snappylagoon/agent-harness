@@ -19,10 +19,12 @@ import { decideAction, type ComputerDeciderConfig } from "./computer/Decider";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
-import { ensureProjectOrchestrator, runCheckpointJob } from "@agent-harness/sessions/services";
+import { ensureProjectOrchestrator, runCheckpointJob, runFactsJob } from "@agent-harness/sessions/services";
 import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/services";
 
-import { HookDispatcher } from "@agent-harness/agent";
+import { HookDispatcher, operationsWithModelDefaults } from "@agent-harness/agent";
+import type { OperationsSettings } from "@agent-harness/agent";
+import type { AiAgentConfigInput } from "@agent-harness/agent";
 import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { SessionHookActions } from "./SessionHookActions";
@@ -549,6 +551,8 @@ export type HostOptions = {
   readonly commands?: string;
   readonly promptsDir?: string;
   readonly agent?: HostAgent;
+  /** Profile default model per operation id (`operation_models`): the default executor when the settings set none for that operation. */
+  readonly operationModels?: Readonly<Record<string, string>>;
   readonly catalogDelegates?: boolean;
   readonly agents?: IAgentSource;
   readonly versions?: false;
@@ -1201,6 +1205,12 @@ export function registryAgentSource(
   };
 }
 
+function withOperationModels(agent: HostAgent, models: HostOptions["operationModels"]): HostAgent {
+  if (models === undefined || Object.keys(models).length === 0) return agent;
+  const operations = operationsWithModelDefaults((agent.settings as { readonly operations?: OperationsSettings } | undefined)?.operations, models);
+  return { ...agent, settings: { ...agent.settings, operations } as AiAgentConfigInput };
+}
+
 export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, pluginTools?: Parameters<typeof registryAgentSource>[8], onToolOwners?: Parameters<typeof registryAgentSource>[9], delegateOptions?: Parameters<typeof registryAgentSource>[10]): IAgentSource {
   return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, pluginTools, onToolOwners, delegateOptions);
 }
@@ -1685,7 +1695,7 @@ class Host implements IHost {
       worker: this.worker,
       projectTitleForSession: isCouncilConversation,
       turnWorkflow: councilTurnWorkflow(this),
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }))),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, withOperationModels(options.agent, options.operationModels), options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }))),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,
@@ -1694,6 +1704,7 @@ class Host implements IHost {
       onQueueEvent: options.onQueueEvent ?? null,
       onTurnPending: (turnId) => this.runDetached(turnId),
       startCheckpoint: (input) => this.startCheckpoint(input),
+      startFacts: (input) => this.startFacts(input),
       commands: commandGate(this),
       hooks: this.hooks,
       workspaceProbe: workspaceProbe((id, uow) => this.sessionGitFolders(id, uow)),
@@ -1714,6 +1725,16 @@ class Host implements IHost {
         return;
       }
       void runCheckpointJob((work) => this.withEnv(work, {}, "host.checkpoint"), input);
+    }, 0);
+  }
+
+  /** Starts the facts job of a saved turn apart from the caller: later, in a unit of its own. It never throws. */
+  private startFacts(input: Parameters<NonNullable<SessionEnv["startFacts"]>>[0]): void {
+    setTimeout(() => {
+      if (!hostAllows(this.phase, "work")) {
+        return;
+      }
+      void runFactsJob((work) => this.withEnv(work, {}, "host.facts"), input);
     }, 0);
   }
 

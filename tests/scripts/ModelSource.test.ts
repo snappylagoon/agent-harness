@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { DEFAULT_AGENT_MODEL_ENV, defaultAgentModelEnv, devAwsEnv, devPortEnv, modelSource, profileDefaultModel } from "@agent-harness/app-scripts/ModelSource";
+import { DEFAULT_AGENT_MODEL_ENV, OPERATION_MODELS_ENV, operationModelsEnv, defaultAgentModelEnv, devAwsEnv, devPortEnv, modelSource, profileDefaultModel } from "@agent-harness/app-scripts/ModelSource";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const PROFILE = join(ROOT, "config", "profiles", "pc-aws-sso");
@@ -75,5 +75,45 @@ describe("the per-profile default agent model", () => {
     } finally {
       rmSync(fakeRoot, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the per-profile operation_models", () => {
+  const PROVIDERS = `providers:\n  - id: gw\n    protocol: anthropic_messages\n    connection: { base_url: "https://gw.test", auth: bearer }\n    credential_ref: "secret:gateway:outsystems"\n    models:\n      - { id: "real-model", context_length: 1000, max_completion_tokens: 100, overrides: { input: { modalities: [text] }, output: { modalities: [text] } } }\n`;
+  const withProfile = (profileYaml: string | null): { root: string; env: Record<string, string> } => {
+    const root = mkdtempSync(join(tmpdir(), "profile-opmodels-"));
+    const dir = join(root, "config", "profiles", "p");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "model_labs.yaml"), "labs: []\n");
+    writeFileSync(join(dir, "model_providers.yaml"), PROVIDERS);
+    if (profileYaml !== null) writeFileSync(join(dir, "profile.yaml"), profileYaml);
+    return { root, env: { AGENT_HARNESS_MODEL_PROFILE: "p" } };
+  };
+  const run = (profileYaml: string | null, check: (root: string, env: Record<string, string>) => void): void => {
+    const { root, env } = withProfile(profileYaml);
+    try {
+      check(root, env);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  test("an accepted key goes into the env as JSON", () => {
+    run("operation_models:\n  catalogue.select: gw:real-model\n", (root, env) => {
+      expect(JSON.parse(operationModelsEnv(root, env)[OPERATION_MODELS_ENV] ?? "")).toEqual({ "catalogue.select": "gw:real-model" });
+    });
+  });
+
+  test("no key gives no env", () => {
+    run("default_model: gw:real-model\n", (root, env) => expect(operationModelsEnv(root, env)).toEqual({}));
+    run(null, (root, env) => expect(operationModelsEnv(root, env)).toEqual({}));
+  });
+
+  test.each([
+    ["an address that is not an offering", "operation_models:\n  catalogue.select: gw:nonexistent\n", "operation_models['catalogue.select'] 'gw:nonexistent' is not an offering of profile 'p' (has: gw:real-model)"],
+    ["an unknown operation id", "operation_models:\n  nope.nothing: gw:real-model\n", "unknown operation 'nope.nothing'"],
+    ["a value that is not a map", "operation_models: gw:real-model\n", "operation_models must be a map"],
+  ])("refuses %s", (_label, yaml, message) => {
+    run(yaml, (root, env) => expect(() => operationModelsEnv(root, env)).toThrow(message));
   });
 });

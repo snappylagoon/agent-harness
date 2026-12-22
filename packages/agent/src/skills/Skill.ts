@@ -33,6 +33,7 @@ export const AiSkillSchema = z
     agent: z.string().nullable().default(null),
     paths: z.array(z.string()).readonly().default(() => []),
     whenToUse: z.string().nullable().default(null),
+    hiddenWhenToolsLoaded: z.array(z.string()).readonly().default(() => []),
     argumentHint: z.string().nullable().default(null),
     loading: z.enum(["inline", "on_demand"]).default("inline"),
     files: z.record(z.string(), z.string()).default(() => ({})),

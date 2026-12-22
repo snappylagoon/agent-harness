@@ -1,17 +1,38 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, writeSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { SECRET_ENV_NAMES } from "./ShellRules";
 import { envValue, processWindowsEnvironment, windowsSystemRoot } from "./WindowsEnvironment";
 
 
-export type ShellKind = "bash" | "sh" | "pwsh" | "powershell" | "cmd" | "git_bash" | "wsl";
+export const ShellKind = {
+  Bash: "bash",
+  Sh: "sh",
+  Pwsh: "pwsh",
+  Powershell: "powershell",
+  Cmd: "cmd",
+  GitBash: "git_bash",
+  Wsl: "wsl",
+} as const;
+export type ShellKind = (typeof ShellKind)[keyof typeof ShellKind];
+
+/** The environment variable that names the shell of the `bash` tool (a value of `ShellKind`). */
+export const SHELL_ENV = "AGENT_HARNESS_SHELL";
+
+/** The kinds a person may ask for on Windows. */
+const WINDOWS_CHOICES: readonly ShellKind[] = [ShellKind.GitBash, ShellKind.Pwsh, ShellKind.Powershell, ShellKind.Cmd];
+
+export function isShellKind(value: unknown): value is ShellKind {
+  return typeof value === "string" && (Object.values(ShellKind) as string[]).includes(value);
+}
 
 export type ShellSpec = {
   readonly kind: ShellKind;
   readonly executable: string;
   readonly os: string;
+  /** Set when an explicit choice could not be honoured: says what was asked and what is used. */
+  readonly note?: string;
 };
 
 export type ShellHost = {
@@ -19,6 +40,8 @@ export type ShellHost = {
   readonly has: (program: string) => boolean;
   readonly systemRoot?: string;
   readonly exists?: (path: string) => boolean;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly which?: (program: string) => string | null;
 };
 
 const OS_NAMES: Readonly<Record<string, string>> = { win32: "Windows", darwin: "macOS", linux: "Linux" };
@@ -27,30 +50,141 @@ export function processShellHost(): ShellHost {
   if (process.platform !== "win32") {
     return { platform: process.platform, has: (program) => Bun.which(program) !== null };
   }
-  const path = envValue(processWindowsEnvironment(), "Path");
-  return { platform: "win32", has: (program) => Bun.which(program, path === undefined ? {} : { PATH: path }) !== null, systemRoot: windowsSystemRoot(), exists: existsSync };
+  const env = processWindowsEnvironment();
+  const path = envValue(env, "Path");
+  const options = path === undefined ? {} : { PATH: path };
+  return { platform: "win32", has: (program) => Bun.which(program, options) !== null, which: (program) => Bun.which(program, options), systemRoot: windowsSystemRoot(), exists: existsSync, env };
 }
 
-export function chooseShell(host: ShellHost = processShellHost()): ShellSpec {
-  const os = OS_NAMES[host.platform] ?? host.platform;
-  if (host.platform === "win32") {
-    if (host.has("pwsh")) {
-      return { kind: "pwsh", executable: "pwsh", os };
-    }
-    if (host.has("powershell")) {
-      return { kind: "powershell", executable: "powershell.exe", os };
-    }
-    if (host.systemRoot === undefined) {
-      return { kind: "cmd", executable: "cmd.exe", os };
-    }
-    const system32 = join(host.systemRoot, "System32");
-    const builtIn = join(system32, "WindowsPowerShell", "v1.0", "powershell.exe");
-    if (host.exists?.(builtIn) === true) {
-      return { kind: "powershell", executable: builtIn, os };
-    }
-    return { kind: "cmd", executable: join(system32, "cmd.exe"), os };
+const WIN = (path: string): string => path.replaceAll("/", "\\");
+
+function isGitBashPath(path: string): boolean {
+  const lower = WIN(path).toLowerCase();
+  return !lower.includes("\\windows\\system32\\") && !lower.includes("\\windowsapps\\") && !lower.includes("\\msys") && basename(lower) === "bash.exe";
+}
+
+function findGitBash(host: ShellHost): string | null {
+  if (host.exists === undefined) {
+    return null;
   }
-  return host.has("bash") ? { kind: "bash", executable: "bash", os } : { kind: "sh", executable: "sh", os };
+  const env = host.env ?? {};
+  const roots = [envValue(env, "ProgramFiles"), envValue(env, "ProgramW6432"), envValue(env, "ProgramFiles(x86)")]
+    .filter((root): root is string => root !== undefined)
+    .map((root) => join(root, "Git"));
+  const git = host.which?.("git") ?? null;
+  if (git !== null) {
+    const folder = dirname(dirname(WIN(git)));
+    roots.push(basename(folder).toLowerCase().startsWith("mingw") ? dirname(folder) : folder);
+  }
+  for (const root of roots) {
+    const candidate = WIN(join(root, "bin", "bash.exe"));
+    if (isGitBashPath(candidate) && host.exists(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function windowsDefault(host: ShellHost, os: string, skip: ShellKind | null): ShellSpec {
+  if (skip !== ShellKind.GitBash) {
+    const bash = findGitBash(host);
+    if (bash !== null) {
+      return { kind: ShellKind.GitBash, executable: bash, os };
+    }
+  }
+  if (host.has("pwsh") && skip !== ShellKind.Pwsh) {
+    return { kind: ShellKind.Pwsh, executable: "pwsh", os };
+  }
+  if (host.has("powershell") && skip !== ShellKind.Powershell) {
+    return { kind: ShellKind.Powershell, executable: "powershell.exe", os };
+  }
+  if (host.systemRoot === undefined) {
+    return { kind: ShellKind.Cmd, executable: "cmd.exe", os };
+  }
+  const system32 = join(host.systemRoot, "System32");
+  const builtIn = join(system32, "WindowsPowerShell", "v1.0", "powershell.exe");
+  if (host.exists?.(builtIn) === true && skip !== ShellKind.Powershell) {
+    return { kind: ShellKind.Powershell, executable: builtIn, os };
+  }
+  return { kind: ShellKind.Cmd, executable: join(system32, "cmd.exe"), os };
+}
+
+function windowsChoice(host: ShellHost, os: string, choice: ShellKind): ShellSpec | null {
+  switch (choice) {
+    case ShellKind.GitBash: {
+      const bash = findGitBash(host);
+      return bash === null ? null : { kind: choice, executable: bash, os };
+    }
+    case ShellKind.Pwsh:
+      return host.has("pwsh") ? { kind: choice, executable: "pwsh", os } : null;
+    case ShellKind.Powershell:
+      return host.has("powershell") ? { kind: choice, executable: "powershell.exe", os } : null;
+    case ShellKind.Cmd:
+      return { kind: choice, executable: host.systemRoot === undefined ? "cmd.exe" : join(host.systemRoot, "System32", "cmd.exe"), os };
+    default:
+      return null;
+  }
+}
+
+/** The explicit choice: the argument, else `AGENT_HARNESS_SHELL` when it names a kind usable on Windows. */
+function askedKind(host: ShellHost, choice: ShellKind | undefined): ShellKind | null {
+  if (choice !== undefined) {
+    return choice;
+  }
+  const given = host.env === undefined ? undefined : envValue(host.env, SHELL_ENV);
+  return isShellKind(given) && WINDOWS_CHOICES.includes(given) ? given : null;
+}
+
+function pickShell(host: ShellHost, choice: ShellKind | undefined): ShellSpec {
+  const os = OS_NAMES[host.platform] ?? host.platform;
+  if (host.platform !== "win32") {
+    return host.has("bash") ? { kind: ShellKind.Bash, executable: "bash", os } : { kind: ShellKind.Sh, executable: "sh", os };
+  }
+  const asked = askedKind(host, choice);
+  if (asked === null) {
+    return windowsDefault(host, os, null);
+  }
+  const chosen = windowsChoice(host, os, asked);
+  if (chosen !== null) {
+    return chosen;
+  }
+  const fallback = windowsDefault(host, os, asked);
+  return { ...fallback, note: `${SHELL_ENV}=${asked} was asked but ${LABELS[asked]} was not found; using ${fallback.kind}` };
+}
+
+/**
+ * Windows order: explicit choice (argument, else AGENT_HARNESS_SHELL), Git Bash, pwsh, powershell.exe, cmd.
+ * An explicit choice that is not installed falls back to the default order and the spec carries a `note`.
+ * The WSL launcher in System32 is never taken for Git Bash. Without a host the lookup is kept per process
+ * (see `cachedShell`); a given host (tests) is never cached.
+ */
+export function chooseShell(host?: ShellHost, choice?: ShellKind): ShellSpec {
+  return host === undefined ? cachedShell(choice) : pickShell(host, choice);
+}
+
+const shellCache = new Map<string, ShellSpec>();
+const warned = new Set<string>();
+
+export function resetShellCache(): void {
+  shellCache.clear();
+  warned.clear();
+}
+
+/** The lookup per process, keyed on the explicit choice; reused while the found executable still exists. */
+export function cachedShell(choice: ShellKind | undefined, host: ShellHost = processShellHost(), warn: (text: string) => void = (text) => console.warn(text)): ShellSpec {
+  const key = `${choice ?? ""}|${host.env === undefined ? "" : (envValue(host.env, SHELL_ENV) ?? "")}`;
+  const kept = shellCache.get(key);
+  const exists = host.exists ?? existsSync;
+  if (kept !== undefined && (!kept.executable.includes("\\") || exists(kept.executable))) {
+    return kept;
+  }
+  const found = pickShell(host, choice);
+  shellCache.set(key, found);
+  if (found.note !== undefined && !warned.has(found.note)) {
+    warned.add(found.note);
+    warn(found.note);
+  }
+  return found;
 }
 
 const UTF8_OUTPUT =

@@ -1,7 +1,7 @@
 export { aiToolCallStateTerminal } from "./tools/Call";
 
 export { AiAgent } from "./Agent";
-export type { AiAgentOptions, AiRequestOptions, AiResumeOptions } from "./Agent";
+export type { AiAgentConfigInput, AiAgentOptions, AiRequestOptions, AiResumeOptions } from "./Agent";
 export { decimalAdd, decimalShares } from "./records/Money";
 export { AiAgentIdentitySchema } from "./AgentIdentity";
 export type { AiAgentIdentity } from "./AgentIdentity";
@@ -182,6 +182,8 @@ export {
   executorModelFor,
   operationSettings,
   operationSettingsOf,
+  operationModelDefault,
+  operationsWithModelDefaults,
 } from "./records/Settings";
 export type {
   AiContextSettings,
@@ -292,7 +294,7 @@ export { BASH_INSIDE_FOLDER, writesInsideFolder } from "./tools/ShellWrites";
 export type { TaskCheckout } from "./tools/Bash";
 export { classifyCommand, namesSecretPath } from "./tools/ShellRisk";
 export type { ShellRisk, ShellVerdict } from "./tools/ShellRisk";
-export { chooseShell, describeShell, killTree, scrubbedEnvironment } from "./tools/Shell";
+export { SHELL_ENV, ShellKind, chooseShell, describeShell, isShellKind, killTree, resetShellCache, scrubbedEnvironment } from "./tools/Shell";
 export { SECRET_ENV_NAMES } from "./tools/ShellRules";
 export { processWindowsEnvironment } from "./tools/WindowsEnvironment";
 export type { ShellSpec } from "./tools/Shell";

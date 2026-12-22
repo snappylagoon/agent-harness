@@ -172,11 +172,15 @@ export {
   HistoryStrategySchema,
   APPLY_CHECKPOINTS,
   ApplyCheckpointsSchema,
+  MEMORY_TIMING,
   MEMORY_VISIBILITY,
   MemoryExtractOptionsSchema,
   MemoryRecallOptionsSchema,
   MemoryResolveOptionsSchema,
+  MemoryTimingSchema,
+  type MemoryTiming,
   MemoryVisibilitySchema,
+  memoryTimingOf,
   RECALL_SOURCES,
   RecallSourcesSchema,
   CompactionOptionsSchema,
@@ -194,6 +198,7 @@ export { OpenAiDialect } from "./converters/openai/OpenAiWire";
 export type { ChatRequest, ChatResult, ChatStreamChunk } from "./converters/Converter";
 export { usageToChat } from "./converters/Usage";
 export { API_PURPOSE, OperationAttemptStatus } from "./operations/Run";
+export type { OperationRun } from "./operations/Run";
 export { AiClient } from "./Client";
 export type { AiPrompt } from "./Prompt";
 export { AiCall } from "./generation/Call";

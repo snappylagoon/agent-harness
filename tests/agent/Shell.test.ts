@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OutputCap, chooseShell, detachedIdiom, killTree, describeShell, runShell, scrubbedEnvironment, shellArgv } from "@agent-harness/agent/tools/Shell";
+import { OutputCap, SHELL_ENV, cachedShell, chooseShell, resetShellCache, detachedIdiom, killTree, describeShell, runShell, scrubbedEnvironment, shellArgv } from "@agent-harness/agent/tools/Shell";
 import type { ShellHost, ShellKind, ShellSpec } from "@agent-harness/agent/tools/Shell";
 
 
@@ -34,6 +34,89 @@ describe("chooseShell", () => {
   test("the OS is named as the model reads it", () => {
     expect([chooseShell(host("linux")).os, chooseShell(host("darwin")).os, chooseShell(host("win32")).os]).toEqual(["Linux", "macOS", "Windows"]);
     expect(describeShell(chooseShell(host("win32", "pwsh")))).toBe("PowerShell 7 (`pwsh`) on Windows");
+  });
+});
+
+describe("chooseShell on Windows with Git Bash", () => {
+  const PF = "C:\\Program Files";
+  const GIT = `${PF}\\Git\\bin\\bash.exe`;
+  const GIT86 = "C:\\Program Files (x86)\\Git\\bin\\bash.exe";
+  const WSL = "C:\\Windows\\System32\\bash.exe";
+  const win = (files: readonly string[], installed: readonly string[] = [], env: Record<string, string> = {}, git: string | null = null): ShellHost => ({
+    platform: "win32",
+    has: (program) => installed.includes(program),
+    which: (program) => (program === "git" ? git : null),
+    exists: (path) => files.includes(path),
+    systemRoot: "C:\\Windows",
+    env: { ProgramFiles: PF, "ProgramFiles(x86)": "C:\\Program Files (x86)", ...env },
+  });
+
+  test.each<[string, ShellHost, ShellKind, string]>([
+    ["Git Bash in ProgramFiles", win([GIT]), "git_bash", GIT],
+    ["Git Bash only under ProgramFiles(x86)", win([GIT86]), "git_bash", GIT86],
+    ["Git Bash found through git on PATH", win(["D:\\Tools\\Git\\bin\\bash.exe"], [], {}, "D:\\Tools\\Git\\cmd\\git.exe"), "git_bash", "D:\\Tools\\Git\\bin\\bash.exe"],
+    ["only the WSL launcher in System32, with pwsh", win([WSL], ["pwsh", "powershell"]), "pwsh", "pwsh"],
+    ["only the WSL launcher in System32, with powershell", win([WSL], ["powershell"]), "powershell", "powershell.exe"],
+    ["nothing at all", win([]), "cmd", "C:\\Windows\\System32\\cmd.exe"],
+    ["pwsh and Git Bash: Git Bash wins", win([GIT], ["pwsh", "powershell"]), "git_bash", GIT],
+  ])("%s", (_name, where, kind, executable) => {
+    expect(chooseShell(where)).toMatchObject({ kind, executable });
+    expect(chooseShell(where).note).toBeUndefined();
+  });
+
+  test.each<[string, ShellHost, ShellKind | undefined, ShellKind]>([
+    ["the argument", win([GIT], ["pwsh"]), "pwsh", "pwsh"],
+    ["the environment variable", win([GIT], ["pwsh"], { [SHELL_ENV]: "pwsh" }), undefined, "pwsh"],
+    ["the argument over the variable", win([GIT], ["pwsh", "powershell"], { [SHELL_ENV]: "pwsh" }), "powershell", "powershell"],
+    ["a variable value not usable on Windows", win([GIT], [], { [SHELL_ENV]: "wsl" }), undefined, "git_bash"],
+  ])("an explicit choice wins: %s", (_name, where, choice, kind) => {
+    expect(chooseShell(where, choice)).toMatchObject({ kind });
+  });
+
+  test("an explicit choice that is not installed falls back and says so", () => {
+    const spec = chooseShell(win([], ["powershell"]), "git_bash");
+    expect(spec).toMatchObject({ kind: "powershell" });
+    expect(spec.note).toBe("AGENT_HARNESS_SHELL=git_bash was asked but Git Bash (`bash -c`) was not found; using powershell");
+  });
+});
+
+describe("the shell lookup is kept per process", () => {
+  const spec = (executable: string): ShellSpec => ({ kind: "git_bash", executable, os: "Windows" });
+  const counting = (files: string[]): { host: ShellHost; probes: () => number } => {
+    let probes = 0;
+    return {
+      probes: () => probes,
+      host: { platform: "win32", has: () => false, exists: (path) => { probes += 1; return files.includes(path); }, env: { ProgramFiles: "C:\\P" } },
+    };
+  };
+  const BASH = "C:\\P\\Git\\bin\\bash.exe";
+
+  test("the second call reuses the found shell and only checks that the file is there", () => {
+    resetShellCache();
+    const { host, probes } = counting([BASH]);
+    expect(cachedShell(undefined, host)).toMatchObject(spec(BASH));
+    const after = probes();
+    cachedShell(undefined, host);
+    expect(probes() - after).toBe(1);
+    resetShellCache();
+  });
+
+  test("the lookup is redone when the found file is gone", () => {
+    resetShellCache();
+    const files = [BASH];
+    const { host } = counting(files);
+    cachedShell(undefined, host);
+    files.length = 0;
+    expect(cachedShell(undefined, host).kind).toBe("cmd");
+    resetShellCache();
+  });
+
+  test("the explicit choice is part of the key", () => {
+    resetShellCache();
+    const { host } = counting([BASH]);
+    expect(cachedShell(undefined, host).kind).toBe("git_bash");
+    expect(cachedShell("cmd", host).kind).toBe("cmd");
+    resetShellCache();
   });
 });
 

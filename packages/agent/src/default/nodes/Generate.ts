@@ -38,6 +38,7 @@ export class Generate extends AiNode {
     const sources = aiAgentContextInstructionSources(context, {
       agent: step.agent.id,
       node: this.name,
+      loadedTools: new Set(step.toolset.specs.keys()),
       instructions: this.instructions,
     });
     if (sources.length > 0) {
@@ -108,7 +109,7 @@ export class Generate extends AiNode {
     const tools = timeUp && !replays ? [] : offered;
     const declared = declaredBy(context, step, tools);
     const recorded = stepMessage([declared]);
-    let request = aiAgentContextToContext(context, { tools, instructions: timeUp ? [this.instructions, WRAP_UP_TEXT].filter(Boolean).join("\n\n") : this.instructions, resume: RESUME });
+    let request = aiAgentContextToContext(context, { tools, loadedTools: new Set(step.toolset.specs.keys()), instructions: timeUp ? [this.instructions, WRAP_UP_TEXT].filter(Boolean).join("\n\n") : this.instructions, resume: RESUME });
     if (isAiCallError(request)) {
       return AiNodeOutput.failed(request, [...stored, recorded]);
     }
@@ -125,7 +126,7 @@ export class Generate extends AiNode {
       purpose: AiModelPurpose.Turn,
       node: this.name,
       retryWithout: (error) => recoverable(error, step.recovery),
-      systemParts: aiAgentContextSystemParts(context, { instructions: this.instructions }),
+      systemParts: aiAgentContextSystemParts(context, { instructions: this.instructions, loadedTools: new Set(step.toolset.specs.keys()) }),
     });
     if (isAiCallError(result) && recoverable(result, step.recovery)) {
       const outcome = await recovered(step, context, request, result, { pass, node: this.name });

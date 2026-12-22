@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameS
 import { join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { defaultAgentModelEnv, devAwsEnv, devPortEnv, modelSource, profilePluginsSource } from "./ModelSource";
+import { defaultAgentModelEnv, operationModelsEnv, devAwsEnv, devPortEnv, modelSource, profilePluginsSource } from "./ModelSource";
 import { stageActiveManagedGeneration } from "./ManagedActiveResources";
 import { ManagedPreparationCache, buildKey, fileDigest, treeDigest } from "./ManagedPreparationCache";
 import { gitBuildId } from "../../agent-harness-api/src/Version";
@@ -44,7 +44,7 @@ const workspaceKey = buildKey([inventory, resolverFiles.map(path => {
   return [path, existsSync(file) ? hash(file) : null];
 })]);
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
-  const extraEnv = role === "engine" ? { ...devAwsEnv(process.env), ...devPortEnv(process.env), ...defaultAgentModelEnv(root, process.env), ...codexBuildEnvironment(process.env), ...antigravityBuildEnvironment(process.env) } : {};
+  const extraEnv = role === "engine" ? { ...devAwsEnv(process.env), ...devPortEnv(process.env), ...defaultAgentModelEnv(root, process.env), ...operationModelsEnv(root, process.env), ...codexBuildEnvironment(process.env), ...antigravityBuildEnvironment(process.env) } : {};
   await cacheStep(role, [buildId, workspaceKey, process.execPath, runtimeDigest, entry, extraEnv, role === "engine" ? localDigest(root, process.env) : null], async output => {
     mkdirSync(join(output, role));
     await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(output, role, `${role}.js`), "--script", "--minify", "--record-inputs", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, extraEnv);

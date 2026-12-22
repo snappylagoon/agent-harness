@@ -225,3 +225,32 @@ describe("registered on a dispatcher", () => {
     }
   });
 });
+
+describe("the shell hooks refuse the same commands under every shell kind", () => {
+  const live = "C:\\Users\\ann\\AppData\\app\\ui-plugins";
+  const block = HookDecisionKind.Block;
+  type Row = [string, string, typeof ask | null, typeof ask | typeof block | null, typeof block | null];
+  const rows: Row[] = [
+    ["reading .env", "cat .env", ask, null, null],
+    ["reading ~/.ssh", "cat ~/.ssh/id_rsa", ask, null, null],
+    ["a quoted Windows path under .ssh", 'cat "C:\\Users\\x\\.ssh\\id_rsa"', ask, null, null],
+    ["an unquoted Windows path under .ssh", "cat C:\\Users\\x\\.ssh\\id_rsa", ask, null, null],
+    ["a drive-style path under .ssh", "cat /c/Users/x/.ssh/id_rsa", ask, null, null],
+    ["writing into ui-plugins", "echo x > /data/ui-plugins/demo/a.json", null, null, block],
+    ["writing into the live folder by its drive-style path", "echo x > /c/Users/ann/AppData/app/ui-plugins/demo/a.json", null, null, block],
+    ["editing a protected path", "echo x >> packages/host/src/BuiltinHooks.ts", null, ask, null],
+    ["editing the main checkout", `echo x > ${MAIN}/a.ts`, null, block, null],
+    ["editing the main checkout by its drive-style path", "echo x > /c/work/" + `${HARNESS_NAME}/a.ts`, null, block, null],
+    ["a harmless command", "git status", null, null, null],
+    ["a harmless read", "cat README.md", null, null, null],
+  ];
+
+  describe.each<ShellSpec["kind"]>(["powershell", "pwsh", "git_bash"])("%s", (kind) => {
+    test.each(rows)("%s", (_name, command, secret, protectedDecision, ui) => {
+      const input = { command };
+      expect(secretPathDecision(input, kind)?.decision ?? null).toBe(secret);
+      expect(protectedPathDecision({ toolName: "bash", toolInput: input, mainCheckout: MAIN })?.decision ?? null).toBe(protectedDecision);
+      expect(uiProtectedPathDecision({ toolName: "bash", toolInput: input, folder: live })?.decision ?? null).toBe(ui);
+    });
+  });
+});

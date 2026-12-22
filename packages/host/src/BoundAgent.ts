@@ -82,6 +82,7 @@ export function boundAgentOverlay(root: Root): AgentOverlayFor {
     const binding = options.binding;
     if (binding == null || (binding.role !== AgentRole.Primary && binding.role !== AgentRole.Delegate)) return null;
     const overlay = overlayOf(root, binding);
+    // isCouncilConversation is false for children (parentSessionId check): only the council parent skips personality.
     const personality = options.personalityResolved || isCouncilConversation(session) ? null
       : await resolvePersonality(root, session.ownerId, binding.agentId, binding.definitionSnapshot.definition);
     return personality === null ? overlay : { ...overlay, instructions: [overlay.instructions, personality.text].filter(Boolean).join("\n\n") };

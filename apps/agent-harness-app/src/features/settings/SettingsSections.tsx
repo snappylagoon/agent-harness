@@ -26,10 +26,12 @@ import {
   COMPACTION_ENABLED_PATH,
   COMPACTION_KEEP_BATCHES_PATH,
   COMPACTION_KEEP_TURNS_PATH,
+  COMPACTION_APPLY_CHECKPOINTS_PATH,
   COMPACTION_OVER_RATIO_PATH,
   COMPACTION_OVER_TOKENS_PATH,
   DEFAULT_COMPACTION_KEEP_BATCHES,
   DEFAULT_COMPACTION_KEEP_TURNS,
+  DEFAULT_COMPACTION_APPLY_CHECKPOINTS,
   DEFAULT_COMPACTION_OVER_RATIO,
   DELEGATION_REVIEW,
   DELEGATION_REVIEW_PATH,
@@ -73,6 +75,7 @@ import {
   widensPermissionMode,
   withLimit,
 } from "./TypeSettings";
+import { APPLY_CHECKPOINTS } from "@agent-harness/core/operations/Options";
 import { DEFAULT_CHOICE } from "./TypeSettings";
 import type { ChoiceSpec, Dict, LimitField, LimitState } from "./TypeSettings";
 
@@ -280,6 +283,11 @@ function Choose({ label, help, value, choices, onChange, source }: { label: stri
   );
 }
 
+const APPLY_CHECKPOINT_CHOICES: readonly Choice[] = [
+  { value: APPLY_CHECKPOINTS.OnThreshold, label: "Only when over the limit (keeps the cache stable)", isDefault: true },
+  { value: APPLY_CHECKPOINTS.OnCadence, label: "On a cadence (at turn start, after at least 6 more turns)" },
+];
+
 const LABEL_WIDTH: Readonly<Record<MemoryLabelsMode, number>> = { off: 0, existing: 1, create: 2 };
 
 function LabelsChoice({ value, onChange, disabled, held, source }: { value: MemoryLabelsMode; onChange: (mode: MemoryLabelsMode) => void; disabled: boolean; held: MemoryLabelsMode | undefined; source: ReactNode }) {
@@ -338,6 +346,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const compactionOn = compactionEnabledOf(view);
   const compactionOverTokens = compactionOptionOf(view, "summarize_over_tokens");
   const compactionOverRatio = compactionOptionOf(view, "over_ratio");
+  const compactionApplyCheckpoints = compactionOptionOf(view, "apply_checkpoints");
   const compactionKeepTurns = compactionOptionOf(view, "keep_recent_turns");
   const compactionKeepBatches = compactionOptionOf(view, "keep_recent_batches");
   const profile = String(getIn(view, BROWSER_PROFILE_PATH) ?? "");
@@ -413,6 +422,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
             </SettingsRow>
             <CountRow label="Compact above (tokens)" help="A fixed size at which compaction runs, whatever the model's window. Blank follows only the window share below. The lower of the two applies." value={typeof compactionOverTokens === "number" ? compactionOverTokens : undefined} fallback={null} onChange={(value) => edit(setIn(draft, COMPACTION_OVER_TOKENS_PATH, value))} onError={report("compactionOverTokens")} source={source(COMPACTION_OVER_TOKENS_PATH)} />
             <CountRow label="Compact at (% of window)" help="Share of the active model's context window at which compaction runs, from 30 to 95." value={typeof compactionOverRatio === "number" ? Math.round(compactionOverRatio * 100) : undefined} fallback={Math.round(DEFAULT_COMPACTION_OVER_RATIO * 100)} onChange={(value) => { if (value !== undefined && (value < 30 || value > 95)) { report("compactionOverRatio")("Use a value from 30 to 95."); return; } edit(setIn(draft, COMPACTION_OVER_RATIO_PATH, value === undefined ? undefined : value / 100)); }} onError={report("compactionOverRatio")} source={source(COMPACTION_OVER_RATIO_PATH)} />
+            <Choose label="When Compact applies a stored checkpoint" help="A checkpoint replaces the turns it covers. On a cadence, the next turn starts with a changed prefix, so the prompt cache is cold for that one turn at each cadence boundary. Over the limit only keeps the sent prefix stable until the limit." value={typeof compactionApplyCheckpoints === "string" ? compactionApplyCheckpoints : DEFAULT_COMPACTION_APPLY_CHECKPOINTS} choices={APPLY_CHECKPOINT_CHOICES} onChange={(next) => edit(setIn(draft, COMPACTION_APPLY_CHECKPOINTS_PATH, next === DEFAULT_COMPACTION_APPLY_CHECKPOINTS ? undefined : next))} source={source(COMPACTION_APPLY_CHECKPOINTS_PATH)} />
             <CountRow label="Recent turns kept verbatim" help="Recent turns kept as they are when compacting. Drops to 1 (the current turn only) if those turns alone exceed the limit." value={typeof compactionKeepTurns === "number" ? compactionKeepTurns : undefined} fallback={DEFAULT_COMPACTION_KEEP_TURNS} onChange={(value) => edit(setIn(draft, COMPACTION_KEEP_TURNS_PATH, value))} onError={report("compactionKeepTurns")} source={source(COMPACTION_KEEP_TURNS_PATH)} />
             <CountRow label="Recent tool steps kept verbatim" help="Inside a long turn, the latest tool calls and results kept as they are when the turn is compacted." value={typeof compactionKeepBatches === "number" ? compactionKeepBatches : undefined} fallback={DEFAULT_COMPACTION_KEEP_BATCHES} onChange={(value) => edit(setIn(draft, COMPACTION_KEEP_BATCHES_PATH, value))} onError={report("compactionKeepBatches")} source={source(COMPACTION_KEEP_BATCHES_PATH)} />
           </>

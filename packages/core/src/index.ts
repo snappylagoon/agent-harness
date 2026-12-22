@@ -169,6 +169,8 @@ export {
   GuidanceOptionsSchema,
   HISTORY_STRATEGY,
   HistoryStrategySchema,
+  APPLY_CHECKPOINTS,
+  ApplyCheckpointsSchema,
   MEMORY_VISIBILITY,
   MemoryExtractOptionsSchema,
   MemoryRecallOptionsSchema,
@@ -181,7 +183,7 @@ export {
   TitleOptionsSchema,
   TurnSummaryOptionsSchema,
 } from "./operations/Options";
-export type { HistoryStrategy, MemoryVisibility, RecallSources } from "./operations/Options";
+export type { ApplyCheckpoints, HistoryStrategy, MemoryVisibility, RecallSources } from "./operations/Options";
 export { DEFAULT_DELEGATION_REVIEW, DelegationReviewMode } from "./DelegationReview";
 export { FactLabelsSchema, MemoryLabelsMode, MemoryLabelsModeSchema } from "./MemoryLabels";
 export type { FactLabels } from "./MemoryLabels";

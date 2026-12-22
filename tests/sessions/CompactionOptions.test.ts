@@ -54,3 +54,13 @@ describe("the compaction node and prune_tool_outputs", () => {
     expect(node?.bindCheckpoints).toBe(true);
   });
 });
+
+describe("the compaction node takes apply_checkpoints from compaction.context", () => {
+  test.each([
+    ["not set: on_threshold", {}, "on_threshold"],
+    ["on_cadence", { apply_checkpoints: "on_cadence" }, "on_cadence"],
+  ])("%s", (_name, options, expected) => {
+    const node = compactionNode(SessionConfigSchema.parse({ operations: { summaries: { enabled: true }, compaction: { options } } }));
+    expect(node?.applyCheckpoints).toBe(expected);
+  });
+});

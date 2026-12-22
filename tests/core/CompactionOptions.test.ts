@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { CompactionOptionsSchema, SessionSummaryOptionsSchema } from "@agent-harness/core/operations/Options";
+import { APPLY_CHECKPOINTS, CompactionOptionsSchema, SessionSummaryOptionsSchema } from "@agent-harness/core/operations/Options";
 
 const FIELDS = [
   ["strategy", "window"],
@@ -9,6 +9,7 @@ const FIELDS = [
   ["keep_recent_turns", 2],
   ["over_ratio", 0.7],
   ["keep_recent_batches", 3],
+  ["apply_checkpoints", "on_cadence"],
 ] as const;
 
 describe("compaction options", () => {
@@ -26,5 +27,17 @@ describe("compaction options", () => {
     ["an over_ratio above the range", { over_ratio: 0.99 }],
   ] as const)("the compaction schema refuses %s", (_name, options) => {
     expect(CompactionOptionsSchema.safeParse(options).success).toBe(false);
+  });
+
+  test.each(Object.values(APPLY_CHECKPOINTS))("the compaction schema takes apply_checkpoints %s", (value) => {
+    expect(CompactionOptionsSchema.parse({ apply_checkpoints: value })).toEqual({ apply_checkpoints: value });
+  });
+
+  test("apply_checkpoints stays absent when not given", () => {
+    expect("apply_checkpoints" in CompactionOptionsSchema.parse({})).toBe(false);
+  });
+
+  test("the compaction schema refuses an unknown apply_checkpoints", () => {
+    expect(CompactionOptionsSchema.safeParse({ apply_checkpoints: "always" }).success).toBe(false);
   });
 });

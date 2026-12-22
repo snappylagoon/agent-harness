@@ -26,6 +26,7 @@ Each row is a deliberate act, or something that must not move it. `tests/agent/R
 | Changing the model; a thinking budget changes the messages | Recall: the facts are stored with the turn and replayed in place |
 | A `Summarize` rollup, at the first covered message | Steering and the "Continue." line (appended) |
 | A `window` history moving its cut, once per `WINDOW_STEP_TURNS` (4) turns | |
+| `apply_checkpoints: on_cadence`: a stored checkpoint replacing turns at turn start, once per quantized step of 4 turns ([COMPACTION.md](COMPACTION.md#apply_checkpoints-when-a-checkpoint-replaces-turns)) | `apply_checkpoints: on_threshold` (default): the sent prefix stays byte-identical until the compaction threshold |
 
 How the stable parts are kept:
 

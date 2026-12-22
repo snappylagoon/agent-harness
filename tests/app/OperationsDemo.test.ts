@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { OPERATIONS } from "../../packages/core/src/operations/Names";
+import { ASPECT_IDS, OPERATIONS } from "../../packages/core/src/operations/Names";
 
 
 const TITLE = OPERATIONS["title.generate"].id;
@@ -22,7 +22,7 @@ const setup = async () => {
 test("the catalogue has every operation of the core's table", async () => {
   const { client } = await setup();
   const catalogue = await client.operations.catalogue({});
-  expect(catalogue.aspects.flatMap((aspect) => aspect.operations.map((one) => one.id))).toEqual(Object.keys(OPERATIONS));
+  expect(catalogue.aspects.flatMap((aspect) => aspect.operations.map((one) => one.id))).toEqual(Object.keys(OPERATIONS).sort((a, b) => ASPECT_IDS.indexOf(OPERATIONS[a as keyof typeof OPERATIONS].aspect) - ASPECT_IDS.indexOf(OPERATIONS[b as keyof typeof OPERATIONS].aspect)));
 });
 
 test("a session lists seeded runs, filtered and paged, and one run with its attempts", async () => {

@@ -61,6 +61,7 @@ const ASPECT_TEXT: Readonly<Record<AspectId, { readonly title: string; readonly 
   decisions: { title: "Decisions", description: "Answers the yes or no questions and the choices among labels the agent asks of a side model." },
   permission: { title: "Permission", description: "Decides whether a tool call that would ask a person may run." },
   summaries: { title: "Compaction & summaries", description: "Compacts earlier conversation history to fit the active model's context window, and optionally summarises individual turns for search." },
+  compaction: { title: "Compaction", description: "Decides when and how earlier history is trimmed or summarized. The summarizer's model, prompt and budget are set on Summaries." },
   catalogue: { title: "Catalogue", description: "Chooses which skills and tools of a large catalogue to load for a request." },
 };
 
@@ -73,6 +74,7 @@ const DEFAULT_PROMPTS: Readonly<Record<OperationId, AiPrompt>> = {
   [OPERATIONS["decisions.classify"].id]: CLASSIFY_PROMPT,
   [OPERATIONS["permission.check"].id]: PERMISSION_CHECK_PROMPT,
   [OPERATIONS["summaries.session"].id]: SUMMARIZE_PROMPT,
+  [OPERATIONS["compaction.context"].id]: SUMMARIZE_PROMPT,
   [OPERATIONS["summaries.turn"].id]: TURN_SUMMARY_PROMPT,
   [OPERATIONS["catalogue.select"].id]: CATALOG_SELECT_PROMPT,
 };

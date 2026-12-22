@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { FadeScroll } from "@/components/ui/fade-scroll";
 import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { AgentBlock } from "../chat/AgentBlocks";
-import { BlockBubble } from "../chat/MessageBubble";
 import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
 import { Markdown } from "../markdown/Markdown";
 import { useFlag } from "../settings/Flags";
@@ -54,7 +53,7 @@ function CouncilReplies({ run, dock }: { readonly run: CouncilRun; readonly dock
   );
 }
 
-export function CouncilResult({ block, sessionId, clampKey }: { readonly block: AgentBlock; readonly sessionId: string | undefined; readonly clampKey: string }) {
+export function CouncilResult({ block, sessionId }: { readonly block: AgentBlock; readonly sessionId: string | undefined; readonly clampKey?: string }) {
   const available = useCouncilAvailable(sessionId ?? null);
   const canInspect = available && Boolean(sessionId) && block.job !== null;
   const query = useCouncilRuns(sessionId ?? "", canInspect);
@@ -97,8 +96,8 @@ export function CouncilResult({ block, sessionId, clampKey }: { readonly block: 
           </TraceCollapsibleContent>
         ) : null}
       </TraceCollapsible>
-      <div className="min-w-0 space-y-2 pl-6">
-        <BlockBubble text={run?.state.phase === RunPhase.Completed ? run.state.answer.text : block.text} meta={[]} clampKey={clampKey} />
+      <div className="min-w-0 space-y-2" data-slot="council-answer">
+        <Markdown>{run?.state.phase === RunPhase.Completed ? run.state.answer.text : block.text}</Markdown>
         {run?.state.phase === RunPhase.Completed ? <CouncilReplyMetadata label="Chair" reply={run.state.answer} fallbackModel={run.chair === undefined ? run.preset.chair : run.chair.model} /> : null}
         {run === undefined ? null : <CouncilTotals run={run} />}
         {canInspect ? <Button type="button" variant="ghost" size="sm" onClick={() => setDetails(true)}>View run</Button> : null}

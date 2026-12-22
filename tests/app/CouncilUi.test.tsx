@@ -295,6 +295,8 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
       expect(work.getByRole("button", { name: "Read messages from Analyst" })).toBeTruthy();
     }
     const synthesis = ui.getByText("The chair recommends staging.");
+    expect(synthesis.closest('[data-slot="council-answer"]')).not.toBeNull();
+    expect(synthesis.closest('[data-slot="agent-message"]')).toBeNull();
     const beside = await ui.findByRole("button", { name: "Open Council members beside the lead" });
     const message = ui.getByRole("button", { name: "Message from Council" });
     expect(message.getAttribute("aria-expanded")).toBe("false");

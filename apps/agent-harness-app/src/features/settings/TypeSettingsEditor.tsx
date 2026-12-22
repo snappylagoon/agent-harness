@@ -19,6 +19,7 @@ import { SettingsFooter } from "./SettingsFooter";
 import { SettingsSections, useSettingsForm } from "./SettingsSections";
 import type { SettingsForm } from "./SettingsSections";
 import { OperationParts, Part, PartKind } from "./SessionViewParts";
+import { SystemPromptSettings } from "./SystemPromptSettings";
 import { YamlEditor } from "./YamlEditor";
 import type { SectionName } from "./SettingsSections";
 import type { Dict } from "./TypeSettings";
@@ -50,7 +51,7 @@ function ViewParts({ view, form, lead }: { view: SessionsView; form: SettingsFor
         </Part>
       )}
       {scopesOf(view).map((scope) => (
-        <OperationParts key={`${scope.aspect}:${scope.operation ?? ""}`} scope={scope} draft={form.draft} edit={form.edit} defaultModel={view === SessionsView.General} />
+        <OperationParts key={`${scope.aspect}:${scope.operation ?? ""}`} scope={scope} draft={form.draft} edit={form.edit} defaultModel={view === SessionsView.General} promptsLead={view === SessionsView.General ? <SystemPromptSettings /> : null} />
       ))}
     </>
   );

@@ -33,7 +33,7 @@ export function Part({ kind, title = PART_TITLE[kind], children }: { kind: PartK
 }
 
 /** The Operation and Prompts parts of one scope, from the catalogue. */
-export function OperationParts({ scope, draft, edit, defaultModel = false }: { scope: ViewScope; draft: Dict; edit: (next: Dict) => void; defaultModel?: boolean }) {
+export function OperationParts({ scope, draft, edit, defaultModel = false, promptsLead = null }: { scope: ViewScope; draft: Dict; edit: (next: Dict) => void; defaultModel?: boolean; promptsLead?: ReactNode }) {
   const catalogue = useOperationsCatalogue();
   if (catalogue.isError) return <ProblemAlert message={messageOf(catalogue.error)} />;
   if (catalogue.isPending) return <Spinner className="size-4" />;
@@ -52,6 +52,7 @@ export function OperationParts({ scope, draft, edit, defaultModel = false }: { s
       </Part>
       {isCompaction(aspect) ? null : (
         <Part kind={PartKind.Prompts}>
+          {promptsLead}
           <OperationPromptSettings aspect={aspect} {...(only === undefined ? {} : { only })} value={value} onChange={change} />
         </Part>
       )}

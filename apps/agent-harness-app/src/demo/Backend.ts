@@ -40,6 +40,7 @@ import { createBranchChanges } from "./BranchChanges";
 import { createGitBranches } from "./GitBranches";
 import { createProjects } from "./Projects";
 import { createPrompts } from "./Prompts";
+import { createSystemPrompt } from "./SystemPrompt";
 import { createVersions } from "./Versions";
 import { createDemoAi } from "./Ai";
 import { createMemory } from "./Memory";
@@ -935,6 +936,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...createWebhooks(context),
     ...createHarnesses({ openTerminal: () => (terminals.script["terminals.create"] as (p: unknown) => { id: string })({ cols: 80, rows: 24, title: "sign in" }), publish }),
     ...createPrompts(versions),
+    ...createSystemPrompt(),
     ...createTraces(context),
     ...Object.fromEntries(
       Object.entries(queue.script).map(([name, handler]) => [
@@ -1154,13 +1156,13 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       return { feedback: feedbackView(entry), changed: true, tally: tally() };
     },
     "turns.feedback.remove": (params) => ({ removed: ratings.delete(ratingKey(params.turnId, params.messageId)), tally: tally() }),
-    "turns.get": (params) => transcriptTurn(turnOf(params.sessionId, params.turnId)),
-    "turns.cancel": (params) => {
     "turns.tool_results": (params) => {
       const turn = turnOf(params.sessionId, params.turnId);
       const wanted = new Set(params.toolUseIds);
       return { items: toolCallView(turn).filter((entry) => wanted.has(entry.toolUseId) && entry.call.result !== null).map((entry) => ({ toolUseId: entry.toolUseId, output: entry.call.result!.output, isError: entry.call.result!.isError })) };
     },
+    "turns.get": (params) => transcriptTurn(turnOf(params.sessionId, params.turnId)),
+    "turns.cancel": (params) => {
       const session = sessionOf(params.sessionId);
       const open = params.turnId === undefined ? [...turns.values()].reverse().find((turn) => turn.sessionId === session.id && !turn.ended) : turnOf(session.id, params.turnId);
       if (open === undefined || open.ended) {

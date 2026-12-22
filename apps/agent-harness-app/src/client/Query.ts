@@ -165,6 +165,7 @@ export const keys = {
     list: ["prompts", "list"] as const,
     get: (id: string) => ["prompts", "get", id] as const,
   },
+  systemPrompt: ["systemPrompt"] as const,
   versions: {
     all: ["versions"] as const,
     keys: (kind: string) => ["versions", kind, "keys"] as const,

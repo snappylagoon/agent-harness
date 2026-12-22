@@ -20,6 +20,7 @@ const PUBLIC_METADATA = new Set<string>([
   EventType.UiPluginInstalled, EventType.UiPluginRemoved, EventType.UiPluginChanged,
   EventType.PluginEnabled, EventType.PluginDisabled,
   EventType.EmbeddingChanged,
+  EventType.SystemPromptChanged,
   EventType.ToolGroupsChanged,
   EventType.ScriptToolsChanged,
   EventType.BrowserProfilesChanged,

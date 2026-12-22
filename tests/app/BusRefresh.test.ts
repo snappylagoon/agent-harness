@@ -169,6 +169,7 @@ describe("what an event invalidates", () => {
     [EventType.BrowserProfilesChanged, [keys.commands.browserProfiles]],
     [EventType.HarnessAvailabilityChanged, [keys.harnesses.status, keys.harnesses.models]],
     [EventType.EmbeddingChanged, [keys.config.embedding, keys.config.doctor]],
+    [EventType.SystemPromptChanged, [keys.systemPrompt]],
   ] as const)("%s refreshes its owned snapshots", async (type, wanted) => {
     const { calls, put, start } = await world();
     await start();

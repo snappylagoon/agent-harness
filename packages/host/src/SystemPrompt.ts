@@ -10,7 +10,7 @@ export type SystemPromptSource = {
 export const SYSTEM_PROMPT_FILE = "system_prompt.md";
 export const SYSTEM_PROMPT_APPEND_FILE = "system_prompt.append.md";
 
-function read(path: string | undefined): string | null {
+export function readPromptFile(path: string | undefined): string | null {
   if (path === undefined || !existsSync(path)) {
     return null;
   }
@@ -29,8 +29,8 @@ export function readSystemPrompt(source: SystemPromptSource | undefined): string
   if (source === undefined) {
     return null;
   }
-  const base = read(source.dir === undefined ? undefined : join(source.dir, SYSTEM_PROMPT_FILE)) ?? read(source.file);
-  const added = read(source.dir === undefined ? undefined : join(source.dir, SYSTEM_PROMPT_APPEND_FILE));
+  const base = readPromptFile(source.dir === undefined ? undefined : join(source.dir, SYSTEM_PROMPT_FILE)) ?? readPromptFile(source.file);
+  const added = readPromptFile(source.dir === undefined ? undefined : join(source.dir, SYSTEM_PROMPT_APPEND_FILE));
   const joined = [base, added].filter((part): part is string => part !== null).join("\n\n");
   return joined === "" ? null : joined;
 }

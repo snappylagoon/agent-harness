@@ -65,6 +65,8 @@ import type { PluggedTools } from "./PluginTurnTools";
 import { SpeechError, SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
 import type { ModelStatus, SpeechOptions, SpeechSessionOptions, SpeechStatusView, SpeechStreamItem } from "./methods/Speech";
 import { getPrompt, listPrompts, promptsApplier, resetPrompt, setPrompt } from "./methods/Prompts";
+import { getSystemPrompt, resetSystemPrompt, setSystemPrompt } from "./methods/SystemPrompt";
+import type { SetSystemPromptInput, SystemPromptView } from "./methods/SystemPrompt";
 import type { PromptDetailed, PromptListed, PromptWrittenView } from "./methods/Prompts";
 import { countTokens } from "./methods/Tokens";
 import type { TokensCounted } from "./methods/Tokens";
@@ -308,10 +310,10 @@ import {
   type FeedLine,
   type GetFeedbackInput,
   type GetTurnInput,
-  type ListPendingApprovalsInput,
-  type ListQueueInput,
   type GetToolResultsInput,
   type ToolResultItem,
+  type ListPendingApprovalsInput,
+  type ListQueueInput,
   type ListQueueOutput,
   type ListTurnsInput,
   type ListTurnsOutput,
@@ -754,6 +756,12 @@ export interface IHost {
   getPrompt(id: string): PromptDetailed;
   setPrompt(input: { readonly id: string; readonly text: string; readonly expectedRevision?: string; readonly note?: string; readonly caller?: { readonly id: string } }): Promise<PromptWrittenView>;
   resetPrompt(id: string, caller?: { readonly id: string }): Promise<PromptWrittenView>;
+  /** The system prompt in force and the two files of the system prompt folder; see `system_prompt.get`. */
+  getSystemPrompt(): SystemPromptView;
+  /** Write or remove the replacement and the addition file; see `system_prompt.set`. */
+  setSystemPrompt(input: SetSystemPromptInput): Promise<SystemPromptView>;
+  /** Remove the replacement file; see `system_prompt.reset`. */
+  resetSystemPrompt(): Promise<SystemPromptView>;
   readonly commandsDir: string | null;
   getCommand(input: CommandCallerInput & { readonly commandId: string }): Promise<CommandDetailed>;
   saveCommand(input: SaveCommandInput): Promise<CommandDetailed>;
@@ -909,6 +917,7 @@ export interface IHost {
   followTurn(input: turns.HostFollowTurnInput): AsyncIterable<FeedLine>;
   listTurns(input: ListTurnsInput): Promise<ListTurnsOutput>;
   getTurn(input: GetTurnInput): Promise<TranscriptTurn>;
+  getToolResults(input: GetToolResultsInput): Promise<readonly ToolResultItem[]>;
   listQueue(input: ListQueueInput): Promise<ListQueueOutput>;
   withdrawRequest(input: WithdrawRequestInput): Promise<WithdrawRequestOutput>;
   promoteRequest(input: PromoteRequestInput): Promise<PromoteRequestOutput>;
@@ -917,7 +926,6 @@ export interface IHost {
   cancelQueueEdit(input: CancelQueueEditInput): Promise<CancelQueueEditOutput>;
   listPendingApprovals(input: ListPendingApprovalsInput): Promise<readonly PendingApproval[]>;
   answerApproval(input: AnswerApprovalInput): Promise<AnswerApprovalOutput>;
-  getToolResults(input: GetToolResultsInput): Promise<readonly ToolResultItem[]>;
   listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput>;
   listApprovalInbox(input: ListApprovalInboxInput): Promise<ApprovalInboxPage>;
   claimApproval(input: ClaimApprovalInput): Promise<ClaimApprovalOutput>;
@@ -2471,6 +2479,22 @@ class Host implements IHost {
     return out;
   }
 
+  get systemPromptSource(): SystemPromptSource | undefined {
+    return this.options.systemPrompt;
+  }
+
+  getSystemPrompt(): SystemPromptView {
+    return getSystemPrompt(this);
+  }
+
+  setSystemPrompt(input: SetSystemPromptInput): Promise<SystemPromptView> {
+    return setSystemPrompt(this, input);
+  }
+
+  resetSystemPrompt(): Promise<SystemPromptView> {
+    return resetSystemPrompt(this);
+  }
+
   get promptsDir(): string | null {
     return this.options.promptsDir ?? null;
   }
@@ -3332,6 +3356,10 @@ class Host implements IHost {
     return await turns.turn(this.turnHost, input);
   }
 
+  async getToolResults(input: GetToolResultsInput): Promise<readonly ToolResultItem[]> {
+    return await turns.toolResults(this.turnHost, input);
+  }
+
   async listQueue(input: ListQueueInput): Promise<ListQueueOutput> {
     return await turns.queue(this.turnHost, input);
   }
@@ -3354,10 +3382,6 @@ class Host implements IHost {
 
   async cancelQueueEdit(input: CancelQueueEditInput): Promise<CancelQueueEditOutput> {
     return await turns.cancelEdit(this.turnHost, input);
-  }
-
-  async getToolResults(input: GetToolResultsInput): Promise<readonly ToolResultItem[]> {
-    return await turns.toolResults(this.turnHost, input);
   }
 
   async listPendingApprovals(input: ListPendingApprovalsInput): Promise<readonly PendingApproval[]> {

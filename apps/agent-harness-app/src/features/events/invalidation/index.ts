@@ -30,6 +30,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.PluginEnabled]: [keys.commands.plugins, keys.ui.contributions, keys.meta.info],
   [EventType.PluginDisabled]: [keys.commands.plugins, keys.ui.contributions, keys.meta.info],
   [EventType.EmbeddingChanged]: [keys.config.embedding, keys.config.doctor],
+  [EventType.SystemPromptChanged]: [keys.systemPrompt],
   [EventType.SessionQuestionAsked]: [keys.approvals.all, keys.sessions.attentionAll],
   [EventType.SessionApprovalAsked]: [keys.approvals.all, keys.sessions.attentionAll],
   [EventType.SessionHookScriptChanged]: [keys.notifications.hookScripts],

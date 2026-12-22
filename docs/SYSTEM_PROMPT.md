@@ -18,6 +18,14 @@ An example addition is `config/examples/system_prompt.append.md`: copy it into t
 
 In the desktop app the person's folder is the app data folder (on Windows `%APPDATA%\com.agentharness.desktop`; the identifier is in `src-tauri/tauri.conf.json`). To add a rule: create `system_prompt.append.md` there with the rule. To rewrite the prompt: copy `config/system_prompt.md` there as `system_prompt.md` and edit it. Delete the file to go back.
 
+## Edit it in Settings
+
+In **Settings > Sessions > General > Prompts** an operator sees the prompt in force and can change it (docs/APP.md, "Edit the system prompt in Settings"). The row says where the text comes from: **Built-in**, **Replaced** (a `system_prompt.md` is in the folder) or **Added to** (a `system_prompt.append.md` is). The dialog has **In use** (the final text the model gets), **Add** (writes `system_prompt.append.md`; one rule per line) and **Replace** (writes `system_prompt.md`; it starts from the built-in text). **Reset** removes the replacement after a confirmation. A blank text removes the file it belongs to.
+
+The edit is saved at once and is host-wide: it applies to every session from the next message, and it costs one cold turn (see below). It is not part of a session type, so Save settings does not touch it.
+
+The methods are `system_prompt.get`, `system_prompt.set` and `system_prompt.reset` (`GET`, `PUT` and `DELETE /api/v1/harness/system_prompt`, scope `config:admin`, docs/specs/PROTOCOL_CATALOGUE.md). `get` gives `builtin`, `replacement`, `addition`, `effective`, `writable` and `revision`. `set` takes `replacement` and `addition` (a key left out stays; null or blank removes the file) and an optional `expected_revision` (`version_conflict` when the files changed meanwhile). A text above 64 KiB is `system_prompt_too_large` and nothing is written. The host writes atomically (a temporary file, then a rename), creates the folder when it is missing, and refuses a file name that is a link or a folder (`system_prompt_invalid`). With no `--system-prompt-dir` the host can read the prompt but `set` and `reset` answer `system_prompt_not_configured` (501). A change publishes the event `system_prompt.changed`. The code is `packages/host/src/methods/SystemPrompt.ts`.
+
 ## In the code
 
 `packages/host/src/SystemPrompt.ts` (`readSystemPrompt`, `SystemPromptSource`) reads the files; `registryAgentSource` (`packages/host/src/Host.ts`) calls it each time it builds the agent for a turn and puts the text in the agent's `instructions`; the host's `systemPrompt` option (`{ file, dir }`) carries the paths; `apps/agent-harness-api/src/Serve.ts` reads the flags and variables; the desktop app passes the shipped file (a bundled resource, `resources/system_prompt.md`) and its data folder (`src/native/Tauri.ts`). The prompt applies to the agent the `agent` option of the host defines; a host given its own `agents` source builds its own instructions.
@@ -29,3 +37,5 @@ The files are read again for every turn, so an edit applies to the next message;
 ## Tests
 
 `tests/host/SystemPrompt.test.ts`: the replacement, the addition, empty and missing files, an edit seen by the next turn, and that the shipped file exists and names the tools and skills it points to. Checked in the desktop app with a real model: the prompt reaches the model, and an addition made in the app data folder changes the next reply.
+
+`tests/host/SystemPromptEdit.test.ts` (get, set, reset, the size cap, no folder, a folder where a file should be, the revision, the event), `tests/api/SystemPrompt.test.ts` (the routes and the scope), the conformance cases `system_prompt.*`, `tests/app/SystemPromptModel.test.ts` (the editor's states) and `tests/app/SystemPromptUi.test.tsx` (the dialog).

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { choosePopupOption, cleanup, fireEvent, pressTab, render, waitFor, within } from "./Dom";
+
 import type { AiClient } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, QueryClientProvider } from "@agent-harness/app/client/Query";
@@ -8,8 +10,6 @@ import { DEFAULT_DICTATION_MODEL } from "@agent-harness/core/Speech";
 import { currentVoicePrefs, resetVoicePrefs, setVoicePrefs } from "@agent-harness/app/features/dictation/VoicePrefs";
 import { TranscriptionPickerKind, transcriptionPicker } from "@agent-harness/app/features/settings/VoiceModel";
 import { VoiceTab, type VoiceTabDeps } from "@agent-harness/app/features/settings/VoiceTab";
-
-import { cleanup, fireEvent, render, waitFor } from "./Dom";
 
 
 const WINDOWS = { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", platform: "Win32", hasGetUserMedia: true, hasAudioWorklet: true, isSecureContext: true };
@@ -123,7 +123,9 @@ describe("the transcription model", () => {
 
   test("the picker lists the host's models and the local one says the audio stays here", async () => {
     const w = world();
-    await waitFor(() => expect(w.view.getByRole("option", { name: "OpenAI Whisper" })).toBeTruthy());
+    const picker = await w.view.findByRole("combobox", { name: "Transcription model" });
+    pressTab(picker);
+    await waitFor(() => expect(within(w.view.getByRole("listbox")).getByRole("option", { name: "OpenAI Whisper" })).toBeTruthy());
     await waitFor(() => expect(w.view.getByText("Your audio stays on this device.")).toBeTruthy());
     expect(w.phase()).toBe("not_downloaded");
   });
@@ -172,8 +174,12 @@ describe("availability", () => {
 describe("preferences", () => {
   test("the microphone list numbers unnamed devices and the shortcut shows its chord", async () => {
     const w = world();
-    await waitFor(() => expect(w.view.getByRole("option", { name: "Microphone 1" })).toBeTruthy());
-    expect(w.view.getByRole("option", { name: "System default" })).toBeTruthy();
+    await w.until("not_downloaded");
+    const mic = await w.view.findByRole("combobox", { name: "Microphone" });
+    pressTab(mic);
+    const popup = await w.view.findByRole("listbox");
+    await waitFor(() => expect(within(popup).getByRole("option", { name: "Microphone 1" })).toBeTruthy());
+    expect(within(popup).getByRole("option", { name: "System default" })).toBeTruthy();
     expect(w.view.getByRole("radiogroup", { name: "Shortcut (Ctrl+Alt+V)" })).toBeTruthy();
   });
 
@@ -196,17 +202,17 @@ describe("preferences", () => {
 
   test("the speech detector choice updates the vad preference", async () => {
     const w = world();
-    const select = (await w.view.findByLabelText("Speech detector")) as HTMLSelectElement;
-    expect(select.value).toBe("energy");
-    fireEvent.change(select, { target: { value: "adaptive" } });
+    const select = await w.view.findByRole("combobox", { name: "Speech detector" });
+    expect(select.textContent).toContain("Fixed level");
+    await choosePopupOption(select, "Adapts to room noise");
     await waitFor(() => expect(currentVoicePrefs().vad).toBe("adaptive"));
   });
 
   test("the early transcription choice updates the early preference and the page says it is local only", async () => {
     const w = world();
-    const select = (await w.view.findByLabelText("Early transcription")) as HTMLSelectElement;
-    expect(select.value).toBe("auto");
-    fireEvent.change(select, { target: { value: "off" } });
+    const select = await w.view.findByRole("combobox", { name: "Early transcription" });
+    expect(select.textContent).toContain("Automatic");
+    await choosePopupOption(select, "Off");
     await waitFor(() => expect(currentVoicePrefs().early).toBe("off"));
     expect(w.view.getByText(/Local models only/)).toBeTruthy();
   });

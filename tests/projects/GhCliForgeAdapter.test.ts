@@ -1,0 +1,325 @@
+import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+
+import { ForgeError, ForgeErrorCode } from "@agent-harness/plugin-projects/ForgeAdapter";
+import { GhCliForgeAdapter, ghCandidates, locateGh, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
+import type { GhRunner, IGhRunOptions, IGhRunResult } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
+import { remoteOf } from "@agent-harness/plugin-projects/Remotes";
+
+const GH = join("/bin", "gh");
+const github = [remoteOf("origin", "git@github.com:acme/app.git")];
+
+interface ICall {
+  readonly exe: string;
+  readonly args: readonly string[];
+  readonly options: IGhRunOptions;
+}
+
+type Reply = Partial<IGhRunResult> | ((args: readonly string[]) => Partial<IGhRunResult>);
+
+/** A runner that answers by the first two gh arguments (`pr view`, `api graphql`, ...). */
+function harness(replies: Record<string, Reply> = {}, extra: { remotes?: ReturnType<typeof remoteOf>[]; exists?: (p: string) => boolean; gitCalls?: string[][]; gitFails?: RegExp } = {}) {
+  const calls: ICall[] = [];
+  const run: GhRunner = async (exe, args, options) => {
+    calls.push({ exe, args, options });
+    const reply = replies[args.slice(0, 2).join(" ")] ?? {};
+    const part = typeof reply === "function" ? reply(args) : reply;
+    return { code: 0, stdout: "", stderr: "", ...part };
+  };
+  const gitCalls = extra.gitCalls ?? [];
+  const adapter = new GhCliForgeAdapter({
+    run,
+    git: (args) => {
+      gitCalls.push([...args]);
+      if (extra.gitFails?.test(args.join(" "))) throw new Error("git said no");
+      return args[0] === "symbolic-ref" ? "feature/x\n" : "origin/feature/x\n";
+    },
+    remotes: () => extra.remotes ?? github,
+    env: () => ({ Path: "/bin", GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" }),
+    exists: extra.exists ?? ((p) => p === GH),
+    platform: "linux",
+  });
+  return { adapter, calls, gitCalls };
+}
+
+const VIEW = JSON.stringify({
+  number: 7,
+  title: "Add x",
+  url: "https://github.com/acme/app/pull/7",
+  state: "OPEN",
+  isDraft: false,
+  author: { login: "ana" },
+  headRefName: "feature/x",
+  baseRefName: "main",
+  updatedAt: "2026-12-20T10:00:00Z",
+  closingIssuesReferences: [{ number: 3, url: "https://github.com/acme/app/issues/3" }],
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  reviewDecision: "APPROVED",
+});
+
+const CHECKS = JSON.stringify([
+  { name: "build", state: "SUCCESS", bucket: "pass", link: "https://ci/1", startedAt: "2026-12-20T10:00:00Z", completedAt: "2026-12-20T10:01:30Z", workflow: "CI" },
+  { name: "lint", state: "FAILURE", bucket: "fail", link: "https://ci/2", workflow: "CI" },
+  { name: "e2e", state: "IN_PROGRESS", bucket: "pending", workflow: "CI" },
+  { name: "deploy", state: "QUEUED", bucket: "pending", workflow: "CD" },
+  { name: "docs", state: "SKIPPED", bucket: "skipping", workflow: "CI" },
+]);
+
+const author = (login: string, type = "User") => ({ login, avatarUrl: `https://a/${login}`, __typename: type });
+const node = (id: string, who: ReturnType<typeof author> | null, body: string, reactionGroups: unknown[] = []) => ({ id, author: who, body, createdAt: "c", updatedAt: "u", url: `https://x/${id}`, reactionGroups });
+const GRAPHQL = JSON.stringify({
+  data: {
+    repository: {
+      pullRequest: {
+        reviewThreads: {
+          nodes: [
+            { id: "T1", isResolved: false, isOutdated: false, path: "src/a.ts", line: 12, comments: { nodes: [node("C1", author("bob"), "fix this", [{ content: "THUMBS_UP", reactors: { totalCount: 2 } }, { content: "HEART", reactors: { totalCount: 0 } }]), node("C2", author("ana"), "done")] } },
+            { id: "T2", isResolved: true, isOutdated: true, path: "src/b.ts", line: null, comments: { nodes: [node("C3", author("copilot-pull-request-reviewer", "Bot"), "nit")] } },
+          ],
+        },
+        comments: { nodes: [node("I1", author("ci[bot]"), "coverage"), node("I2", null, "gone")] },
+      },
+    },
+  },
+});
+
+describe("currentPr", () => {
+  test("ok: maps the pull request and counts from checks and comments", async () => {
+    const { adapter, calls } = harness({ "pr view": { stdout: VIEW }, "pr checks": { stdout: CHECKS }, "api graphql": { stdout: GRAPHQL } });
+    const current = await adapter.currentPr("/repo");
+    expect(current).toMatchObject({
+      status: "ok",
+      pr: {
+        number: 7,
+        state: "OPEN",
+        author: "ana",
+        headRef: "feature/x",
+        baseRef: "main",
+        linkedIssues: [{ number: 3, url: "https://github.com/acme/app/issues/3" }],
+        mergeable: "MERGEABLE",
+        mergeStateStatus: "CLEAN",
+        reviewDecision: "APPROVED",
+        counts: { passing: 2, failing: 1, pending: 2, unresolvedThreads: 1, totalComments: 5, humanComments: 3, botComments: 2 },
+      },
+    });
+    expect(calls[0]?.args).toEqual(["pr", "view", "feature/x", "--repo", "acme/app", "--json", expect.stringContaining("closingIssuesReferences")]);
+  });
+
+  test("a draft open pull request has state DRAFT and merge state DRAFT", async () => {
+    const draft = JSON.stringify({ ...JSON.parse(VIEW), isDraft: true, mergeStateStatus: "BLOCKED" });
+    const { adapter } = harness({ "pr view": { stdout: draft }, "pr checks": { stdout: "[]" }, "api graphql": { stdout: GRAPHQL } });
+    expect(await adapter.currentPr("/repo")).toMatchObject({ status: "ok", pr: { state: "DRAFT", mergeStateStatus: "DRAFT" } });
+  });
+
+  test("none: no pull request for the branch, with the default branch", async () => {
+    const { adapter } = harness({ "pr view": { code: 1, stderr: 'no pull requests found for branch "feature/x"' }, "repo view": { stdout: '{"defaultBranchRef":{"name":"main"}}' } });
+    expect(await adapter.currentPr("/repo")).toEqual({ status: "none", branch: "feature/x", defaultBranch: "main", remote: "origin" });
+  });
+
+  test("unreadable pull request JSON is a typed error, not a crash", async () => {
+    const { adapter } = harness({ "pr view": { stdout: "{not json" } });
+    await expect(adapter.currentPr("/repo")).rejects.toMatchObject({ code: ForgeErrorCode.BadOutput });
+  });
+
+  test("a failing checks call does not hide the pull request", async () => {
+    const { adapter } = harness({ "pr view": { stdout: VIEW }, "pr checks": { code: 1, stderr: "boom" }, "api graphql": { code: 1, stderr: "boom" } });
+    expect(await adapter.currentPr("/repo")).toMatchObject({ status: "ok", pr: { counts: { passing: 0, totalComments: 0 } } });
+  });
+});
+
+describe("unavailable", () => {
+  test.each<[name: string, extra: Parameters<typeof harness>[1], replies: Record<string, Reply>, reason: string]>([
+    ["no remote", { remotes: [] }, {}, "no_remote"],
+    ["gitlab remote", { remotes: [remoteOf("origin", "git@gitlab.com:acme/app.git")] }, {}, "unsupported_forge"],
+    ["unknown host", { remotes: [remoteOf("origin", "https://git.example.org/acme/app.git")] }, {}, "unsupported_forge"],
+    ["gh not installed", { exists: () => false }, {}, "cli_missing"],
+    ["gh not logged in", {}, { "pr view": { code: 4, stderr: "To get started with GitHub CLI, please run:  gh auth login" } }, "auth_required"],
+    ["gh bad token", {}, { "pr view": { code: 1, stderr: "HTTP 401: Bad credentials" } }, "auth_required"],
+  ])("%s", async (_name, extra, replies, reason) => {
+    const { adapter, calls } = harness(replies, extra);
+    const current = await adapter.currentPr("/repo");
+    expect(current).toMatchObject({ status: "unavailable", reason });
+    if (reason !== "auth_required") expect(calls).toHaveLength(0);
+  });
+
+  test("a timeout is a typed error, not unavailable", async () => {
+    const { adapter } = harness({ "pr view": { code: null, timedOut: true } });
+    await expect(adapter.currentPr("/repo")).rejects.toMatchObject({ code: ForgeErrorCode.TimedOut });
+  });
+});
+
+describe("locateGh", () => {
+  const env = { Path: ["/p1", "/p2"].join(":"), ProgramFiles: "/pf", LOCALAPPDATA: "/lad" };
+
+  test("search order: PATH entries, Program Files, LocalAppData, homebrew, /usr/local", () => {
+    expect(ghCandidates(env, "linux")).toEqual([join("/p1", "gh"), join("/p2", "gh"), join("/pf", "GitHub CLI", "gh.exe"), join("/lad", "Programs", "GitHub CLI", "gh.exe"), "/opt/homebrew/bin/gh", "/usr/local/bin/gh"]);
+  });
+
+  test.each<[found: string, index: number]>([
+    [join("/p2", "gh"), 1],
+    [join("/pf", "GitHub CLI", "gh.exe"), 2],
+    [join("/lad", "Programs", "GitHub CLI", "gh.exe"), 3],
+    ["/opt/homebrew/bin/gh", 4],
+    ["/usr/local/bin/gh", 5],
+  ])("%s is found when it is the only one", (path, index) => {
+    expect(ghCandidates(env, "linux")[index]).toBe(path);
+    expect(locateGh(env, (p) => p === path, "linux")).toBe(path);
+  });
+
+  test("the first existing candidate wins; none gives null", () => {
+    expect(locateGh(env, () => true, "linux")).toBe(join("/p1", "gh"));
+    expect(locateGh(env, () => false, "linux")).toBeNull();
+  });
+
+  test("windows PATH looks for gh.exe and splits on a semicolon", () => {
+    expect(ghCandidates({ PATH: "C:\\a;C:\\b" }, "win32").slice(0, 2)).toEqual([join("C:\\a", "gh.exe"), join("C:\\b", "gh.exe")]);
+  });
+});
+
+describe("checks", () => {
+  test("status, conclusion, duration and links", async () => {
+    const { adapter, calls } = harness({ "pr checks": { stdout: CHECKS } });
+    const checks = await adapter.listChecks("/repo", 7);
+    expect(checks).toHaveLength(5);
+    expect(checks[0]).toEqual({ id: "CI:build", name: "build", status: "completed", conclusion: "success", durationMs: 90_000, completedAt: "2026-12-20T10:01:30Z", detailsUrl: "https://ci/1", appName: "CI" });
+    expect(checks.slice(1).map((c) => [c.name, c.status, c.conclusion])).toEqual([["lint", "completed", "failure"], ["e2e", "in_progress", null], ["deploy", "queued", null], ["docs", "completed", "skipped"]]);
+    expect(calls[0]?.args).toEqual(["pr", "checks", "7", "--repo", "acme/app", "--json", "name,state,bucket,link,startedAt,completedAt,workflow"]);
+  });
+
+  test("gh exits 8 while checks are pending but still prints JSON: accepted", async () => {
+    const { adapter } = harness({ "pr checks": { code: 8, stdout: CHECKS } });
+    expect(await adapter.listChecks("/repo", 7)).toHaveLength(5);
+  });
+
+  test("no checks reported is an empty list", async () => {
+    const { adapter } = harness({ "pr checks": { code: 1, stderr: "no checks reported on the 'x' branch" } });
+    expect(await adapter.listChecks("/repo", 7)).toEqual([]);
+  });
+
+  test("a non-array body is a typed error", async () => {
+    const { adapter } = harness({ "pr checks": { stdout: '{"a":1}' } });
+    await expect(adapter.listChecks("/repo", 7)).rejects.toBeInstanceOf(ForgeError);
+  });
+});
+
+describe("comments", () => {
+  test("review threads keep resolved state, location and reactions; issue comments become issue threads", async () => {
+    const { adapter, calls } = harness({ "api graphql": { stdout: GRAPHQL } });
+    const threads = await adapter.listComments("/repo", 7);
+    expect(threads.map((t) => [t.id, t.kind, t.isResolved, t.isOutdated, t.path, t.line, t.comments.length])).toEqual([
+      ["T1", "review", false, false, "src/a.ts", 12, 2],
+      ["T2", "review", true, true, "src/b.ts", undefined, 1],
+      ["I1", "issue", false, false, undefined, undefined, 1],
+      ["I2", "issue", false, false, undefined, undefined, 1],
+    ]);
+    expect(threads[0]?.comments[0]).toEqual({ id: "C1", author: "bob", avatarUrl: "https://a/bob", isBot: false, body: "fix this", createdAt: "c", updatedAt: "u", url: "https://x/C1", reactions: [{ content: "THUMBS_UP", count: 2 }] });
+    expect(calls[0]?.args).toEqual(expect.arrayContaining(["api", "graphql", "-f", "owner=acme", "-f", "name=app", "-F", "number=7"]));
+  });
+
+  test.each<[id: string, isBot: boolean, author: string]>([
+    ["C3", true, "copilot-pull-request-reviewer"],
+    ["I1", true, "ci[bot]"],
+    ["C1", false, "bob"],
+    ["I2", false, "ghost"],
+  ])("%s: isBot %p, author %s", async (id, isBot, who) => {
+    const { adapter } = harness({ "api graphql": { stdout: GRAPHQL } });
+    const comment = (await adapter.listComments("/repo", 7)).flatMap((t) => t.comments).find((c) => c.id === id);
+    expect([comment?.isBot, comment?.author]).toEqual([isBot, who]);
+  });
+
+  test.each(["{}", '{"data":{"repository":null}}', "nope"])("unreadable body %j is a typed error", async (stdout) => {
+    const { adapter } = harness({ "api graphql": { stdout } });
+    await expect(adapter.listComments("/repo", 7)).rejects.toMatchObject({ code: ForgeErrorCode.BadOutput });
+  });
+});
+
+describe("writes", () => {
+  test.each<[name: string, call: (a: GhCliForgeAdapter) => Promise<unknown>, args: string[]]>([
+    ["update-branch", (a) => a.updateBranch("/repo", 7), ["pr", "update-branch", "7", "--repo", "acme/app"]],
+    ["merge", (a) => a.mergePr("/repo", { number: 7, method: "merge" }), ["pr", "merge", "7", "--merge", "--repo", "acme/app"]],
+    ["squash and delete branch", (a) => a.mergePr("/repo", { number: 7, method: "squash", deleteBranch: true }), ["pr", "merge", "7", "--squash", "--repo", "acme/app", "--delete-branch"]],
+    ["rebase", (a) => a.mergePr("/repo", { number: 7, method: "rebase" }), ["pr", "merge", "7", "--rebase", "--repo", "acme/app"]],
+    ["comment", (a) => a.postComment("/repo", { number: 7, body: "--hi; rm -rf" }), ["pr", "comment", "7", "--repo", "acme/app", "--body", "--hi; rm -rf"]],
+  ])("%s", async (_name, call, args) => {
+    const { adapter, calls } = harness();
+    await call(adapter);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.args).toEqual(args);
+  });
+
+  test.each<[resolved: boolean, mutation: string]>([
+    [true, RESOLVE_MUTATION],
+    [false, UNRESOLVE_MUTATION],
+  ])("resolve_thread resolved=%p sends the matching mutation with the thread id", async (resolved, mutation) => {
+    const { adapter, calls } = harness();
+    await adapter.resolveThread("/repo", "T1", resolved);
+    expect(calls[0]?.args).toEqual(["api", "graphql", "-f", `query=${mutation}`, "-f", "id=T1"]);
+  });
+
+  test("a reply to a thread uses the reply mutation", async () => {
+    const { adapter, calls } = harness();
+    await adapter.postComment("/repo", { number: 7, body: "ok", replyToThreadId: "T1" });
+    expect(calls[0]?.args).toEqual(["api", "graphql", "-f", `query=${REPLY_MUTATION}`, "-f", "id=T1", "-f", "body=ok"]);
+  });
+
+  test("a failing write throws a typed error with the stderr", async () => {
+    const { adapter } = harness({ "pr merge": { code: 1, stderr: "Pull request is not mergeable" } });
+    await expect(adapter.mergePr("/repo", { number: 7, method: "merge" })).rejects.toMatchObject({ code: ForgeErrorCode.CliFailed, message: expect.stringContaining("not mergeable") });
+  });
+
+  test("GitHub Enterprise hosts get --hostname for graphql and a host-qualified --repo", async () => {
+    const { adapter, calls } = harness({}, { remotes: [remoteOf("origin", "git@acme.ghe.com:org/app.git")] });
+    await adapter.resolveThread("/repo", "T1", true);
+    await adapter.updateBranch("/repo", 7);
+    expect(calls[0]?.args.slice(0, 4)).toEqual(["api", "graphql", "--hostname", "acme.ghe.com"]);
+    expect(calls[1]?.args).toEqual(["pr", "update-branch", "7", "--repo", "acme.ghe.com/org/app"]);
+  });
+});
+
+describe("createPr", () => {
+  const created = { "pr create": { stdout: "https://github.com/acme/app/pull/7\n" }, "pr view": { stdout: VIEW }, "pr checks": { stdout: "[]" }, "api graphql": { stdout: GRAPHQL } };
+
+  test("pushes only when there is no upstream, then opens the pull request and reads it back", async () => {
+    const { adapter, calls, gitCalls } = harness(created, { gitFails: /@\{upstream\}/ });
+    const pr = await adapter.createPr("/repo", { title: "T", body: "B", base: "dev", draft: true });
+    expect(pr.number).toBe(7);
+    expect(gitCalls.map((c) => c[0])).toEqual(["symbolic-ref", "rev-parse", "push", "symbolic-ref"]);
+    expect(gitCalls[2]).toEqual(["push", "--set-upstream", "origin", "feature/x"]);
+    expect(calls[0]?.args).toEqual(["pr", "create", "--repo", "acme/app", "--head", "feature/x", "--title", "T", "--body", "B", "--base", "dev", "--draft"]);
+  });
+
+  test("no push when the branch already has an upstream; base and draft are optional", async () => {
+    const { adapter, calls, gitCalls } = harness(created);
+    await adapter.createPr("/repo", { title: "T", body: "B" });
+    expect(gitCalls.some((c) => c[0] === "push")).toBe(false);
+    expect(calls[0]?.args).toEqual(["pr", "create", "--repo", "acme/app", "--head", "feature/x", "--title", "T", "--body", "B"]);
+  });
+
+  test("a failed push is a typed error and gh pr create never runs", async () => {
+    const { adapter, calls } = harness(created, { gitFails: /@\{upstream\}|push/ });
+    await expect(adapter.createPr("/repo", { title: "T", body: "B" })).rejects.toMatchObject({ code: ForgeErrorCode.CliFailed });
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("environment", () => {
+  test("every gh call gets the non-interactive flags and a timeout", async () => {
+    const { adapter, calls } = harness({ "pr checks": { stdout: "[]" } });
+    await adapter.listChecks("/repo", 7);
+    await adapter.updateBranch("/repo", 7);
+    for (const call of calls) {
+      expect(call.exe).toBe(GH);
+      expect(call.options.env).toMatchObject({ GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" });
+      expect(call.options.timeoutMs).toBeGreaterThan(0);
+      expect(call.options.cwd).toBe("/repo");
+    }
+  });
+
+  test("the flags are added even when the injected environment lacks them", async () => {
+    const calls: ICall[] = [];
+    const adapter = new GhCliForgeAdapter({ run: async (exe, args, options) => (calls.push({ exe, args, options }), { code: 0, stdout: "[]", stderr: "" }), remotes: () => github, env: () => ({ Path: "/bin" }), exists: () => true, platform: "linux" });
+    await adapter.listChecks("/repo", 7);
+    expect(calls[0]?.options.env).toMatchObject({ GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" });
+  });
+});

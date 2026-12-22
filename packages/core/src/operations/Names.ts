@@ -193,7 +193,7 @@ const ENTRIES = [
     enabled: true,
     inherits: true,
     options: CatalogueOptionsSchema,
-    optionDefaults: { recent: 6, recent_chars: 500, max_picks: 5 },
+    optionDefaults: { recent: 6, recent_chars: 500, max_picks: 5, skip_when_at_most: 0 },
   }),
 ] as const;
 

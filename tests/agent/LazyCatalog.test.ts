@@ -18,7 +18,7 @@ import type { AiAgentResponse } from "@agent-harness/agent/Response";
 import { ManualClock } from "@agent-harness/core/Clock";
 import { countingIds } from "@agent-harness/core/Ids";
 import type { ChatRequest } from "@agent-harness/core/converters/Converter";
-import { AiAgentEventKind, AiCliHost, AiPermissionMode, AiSkillSchema, BuiltinTool, builtinTools, chooseShell } from "@agent-harness/agent";
+import { AiAgentEventKind, AiCliHost, AiPermissionMode, AiSkillSchema, BuiltinTool, FILE_TOOLS, builtinTools, chooseShell } from "@agent-harness/agent";
 import type { AiAgentEvent } from "@agent-harness/agent/events/Kinds";
 import { AiCallerSchema, ContextKind } from "@agent-harness/core";
 import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
@@ -313,6 +313,21 @@ test("native Agha can write with the offered Bash tool in a progressive turn", a
     const result = await agent.request("Write the fixture.");
     expect(result.status).toBe("completed");
     expect((await readFile(join(root, "fixture.txt"), "utf8")).trim()).toBe("written");
+  } finally {
+    await tools.aclose();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a progressive turn offers the file and search tools at once, without load_tools", async () => {
+  const root = await mkdtemp(join(tmpdir(), "agha-progressive-files-"));
+  const tools = builtinTools(root, { tools: [BuiltinTool.Bash, ...FILE_TOOLS], shell: chooseShell() });
+  try {
+    const generator = new ScriptedGenerator(answer("ok"));
+    const agent = new AiAgent("fixture", { model: "test:m", client: generator, tools, progressive: true, settings: { permissions: { mode: AiPermissionMode.Bypass } } });
+    await agent.request("go");
+    const offered = toolNames(generator.requests[0] as ChatRequest);
+    expect(offered).toEqual(expect.arrayContaining([BuiltinTool.Bash, ...FILE_TOOLS]));
   } finally {
     await tools.aclose();
     await rm(root, { recursive: true, force: true });

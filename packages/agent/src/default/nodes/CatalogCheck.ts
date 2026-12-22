@@ -10,8 +10,10 @@ import { OPERATIONS } from "@agent-harness/core";
 import { catalogEntries, catalogLoaded, selectTools } from "../../Catalog";
 import type { AiGraphStep } from "../../engine/Step";
 import type { AiAgentContext } from "../../records/Context";
+import type { OperationRun } from "@agent-harness/core";
 import type { AiCatalogSelected, AiSkillsSuggested, AiToolsLoaded } from "../../records/Catalog";
 import {
+  CatalogSkipped,
   AiCatalogSelectedExtension,
   AiCatalogSelectedSchema,
   AiSkillsSuggestedSchema,
@@ -20,7 +22,7 @@ import {
   skillsSuggestedIn,
 } from "../../records/Catalog";
 import { latest } from "../../records/Messages";
-import { SKILLS_TOOL, onDemand, skillSummary } from "../../SkillsTool";
+import { SKILLS_TOOL, onDemand, skillSummary, visibleSkills } from "../../SkillsTool";
 import type { AiSkill } from "../../skills/Skill";
 import type { CatalogueInput } from "../../operations/Chat";
 import { AspectNode } from "./AspectNode";
@@ -39,6 +41,8 @@ export function skillsNote(skills: readonly AiSkill[]): string {
   ].join("\n");
 }
 
+const loadedNames = (step: AiGraphStep): ReadonlySet<string> => new Set(step.toolset.specs.keys());
+
 type CheckRecord = AiCatalogSelected | AiToolsLoaded | AiSkillsSuggested;
 
 export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection, CheckRecord> {
@@ -56,7 +60,7 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
     const taken = skillsLoadedIn(context.messages);
     return {
       tools: catalogEntries(step.toolset).filter((entry) => !entry.loaded),
-      skills: onDemand(context.skills).filter((skill) => !taken.has(skill.name)),
+      skills: visibleSkills(onDemand(context.skills), loadedNames(step)).filter((skill) => !taken.has(skill.name)),
     };
   }
 
@@ -66,6 +70,38 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
     }
     const left = this.unloaded(context, step);
     return left.tools.length === 0 && left.skills.length === 0;
+  }
+
+  private entryName(entry: { readonly server: string; readonly name: string }): string {
+    return entry.name.startsWith(`${entry.server}${SEPARATOR}`) ? entry.name : `${entry.server}${SEPARATOR}${entry.name}`;
+  }
+
+  /**
+   * Few entries: no model call. Transition table (per turn, once; skips() runs first):
+   *   mode off | catalog_selected exists | 0 entries -> no record
+   *   limit > 0 and 1..limit entries                 -> record skipped few_entries, all taken
+   *   otherwise                                      -> model pick (record with durationMs)
+   */
+  protected override shortcut(context: AiAgentContext, step: AiGraphStep): readonly CheckRecord[] | null {
+    const limit = (this.optionsOf(context)["skip_when_at_most"] ?? OPERATIONS["catalogue.select"].optionDefaults.skip_when_at_most) as number;
+    const left = this.unloaded(context, step);
+    const count = left.tools.length + left.skills.length;
+    if (limit <= 0 || count === 0 || count > limit) {
+      return null;
+    }
+    const skills = left.skills.map((skill) => skill.name);
+    const note = this.noteFor(context, step, skills);
+    const selected = selectTools(step.toolset, left.tools.map((entry) => this.entryName(entry)), OPERATIONS["catalogue.select"].id);
+    const records: CheckRecord[] = [
+      AiCatalogSelectedSchema.parse({ node: this.name, skills, tools: selected.added, reason: "", skipped: CatalogSkipped.FewEntries }),
+    ];
+    if (selected.added.length > 0) {
+      records.push(AiToolsLoadedSchema.parse({ tools: selected.added, by: OPERATIONS["catalogue.select"].id }));
+    }
+    if (note !== null) {
+      records.push(note);
+    }
+    return records;
   }
 
   protected chooseInput(messages: readonly AiMessage[], context: AiAgentContext, step: AiGraphStep): CatalogueInput | null {
@@ -98,19 +134,19 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
     };
   }
 
-  private noteFor(context: AiAgentContext, skills: readonly string[]): AiSkillsSuggested | null {
+  private noteFor(context: AiAgentContext, step: AiGraphStep, skills: readonly string[]): AiSkillsSuggested | null {
     const picked = [...new Set(skills)].sort();
     const before = skillsSuggestedIn(context.messages);
     if (before === null ? picked.length === 0 : before.picks.join("\n") === picked.join("\n")) {
       return null;
     }
-    const named = new Map(onDemand(context.skills).map((skill) => [skill.name, skill] as const));
+    const named = new Map(visibleSkills(onDemand(context.skills), loadedNames(step)).map((skill) => [skill.name, skill] as const));
     const shownSkills = picked.flatMap((name) => named.get(name) ?? []);
     return AiSkillsSuggestedSchema.parse({ picks: picked, text: shownSkills.length === 0 ? "" : skillsNote(shownSkills) });
   }
 
-  protected async record(result: AiCatalogSelection, step: AiGraphStep, context: AiAgentContext): Promise<CheckRecord[]> {
-    const note = this.noteFor(context, result.skills);
+  protected async record(result: AiCatalogSelection, step: AiGraphStep, context: AiAgentContext, run: OperationRun): Promise<CheckRecord[]> {
+    const note = this.noteFor(context, step, result.skills);
     const names = result.tools.map((tool) => `${tool.server}${SEPARATOR}${tool.name}`);
     const selected = selectTools(step.toolset, names, OPERATIONS["catalogue.select"].id);
     const records: CheckRecord[] = [
@@ -121,6 +157,7 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
         reason: result.reason,
         address: result.address,
         usage: result.usage,
+        durationMs: Math.max(0, (run.finishedAt ?? run.startedAt).getTime() - run.startedAt.getTime()),
       }),
     ];
     if (selected.added.length > 0) {

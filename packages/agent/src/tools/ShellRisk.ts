@@ -93,13 +93,18 @@ function afterGitMarkerMetadata(command: string): string {
 
 export function namesSecretPath(command: string, shell?: ShellKind): boolean {
   const remaining = shell === "powershell" || shell === "pwsh" ? afterGitMarkerMetadata(command) : command;
-  return simpleCommands(remaining).some((stage) => {
-    try {
-      return touchesSecrets(shlexSplit(stage).slice(1)) !== null;
-    } catch {
-      return false;
-    }
-  });
+  // A backslash is a path separator in PowerShell and cmd and an escape in Git Bash: an unquoted `C:\Users\x\.ssh\id_rsa`
+  // is read both ways, so the dialects ask for the same commands.
+  const spellings = remaining.includes("\\") ? [remaining, remaining.replaceAll("\\", "/")] : [remaining];
+  return spellings.some((text) =>
+    simpleCommands(text).some((stage) => {
+      try {
+        return touchesSecrets(shlexSplit(stage).slice(1)) !== null;
+      } catch {
+        return false;
+      }
+    }),
+  );
 }
 
 function gitLeadingOptions(args: readonly string[]): { readonly rest: readonly string[]; readonly folders: readonly string[] } {

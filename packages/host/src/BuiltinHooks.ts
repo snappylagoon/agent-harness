@@ -55,7 +55,8 @@ export const liveUiPluginsFolder = (): string | null => {
   return given === undefined || given === "" ? null : given;
 };
 
-const slashes = (text: string): string => text.replaceAll("\\", "/").replace(/\/+/g, "/").toLowerCase();
+// Git Bash writes a drive as /c/work: both spellings become c:/work, so the hooks see one path.
+const slashes = (text: string): string => text.replaceAll("\\", "/").replace(/\/+/g, "/").toLowerCase().replace(/(?<![\w.:-])\/([a-z])\//g, "$1:/");
 const PROTECTED_SEGMENT = "/ui-plugins";
 const WRITING_FILE_TOOLS: readonly string[] = [BuiltinTool.FileWrite, BuiltinTool.MoveFile];
 const PATH_INPUT_KEYS: ReadonlySet<string> = new Set(["path", "file_path", "filepath", "file", "files", "paths", "destination", "dest", "source", "src", "target", "from", "to", "old_path", "new_path", "cwd", "workdir", "dir", "directory"]);

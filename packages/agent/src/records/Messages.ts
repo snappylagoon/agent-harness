@@ -309,8 +309,10 @@ export function operationUsages(messages: Iterable<AiMessage>): AiUsage[] {
       continue;
     }
     for (const kind of kinds) {
-      for (const part of aiMessageExtensions(message, kind as Definition<AiExtension & { usage: AiUsage }>)) {
-        used.push(part.usage);
+      for (const part of aiMessageExtensions(message, kind as Definition<AiExtension & { usage?: AiUsage | undefined }>)) {
+        if (part.usage !== undefined) {
+          used.push(part.usage);
+        }
       }
     }
   }

@@ -120,13 +120,23 @@ export function withCatalog(messages: readonly AiMessage[], sent: readonly AiMes
 }
 
 
+/** Why a catalog_selected record has no model pick behind it. */
+export const CatalogSkipped = {
+  FewEntries: "few_entries",
+} as const;
+export type CatalogSkipped = (typeof CatalogSkipped)[keyof typeof CatalogSkipped];
+
 export const AiCatalogSelectedExtension = defineExtension("catalog_selected", {
   node: z.string().min(1),
   skills: z.array(z.string()).readonly(),
   tools: z.array(z.string()).readonly(),
   reason: z.string().default(""),
-  address: z.string().min(1),
-  usage: AiUsageSchema,
+  address: z.string().min(1).optional(),
+  usage: AiUsageSchema.optional(),
+  /** Set when no model ran: every unloaded tool and on-demand skill was taken. */
+  skipped: z.enum(CatalogSkipped).optional(),
+  /** Milliseconds the pick took (from the operation run); absent when skipped. */
+  durationMs: z.number().int().nonnegative().optional(),
 });
 export const AiCatalogSelectedSchema = AiCatalogSelectedExtension.schema;
 export type AiCatalogSelected = z.infer<typeof AiCatalogSelectedSchema>;

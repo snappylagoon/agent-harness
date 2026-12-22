@@ -29,6 +29,23 @@ export function onDemand(skills: readonly AiSkill[]): AiSkill[] {
   return skillsByName(skills.filter((s) => s.loading === "on_demand" && !s.disableModelInvocation));
 }
 
+/**
+ * A skill that names tools in `hiddenWhenToolsLoaded` is a stand-in for them. Transition rule, evaluated again each time
+ * the list is built:
+ *   field empty or absent                  -> never hidden
+ *   every named tool is loaded             -> hidden (left out of the on-demand listing and the catalogue check)
+ *   at least one named tool is not loaded  -> present
+ * A tool that loads later in the turn hides the skill on the next evaluation; a tool that is no longer loaded shows it again.
+ * A hidden skill still loads by name through the skills tool.
+ */
+export function skillHidden(skill: Pick<AiSkill, "hiddenWhenToolsLoaded">, loaded: ReadonlySet<string>): boolean {
+  return skill.hiddenWhenToolsLoaded.length > 0 && skill.hiddenWhenToolsLoaded.every((tool) => loaded.has(tool));
+}
+
+export function visibleSkills<T extends Pick<AiSkill, "hiddenWhenToolsLoaded">>(skills: readonly T[], loaded: ReadonlySet<string>): T[] {
+  return skills.filter((skill) => !skillHidden(skill, loaded));
+}
+
 function escapeXml(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }

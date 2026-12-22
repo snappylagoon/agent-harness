@@ -18,6 +18,7 @@ import { sessionPrefix } from "../Trace";
 import { bindAgentToSession } from "./SessionAgentBinding";
 import { bindProjectToSession, resolveSessionProject } from "./SessionProjectBinding";
 import { cancelSessionCheckpoint } from "./SessionCheckpoints";
+import { cancelFactsJobsOf } from "./SessionFactsJob";
 import { reinstate } from "./SessionMemoryForget";
 import { loadSession, sessionAccess, requireInput, requireIntRange, requireNonEmpty, requireState } from "./Support";
 import type { SessionEnv } from "./Support";
@@ -304,6 +305,7 @@ export async function updateSession(env: SessionEnv, input: UpdateSessionInput):
     if (input.state === SessionState.Closed && before !== SessionState.Closed) {
       emitSessionEnd(env, session, { reason: "closed", fromState: before, toState: input.state });
       cancelSessionCheckpoint(session);
+      cancelFactsJobsOf(session.id);
     }
   }
   if (input.activeTimelineId !== undefined && input.activeTimelineId !== null) {
@@ -437,6 +439,9 @@ export async function deleteSession(env: SessionEnv, input: DeleteSessionInput):
     forks += await deleteWithFacts(env, gone.id, fileBlobs);
   }
   emitSessionEnd(env, session, { reason: "deleted", fromState: session.state, toState: null });
+  for (const gone of [session, ...started]) {
+    cancelFactsJobsOf(gone.id);
+  }
   const prefixes = env.trace !== null ? [session, ...started].map((gone) => sessionPrefix(gone.id)) : [];
   return { deleted: true, forksDetached: forks, tracePrefixes: prefixes, fileBlobs };
 }

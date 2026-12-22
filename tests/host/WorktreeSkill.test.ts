@@ -51,7 +51,7 @@ test("Agha loads the bundled desktop worktree tools when it loads the skill in a
       const calls = await host.withEnv(({ uow }) => uow.toolCalls.ofTurn(turn.id));
       const skill = String(calls.find(({ call }) => call.name === "skills")?.call.result?.output);
       expect(skill.match(/Tools of this skill \(available\): ([^\r\n]+)/)?.[1]?.split(", ")).toEqual(expect.arrayContaining([WORKTREE_READ, WORKTREE_WRITE]));
-      expect(String(calls.find(({ call }) => call.name === WORKTREE_READ)?.call.result?.output)).toContain('"workspaces": []');
+      expect(String(calls.find(({ call }) => call.name === WORKTREE_READ)?.call.result?.output)).toContain("workspaces: []");
     } finally {
       await host.dispose();
     }

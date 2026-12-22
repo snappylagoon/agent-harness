@@ -1,6 +1,7 @@
 
 import type { AiCallError, AiExtension, AiMessage, OperationId } from "@agent-harness/core";
 import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
+import type { OperationRun } from "@agent-harness/core";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import type { AiGraphStep } from "../../engine/Step";
@@ -48,7 +49,12 @@ export abstract class AspectNode<I, V extends Settled, K extends AiExtension> ex
 
   protected abstract chooseInput(messages: readonly AiMessage[], context: AiAgentContext, step: AiGraphStep): I | null;
 
-  protected abstract record(result: V, step: AiGraphStep, context: AiAgentContext): Promise<K | readonly K[]>;
+  protected abstract record(result: V, step: AiGraphStep, context: AiAgentContext, run: OperationRun): Promise<K | readonly K[]>;
+
+  /** Records written with no operation run at all (no model call). null: run the operation. */
+  protected shortcut(_context: AiAgentContext, _step: AiGraphStep): readonly K[] | null {
+    return null;
+  }
 
   protected skips(_context: AiAgentContext, _step: AiGraphStep): boolean {
     return false;
@@ -69,6 +75,10 @@ export abstract class AspectNode<I, V extends Settled, K extends AiExtension> ex
     const context = input.context;
     if (this.skips(context, step)) {
       return AiNodeOutput.success();
+    }
+    const direct = this.shortcut(context, step);
+    if (direct !== null) {
+      return direct.length === 0 ? AiNodeOutput.success() : AiNodeOutput.success([stepMessage([...direct])]);
     }
     const messages = messagesRead(context, this.of);
     const chosen = this.chooseInput(messages, context, step);
@@ -94,7 +104,7 @@ export abstract class AspectNode<I, V extends Settled, K extends AiExtension> ex
       return AiNodeOutput.canceled(outcome.error?.message ?? "canceled");
     }
     if (outcome.run.status === OperationRunStatus.Ok && outcome.value !== undefined) {
-      const recorded = await this.record(outcome.value, step, context);
+      const recorded = await this.record(outcome.value, step, context, outcome.run);
       return AiNodeOutput.success([stepMessage(([] as K[]).concat(recorded))]);
     }
     if (outcome.propagate && outcome.error !== undefined) {

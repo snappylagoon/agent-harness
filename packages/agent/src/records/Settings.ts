@@ -317,6 +317,30 @@ export function operationSettingsOf(
   return id === null ? null : operationSettings(settings, id);
 }
 
+/**
+ * Profile default model per operation (`operation_models`), used when the settings set no executor for that operation.
+ * Order: a session setting of the operation wins; then this default; then the inherited main model. An aspect-wide executor list does not win over it.
+ */
+export function operationModelDefault(id: string, models: Readonly<Record<string, string>> | undefined): readonly ExecutorSettings[] | undefined {
+  const model = models?.[id];
+  return model === undefined || model === "" ? undefined : [ChatExecutorSchema.parse({ endpoint: ENDPOINT_KINDS.Chat, model })];
+}
+
+/** The settings with each profile default model added as the operation's executor, unless the settings already set one for that operation. */
+export function operationsWithModelDefaults(settings: OperationsSettings | undefined, models: Readonly<Record<string, string>> | undefined): OperationsSettings | undefined {
+  let result = settings;
+  for (const id of Object.keys(models ?? {})) {
+    if (!(id in OPERATIONS)) continue;
+    const entry = OPERATIONS[id as OperationId];
+    const executors = operationModelDefault(id, models);
+    const aspect = (result?.[entry.aspect as AspectId] ?? {}) as LooseCommon & { readonly operations?: Readonly<Record<string, LooseCommon>> };
+    const own = aspect.operations?.[entry.operation] ?? {};
+    if (executors === undefined || own.executors !== undefined) continue;
+    result = { ...result, [entry.aspect]: { ...aspect, operations: { ...aspect.operations, [entry.operation]: { ...own, executors } } } } as OperationsSettings;
+  }
+  return result;
+}
+
 export function executorModelFor(operations: OperationsSettings | undefined, executor: ExecutorSettings, main: string): string {
   return executor.model === INHERIT_MODEL ? operations?.model || main : executor.model;
 }

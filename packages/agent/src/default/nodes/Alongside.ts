@@ -1,18 +1,43 @@
 import { AiCall, type IAiGenerator, deferred } from "@agent-harness/core";
-import { AiNode, AiNodeOutput } from "../../engine/Node";
+import { AiNode, AiNodeOutput, AiOutcome } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import { aiBackgroundTask } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
 
+/**
+ * Runs its nodes at the same time.
+ *
+ * Default: each node is a background task the graph joins before the turn ends or suspends. The node returns at once
+ * (when each child has started its model call or settled) and adds no message itself.
+ *
+ * `join: true`: the node waits for every child to settle, and returns their messages in the order the nodes were
+ * given. The context after it is then the one the same nodes would give run one after the other.
+ * Outcome: all children succeed -> success; else the first child (in node order) that failed, was canceled or
+ * suspended decides the outcome. The messages of all children are kept.
+ */
 export class Alongside extends AiNode {
   private readonly nodes: readonly AiNode[];
+  private readonly join: boolean;
 
-  constructor(nodes: Iterable<AiNode>, options: { name?: string | null } = {}) {
+  constructor(nodes: Iterable<AiNode>, options: { name?: string | null; join?: boolean } = {}) {
     super(options.name ?? "alongside");
     this.nodes = [...nodes];
+    this.join = options.join ?? false;
   }
 
   async run(input: AiNodeInput, step: AiGraphStep): Promise<AiNodeOutput> {
+    return this.join ? await this.joined(input, step) : await this.detached(input, step);
+  }
+
+  private async joined(input: AiNodeInput, step: AiGraphStep): Promise<AiNodeOutput> {
+    const together: AiGraphStep = { ...step, enteredBy: this.name };
+    const outputs = await Promise.all(this.nodes.map((node) => node.invoke(node.inputFor(input.context), together)));
+    const messages = outputs.flatMap((output) => output.messages);
+    const stopped = outputs.find((output) => output.outcome !== AiOutcome.Success);
+    return stopped === undefined ? AiNodeOutput.success(messages) : { ...stopped, messages };
+  }
+
+  private async detached(input: AiNodeInput, step: AiGraphStep): Promise<AiNodeOutput> {
     const running = new Set(step.background.map((task) => task.name));
     const waits: Promise<void>[] = [];
     for (const node of this.nodes) {

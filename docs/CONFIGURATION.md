@@ -86,7 +86,7 @@ that spells them; every other file imports it.
 | `compaction` | `compaction.context` | none of its own: it uses `op_summaries_session` through `summaries.session` | none (it makes no model call) | no | none |
 | `summaries` | `summaries.turn` | `op_summaries_turn` | chat | no | none |
 | | `summaries.commit` | `op_summaries_commit` | chat | yes | `maxOutputTokens` 512, `temperature` 0.1 |
-| `catalogue` | `catalogue.select` | `op_catalogue_select` | rerank, decision, chat | yes | `maxOutputTokens` 512, `temperature` 0.1 |
+| `catalogue` | `catalogue.select` | `op_catalogue_select` | rerank, decision, chat | yes | `maxOutputTokens` 512, `temperature` 0.1; option `skip_when_at_most` (0 = off) |
 
 **The kinds table is the home of the endpoint ids.** An executor's `endpoint` is the id of a row of `KINDS` in `packages/core/src/ai/Kinds.ts` (the table of model-call kinds
 served under `/api/v1/ai`): `chat`, `decision`, `extraction`, `embedding`, `rerank`. `ENDPOINT_KINDS`, `ENDPOINT_KIND_LIST` and `IMPLEMENTED_ENDPOINTS` of `Names.ts` read their values
@@ -96,7 +96,7 @@ keeps its spellings. Settings stored with the old endpoint values (`systemone`, 
 
 Option defaults in the table: `memory` `kinds` (fact, preference, decision, procedure), `visibility` session, `labels.mode` create; `memory.recall` `judge` true, `sources` session,
 `candidates` 20, `max_items` 8, `max_tokens` 1500; `memory.resolve` `same_above` 0.96, `ask_above` 0.5, `candidates` 5; `compaction.context` `over_ratio` 0.7,
-`keep_recent_turns` 2, `keep_recent_batches` 3, `apply_checkpoints` `on_threshold` (or `on_cadence`: bind a ready checkpoint at turn start after at least 6 more turns, one cold turn per step). Set `summarize_over_tokens` to apply an additional fixed cap to summarized chat history. `catalogue.select` defaults are `recent` 6, `recent_chars` 500, `max_picks` 5 (the most a reranker loads in a turn; a rerank entry's own `max_picks` wins).
+`keep_recent_turns` 2, `keep_recent_batches` 3, `apply_checkpoints` `on_threshold` (or `on_cadence`: bind a ready checkpoint at turn start after at least 6 more turns, one cold turn per step). Set `summarize_over_tokens` to apply an additional fixed cap to summarized chat history. `catalogue.select` defaults are `recent` 6, `recent_chars` 500, `skip_when_at_most` 0 (off; a number N above 0 makes no model call when at most N tools plus on-demand skills are unloaded: all are loaded or shown, and the `catalog_selected` record carries `skipped: few_entries`; a pick that ran records its duration in `durationMs`), `max_picks` 5 (the most a reranker loads in a turn; a rerank entry's own `max_picks` wins).
 
 The default chain is one `chat` entry, on the session's
 model. `memory.resolve` used to be configured in the embedding plugin row (`embedding.judge`); its home is now here. The permission check keeps its behaviour:
@@ -141,7 +141,7 @@ operations:
     options: { guidance: "a coding chat" }          # typed per aspect, no free record: an unknown key is refused
   memory:
     enabled: true
-    options: { kinds: [fact, preference], max_items: 8, visibility: session, labels: { mode: create } }
+    options: { kinds: [fact, preference], max_items: 8, visibility: session, timing: after_turn, labels: { mode: create } }
     operations:                         # a per-operation override of the same shape
       recall:  { enabled: true, options: { sources: session, candidates: 20, min_relevance: 0.3, max_items: 8, max_tokens: 1500, judge: true } }
       resolve: { options: { same_above: 0.96, ask_above: 0.5, candidates: 5 } }
@@ -151,8 +151,12 @@ operations:
     options: { over_ratio: 0.7, keep_recent_turns: 2, strategy: summarize }
   catalogue:
     enabled: true                       # false leaves loading to the model
-    options: { recent: 6, recent_chars: 500, max_picks: 5 }
+    options: { recent: 6, recent_chars: 500, max_picks: 5, skip_when_at_most: 0 }
 ```
+
+`operations.memory.options.timing` sets when facts are extracted. `after_turn` (the default): the extraction runs after the turn is `final_answer` and saved, so the turn duration stops at the answer. A failure never fails the turn. Deleting the session or stopping the host abandons the extraction silently. A new turn does not wait for it, so recall may miss those facts for a moment. `in_turn`: today's order; the extraction runs before the turn ends and the turn waits for it. The state table of the job is in docs/MEMORY.md.
+
+Three more names of the turn-latency work: the profile key `operation_models` (operation id to model address; docs/MODELS.md) reaches the engine in the environment variable `AGENT_HARNESS_OPERATION_MODELS` (a JSON map) and the host option `operationModels`; the skill field `hidden_when_tools_loaded` (a list of tool names; `config/skills/README.md`) leaves a skill out of the on-demand listing while all those tools are loaded; and `grep` and `glob` drop foreign argument names with an `ignored input:` notice (docs/PLUGINS.md). The shell options (`shell`, `AGENT_HARNESS_SHELL`) are in the `tools-builtin` row below.
 
 An aspect's `options` also reach its operations unless the table marks them as their own (`memory.recall` and `memory.resolve` take only
 `operations.memory.operations.<operation>.options`; `summaries.turn` and `summaries.commit` have none). `maxOperationTokens` of the agent's limits still caps the side calls.
@@ -177,7 +181,7 @@ Two names set how much history the file-backed documents (agents, prompts, skill
 
 ## The working folders of the built-in tools
 
-The `tools-builtin` row (`@agent-harness/plugin-tools/Builtin`) takes `workspaces` (a folder, or `{ base }`: the base of the sessions' working folders, `<base>/<session id>`), `root` (one fixed folder for every session, instead), and `tools` (which built-in tools to serve; the default is `bash` alone: the file tools, `http_get` and `current_time` are served only when listed, `tools: [bash, file_read, grep]`). The shell `bash` runs is the platform's (bash on Linux and macOS, PowerShell on Windows) and its folder is the session's working folder; the environment variables the commands do not get are listed in `SECRET_ENV_NAMES` (`packages/agent/src/tools/ShellRules.ts`). Without `workspaces` the environment variable `AGENT_HARNESS_WORKSPACES_DIR` is read, else `workspaces` in the working directory; `createHost({ workspaces })` and the API program's `--workspaces <dir>` fill the row's `workspaces` when it names neither it nor `root`. docs/PLUGINS.md, "The built-in tools and the working folder", has the rest.
+The `tools-builtin` row (`@agent-harness/plugin-tools/Builtin`) takes `workspaces` (a folder, or `{ base }`: the base of the sessions' working folders, `<base>/<session id>`), `root` (one fixed folder for every session, instead), and `tools` (which built-in tools to serve; the default is `bash` alone: the file tools, `http_get` and `current_time` are served only when listed, `tools: [bash, file_read, grep]`). The shell `bash` runs is the platform's: bash on Linux and macOS; on Windows, Git Bash when it is installed (`<ProgramFiles>\Git\bin\bash.exe`, the same under `ProgramFiles(x86)`, or the Git install found through `git` on PATH; the WSL launcher `System32\bash.exe` is never used), then `pwsh`, `powershell.exe`, `cmd`. The row option `shell` (a value of `ShellKind`: `git_bash`, `pwsh`, `powershell`, `cmd`; any other value is an error that names the allowed ones) or the environment variable `AGENT_HARNESS_SHELL` (the same values; the option wins) asks for one; if it is not installed, the default order is used, the spec carries a `note` that says so and one warning goes to the console. The lookup is done once per process and checked again only when the found executable is gone (`resetShellCache` is for tests). Its folder is the session's working folder; the environment variables the commands do not get are listed in `SECRET_ENV_NAMES` (`packages/agent/src/tools/ShellRules.ts`). Without `workspaces` the environment variable `AGENT_HARNESS_WORKSPACES_DIR` is read, else `workspaces` in the working directory; `createHost({ workspaces })` and the API program's `--workspaces <dir>` fill the row's `workspaces` when it names neither it nor `root`. docs/PLUGINS.md, "The built-in tools and the working folder", has the rest.
 
 ## Terminals
 

@@ -9,7 +9,7 @@ import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiT
 import { createHost } from "@agent-harness/host";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { TASK_BOARD_SKILL_ID } from "@agent-harness/plugin-task-board";
-import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, builtInPreset, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
+import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, builtInPreset, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, type CouncilRun } from "@agent-harness/plugin-council";
 import { SessionTurnState, sessionTurnStateTerminal } from "@agent-harness/sessions";
 import { OperationRunStatus } from "@agent-harness/core/operations/Run";
 import { AiQuestionAskSchema } from "@agent-harness/core/ask/index";
@@ -84,8 +84,8 @@ test("a Council Assistant delegate discovers and loads the Task Board skill and 
       ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: { roster: JSON.stringify({ readOnly: true, members: [agent], chair: agent }) },
     })).toMatchObject({ ok: true });
     await host.startTurn({ ...scope, message: "Review project tasks." });
-    const run = await until(async () => (await runsOf(host, session.id)).find((one) => one.state.phase === RunPhase.Completed));
-    const child = await host.getTranscript({ caller, sessionId: run.memberSessions![0]! });
+    const run = await until(async () => (await runsOf(host, session.id)).find((one) => one.phase === RunPhase.HandedOver));
+    const child = await host.getTranscript({ caller, sessionId: run.members[0]!.sessionId! });
     const output = child.items.flatMap(({ messages }) => messages.flatMap(({ message }) =>
       message.content.flatMap((part) => part.kind === "tool_result" ? [part.output] : [])));
     expect(output[0]).toContain(TASK_BOARD_SKILL_ID);
@@ -154,9 +154,9 @@ test(goldenLabel("G66"), async () => {
     await Promise.race([invoked.promise, Bun.sleep(3000).then(() => { throw new Error("STALE: Council did not start"); })]);
     const liveRun = await until(async () => {
       const run = (await runsOf(host, session.id))[0];
-      return Object.keys(run?.memberSessions ?? {}).length === 2 ? run : undefined;
+      return run?.members.length === 2 && run.members.every((one) => one.sessionId !== undefined) ? run : undefined;
     });
-    expect(liveRun.state.phase).toBe(RunPhase.Deliberating);
+    expect(liveRun.phase).toBe(RunPhase.Waiting);
 
     gate.resolve();
     const answered = await until(async () => {
@@ -186,10 +186,10 @@ test.each([DEFAULT_PROJECT_AGENT, "agha"])("the bundled Assistant can chair and 
     const run = await until(async () => {
       const { rows } = await host.pluginDataList({ ...scope, plugin: COUNCIL_ID, collection: CouncilCollection.Runs, scopeKind: "session", scopeId: session.id });
       const row = rows[0]?.data as unknown as CouncilRun | undefined;
-      return row?.state.phase === RunPhase.Completed ? row : undefined;
+      return row?.phase === RunPhase.HandedOver ? row : undefined;
     });
     expect(run.preset.members.map((member) => member.personalitySnapshot?.id)).toEqual(["analyst", "skeptic"]);
-    const childId = run.memberSessions?.[0];
+    const childId = run.members[0]?.sessionId;
     expect(childId).toBeDefined();
     const child = await host.getSession({ caller, sessionId: childId! });
     expect(child.session).toMatchObject({ parentSessionId: session.id, parentTurnId: turn?.id, agentRef: DEFAULT_PROJECT_AGENT });
@@ -393,6 +393,7 @@ test("stopping a Council chat turn aborts the council and leaves the next turn a
     });
     await host.cancelTurn({ ...scope, turnId: turn.id });
     await until(async () => signal.aborted ? true : undefined);
+    await until(async () => (await runsOf(host, session.id))[0]?.phase === RunPhase.Canceled ? true : undefined);
     waiting = false;
     await host.startTurn({ ...scope, message: "Try again" });
     const transcript = await until(async () => {
@@ -437,17 +438,16 @@ test("a Council board uses its selected input and executes the configured chair"
     ] });
     const run = await until(async () => {
       const record = (await runsOf(host, session.id))[0];
-      if (record?.state.phase === RunPhase.Failed) throw new Error(`Council failed: ${record.state.failure.kind}`);
-      return record?.state.phase === RunPhase.Completed ? record : undefined;
+      if (record?.phase === RunPhase.Failed) throw new Error("Council join failed");
+      return record?.phase === RunPhase.HandedOver ? record : undefined;
     });
     expect(run.chair).toMatchObject({ systemPrompt: "Summarize the reports." });
     const metadata = { model: "fake:scripted", totalTokens: 135, elapsedMs: expect.any(Number), endedAt: expect.any(String) };
-    if (run.state.phase !== RunPhase.Completed) throw new Error("Missing Council answer.");
-    const childId = run.memberSessions?.[0]!;
+    const childId = run.members[0]!.sessionId!;
     const child = await host.getSession({ caller, sessionId: childId });
     expect(child.session.parentSessionId).toBe(session.id);
     expect(child.session.parentTurnId).not.toBeNull();
-    expect(run.state).toMatchObject({ members: [{ status: MemberStatus.Completed, reply: metadata }] });
+    expect(run).toMatchObject({ members: [{ status: MemberStatus.Completed, sessionId: childId, reply: metadata }] });
 
     const transcript = await host.getTranscript({ caller, sessionId: childId });
     const question = transcript.items
@@ -497,43 +497,14 @@ test("a Council member question waits for the reply and the answer follows", asy
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: { ...args, replies: "[]" } })).toMatchObject({ ok: false });
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: args })).toMatchObject({ ok: true });
     const completed = await until(async () => {
-      const { state } = await readRun();
-      return state.phase === RunPhase.Completed ? state : undefined;
+      const join = await readRun();
+      return join.phase === RunPhase.HandedOver ? join : undefined;
     });
     expect(completed).toMatchObject({
       members: [{ status: MemberStatus.Completed, reply: { text: expect.stringContaining("Use staging") } }],
-      answer: { text: "The test answer." },
     });
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: args })).toMatchObject({ ok: false });
   } finally {
     await host.dispose();
   }
 }, 20_000);
-
-const completed = { status: MemberStatus.Completed, reply: { text: "One reply" } } as const;
-const pending = { status: MemberStatus.Pending } as const;
-const deliberating = { phase: RunPhase.Deliberating, members: [completed, pending] } as const;
-const synthesizing = { phase: RunPhase.Synthesizing, members: [completed], attempt: 1 } as const;
-
-test.each<readonly [string, RunState, RunEvent, number, RunState]>([
-  ["the last member settles with quorum", deliberating, { kind: RunEventKind.MemberSettled, index: 1, result: { status: MemberStatus.Failed, reason: "No reply" } }, 1,
-    { phase: RunPhase.Synthesizing, members: [completed, { status: MemberStatus.Failed, reason: "No reply" }], attempt: 1 }],
-  ["the last member settles below quorum", deliberating, { kind: RunEventKind.MemberSettled, index: 1, result: { status: MemberStatus.Failed, reason: "No reply" } }, 2,
-    { phase: RunPhase.Failed, members: [completed, { status: MemberStatus.Failed, reason: "No reply" }], failure: { kind: "quorum" } }],
-  ["cancel holds replies", deliberating, { kind: RunEventKind.Canceled }, 1,
-    { phase: RunPhase.Canceled, members: [completed, { status: MemberStatus.Canceled }] }],
-  ["a failed member run again is working again", { phase: RunPhase.Deliberating, members: [{ status: MemberStatus.Failed, reason: "No reply" }, pending] }, { kind: RunEventKind.MemberReopened, index: 0 }, 1,
-    { phase: RunPhase.Deliberating, members: [pending, pending] }],
-  ["a timed out member run again is working again", { phase: RunPhase.Deliberating, members: [{ status: MemberStatus.TimedOut }, completed] }, { kind: RunEventKind.MemberReopened, index: 0 }, 1,
-    { phase: RunPhase.Deliberating, members: [pending, completed] }],
-  ["a completed member stays completed", deliberating, { kind: RunEventKind.MemberReopened, index: 0 }, 1, deliberating],
-  ["a failed member reopens a run that missed its quorum", { phase: RunPhase.Failed, members: [completed, { status: MemberStatus.Failed, reason: "No reply" }], failure: { kind: "quorum" } }, { kind: RunEventKind.MemberReopened, index: 1 }, 2,
-    { phase: RunPhase.Deliberating, members: [completed, pending] }],
-  ["a canceled run does not reopen", { phase: RunPhase.Canceled, members: [{ status: MemberStatus.Failed, reason: "No reply" }] }, { kind: RunEventKind.MemberReopened, index: 0 }, 1,
-    { phase: RunPhase.Canceled, members: [{ status: MemberStatus.Failed, reason: "No reply" }] }],
-  ["the chair fails and keeps member replies", synthesizing, { kind: RunEventKind.ChairFailed, attempt: 1 }, 1,
-    { phase: RunPhase.Failed, members: [completed], failure: { kind: "chair", attempt: 1 } }],
-  ["late chair answer", synthesizing, { kind: RunEventKind.ChairCompleted, attempt: 2, answer: { text: "Stale" } }, 1, synthesizing],
-])("Council transition: %s", (_label, state, event, minimum, expected) => {
-  expect(stepRun(state, event, minimum)).toEqual(expected);
-});

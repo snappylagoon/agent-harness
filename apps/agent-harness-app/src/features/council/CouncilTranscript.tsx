@@ -13,7 +13,7 @@ type Activity = { readonly id: string; readonly at: number; readonly run: Counci
 
 export function pendingCouncilQuestion(anchors: ReadonlyMap<string | null, readonly Activity[]>) {
   const pending = [...anchors.values()].flat()
-    .filter((row) => row.kind === ActivityKind.Question && row.question.status === CouncilQuestionStatus.Pending && row.run.state.phase === RunPhase.Deliberating)
+    .filter((row) => row.kind === ActivityKind.Question && row.question.status === CouncilQuestionStatus.Pending && row.run.phase === RunPhase.Waiting)
     .sort((first, second) => first.at - second.at)[0];
   if (pending === undefined || pending.kind !== ActivityKind.Question) return null;
   const { question, run } = pending;

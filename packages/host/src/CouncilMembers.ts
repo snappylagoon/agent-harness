@@ -13,7 +13,7 @@ const MEMBER_CALL = /^(.+):member:(\d+)$/;
 const MAX_HOPS = 4;
 const FAILED_REASON = "The member could not reply.";
 
-export type MemberRef = { readonly runId: string; readonly index: number; readonly originSessionId: string; readonly childSessionId: string };
+export type MemberRef = { readonly runId: string; readonly index: number; readonly originSessionId: string; readonly childSessionId: string; readonly turnId: string | null };
 
 /** A member's own session is a child session whose call is `<run>:member:<index>`; the run lives in the root session above it. */
 export async function memberOf(env: SessionEnv, session: Session): Promise<MemberRef | null> {
@@ -25,7 +25,7 @@ export async function memberOf(env: SessionEnv, session: Session): Promise<Membe
     if (parent === null) return null;
     root = parent;
   }
-  return { runId: call[1]!, index: Number(call[2]), originSessionId: root.id, childSessionId: session.id };
+  return { runId: call[1]!, index: Number(call[2]), originSessionId: root.id, childSessionId: session.id, turnId: session.parentTurnId };
 }
 
 /** What the member's session says now: a turn is still going, or its latest turn ended. */
@@ -61,7 +61,7 @@ export async function outcomeOf(env: SessionEnv, session: Session, turn: Session
   }
 }
 
-/** A turn event of a member's session: tell the run, so a member that failed and is run again is working again. */
+/** A turn event of a member's session: tell the join, with the chair turn the member session belongs to, so an event of an older join is stale and ignored. A member that failed and is run again is working again. */
 export async function reconcileMemberOf(host: IHost, event: BusEvent): Promise<void> {
   const sessionId = event.subject ?? (typeof event.data["session_id"] === "string" ? event.data["session_id"] : null);
   const runner = host.kernel.root.get("councilConversation")?.runner;
@@ -75,5 +75,5 @@ export async function reconcileMemberOf(host: IHost, event: BusEvent): Promise<v
     return turn === undefined ? null : { member, outcome: await outcomeOf(env, session, turn) };
   }, "council.member.outcome");
   if (found === null) return;
-  await runner.reconcileMember({ sessionId: found.member.originSessionId, runId: found.member.runId, index: found.member.index, outcome: found.outcome });
+  await runner.reconcileMember({ sessionId: found.member.originSessionId, runId: found.member.runId, index: found.member.index, outcome: found.outcome, ...(found.member.turnId === null ? {} : { turnId: found.member.turnId }) });
 }

@@ -1,6 +1,6 @@
 # Unified Right Sidebar Git Panel: Plan & Specification
 
-Status: Proposed (written 2026-12-21, hardened after feasibility audit 2026-12-22 against `agent-harness` at `152af15e`).
+Status: Proposed. Phase 3 (pull requests, CI checks and comments: the PR tab, the PR pill and dot, the AI Fix and Address handoff into the chat draft) is implemented; later phases are not built. Written 2026-12-21, hardened after feasibility audit 2026-12-22 against `agent-harness` at `152af15e`.
 
 ## Goal
 

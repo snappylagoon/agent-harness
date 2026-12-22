@@ -95,6 +95,7 @@ export type SessionMessageContext = {
   inputCostUsd: string | null;
   outputCostUsd: string | null;
   components: SessionContextComponent[];
+  promptDigest: string | null;
   at: Date;
   createdAt: Date | null;
 };
@@ -110,6 +111,7 @@ export function newSessionMessageContext(
     inputCostUsd: null,
     outputCostUsd: null,
     components: [],
+    promptDigest: null,
     createdAt: null,
     ...init,
   };

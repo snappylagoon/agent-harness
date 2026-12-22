@@ -5,9 +5,9 @@ import { ContextKind, apportion } from "@agent-harness/core";
 import type { AiContextComponent } from "@agent-harness/core";
 import { InMemoryCatalogue, resolveAddress } from "@agent-harness/core/models/Catalogue";
 import { parseModelFiles } from "@agent-harness/core/models/File";
-import type { SessionMessageContext, SessionMessageUsage, SessionUsageItem } from "@agent-harness/sessions/records/index";
+import type { SessionMessageContext, SessionPromptSnapshot, SessionMessageUsage, SessionUsageItem } from "@agent-harness/sessions/records/index";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/index";
-import { offeringPricesOf, recordUsage } from "@agent-harness/sessions/Usage";
+import { offeringPricesOf, recordUsage, type RecordUsageInput } from "@agent-harness/sessions/Usage";
 
 
 const LABS = `labs:
@@ -40,10 +40,16 @@ const offering = offeringPricesOf({ resolve: (address) => resolveAddress(catalog
 class FakeUnit {
   readonly headers: SessionMessageUsage[] = [];
   readonly contexts: SessionMessageContext[] = [];
+  readonly snapshots = new Map<string, SessionPromptSnapshot>();
   readonly usage = {
     record: async (header: SessionMessageUsage, _items: readonly SessionUsageItem[]): Promise<boolean> => {
       this.headers.push(header);
       return true;
+    },
+    recordPromptSnapshot: async (snapshot: SessionPromptSnapshot): Promise<void> => {
+      if (!this.snapshots.has(snapshot.digest)) {
+        this.snapshots.set(snapshot.digest, snapshot);
+      }
     },
     recordContext: async (context: SessionMessageContext): Promise<void> => void this.contexts.push(context),
   };
@@ -58,13 +64,20 @@ const components: AiContextComponent[] = [
 ];
 const at = new Date("2026-12-01T12:00:00Z");
 
-async function record(address: string, usage: { inputTokens: number; outputTokens: number; cacheReadTokens?: number }, parts: readonly AiContextComponent[] | null = components) {
-  const unit = new FakeUnit();
+type Prompt = NonNullable<RecordUsageInput["prompt"]>;
+
+async function record(
+  address: string,
+  usage: { inputTokens: number; outputTokens: number; cacheReadTokens?: number },
+  parts: readonly AiContextComponent[] | null = components,
+  options: { unit?: FakeUnit; messageId?: string; prompt?: Prompt | null } = {},
+) {
+  const unit = options.unit ?? new FakeUnit();
   await recordUsage(unit as unknown as ISessionUnitOfWork, {
     tenant: "t",
     sessionId: "s",
     turnId: "turn",
-    messageId: "m1",
+    messageId: options.messageId ?? "m1",
     purpose: "turn",
     step: 1,
     node: "generate",
@@ -74,6 +87,7 @@ async function record(address: string, usage: { inputTokens: number; outputToken
     at,
     offering: await offering(address),
     components: parts,
+    prompt: options.prompt ?? null,
   });
   return unit;
 }
@@ -110,6 +124,46 @@ describe("the composition stored with a call", () => {
 
   test("a call with no components records none", async () => {
     expect((await record("bedrock-eu:priced", { inputTokens: 10, outputTokens: 1 }, null)).contexts).toEqual([]);
+  });
+});
+
+const tool = { name: "note", description: "Take a note", parameters: { type: "object" } };
+const prompt: Prompt = {
+  systemParts: [
+    { kind: ContextKind.System, name: "base", text: "You are helpful.\n  Keep spaces." },
+    { kind: ContextKind.Skill, name: "style", text: "Be brief." },
+  ],
+  tools: [tool],
+};
+const usage = { inputTokens: 100, outputTokens: 5 };
+
+describe("the prompt snapshot stored with a call", () => {
+  test("three steps with the same prompt share one snapshot and one digest", async () => {
+    const unit = new FakeUnit();
+    for (const messageId of ["a", "b", "c"]) {
+      await record("bedrock-eu:priced", usage, components, { unit, messageId, prompt });
+    }
+    expect(unit.snapshots.size).toBe(1);
+    expect(unit.contexts.map((row) => row.promptDigest)).toEqual(Array(3).fill([...unit.snapshots.keys()][0]));
+  });
+
+  test("a changed tool list stores a second snapshot with another digest", async () => {
+    const unit = new FakeUnit();
+    await record("bedrock-eu:priced", usage, components, { unit, messageId: "a", prompt });
+    await record("bedrock-eu:priced", usage, components, { unit, messageId: "b", prompt: { ...prompt, tools: [tool, { name: "more", description: null, parameters: {} }] } });
+    expect(unit.snapshots.size).toBe(2);
+    expect(unit.contexts[0]!.promptDigest).not.toBe(unit.contexts[1]!.promptDigest);
+  });
+
+  test("without a prompt the digest is null and no snapshot is written", async () => {
+    const unit = await record("bedrock-eu:priced", usage);
+    expect(unit.contexts[0]!.promptDigest).toBeNull();
+    expect(unit.snapshots.size).toBe(0);
+  });
+
+  test("the snapshot keeps the order, kind, name and text as sent", async () => {
+    const unit = await record("bedrock-eu:priced", usage, components, { prompt });
+    expect([...unit.snapshots.values()][0]!.systemParts).toEqual([...prompt.systemParts]);
   });
 });
 

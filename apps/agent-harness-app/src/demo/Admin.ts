@@ -6,7 +6,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { EMBEDDING_MAX_DIMENSIONS, EmbeddingSetStatus } from "@agent-harness/protocol/EmbeddingChange";
 
 import type { DemoTurn } from "./Backend";
-import { DEMO_CACHED_TOKENS, DEMO_CALL_COST, DEMO_INPUT_TOKENS, DEMO_OUTPUT_TOKENS, demoCache, demoComposition, demoInputCost, demoOutputCost } from "./Composition";
+import { DEMO_PROMPT_DIGEST, DEMO_PROMPT_DIGEST_AFTER_TOOL, DEMO_CACHED_TOKENS, DEMO_CALL_COST, DEMO_INPUT_TOKENS, DEMO_OUTPUT_TOKENS, demoCache, demoComposition, demoInputCost, demoOutputCost } from "./Composition";
 import { money } from "./Context";
 import type { DemoContext } from "./Context";
 import type { DemoFiles } from "./Files";
@@ -45,6 +45,10 @@ const merge = (base: Dict, patch: Dict): Dict => {
   return out;
 };
 
+/** The invented length of a demo turn, and the argument sizes of the extra demo tool calls. */
+const DEMO_TURN_MS = 800;
+const DEMO_SECOND_CALL_BYTES = 24;
+const DEMO_THIRD_CALL_BYTES = 48;
 const AUTO_APPROVE = "agent.approvals.autoApprove";
 const AUTO_ORDER = ["", "read", "write", "delete"];
 
@@ -326,6 +330,94 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       }
       const byServer = [...servers].map(([server, row]) => ({ server, ...row, costUsd: null })).sort((x, y) => y.tokens - x.tokens);
       return { timelineId, source: "last_request", turnId: last.id, messageId: last.answerMessageId, model: "demo:fast", totalTokens: DEMO_INPUT_TOKENS, reported: true, estimatedTokens: estimated, outputTokens: DEMO_OUTPUT_TOKENS, inputCostUsd: demoInputCost, outputCostUsd: demoOutputCost, components: [...components].sort((x, y) => y.tokens - x.tokens), notRecorded: [], byKind, byServer };
+    },
+    "sessions.inspect": (params) => {
+      const session = context.sessionOf(params.sessionId);
+      const timelineId = params.timelineId ?? session.activeTimelineId;
+      const turns = context.timelineTurns(session.id, timelineId).filter((turn) => turn.ended);
+      const inspected = turns.map((turn) => {
+        const { components } = demoComposition(context.timelineTurns(session.id, timelineId).filter((other) => other.ended && other.depth <= turn.depth));
+        const begin = Date.parse(turn.createdAt);
+        const finish = Date.parse(turn.endedAt ?? turn.createdAt);
+        const at = finish > begin ? new Date(finish).toISOString() : new Date(begin + DEMO_TURN_MS).toISOString();
+        const span = Date.parse(at) - begin;
+        const iso = (fraction: number): string => new Date(begin + Math.round(span * fraction)).toISOString();
+        const first = {
+          step: 1,
+          messageId: turn.answerMessageId ?? `${turn.id}-call`,
+          purpose: "turn",
+          model: "demo:fast",
+          provider: "demo",
+          stopReason: turn.tool === null ? "end_turn" : "tool_use",
+          latencyMs: turn.tool === null ? DEMO_TURN_MS : Math.round(span * 0.3),
+          inputTokens: DEMO_INPUT_TOKENS,
+          ...demoCache(turn.depth),
+          outputTokens: DEMO_OUTPUT_TOKENS,
+          costUsd: money(DEMO_CALL_COST),
+          components,
+          promptDigest: DEMO_PROMPT_DIGEST,
+          // A tool turn makes two tool calls in step 1, then answers in step 2 with one more call.
+          calls: turn.tool === null ? [] : [
+            { toolName: turn.tool.name, startedAt: iso(0.3), endedAt: iso(0.5), outcome: "ok" as const, argumentBytes: JSON.stringify(turn.tool.input).length },
+            { toolName: "read_file", startedAt: iso(0.3), endedAt: iso(0.6), outcome: "ok" as const, argumentBytes: DEMO_SECOND_CALL_BYTES },
+          ],
+        };
+        const second = {
+          ...first,
+          step: 2,
+          messageId: `${turn.id}-call-2`,
+          stopReason: "end_turn",
+          latencyMs: Math.round(span * 0.2),
+          ...demoCache(Math.max(turn.depth, 2)),
+          promptDigest: DEMO_PROMPT_DIGEST_AFTER_TOOL,
+          calls: [{ toolName: "write_note", startedAt: iso(0.85), endedAt: iso(0.95), outcome: "ok" as const, argumentBytes: DEMO_THIRD_CALL_BYTES }],
+        };
+        const stepsOfTurn = turn.tool === null ? [first] : [first, second];
+        return {
+          id: turn.id,
+          state: turn.state,
+          model: "demo:fast",
+          startedAt: turn.createdAt,
+          endedAt: at,
+          durationMs: DEMO_TURN_MS,
+          tokens: stepsOfTurn.length * (DEMO_INPUT_TOKENS + DEMO_OUTPUT_TOKENS),
+          costUsd: money(stepsOfTurn.length * DEMO_CALL_COST),
+          steps: stepsOfTurn,
+        };
+      });
+      const steps = inspected.flatMap((turn) => turn.steps);
+      const tools = new Map<string, { calls: number; argumentBytes: number }>();
+      for (const call of steps.flatMap((step) => step.calls)) {
+        const row = tools.get(call.toolName) ?? { calls: 0, argumentBytes: 0 };
+        tools.set(call.toolName, { calls: row.calls + 1, argumentBytes: row.argumentBytes + call.argumentBytes });
+      }
+      return {
+        session: { id: session.id, title: session.title ?? null, agent: session.agentRef, sessionType: session.sessionType ?? "chat", createdAt: session.createdAt, model: steps.length === 0 ? null : "demo:fast" },
+        timelineId,
+        turns: inspected,
+        totals: {
+          byModel:
+            steps.length === 0
+              ? []
+              : [{ model: "demo:fast", steps: steps.length, inputTokens: steps.length * DEMO_INPUT_TOKENS, cacheReadTokens: steps.reduce((total, step) => total + step.cacheReadTokens, 0), cacheWriteTokens: steps.reduce((total, step) => total + step.cacheWriteTokens, 0), outputTokens: steps.length * DEMO_OUTPUT_TOKENS, costUsd: money(steps.length * DEMO_CALL_COST), unpricedSteps: 0 }],
+          byTool: [...tools].map(([toolName, row]) => ({ toolName, calls: row.calls, errors: 0, argumentBytes: row.argumentBytes })),
+        },
+      };
+    },
+    "sessions.prompt_snapshot.get": (params) => {
+      context.sessionOf(params.sessionId);
+      if (params.digest !== DEMO_PROMPT_DIGEST) {
+        throw fail("prompt_snapshot_not_found", `no prompt snapshot ${params.digest}`);
+      }
+      return {
+        digest: DEMO_PROMPT_DIGEST,
+        systemParts: [
+          { kind: "system", name: "system", text: "You are the demo assistant. Answer briefly." },
+          { kind: "skill", name: "house-style", text: "Write short sentences." },
+        ],
+        tools: [{ name: "write_note", description: "Write a note to the session's folder", parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"] } }],
+        createdAt: context.now(),
+      };
     },
     "sessions.workspace.get": (params) => ({ path: String.raw`C:\Demo\Agent Harness` + "\\" + context.sessionOf(params.sessionId).id, exists: turnsOf(params.sessionId).length > 0 }),
     "sessions.project.get": () => ({ project: null, workspace: null, writer: null }),

@@ -92,6 +92,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [RELOAD.md](RELOAD.md) | Hot reload and sweep on Bun |
 | [AUTH.md](AUTH.md) | The `auth` seam: the token format (`agha_<id>_<secret>`), the keyed hash and the pepper, the database, static and launch authenticators, scopes, failure counting and lockout, audit events, the `api_tokens` table and the host methods (`authenticate`, `createApiToken`, `listApiTokens`, `revokeApiToken`) |
 | [STORAGE.md](STORAGE.md) | MikroORM over libSQL, SQLite or PostgreSQL: layout, what is pluggable, the conformance scenarios |
+| [PROMPT_SNAPSHOTS.md](PROMPT_SNAPSHOTS.md) | Prompt snapshots: the system parts and tool definitions each model call was sent, stored once per digest (`session_prompt_snapshots`, `session_message_context.prompt_digest`), how they are recorded, deleted and kept private |
 | [SQLITE.md](SQLITE.md) | How SQLite and libSQL connections may be used |
 
 ## Working on the repository

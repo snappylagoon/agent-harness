@@ -5,6 +5,9 @@ import { money } from "./Context";
 export const DEMO_INPUT_TOKENS = 120;
 export const DEMO_OUTPUT_TOKENS = 40;
 export const DEMO_CACHED_TOKENS = 80;
+export const DEMO_PROMPT_DIGEST = "demo-prompt-digest";
+/** The digest of the second model call of a turn that used a tool: its prompt differs from the first call. */
+export const DEMO_PROMPT_DIGEST_AFTER_TOOL = "demo-prompt-digest-after-tool";
 
 export function demoCache(depth: number): { cacheReadTokens: number; cacheWriteTokens: number } {
   return depth <= 1 ? { cacheReadTokens: 0, cacheWriteTokens: DEMO_CACHED_TOKENS } : { cacheReadTokens: DEMO_CACHED_TOKENS, cacheWriteTokens: 0 };

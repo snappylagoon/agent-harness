@@ -107,6 +107,7 @@ export const AiErrorCode = {
   ProjectOwnerRequired: "project_owner_required",
   ProjectRepoDuplicate: "project_repo_duplicate",
   ProjectRepoNotFound: "project_repo_not_found",
+  PromptSnapshotNotFound: "prompt_snapshot_not_found",
   ProjectSlugTaken: "project_slug_taken",
   IssueConflict: "issue_conflict",
   IssueInvalid: "issue_invalid",

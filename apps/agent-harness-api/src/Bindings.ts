@@ -327,6 +327,8 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.operations.run": (c, p) => c.host.runSessionOperation({ caller: who(c), sessionId: p.sessionId, operation: p.operation, timelineId: p.timelineId, input: p.input }),
   "sessions.export": (c, p) => c.host.exportSession({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId, format: p.format, name: p.name }),
   "sessions.context.measure": async (c, p) => contextView(await c.host.measureContext({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId })),
+  "sessions.inspect": (c, p) => c.host.inspectSession({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId }),
+  "sessions.prompt_snapshot.get": (c, p) => c.host.getPromptSnapshot({ caller: who(c), sessionId: p.sessionId, digest: p.digest }),
   "sessions.usage": (c, p) => c.host.sessionUsage({ caller: who(c), sessionId: p.sessionId }),
 
   "operations.catalogue": (c) => c.host.operationCatalogue(),

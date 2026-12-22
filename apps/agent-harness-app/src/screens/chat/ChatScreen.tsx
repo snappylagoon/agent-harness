@@ -229,11 +229,11 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
 
   const sendScope = useMemo((): SendScope => ({ sessionId, timelineId: activeTimeline }), [sessionId, activeTimeline]);
   const [pendingScrolls, setPendingScrolls] = useState<readonly PendingScroll[]>([]);
-  const [reserved, setReserved] = useState<SendScope | null>(null);
+  const [reserved, setReserved] = useState<readonly SendScope[]>([]);
   const scrollAfterSend = (scope: SendScope, turnId: string | null, messageId?: string | null): void => {
     const target = sentTargetOf(turnId, messageId);
     if (target === null) return;
-    if (turnId !== null) setReserved(scope);
+    if (turnId !== null) setReserved((current) => [...current.filter((one) => !(one.sessionId === scope.sessionId && one.timelineId === scope.timelineId)), scope]);
     setPendingScrolls((current) => [...current, { scope, target }]);
   };
   const send = useMutation({
@@ -553,7 +553,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       sessionId={sessionId}
                       cycles={cycles[view.turnId]}
                       isLast={index === views.length - 1}
-                      reserve={index === views.length - 1 && reserved !== null && reserved.sessionId === sendScope.sessionId && reserved.timelineId === sendScope.timelineId}
+                      reserve={index === views.length - 1 && reserved.some((one) => one.sessionId === sendScope.sessionId && one.timelineId === sendScope.timelineId)}
                       traceTo={traceLinks ? pathFor(TRACE_ROUTE, { sessionId, turnId: view.turnId }) : null}
                       busy={busy}
                       editAsked={index === views.length - 1 ? editAsked : 0}

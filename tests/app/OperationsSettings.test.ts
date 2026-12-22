@@ -109,17 +109,17 @@ describe("the view in the address", () => {
   test.each<[what: string, address: string | null, expected: SessionsView]>([
     ["no address", null, SessionsView.General],
     ["a plain tab", "#/settings?tab=types", SessionsView.General],
-    ["the operations view", "#/settings?tab=types&view=operations", SessionsView.Operations],
+    ["the title view", "#/settings?tab=types&view=title", SessionsView.Title],
     ["the memory view", "#/settings?tab=types&view=memory", SessionsView.Memory],
     ["the compaction view", "#/settings?tab=types&view=compaction", SessionsView.Compaction],
-    ["a bare query", "tab=types&view=operations", SessionsView.Operations],
+    ["a bare query", "tab=types&view=title", SessionsView.Title],
     ["a view nobody knows", "#/settings?tab=types&view=other", SessionsView.General],
   ])("%s", (_what, address, expected) => {
     expect(viewFromAddress(address)).toBe(expected);
   });
 
   test("the general view is the default and stays out of the address", () => {
-    expect([viewQueryValue(SessionsView.General), viewQueryValue(SessionsView.Operations)]).toEqual([null, SessionsView.Operations]);
+    expect([viewQueryValue(SessionsView.General), viewQueryValue(SessionsView.Title)]).toEqual([null, SessionsView.Title]);
   });
 });
 

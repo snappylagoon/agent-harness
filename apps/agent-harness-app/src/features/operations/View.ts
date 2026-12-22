@@ -1,7 +1,7 @@
 import { hashParam } from "../../lib/Hash";
 
 
-export const SessionsView = { General: "general", Memory: "memory", Compaction: "compaction", Operations: "operations", Hooks: "hooks", Archived: "archived" } as const;
+export const SessionsView = { General: "general", Memory: "memory", Compaction: "compaction", Summaries: "summaries", Title: "title", Decisions: "decisions", Catalogue: "catalogue", Hooks: "hooks", Archived: "archived" } as const;
 export type SessionsView = (typeof SessionsView)[keyof typeof SessionsView];
 export const SESSIONS_VIEWS: readonly SessionsView[] = Object.values(SessionsView);
 

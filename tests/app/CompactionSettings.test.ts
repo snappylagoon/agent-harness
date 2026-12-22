@@ -32,7 +32,6 @@ describe("the sections each view lists", () => {
     ["general", SessionsView.General, ["model", "approvals", "tasks", "limits", "tools", "browser", "advanced"]],
     ["memory", SessionsView.Memory, ["memory"]],
     ["compaction", SessionsView.Compaction, ["compaction"]],
-    ["search", "search", ["model", "approvals", "tasks", "compaction", "memory", "limits", "tools", "browser", "advanced"]],
   ])("%s", (_name, view, expected) => {
     expect(listed(SECTIONS_OF_VIEW[view] ?? [])).toEqual(expected);
   });

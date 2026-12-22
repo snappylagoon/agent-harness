@@ -32,7 +32,7 @@ test("the legacy Hooks link works for a non-operator and shows their personal pr
   window.location.hash = "#/settings?tab=session-hooks";
   const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
   await view.findByRole("combobox", { name: "Sound for Session requests approval" });
-  expect(view.queryByRole("button", { name: "Operations", exact: true })).toBeNull();
+  expect(view.queryByRole("button", { name: "Title", exact: true })).toBeNull();
 });
 
 test("an imported clip is selected for both preview and notifications", async () => {

@@ -9,6 +9,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { Spinner } from "@/components/ui/spinner";
@@ -37,7 +38,7 @@ import { SessionHooksTab } from "./SessionHooksTab";
 import { messageOf } from "../../lib/Errors";
 import { show } from "../../lib/Json";
 import { useHashPath } from "../../router/Router";
-import { formatBytes, formatTime } from "../../lib/Format";
+import { formatBytes } from "../../lib/Format";
 
 
 export const Problem = ({ error }: { error: unknown }) => (
@@ -283,13 +284,39 @@ function NewSessionModelCategory() {
   );
 }
 
+function TypeBar({ selected, onSelect }: { selected: string | null; onSelect: (code: string | null) => void }) {
+  const [historyOpen, setHistoryOpen] = useState(false);
+  return (
+    <>
+      <div className="w-56 max-w-full">
+        <EntityPicker kind="session_types" variant="popover" ariaLabel="Session type" value={selected} onChange={onSelect} />
+      </div>
+      <Button type="button" variant="outline" className="h-(--chrome-control-height)" disabled={selected === null} onClick={() => setHistoryOpen(true)}>
+        History
+      </Button>
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent scrollable className="sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{selected === null ? "History" : `History of ${selected}`}</DialogTitle>
+            <DialogDescription>Earlier versions of these settings: compare them, or write one back as a new version.</DialogDescription>
+          </DialogHeader>
+          {selected === null ? null : <TypeHistory code={selected} />}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 export function SessionTypes({ operator }: { operator: boolean }) {
   const address = useHashPath();
   const [code, setCode] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [yaml, setYaml] = useState(false);
+  const types = useSessionTypeList();
+  const selected = code ?? types.data?.[0]?.code ?? null;
   const view = operator ? viewFromAddress(address) : SessionsView.Hooks;
-  const searching = query.trim() !== "" && searchable(view);
-  const header = <SessionsHeader address={address} view={view} operator={operator} query={query} onQuery={setQuery} />;
+  const searching = query.trim() !== "" && searchable(view) && !yaml;
+  const header = <SessionsHeader address={address} view={view} operator={operator} query={query} onQuery={setQuery} yaml={yaml} onYaml={setYaml} typePicker={<TypeBar selected={selected} onSelect={setCode} />} />;
   if (view === SessionsView.Hooks || view === SessionsView.Archived) {
     return (
       <div className="flex flex-col gap-4" aria-label="Sessions" role="region">
@@ -301,18 +328,14 @@ export function SessionTypes({ operator }: { operator: boolean }) {
   }
   return (
     <SettingsSearchContext.Provider value={searching ? query : ""}>
-      <SessionTypeSettings view={view} header={header} searching={searching} code={code} setCode={setCode} />
+      <SessionTypeSettings view={view} header={header} searching={searching} yaml={yaml} selected={selected} typesError={types.isError ? types.error : null} />
     </SettingsSearchContext.Provider>
   );
 }
 
-function SessionTypeSettings({ view, header, searching, code, setCode }: { view: SessionsView; header: ReactNode; searching: boolean; code: string | null; setCode: (code: string | null) => void }) {
+function SessionTypeSettings({ view, header, searching, yaml, selected, typesError }: { view: SessionsView; header: ReactNode; searching: boolean; yaml: boolean; selected: string | null; typesError: unknown }) {
   const client = useClient();
-  const types = useSessionTypeList();
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const selected = code ?? types.data?.[0]?.code ?? null;
   const stored = useQuery({ queryKey: keys.config.typeSettings(selected ?? ""), queryFn: async () => (await client.sessionTypes.settings.get({ code: selected! })).settings, enabled: selected !== null });
-  const hasStored = selected !== null && stored.data !== undefined && stored.data !== null;
   const body = useRef<HTMLDivElement>(null);
   const [empty, setEmpty] = useState(false);
   useLayoutEffect(() => {
@@ -322,30 +345,9 @@ function SessionTypeSettings({ view, header, searching, code, setCode }: { view:
     <div className="flex flex-col gap-8" aria-label="Sessions" role="region">
       {header}
       <div ref={body} className="flex flex-col gap-8">
-      {types.isError ? <Problem error={types.error} /> : null}
+      {typesError === null ? null : <Problem error={typesError} />}
       {stored.isError ? <Problem error={stored.error} /> : null}
-      {view === SessionsView.General || searching ? <NewSessionModelCategory /> : null}
-      <SettingsCategory title="Session type" description="The settings below are those of one type: every session of it starts from them.">
-        <SettingsGroup>
-          <SettingsRow
-            label="Type"
-            description={stored.data === undefined || stored.data === null ? "This type has no stored settings yet." : `Version ${stored.data.version}, saved ${formatTime(stored.data.createdAt)} by ${stored.data.createdBy ?? "unknown"}`}
-          >
-            <div className="w-64 max-w-full">
-              <EntityPicker kind="session_types" variant="popover" ariaLabel="Session type" value={selected} onChange={setCode} />
-            </div>
-          </SettingsRow>
-          {hasStored ? (
-            <SettingsRow label="History" description="Earlier versions of these settings: compare them, or write one back as a new version.">
-              <Button type="button" variant="outline" size="sm" aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}>
-                {historyOpen ? "Hide history" : "Show history"}
-              </Button>
-            </SettingsRow>
-          ) : null}
-        </SettingsGroup>
-        {historyOpen && hasStored && selected !== null ? <TypeHistory code={selected} /> : null}
-      </SettingsCategory>
-      {selected === null || !stored.isSuccess ? null : <TypeSettingsEditor key={`${selected}:${stored.data?.version ?? 0}`} code={selected} stored={stored.data} view={view} searching={searching} />}
+      {selected === null || !stored.isSuccess ? null : <TypeSettingsEditor key={`${selected}:${stored.data?.version ?? 0}`} code={selected} stored={stored.data} view={view} searching={searching} yaml={yaml} lead={<NewSessionModelCategory />} />}
       </div>
       {empty ? <p role="status" className="px-1 text-sm text-muted-foreground">No setting matches your search.</p> : null}
     </div>

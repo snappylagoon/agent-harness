@@ -91,8 +91,27 @@ function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, o
   );
 }
 
-function OperationOverride({ aspect, operation, value, onChange }: Edit & { aspect: CatalogueAspect; operation: CatalogueOperation }) {
+/** One operation of an aspect: its own switch, executors, budget and options. */
+function OperationFields({ aspect, operation, value, onChange }: Edit & { aspect: CatalogueAspect; operation: CatalogueOperation }) {
   const scope = { aspect: aspect.id, operation: operation.operation };
+  return (
+    <ScopeFields
+      scope={scope}
+      value={value}
+      onChange={onChange}
+      allowed={operation.endpoints}
+      implemented={operation.implementedEndpoints}
+      defaults={operation.defaultExecutors}
+      optionsSchema={operation.inheritsAspectOptions ? {} : (operation.optionsSchema as Dict)}
+      {...(aspect.id === "summaries" ? { hiddenOptions: COMPACTION_OPTIONS } : {})}
+      optionDefaults={operation.optionDefaults as Dict}
+      enabledByDefault={operation.enabledByDefault}
+      prefix={operationLabel(operation)}
+    />
+  );
+}
+
+function OperationOverride({ aspect, operation, value, onChange }: Edit & { aspect: CatalogueAspect; operation: CatalogueOperation }) {
   const label = operationLabel(operation);
   const set = isDict(readOverride(value, aspect.id, operation.operation));
   const query = useContext(SettingsSearchContext);
@@ -100,19 +119,7 @@ function OperationOverride({ aspect, operation, value, onChange }: Edit & { aspe
     <details className={`rounded-xl border bg-card p-3 ${query.trim() !== "" ? SETTINGS_SEARCH_ACTIVE : ""}`} data-slot="operation-override" data-operation={operation.id} {...(set ? { open: true } : {})}>
       <summary className="cursor-pointer text-sm font-medium">Override for {label}</summary>
       <div className="mt-3">
-        <ScopeFields
-          scope={scope}
-          value={value}
-          onChange={onChange}
-          allowed={operation.endpoints}
-          implemented={operation.implementedEndpoints}
-          defaults={operation.defaultExecutors}
-          optionsSchema={operation.inheritsAspectOptions ? {} : (operation.optionsSchema as Dict)}
-          {...(aspect.id === "summaries" ? { hiddenOptions: COMPACTION_OPTIONS } : {})}
-          optionDefaults={operation.optionDefaults as Dict}
-          enabledByDefault={operation.enabledByDefault}
-          prefix={label}
-        />
+        <OperationFields aspect={aspect} operation={operation} value={value} onChange={onChange} />
       </div>
     </details>
   );
@@ -124,31 +131,39 @@ const readOverride = (value: Dict | undefined, aspect: string, operation: string
   return isDict(overrides) ? overrides[operation] : undefined;
 };
 
-export function OperationCard({ aspect, value, onChange }: { aspect: CatalogueAspect } & Edit) {
+/** How the engine runs an aspect, or one operation of it when two tabs share the aspect: the switch, the executors, the budget and the options. Not the prompts: they have their own part. */
+export function OperationSettings({ aspect, only, value, onChange }: { aspect: CatalogueAspect; only?: string } & Edit) {
   const [runs, setRuns] = useState(false);
+  const single = only === undefined ? undefined : aspect.operations.find((one) => one.operation === only);
   const scope = { aspect: aspect.id };
   const shared = sharedEndpoints(aspect);
   const first = aspect.operations[0];
   const implemented = shared.filter((kind) => aspect.operations.every((one) => one.implementedEndpoints.includes(kind)));
   const optionDefaults = (aspect.operations.find((one) => one.inheritsAspectOptions)?.optionDefaults ?? {}) as Dict;
+  const title = single === undefined ? aspect.title : operationLabel(single);
   return (
-    <SettingsCategory title={aspect.title} description={aspect.description}>
-      <div data-slot="operation-card" data-aspect={aspect.id} className="flex flex-col gap-3">
-        <ScopeFields
-          scope={scope}
-          value={value}
-          onChange={onChange}
-          allowed={shared}
-          implemented={implemented}
-          defaults={first?.defaultExecutors ?? []}
-          optionsSchema={aspect.optionsSchema as Dict}
-          {...(aspect.id === "summaries" ? { hiddenOptions: COMPACTION_OPTIONS } : {})}
-          optionDefaults={optionDefaults}
-          enabledByDefault={aspect.operations.some((one) => one.enabledByDefault)}
-          prefix={aspect.title}
-        />
-        <OperationPrompts aspect={aspect} value={value} onChange={onChange} />
-        {aspect.operations.length > 1 ? aspect.operations.map((operation) => <OperationOverride key={operation.id} aspect={aspect} operation={operation} value={value} onChange={onChange} />) : null}
+    <SettingsCategory title={title} description={single === undefined ? aspect.description : aspect.description}>
+      <div data-slot="operation-card" data-aspect={aspect.id} {...(single === undefined ? {} : { "data-operation": single.id })} className="flex flex-col gap-3">
+        {single !== undefined ? (
+          <OperationFields aspect={aspect} operation={single} value={value} onChange={onChange} />
+        ) : (
+          <>
+            <ScopeFields
+              scope={scope}
+              value={value}
+              onChange={onChange}
+              allowed={shared}
+              implemented={implemented}
+              defaults={first?.defaultExecutors ?? []}
+              optionsSchema={aspect.optionsSchema as Dict}
+              {...(aspect.id === "summaries" ? { hiddenOptions: COMPACTION_OPTIONS } : {})}
+              optionDefaults={optionDefaults}
+              enabledByDefault={aspect.operations.some((one) => one.enabledByDefault)}
+              prefix={aspect.title}
+            />
+            {aspect.operations.length > 1 ? aspect.operations.map((operation) => <OperationOverride key={operation.id} aspect={aspect} operation={operation} value={value} onChange={onChange} />) : null}
+          </>
+        )}
         <div>
           <Button type="button" size="sm" variant="outline" onClick={() => setRuns(true)}>
             Run history
@@ -158,4 +173,9 @@ export function OperationCard({ aspect, value, onChange }: { aspect: CatalogueAs
       </div>
     </SettingsCategory>
   );
+}
+
+/** The prompts of an aspect, or of one operation of it. */
+export function OperationPromptSettings({ aspect, only, value, onChange }: { aspect: CatalogueAspect; only?: string } & Edit) {
+  return <OperationPrompts aspect={aspect} {...(only === undefined ? {} : { only })} value={value} onChange={onChange} />;
 }

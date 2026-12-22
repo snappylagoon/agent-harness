@@ -13,7 +13,18 @@ import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
 
 const catalogue = demoCatalogue() as unknown as OperationCatalogue;
-const OPERATIONS_VIEW = "#/settings?tab=types&view=operations";
+const TITLE_VIEW = "#/settings?tab=types&view=title";
+const DECISIONS_VIEW = "#/settings?tab=types&view=decisions";
+/** Where each operation lives: a tab of its own, except the permission check, which General holds, and the two operations of summaries, which have a tab each. */
+const TABS: readonly (readonly [string, string, string, string | null])[] = [
+  ["General", "#/settings?tab=types", "permission", null],
+  ["Memory", "#/settings?tab=types&view=memory", "memory", null],
+  ["Compaction", "#/settings?tab=types&view=compaction", "summaries", "session"],
+  ["Summaries", "#/settings?tab=types&view=summaries", "summaries", "turn"],
+  ["Title", TITLE_VIEW, "title", null],
+  ["Decisions", DECISIONS_VIEW, "decisions", null],
+  ["Catalogue", "#/settings?tab=types&view=catalogue", "catalogue", null],
+];
 
 function open(hash: string) {
   const demo = createDemoBackend({ validate: true });
@@ -23,22 +34,25 @@ function open(hash: string) {
 }
 
 export function operationsTests(): void {
-  describe("the Operations view of the Sessions page", () => {
+  describe("the operation tabs of the Sessions page", () => {
     afterEach(() => cleanup());
 
-    test("there is one card per aspect of the catalogue", async () => {
-      const view = open(OPERATIONS_VIEW);
-      await waitFor(() => expect(view.container.querySelectorAll("[data-slot=operation-card]").length).toBe(catalogue.aspects.length));
-      expect([...view.container.querySelectorAll("[data-slot=operation-card]")].map((card) => card.getAttribute("data-aspect"))).toEqual(catalogue.aspects.map((aspect) => aspect.id));
+    test.each(TABS)("the %s tab holds the operation card of %s%s, with its prompts in their own part", async (_tab, hash, aspect, operation) => {
+      const view = open(hash);
+      await waitFor(() => expect(view.container.querySelectorAll("[data-slot=operation-card]").length).toBe(1));
+      const card = view.container.querySelector("[data-slot=operation-card]")!;
+      expect(card.getAttribute("data-aspect")).toBe(aspect);
+      expect(card.getAttribute("data-operation")?.split(".")[1] ?? null).toBe(operation);
+      const parts = [...view.container.querySelectorAll("[data-slot=settings-part]")].map((part) => part.getAttribute("data-part"));
+      expect(parts.filter((part) => part !== "settings")).toEqual(["operation", "prompts"]);
     });
 
     test("the toggle changes the view in the address and keeps the other parameters", async () => {
       const view = open("#/settings?tab=types");
       await waitFor(() => view.getByRole("region", { name: "Limits" }));
-      expect(view.container.querySelector("[data-slot=operation-card]")).toBeNull();
-      fireEvent.click(view.getByRole("button", { name: "Operations" }));
-      await waitFor(() => expect(window.location.hash).toBe(OPERATIONS_VIEW));
-      await waitFor(() => expect(view.container.querySelectorAll("[data-slot=operation-card]").length).toBeGreaterThan(0));
+      fireEvent.click(view.getByRole("button", { name: "Title" }));
+      await waitFor(() => expect(window.location.hash).toBe(TITLE_VIEW));
+      await waitFor(() => expect(view.container.querySelectorAll("[data-slot=operation-card][data-aspect=title]").length).toBe(1));
       expect(view.queryByRole("region", { name: "Limits" })).toBeNull();
       fireEvent.click(view.getByRole("button", { name: "General" }));
       await waitFor(() => expect(window.location.hash).toBe("#/settings?tab=types"));
@@ -48,7 +62,7 @@ export function operationsTests(): void {
     test("Run history: the table header is locked, and a click on a run opens its detail", async () => {
       const demo = createDemoBackend({ validate: true });
       await demo.client.sessions.create({ title: "Runs" });
-      window.location.hash = OPERATIONS_VIEW;
+      window.location.hash = TITLE_VIEW;
       const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() }} />);
       const card = await waitFor(() => {
         const found = view.container.querySelector<HTMLElement>("[data-slot=operation-card]");
@@ -77,10 +91,10 @@ export function operationsTests(): void {
       expect(within(dialog).getByText("Attempts")).toBeTruthy();
     });
 
-    test.each(catalogue.aspects.map((aspect) => [aspect.id, aspect.title] as const))("the %s card offers only the endpoints its operations all allow, and marks those not built", async (id, title) => {
-      const view = open(OPERATIONS_VIEW);
+    test.each(TABS)("the %s tab offers only the endpoints its operation allows, and marks those not built", async (_tab, hash, id, operation) => {
+      const view = open(hash);
       const card = await waitFor(() => {
-        const found = view.container.querySelector<HTMLElement>(`[data-aspect=${id}]`);
+        const found = view.container.querySelector<HTMLElement>(`[data-slot=operation-card][data-aspect=${id}]`);
         if (found === null) {
           throw new Error(`no ${id} card yet`);
         }
@@ -90,8 +104,8 @@ export function operationsTests(): void {
       fireEvent.click(await waitFor(() => within(card).getByRole("combobox", { name: "Executor 1 endpoint" })));
       const offered = (await waitFor(() => within(document.body).getAllByRole("option"))).map((option) => option.textContent);
       const aspect = catalogue.aspects.find((one) => one.id === id)!;
-      expect(offered).toEqual(sharedEndpoints(aspect).map((kind) => ((IMPLEMENTED_ENDPOINTS as readonly string[]).includes(kind) ? kind : `${kind} (not implemented yet)`)));
-      expect(title).toBe(aspect.title);
+      const allowed = operation === null ? sharedEndpoints(aspect) : aspect.operations.find((one) => one.operation === operation)!.endpoints;
+      expect(offered).toEqual(allowed.map((kind) => ((IMPLEMENTED_ENDPOINTS as readonly string[]).includes(kind) ? kind : `${kind} (not implemented yet)`)));
     });
     describe("the decision model picker and preset", () => {
       const presetCard = async (view: ReturnType<typeof open>): Promise<HTMLElement> =>
@@ -104,7 +118,7 @@ export function operationsTests(): void {
         });
 
       test("the picker lists the models that answer a decision, cheapest first, with a badge and a price", async () => {
-        const view = open(OPERATIONS_VIEW);
+        const view = open(DECISIONS_VIEW);
         const card = await presetCard(view);
         fireEvent.click(within(card).getAllByRole("combobox", { name: "Preset decision model" })[0]!);
         const options = (await waitFor(() => within(document.body).getAllByRole("option"))).map((option) => option.textContent ?? "");
@@ -115,7 +129,7 @@ export function operationsTests(): void {
       });
 
       test("the preset button is off until a model is picked, then writes the decision chain", async () => {
-        const view = open(OPERATIONS_VIEW);
+        const view = open(DECISIONS_VIEW);
         const card = await presetCard(view);
         const button = within(card).getAllByRole("button", { name: DECISION_PRESET_LABEL })[0]!;
         expect(button.hasAttribute("disabled")).toBe(true);

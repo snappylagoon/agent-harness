@@ -41,7 +41,7 @@ plugins:
     module: "@agent-harness/plugin-providers/Openai"
   - id: openrouter
     module: "@agent-harness/plugin-providers/Openrouter"
-  # Anthropic Messages: binds only for a provider row with protocol anthropic_messages (for example config/profiles/os-llm-gateway).
+  # Anthropic Messages: binds only for a provider row with protocol anthropic_messages (for example a profile in local/profiles, docs/LOCAL_EXTENSIONS.md).
   - id: anthropic
     module: "@agent-harness/plugin-providers/Anthropic"
   # Bedrock: lazy, and it registers a binding only for a provider row with protocol bedrock_converse, so the shipped catalogue (none) gets none.

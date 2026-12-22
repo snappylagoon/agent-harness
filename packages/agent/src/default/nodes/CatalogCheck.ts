@@ -22,7 +22,7 @@ import {
   skillsSuggestedIn,
 } from "../../records/Catalog";
 import { latest } from "../../records/Messages";
-import { SKILLS_TOOL, onDemand, skillSummary } from "../../SkillsTool";
+import { SKILLS_TOOL, onDemand, skillSummary, visibleSkills } from "../../SkillsTool";
 import type { AiSkill } from "../../skills/Skill";
 import type { CatalogueInput } from "../../operations/Chat";
 import { AspectNode } from "./AspectNode";
@@ -41,6 +41,8 @@ export function skillsNote(skills: readonly AiSkill[]): string {
   ].join("\n");
 }
 
+const loadedNames = (step: AiGraphStep): ReadonlySet<string> => new Set(step.toolset.specs.keys());
+
 type CheckRecord = AiCatalogSelected | AiToolsLoaded | AiSkillsSuggested;
 
 export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection, CheckRecord> {
@@ -58,7 +60,7 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
     const taken = skillsLoadedIn(context.messages);
     return {
       tools: catalogEntries(step.toolset).filter((entry) => !entry.loaded),
-      skills: onDemand(context.skills).filter((skill) => !taken.has(skill.name)),
+      skills: visibleSkills(onDemand(context.skills), loadedNames(step)).filter((skill) => !taken.has(skill.name)),
     };
   }
 
@@ -88,7 +90,7 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
       return null;
     }
     const skills = left.skills.map((skill) => skill.name);
-    const note = this.noteFor(context, skills);
+    const note = this.noteFor(context, step, skills);
     const selected = selectTools(step.toolset, left.tools.map((entry) => this.entryName(entry)), OPERATIONS["catalogue.select"].id);
     const records: CheckRecord[] = [
       AiCatalogSelectedSchema.parse({ node: this.name, skills, tools: selected.added, reason: "", skipped: CatalogSkipped.FewEntries }),
@@ -132,19 +134,19 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
     };
   }
 
-  private noteFor(context: AiAgentContext, skills: readonly string[]): AiSkillsSuggested | null {
+  private noteFor(context: AiAgentContext, step: AiGraphStep, skills: readonly string[]): AiSkillsSuggested | null {
     const picked = [...new Set(skills)].sort();
     const before = skillsSuggestedIn(context.messages);
     if (before === null ? picked.length === 0 : before.picks.join("\n") === picked.join("\n")) {
       return null;
     }
-    const named = new Map(onDemand(context.skills).map((skill) => [skill.name, skill] as const));
+    const named = new Map(visibleSkills(onDemand(context.skills), loadedNames(step)).map((skill) => [skill.name, skill] as const));
     const shownSkills = picked.flatMap((name) => named.get(name) ?? []);
     return AiSkillsSuggestedSchema.parse({ picks: picked, text: shownSkills.length === 0 ? "" : skillsNote(shownSkills) });
   }
 
   protected async record(result: AiCatalogSelection, step: AiGraphStep, context: AiAgentContext, run: OperationRun): Promise<CheckRecord[]> {
-    const note = this.noteFor(context, result.skills);
+    const note = this.noteFor(context, step, result.skills);
     const names = result.tools.map((tool) => `${tool.server}${SEPARATOR}${tool.name}`);
     const selected = selectTools(step.toolset, names, OPERATIONS["catalogue.select"].id);
     const records: CheckRecord[] = [

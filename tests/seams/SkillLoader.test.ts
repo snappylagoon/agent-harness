@@ -79,6 +79,24 @@ describe("front matter fields", () => {
   });
 
   test.each([
+    ["a list", "hidden_when_tools_loaded:\n  - read_file\n  - grep", ["read_file", "grep"]],
+    ["absent", "description: d", []],
+  ])("hidden_when_tools_loaded, %s, is read", (_what, front, expected) => {
+    const { skill, warnings } = readSkillFolder(folderOf("hid", skillMd(`description: d\n${front}`)));
+    expect(skill.hiddenWhenToolsLoaded).toEqual(expected);
+    expect(warnings).toEqual([]);
+  });
+
+  test.each([
+    ["a text", "hidden_when_tools_loaded: grep"],
+    ["a list with a number", "hidden_when_tools_loaded:\n  - 3"],
+  ])("hidden_when_tools_loaded as %s warns and is ignored", (_what, front) => {
+    const { skill, warnings } = readSkillFolder(folderOf("hidbad", skillMd(`description: d\n${front}`)));
+    expect(skill.hiddenWhenToolsLoaded).toEqual([]);
+    expect(warnings.map((warning) => warning.message).join("\n")).toContain('"hidden_when_tools_loaded" is not a list of tool names');
+  });
+
+  test.each([
     ["one not supported yet", "hooks: {}", 'front matter "hooks" is not supported yet'],
     ["a context that is not fork", "context: inline", 'only "fork" is supported'],
     ["an unknown one", "colour: red", 'front matter "colour" is not a skill field'],

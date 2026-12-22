@@ -16,6 +16,7 @@ config/skills/release-notes/
 | `name` | The skill's name; the folder's when unset. Lowercase words joined by hyphens, as the folder (a warning otherwise) |
 | `description` | What it does; listed to the model for an `on_demand` skill |
 | `when_to_use` | When the model should reach for it |
+| `hidden_when_tools_loaded` | A list of tool names. While every one is loaded in the turn, the skill is left out of the on-demand listing and the catalogue check (the tools do its job). It still loads by name. Absent or empty: never hidden |
 | `argument-hint` | The arguments it takes, shown to a person |
 | `context`, `agent` | `context: fork` hands the skill to a sub-agent; `agent` names which |
 | `paths` | Globs: the skill is offered only when the working folder holds a matching file |
@@ -64,7 +65,7 @@ Claude Code's folders are read only when asked for: `claude: { home, project, ne
 
 Order of precedence (first wins): `directory` and `directories`, then the project roots, then the person roots; in each, the order of the table. The loser of a name is named in `skills/warned`, with the folder that won. The desktop app (`config/plugins.desktop.yaml`, row `skills-directory`) turns on the person roots; it has no `project` (a config file does not know the open project), so the project roots are read only where `project` is given.
 
-The on-demand listing in the system message is capped: a description (with its `when_to_use`) at 1,536 characters, the listing at 8,000; past that the next skills are names only, and past twice that they are counted in one line. A skill is loadable by name whether it is listed or not (`SKILL_LISTING_LIMITS`).
+The on-demand listing in the system message is capped: a description (with its `when_to_use`) at 1,536 characters, the listing at 8,000; past that the next skills are names only, and past twice that they are counted in one line. A skill is loadable by name whether it is listed or not (`SKILL_LISTING_LIMITS`). A skill with `hidden_when_tools_loaded` is also left out of the listing and the catalogue check while every tool it names is loaded; when one of them is not loaded, it is listed again.
 
 A skill's entry has a `version`: a short hash of its text, files and fields. The trace records it with each call of the skill (a `$name` mention, the `skills` tool), so it names the exact text that was used.
 

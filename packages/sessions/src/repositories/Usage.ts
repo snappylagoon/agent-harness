@@ -1,4 +1,4 @@
-import type { SessionMessageContext, SessionMessageUsage, SessionUsageItem } from "../records";
+import type { SessionMessageContext, SessionPromptSnapshot, SessionMessageUsage, SessionUsageItem } from "../records";
 import type { UsageFilter, UsageRow } from "./Turns";
 
 export const OperationUsageGroup = { Aspect: "aspect", Operation: "operation" } as const;
@@ -41,6 +41,11 @@ export interface ISessionUsageRepository {
   recordContext(context: SessionMessageContext): Promise<void>;
 
   contextsOfTurns(turnIds: readonly string[]): Promise<SessionMessageContext[]>;
+
+  /** Idempotent: an existing (tenant, digest) row is kept as it is. */
+  recordPromptSnapshot(snapshot: SessionPromptSnapshot): Promise<void>;
+
+  promptSnapshot(tenant: string, digest: string): Promise<SessionPromptSnapshot | null>;
 
   callsOfTurns(turnIds: readonly string[]): Promise<SessionMessageUsage[]>;
 

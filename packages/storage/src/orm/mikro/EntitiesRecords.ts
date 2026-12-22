@@ -3,7 +3,7 @@ import { hotIndexesFor } from "./Indexes";
 import type { EntitySchema } from "@mikro-orm/core";
 
 import { AiMessageSchema } from "@agent-harness/core";
-import { newSessionMessageContext, newSessionSummary, newSessionTurnSummary, newSessionTurnTrace } from "@agent-harness/sessions";
+import { newSessionMessageContext, newSessionPromptSnapshot, newSessionSummary, newSessionTurnSummary, newSessionTurnTrace } from "@agent-harness/sessions";
 import { AiToolCallSchema } from "@agent-harness/agent/tools/Call";
 import { type RecordEntity, constraint, epoch, flag, integer, json, nullableText, reference, table, text, typedJson } from "./Columns";
 import { SessionEntity, SessionTimelineEntity, SessionTurnEntity } from "./EntitiesCore";
@@ -220,11 +220,20 @@ export const SessionMessageContextEntity: EntitySchema<any> = table(
     inputCostUsd: nullableText("input_cost_usd"),
     outputCostUsd: nullableText("output_cost_usd"),
     components: json("components"),
+    promptDigest: nullableText("prompt_digest"),
     at: epoch("at", { nullable: false }),
     createdAt: epoch("created_at"),
   },
   { indexes: [{ name: "ix_session_message_context_session", properties: ["sessionId"] }] },
 );
+
+export const SessionPromptSnapshotEntity: EntitySchema<any> = table("SessionPromptSnapshot", "session_prompt_snapshots", {
+  tenant: text("tenant", { primary: true }),
+  digest: text("digest", { primary: true }),
+  systemParts: json("system_parts"),
+  tools: json("tools"),
+  createdAt: epoch("created_at"),
+});
 
 export const RECORDS_ENTITIES: readonly EntitySchema<any>[] = [
   SessionMessageEntity,
@@ -238,6 +247,7 @@ export const RECORDS_ENTITIES: readonly EntitySchema<any>[] = [
   SessionMessageUsageEntity,
   SessionUsageItemEntity,
   SessionMessageContextEntity,
+  SessionPromptSnapshotEntity,
 ];
 
 export const RECORDS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
@@ -276,6 +286,10 @@ export const RECORDS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = 
   SessionMessageContext: {
     entity: SessionMessageContextEntity,
     fields: Object.keys(newSessionMessageContext({ turnId: "t", messageId: "m", tenant: "t", sessionId: "s", purpose: "turn", step: 1, model: "m", at: new Date(0) })),
+  },
+  SessionPromptSnapshot: {
+    entity: SessionPromptSnapshotEntity,
+    fields: Object.keys(newSessionPromptSnapshot({ tenant: "t", digest: "d" })),
   },
   SessionMessageFeedback: {
     entity: SessionMessageFeedbackEntity,

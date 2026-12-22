@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { ISSUE_READ } from "@agent-harness/core/Issues";
 import { DEFAULT_PROJECT_AGENT } from "@agent-harness/protocol/wire";
-import { MemberKind, builtInPreset, councilMemberTools, memberReadOnly, presetSchema, readOnlyUnenforced, rosterSchema, sessionRosterSchema, usesDelegate } from "../../packages/plugin-council/src/Config";
+import { MemberKind, builtInPreset, councilMemberTools, memberReadOnly, presetSchema, readOnlyUnenforced, rosterSchema, sessionRosterSchema } from "../../packages/plugin-council/src/Config";
 
 const readTools = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep, "skills", ISSUE_READ];
 const model = { kind: MemberKind.Model, model: "m" } as const;
@@ -18,7 +18,6 @@ describe("council readOnly", () => {
     { name: "member read only", member: { ...model, readOnly: true }, roster: false, tools: readTools },
   ])("$name", ({ member, roster, tools }) => {
     expect(councilMemberTools(memberReadOnly(member, roster))).toEqual(tools);
-    expect(usesDelegate(member)).toBe(true);
   });
 
   test("a native harness member cannot be restricted", () => {

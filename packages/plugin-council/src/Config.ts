@@ -140,16 +140,6 @@ export function councilMemberTools(readOnly: boolean): readonly (typeof COUNCIL_
   return readOnly ? COUNCIL_READ_TOOLS : null;
 }
 
-/** Kept for the host until it reads councilMemberTools. */
-export function memberTools(member: Member, rosterReadOnly?: boolean): readonly (typeof COUNCIL_READ_TOOLS)[number][] {
-  return councilMemberTools(memberReadOnly(member, rosterReadOnly)) ?? [];
-}
-
-/** Every member runs as a child session. */
-export function usesDelegate(_member: Member): boolean {
-  return true;
-}
-
 /** A native harness runs its own tools, so Read only cannot restrict it. */
 export function readOnlyUnenforced(member: Member): boolean {
   return usesNativeHarness(member);

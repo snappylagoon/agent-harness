@@ -27,7 +27,6 @@ import { probeRender } from "../../lib/RenderProbe";
 
 export type TurnActions = {
   readonly onCancel: () => void;
-  readonly onRetry: () => void;
   readonly onRegenerate: () => void;
   readonly onEdit: (text: string) => void;
   readonly onBranch: (messageId: string) => void;

@@ -1,7 +1,6 @@
 import type { ReactElement } from "react";
-import { PencilIcon, RefreshCwIcon, RotateCcwIcon, SplitIcon } from "lucide-react";
+import { PencilIcon, RefreshCwIcon, SplitIcon } from "lucide-react";
 
-import { isRetryable } from "../../feed/TurnStage";
 import type { TurnView } from "../../feed/TurnView";
 import { UiSlot } from "../../slots/Slots";
 import type { SlotRegistry } from "../../slots/Slots";
@@ -67,12 +66,6 @@ export function registerTurnActions(registry: SlotRegistry): () => void {
       },
     }),
     registry.register({ slot: assistant, id: "app/assistant-options", order: -30, render: (ctx) => (ctx.row === undefined ? null : options(ctx.row, ctx.sessionId, ctx.sessionType)) }),
-    registry.register({
-      slot: assistant,
-      id: "app/assistant-retry",
-      order: -20,
-      render: (ctx) => (ctx.row?.terminal && ctx.row.isLast && isRetryable(ctx.row.view.state) ? <MessageAction label="Retry" icon={<RotateCcwIcon />} disabled={ctx.row.busy} onClick={ctx.row.actions.onRetry} /> : null),
-    }),
     registry.register({ slot: user, id: "app/user-copy", order: -40, render: (ctx) => (ctx.row === undefined || ctx.row.view.userText === "" || !fromPerson(ctx.row) ? null : <CopyAction text={ctx.row.view.userText} />) }),
     registry.register({
       slot: user,

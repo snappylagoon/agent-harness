@@ -36,7 +36,7 @@ const parts: Part[] = [
   { kind: "text", text: "last" },
 ];
 
-const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
+const actions = { onCancel: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
 const client = { sessions: { turnChanges: { list: async () => ({ turns: [] }) } }, turns: {} } as unknown as AgentClient;
 
 describe("each event row of a turn says its status", () => {

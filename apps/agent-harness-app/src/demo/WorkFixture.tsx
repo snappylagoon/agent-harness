@@ -21,7 +21,7 @@ if (params.get("theme") === "dark") {
 
 const demo = createDemoBackend({ validate: true });
 const queries = createQueryClient();
-const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
+const actions = { onCancel: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
 
 const tool = (callId: string, change: Partial<ToolView> = {}): ToolView => ({ callId, toolUseId: callId, name: "bash", input: {}, status: "succeeded", output: "[exit 0 in 0.1 s]\nok", isError: false, askId: null, access: null, decidedBy: null, reason: null, ...change });
 const command = (callId: string, text: string): ToolView => tool(callId, { input: { command: text } });

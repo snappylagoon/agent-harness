@@ -10,7 +10,6 @@ import { viewOfLive, viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
 
 
-const RETRYABLE = ["failed", "canceled", "timed_out", "exhausted"];
 
 describe("TurnStage", () => {
   test("every protocol turn state has a stage of its own and a row", () => {
@@ -22,18 +21,17 @@ describe("TurnStage", () => {
     expect(stageOf(word)).not.toBe(TurnStage.Unknown);
   });
 
-  test.each([...TURN_STATES])("%s: terminal, retryable, live and badge follow the protocol", (wire) => {
+  test.each([...TURN_STATES])("%s: terminal, live and badge follow the protocol", (wire) => {
     const row = rowOf(stageOf(wire));
     expect(row.terminal).toBe((TERMINAL_TURN_STATES as readonly string[]).includes(wire));
-    expect(row.retryable).toBe(RETRYABLE.includes(wire));
     expect(isLive(stageOf(wire))).toBe(!row.terminal);
     expect(row.badge.label).not.toBe("");
   });
 
-  test.each([null, "paused", ""])("an unknown wire state (%p) is the Unknown stage, shown and never terminal or retryable", (wire) => {
+  test.each([null, "paused", ""])("an unknown wire state (%p) is the Unknown stage, shown and never terminal", (wire) => {
     const row = rowOf(stageOf(wire));
     expect(stageOf(wire)).toBe(TurnStage.Unknown);
-    expect([row.terminal, row.retryable]).toEqual([false, false]);
+    expect(row.terminal).toBe(false);
   });
 });
 

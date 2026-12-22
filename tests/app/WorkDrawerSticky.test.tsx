@@ -37,7 +37,6 @@ const tool = (callId: string): ToolView => ({
 
 const actions = {
   onCancel: () => undefined,
-  onRetry: () => undefined,
   onRegenerate: () => undefined,
   onEdit: () => undefined,
   onBranch: () => undefined,

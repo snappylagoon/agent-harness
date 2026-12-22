@@ -46,7 +46,7 @@ const turn = (index: number): TurnView => ({
   userMessageId: `u${index}`,
   separators: [],
 });
-const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
+const actions = { onCancel: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
 const client = { sessions: { turnChanges: { list: async () => ({ turns: [] }) } } } as unknown as AgentClient;
 const views = Array.from({ length: CARDS }, (_, index) => turn(index));
 

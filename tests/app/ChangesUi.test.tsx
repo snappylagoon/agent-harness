@@ -181,7 +181,7 @@ describe("the chip on a TurnCard", () => {
     userMessageId: null,
     separators: [],
   });
-  const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
+  const actions = { onCancel: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
 
   test("an ended turn that changed files shows it, and a turn that did not shows none", async () => {
     const ui = mount(

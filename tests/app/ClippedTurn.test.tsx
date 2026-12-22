@@ -97,7 +97,7 @@ describe("only the clipped results of the opened work drawer are read", () => {
       },
     },
   } as unknown as AgentClient;
-  const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
+  const actions = { onCancel: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
   const draw = (view: TurnView) =>
     render(
       <ClientProvider value={{ mode: "demo", client, label: "Fake" }}>

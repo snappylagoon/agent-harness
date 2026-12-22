@@ -53,7 +53,7 @@ const view = (change: Partial<TurnView> = {}): TurnView => ({
   endedAt: 77_000,
   ...change,
 });
-const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
+const actions = { onCancel: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
 const client = { sessions: { turnChanges: { list: async () => ({ turns: [] }) } } } as unknown as AgentClient;
 
 describe("the anchor of the final message", () => {

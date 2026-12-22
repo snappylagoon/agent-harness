@@ -24,24 +24,23 @@ export type StageBadge = { readonly label: string; readonly variant: "default" |
 
 export type StageRow = {
   readonly terminal: boolean;
-  readonly retryable: boolean;
   readonly badge: StageBadge;
 };
 
-const row = (terminal: boolean, retryable: boolean, label: string, variant: StageBadge["variant"]): StageRow => ({ terminal, retryable, badge: { label, variant } });
+const row = (terminal: boolean, label: string, variant: StageBadge["variant"]): StageRow => ({ terminal, badge: { label, variant } });
 
 const ROWS: Readonly<Record<TurnStage, StageRow>> = {
-  [TurnStage.Pending]: row(false, false, "queued", "outline"),
-  [TurnStage.Running]: row(false, false, "working", "secondary"),
-  [TurnStage.AwaitingApproval]: row(false, false, "waiting for your approval", "outline"),
-  [TurnStage.AwaitingInput]: row(false, false, "waiting for your answer", "outline"),
-  [TurnStage.AwaitingTool]: row(false, false, "waiting for a tool", "outline"),
-  [TurnStage.FinalAnswer]: row(true, false, "answered", "default"),
-  [TurnStage.Exhausted]: row(true, true, "stopped: out of budget", "destructive"),
-  [TurnStage.Failed]: row(true, true, "failed", "destructive"),
-  [TurnStage.Canceled]: row(true, true, "canceled", "outline"),
-  [TurnStage.TimedOut]: row(true, true, "timed out", "destructive"),
-  [TurnStage.Unknown]: row(false, false, "unknown state", "outline"),
+  [TurnStage.Pending]: row(false, "queued", "outline"),
+  [TurnStage.Running]: row(false, "working", "secondary"),
+  [TurnStage.AwaitingApproval]: row(false, "waiting for your approval", "outline"),
+  [TurnStage.AwaitingInput]: row(false, "waiting for your answer", "outline"),
+  [TurnStage.AwaitingTool]: row(false, "waiting for a tool", "outline"),
+  [TurnStage.FinalAnswer]: row(true, "answered", "default"),
+  [TurnStage.Exhausted]: row(true, "stopped: out of budget", "destructive"),
+  [TurnStage.Failed]: row(true, "failed", "destructive"),
+  [TurnStage.Canceled]: row(true, "canceled", "outline"),
+  [TurnStage.TimedOut]: row(true, "timed out", "destructive"),
+  [TurnStage.Unknown]: row(false, "unknown state", "outline"),
 };
 
 const WIRE_STAGE: Readonly<Record<WireState, TurnStage>> = {
@@ -74,7 +73,6 @@ export const stageOf = (wire: string | null): TurnStage => {
 export const rowOf = (stage: TurnStage): StageRow => ROWS[stage];
 
 export const isTerminal = (stage: TurnStage): boolean => ROWS[stage].terminal;
-export const isRetryable = (stage: TurnStage): boolean => ROWS[stage].retryable;
 export const badgeOf = (stage: TurnStage): StageBadge => ROWS[stage].badge;
 
 export const isLive = (stage: TurnStage, ended = false): boolean => !ended && !ROWS[stage].terminal;

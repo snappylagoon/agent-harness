@@ -567,7 +567,6 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       beforeAnswer={councilActivity?.length ? <CouncilTranscriptRows rows={councilActivity} sessionId={sessionId} inline /> : undefined}
                       actions={{
                         onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),
-                        onRetry: () => send.mutate({ text: view.userText, files: [] }),
                         onRegenerate: () => branchAgain(view.turnId, null),
                         onEdit: (text) => branchAgain(view.turnId, text),
                         onBranch: (messageId) => branch.mutate(messageId),

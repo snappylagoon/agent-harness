@@ -6,6 +6,7 @@ import { publishSwapFile, swapDigest } from "./selfedit/SwapFiles";
 import { SwapArtifactKind, scriptBundleManifestSchema } from "./selfedit/Artifacts";
 import { antigravityBuildRuntime } from "../packages/harnesses/src/acp/AntigravityRuntime";
 import { codexBuildRuntime } from "../packages/harnesses/src/codex/Runtime";
+import { writeGeneratedLocalModules } from "./LocalModules";
 
 const ROOT = resolve(import.meta.dir, "..");
 const args = process.argv.slice(2);
@@ -49,6 +50,8 @@ const started = performance.now();
 const givenId = values("--build-id")[0];
 const buildId = givenId === undefined ? gitBuildId(ROOT) : givenBuildId(givenId);
 console.log(`building ${entry} -> ${outfile} for ${target}${flag("--minify") ? " (minified)" : ""}`);
+const localModulesStub = resolve(ROOT, "apps/agent-harness-api/src/LocalModules.ts").replaceAll("\\", "/");
+const generatedLocalModules = writeGeneratedLocalModules(ROOT, process.env);
 const bundle = (entrypoints: string[], entryName: string): Promise<Bun.BuildOutput> => Bun.build({
   entrypoints,
   naming: { entry: entryName, asset: "assets/[name]-[hash].[ext]" },
@@ -59,6 +62,16 @@ const bundle = (entrypoints: string[], entryName: string): Promise<Bun.BuildOutp
   define: { __ANTIGRAVITY_RUNTIME__: JSON.stringify(scripted ? antigravityBuildRuntime() : null), __CODEX_RUNTIME__: JSON.stringify(scripted ? codexBuildRuntime() : null), __BUILD_ID__: JSON.stringify(buildId), __DEV_PORT__: JSON.stringify(scripted && /^\d{1,5}$/.test(process.env["AGENT_HARNESS_DEV_PORT"] ?? "") ? process.env["AGENT_HARNESS_DEV_PORT"] : ""), __DEV_AWS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEV_AWS_PROFILE"] ?? "") !== "" ? `${process.env["AGENT_HARNESS_DEV_AWS_PROFILE"]}\n${process.env["USERPROFILE"] ?? ""}` : ""), __DEFAULT_AGENT_MODEL__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEFAULT_AGENT_MODEL"] ?? "") !== "" ? process.env["AGENT_HARNESS_DEFAULT_AGENT_MODEL"] : "") },
   external: ["playwright-core"],
   plugins: [
+    {
+      name: "local-modules",
+      setup(build) {
+        if (generatedLocalModules === null) return;
+        build.onResolve({ filter: /(^|[\\/])LocalModules(\.ts)?$/ }, ({ path, importer }) => {
+          const target = resolve(importer === "" ? ROOT : dirname(importer), path).replaceAll("\\", "/");
+          return target === localModulesStub || target === localModulesStub.slice(0, -3) ? { path: generatedLocalModules } : undefined;
+        });
+      },
+    },
     {
       name: "libsql-literal-require",
       setup(build) {

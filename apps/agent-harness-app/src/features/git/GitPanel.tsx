@@ -1,5 +1,12 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { cn } from "cn";
+
+import { Badge } from "@/components/ui/badge";
+
+import { useClient } from "../../client/ClientProvider";
+import { gitStatusQuery } from "../../client/Git";
+import type { GitStatus, GitTarget } from "../../client/Git";
 
 import { GitBranchTargetKind, useGitBranches } from "../chat/useGitBranches";
 import type { GitBranchTarget } from "../chat/useGitBranches";
@@ -7,6 +14,9 @@ import { GitSubTab, setGitHistoryExpanded, setRightSidebarGitTab, useRightSideba
 import { WorkspacesTab } from "../workspaces/WorkspacesTab";
 import { ChangesTab } from "./ChangesTab";
 import { PrTab } from "./PrTab";
+
+/** Files with a change in any repo of the target. */
+export const changedCount = (status: GitStatus): number => status.repos.reduce((sum, repo) => sum + repo.files.length, 0);
 
 const TABS: readonly { readonly id: GitSubTab; readonly label: string }[] = [
   { id: GitSubTab.Changes, label: "Changes" },
@@ -23,6 +33,9 @@ export function GitPanel({ projectId, sessionId }: { readonly projectId: string;
     ? { kind: GitBranchTargetKind.Project, projectId, workspace: null }
     : { kind: GitBranchTargetKind.Session, sessionId: scopeSession };
   const branches = useGitBranches(target, false);
+  const client = useClient();
+  const gitTarget: GitTarget = scopeSession === undefined ? { projectId } : { sessionId: scopeSession };
+  const changes = useQuery({ ...gitStatusQuery(client, gitTarget, null), select: changedCount }).data ?? 0;
   const repos = branches.list?.repos ?? [];
   const repo = repos.find((one) => one.path === picked) ?? repos[0];
   return (
@@ -32,13 +45,14 @@ export function GitPanel({ projectId, sessionId }: { readonly projectId: string;
           <button key={id} type="button" role="tab" id={`git-tab-${id}`} aria-selected={gitTab === id} aria-controls={`git-panel-${id}`}
             className={cn("app-tab")} onClick={() => setRightSidebarGitTab(id)}>
             {label}
+            {id === GitSubTab.Changes && changes > 0 ? <Badge variant="secondary" data-slot="changes-count" aria-hidden title={`${changes} changed files`} className="ml-1">{changes}</Badge> : null}
           </button>
         ))}
       </div>
       {TABS.map(({ id, label }) => gitTab !== id ? null : (
         <div key={id} role="tabpanel" id={`git-panel-${id}`} aria-labelledby={`git-tab-${id}`} aria-label={label} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {id === GitSubTab.Changes ? (
-            <ChangesTab projectId={projectId} branches={branches} repoPath={repo?.path ?? null} onRepo={setPicked}
+            <ChangesTab projectId={projectId} target={gitTarget} branches={branches} repoPath={repo?.path ?? null} onRepo={setPicked}
               history={scopeSession === undefined ? { projectId } : { sessionId: scopeSession, title: historyTarget?.title }}
               historyExpanded={gitHistoryExpanded} onHistoryExpanded={setGitHistoryExpanded}
               onCreatePr={() => setRightSidebarGitTab(GitSubTab.Pr)} />

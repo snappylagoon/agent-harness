@@ -9,6 +9,8 @@ import {
   defaultLayout,
   fileTabTitle,
   filePaneId,
+  gitDiffPaneId,
+  openGitDiff,
   focusDirection,
   focusPane,
   groupsOf,
@@ -479,4 +481,34 @@ test("historical diff tabs retain their identity on restore and repeated review 
   expect(again.active).toBe(first.active);
   const restored = parseLayout(JSON.parse(JSON.stringify(again)), scope);
   expect(restored.panes[first.active!]).toMatchObject({ kind: PaneKind.File, sessionId: "s1", turnId: "t1", path: "src/a.ts" });
+});
+
+describe("working-tree diff panes", () => {
+  const session = { sessionId: "s1" };
+  const project = { projectId: "p1", workspace: "fix-1" };
+  const base = doc(group("g1", ["a"]), ["a"], "a");
+
+  test.each([
+    ["session target", session, "git-diff:s:s1:C:/r:staged:src/a.ts", { kind: PaneKind.File, sessionId: "s1", gitRepo: "C:/r", gitDiffScope: "staged", path: "src/a.ts", title: "a.ts (staged)" }, "src/a.ts"],
+    ["project task folder, all changes", project, "git-diff:p:p1:fix-1:C:/r:staged:all", { kind: PaneKind.File, projectId: "p1", workspace: "fix-1", gitRepo: "C:/r", gitDiffScope: "staged", title: "All changes (staged)" }, undefined],
+  ])("%s: the id and the ref, which survive a saved round trip", (_name, target, id, ref, path) => {
+    const opened = openGitDiff(base, "staged", { target, repo: "C:/r", ...(path === undefined ? {} : { path }) });
+    expect(opened.active).toBe(id);
+    expect(opened.panes[id]).toEqual(ref as PaneRef);
+    expect(parseLayout(JSON.parse(JSON.stringify(opened)), scope).panes[id]).toEqual(ref as PaneRef);
+  });
+
+  test("a repeat open focuses the tab and another scope is another tab", () => {
+    const first = openGitDiff(base, "unstaged", { target: session, repo: "r", path: "a.ts" });
+    const other = focusPane(first, "a");
+    expect(openGitDiff(other, "unstaged", { target: session, repo: "r", path: "a.ts" }).active).toBe(gitDiffPaneId(session, "r", "unstaged", "a.ts"));
+    expect(Object.keys(openGitDiff(other, "unstaged", { target: session, repo: "r", path: "a.ts" }).panes)).toHaveLength(2);
+    expect(Object.keys(openGitDiff(first, "staged", { target: session, repo: "r", path: "a.ts" }).panes)).toHaveLength(3);
+  });
+
+  test("a saved pane with a scope that is not known is refused", () => {
+    const raw = JSON.parse(JSON.stringify(openGitDiff(base, "staged", { target: session, repo: "r" })));
+    raw.panes[gitDiffPaneId(session, "r", "staged")].gitDiffScope = "everything";
+    expect(parseLayout(raw, scope)).toEqual(defaultLayout(scope));
+  });
 });

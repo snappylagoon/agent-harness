@@ -95,7 +95,7 @@ keeps its spellings. Settings stored with the old endpoint values (`systemone`, 
 
 Option defaults in the table: `memory` `kinds` (fact, preference, decision, procedure), `visibility` session, `labels.mode` create; `memory.recall` `judge` true, `sources` session,
 `candidates` 20, `max_items` 8, `max_tokens` 1500; `memory.resolve` `same_above` 0.96, `ask_above` 0.5, `candidates` 5; `compaction.context` `over_ratio` 0.7,
-`keep_recent_turns` 2, `keep_recent_batches` 3. Set `summarize_over_tokens` to apply an additional fixed cap to summarized chat history. `catalogue.select` defaults are `recent` 6, `recent_chars` 500, `max_picks` 5 (the most a reranker loads in a turn; a rerank entry's own `max_picks` wins).
+`keep_recent_turns` 2, `keep_recent_batches` 3, `apply_checkpoints` `on_threshold` (or `on_cadence`: bind a ready checkpoint at turn start after at least 6 more turns, one cold turn per step). Set `summarize_over_tokens` to apply an additional fixed cap to summarized chat history. `catalogue.select` defaults are `recent` 6, `recent_chars` 500, `max_picks` 5 (the most a reranker loads in a turn; a rerank entry's own `max_picks` wins).
 
 The default chain is one `chat` entry, on the session's
 model. `memory.resolve` used to be configured in the embedding plugin row (`embedding.judge`); its home is now here. The permission check keeps its behaviour:

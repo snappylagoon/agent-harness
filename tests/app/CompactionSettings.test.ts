@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import "./DomRegister";
 
-import { COMPACTION_ENABLED_PATH, COMPACTION_OVER_RATIO_PATH, compactionEnabledOf, compactionOptionOf } from "@agent-harness/app/features/settings/Settings";
+import { COMPACTION_APPLY_CHECKPOINTS_PATH, COMPACTION_ENABLED_PATH, COMPACTION_OVER_RATIO_PATH, DEFAULT_COMPACTION_APPLY_CHECKPOINTS, compactionEnabledOf, compactionOptionOf } from "@agent-harness/app/features/settings/Settings";
 import { SECTIONS_OF_VIEW } from "@agent-harness/app/features/settings/TypeSettingsEditor";
 import { SessionsView } from "@agent-harness/app/features/operations/View";
 
@@ -38,6 +38,21 @@ describe("the compaction options are read from compaction, then from the older s
 
   test("a change is written to compaction", () => {
     expect(COMPACTION_OVER_RATIO_PATH).toBe("operations.compaction.options.over_ratio");
+  });
+});
+
+describe("the apply_checkpoints option", () => {
+  test("it is written to compaction, and on_threshold is the default", () => {
+    expect(COMPACTION_APPLY_CHECKPOINTS_PATH).toBe("operations.compaction.options.apply_checkpoints");
+    expect(DEFAULT_COMPACTION_APPLY_CHECKPOINTS).toBe("on_threshold");
+  });
+
+  test.each([
+    ["nothing stored", {}, undefined],
+    ["on_cadence stored under compaction", { operations: { compaction: { options: { apply_checkpoints: "on_cadence" } } } }, "on_cadence"],
+    ["on_threshold stored under compaction", { operations: { compaction: { options: { apply_checkpoints: "on_threshold" } } } }, "on_threshold"],
+  ])("%s", (_name, config, expected) => {
+    expect(compactionOptionOf(config, "apply_checkpoints")).toBe(expected);
   });
 });
 

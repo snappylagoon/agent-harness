@@ -1,5 +1,6 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
 
+import { APPLY_CHECKPOINTS } from "@agent-harness/core/operations/Options";
 import { show } from "../../lib/Json";
 
 
@@ -43,9 +44,11 @@ export const COMPACTION_OVER_TOKENS_PATH = `${COMPACTION_OPTIONS_PATH}.summarize
 export const COMPACTION_KEEP_BATCHES_PATH = `${COMPACTION_OPTIONS_PATH}.keep_recent_batches`;
 export const COMPACTION_OVER_RATIO_PATH = `${COMPACTION_OPTIONS_PATH}.over_ratio`;
 export const COMPACTION_KEEP_TURNS_PATH = `${COMPACTION_OPTIONS_PATH}.keep_recent_turns`;
+export const COMPACTION_APPLY_CHECKPOINTS_PATH = `${COMPACTION_OPTIONS_PATH}.apply_checkpoints`;
 export const TURN_SUMMARY_ENABLED_PATH = "operations.summaries.operations.turn.enabled";
 
 export const DEFAULT_COMPACTION_OVER_RATIO = 0.7;
+export const DEFAULT_COMPACTION_APPLY_CHECKPOINTS = APPLY_CHECKPOINTS.OnThreshold;
 export const DEFAULT_COMPACTION_KEEP_TURNS = 2;
 export const DEFAULT_COMPACTION_KEEP_BATCHES = 3;
 

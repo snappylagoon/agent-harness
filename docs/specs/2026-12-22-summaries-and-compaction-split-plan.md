@@ -1,6 +1,6 @@
 # Split summaries and compaction into two operations: reviewed plan
 
-Status: Plan, reviewed against the code on 2026-12-22. Phase 1 built (aspect `compaction`, `compaction.context`, settings read fallback, sessions and agent reads, docs); Phase 2 built (checkpoint fields, branching copy, cadence options, producer job; the host does not set `SessionEnv.startCheckpoint` yet and no bus event is published); Phase 3 built (AiContextCompacted, availableSummaries hydrated at turn start, the Compact node stages, `prune_tool_outputs` default off, journal separator; the PostCompact hook does not fire for AiContextCompacted yet); phase 4 not built. Phase 1 is the decision asked for ("two separate operations"). Phases 2 to 4 are optional and each needs its own go-ahead.
+Status: Plan, reviewed against the code on 2026-12-22. Phase 1 built (aspect `compaction`, `compaction.context`, settings read fallback, sessions and agent reads, docs); Phase 2 built (checkpoint fields, branching copy, cadence options, producer job; the host does not set `SessionEnv.startCheckpoint` yet and no bus event is published); Phase 3 built (AiContextCompacted, availableSummaries hydrated at turn start, the Compact node stages, `prune_tool_outputs` default off, journal separator; the PostCompact hook does not fire for AiContextCompacted yet); Phase 4 built (apply_checkpoints option and the app control: on_threshold default, on_cadence at turn start, quantized in steps of 4 turns). Phase 1 is the decision asked for ("two separate operations"). Phases 2 to 4 are optional and each needs its own go-ahead.
 
 ## Goal
 
@@ -95,7 +95,7 @@ Verify with `bun run golden`, `bun run docs:check`, `bun run test:guards`.
 
 ### Phase 4: apply policy (optional)
 
-- `apply_checkpoints`: `on_threshold` (default) or `on_cadence` (quantized, at least 6 turns).
+- `apply_checkpoints`: `on_threshold` (default) or `on_cadence` (quantized, at least 6 turns). Built: the option, the Compact node rule and the Settings > Sessions > Compaction select. See docs/COMPACTION.md.
 
 ## Risks
 

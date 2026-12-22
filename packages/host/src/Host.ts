@@ -24,7 +24,7 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 
 import { HookDispatcher, operationsWithModelDefaults } from "@agent-harness/agent";
 import type { OperationsSettings } from "@agent-harness/agent";
-import type { AiAgentConfigInput } from "@agent-harness/agent/Agent";
+import type { AiAgentConfigInput } from "@agent-harness/agent";
 import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { SessionHookActions } from "./SessionHookActions";

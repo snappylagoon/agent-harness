@@ -1,19 +1,21 @@
 import { dirname, join, resolve } from "node:path";
 
-import { PROJECTS_ENV } from "@agent-harness/core";
+import { AiErrorCode, PROJECTS_ENV } from "@agent-harness/core";
 import type { AiCaller, ProjectRole } from "@agent-harness/core";
 import { runGitAsync, type GitRunner } from "@agent-harness/plugin-projects";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
+import { liveRedactor, scrubPatterns } from "@agent-harness/plugin-secrets";
+import type { ProjectContextKind } from "@agent-harness/protocol/ProjectContextKind";
 import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
-import { MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
+import { SessionNotFound, MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
 import type { ISessionUnitOfWork, LineageRecord } from "@agent-harness/sessions";
 import type { ProjectWorkspaceServiceOptions, ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { writerOf } from "../ProjectBinding";
-import { scanProjectContext, summarizeProjectContext } from "../ProjectContext";
-import type { ProjectContextSummaryView } from "../ProjectContext";
+import { readProjectContextItem, scanProjectContext, summarizeProjectContext } from "../ProjectContext";
+import type { ProjectContextItem, ProjectContextSummaryView } from "../ProjectContext";
 import { publishHostEvent } from "./Changes";
 import { statusServiceOf } from "./ProjectWorkspaceStatus";
 import { worktreeWatchOf } from "./ProjectWorktreeWatch";
@@ -66,10 +68,24 @@ async function withWriter(env: { readonly uow: ISessionUnitOfWork }, out: GetSes
 
 export type HostProjectView = ProjectView & { readonly projectContext: ProjectContextSummaryView };
 
-function withProjectContext(view: ProjectView): HostProjectView {
-  const roots = view.repos.length > 0
+function contextRootsOf(view: ProjectView): { readonly label: string; readonly path: string }[] {
+  return view.repos.length > 0
     ? view.repos.map((repo) => ({ label: repo.name, path: repo.path }))
     : [{ label: view.project.name, path: view.project.rootPath }];
+}
+
+export async function hostGetProjectContext(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly kind: ProjectContextKind; readonly name: string }): Promise<ProjectContextItem> {
+  const view = await run(host, (service) => service.get(input.caller, input.projectId));
+  const redact = (text: string): string => scrubPatterns(liveRedactor(host.kernel.root)?.scrub(text) ?? text).text;
+  const item = readProjectContextItem({ roots: contextRootsOf(view), kind: input.kind, name: input.name, redact });
+  if (item === null) {
+    throw new SessionNotFound(AiErrorCode.FileNotFound, `the project has no ${input.kind} named '${input.name}'`);
+  }
+  return item;
+}
+
+function withProjectContext(view: ProjectView): HostProjectView {
+  const roots = contextRootsOf(view);
   return { ...view, projectContext: summarizeProjectContext(scanProjectContext({ roots })) };
 }
 

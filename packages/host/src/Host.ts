@@ -166,6 +166,7 @@ import {
   hostCreateProject,
   hostCreateProjectWorkspace,
   hostGetProject,
+  hostGetProjectContext,
   hostGetSessionProject,
   hostApproveProjectWorkspaceSetup,
   hostRecreateProjectWorkspace,
@@ -799,6 +800,7 @@ export interface IHost {
   createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<HostProjectView>;
   addProject(input: ProjectCaller & { readonly path: string }): Promise<HostProjectView>;
   getProject(input: ProjectCaller & { readonly projectId: string }): Promise<HostProjectView>;
+  getProjectContext(input: Parameters<typeof hostGetProjectContext>[1]): ReturnType<typeof hostGetProjectContext>;
   ensureProjectOrchestrator(input: ProjectCaller & { readonly projectId: string }): Promise<EnsureProjectOrchestratorOutput>;
   listProjects(input: ProjectCaller): Promise<Project[]>;
   listProjectSummaries(input: ProjectCaller): Promise<ProjectSummary[]>;
@@ -2763,6 +2765,10 @@ class Host implements IHost {
 
   getProject(input: ProjectCaller & { readonly projectId: string }): Promise<HostProjectView> {
     return hostGetProject(this, input);
+  }
+
+  getProjectContext(input: Parameters<typeof hostGetProjectContext>[1]): ReturnType<typeof hostGetProjectContext> {
+    return hostGetProjectContext(this, input);
   }
 
   async ensureProjectOrchestrator(input: ProjectCaller & { readonly projectId: string }): Promise<EnsureProjectOrchestratorOutput> {

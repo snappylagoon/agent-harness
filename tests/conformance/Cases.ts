@@ -358,6 +358,7 @@ export const CASES: readonly Case[] = [
   { method: "projects.create", params: () => ({ name: "p", repos: ["not/absolute"] }), error: "project_path_invalid" },
   { method: "projects.add", params: () => ({ path: "not/absolute" }), error: "project_path_invalid" },
   { method: "projects.get", params: () => ({ projectId: "nope" }), error: "project_not_found" },
+  { method: "projects.context.get", params: () => ({ projectId: "nope", kind: "skill", name: "x" }), error: "project_not_found" },
   { method: "projects.list", params: () => ({}) },
   { method: "projects.summaries", params: () => ({}) },
   { method: "projects.folders.shared", params: () => ({}) },

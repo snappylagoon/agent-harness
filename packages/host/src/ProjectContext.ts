@@ -2,9 +2,11 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "n
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import type { AiSkill } from "@agent-harness/agent";
+import { assertNever } from "@agent-harness/core";
 import { EXTERNAL_SKILL_ORIGINS, SkillOrigin } from "@agent-harness/core/SkillOrigin";
 import { PROJECT_SKILLS_SUBDIR } from "@agent-harness/plugin-skills/Authored";
 import { externalSkillRoots, readSkillFolder, skillFolders } from "@agent-harness/plugin-skills/Directory";
+import { ProjectContextKind } from "@agent-harness/protocol/ProjectContextKind";
 
 import type { SessionBinding } from "./ProjectBinding";
 import { repoPathOf } from "./ProjectBinding";
@@ -281,4 +283,27 @@ export function renderProjectContextInstructions(files: readonly DiscoveredConte
   }
   const sections = files.map((file) => `## ${file.label}\n\n${file.content}`);
   return `# Project Context\n\nThe following project context files were loaded from the working folders:\n\n${sections.join("\n\n")}`;
+}
+
+export type ProjectContextItem = { readonly name: string; readonly path: string; readonly content: string; readonly truncated: boolean };
+
+export function readProjectContextItem(input: ScanInput & { readonly kind: ProjectContextKind; readonly name: string }): ProjectContextItem | null {
+  const scan = scanProjectContext(input);
+  switch (input.kind) {
+    case ProjectContextKind.ContextFile: {
+      const file = scan.contextFiles.find((one) => one.label === input.name);
+      return file === undefined ? null : { name: file.label, path: file.label, content: file.content, truncated: file.truncated };
+    }
+    case ProjectContextKind.Skill: {
+      const found = scan.skills.find((one) => one.name === input.name);
+      const read = found === undefined ? null : readUtf8Bounded(join(found.folder, "SKILL.md"), CONTEXT_FILE_LIMITS.fileBytes);
+      if (found === undefined || read === null) {
+        return null;
+      }
+      const redact = input.redact ?? ((text: string) => text);
+      return { name: found.name, path: `${found.name}/SKILL.md`, content: redact(read.text), truncated: read.truncated };
+    }
+    default:
+      return assertNever(input.kind, "project context kind");
+  }
 }

@@ -40,7 +40,6 @@ import type { OpenAsk } from "../../features/chat/ComposerContextMenuAsk";
 import { CHAT_CONTAINER, CHAT_GUTTERS, ComposerDock, dockPadding, useDock } from "../../features/chat/ComposerDock";
 import { useOfferings } from "../../features/models/Offerings";
 import { MODEL_LABEL, turnSettings } from "../../features/chat/Settings";
-import { SessionProjectContextNotice } from "../../features/chat/ProjectContextNotice";
 import { Suggestions } from "../../features/chat/Suggestions";
 import { useMarkSeen } from "../../features/chat/useMarkSeen";
 import { useManualCompacting } from "../../features/chat/CompactingStore";
@@ -533,7 +532,6 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         <TranscriptScroller handle={scroller} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
-                <SessionProjectContextNotice sessionId={sessionId} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />
                 {views.length === 0 && isLoaded(transcriptState) ? <Suggestions disabled={send.isPending} onPick={(text) => send.mutate({ text, files: [] })} /> : null}
                 {views.length === 0 && isLoaded(transcriptState) ? <Slot slot={UiSlot.ChatThreadEmpty} ctx={slotContext} /> : null}

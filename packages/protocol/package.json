@@ -14,6 +14,7 @@
     "./DelegateState": "./src/DelegateState.ts",
     "./DelegateResults": "./src/DelegateResults.ts",
     "./LocalUrl": "./src/LocalUrl.ts",
+    "./ProjectContextKind": "./src/ProjectContextKind.ts",
     "./PanePlacement": "./src/PanePlacement.ts",
     "./AutomationExecution": "./src/AutomationExecution.ts",
     "./BrowserAutomation": "./src/BrowserAutomation.ts",

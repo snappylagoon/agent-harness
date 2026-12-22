@@ -93,6 +93,6 @@ describe("the warm-up", () => {
     stops.push(() => queries.clear());
     prefetchNewSession(client, queries, null);
     await until(() => seen.length > 0, "the recent read");
-    expect(seen).toEqual([{ noProject: true, topLevel: true, limit: 7 }]);
+    expect(seen).toEqual([{ noProject: true, topLevel: true, limit: 3 }]);
   });
 });

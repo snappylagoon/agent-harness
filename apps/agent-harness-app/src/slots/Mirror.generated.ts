@@ -489,6 +489,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "projects.create": "projects:write",
   "projects.add": "projects:write",
   "projects.get": "projects:read",
+  "projects.context.get": "projects:read",
   "projects.list": "projects:read",
   "projects.summaries": "projects:read",
   "projects.folders.shared": "projects:read",

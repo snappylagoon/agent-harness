@@ -121,6 +121,11 @@ describe("host integration for project context and folder skills", () => {
     const fetched = await host.getProject({ caller: ann, projectId: created.project.id });
     expect(fetched.projectContext).toEqual(created.projectContext);
 
+    const read = (kind: "context_file" | "skill", name: string) => host.getProjectContext({ caller: ann, projectId: created.project.id, kind, name });
+    expect((await read("context_file", "AGENTS.md")).content).toBe("PROJECT_RULE_MARKER: follow strict naming.");
+    expect((await read("skill", "orca-cli")).content).toContain("Operate Orca worktrees.");
+    await expect(read("context_file", "../secret")).rejects.toMatchObject({ code: "file_not_found" });
+
     const { session } = await host.createSession({ caller: ann, project: created.project.id });
     const workspace = await host.sessionWorkspace({ caller: ann, sessionId: session.id });
     expect(workspace.projectContext).toEqual({

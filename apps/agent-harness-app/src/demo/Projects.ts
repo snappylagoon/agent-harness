@@ -7,7 +7,7 @@ import { LineageKind, StatusFreshness } from "@agent-harness/protocol";
 import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
 import type { DemoContext } from "./Context";
-
+import { ProjectContextKind } from "@agent-harness/protocol/ProjectContextKind";
 
 type Detail = MethodResult<"projects.get">;
 type Repo = Detail["repos"][number];
@@ -312,6 +312,15 @@ export function createProjects(context: DemoContext): DemoProjects {
       return detail(make(lastPart(path), [path]));
     },
     "projects.get": (params) => detail(find((params as { projectId: string }).projectId)),
+    "projects.context.get": (params) => {
+      const { projectId, kind, name } = params as { projectId: string; kind: ProjectContextKind; name: string };
+      const summary = projectContextOf(find(projectId));
+      const isSkill = kind === ProjectContextKind.Skill;
+      if (!(isSkill ? summary.skills : summary.contextFiles).includes(name)) {
+        throw fail("file_not_found", `No ${kind} ${name}`);
+      }
+      return { name, path: isSkill ? `${name}/SKILL.md` : name, content: `# ${name}\n\nDemo text.\n`, truncated: false };
+    },
     "projects.list": () => ({
       items: projects.map((project) => {
         const { repos: _repos, projectContext: _projectContext, ...rest } = detail(project);

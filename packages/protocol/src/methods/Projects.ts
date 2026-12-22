@@ -5,6 +5,7 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { page } from "../wire/Pagination";
 import { LINEAGE_ORIGINS } from "../Lineage";
+import { ProjectContextKind } from "../ProjectContextKind";
 import { TASK_FOLDER_ERROR_REASONS } from "../TaskFolderErrorReason";
 import { Id, Timestamp } from "../wire/Primitives";
 import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, LineageRef, SharedFolder, Workspace, WorkspaceCreated, WorkspaceLineage, WorkspaceStatus } from "../wire/Views";
@@ -74,6 +75,19 @@ export const projects = methodsOf([
     params: z.strictObject({ project_id: projectId }),
     result: ProjectDetail,
     errors: ["project_not_found"],
+    scope: Scope.ProjectsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.context.get",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/projects/{project_id}/context`, status: 200 },
+    summary: "The text of one project instruction file or folder skill (SKILL.md) that `project_context` of projects.get names, redacted and bounded",
+    params: z.strictObject({ project_id: projectId, kind: z.enum(ProjectContextKind), name: str.min(1).meta({ description: "A name as `project_context` lists it" }) }),
+    result: z.object({ name: str, path: str, content: str, truncated: z.boolean() }),
+    errors: ["project_not_found", "file_not_found"],
     scope: Scope.ProjectsRead,
     host: "NEW",
     hostStatus: "NEW",

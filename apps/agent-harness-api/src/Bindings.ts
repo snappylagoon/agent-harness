@@ -639,6 +639,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "projects.create": async (c, p) => projectView(await c.host.createProject({ caller: who(c), name: p.name, repos: p.repos })),
   "projects.add": async (c, p) => projectView(await c.host.addProject({ caller: who(c), path: p.path })),
   "projects.get": async (c, p) => projectView(await c.host.getProject({ caller: who(c), projectId: p.projectId })),
+  "projects.context.get": (c, p) => c.host.getProjectContext({ caller: who(c), projectId: p.projectId, kind: p.kind, name: p.name }),
   "projects.orchestrator.ensure": (c, p) => c.host.ensureProjectOrchestrator({ caller: who(c), projectId: p.projectId }),
   "projects.list": async (c) => pageOf(await c.host.listProjects({ caller: who(c) })),
   "projects.summaries": async (c) => pageOf(await c.host.listProjectSummaries({ caller: who(c) })),

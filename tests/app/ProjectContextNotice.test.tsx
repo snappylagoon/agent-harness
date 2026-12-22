@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { cleanup, render, within } from "./Dom";
+import { cleanup, fireEvent, render, within } from "./Dom";
 
 import { ProjectContextCard, hasProjectContext } from "@agent-harness/app/features/chat/ProjectContextNotice";
 import { formatProjectContext } from "../../apps/agent-harness-cli/src/commands/Sessions";
@@ -11,24 +11,17 @@ describe("ProjectContextNotice", () => {
   test("renders nothing when contextFiles and skills are both empty", () => {
     expect(hasProjectContext(undefined)).toBe(false);
     expect(hasProjectContext({ contextFiles: [], skills: [] })).toBe(false);
-    const { container } = render(<ProjectContextCard summary={{ contextFiles: [], skills: [] }} />);
+    const { container } = render(<ProjectContextCard summary={{ contextFiles: [], skills: [] }} onOpen={() => {}} />);
     expect(container.querySelector("[data-slot=project-context-notice]")).toBeNull();
   });
 
-  test("renders Project Context with [Context] files and [Skills] list in Agha style", () => {
-    const summary = {
-      contextFiles: ["AGENTS.md", "CLAUDE.md"],
-      skills: ["find-skills", "orca-cli", "orchestration", "wait-what"],
-    };
-    const view = render(<ProjectContextCard summary={summary} />);
-    const card = view.getByRole("status", { name: "Project Context" });
-    expect(card.getAttribute("data-slot")).toBe("project-context-notice");
-    expect(within(card).getByText("Project Context")).toBeTruthy();
-    expect(within(card).getByText("[Context]")).toBeTruthy();
-    expect(within(card).getByText("AGENTS.md")).toBeTruthy();
-    expect(within(card).getByText("CLAUDE.md")).toBeTruthy();
-    expect(within(card).getByText("[Skills]")).toBeTruthy();
-    expect(within(card).getByText("find-skills, orca-cli, orchestration, wait-what")).toBeTruthy();
+  test("each context file and skill is a link that names what to open", () => {
+    const opened: unknown[] = [];
+    const view = render(<ProjectContextCard summary={{ contextFiles: ["AGENTS.md"], skills: ["orca-cli"] }} onOpen={(ref) => opened.push(ref)} />);
+    const card = view.getByRole("region", { name: "Project Context" });
+    fireEvent.click(within(card).getByRole("button", { name: "AGENTS.md" }));
+    fireEvent.click(within(card).getByRole("button", { name: "orca-cli" }));
+    expect(opened).toEqual([{ kind: "context_file", name: "AGENTS.md" }, { kind: "skill", name: "orca-cli" }]);
   });
 
   test("CLI formatProjectContext formats context files and skills cleanly", () => {

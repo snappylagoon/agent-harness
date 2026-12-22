@@ -159,7 +159,12 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
           <NewSessionProjectContextNotice projectId={project} />
 
           <div className="flex w-full flex-col gap-2">
-            <h3 className="text-sm font-medium text-muted-foreground">Last used</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-medium text-muted-foreground">Last used</h3>
+              <Link to={SESSIONS_ALL_ROUTE} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                All sessions
+              </Link>
+            </div>
             <LoadNotice
               state={loadState(list)}
               error={list.error}
@@ -196,9 +201,6 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
                 </Item>
               ))}
             </ItemGroup>
-            <Link to={SESSIONS_ALL_ROUTE} className="self-end text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-              All sessions
-            </Link>
           </div>
         </div>
         )}

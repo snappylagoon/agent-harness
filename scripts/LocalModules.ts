@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { MODEL_PROFILE_ENV } from "../apps/agent-harness-app/scripts/ModelSource";
+import { LOCAL_MODULE_PREFIX, MODEL_PROFILE_ENV } from "../apps/agent-harness-app/scripts/ModelSource";
 
 /** Key prefix of a local module in the registry: `@local/<profile>/<File>`. */
-export const LOCAL_MODULE_PREFIX = "@local/";
+export { LOCAL_MODULE_PREFIX };
 const PROFILE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 export interface LocalModule { name: string; file: string; path: string }

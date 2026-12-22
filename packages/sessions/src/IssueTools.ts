@@ -1,4 +1,5 @@
 
+import { yamlText } from "@agent-harness/core";
 import { z } from "zod";
 
 import {
@@ -193,7 +194,7 @@ export function issueTools(init: IssueToolsInit): IAiToolRuntime[] {
       const service = new IssueService({ uow: unit.uow, access: policy, tenant: tenantNow(), ...(init.reviewRequired === undefined ? {} : { reviewRequired: init.reviewRequired }) });
       const actor: IssueActor = { kind: IssueActorKind.Agent, ref: board.agent };
       const result = await work({ unit, service, who: caller, board, actor });
-      return `${ISSUE_LEAD}\n\n${JSON.stringify(result, null, 2)}`;
+      return `${ISSUE_LEAD}\n\n${yamlText(result)}`;
     } catch (error) {
       return failure(tool, error);
     } finally {

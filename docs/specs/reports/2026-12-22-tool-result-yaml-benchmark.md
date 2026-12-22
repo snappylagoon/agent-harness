@@ -1,4 +1,4 @@
-Status: Measured (size only). The shared writer `yamlText` is built; no tool uses it yet. Accuracy is not measured, so no tool result changes format until it is.
+Status: Built. Size measured; accuracy not measured. The `session`, `attachment_list`, `attachment_read`, issue, worktree and `memory` tools now answer in YAML on the owner's decision, before a live accuracy test.
 
 # Tool results as YAML: size benchmark
 
@@ -42,4 +42,6 @@ All 36 cases: 291097 to 255577 estimated tokens, 12.2% saved. Per case the savin
 
 ## Decision
 
-Keep the writer. Do not switch a tool. Next: a live comparison on `session` reads (question answering and id copying, JSON against YAML), then decide per tool.
+The owner chose to switch the tools without waiting for the live test. The tools that answer in YAML now: `session` (search and read), `attachment_list`, `attachment_read`, the issue tools, the worktree tools and `memory` (search and read). The lead sentence and the tool descriptions did not change. `statementsIn` reads YAML and the older JSON.
+
+Still open: a live comparison of JSON and YAML on `session` reads (question answering, id copying). If YAML does worse there, revert the call sites to `JSON.stringify(x, null, 2)`; `yamlText` stays.

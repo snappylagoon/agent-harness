@@ -1,3 +1,4 @@
+import { toolData } from "./ToolData";
 import { definePlugin } from "@agent-harness/kernel";
 
 import { BINDING_SHAPE_CHAT } from "@agent-harness/core/Execution";
@@ -27,7 +28,7 @@ class Reading implements IAiBinding {
   }
 
   private textFile(listing: string): string {
-    const files = (JSON.parse(listing.slice(listing.indexOf("{"))) as { files: { id: string; media_type: string }[] }).files;
+    const files = toolData<{ files: { id: string; media_type: string }[] }>(listing).files;
     return files.find((file) => file.media_type === "text/plain")?.id ?? "none";
   }
 

@@ -1,4 +1,5 @@
 
+import { yamlText } from "@agent-harness/core";
 import { z } from "zod";
 
 import { AiErrorCode, LineageKind, LineageOrigin, sessionIdOfConversation } from "@agent-harness/core";
@@ -135,7 +136,7 @@ export function worktreeTools(init: WorktreeToolsInit): IAiToolRuntime[] {
   const tenantOf = (): string => (init.tenant === undefined ? "default" : typeof init.tenant === "function" ? init.tenant() : init.tenant);
   const baseOf = (): string => (typeof init.projectsBase === "function" ? init.projectsBase() : init.projectsBase);
 
-  const render = (payload: unknown): string => `${WORKTREE_LEAD}\n\n${clean(JSON.stringify(payload, null, 2))}`;
+  const render = (payload: unknown): string => `${WORKTREE_LEAD}\n\n${clean(yamlText(payload))}`;
 
   async function calling(
     tool: string,

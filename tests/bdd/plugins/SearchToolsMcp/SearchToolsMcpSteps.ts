@@ -1,3 +1,4 @@
+import { toolData } from "../../../support/ToolData";
 import { expect } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -53,7 +54,7 @@ export class SearchMcpWorld extends MemoryWorld {
 
   resultOf(call: number): Record<string, unknown> {
     const text = this.report().results[call - 1]?.text ?? "";
-    return JSON.parse(text.slice(text.indexOf("\n\n") + 2)) as Record<string, unknown>;
+    return toolData(text);
   }
 }
 

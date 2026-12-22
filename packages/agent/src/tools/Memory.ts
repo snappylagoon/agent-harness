@@ -1,3 +1,4 @@
+import { yamlText } from "@agent-harness/core";
 import { z } from "zod";
 
 import { TimedOut, withTimeout } from "@agent-harness/core/Async";
@@ -185,7 +186,7 @@ export function memoryToolSpec(
 }
 
 export function factsAsData(facts: readonly Record<string, unknown>[], about: Record<string, unknown> = {}): string {
-  const body = JSON.stringify({ ...about, facts: [...facts] }, null, 2);
+  const body = yamlText({ ...about, facts: [...facts] });
   return `${MEMORY_LEAD}\n\n${body}`;
 }
 
@@ -196,7 +197,7 @@ export function statementsIn(output: string): string[] {
   }
   let facts: unknown;
   try {
-    const parsed: unknown = JSON.parse(output.slice(lead.length));
+    const parsed: unknown = Bun.YAML.parse(output.slice(lead.length));
     facts = typeof parsed === "object" && parsed !== null ? (parsed as { facts?: unknown }).facts ?? [] : null;
   } catch {
     return [];

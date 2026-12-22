@@ -1,4 +1,5 @@
 
+import { yamlText } from "@agent-harness/core";
 import { z } from "zod";
 import { sessionIdOfConversation } from "@agent-harness/core";
 
@@ -137,7 +138,7 @@ export function fileTools(init: FileToolsInit): HostedTool[] {
   const list = validated(specs[ATTACHMENT_LIST] as ToolSpec, NoInputSchema, (_input, caller, where) =>
     calling(ATTACHMENT_LIST, caller, where.conversationId, async (env, who, sessionId) => {
       const files = await listSessionFiles(env, { caller: who, sessionId });
-      return `${FILE_LEAD}\n\n${JSON.stringify({ files: files.map(described) }, null, 2)}`;
+      return `${FILE_LEAD}\n\n${yamlText({ files: files.map(described) })}`;
     }),
   );
 
@@ -155,10 +156,10 @@ export function fileTools(init: FileToolsInit): HostedTool[] {
         });
         const cap = input.max_chars ?? FILE_READ_CHARS;
         if (input.unit != null || input.to_unit != null) {
-          return `${FILE_LEAD}\n\n${JSON.stringify(unitsWire(file, units, cap), null, 2)}`;
+          return `${FILE_LEAD}\n\n${yamlText(unitsWire(file, units, cap))}`;
         }
         const all = units.map((unit) => `[${unit.label}]\n${unit.text}`).join("\n\n");
-        return `${FILE_LEAD}\n\n${JSON.stringify(textWire(file, all, input, cap, "units"), null, 2)}`;
+        return `${FILE_LEAD}\n\n${yamlText(textWire(file, all, input, cap, "units"))}`;
       }
       const byUnit = input.unit != null || input.to_unit != null;
       if (!isTextLikeMediaType(file.mediaType) || byUnit) {
@@ -168,11 +169,11 @@ export function fileTools(init: FileToolsInit): HostedTool[] {
           ...(file.ingestError === null ? {} : { ingest_error: file.ingestError }),
           message: ready ? `${file.name} has no text` : byUnit ? ingestNotice(file) : `${file.name} is ${file.mediaType}: it is not readable as text; ${ingestNotice(file)}`,
         };
-        return `${FILE_LEAD}\n\n${JSON.stringify(wire, null, 2)}`;
+        return `${FILE_LEAD}\n\n${yamlText(wire)}`;
       }
       const { stream } = await readSessionFile(env, { caller: who, fileId: input.file_id });
       const text = new TextDecoder("utf-8").decode(await new Response(stream).arrayBuffer());
-      return `${FILE_LEAD}\n\n${JSON.stringify(textWire(file, text, input, input.max_chars ?? FILE_READ_CHARS), null, 2)}`;
+      return `${FILE_LEAD}\n\n${yamlText(textWire(file, text, input, input.max_chars ?? FILE_READ_CHARS))}`;
     }),
   );
 

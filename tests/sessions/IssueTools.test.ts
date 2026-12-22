@@ -1,3 +1,4 @@
+import { toolData } from "../support/ToolData";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -46,7 +47,7 @@ async function world() {
   const json = (outcome: AiToolOutcome): any => {
     expect(outcome.kind).toBe("completed");
     const text = (outcome as { output: string }).output;
-    return JSON.parse(text.slice(text.indexOf("{")));
+    return toolData(text);
   };
   return { call, json, chat, delegate, bare, reviewer, project, uow: made.uow };
 }

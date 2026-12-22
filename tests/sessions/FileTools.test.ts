@@ -1,3 +1,4 @@
+import { toolData } from "../support/ToolData";
 import { describe, expect, test } from "bun:test";
 
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
@@ -37,7 +38,7 @@ async function world() {
   const json = (outcome: AiToolOutcome): Record<string, unknown> => {
     expect(outcome.kind).toBe("completed");
     const text = (outcome as { output: string }).output;
-    return JSON.parse(text.slice(text.indexOf("{")));
+    return toolData(text);
   };
   return { one, two, attach, list: (s: { id: string } | null, c = ann) => call(list as never, ATTACHMENT_LIST, {}, s, c), read: (input: Record<string, unknown>, s: { id: string } | null, c = ann) => call(read as never, ATTACHMENT_READ, input, s, c), json };
 }

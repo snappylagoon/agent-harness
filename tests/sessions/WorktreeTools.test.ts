@@ -1,3 +1,4 @@
+import { toolData } from "../support/ToolData";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -93,7 +94,7 @@ describe("worktree_read and worktree_write tools", () => {
     const created = await invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Create, name: "feat-alpha" });
     expect(created.kind).toBe("completed");
     if (created.kind !== "completed") return;
-    const createdJson = JSON.parse(created.output.split("\n\n").slice(1).join("\n\n"));
+    const createdJson = toolData(created.output);
     expect(createdJson.name).toBe("feat-alpha");
     expect(createdJson.repos[0].base).toBe("dev");
     const wtPath = createdJson.repos[0].path as string;
@@ -117,7 +118,7 @@ describe("worktree_read and worktree_write tools", () => {
     const synced = await invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Sync, name: "feat-alpha" });
     expect(synced.kind).toBe("completed");
     if (synced.kind === "completed") {
-      const syncJson = JSON.parse(synced.output.split("\n\n").slice(1).join("\n\n"));
+      const syncJson = toolData(synced.output);
       expect(syncJson.repos[0].updated).toBe(true);
       expect(syncJson.repos[0].after).toBe(devTip2);
     }

@@ -1,4 +1,5 @@
 
+import { yamlText } from "@agent-harness/core";
 import { z } from "zod";
 
 import type { AiCaller } from "@agent-harness/core/Caller";
@@ -273,7 +274,7 @@ export function searchTools(init: SearchToolsInit): IAiToolRuntime[] {
           scope: MemoryScopeSchema.parse(init.access.scope),
           memoryId: id,
         });
-        return `${MEMORY_READ_LEAD}\n\n${JSON.stringify(memoryReadWire(found), null, 2)}`;
+        return `${MEMORY_READ_LEAD}\n\n${yamlText(memoryReadWire(found))}`;
       }),
   });
 
@@ -290,7 +291,7 @@ export function searchTools(init: SearchToolsInit): IAiToolRuntime[] {
         embedding,
       );
       const found = await searchSessionHistory(env, { ...request, mode, tenant: tenantNow(), caller: who, embedding });
-      return `${SESSION_LEAD}\n\n${JSON.stringify(historyResultWire(found), null, 2)}`;
+      return `${SESSION_LEAD}\n\n${yamlText(historyResultWire(found))}`;
     });
   };
 
@@ -305,7 +306,7 @@ export function searchTools(init: SearchToolsInit): IAiToolRuntime[] {
     return calling(`${SESSION_TOOL}_${SessionOp.Read}`, caller, async (env, who) => {
       const request = readRequestOf(asked.data);
       const found = await readSessionHistory(env, { ...request, tenant: tenantNow(), caller: who });
-      return `${SESSION_LEAD}\n\n${JSON.stringify(readResultWire(found), null, 2)}`;
+      return `${SESSION_LEAD}\n\n${yamlText(readResultWire(found))}`;
     });
   };
 

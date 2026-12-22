@@ -1,3 +1,4 @@
+import { toolData } from "../support/ToolData";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -81,7 +82,7 @@ async function viaTool(host: IHost, sessionId: string, name: string, input: Reco
   await host.generate({ caller: ann, sessionId, message: AiMessageSchema.parse({ role: AiRole.USER, content: [{ kind: "text", text: `use ${name}` }] }) });
   const result = requests.at(-1)!.messages.filter((message) => message.role === "tool").at(-1) as { content: string; is_error?: true };
   expect(result.is_error ?? false).toBe(false);
-  return JSON.parse(result.content.slice(result.content.indexOf("{")));
+  return toolData(result.content);
 }
 
 describe("session op search finds attached documents and cites the unit", () => {

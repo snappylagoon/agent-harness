@@ -13,7 +13,7 @@ export type ToolCallWorld = {
 
 export function parsed(output: string): unknown {
   const start = output.indexOf("\n\n");
-  return start < 0 ? null : JSON.parse(output.slice(start + 2));
+  return start < 0 ? null : Bun.YAML.parse(output.slice(start + 2));
 }
 
 export function calledOf(world: ToolCallWorld): Called {

@@ -27,8 +27,27 @@ next turn ──► recallCandidates (search + gate) ──► MemoryRecall node
 1. **Extraction** (`agent/default/nodes/FactExtraction.ts`). Runs once per turn, after the final answer, only for a
    session whose type says `operations.memory.enabled`. One side call (`memory.extract`), on that operation's model (else the
    operations' model, else the agent's own), told what is already known (the session's earlier facts, and what the turn was
-   *given* from memory) so it does not extract it again. A call that fails or answers nonsense (after one correction) is an
+   *given* from memory) so it does not extract it again. **When it runs** is the setting `operations.memory.options.timing`: `after_turn` (the default) or `in_turn` (see "When the extraction runs" below). A call that fails or answers nonsense (after one correction) is an
    `operation.failed` event and **the turn is unchanged**: no facts, same answer. Spend counts against the turn's side-call allowance.
+**When the extraction runs.** `operations.memory.options.timing` (`MEMORY_TIMING` in `core/src/operations/Options.ts`):
+
+- `after_turn` (the default): the `chat` session graph has no `FactExtraction` node. When the turn is saved as `final_answer`, the session layer calls `startFactsAfterTurn`, and the host starts the job (`SessionEnv.startFacts`, `Host.startFacts`, on a timer of 0 ms) apart from the turn: a session operation run in a unit of its own (`runFactsJob`, `sessions/services/SessionFactsJob.ts`), like the checkpoint producer. The turn's `duration_ms` and `ended_at` stop at the answer. The cost of the extraction is still attributed to the turn (the run rows are written with the turn's id). A failure never fails the turn. A new turn does not wait for the job, so recall may miss those facts for a moment.
+- `in_turn`: the old order. `FactExtraction` runs in the graph after the answer, and the turn ends after it.
+
+The job of one turn is a small state machine (`nextFactsJob`; the registry `FactsJobs` is in memory only and forgets a job in a final state):
+
+| State | Event | Next | Note |
+|---|---|---|---|
+| `idle` | `turn_saved` | `pending` | the turn reached `final_answer` and is saved |
+| `pending` | `taken` | `running` | the host took it |
+| `running` | `returned` | `stored` | the facts and the run rows are written |
+| `running` | `threw` | `failed` | logged; the turn is untouched |
+| `pending`, `running` | `abandon` | `abandoned` | the session was deleted or closed, the branch was dropped, or the host stopped |
+| `pending` | `new_turn` | `pending` | the new turn does not wait |
+| any other pair | any | unchanged | a stale or duplicate event |
+
+`stored`, `failed` and `abandoned` are final. Deleting the session abandons the job silently: a result that arrives later is stale and writes nothing.
+
 2. **Writing** (`sessions/JournalProjection.ts`). A fact is written in the turn's unit with the session's scope copied onto it (`tenant`,
    `agentRef`, `sessionType`, `ownerId`, `teamRef`) and no vector (no row of `session_vectors`). A statement the session already keeps (compared lower case, one
    space between words), one the turn was given from memory, and one a tombstone of its sharing boundary holds are not kept.

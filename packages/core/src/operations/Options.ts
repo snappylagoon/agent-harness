@@ -19,6 +19,15 @@ export const HISTORY_STRATEGY = {
 export type HistoryStrategy = (typeof HISTORY_STRATEGY)[keyof typeof HISTORY_STRATEGY];
 export const HistoryStrategySchema = z.enum(HISTORY_STRATEGY);
 
+// When memory.extract runs: after the turn is final (default) or inside the turn, before it ends.
+export const MEMORY_TIMING = { AfterTurn: "after_turn", InTurn: "in_turn" } as const;
+export type MemoryTiming = (typeof MEMORY_TIMING)[keyof typeof MEMORY_TIMING];
+export const MemoryTimingSchema = z.enum(MEMORY_TIMING);
+
+export function memoryTimingOf(options: { readonly timing?: MemoryTiming | undefined } | null | undefined): MemoryTiming {
+  return options?.timing ?? MEMORY_TIMING.AfterTurn;
+}
+
 export const APPLY_CHECKPOINTS = {
   OnThreshold: "on_threshold",
   OnCadence: "on_cadence",
@@ -41,6 +50,7 @@ export const MemoryExtractOptionsSchema = sparseObject({
   kinds: z.array(z.string().min(1)).min(1).readonly().optional(),
   max_items: z.number().int().min(1).optional(),
   visibility: MemoryVisibilitySchema.optional(),
+  timing: MemoryTimingSchema.optional(),
   labels: sparseObject({
     mode: MemoryLabelsModeSchema.optional(),
     kinds: z.array(RegistryLabelSchema).readonly().optional(),

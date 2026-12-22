@@ -62,7 +62,7 @@ describe("the operations table", () => {
 
   test.each([
     ["title.generate", { guidance: "a support chat" }],
-    ["memory.extract", { kinds: ["fact"], max_items: 5, visibility: "owner", labels: { mode: "off" } }],
+    ["memory.extract", { kinds: ["fact"], max_items: 5, visibility: "owner", timing: "in_turn", labels: { mode: "off" } }],
     ["memory.recall", { sources: "tenant", candidates: 10, min_relevance: 0.2, max_items: 3, max_tokens: 100, judge: false }],
     ["memory.resolve", { same_above: 0.9, ask_above: 0.4, candidates: 3 }],
     ["compaction.context", { strategy: "window", window_tokens: 1000, keep_recent_turns: 1, over_ratio: 0.5, keep_recent_batches: 2 }],

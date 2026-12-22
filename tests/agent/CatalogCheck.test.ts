@@ -54,7 +54,9 @@ const servers = (loading: CatalogServer["loading"]): CatalogServer[] => [
 
 type Rerank = { readonly scores: readonly number[]; readonly entry?: Record<string, unknown>; readonly options?: Record<string, unknown> };
 
-type Options = { mode?: CatalogCheckMode; docs?: CatalogServer["loading"]; skills?: boolean; rerank?: Rerank; select?: Record<string, unknown> };
+const hiddenPdf = (tools: string[]) => AiSkillSchema.parse({ ...pdf, hiddenWhenToolsLoaded: tools });
+
+type Options = { mode?: CatalogCheckMode; docs?: CatalogServer["loading"]; skills?: boolean; pdf?: typeof pdf; rerank?: Rerank; select?: Record<string, unknown> };
 
 function world(script: ConstructorParameters<typeof ScriptedGenerator>, options: Options = {}) {
   const generator = new ScriptedGenerator(...script);
@@ -77,7 +79,7 @@ function world(script: ConstructorParameters<typeof ScriptedGenerator>, options:
       { name: "notes", runtime: runtime("add") },
     ]),
     catalog: { servers: () => servers(options.docs ?? MCP_LOADING.OnDemand) },
-    skills: options.skills === false ? [] : [pdf],
+    skills: options.skills === false ? [] : [options.pdf ?? pdf],
     ...(rerank === undefined && options.select !== undefined
       ? { settings: { operations: { catalogue: { options: options.select } } } }
       : rerank === undefined
@@ -160,6 +162,27 @@ describe("CatalogCheck: skills", () => {
     const w = world([pick({ skills: ["pdf"] }), answer("one"), pick({ skills: ["pdf"] }), answer("two")]);
     await ask(w, "again", await ask(w));
     expect(notes(w.generator.requests[3] as ChatRequest)).toHaveLength(1);
+  });
+});
+
+describe("CatalogCheck: a skill hidden while its tools are loaded", () => {
+  // notes___add is always loaded in this world; docs___read is on demand (not loaded).
+  test("is not a candidate, and the node skips when it is the only one", async () => {
+    const w = world([answer("ok")], { docs: MCP_LOADING.Always, pdf: hiddenPdf(["notes___add", "docs___read"]) });
+    await ask(w);
+    expect(w.generator.calls).toBe(1);
+  });
+
+  test("is a candidate while one of its tools is not loaded", async () => {
+    const w = world([pick({ skills: ["pdf"] }), answer("ok")], { pdf: hiddenPdf(["notes___add", "docs___read"]) });
+    await ask(w);
+    expect(notes(w.generator.requests[1] as ChatRequest)).toHaveLength(1);
+  });
+
+  test("a skill with no field stays a candidate", async () => {
+    const w = world([pick({ skills: ["pdf"] }), answer("ok")], { pdf: hiddenPdf([]) });
+    await ask(w);
+    expect(notes(w.generator.requests[1] as ChatRequest)).toHaveLength(1);
   });
 });
 

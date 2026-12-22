@@ -33,7 +33,7 @@ const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const READ_FIELDS = new Set([
   "name", "description", "parameters", "loading", "disable-model-invocation", "license", "allowed-tools",
-  "compatibility", "metadata", "user-invocable", "when_to_use", "argument-hint", "context", "agent", "paths", "tools",
+  "compatibility", "metadata", "user-invocable", "when_to_use", "argument-hint", "context", "agent", "paths", "tools", "hidden_when_tools_loaded",
 ]);
 
 const ECOSYSTEM_FIELDS = new Set([
@@ -338,6 +338,11 @@ export function readSkillText(markdown: string, path: string, folder: string, fi
   if (data["tools"] !== undefined && (!Array.isArray(data["tools"]) || data["tools"].some((tool) => typeof tool !== "string" || !SKILL_NAME.test(tool)))) {
     warn(`front matter "tools" is not a list of tool names and is ignored`);
   }
+  const hiddenTools = data["hidden_when_tools_loaded"];
+  const hiddenValid = Array.isArray(hiddenTools) && hiddenTools.every((tool) => typeof tool === "string" && tool.trim() !== "");
+  if (hiddenTools !== undefined && !hiddenValid) {
+    warn(`front matter "hidden_when_tools_loaded" is not a list of tool names and is ignored`);
+  }
   const name = text("name") ?? basename(folder);
   if (!SKILL_NAME.test(name) || name !== basename(folder)) {
     warn(`the name "${name}" is not the folder's name in lowercase words joined by hyphens`);
@@ -361,6 +366,7 @@ export function readSkillText(markdown: string, path: string, folder: string, fi
     ...(data["paths"] === undefined ? {} : { paths: pathsOf(data["paths"], path) }),
     ...(text("license") === undefined ? {} : { license: text("license") }),
     ...(text("when_to_use") === undefined ? {} : { whenToUse: text("when_to_use") }),
+    ...(hiddenValid ? { hiddenWhenToolsLoaded: hiddenTools as string[] } : {}),
     ...(text("argument-hint") === undefined ? {} : { argumentHint: text("argument-hint") }),
     ...(data["allowed-tools"] === undefined ? {} : { allowedTools: allowedToolsOf(data["allowed-tools"], path) }),
     ...(data["compatibility"] === undefined ? {} : { compatibility: typeof data["compatibility"] === "string" ? data["compatibility"] : mappingOf(data["compatibility"], "compatibility", path) }),

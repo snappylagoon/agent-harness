@@ -240,6 +240,15 @@ export class MikroSessionRepository implements ISessionRepository {
       await run(this.unit, `delete from ${table} where session_id = ?`, [sessionId]);
     }
     await this.unit.delete(SessionJobEntity, { sessionId });
+    // Snapshots are shared by the sessions of a tenant: drop the ones no remaining context row points at.
+    await run(this.unit, "delete from session_message_context where session_id = ?", [sessionId]);
+    if (deleted !== null) {
+      await run(
+        this.unit,
+        "delete from session_prompt_snapshots where tenant = ? and not exists (select 1 from session_message_context where session_message_context.tenant = session_prompt_snapshots.tenant and session_message_context.prompt_digest = session_prompt_snapshots.digest)",
+        [deleted.tenant],
+      );
+    }
     if (timelineIds.length > 0) {
       await this.unit.delete(SessionTimelineTurnEntity, { timelineId: { $in: timelineIds } });
     }

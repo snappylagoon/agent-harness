@@ -1,5 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
@@ -120,6 +120,9 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
       if (part["kind"] !== "extension") continue;
       if (part["type"] === SUMMARIZED_EXTENSION) {
         hidden.add(asString(pick(part, "summaryMessageId", "summary_message_id")));
+      } else if (part["type"] === CONTEXT_COMPACTED_EXTENSION) {
+        // A checkpoint id is no message id, so this hides only an in-transcript summary message; a stage 1 or 2 record has no body to hide.
+        hidden.add(asString(pick(part, "activeSummaryId", "active_summary_id")));
       } else if (part["type"] === REPAIR_REQUESTED_EXTENSION &&
         asArray(pick(part, "toolUseIds", "tool_use_ids")).some((id) => nonRetryableCalls.has(asString(id)))) {
         hidden.add(asString(pick(part, "messageId", "message_id")));

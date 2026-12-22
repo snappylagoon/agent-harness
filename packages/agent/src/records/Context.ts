@@ -29,7 +29,7 @@ import type { AiTool } from "@agent-harness/core/ToolDefinition";
 import { InstructionSourceKind } from "../hooks/events/InstructionsLoaded";
 import { aiSkillRender, aiSkillRendersWithoutInputs, AiSkillSchema } from "../skills/Skill";
 import type { AiToolCall } from "../tools/Call";
-import { availableSkills, onDemand, skillsByName } from "../SkillsTool";
+import { availableSkills, onDemand, skillsByName, visibleSkills } from "../SkillsTool";
 import { callsOf } from "./Calls";
 import { withCatalog, withSkillsNote } from "./Catalog";
 import { saidBlock } from "@agent-harness/core/operations/index";
@@ -392,12 +392,13 @@ export function aiAgentContextToContext(
     readonly tools?: readonly AiTool[] | null;
     readonly instructions?: string | null;
     readonly resume?: string | null;
+    readonly loadedTools?: ReadonlySet<string>;
   } = {},
 ): ModelInput | AiCallError {
   const hidden = hiddenIds(context.messages);
   let parts: AiSystemPart[];
   try {
-    parts = aiAgentContextSystemParts(context, { instructions: options.instructions ?? null });
+    parts = aiAgentContextSystemParts(context, { instructions: options.instructions ?? null, ...(options.loadedTools === undefined ? {} : { loadedTools: options.loadedTools }) });
   } catch (error) {
     if (error instanceof AiPromptError) {
       return invalidContext(error.message);
@@ -428,7 +429,7 @@ export function aiAgentContextToContext(
   return built.data;
 }
 
-export function aiAgentContextSystemParts(context: AiAgentContext, options: { readonly instructions?: string | null } = {}): AiSystemPart[] {
+export function aiAgentContextSystemParts(context: AiAgentContext, options: { readonly instructions?: string | null; readonly loadedTools?: ReadonlySet<string> } = {}): AiSystemPart[] {
   const parts: AiSystemPart[] = [];
   for (const skill of skillsByName(context.skills)) {
     if (skill.disableModelInvocation || skill.loading === "on_demand") {
@@ -436,7 +437,7 @@ export function aiAgentContextSystemParts(context: AiAgentContext, options: { re
     }
     parts.push({ kind: ContextKind.Skill, name: skill.name, text: aiSkillRender(skill) });
   }
-  const loadedLater = onDemand(context.skills);
+  const loadedLater = visibleSkills(onDemand(context.skills), options.loadedTools ?? new Set());
   if (loadedLater.length > 0) {
     parts.push({ kind: ContextKind.Skill, name: "available_skills", text: availableSkills(loadedLater) });
   }
@@ -509,7 +510,7 @@ export type AiInstructionSource = {
 
 export function aiAgentContextInstructionSources(
   context: AiAgentContext,
-  options: { readonly agent: string; readonly node: string; readonly instructions?: string | null },
+  options: { readonly agent: string; readonly node: string; readonly instructions?: string | null; readonly loadedTools?: ReadonlySet<string> },
 ): AiInstructionSource[] {
   const sources: AiInstructionSource[] = [];
   const add = (kind: AiInstructionSource["kind"], name: string, text: string | null): void => {
@@ -526,7 +527,7 @@ export function aiAgentContextInstructionSources(
       }
     }
   }
-  const loadedLater = onDemand(context.skills);
+  const loadedLater = visibleSkills(onDemand(context.skills), options.loadedTools ?? new Set());
   if (loadedLater.length > 0) {
     add(InstructionSourceKind.Skill, "available_skills", availableSkills(loadedLater));
   }

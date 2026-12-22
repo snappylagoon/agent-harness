@@ -98,3 +98,32 @@ describe("a retry after a failed summary reuses the failed row", () => {
     expect(state.parts).toEqual([expect.objectContaining({ kind: "compaction", status: CompactionStatus.Running })]);
   });
 });
+
+describe("a stored turn shows each kind of compaction record", () => {
+  const checkpoint = { kind: "compacted", summaryId: "c1", summaryMessageId: null, revision: 2, turnsCovered: 3, tokensBefore: 90_000, tokensAfter: 12_000, trigger: "tokens", placement: "during" };
+  const shrunk = { ...checkpoint, summaryId: null, revision: null, turnsCovered: 0, tokensBefore: 50_000, tokensAfter: 40_000 };
+  const turn = (record: Record<string, unknown>, separators: unknown[]): TranscriptTurn =>
+    ({
+      turn: { id: "t1", state: "final_answer" },
+      messages: [
+        { id: "m-user", sequence: 0, message: { role: "user", content: [{ kind: "text", text: "go" }] } },
+        ...(record["type"] === "summarized" ? [{ id: "m-sum", sequence: 1, message: { role: "user", content: [{ kind: "text", text: "Summary body" }] } }] : []),
+        { id: "m-step", sequence: 2, message: { role: "step", content: [{ kind: "extension", ...record }] } },
+        { id: "m-a", sequence: 3, message: message("answer") },
+      ],
+      toolCalls: [],
+      separators,
+    }) as unknown as TranscriptTurn;
+
+  test.each([
+    ["AiSummarized", { type: "summarized", summaryMessageId: "m-sum", covers: [] }, [compacted], ["compaction", "text"], "Context compacted \u00b7 367.1k \u2192 17.9k tokens"],
+    ["AiContextCompacted applying a checkpoint", { type: "context_compacted", node: "compaction", activeSummaryId: "c1", covers: ["x"], tokensBefore: 90_000, tokensAfter: 12_000, shrunkToolUseIds: [] }, [checkpoint], ["compaction", "text"], "Context compacted \u00b7 90k \u2192 12k tokens"],
+    ["AiContextCompacted with only shrunk tool ids", { type: "context_compacted", node: "compaction", activeSummaryId: null, covers: [], tokensBefore: 50_000, tokensAfter: 40_000, shrunkToolUseIds: ["u1"] }, [shrunk], ["compaction", "text"], "Context compacted \u00b7 50k \u2192 40k tokens"],
+  ])("%s", (_name, record, separators, kinds, label) => {
+    const view = viewOfTranscript(turn(record, separators));
+    const compaction = view.parts.find((part) => part.kind === "compaction");
+    expect(view.parts.map((part) => part.kind)).toEqual(kinds);
+    expect(compaction).toBeDefined();
+    expect(compactionLabel(compaction as never, (address) => address)).toBe(label);
+  });
+});

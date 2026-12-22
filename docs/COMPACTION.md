@@ -128,6 +128,14 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 - Stage 2 runs only with `prune_tool_outputs` (default off): it cuts tool results older than the recent batches (shared cutter in `engine/Shrink.ts`, also used by the context-window retry) and drops repeated skill payloads. The turn in flight is never touched.
 - Checkpoints bind at turn start (the turn has generated nothing yet), or mid-turn when the window itself is at risk (`bindCheckpoints`).
 
+### How the host wires it
+
+- **Hydration.** At turn start `executeClaimed` (`packages/sessions/src/services/TurnExecute.ts`) lists the stored checkpoints of the active timeline whose covered turns all lie in the history the turn receives (`uow.summaries.coveringTurns`, then `availableCheckpoints` in `CheckpointHydrate.ts`: newest revision first, with the ids of the covered messages). They go into `context.availableSummaries`. A checkpoint of another timeline, or one that covers a turn outside the history (for example cut off by the `window` strategy), is not listed. Listing hides nothing: the messages the model sees are the same until an `AiContextCompacted` record names a checkpoint. A resumed turn is not hydrated.
+- **The node.** `compactionNode` (sessions) and `compactedLoop` (plugin-agent) build `Compact` named `compaction`. `prune_tool_outputs` comes from `operations.compaction.options` and is off by default, so with default settings the model input is unchanged. `/compact` and the by-hand summary still use `Summarize` (`compactContext`).
+- **Journal.** An `AiContextCompacted` message adds a `compacted` separator to the turn (`projectCompaction`, `JournalProjection.ts`): `tokensBefore` and `tokensAfter` (shown as from > to), `summaryId` and `revision` of the applied checkpoint (null for a shrink only), placement `before` the work of the turn or `during` it. It adds no summary row: the checkpoint is already stored. A stage 3 summary still produces a `summaries.session` run and a summary row as before. It is projected only where the session journals summaries.
+- **Trace.** The trace of a turn shows a `summary` span for each `AiContextCompacted` record, next to the separator.
+- **Not yet.** The `PostCompact` hook is emitted from the `summaries.session` operation event; no hook fires for an `AiContextCompacted` record yet.
+
 ## Configuration
 
 | Where | What |

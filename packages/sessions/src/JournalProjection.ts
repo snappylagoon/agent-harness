@@ -1,8 +1,9 @@
 
 import { z } from "zod";
 
+import { AiContextCompactedExtension, type AiContextCompacted } from "@agent-harness/agent/records/Messages";
 import { givenStatements } from "@agent-harness/agent/records/Recall";
-import { REPO_PREFIX, mergedTags, modelTags, normalTag, aiMessageText, OPERATIONS, normalStatement } from "@agent-harness/core";
+import { REPO_PREFIX, aiMessageExtensions, type AiMessage, mergedTags, modelTags, normalTag, aiMessageText, OPERATIONS, normalStatement } from "@agent-harness/core";
 import { AiFactsSchema, AiTitleSchema, AiTurnSummarySchema } from "@agent-harness/core/operations/Results";
 import type { AiFact } from "@agent-harness/core/operations/Results";
 import { OperationRunStatus, OperationTrigger } from "@agent-harness/core/operations/Run";
@@ -165,6 +166,51 @@ async function summary(
     }
   }
   return { summaryId: added.id, summaryRevision: added.revision };
+}
+
+/**
+ * An AiContextCompacted record in the transcript: the context now shows a stored checkpoint in place of the messages it
+ * covers (stage 1), or a deterministic shrink (stage 2). It adds a Compacted separator and no summary row: the checkpoint
+ * is already stored. A stage 3 summary still arrives as a summaries.session run (see summary()).
+ */
+export async function projectCompaction(scope: ProjectionScope, message: AiMessage): Promise<void> {
+  const records = aiMessageExtensions(message, AiContextCompactedExtension);
+  if (records.length === 0 || !scope.policy.summary || scope.policy.timelineId === null) {
+    return;
+  }
+  const target = await scope.uow.turns.get(scope.turnId);
+  if (target === null) {
+    return;
+  }
+  for (const record of records) {
+    const separator = await compactedSeparator(scope, record, scope.policy.timelineId, target);
+    appendTurnSeparator(target, separator);
+    if (scope.onSeparator !== undefined && scope.onSeparator !== null) {
+      await scope.onSeparator(separator);
+    }
+  }
+  await scope.uow.turns.save(target);
+}
+
+async function compactedSeparator(scope: ProjectionScope, record: AiContextCompacted, timelineId: string, target: SessionTurn): Promise<TurnSeparator> {
+  const checkpoint =
+    record.activeSummaryId === null
+      ? null
+      : ((await scope.uow.summaries.revisions(scope.sessionId, timelineId)).find((one) => one.id === record.activeSummaryId) ?? null);
+  const covered = record.covers.length > 0 ? (await scope.uow.messages.turnsOf([...record.covers])).length : 0;
+  const existing = await scope.uow.messages.ofTurns([target.id]);
+  const hasAssistantWork = existing.some((entry) => entry.message.role.value === "assistant");
+  return {
+    kind: SeparatorKind.Compacted,
+    summaryId: checkpoint !== null ? checkpoint.id : null,
+    summaryMessageId: null,
+    revision: checkpoint !== null ? checkpoint.revision : null,
+    turnsCovered: checkpoint !== null && checkpoint.coveredTurnIds.length > 0 ? checkpoint.coveredTurnIds.length : covered,
+    tokensBefore: record.tokensBefore,
+    tokensAfter: record.tokensAfter,
+    trigger: SummaryTrigger.Tokens,
+    placement: hasAssistantWork ? "during" : "before",
+  };
 }
 
 async function turnSummary(

@@ -70,16 +70,19 @@ export function workspacesTabTests(): void {
     }, TEST_TIMEOUT);
 
     test.each([
-      ["Changes", "Create PR"],
-      ["PR", "Pull requests are not available here yet."],
-      ["Worktrees", "No workspaces yet."],
-    ])("the %s sub-tab shows its own panel", async (name, text) => {
+      ["Changes", /^Changes/],
+      ["PR", /^PR/],
+      ["Worktrees", /^Worktrees$/],
+    ])("the %s sub-tab shows its own panel", async (label, tabName) => {
       const { view } = await open(undefined, GIT_REPO);
-      fireEvent.click(await view.findByRole("tab", { name }, WAIT));
-      expect(view.getByRole("tab", { name }).getAttribute("aria-selected")).toBe("true");
-      const found = await view.findByRole("tabpanel", { name }, WAIT);
-      await waitFor(() => expect(found.textContent).toContain(text), WAIT);
-      expect(view.getAllByRole("tabpanel", { name }).length).toBe(1);
+      const tab = await view.findByRole("tab", { name: tabName }, WAIT);
+      fireEvent.click(tab);
+      expect(tab.getAttribute("aria-selected")).toBe("true");
+      const getPanel = () => view.getByRole("tabpanel", { name: label });
+      if (label === "Changes") await waitFor(() => expect(getPanel().textContent).toContain("#1562"), WAIT);
+      else if (label === "PR") await waitFor(() => expect(getPanel().textContent).toContain("Add the search feature"), WAIT);
+      else await waitFor(() => expect(getPanel().textContent).toContain("No workspaces yet."), WAIT);
+      expect(view.getAllByRole("tabpanel", { name: label }).length).toBe(1);
     }, TEST_TIMEOUT);
 
     test("the project history shows the commits when no session is focused", async () => {
@@ -267,6 +270,11 @@ export function workspacesTabTests(): void {
         expect(timeline.textContent).toContain("fix/account");
         expect(window.location.hash).toBe(route);
         expect(window.location.hash).not.toContain(sessionId);
+        fireEvent.click(await within(sidebar).findByText("Repair accounts", {}, WAIT));
+        await waitFor(() => expect(window.location.hash).toContain(sessionId), WAIT);
+        fireEvent.click(await within(sidebar).findByText("Other chat", {}, WAIT));
+        await waitFor(() => expect(window.location.hash).toContain(otherId), WAIT);
+        await waitFor(() => expect(document.querySelector('section[aria-label="History"] h2')?.textContent).toBe("Git history"), WAIT);
       } finally {
         restore();
       }

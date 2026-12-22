@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,7 @@ import { useGitPrCurrent } from "../../client/PullRequests";
 
 import { GitBranchTargetKind, useGitBranches } from "../chat/useGitBranches";
 import type { GitBranchTarget } from "../chat/useGitBranches";
-import { GitSubTab, setGitHistoryExpanded, setRightSidebarGitTab, useRightSidebar } from "../surfaces/RightSidebarState";
+import { GitSubTab, clearGitHistoryTarget, setGitHistoryExpanded, setRightSidebarGitTab, useRightSidebar } from "../surfaces/RightSidebarState";
 import { WorkspacesTab } from "../workspaces/WorkspacesTab";
 import { ChangesTab } from "./ChangesTab";
 import { PrTab } from "./PrTab";
@@ -29,6 +29,13 @@ const TABS: readonly { readonly id: GitSubTab; readonly label: string }[] = [
 export function GitPanel({ projectId, sessionId }: { readonly projectId: string; readonly sessionId?: string | undefined }) {
   const { gitTab, gitHistory, gitHistoryExpanded } = useRightSidebar();
   const [picked, setPicked] = useState<string | null>(null);
+  const priorSession = useRef(sessionId);
+  useEffect(() => {
+    if (priorSession.current !== sessionId) {
+      priorSession.current = sessionId;
+      clearGitHistoryTarget();
+    }
+  }, [sessionId]);
   const historyTarget = gitHistory?.projectId === projectId ? gitHistory : null;
   const scopeSession = historyTarget?.sessionId ?? sessionId;
   const target: GitBranchTarget = scopeSession === undefined
@@ -56,7 +63,7 @@ export function GitPanel({ projectId, sessionId }: { readonly projectId: string;
         ))}
       </div>
       {TABS.map(({ id, label }) => gitTab !== id ? null : (
-        <div key={id} role="tabpanel" id={`git-panel-${id}`} aria-labelledby={`git-tab-${id}`} aria-label={label} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div key={id} role="tabpanel" id={`git-panel-${id}`} aria-label={label} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {id === GitSubTab.Changes ? (
             <ChangesTab projectId={projectId} target={gitTarget} branches={branches} repoPath={repo?.path ?? null} onRepo={setPicked}
               history={scopeSession === undefined ? { projectId } : { sessionId: scopeSession, title: historyTarget?.title }}

@@ -142,6 +142,11 @@ export function showGitHistory(target: GitHistoryTarget): void {
   publish({ ...current, state, tab: GIT_TAB, gitTab: GitSubTab.Changes, gitHistory: target, gitHistoryExpanded: true });
 }
 
+export function clearGitHistoryTarget(): void {
+  const current = getRightSidebar();
+  if (current.gitHistory !== null) publish({ ...current, gitHistory: null });
+}
+
 export function setRightSidebarAvailable(available: boolean): void {
   const current = getRightSidebar();
   if (current.available !== available) publish({ ...current, available });

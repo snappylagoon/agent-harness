@@ -387,9 +387,9 @@ test("turn_changes.recorded reads the turn changes, the branch changes and the G
   expect(ids(INVALIDATES[EventType.TurnChangesRecorded]!)).toEqual(ids([["sessions", "turn_changes"], ["sessions", "branch_changes"], ["git", "status"], ["git", "diff"]]));
 });
 
-test("git.working_tree_changed refreshes the Git status, diff and history, never every session", () => {
+test("git.working_tree_changed refreshes the Git status, diff, pull requests and history, never every session", () => {
   const mapped = ids(INVALIDATES[EventType.GitWorkingTreeChanged]!);
-  expect(mapped).toEqual(ids([["git", "status"], ["git", "diff"], ["projects", "git_history"], ["sessions", "git_history"]]));
+  expect(mapped).toEqual(ids([["git", "status"], ["git", "diff"], ["git", "pr"], ["projects", "git_history"], ["sessions", "git_history"]]));
   expect(mapped).not.toContain(JSON.stringify(keys.sessions.all));
 });
 

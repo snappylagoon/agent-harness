@@ -79,21 +79,22 @@ describe("task dialog sidebar", () => {
     const dialog = await open(issue());
     expect(sections(dialog)).toEqual(["Assignees", "Labels", "Status", "Relationships", "Participants", "Issue actions"]);
     const text = slot(dialog, "issue-sidebar").textContent ?? "";
-    for (const empty of ["No assignees", "No labels", "No relationships"]) {
+    for (const empty of ["No assignees", "No relationships"]) {
       expect(text).toContain(empty);
     }
+    expect(within(slot(dialog, "issue-sidebar")).getByRole("button", { name: "Labels for task #7" })).toBeTruthy();
     for (const invented of ["Priority", "Milestone", "Iteration", "Estimate", "Size", "Type", "Development", "Notifications"]) {
       expect(text).not.toContain(invented);
     }
   });
 
-  test("a filled task shows its assignee, labels, worker and parent", async () => {
-    const dialog = await open(issue({ assigneeKind: "agent", assigneeRef: "builder", labels: ["bug"], parentId: "p1", links: [{ role: "worker", sessionId: "", turnId: "", jobId: null, agentRef: "builder", createdAt: "t" }] as BoardIssue["links"] }));
+  test("a filled task shows its assignee, worker and parent", async () => {
+    const dialog = await open(issue({ assigneeKind: "agent", assigneeRef: "builder", parentId: "p1", links: [{ role: "worker", sessionId: "", turnId: "", jobId: null, agentRef: "builder", createdAt: "t" }] as BoardIssue["links"] }));
     const text = slot(dialog, "issue-sidebar").textContent ?? "";
-    for (const shown of ["builder", "bug", "Worked by builder", "Part of a parent task"]) {
+    for (const shown of ["builder", "Worked by builder", "Part of a parent task"]) {
       expect(text).toContain(shown);
     }
-    for (const gone of ["No assignees", "No labels", "No relationships"]) {
+    for (const gone of ["No assignees", "No relationships"]) {
       expect(text).not.toContain(gone);
     }
   });

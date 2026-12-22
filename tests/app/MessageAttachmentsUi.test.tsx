@@ -279,9 +279,11 @@ test("an unmounted loading preview aborts its read and ignores a late completion
   }
 });
 
-test("the edit override still replaces the first user bubble and keeps its footer", () => {
-  const ui = render(<TurnMessages view={viewOfLive(emptyLiveTurn("original"), "turn")} userContent={<textarea aria-label="Edit fixture" defaultValue="edited" />} userFooter={<span>Message actions</span>} />);
+test("the edit override still replaces the first user bubble and keeps its footer", async () => {
+  const demo = createDemoBackend({ validate: true });
+  const ui = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><TurnMessages view={viewOfLive(emptyLiveTurn("original"), "turn")} userContent={<textarea aria-label="Edit fixture" defaultValue="edited" />} userFooter={<span>Message actions</span>} /></QueryClientProvider></ClientProvider>);
   expect(ui.getByRole("textbox").getAttribute("aria-label")).toBe("Edit fixture");
   expect(ui.container.textContent).not.toContain("original");
   expect(ui.container.textContent).toContain("Message actions");
+  await demo.client.close();
 });

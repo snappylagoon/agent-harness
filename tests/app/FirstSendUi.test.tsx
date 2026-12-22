@@ -126,7 +126,7 @@ test("the stored chat draws the person's message at once while the thread read i
 }, 60000);
 
 test("a read of the turn with no user message row yet still shows the person's text in the stored turn's own card", async () => {
-  const noUserRow = { reads: 1 };
+  const noUserRow = { reads: Number.POSITIVE_INFINITY };
   const { box, demo } = await landing({ noUserRow });
   fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
   const id = await waitFor(() => /sessions\/([A-Za-z0-9_-]+)/.exec(window.location.hash)![1]!, { timeout: 8000 });

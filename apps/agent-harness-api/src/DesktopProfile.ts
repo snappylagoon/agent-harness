@@ -5,6 +5,15 @@ import profileText from "../../../config/plugins.desktop.yaml" with { type: "tex
 const FILES_MODULE = "@agent-harness/plugin-seams/Files";
 export const PROFILE_PLUGIN_DUPLICATE = "profile_plugin_duplicate";
 const PROFILE_PLUGINS_FILE = "profile_plugins.yaml";
+const DATA_PLACEHOLDER = "${data}";
+
+/** A profile row may name the engine data folder as `${data}` in any string of its options. */
+function expandData(value: unknown, data: string): unknown {
+  if (typeof value === "string") return value.split(DATA_PLACEHOLDER).join(data);
+  if (Array.isArray(value)) return value.map(item => expandData(item, data));
+  if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expandData(item, data)]));
+  return value;
+}
 
 export function desktopRows(dataDirectory: string, resourceDirectory: string): readonly Record<string, unknown>[] {
   const data = resolve(dataDirectory), resources = resolve(resourceDirectory);
@@ -20,7 +29,7 @@ export function desktopRows(dataDirectory: string, resourceDirectory: string): r
     for (const row of extra as Record<string, unknown>[]) {
       if (seen.has(row.id)) throw new Error(`${PROFILE_PLUGIN_DUPLICATE}: ${String(row.id)}`);
       seen.add(row.id);
-      rows.push(row);
+      rows.push({ ...row, options: expandData(row.options, data) as Record<string, unknown> | undefined });
     }
   }
   return rows.map(row => {

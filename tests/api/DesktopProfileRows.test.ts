@@ -30,3 +30,7 @@ test("profile rows come after every shipped row", () => {
 test("a profile row with a shipped id is refused", () => {
   expect(() => desktopRows(data, resourcesWith([{ ...fake, id: "storage" }]))).toThrow(PROFILE_PLUGIN_DUPLICATE);
 });
+test("${data} in a profile row option is the engine data folder", () => {
+  const rows = desktopRows(data, resourcesWith([{ ...fake, options: { file: "${data}/gateway/token.json", nested: { list: ["${data}"] } } }]));
+  expect(rows.at(-1)?.options).toEqual({ file: `${data}/gateway/token.json`, nested: { list: [data] } });
+});

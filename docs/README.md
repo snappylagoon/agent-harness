@@ -39,7 +39,6 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [BROWSER_PROFILES.md](BROWSER_PROFILES.md) | Browser access profiles: a named allow list or deny list of domain patterns, host-wide, versioned; attached to a session type, an agent or a session; enforced at open, navigate and redirect; `browser_profiles.*`, `agha browser-profiles`, the `browser_profiles` table, the Settings editor |
 | [TOOL_GROUPS.md](TOOL_GROUPS.md) | Tool groups: a name and members (tool names or patterns) resolved against the live registry; derived groups per plugin, MCP server and access, custom groups host-wide; `tool_groups.*`, `agha tool-groups`, the `tool_groups` table |
 | [MODELS.md](MODELS.md) | Cards, offerings and providers; adding, removing or overriding a model; pricing |
-| [GATEWAY.md](GATEWAY.md) | OutSystems LLM Gateway (`os-llm-gateway` profile, `bun run gateway:login`, `secret:gateway:`, Anthropic Bearer auth) |
 | [PRICING.md](PRICING.md) | What a call cost: price lists and usage |
 | [MODEL_GATEWAY.md](MODEL_GATEWAY.md) | The gateway and its codecs (experimental) |
 | [COMMANDS.md](COMMANDS.md) | Commands (`/name`): the `commands` registry and its entry, the resolver as a state machine, command files and the directory plugin, the built-in domains, the working folder's commands, `commands.list` and `commands.run`, the message gate (`expand_commands`) and how a prompt command is stored, the settings and the widening rule, the demo backend |

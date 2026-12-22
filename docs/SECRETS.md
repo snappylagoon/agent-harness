@@ -18,7 +18,6 @@ A reference is the string `secret:<scheme>:<path>`: the scheme is lower case (`e
 | `secret:env:NAME` | the variable `NAME` | unset or empty names nothing. The `*Env` fields (`accessKeyIdEnv`, `secretAccessKeyEnv`) are aliases of this |
 | `secret:file:/path` | the file's contents, trimmed | an absolute path (a Windows path such as `C:\keys\openai.txt` works); at most 64 KB; a directory or a relative path is refused (`bad_secret_reference`); a missing or blank file names nothing. For a container or Kubernetes secret mount |
 | `secret:db:name` | the encrypted store (a later track) | not built yet |
-| `secret:gateway:outsystems` | `@agent-harness/plugin-secrets/Gateway` (`gateway-auth` plugin) | refreshes a cached Azure AD OAuth access token from `<data>/gateway/outsystems.json` (`bun run gateway:login`, [GATEWAY.md](GATEWAY.md)) |
 
 `store.resolve(ref, scope)` returns the value or throws `SecretError`; `tryResolve` returns null when the reference names nothing. The scope is `{ tenant, callerId? }`; `env` and `file` ignore it.
 

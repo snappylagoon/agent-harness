@@ -136,6 +136,32 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 - **Trace.** The trace of a turn shows a `summary` span for each `AiContextCompacted` record, next to the separator.
 - **Not yet.** The `PostCompact` hook is emitted from the `summaries.session` operation event; no hook fires for an `AiContextCompacted` record yet.
 
+### apply_checkpoints: when a checkpoint replaces turns
+
+The option `apply_checkpoints` of `compaction.context` sets when stage 1 may bind a stored checkpoint. It has two values. The default is `on_threshold`.
+
+| Value | Stage 1 binds a ready checkpoint |
+|---|---|
+| `on_threshold` (default) | only when the history is over the threshold. Until then the sent prefix stays byte-identical, so the prompt cache stays warm |
+| `on_cadence` | at turn start, when the checkpoint covers at least 6 turns beyond `keep_recent_turns`, even if the history is under the threshold |
+
+Rules of `on_cadence`:
+
+- It binds at turn start only, never mid-turn.
+- The count of covered turns is quantized in steps of 4 turns (the same step as the `window` strategy), so the prefix changes at most once per step.
+- The checkpoint is applied through an `AiContextCompacted` record, like any stage 1 bind.
+- A window-safety compaction (the size is over the hard limit of the window) is not affected: it binds a checkpoint mid-turn under both values.
+
+| When | `on_threshold` | `on_cadence` |
+|---|---|---|
+| Turn start, under the threshold, checkpoint ready and covers 6 or more turns beyond `keep_recent_turns` | no change | bind |
+| Turn start, under the threshold, checkpoint covers fewer | no change | no change |
+| Turn start, over the threshold | bind | bind |
+| Mid-turn, under the hard limit | no change | no change |
+| Mid-turn, over the hard limit (window safety) | bind | bind |
+
+The cost of `on_cadence` is one cold turn at each quantized boundary: see [CACHING.md](CACHING.md). The app shows the option in Settings > Sessions > Compaction.
+
 ## Configuration
 
 | Where | What |
@@ -143,7 +169,7 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 | `registryAgent(ctx, { compaction })` | on by default for our own loop; `false` off; `{ overRatio, over, keepRecentTurns, keepRecentBatches, counter }`. Ignored for a CLI harness. |
 | `conversationGraph({ summarizeOver, summarizeOverRatio, keepRecentTurns, keepRecentBatches, counter })` | `summarizeOver: null` with no ratio: never |
 | `new Summarize({ over, overRatio, keepRecentTurns, keepRecentBatches, counter, count, required })` | `count` replaces the whole size (the provider's count too) |
-| session settings `operations.compaction` (operation `compaction.context`) | `options.over_ratio`, `summarize_over_tokens`, `keep_recent_turns`, `keep_recent_batches`, `prune_tool_outputs`, `window_tokens` and the history `strategy` (`window` or `summarize`). It holds no model and no prompt: the model, prompt and budget stay on `summaries.session`. Stored settings with these fields under `operations.summaries` (aspect or `session` operation) are still read when `operations.compaction` has no value; writes go to `operations.compaction` (`compactionFromLegacy`, `packages/agent/src/records/Settings.ts`) |
+| session settings `operations.compaction` (operation `compaction.context`) | `options.over_ratio`, `summarize_over_tokens`, `keep_recent_turns`, `keep_recent_batches`, `prune_tool_outputs`, `apply_checkpoints` (`on_threshold` default or `on_cadence`), `window_tokens` and the history `strategy` (`window` or `summarize`). It holds no model and no prompt: the model, prompt and budget stay on `summaries.session`. Stored settings with these fields under `operations.summaries` (aspect or `session` operation) are still read when `operations.compaction` has no value; writes go to `operations.compaction` (`compactionFromLegacy`, `packages/agent/src/records/Settings.ts`) |
 | `operations.summaries` | `enabled` (the compaction switch: compaction runs only while it is on) and `guidance` |
 | `operations.summaries.operations.session` | the executors, prompt and budget of the summarising call. Its `enabled` is the compaction switch: it is independent of `operations.summaries.operations.turn.enabled` (per-turn summaries). The master `operations.summaries.enabled: false` still turns both off |
 | the timeout of a summary | `SUMMARY_ATTEMPT_TIMEOUT_MS` (10 minutes, `agent/operations/RunOperation.ts`) for each attempt of the compaction summary and of the per-turn summary. Other operations keep 60 seconds. The model call itself can still be cut shorter by the provider's own read timeout (`connection.read_timeout`) |
@@ -174,7 +200,7 @@ After a failed summary the node waits `RETRY_AFTER_MESSAGES` (6) new messages of
 
 ## Checkpoints (background summaries)
 
-A checkpoint is an immutable `session_summaries` row that covers a list of turns (`coveredTurnIds`, cumulative; `throughTurnId` is the newest). A background producer can store them while the person works. It is **off by default** and **nothing reads the rows yet**: the model sees exactly what it saw before.
+A checkpoint is an immutable `session_summaries` row that covers a list of turns (`coveredTurnIds`, cumulative; `throughTurnId` is the newest). A background producer can store them while the person works. It is **off by default**. The `Compact` node reads the rows (see [Stages](#stages-the-compact-node) and [apply_checkpoints](#apply_checkpoints-when-a-checkpoint-replaces-turns)); a row hides nothing until an `AiContextCompacted` record names it.
 
 Three options on `summaries.session` turn it on. Each is a positive integer and none has a default:
 

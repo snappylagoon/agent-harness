@@ -145,7 +145,7 @@ export {
 export type { AiCapability, AiKind, AiKindRow, AiScope } from "./ai/Kinds";
 export { DATA_TAGS } from "./operations/Inputs";
 export { conversationOf } from "./operations/Support";
-export { catalogSelect, factExtraction, memoryRecall, memoryResolve, summarize, title, turnSummary } from "./operations";
+export { catalogSelect, commitSummary, factExtraction, memoryRecall, memoryResolve, summarize, title, turnSummary } from "./operations";
 export type { AiCatalogSelection } from "./operations";
 export {
   ASPECTS,

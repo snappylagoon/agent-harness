@@ -32,6 +32,7 @@ export {
   SUMMARIZE_UPDATE_RULE,
   TITLE_PROMPT,
   TURN_SUMMARY_PROMPT,
+  COMMIT_SUMMARY_PROMPT,
 } from "./Prompts";
 export { memoryRecall } from "./Recall";
 export type { KeptFact } from "./Recall";
@@ -48,6 +49,7 @@ export {
   AiSummarySchema,
   AiTitleSchema,
   AiTurnSummarySchema,
+  AiCommitSummarySchema,
   aiResolutionVerdict,
 } from "./Results";
 export type {
@@ -63,6 +65,7 @@ export type {
   AiSummary,
   AiTitle,
   AiTurnSummary,
+  AiCommitSummary,
 } from "./Results";
 export {
   OPERATION_ATTEMPT_STATUSES,
@@ -99,6 +102,8 @@ export { summarize } from "./Summarize";
 export type { SummarizeOptions } from "./Summarize";
 export { ABOUT_CHARS, FIRST_SENTENCE, firstSentence, title } from "./Title";
 export type { TitleOptions } from "./Title";
+export { commitSummary } from "./CommitSummary";
+export type { CommitSummaryOptions } from "./CommitSummary";
 export { turnSummary } from "./TurnSummary";
 export type { TurnSummaryOptions } from "./TurnSummary";
 export { thresholdForPrecision } from "./Precision";

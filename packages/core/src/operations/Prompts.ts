@@ -90,6 +90,16 @@ export const TURN_SUMMARY_PROMPT: AiPrompt = authored(
   ["guidance", false],
 );
 
+export const COMMIT_SUMMARY_PROMPT: AiPrompt = authored(
+  OPERATIONS["summaries.commit"].promptId,
+  "v1: write a git commit message for a diff",
+  "You write a git commit message for the change in <diff>. Give a subject line of at most 72 characters in the " +
+    "imperative mood (\"Add x\", not \"Added x\"), with no full stop. If the change needs it, add a blank line and a short " +
+    "body of plain lines that say why, not what. Name only what the diff shows; add nothing else. A <diff> ending " +
+    "`…[N more characters not shown]` is cut: describe only the part you see.$guidance",
+  ["guidance", false],
+);
+
 export const FACT_EXTRACTION_PROMPT: AiPrompt = authored(
   OPERATIONS["memory.extract"].promptId,
   "v3: list the durable statements worth keeping from a conversation, each with short topic tags",

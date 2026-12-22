@@ -1,11 +1,11 @@
 
 import { basename } from "node:path";
 
-import { checkpointDiff, listCheckpoints, removeCheckpoints, takeCheckpoint } from "@agent-harness/plugin-projects";
+import { checkpointDiff, listCheckpoints, parsePatch, removeCheckpoints, takeCheckpoint } from "@agent-harness/plugin-projects";
 import type { GitRunner, ICheckpoint, ICheckpointFile } from "@agent-harness/plugin-projects";
 
 import { baseSnapshotId } from "../Snapshots";
-import type { SnapshotFileDiff, SnapshotFileStat, SnapshotHunk, SnapshotStatus } from "../Snapshots";
+import type { SnapshotFileDiff, SnapshotFileStat, SnapshotStatus } from "../Snapshots";
 
 /** How the agent works in the tracked repos. A worktree is the session's own checkout (undo works); in place is the person's own repo (view only). */
 export const RepoMode = { Worktree: "worktree", InPlace: "in_place" } as const;
@@ -114,33 +114,6 @@ export function turnChangesFromRefs(repos: readonly string[], sessionId: string,
   }
   const sum = (files: readonly SnapshotFileStat[], key: "added" | "removed"): number => files.reduce((total, file) => total + (file[key] ?? 0), 0);
   return [...byTurn].map(([turnId, files]) => ({ turnId, files, added: sum(files, "added"), removed: sum(files, "removed") }));
-}
-
-export function parsePatch(text: string): { binary: boolean; hunks: SnapshotHunk[] }[] {
-  const sections: { binary: boolean; hunks: SnapshotHunk[] }[] = [];
-  for (const line of text.split("\n")) {
-    if (line.startsWith("diff --git ")) {
-      sections.push({ binary: false, hunks: [] });
-      continue;
-    }
-    const section = sections[sections.length - 1];
-    if (section === undefined) {
-      continue;
-    }
-    const hunk = section.hunks[section.hunks.length - 1];
-    if (line.startsWith("@@")) {
-      section.hunks.push({ header: line, lines: [] });
-    } else if (hunk === undefined) {
-      section.binary = section.binary || line.startsWith("Binary files ") || line.startsWith("GIT binary patch");
-    } else if (line.startsWith("+")) {
-      hunk.lines.push({ kind: "added", text: line.slice(1) });
-    } else if (line.startsWith("-")) {
-      hunk.lines.push({ kind: "removed", text: line.slice(1) });
-    } else if (line.startsWith(" ")) {
-      hunk.lines.push({ kind: "same", text: line.slice(1) });
-    }
-  }
-  return sections;
 }
 
 export function turnDiffFromRefs(repos: readonly string[], sessionId: string, turnId: string, path: string | undefined, options: TurnCheckpointOptions = {}): SnapshotFileDiff[] | null {

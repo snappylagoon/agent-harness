@@ -26,11 +26,12 @@ const TABLE: readonly (readonly [OperationId, string, string, readonly string[],
   ["permission.check", "permission", "op_decide", [Decision, Chat], { maxOutputTokens: 512, temperature: 0.1 }],
   ["summaries.session", "summaries", "op_summaries_session", [Chat], {}],
   ["summaries.turn", "summaries", "op_summaries_turn", [Chat], {}],
+  ["summaries.commit", "summaries", "op_summaries_commit", [Chat], { maxOutputTokens: 512, temperature: 0.1 }],
   ["catalogue.select", "catalogue", "op_catalogue_select", [Rerank, Decision, Chat], { maxOutputTokens: 512, temperature: 0.1 }],
 ];
 
 describe("the operations table", () => {
-  test("it lists the ten operations of the six aspects, and nothing else", () => {
+  test("it lists the eleven operations of the six aspects, and nothing else", () => {
     expect([...OPERATION_IDS]).toEqual(TABLE.map(([id]) => id));
     expect([...ASPECT_IDS]).toEqual(["title", "memory", "decisions", "permission", "summaries", "catalogue"]);
     expect(new Set(OPERATION_PROMPT_IDS).size).toBe(OPERATION_PROMPT_IDS.length);

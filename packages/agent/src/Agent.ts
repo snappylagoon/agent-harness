@@ -20,7 +20,7 @@ import {
 import { aiCallError, textSelection } from "@agent-harness/core/generation/index";
 import type { ModelInput } from "./records/ModelInput";
 import { span, traceId } from "@agent-harness/core/Tracing";
-import type { AiClassification, AiDecision, AiFacts, AiSummary, AiTitle, AiTurnSummary } from "@agent-harness/core/operations/index";
+import type { AiClassification, AiCommitSummary, AiDecision, AiFacts, AiSummary, AiTitle, AiTurnSummary } from "@agent-harness/core/operations/index";
 import type { AiOperationInput } from "@agent-harness/core/operations/Inputs";
 import type { AiSkill } from "./skills/Skill";
 import type { AiApprover } from "./tools/Approval";
@@ -415,6 +415,10 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     given: Record<string, unknown> = {},
   ): Promise<AiFacts | AiCallError> {
     return this.operations.factExtraction(input, given);
+  }
+
+  async commitSummary(diff: string, given: Record<string, unknown> = {}): Promise<AiCommitSummary | AiCallError> {
+    return this.operations.commitSummary(diff, given);
   }
 
   async turnSummary(input: AiAgentContext | AiOperationInput, given: Record<string, unknown> = {}): Promise<AiTurnSummary | AiCallError> {

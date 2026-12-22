@@ -41,6 +41,9 @@ export type AiSummary = z.infer<typeof AiSummarySchema>;
 export const AiTurnSummarySchema = z.strictObject({ ...resultShape, text: z.string().min(1), ...budgetShape }).readonly();
 export type AiTurnSummary = z.infer<typeof AiTurnSummarySchema>;
 
+export const AiCommitSummarySchema = z.strictObject({ ...resultShape, text: z.string().min(1) }).readonly();
+export type AiCommitSummary = z.infer<typeof AiCommitSummarySchema>;
+
 export const AiFactSchema = z
   .strictObject({
     kind: z.string().min(1),

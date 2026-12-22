@@ -22,6 +22,7 @@ const capital = (text: string): string => (text === "" ? text : text[0]!.toUpper
 const OPERATION_LABELS: Readonly<Record<string, string>> = {
   [OPERATIONS["summaries.session"].id]: "Compaction (session summary)",
   [OPERATIONS["summaries.turn"].id]: "Turn summarization (search)",
+  [OPERATIONS["summaries.commit"].id]: "Commit message (Git panel)",
 };
 
 export const operationLabel = (operation: Pick<CatalogueOperation, "aspect" | "operation">): string =>

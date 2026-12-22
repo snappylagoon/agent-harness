@@ -7,8 +7,8 @@ export type ViewScope = { readonly aspect: string; readonly operation?: string }
 
 export const VIEW_SCOPE: Readonly<Partial<Record<SessionsView, ViewScope>>> = {
   [SessionsView.Memory]: { aspect: OPERATIONS["memory.extract"].aspect },
-  [SessionsView.Compaction]: { aspect: OPERATIONS["summaries.session"].aspect, operation: OPERATIONS["summaries.session"].operation },
-  [SessionsView.Summaries]: { aspect: OPERATIONS["summaries.turn"].aspect, operation: OPERATIONS["summaries.turn"].operation },
+  [SessionsView.Compaction]: { aspect: OPERATIONS["compaction.context"].aspect, operation: OPERATIONS["compaction.context"].operation },
+  [SessionsView.Summaries]: { aspect: OPERATIONS["summaries.session"].aspect },
   [SessionsView.Title]: { aspect: OPERATIONS["title.generate"].aspect },
   [SessionsView.Decisions]: { aspect: OPERATIONS["decisions.decide"].aspect },
   [SessionsView.Catalogue]: { aspect: OPERATIONS["catalogue.select"].aspect },

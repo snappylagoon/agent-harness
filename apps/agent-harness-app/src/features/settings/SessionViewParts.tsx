@@ -10,7 +10,7 @@ import { useOperationsCatalogue } from "../operations/Hooks";
 import type { Dict as OperationDict } from "../operations/Settings";
 import type { ViewScope } from "../operations/ViewScopes";
 import { SETTINGS_SEARCH_ACTIVE, SettingsSearchContext } from "./Group";
-import { OperationPromptSettings, OperationSettings } from "./OperationCard";
+import { OperationPromptSettings, OperationSettings, isCompaction } from "./OperationCard";
 import { DefaultModel, OPERATIONS_PATH } from "./OperationsView";
 import { getIn, setIn } from "./TypeSettings";
 import type { Dict } from "./TypeSettings";
@@ -50,9 +50,11 @@ export function OperationParts({ scope, draft, edit, defaultModel = false }: { s
         {defaultModel ? <DefaultModel value={value} onChange={change} /> : null}
         <OperationSettings aspect={aspect} {...(only === undefined ? {} : { only })} value={value} onChange={change} />
       </Part>
-      <Part kind={PartKind.Prompts}>
-        <OperationPromptSettings aspect={aspect} {...(only === undefined ? {} : { only })} value={value} onChange={change} />
-      </Part>
+      {isCompaction(aspect) ? null : (
+        <Part kind={PartKind.Prompts}>
+          <OperationPromptSettings aspect={aspect} {...(only === undefined ? {} : { only })} value={value} onChange={change} />
+        </Part>
+      )}
     </>
   );
 }

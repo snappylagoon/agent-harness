@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
+import { OPERATIONS } from "../../../../../packages/core/src/operations/Names";
 import { operationLabel, sharedEndpoints } from "../operations/Catalogue";
 import type { CatalogueAspect, CatalogueOperation } from "../operations/Catalogue";
 import { OperationField, readField, setBudget, setEnabled } from "../operations/Settings";
@@ -49,11 +50,13 @@ function OptionRow({ field, scope, value, onChange, defaults }: Edit & { field: 
   );
 }
 
-/** Options of the summaries aspect that belong to compaction: they have their own view, Compaction. */
-export const COMPACTION_OPTIONS: ReadonlySet<string> = new Set(["summarize_over_tokens", "over_ratio", "keep_recent_turns", "keep_recent_batches"]);
+/** Compaction holds no model, prompt or budget of its own (Summaries holds them): its card lists the options the Compaction view does not already have as rows. */
+export const COMPACTION_CARD_OPTIONS: ReadonlySet<string> = new Set(["strategy", "window_tokens"]);
+/** The Compaction card has no run history and no prompt of its own. */
+export const isCompaction = (aspect: CatalogueAspect): boolean => aspect.id === OPERATIONS["compaction.context"].aspect;
 
 type FieldsProps = Edit & {
-  hiddenOptions?: ReadonlySet<string>;
+  optionsOnly?: ReadonlySet<string>;
   scope: OperationScope;
   allowed: readonly string[];
   implemented: readonly string[];
@@ -64,26 +67,27 @@ type FieldsProps = Edit & {
   prefix: string;
 };
 
-function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, optionsSchema, optionDefaults, enabledByDefault, prefix, hiddenOptions }: FieldsProps) {
+function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, optionsSchema, optionDefaults, enabledByDefault, prefix, optionsOnly }: FieldsProps) {
   const enabled = readField(value, scope, OperationField.Enabled);
   const budget = readField(value, scope, OperationField.Budget);
   const tokens = isDict(budget) && typeof budget["max_tokens"] === "number" ? budget["max_tokens"] : undefined;
-  const fields = optionFieldsOf(optionsSchema).filter((field) => hiddenOptions === undefined || !hiddenOptions.has(field.path[0] ?? ""));
+  const fields = optionFieldsOf(optionsSchema).filter((field) => optionsOnly === undefined || optionsOnly.has(field.path[0] ?? ""));
   return (
     <SettingsGroup label={`${prefix} settings`}>
-      <SettingsRow
+      {optionsOnly !== undefined ? <p className="text-sm text-muted-foreground">The model, prompt and budget of the summary are set on Summaries.</p> : null}
+      {optionsOnly !== undefined ? null : <SettingsRow
         label="Enabled"
         description={`On by default: ${enabledByDefault ? "yes" : "no"}.`}
         {...(enabled === undefined ? {} : { source: <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => onChange(setEnabled(value, scope, undefined))}>Use the default</Button> })}
       >
         <Switch aria-label={`${prefix} enabled`} checked={typeof enabled === "boolean" ? enabled : enabledByDefault} onCheckedChange={(checked) => onChange(setEnabled(value, scope, checked))} />
         {enabled === undefined || enabled === enabledByDefault ? <DefaultMark /> : null}
-      </SettingsRow>
-      <SettingsRow label="Executors" description="Tried in order: the next runs when one fails or is not confident enough." below={<ExecutorChain scope={scope} value={value} onChange={onChange} allowed={allowed} implemented={implemented} defaults={defaults} />} />
-      <SettingsRow label="Budget" description="The most tokens one run may spend. Blank leaves it to the session's side-call limit.">
+      </SettingsRow>}
+      {optionsOnly !== undefined ? null : <SettingsRow label="Executors" description="Tried in order: the next runs when one fails or is not confident enough." below={<ExecutorChain scope={scope} value={value} onChange={onChange} allowed={allowed} implemented={implemented} defaults={defaults} />} />}
+      {optionsOnly !== undefined ? null : <SettingsRow label="Budget" description="The most tokens one run may spend. Blank leaves it to the session's side-call limit.">
         <NumberBox label={`${prefix} token budget`} value={tokens} integer min={1} onChange={(next) => onChange(setBudget(value, scope, next))} />
         <span className="text-xs text-muted-foreground">tokens</span>
-      </SettingsRow>
+      </SettingsRow>}
       {fields.map((field) => (
         <OptionRow key={pathKey(field.path)} field={field} scope={scope} value={value} onChange={onChange} defaults={optionDefaults} />
       ))}
@@ -103,7 +107,7 @@ function OperationFields({ aspect, operation, value, onChange }: Edit & { aspect
       implemented={operation.implementedEndpoints}
       defaults={operation.defaultExecutors}
       optionsSchema={operation.inheritsAspectOptions ? {} : (operation.optionsSchema as Dict)}
-      {...(aspect.id === "summaries" ? { hiddenOptions: COMPACTION_OPTIONS } : {})}
+      {...(isCompaction(aspect) ? { optionsOnly: COMPACTION_CARD_OPTIONS } : {})}
       optionDefaults={operation.optionDefaults as Dict}
       enabledByDefault={operation.enabledByDefault}
       prefix={operationLabel(operation)}
@@ -156,7 +160,6 @@ export function OperationSettings({ aspect, only, value, onChange }: { aspect: C
               implemented={implemented}
               defaults={first?.defaultExecutors ?? []}
               optionsSchema={aspect.optionsSchema as Dict}
-              {...(aspect.id === "summaries" ? { hiddenOptions: COMPACTION_OPTIONS } : {})}
               optionDefaults={optionDefaults}
               enabledByDefault={aspect.operations.some((one) => one.enabledByDefault)}
               prefix={aspect.title}
@@ -164,11 +167,13 @@ export function OperationSettings({ aspect, only, value, onChange }: { aspect: C
             {aspect.operations.length > 1 ? aspect.operations.map((operation) => <OperationOverride key={operation.id} aspect={aspect} operation={operation} value={value} onChange={onChange} />) : null}
           </>
         )}
-        <div>
-          <Button type="button" size="sm" variant="outline" onClick={() => setRuns(true)}>
-            Run history
-          </Button>
-        </div>
+        {isCompaction(aspect) ? null : (
+          <div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setRuns(true)}>
+              Run history
+            </Button>
+          </div>
+        )}
         {runs ? <OperationRunsPanel aspect={aspect} open onClose={() => setRuns(false)} /> : null}
       </div>
     </SettingsCategory>

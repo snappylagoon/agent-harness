@@ -17,6 +17,7 @@ import { clearCause, logTurnEnd, needsCauseAt, writeCause } from "../TurnCause";
 import type { TurnEvents } from "../TurnEvents";
 import { offeringPricesOf, settleTurn } from "../Usage";
 import { afterTurnEnded } from "./QueueDrain";
+import { afterTurnClosedCheckpoint } from "./SessionCheckpoints";
 import { reportDelegateFollowUp, startAgentMessageTurn } from "./DelegateMessages";
 import type { SessionEnv } from "./Support";
 
@@ -110,6 +111,7 @@ export async function close(
   await events.flush();
   await uow.commit();
   startAgentMessageTurn(env, parentTurnId);
+  await afterTurnClosedCheckpoint(env, sessionId, turn.request);
   logTurnEnd(turn);
   return [turn, nextTurn];
 }

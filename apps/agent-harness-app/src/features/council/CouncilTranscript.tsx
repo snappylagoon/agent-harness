@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from "react";
-import { CouncilQuestionStatus, CouncilRunMode, RunPhase, type CouncilQuestion, type CouncilRun } from "@agent-harness/plugin-council/Ui";
+import { CouncilQuestionStatus, RunPhase, isLegacyBackgroundRun, type CouncilQuestion, type CouncilRun } from "@agent-harness/plugin-council/Ui";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import { questionAskOf } from "../chat/ComposerContextMenuAsk";
 import { CouncilQuestionRow, CouncilStart, CouncilUserMessage } from "./CouncilRun";
@@ -54,7 +54,7 @@ export function useCouncilTranscript(sessionId: string, timelineId: string | nul
 export function CouncilTranscriptRows({ rows, sessionId, inline = false }: { readonly rows: readonly Activity[] | undefined; readonly sessionId: string; readonly inline?: boolean }) {
   return rows?.map((row) => {
     const body = row.kind === ActivityKind.Started ? <>
-      {row.run.mode === CouncilRunMode.Conversation ? null : <CouncilUserMessage id={row.id} text={row.run.focus} />}
+      {isLegacyBackgroundRun(row.run) ? <CouncilUserMessage id={row.id} text={row.run.focus} /> : null}
       <CouncilStart run={row.run} sessionId={sessionId} />
     </>
       : <CouncilQuestionRow run={row.run} question={row.question} sessionId={sessionId} />;

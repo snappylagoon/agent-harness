@@ -155,17 +155,17 @@ describe("the catalogue of the built-ins", () => {
     expect(rows().filter((row) => row.entry.confirm === true).map((row) => row.id).sort()).toEqual(["archive", "delete", "forget"]);
   });
 
-  test("the kinds follow the inventory: the client commands name an action, the actions a handler, /delegate a template", () => {
+  test("the kinds follow the inventory: the client commands name an action, the actions a handler, and no command is a prompt", () => {
     for (const { id, entry } of rows()) {
-      const body = entry.kind === CommandKind.Client ? entry.clientAction : entry.kind === CommandKind.Action ? entry.handler : entry.template;
+      const body = entry.kind === CommandKind.Client ? entry.clientAction : entry.handler;
       expect([id, body !== undefined]).toEqual([id, true]);
     }
-    expect(rows().filter((row) => row.entry.kind === CommandKind.Prompt).map((row) => row.id)).toEqual(["delegate"]);
     expect(kernel.root.commands.get("pwd")?.kind).toBe(CommandKind.Action);
     expect(kernel.root.commands.get("queue")?.clientAction).toBe(ClientAction.OpenQueue);
+    expect(kernel.root.commands.has("delegate")).toBe(false);
   });
 
-  test.each(["rename", "archive", "restore", "delete", "branch", "label", "regenerate", "retry", "new", "edit", "resume", "stop", "steer", "approve", "deny", "queue", "context", "cost", "usage", "model", "reasoning", "limits", "approvals", "settings", "remember", "forget", "memory", "labels", "attach", "files", "workspace", "pwd", "delegates", "skills", "tools", "plugins", "trace", "doctor", "explain", "help", "theme", "sidebar", "version", "test-chat-messages", "search", "delegate", "compact", "export"])("/%s is there", (name) => {
+  test.each(["rename", "archive", "restore", "delete", "branch", "label", "regenerate", "retry", "new", "edit", "resume", "stop", "steer", "approve", "deny", "queue", "context", "cost", "usage", "model", "reasoning", "limits", "approvals", "settings", "remember", "forget", "memory", "labels", "attach", "files", "workspace", "pwd", "delegates", "skills", "tools", "plugins", "trace", "doctor", "explain", "help", "theme", "sidebar", "version", "test-chat-messages", "search", "compact", "export"])("/%s is there", (name) => {
     expect(kernel.root.commands.has(name)).toBe(true);
   });
 

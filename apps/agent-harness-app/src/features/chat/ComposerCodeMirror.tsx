@@ -4,7 +4,8 @@ import type { ClipboardEvent, DragEvent, FocusEventHandler, KeyboardEvent, Mutab
 import { EditorCore } from "../editor/EditorCore";
 import type { ComposerBoxHandle } from "../editor/Controller";
 import { composerProfile } from "../editor/Profiles";
-import { attachmentCount, referenceCatalogue } from "../editor/Pills";
+import { attachmentCount, attachmentItems, referenceCatalogue } from "../editor/Pills";
+import type { AttachmentPillItem } from "../editor/Pills";
 import type { ReferenceCatalogue } from "../editor/ReferenceTokens";
 
 export type ComposerCodeMirrorProps = {
@@ -17,6 +18,7 @@ export type ComposerCodeMirrorProps = {
   readonly label: string;
   readonly autoFocus: boolean;
   readonly attachments: number;
+  readonly attachmentList?: readonly AttachmentPillItem[];
   readonly references?: ReferenceCatalogue;
   readonly aria: Readonly<Record<string, string | boolean | undefined>>;
   readonly handleRef: MutableRefObject<ComposerBoxHandle | null>;
@@ -28,9 +30,16 @@ export type ComposerCodeMirrorProps = {
   readonly onCompositionEnd: ReactEventHandler<HTMLElement>;
 };
 
-export default function ComposerCodeMirror({ value, onText, onCaret, onSubmit, placeholder, readOnly, label, autoFocus, attachments, references, aria, handleRef, onKeyDownCapture, onPasteCapture, onDropCapture, onBlur, onCompositionStart, onCompositionEnd }: ComposerCodeMirrorProps) {
+export default function ComposerCodeMirror({ value, onText, onCaret, onSubmit, placeholder, readOnly, label, autoFocus, attachments, attachmentList, references, aria, handleRef, onKeyDownCapture, onPasteCapture, onDropCapture, onBlur, onCompositionStart, onCompositionEnd }: ComposerCodeMirrorProps) {
   const profile = useMemo(() => composerProfile({ placeholder, readOnly }), [placeholder, readOnly]);
-  const extras = useMemo(() => [attachmentCount.of(attachments), ...(references === undefined ? [] : [referenceCatalogue.of(references)])], [attachments, references]);
+  const extras = useMemo(
+    () => [
+      attachmentCount.of(attachments),
+      ...(attachmentList === undefined ? [] : [attachmentItems.of(attachmentList)]),
+      ...(references === undefined ? [] : [referenceCatalogue.of(references)]),
+    ],
+    [attachments, attachmentList, references],
+  );
   const commands = useMemo(() => ({ onSubmit }), [onSubmit]);
   const attributes = {
     "aria-label": label,

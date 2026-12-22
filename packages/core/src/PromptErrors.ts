@@ -5,6 +5,15 @@ export const PromptErrorCode = {
 } as const;
 export type PromptErrorCode = (typeof PromptErrorCode)[keyof typeof PromptErrorCode];
 
+export const UserPromptErrorCode = {
+  NotFound: "user_prompt_not_found",
+  Invalid: "user_prompt_invalid",
+  Exists: "user_prompt_exists",
+  ReadOnly: "user_prompt_read_only",
+  NotConfigured: "user_prompts_not_configured",
+} as const;
+export type UserPromptErrorCode = (typeof UserPromptErrorCode)[keyof typeof UserPromptErrorCode];
+
 /** The most bytes one of the two system prompt files may hold (`system_prompt.set`). */
 export const SYSTEM_PROMPT_MAX_BYTES = 64 * 1024;
 

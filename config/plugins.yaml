@@ -115,7 +115,7 @@ plugins:
   - id: commands-sessions
     module: ./packages/plugin-commands/src/Sessions.ts   # /rename /archive /restore /delete /branch /label /regenerate /retry, and /new /edit /resume
   - id: commands-turns
-    module: ./packages/plugin-commands/src/Turns.ts   # /stop /steer /approve /deny /delegate, and /queue /context /cost /usage
+    module: ./packages/plugin-commands/src/Turns.ts   # /stop /steer /approve /deny /compact, and /queue /context /cost /usage
   - id: commands-memory
     module: ./packages/plugin-commands/src/Memory.ts   # /remember /forget, and /memory /labels
   - id: commands-files
@@ -126,12 +126,10 @@ plugins:
     module: ./packages/plugin-commands/src/Debug.ts   # /agents /skills /tools /plugins /trace /doctor /explain
   - id: commands-client
     module: ./packages/plugin-commands/src/Client.ts   # /help /theme /sidebar /version /search
-  # command files, one markdown file per command (config/commands/README.md; the folder holds the examples /review, /explain-file, /summarize, /commit-message, /test-plan); edits are followed live and a bad file is refused, the last good version stays.
-  # `directory` can be left out when `createHost({ commands })`, `agha serve --commands <dir>` or AGENT_HARNESS_COMMANDS_DIR names the user's folder.
-  # `workspace: true` also reads <working folder>/.commands of a session: untrusted content, and a session type must turn it on (commands.workspace).
-  - id: commands-directory
-    module: ./packages/plugin-commands/src/Directory.ts
-    options: { directory: config/commands, workspace: false }
+  # reusable user prompts (!name pills), one markdown file per prompt (config/user-prompts/README.md)
+  - id: user-prompts-directory
+    module: ./packages/plugin-prompts/src/UserDirectory.ts
+    options: { directory: config/user-prompts, workspace: false }
 
   # The search tools, registered once: memory with op search or read (the facts earlier sessions kept, docs/MEMORY.md),
   # and session with op search or read (what was said in earlier sessions, docs/AGENT_SESSIONS.md). They read the storage seam, for

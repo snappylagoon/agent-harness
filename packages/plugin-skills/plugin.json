@@ -8,7 +8,6 @@
   "experimental": false,
   "capabilities": [
     "contribute_tools",
-    "contribute_skills",
-    "contribute_commands"
+    "contribute_skills"
   ]
 }

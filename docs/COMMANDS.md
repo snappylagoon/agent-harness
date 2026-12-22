@@ -1,18 +1,15 @@
-# Commands
+# Commands and User Prompts
 
-A **command** is something a person starts by name, `/name`, in the chat: `/rename Quarterly review`, `/review src/a.ts`, `/queue`. It is never
-called by the model. Commands sit on the kernel's plugin system: a `commands` registry that plugins register entries in, a directory
-plugin that reads command files, and one built-in plugin per domain. The engine side (the registry, the resolver, the methods, the message gate)
-is described here; the composer's `/` and `$` pickers are the app's ([APP.md](APP.md)). The plan and its phases are in
-[specs/CHAT_COMPOSER_PLAN.md](specs/CHAT_COMPOSER_PLAN.md).
+A **command** is an engine or app operation a person runs by name, `/name`, in the chat: `/rename Quarterly review`, `/archive`, `/queue`. It is never called by the model and never starts a turn. Reusable prompt templates live separately in **User Prompts** (`ctx.userPrompts`, `user_prompts.*`), inserted into messages as `!name` (or `[name](prompt:name)` wikilink pills in CodeMirror).
 
-## Three kinds
+## Two command kinds (and separate User Prompts)
 
 | Kind | What it is | What `commands.run` does | Example |
 |---|---|---|---|
-| `prompt` | a template (a markdown file, or code) that expands into the message sent to the model | sends the expansion as a message, as `turns.start` does (queued when a turn is running) | `/review`, `/delegate` |
 | `action` | host code that does something with no model call, with the caller's rights | runs it, answers `{ ok, message, effects }` | `/rename`, `/archive`, `/pwd` |
 | `client` | something the app does (opens a view, changes a view setting) | answers `{ client_action, arguments }` for the app to perform | `/queue`, `/theme`, `/settings` |
+
+User Prompts (`!review`, `!delegate`, `/p:review`) are **not** commands: `commands.run` refuses prompt names as `command_not_found`, and prompts expand only when a message is sent through `turns.start` / `turns.steer` (via typed `references` or `expand_mentions: true`).
 
 The composer classifies command syntax before sending a message. Typed commands,
 Enter, Send and picker selections share `commands.run`; a fresh tab and staged
@@ -24,11 +21,8 @@ Non-command text and paths such as `/etc/hosts` follow the normal message path.
 `commands.run` uses `POST /api/v1/harness/commands/run` with optional `session_id`.
 The existing `POST /api/v1/harness/sessions/{session_id}/commands` URL remains an
 alternate route. Without a session, the same server resolver validates app
-commands (including arguments, permissions and confirmation); actions and prompt
-commands answer "Open a chat before running?" with no session or turn creation.
-Session-specific app actions may still say that their UI is unavailable until a
-chat is open. In a session, prompt commands expand and start through the command
-runner; only then does the host create their model request.
+commands (including arguments, permissions and confirmation); actions answer
+"Open a chat before running" with no session or turn creation.
 
 `/test-chat-messages` uses this ordinary command route, including in a fresh tab.
 It displays removable local Markdown/rich-block samples without saving
@@ -44,17 +38,16 @@ the plugins row, module and version that provides it. The id is the name a perso
 
 | Field | Meaning |
 |---|---|
-| `kind` | `prompt`, `action` or `client` (`CommandKind`) |
+| `kind` | `action` or `client` (`CommandKind`) |
 | `description`, `arguments` | what it does; the arguments, each `{ name, description, required, type, choices? }`, `type` one of `string`, `number`, `boolean`, `enum`, `session`, `file` |
 | `argumentHint` | the one-line form (`[title]`); left out: made from the arguments |
 | `access` | `read`, `write` or `admin` (`CommandAccess`): what the command may change |
 | `requires` | what the caller must be allowed to do to the session: `view`, `run` or `admin` (the access policy's actions); left out: from `access` |
 | `confirm` | the client asks "are you sure" first; the engine refuses the run until the request says `confirmed` |
 | `modelInvocable` | only `false` has a meaning: no command is offered to the model |
-| `template` | a `prompt` command's text, with `$ARGUMENTS`, `$1` to `$9` and `$name` |
 | `handler(values, context)` | an `action` command's code; `context` is `{ sessionId, caller, host }` and returns `{ ok, message, effects }` |
 | `clientAction` | a `client` command's id, which the app maps (the table below) |
-| `origin`, `override`, `name` | where it came from (`builtin`, `user`, `workspace`, `plugin`); whether a file replaces a built-in; the name when it is not the id |
+| `origin`, `name` | where it came from (`builtin`, `plugin`); the name when it is not the id |
 
 ## Resolution is a state machine
 
@@ -85,38 +78,26 @@ word may be quoted (`"two words"`), and a quote only starts a word, so an apostr
 the rest of the line (`/rename My new title`). Numbers, booleans (`true`, `yes`, `on`, `1`) and enums are checked; every problem is listed with the usage hint
 (`<file> [note]`). A prompt command that declares nothing takes free text for `$ARGUMENTS`; an action or client command that declares nothing takes none.
 
-**Templates** (`packages/plugin-commands/src/Template.ts`). `$ARGUMENTS` is the text after the name as typed, `$1` to `$9` its words (unquoted), `$name` a declared argument (empty when
+**Templates** (`packages/plugin-prompts/src/UserTemplate.ts`). `$ARGUMENTS` is the text after the prompt mention as typed, `$1` to `$9` its words (unquoted), `$name` a declared argument (empty when
 it was left out), `$$` a dollar sign. One pass: what a value holds is never expanded again, so an argument cannot smuggle a placeholder in. A `$word` that
 is no argument stays as written.
 
-**Names and collisions.** A name is lower case letters, digits, `-` and `_`, joined by `:` for a namespace. When two commands have one name the catalogue says
-which answers: an `override: true` file (never one of a working folder) first, then a built-in, then another plugin, then the user's files, then a working
-folder. The others are listed (`standing`: `shadowed` by an override, or `colliding`) and cannot run, so nothing is resolved silently. A built-in cannot be
-shadowed unless the file says `override: true`; the app shows the badge.
+**Names and collisions.** A name is lower case letters, digits, `-` and `_`, joined by `:` for a namespace. When two commands have one name, a built-in wins over a plugin command (`standing: colliding`). For User Prompts (`packages/plugin-prompts/src/UserResolve.ts`), an `override: true` file (never one of a working folder) wins first, then shipped examples, then plugins/bundles, then the user's files, then a working folder.
 
-## Command files
+## User Prompt files
 
-`@agent-harness/plugin-commands/Directory` (plugin `commands-directory`) reads a folder of markdown files. The file name is the command name, a subfolder is a
-namespace (`git/status.md` is `/git:status`), `README.md` is not a command. Front matter: `name`, `description`, `arguments` (a list of names, or tables with `name`,
-`description`, `required`, `type`, `choices`), `argument-hint`, `model`, `allowed-tools` (both recorded and shown, not applied to the turn in this phase),
-`confirm`, `override`. The body is the template. The examples are in `config/commands/` (`/review`, `/explain-file`, `/summarize`, `/commit-message`,
-`/test-plan`; the built-in `/explain <key>` explains a setting, so the file takes another name); `config/commands/README.md` shows the format.
+`@agent-harness/plugin-prompts/UserDirectory` (plugin `user-prompts-directory`) reads folders of reusable markdown prompts into `ctx.userPrompts`. The file name is the prompt name, a subfolder is a
+namespace (`git/status.md` is `!git:status`), `README.md` is not a prompt. Front matter: `name`, `description`, `arguments` (a list of names, or tables with `name`,
+`description`, `required`, `type`, `choices`), `argument-hint`, `override`. The body is the template. The shipped examples live in `config/user-prompts/` (`!review`, `!delegate`, `!explain-file`, `!summarize`, `!commit-message`,
+`!test-plan`); `config/user-prompts/README.md` shows the format.
 
-Plugin options: `directory` and `directories`, `prefix` (`team-` makes `/team-review`), `create` (make the folder when it is not there), `watch` (follow the folder even when the kernel does not watch: the desktop app's engine never does, and its row sets it, so a file dropped into the folder is a command at once), `workspace` (below). A folder
-that is not there has no commands and is not an error. While the kernel watches (or the row says `watch`), an edit, an addition or a removal is followed in place; a file that cannot be
-read is refused by name (`CommandRefused`, the event `commands/refused`, the console) and the last good version of it keeps serving; unmounting removes the
-commands. `createHost({ commands })`, `agha serve --commands <dir>` and `AGENT_HARNESS_COMMANDS_DIR` fill the `directory` of every row that names none: the desktop app sets
-it to `<app data>/commands`, and the row has `create: true`.
+Plugin options: `directory` and `directories`, `prefix` (`team-` makes `!team-review`), `create` (make the folder when it is not there), `watch` (follow the folder in place), `workspace` (below). Existing `<app data>/commands/*.md` files are migrated non-destructively into `<app data>/user-prompts` on startup when the new folder has not been populated yet.
 
-`@agent-harness/plugin-commands/Examples` (plugin `commands-examples`) registers the same five example files, embedded in the program, so the compiled sidecar has them
-with no folder to ship. Leave the row out to have none.
+`@agent-harness/plugin-prompts/UserExamples` (plugin `user-prompts-examples`) registers the six shipped example prompts, embedded in the program, so the compiled sidecar has them with no folder to ship.
 
-### The working folder's commands (untrusted)
+### The working folder's prompts (untrusted)
 
-With `workspace: true` the directory plugin also provides the `commandsWorkspace` seam, which reads `<working folder>/.commands` of a session (the folder the file
-tools work in). That content can hold prompt-injection text, so it is off twice over: the plugin option is false by default, and a session reads it only when its
-settings say `commands.workspace: true` (a session type's, which a session cannot turn on itself). Such commands are `origin: workspace` and the app must show
-it. They are read at each list or run, never registered, never override anything.
+With `workspace: true` the directory plugin also provides the `userPromptsWorkspace` seam, which reads `<working folder>/.prompts` (and legacy `<working folder>/.commands`) of a session. That content can hold prompt-injection text, so it is off twice over: the plugin option is false by default, and a session reads it only when its settings say `userPrompts.workspace: true`. Such prompts are `origin: workspace` and carry an "untrusted" badge.
 
 ## The built-in commands
 
@@ -126,7 +107,7 @@ nothing else, so it never gains a right; what the engine refuses (a widening of 
 | Plugin | Commands |
 |---|---|
 | `Sessions` | actions `/rename [title]` (a title is a person's own rename, with none the automatic title now: both are `sessions.operations.run` of the title operation), `/export [md\|json] [name]` (the transcript into the working folder, `sessions.export`), `/archive` (confirm), `/restore`, `/delete` (confirm), `/branch`, `/label key=value`, `/regenerate`, `/retry`; client `/new [model]`, `/edit`, `/resume <session>` |
-| `Turns` | actions `/stop`, `/steer <text>`, `/approve`, `/deny`, `/compact [instructions]` (summarise the history now, `sessions.operations.run` of the session summary, answers `Compacted: 12.4k -> 3.1k tokens`); client `/queue`, `/context`, `/cost`, `/usage`; prompt `/delegate <task>` |
+| `Turns` | actions `/stop`, `/steer <text>`, `/approve`, `/deny`, `/compact [instructions]` (summarise the history now, `sessions.operations.run` of the session summary, answers `Compacted: 12.4k -> 3.1k tokens`); client `/queue`, `/context`, `/cost`, `/usage` |
 | `Models` | actions `/model <name>`, `/reasoning <level>` (the session labels `model` and `reasoning`), `/limits steps <n\|off>`, `/approvals <ask\|read\|write\|delete>` (the session settings layer); client `/settings` |
 | `Memory` | actions `/remember <text>`, `/forget <text>` (confirm); client `/memory`, `/labels` |
 | `Files` | action `/pwd`; client `/attach`, `/files`, `/workspace` |
@@ -238,14 +219,16 @@ The kinds are `TextSourceKind` (`packages/protocol/src/TextSourceKind.ts`: `skil
 
 ## Composer triggers
 
-| Typed | Trigger | Filter | Inserts on choice |
+| Typed | Trigger | Filter | Inserts on choice (CodeMirror / textarea) |
 |---|---|---|---|
-| `/` + query | Slash (draft start, or after whitespace when the query is empty or starts a known name) | commands and skills, in groups | command: `/name ` (runs when it needs no arguments); skill: `$name ` |
-| `/skill:q` | Slash | skills only, query `q` | `$name ` |
-| `/cmd:q`, `/command:q`, `/commands:q` | Slash | commands only | as above |
-| `$q` | Skills | skills | `$name ` |
-| `@q` | Mention (a word start, anywhere) | files and folders | `@path ` |
-| `@file:q` / `@folder:q` | Mention | files / folders | `@path ` |
+| `/` + query | Slash | **Skills → Prompts → Commands**, in that exact group order | skill: `[name](skill:name) ` / `$name `; prompt: `[name](prompt:name) ` / `!name `; command: `/name ` (runs when it needs no arguments) |
+| `/s:q`, `/skill:q`, `/skills:q` | Slash | skills only, query `q` | `[name](skill:name) ` / `$name ` |
+| `/p:q`, `/prompt:q`, `/prompts:q` | Slash | prompts only, query `q` | `[name](prompt:name) ` / `!name ` |
+| `/c:q`, `/cmd:q`, `/command:q`, `/commands:q` | Slash | commands only, query `q` | `/name ` (or runs) |
+| `/f:q`, `/file:q`, `/folder:q` | Slash | staged & session attachments + workspace files/folders | `[name](attachment:id) `, `[base](file:path) `, `[base/](folder:path) ` / `@path ` |
+| `$q` | Skills | skills | `[name](skill:name) ` / `$name ` |
+| `!q` | Prompts | prompts | `[name](prompt:name) ` / `!name ` |
+| `@q`, `@file:q`, `@folder:q` | Mention | attachments, files and folders | `[name](attachment:id) `, `[base](file:path) `, `[base/](folder:path) ` / `@path ` |
 
 In the open picker Enter picks the highlighted row and never sends it; while the list loads Enter is held; with no row it sends the text as typed. `$HOME` and `$1` (all upper-case, digits or `_`) are shell text and open nothing. A skill chosen from `/` leaves `$name ` in the box, so the expansion below still works. An unknown prefix (`/foo:bar`) is an ordinary query. A path is inserted absolute, in quotes when it has a space; an email (`a@b`) never opens the picker. `@path` is not expanded on the server: it stays text, and the agent's file tools reach the same folders. The `@` list is `files.find` ([FILES.md](FILES.md), "Finding files by name"): in a chat it searches the session's workspace and shared folders, in a project its own folder and repos, and a project never shows another's files.
 

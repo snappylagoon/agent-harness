@@ -9,6 +9,9 @@ import {
   DEFAULT_COMMANDS_DISABLED,
   DEFAULT_COMMANDS_ENABLED,
   DEFAULT_COMMANDS_WORKSPACE,
+  DEFAULT_USER_PROMPTS_DISABLED,
+  DEFAULT_USER_PROMPTS_ENABLED,
+  DEFAULT_USER_PROMPTS_WORKSPACE,
   DEFAULT_QUEUE_DEPTH,
   DEFAULT_QUEUE_EDIT_LEASE_SECONDS,
   DEFAULT_QUEUE_TTL_SECONDS,
@@ -140,6 +143,9 @@ export function codeDefaults(): ReadonlyMap<string, unknown> {
     out.set("commands.enabled", DEFAULT_COMMANDS_ENABLED);
     out.set("commands.disabled", DEFAULT_COMMANDS_DISABLED);
     out.set("commands.workspace", DEFAULT_COMMANDS_WORKSPACE);
+    out.set("userPrompts.enabled", DEFAULT_USER_PROMPTS_ENABLED);
+    out.set("userPrompts.disabled", DEFAULT_USER_PROMPTS_DISABLED);
+    out.set("userPrompts.workspace", DEFAULT_USER_PROMPTS_WORKSPACE);
     out.set("notes.enabled", DEFAULT_NOTES_ENABLED);
     out.set("delegation.review", DEFAULT_DELEGATION_REVIEW);
     flatten("files", FILES_DEFAULTS, out);

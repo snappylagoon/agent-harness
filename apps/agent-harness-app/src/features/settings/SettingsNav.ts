@@ -19,7 +19,7 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "types", label: "Sessions", about: "Session types, operations, archived sessions, and hook notifications, sounds and scripts.", group: "General", operator: false },
   { id: "projects", label: "Projects", about: "Projects: a folder of its own and one or many repos, with the branch and remotes git finds in each.", group: "General", operator: true },
   { id: "models", label: "Models", about: "The models, the providers that serve them and the provider models between the two: add one, change one, test a connection. Your changes are kept in your own file; the shipped rows stay as they are.", group: "AI", operator: true },
-  { id: "prompts", label: "Prompts", about: "Your own reusable prompts: write one, import one, or export one. They run as /name in the composer.", group: "AI", operator: true },
+  { id: "prompts", label: "Prompts", about: "Your own reusable prompts: write one, import one, or export one. Reference them as !name pills in the composer.", group: "AI", operator: true },
   { id: "tools", label: "Tools", about: "The tools the model can call.", group: "AI", operator: true },
   { id: "skills", label: "Skills", about: "The skills the model can use, and where they come from.", group: "AI", operator: true },
   { id: "mcp", label: "MCP servers", about: "Servers whose tools the model can use. A tool asks before it runs unless its server says it only reads and you trust that.", group: "AI", operator: true },

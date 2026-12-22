@@ -1,18 +1,18 @@
 import type { LucideIcon } from "lucide-react";
 import { isRefusal } from "../../lib/Errors";
-import { SkillIcon } from "../kinds/KindIcons";
+import { PromptIcon, SkillIcon } from "../kinds/KindIcons";
 import { disabledReason, originLabel } from "../chat/AgentPicker";
 import { useSkillList, useToolList } from "../chat/Menus";
 import { sessionSearchText } from "../palette/Palette";
 import { scopeBadge } from "../settings/ScriptBadges";
 import { sortProfiles, modeLabel } from "../settings/BrowserProfiles";
 import type { ProfileRow } from "../settings/BrowserProfiles";
-import { useAgentList, useBrowserProfileList, useMcpServerList, usePromptList, useSessionList, useSessionTypeList } from "./Hooks";
+import { useAgentList, useBrowserProfileList, useMcpServerList, usePromptList, useSessionList, useSessionTypeList, useUserPromptCatalogue } from "./Hooks";
 import { useLabels } from "../labels/Labels";
 import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 
 
-export const PICKER_KINDS = ["sessions", "agents", "prompts", "skills", "mcp", "tools", "session_types", "browser_profiles"] as const;
+export const PICKER_KINDS = ["sessions", "agents", "prompts", "user_prompts", "skills", "mcp", "tools", "session_types", "browser_profiles"] as const;
 export type PickerKind = (typeof PICKER_KINDS)[number];
 
 export type PickerItem = {
@@ -64,6 +64,24 @@ export const KINDS: Readonly<Record<PickerKind, KindDescriptor>> = {
     useItems: () => {
       const labels = useLabels(LabelTargetKind.Prompt);
       return itemsOf(usePromptList(), (one) => ({ id: one.id, label: one.id, description: one.description, searchText: joined(one.id, one.description, labels.searchText(one.id)) }), promptsOff);
+    },
+  },
+  user_prompts: {
+    noun: "prompt",
+    icon: PromptIcon,
+    useItems: () => {
+      const labels = useLabels(LabelTargetKind.Prompt);
+      return itemsOf(
+        useUserPromptCatalogue(),
+        (one) => ({
+          id: one.name,
+          label: `!${one.name}`,
+          description: one.description,
+          badge: one.origin,
+          searchText: joined(one.name, one.description, labels.searchText(one.id)),
+          ...(one.enabled ? {} : { disabledReason: one.disabledReason ?? "disabled" }),
+        }),
+      );
     },
   },
   skills: {

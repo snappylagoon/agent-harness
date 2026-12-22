@@ -117,7 +117,7 @@ async function promptLine(io: Io, prompt: string): Promise<{ readonly line: stri
   return got === "interrupted" ? { line: null, interrupted: true } : { line: got, interrupted: false };
 }
 
-async function runSlashCommand(ctx: Context, sessionId: string, line: string, options: TurnOptions): Promise<TurnResult | null> {
+async function runSlashCommand(ctx: Context, sessionId: string, line: string, _options: TurnOptions): Promise<TurnResult | null> {
   const space = line.search(/\s/);
   const name = space === -1 ? line : line.slice(0, space);
   const rest = space === -1 ? "" : line.slice(space).trim();
@@ -129,12 +129,6 @@ async function runSlashCommand(ctx: Context, sessionId: string, line: string, op
     case "client":
       ctx.note(`done by the app: ${result.command} has no effect in the CLI`);
       return null;
-    default:
-      if (result.turn === null) {
-        ctx.note(`queued behind the turn in flight (${result.waitingOn?.queueDepth ?? "?"} waiting)`);
-        return null;
-      }
-      return followTurn(ctx, sessionId, result.turn.id, { onApproval: options.onApproval, ...(options.timeoutSeconds === undefined ? {} : { timeoutSeconds: options.timeoutSeconds }) });
   }
 }
 

@@ -20,9 +20,9 @@
     "@agent-harness/core": "workspace:*",
     "@agent-harness/kernel": "workspace:*",
     "@agent-harness/plugin-agents": "workspace:*",
-    "@agent-harness/plugin-commands": "workspace:*",
     "@agent-harness/plugin-mcp": "workspace:*",
     "@agent-harness/plugin-projects": "workspace:*",
+    "@agent-harness/plugin-prompts": "workspace:*",
     "@agent-harness/plugin-skills": "workspace:*",
     "fflate": "0.8.2",
     "zod": "^4.6.7"

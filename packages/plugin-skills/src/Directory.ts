@@ -1,5 +1,5 @@
-import { CommandAccess, CommandKind, CommandOrigin, LastGoodPhase, LastGoodSet, Service, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
-import type { Context, ICommandEntry, ISkillEntry } from "@agent-harness/kernel";
+import { LastGoodPhase, LastGoodSet, Service, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
+import type { Context, ISkillEntry } from "@agent-harness/kernel";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -433,31 +433,8 @@ function entryOf(skill: AiSkill, shell?: SkillShell, origin?: ExternalSkillOrigi
   };
 }
 
-function commandOf(skill: AiSkill, shell?: SkillShell): ICommandEntry {
-  return {
-    kind: CommandKind.Prompt,
-    description: skill.description,
-    access: CommandAccess.Read,
-    origin: CommandOrigin.Plugin,
-    modelInvocable: false,
-    version: skillHash(skill),
-    template: skill.template,
-    expand: ({ raw, sessionId }) => aiSkillInvoke(skill, { arguments: raw, appendArguments: true, ...(sessionId === undefined ? {} : { sessionId }), ...(shell === undefined ? {} : { shell }) }),
-    ...(skill.argumentHint === null ? {} : { argumentHint: skill.argumentHint }),
-    ...(skill.allowedTools === null ? {} : { allowedTools: skill.allowedTools }),
-  };
-}
-
 export function registerSkill(ctx: Context, skill: AiSkill, id: string, shell?: SkillShell, origin?: ExternalSkillOrigin): () => void {
-  const removes = [ctx.skills.register(id, entryOf(skill, shell, origin), ctx)];
-  if (skill.userInvocable) {
-    removes.push(ctx.commands.register(id, { ...commandOf(skill, shell), name: id }, ctx));
-  }
-  return () => {
-    for (const remove of removes.splice(0)) {
-      remove();
-    }
-  };
+  return ctx.skills.register(id, entryOf(skill, shell, origin), ctx);
 }
 
 export class SkillsFiles extends Service {
@@ -567,8 +544,8 @@ export function recordSkillReloads(ctx: Context, loaded: readonly { readonly fol
 
 export default definePlugin<ISkillsDirectoryOptions>({
   name: "skills-directory",
-  inject: ["skills", "commands"],
-  capabilities: [PluginCapability.ContributeSkills, PluginCapability.ContributeCommands],
+  inject: ["skills"],
+  capabilities: [PluginCapability.ContributeSkills],
   apply(ctx, options) {
     const shell = options.dynamicContext === undefined ? undefined : skillShell(options.dynamicContext);
     const configured = [...(options.directory === undefined ? [] : [options.directory]), ...(options.directories ?? [])];

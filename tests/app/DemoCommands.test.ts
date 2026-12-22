@@ -16,15 +16,17 @@ const setup = async () => {
 };
 
 describe("the demo lists", () => {
-  test("commands: every kind and origin, the ones that are off say why, and a colliding file is listed beside the built-in", async () => {
+  test("commands are only action and client; userPrompts holds shipped, user and workspace prompts", async () => {
     const { client, sessionId } = await setup();
     const { items } = await client.commands.list({ sessionId });
-    expect(new Set(items.map((item) => item.kind))).toEqual(new Set(["prompt", "action", "client"]));
-    expect(new Set(items.map((item) => item.origin))).toEqual(new Set(["builtin", "plugin", "user", "workspace"]));
-    expect(items.find((item) => item.name === "triage")).toMatchObject({ origin: "workspace", enabled: false, disabledReason: "workspace_off" });
-    expect(items.filter((item) => item.name === "rename").map((item) => item.standing)).toEqual(["active", "colliding"]);
+    expect(new Set(items.map((item) => item.kind))).toEqual(new Set(["action", "client"]));
+    expect(new Set(items.map((item) => item.origin))).toEqual(new Set(["builtin"]));
     expect(items.find((item) => item.name === "delete")).toMatchObject({ confirm: true });
-    expect(items.find((item) => item.name === "git:status")).toMatchObject({ namespace: "git" });
+
+    const { items: prompts } = await client.userPrompts.list({ sessionId });
+    expect(new Set(prompts.map((item) => item.origin))).toEqual(new Set(["shipped", "user", "workspace"]));
+    expect(prompts.find((item) => item.name === "triage")).toMatchObject({ origin: "workspace", enabled: false, disabledReason: "workspace_off" });
+    expect(prompts.find((item) => item.name === "git:status")).toMatchObject({ namespace: "git" });
   });
 
   test("/delegates is the client command open_delegates, and /agents and /agent are gone", async () => {
@@ -71,27 +73,23 @@ describe("running a demo command", () => {
     expect(await client.commands.run({ sessionId, command: "theme", arguments: "dark" })).toMatchObject({ kind: "client", clientAction: "set_theme", arguments: { mode: "dark" } });
   });
 
-  test("a prompt command sends its expansion: a turn starts with it, and a running turn queues it", async () => {
-    const { client, sessionId } = await setup();
-    const first = await client.commands.run({ sessionId, command: "review", arguments: "src/a.ts" });
-    expect(first).toMatchObject({ kind: "prompt", text: expect.stringContaining("src/a.ts"), queued: false });
-    if (first.kind !== "prompt") {
-      throw new Error("a prompt");
-    }
+  test("a prompt is expanded through turns.start (!review), never through commands.run", async () => {
+    const { client, sessionId, failure } = await setup();
+    expect((await failure(client.commands.run({ sessionId, command: "review", arguments: "src/a.ts" }))).code).toBe("command_not_found");
+    const first = await client.turns.start({ sessionId, message: "!review src/a.ts", expandMentions: true });
     expect((await client.turns.get({ sessionId, turnId: first.turn!.id })).turn.state).toBeDefined();
-    expect(await client.commands.run({ sessionId, command: "summarize", arguments: "" })).toMatchObject({ kind: "prompt", queued: true });
   });
 
   test.each([
     ["an unknown command gives suggestions", "renmae", "", false, "command_not_found"],
-    ["a command that is off", "triage", "", false, "command_disabled"],
+    ["a prompt name is not a command", "triage", "", false, "command_not_found"],
     ["a required argument missing", "steer", "", false, "command_invalid_arguments"],
     ["a command that asks for confirmation", "delete", "", false, "command_needs_confirmation"],
   ])("%s", async (_what, command, args, confirmed, code) => {
     const { client, sessionId, failure } = await setup();
     const out = await failure(client.commands.run({ sessionId, command, arguments: args, confirmed }));
     expect(out.code).toBe(code);
-    if (code === "command_not_found") {
+    if (command === "renmae") {
       expect(out.details).toMatchObject({ suggestions: ["rename"] });
     }
   });
@@ -145,21 +143,22 @@ describe("the demo's /compact, /export, /rename and $skill mentions", () => {
     expect(await client.commands.run({ sessionId, command: "export", arguments: "../x" })).toMatchObject({ ok: false, message: expect.stringMatching(/plain file name/) });
   });
 
-  test.each<[name: string, message: string, appended: string[]]>([
-    ["a demo skill", "use $house-style", ["house-style"]],
-    ["two skills, once each", "$release-notes $house-style $release-notes", ["release-notes", "house-style"]],
+  test.each<[name: string, message: string, appended: { kind: string; name: string }[]]>([
+    ["a demo skill", "use $house-style", [{ kind: "skill", name: "house-style" }]],
+    ["a demo prompt and skill", "!review $house-style", [{ kind: "prompt", name: "review" }, { kind: "skill", name: "house-style" }]],
+    ["two skills, once each", "$release-notes $house-style $release-notes", [{ kind: "skill", name: "release-notes" }, { kind: "skill", name: "house-style" }]],
     ["a skill that needs an input stays a word", "$pdf-report", []],
     ["a number, an unknown name and the escape stay literal", "$5 $nope $$house-style", []],
-  ])("a message with expand_commands: %s", async (_name, message, appended) => {
+  ])("a message with expand_mentions: %s", async (_name, message, appended) => {
     const { client, sessionId } = await setup();
-    const started = await client.turns.start({ sessionId, message, expandCommands: true });
+    const started = await client.turns.start({ sessionId, message, expandMentions: true });
     const turn = await client.turns.get({ sessionId, turnId: started.turn!.id });
     const user = turn.messages.find((stored) => (stored.message.role as unknown as string) === "user")!.message.content as unknown as { text: string; source?: { kind: string; name: string } }[];
     expect(user[0]!.text).toBe(message);
-    expect(user.slice(1).map((part) => part.source)).toEqual(appended.map((name) => ({ kind: "skill", name })));
+    expect(user.slice(1).map((part) => part.source)).toEqual(appended);
   });
 
-  test("without expand_commands a mention is only text", async () => {
+  test("without expand_mentions a mention is only text", async () => {
     const { client, sessionId } = await setup();
     const started = await client.turns.start({ sessionId, message: "use $house-style" });
     const turn = await client.turns.get({ sessionId, turnId: started.turn!.id });

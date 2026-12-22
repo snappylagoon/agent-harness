@@ -259,8 +259,6 @@ export function contextView(out: Awaited<ReturnType<IHost["measureContext"]>>): 
 
 export function commandRunView(out: Awaited<ReturnType<IHost["runCommand"]>>): Record<string, unknown> {
   switch (out.kind) {
-    case "prompt":
-      return { kind: out.kind, command: out.command, text: out.text, ...out.sent };
     case "action":
     case "client":
       return { ...out };

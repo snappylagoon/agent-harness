@@ -4,12 +4,9 @@ import type { CommandValues, ICommandContext, ICommandEntry, ICommandOutcome } f
 
 import { ParsedKind, parseArgumentObject, parseArguments } from "./Arguments";
 import type { ArgumentProblem } from "./Arguments";
-import { expandTemplate } from "./Template";
-
 
 export const CommandStanding = {
   Active: "active",
-  Shadowed: "shadowed",
   Colliding: "colliding",
 } as const;
 export type CommandStanding = (typeof CommandStanding)[keyof typeof CommandStanding];
@@ -28,8 +25,14 @@ export interface ICommandRow extends ICommandSource {
 }
 
 const nameOf = (source: ICommandSource): string => source.entry.name ?? source.id;
-
 const originOf = (entry: ICommandEntry): CommandOrigin => entry.origin ?? CommandOrigin.Plugin;
+
+const ORIGIN_CLAIM: Readonly<Record<CommandOrigin, number>> = {
+  [CommandOrigin.Builtin]: 1,
+  [CommandOrigin.Plugin]: 2,
+};
+
+const claim = (source: ICommandSource): number => ORIGIN_CLAIM[originOf(source.entry)];
 
 export function buildCatalogue(sources: readonly ICommandSource[]): ICommandRow[] {
   const winners = new Map<string, ICommandSource>();
@@ -43,41 +46,23 @@ export function buildCatalogue(sources: readonly ICommandSource[]): ICommandRow[
   return sources.map((source) => {
     const name = nameOf(source);
     const winner = winners.get(name)!;
-    const standing =
-      winner === source ? CommandStanding.Active : claim(winner) === OVERRIDE && claim(source) !== OVERRIDE ? CommandStanding.Shadowed : CommandStanding.Colliding;
+    const standing = winner === source ? CommandStanding.Active : CommandStanding.Colliding;
     const cut = name.lastIndexOf(":");
     return { ...source, name, namespace: cut < 0 ? null : name.slice(0, cut), origin: originOf(source.entry), standing };
   });
 }
 
-const OVERRIDE = 0;
-
-const ORIGIN_CLAIM: Readonly<Record<CommandOrigin, number>> = {
-  [CommandOrigin.Builtin]: 1,
-  [CommandOrigin.Plugin]: 2,
-  [CommandOrigin.User]: 3,
-  [CommandOrigin.Workspace]: 4,
-};
-
-function claim(source: ICommandSource): number {
-  const origin = originOf(source.entry);
-  return origin !== CommandOrigin.Workspace && source.entry.override === true ? OVERRIDE : ORIGIN_CLAIM[origin];
-}
-
 export interface ICommandPolicy {
   readonly enabled: readonly string[];
   readonly disabled: readonly string[];
-  readonly workspace: boolean;
 }
 
-export const DEFAULT_COMMAND_POLICY: ICommandPolicy = { enabled: ["*"], disabled: [], workspace: false };
+export const DEFAULT_COMMAND_POLICY: ICommandPolicy = { enabled: ["*"], disabled: [] };
 
 export const DisabledReason = {
   NotEnabled: "not_enabled",
   Disabled: "disabled",
-  WorkspaceOff: "workspace_off",
   Colliding: "colliding",
-  Shadowed: "shadowed",
   Malformed: "malformed",
 } as const;
 export type DisabledReason = (typeof DisabledReason)[keyof typeof DisabledReason];
@@ -87,8 +72,6 @@ export function disabledReason(row: ICommandRow, policy: ICommandPolicy): Disabl
   switch (standing) {
     case CommandStanding.Colliding:
       return DisabledReason.Colliding;
-    case CommandStanding.Shadowed:
-      return DisabledReason.Shadowed;
     case CommandStanding.Active:
       break;
     default:
@@ -96,9 +79,6 @@ export function disabledReason(row: ICommandRow, policy: ICommandPolicy): Disabl
   }
   if (commandBody(row.entry) === null) {
     return DisabledReason.Malformed;
-  }
-  if (row.origin === CommandOrigin.Workspace && !policy.workspace) {
-    return DisabledReason.WorkspaceOff;
   }
   if (commandNameMatchesAny(policy.disabled, row.name)) {
     return DisabledReason.Disabled;
@@ -124,15 +104,12 @@ export function requiresOf(entry: ICommandEntry): CommandRequires {
 }
 
 export type CommandBody =
-  | { readonly kind: typeof CommandKind.Prompt; readonly template: string }
   | { readonly kind: typeof CommandKind.Action; readonly handler: NonNullable<ICommandEntry["handler"]> }
   | { readonly kind: typeof CommandKind.Client; readonly clientAction: string };
 
 export function commandBody(entry: ICommandEntry): CommandBody | null {
   const kind = entry.kind;
   switch (kind) {
-    case CommandKind.Prompt:
-      return entry.template === undefined ? null : { kind, template: entry.template };
     case CommandKind.Action:
       return entry.handler === undefined ? null : { kind, handler: entry.handler };
     case CommandKind.Client:
@@ -143,7 +120,6 @@ export function commandBody(entry: ICommandEntry): CommandBody | null {
 }
 
 export type CommandPlan =
-  | { readonly kind: typeof CommandKind.Prompt; readonly text: string; readonly argumentKeys: readonly string[] }
   | { readonly kind: typeof CommandKind.Action; readonly values: CommandValues; readonly handler: (values: CommandValues, context: ICommandContext) => ICommandOutcome | Promise<ICommandOutcome> }
   | { readonly kind: typeof CommandKind.Client; readonly clientAction: string; readonly values: CommandValues };
 
@@ -172,7 +148,6 @@ export interface IResolveInput {
   readonly policy: ICommandPolicy;
   readonly permits: (requires: CommandRequires) => boolean;
   readonly confirmed: boolean;
-  readonly sessionId?: string;
 }
 
 const SUGGESTIONS = 5;
@@ -210,14 +185,8 @@ function lookup(name: string, catalogue: readonly ICommandRow[]): ICommandRow | 
   return named.find((row) => row.standing === CommandStanding.Active) ?? named[0];
 }
 
-function planOf(row: ICommandRow, body: CommandBody, parsed: { readonly values: CommandValues; readonly raw: string; readonly words: readonly string[] }, sessionId: string | undefined): CommandPlan {
+function planOf(body: CommandBody, parsed: { readonly values: CommandValues }): CommandPlan {
   switch (body.kind) {
-    case CommandKind.Prompt:
-      return {
-        kind: CommandKind.Prompt,
-        text: row.entry.expand !== undefined ? row.entry.expand({ raw: parsed.raw, ...(sessionId === undefined ? {} : { sessionId }) }) : expandTemplate(body.template, { raw: parsed.raw, words: parsed.words, values: parsed.values, declared: (row.entry.arguments ?? []).map((one) => one.name) }),
-        argumentKeys: Object.keys(parsed.values),
-      };
     case CommandKind.Action:
       return { kind: CommandKind.Action, values: parsed.values, handler: body.handler };
     case CommandKind.Client:
@@ -256,5 +225,5 @@ export function resolveCommand(input: IResolveInput): Resolution {
   if (body === null) {
     return { kind: ResolutionKind.Disabled, command: row, why: DisabledReason.Malformed };
   }
-  return { kind: ResolutionKind.Resolved, command: row, plan: planOf(row, body, parsed, input.sessionId) };
+  return { kind: ResolutionKind.Resolved, command: row, plan: planOf(body, parsed) };
 }

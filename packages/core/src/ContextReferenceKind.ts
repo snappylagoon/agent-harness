@@ -1,9 +1,18 @@
 export const ContextReferenceKind = {
   Skill: "skill",
+  Prompt: "prompt",
   File: "file",
   Folder: "folder",
+  Attachment: "attachment",
   Image: "image",
 } as const;
 export type ContextReferenceKind = (typeof ContextReferenceKind)[keyof typeof ContextReferenceKind];
 
-export const CONTEXT_REFERENCE_KINDS = [ContextReferenceKind.Skill, ContextReferenceKind.File, ContextReferenceKind.Folder, ContextReferenceKind.Image] as const;
+export const CONTEXT_REFERENCE_KINDS = [
+  ContextReferenceKind.Skill,
+  ContextReferenceKind.Prompt,
+  ContextReferenceKind.File,
+  ContextReferenceKind.Folder,
+  ContextReferenceKind.Attachment,
+  ContextReferenceKind.Image,
+] as const;

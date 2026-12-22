@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./Directory": "./src/Directory.ts",
     "./Tools": "./src/Tools.ts",
+    "./UserDirectory": "./src/UserDirectory.ts",
+    "./UserExamples": "./src/UserExamples.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

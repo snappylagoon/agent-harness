@@ -43,7 +43,7 @@ test("Markdown images load only after the viewer is opened", async () => {
 });
 test("a long picker label owns truncation and the tooltip trigger, separately from badges", () => {
   const name = 'principle-subtract-before-you-add-with-a-very-long-name';
-  const ui = render(<RowView row={{ id: 'command:test', kind: RowKind.Command, name, namespace: null, description: 'description', hint: '[arguments]', badge: 'prompt', origin: 'plugin', confirm: false, path: '', requiredArguments: 0, selectable: true, reason: null }} />);
+  const ui = render(<RowView row={{ id: 'command:test', kind: RowKind.Command, name, namespace: null, description: 'description', hint: '[arguments]', badge: 'action', origin: 'plugin', confirm: false, path: '', requiredArguments: 0, selectable: true, reason: null }} />);
   const label = ui.container.querySelector('[data-slot=picker-item-label]')!;
   expect(label.textContent).toBe('/' + name);
   expect(label.classList.contains('fade-text')).toBe(true);

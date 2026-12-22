@@ -61,7 +61,23 @@ export class FileCopies {
         content.push(part);
       }
     }
-    return AiMessageSchema.parse({ id: message.id, role: message.role, content, caller: message.caller });
+    const references =
+      message.references === undefined
+        ? undefined
+        : await Promise.all(
+            message.references.map(async (ref) => {
+              if (ref.kind !== "attachment" && ref.kind !== "image") return ref;
+              const copied = this.copies.get(ref.id) ?? (await this.idFor(ref.id));
+              return copied === null ? ref : { ...ref, id: copied };
+            }),
+          );
+    return AiMessageSchema.parse({
+      id: message.id,
+      role: message.role,
+      content,
+      caller: message.caller,
+      ...(references === undefined ? {} : { references }),
+    });
   }
 
   async json<T extends Json>(value: T): Promise<T> {

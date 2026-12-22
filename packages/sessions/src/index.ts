@@ -67,8 +67,8 @@ export type { IProjectPersonRepository, IProjectRepository, ISessionProjectRepos
 export type { ISessionFolderRepository } from "./repositories/SessionFolders";
 export type { ISessionSettingsRepository } from "./repositories/SessionSettings";
 export { ConfigLayer, emitConfigChange } from "./Hooks";
-export { CommandExpansionKind, SkillExpansionKind, expandSkillMentions } from "./Commands";
-export type { CommandExpansion, CommandExpansionNote, ICommandGate, SkillExpansion, SkillExpansionNote } from "./Commands";
+export { PromptExpansionKind, SkillExpansionKind, expandPromptMentions, expandSkillMentions } from "./Commands";
+export type { ICommandGate, PromptExpansion, PromptExpansionNote, PromptRendered, SkillExpansion, SkillExpansionNote } from "./Commands";
 export { SessionEventKind } from "./Events";
 export { describeSeparator, type IWorkspaceProbe, type TurnSeparator, type WorkspaceFolderFact } from "./Separators";
 

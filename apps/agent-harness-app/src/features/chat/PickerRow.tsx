@@ -5,7 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { Tip } from "../sidebar/Tip";
 import { Badge } from "@/components/ui/badge";
 import { FileKindIcon } from "../kinds/FileKindIcon";
-import { CommandIcon, PathKind, SkillIcon } from "../kinds/KindIcons";
+import { CommandIcon, PathKind, PromptIcon, SkillIcon } from "../kinds/KindIcons";
 import { KIND_LABEL, RowKind } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
 
@@ -14,8 +14,11 @@ export function RowView({ row }: { row: PickerRow }) {
   switch (row.kind) {
     case RowKind.Command:
       return <NameRow row={row} prefix="/" Icon={CommandIcon} />;
+    case RowKind.Prompt:
+      return <NameRow row={row} prefix="!" Icon={PromptIcon} />;
     case RowKind.Skill:
       return <NameRow row={row} prefix="$" Icon={SkillIcon} />;
+    case RowKind.Attachment:
     case RowKind.File:
     case RowKind.Folder:
       return <PathRow row={row} />;
@@ -53,7 +56,7 @@ function NameRow({ row, prefix, Icon }: { row: PickerRow; prefix: string; Icon: 
           <Badge variant="destructive" title="From the working folder: its text is not trusted">
             untrusted
           </Badge>
-        ) : row.origin === "builtin" || row.origin === "" ? null : (
+        ) : row.origin === "builtin" || row.origin === "shipped" || row.origin === "" ? null : (
           <Badge variant="outline">{row.origin}</Badge>
         )}
         {row.badge === "" ? null : <Badge variant="secondary">{KIND_LABEL[row.badge]}</Badge>}

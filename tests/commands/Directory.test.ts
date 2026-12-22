@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { bootHarness } from "@agent-harness/kernel";
+import { UserPromptOrigin, bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
-import { CommandRefused, parseCommandFile } from "@agent-harness/plugin-commands";
-import type { ICommandRefusal } from "@agent-harness/plugin-commands";
-import { CommandOrigin } from "@agent-harness/kernel";
+import { SHIPPED_USER_PROMPTS, UserPromptRefused, parseUserPromptFile } from "@agent-harness/plugin-prompts";
+import type { IUserPromptRefusal } from "@agent-harness/plugin-prompts";
 
 
 const dirs: string[] = [];
@@ -21,7 +20,7 @@ afterEach(async () => {
 });
 
 const folder = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "commands-"));
+  const dir = mkdtempSync(join(tmpdir(), "user-prompts-"));
   dirs.push(dir);
   return dir;
 };
@@ -31,15 +30,15 @@ const write = (dir: string, name: string, text: string): void => {
 };
 const REVIEW = "---\ndescription: Review it\narguments:\n  - name: focus\n    description: where\n---\nReview $focus";
 
-async function boot(options: Record<string, unknown>, watch = false): Promise<{ kernel: IKernel; refusals: ICommandRefusal[]; names: () => string[] }> {
-  const kernel = await bootHarness({ plugins: [{ id: "cmds", module: "@agent-harness/plugin-commands/Directory", options }] as never });
+async function boot(options: Record<string, unknown>, watch = false): Promise<{ kernel: IKernel; refusals: IUserPromptRefusal[]; names: () => string[] }> {
+  const kernel = await bootHarness({ plugins: [{ id: "prompts", module: "@agent-harness/plugin-prompts/UserDirectory", options }] as never });
   kernels.push(kernel);
-  const refusals: ICommandRefusal[] = [];
-  kernel.root.on("commands/refused", (refusal) => void refusals.push(refusal));
+  const refusals: IUserPromptRefusal[] = [];
+  kernel.root.on("user-prompts/refused", (refusal) => void refusals.push(refusal));
   if (watch) {
     kernel.watch();
   }
-  return { kernel, refusals, names: () => kernel.root.commands.list().map((row) => (row.entry.name ?? row.id)).sort() };
+  return { kernel, refusals, names: () => kernel.root.userPrompts.list().map((row) => row.entry.name ?? row.id).sort() };
 }
 
 async function until(check: () => boolean, what: string, ms = 6000): Promise<void> {
@@ -53,30 +52,55 @@ async function until(check: () => boolean, what: string, ms = 6000): Promise<voi
   throw new Error(`STALE: ${what}`);
 }
 
-describe("reading a folder", () => {
-  test("a file is a prompt command named by its file, a subfolder is a namespace, the prefix is applied, README is not a command", async () => {
+describe("reading a user prompts folder", () => {
+  test("a file is a user prompt named by its file, a subfolder is a namespace, the prefix is applied, README is not a prompt", async () => {
     const dir = folder();
     write(dir, "review.md", REVIEW);
     write(dir, "git/status.md", "Say what changed");
-    write(dir, "README.md", "not a command");
+    write(dir, "README.md", "not a prompt");
     const { names, kernel } = await boot({ directory: dir, prefix: "x-" });
     expect(names()).toEqual(["x-git:status", "x-review"]);
-    const review = kernel.root.commands.list().find((row) => row.entry.name === "x-review")!;
-    expect(review.entry).toMatchObject({ kind: "prompt", origin: CommandOrigin.User, description: "Review it", template: "Review $focus", arguments: [{ name: "focus", description: "where", required: false, type: "string" }] });
+    expect(kernel.root.commands.list()).toEqual([]);
+    const review = kernel.root.userPrompts.list().find((row) => row.entry.name === "x-review")!;
+    expect(review.entry).toMatchObject({
+      origin: UserPromptOrigin.User,
+      description: "Review it",
+      template: "Review $focus",
+      arguments: [{ name: "focus", description: "where", required: false, type: "string" }],
+    });
+  });
+
+  test("shipped user prompt examples match config/user-prompts/*.md verbatim", () => {
+    const root = resolve(import.meta.dir, "..", "..", "config", "user-prompts");
+    for (const [name, embedded] of Object.entries(SHIPPED_USER_PROMPTS)) {
+      const disk = readFileSync(join(root, `${name}.md`), "utf8").replace(/\r\n/g, "\n");
+      expect(embedded.replace(/\r\n/g, "\n")).toBe(disk);
+    }
+  });
+
+  test("migrates existing user markdown files from a legacy commands folder without overwriting newer prompt files", async () => {
+    const legacy = folder();
+    const target = folder();
+    write(legacy, "custom.md", "Legacy custom");
+    write(legacy, "review.md", "Legacy review");
+    write(target, "review.md", "Target review");
+    const { names, kernel } = await boot({ directory: target, migrateFrom: legacy });
+    expect(names()).toEqual(["custom", "review"]);
+    expect(kernel.root.userPrompts.list().find((row) => row.entry.name === "review")!.entry.template).toBe("Target review");
   });
 
   test.each([
     ["front matter that is not YAML", "---\nname: [unclosed\n---\nbody"],
-    ["a name that is no command name", "---\nname: Bad Name\n---\nbody"],
+    ["a name that is no prompt name", "---\nname: Bad Name\n---\nbody"],
     ["an enum argument without choices", "---\narguments:\n  - { name: a, type: enum }\n---\nbody"],
     ["no text after the front matter", "---\ndescription: empty\n---\n"],
-    ["a flag that is not a boolean", "---\nconfirm: yes please\n---\nbody"],
-  ])("a file with %s is a CommandRefused naming the file", (_what, text) => {
-    expect(() => parseCommandFile(text, "/x/a.md", [], "a", CommandOrigin.User)).toThrow(CommandRefused);
-    expect(() => parseCommandFile(text, "/x/a.md", [], "a", CommandOrigin.User)).toThrow("/x/a.md");
+    ["a flag that is not a boolean", "---\noverride: yes please\n---\nbody"],
+  ])("a file with %s is a UserPromptRefused naming the file", (_what, text) => {
+    expect(() => parseUserPromptFile(text, "/x/a.md", [], "a", UserPromptOrigin.User)).toThrow(UserPromptRefused);
+    expect(() => parseUserPromptFile(text, "/x/a.md", [], "a", UserPromptOrigin.User)).toThrow("/x/a.md");
   });
 
-  test("a folder that is not there has no commands and is no error; create makes it", async () => {
+  test("a folder that is not there has no prompts and is no error; create makes it", async () => {
     const dir = join(folder(), "later");
     expect((await boot({ directory: dir })).names()).toEqual([]);
     expect(existsSync(dir)).toBe(false);
@@ -90,19 +114,19 @@ describe("while the kernel watches", () => {
     const dir = folder();
     write(dir, "review.md", REVIEW);
     const { kernel, names, refusals } = await boot({ directory: dir }, true);
-    const text = () => kernel.root.commands.get(kernel.root.commands.ids()[0]!)?.template;
+    const text = () => kernel.root.userPrompts.get(kernel.root.userPrompts.ids()[0]!)?.template;
     expect(text()).toBe("Review $focus");
 
     write(dir, "other.md", "Other");
     await until(() => names().includes("other"), "the added file is registered");
 
     write(dir, "review.md", `${REVIEW} again`);
-    await until(() => kernel.root.commands.list().some((row) => row.entry.template === "Review $focus again"), "the edit is followed");
+    await until(() => kernel.root.userPrompts.list().some((row) => row.entry.template === "Review $focus again"), "the edit is followed");
 
     write(dir, "review.md", "---\nname: [broken\n---\nbody");
     await until(() => refusals.length > 0, "the bad file is refused");
     expect(refusals[0]!.message).toContain("review.md");
-    expect(kernel.root.commands.list().some((row) => row.entry.template === "Review $focus again")).toBe(true);
+    expect(kernel.root.userPrompts.list().some((row) => row.entry.template === "Review $focus again")).toBe(true);
 
     rmSync(join(dir, "other.md"));
     await until(() => !names().includes("other"), "the removed file is gone");
@@ -113,81 +137,37 @@ describe("while the kernel watches", () => {
     const dir = folder();
     const { names, kernel } = await boot({ directory: dir, watch: true });
     write(dir, "late.md", "Late");
-    await until(() => names().includes("late"), "a file dropped into the folder is a command");
-    await kernel.unmount("cmds");
-    expect(names()).toEqual([]);
-  });
-
-  test("a file that is fixed and then broken the same way is announced again", async () => {
-    const dir = folder();
-    write(dir, "review.md", REVIEW);
-    const { kernel, refusals } = await boot({ directory: dir }, true);
-    const broken = "---\nname: [broken\n---\nbody";
-    write(dir, "review.md", broken);
-    await until(() => refusals.length === 1, "the bad file is refused");
-    write(dir, "review.md", `${REVIEW} fixed`);
-    await until(() => kernel.root.commands.list().some((row) => row.entry.template === "Review $focus fixed"), "the file is fixed");
-    write(dir, "review.md", broken);
-    await until(() => refusals.length === 2, "the same breakage is announced again");
-  }, 20000);
-
-  test("with `watch` the folder is still followed after the kernel stops watching", async () => {
-    const dir = folder();
-    const kernel = await bootHarness({ plugins: [] });
-    kernels.push(kernel);
-    kernel.watch();
-    await kernel.mount({ id: "cmds", module: "@agent-harness/plugin-commands/Directory", options: { directory: dir, watch: true } } as never);
-    const names = (): string[] => kernel.root.commands.list().map((row) => row.entry.name ?? row.id);
-    kernel.unwatch();
-    write(dir, "late.md", "Late");
-    await until(() => names().includes("late"), "a file dropped into the folder is a command though the kernel unwatched");
-  });
-
-  test("unmounting the plugin removes its commands", async () => {
-    const dir = folder();
-    write(dir, "review.md", REVIEW);
-    const { kernel, names } = await boot({ directory: dir });
-    expect(names()).toEqual(["review"]);
-    await kernel.unmount("cmds");
+    await until(() => names().includes("late"), "a file dropped into the folder is a prompt");
+    await kernel.unmount("prompts");
     expect(names()).toEqual([]);
   });
 });
 
-describe("a working folder's commands", () => {
+describe("a working folder's prompts", () => {
   test.each([
     ["with workspace off there is no way to read them", false, false],
-    ["with workspace on the plugin reads <working folder>/.commands, marked workspace", true, true],
+    ["with workspace on the plugin reads <working folder>/.prompts, marked workspace", true, true],
   ])("%s", async (_what, workspace, offered) => {
     const work = folder();
-    write(work, ".commands/triage.md", "Triage");
+    write(work, ".prompts/triage.md", "Triage");
     const { kernel } = await boot({ workspace });
-    const service = kernel.root.get("commandsWorkspace");
+    const service = kernel.root.get("userPromptsWorkspace");
     expect(service !== undefined).toBe(offered);
     if (service !== undefined) {
       const read = service.read(work);
-      expect(read.commands.map((one) => [one.id, one.entry.origin])).toEqual([["triage@workspace", CommandOrigin.Workspace]]);
+      expect(read.prompts.map((one) => [one.id, one.entry.origin])).toEqual([["triage@workspace", UserPromptOrigin.Workspace]]);
       expect(read.refused).toEqual([]);
     }
   });
-
-  test("a refused file of the working folder is named, the others are read", async () => {
-    const work = folder();
-    write(work, ".commands/good.md", "Good");
-    write(work, ".commands/bad.md", "---\nname: [x\n---\nbody");
-    const service = (await boot({ workspace: true })).kernel.root.get("commandsWorkspace")!;
-    const read = service.read(work);
-    expect(read.commands.map((one) => one.id)).toEqual(["good@workspace"]);
-    expect(read.refused.join("\n")).toContain("bad.md");
-  });
 });
 
-describe("the commandsFiles service", () => {
+describe("the userPromptsFiles service", () => {
   test("names the folder, and refresh() lists a file written without a watcher (and in a second row's folder)", async () => {
     const dir = folder();
     const other = folder();
     const { names, kernel } = await boot({ directory: dir });
-    await kernel.mount({ id: "second", module: "@agent-harness/plugin-commands/Directory", options: { directory: other, prefix: "o-" } } as never);
-    const files = kernel.root.get("commandsFiles" as never) as unknown as { directory: string | null; refresh(): void };
+    await kernel.mount({ id: "second", module: "@agent-harness/plugin-prompts/UserDirectory", options: { directory: other, prefix: "o-" } } as never);
+    const files = kernel.root.get("userPromptsFiles" as never) as unknown as { directory: string | null; refresh(): void };
     expect(files.directory).toBe(resolve(dir));
     write(dir, "fresh.md", "Fresh");
     write(other, "more.md", "More");

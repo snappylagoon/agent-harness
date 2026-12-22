@@ -10,7 +10,8 @@ import type {
   IDataService,
   IEventsService,
   ICommandEntry,
-  ICommandsWorkspaceService,
+  IUserPromptEntry,
+  IUserPromptsWorkspaceService,
   IEmbeddingService,
   IHarnessEntry,
   IProjectTypeEntry,
@@ -36,7 +37,7 @@ import type { IHookLookups } from "./HookLookups";
 import { Registry } from "./Registry";
 import type { IRegistryChange } from "./Registry";
 
-export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "commands", "ui", "agents", "projectTypes", "hooks", "turnTools", "delegates"] as const;
+export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "userPrompts", "commands", "ui", "agents", "projectTypes", "hooks", "turnTools", "delegates"] as const;
 export type RegistryKey = (typeof REGISTRY_KEYS)[number];
 
 export interface IBrowserReceipt {
@@ -263,9 +264,10 @@ declare module "@deepseek-ai/cordis" {
     turnTools: Registry<ITurnToolsEntry>;
     delegates: Registry<IDelegatesEntry>;
     prompts: Registry<IPromptEntry>;
+    userPrompts: Registry<IUserPromptEntry>;
     commands: Registry<ICommandEntry>;
     ui: UiRegistry;
-    commandsWorkspace: ICommandsWorkspaceService;
+    userPromptsWorkspace: IUserPromptsWorkspaceService;
     storage: IStorageService;
     clock: IClockService;
     embedding: IEmbeddingService;
@@ -349,6 +351,12 @@ export class AgentsRegistry extends Registry<IAgentEntry> {
 export class PromptsRegistry extends Registry<IPromptEntry> {
   constructor(ctx: Context) {
     super(ctx, "prompts");
+  }
+}
+
+export class UserPromptsRegistry extends Registry<IUserPromptEntry> {
+  constructor(ctx: Context) {
+    super(ctx, "userPrompts");
   }
 }
 
@@ -446,6 +454,7 @@ export const REGISTRY_SERVICES = {
   tools: ToolsRegistry,
   skills: SkillsRegistry,
   prompts: PromptsRegistry,
+  userPrompts: UserPromptsRegistry,
   commands: CommandsRegistry,
   ui: UiRegistry,
   agents: AgentsRegistry,

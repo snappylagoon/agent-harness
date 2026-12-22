@@ -10,11 +10,11 @@ import { PluginOriginWire } from "../wire/PluginOrigin";
 import { Count, Id, OpenMap } from "../wire/Primitives";
 import { UiContributionsResult, UiSlotsResult } from "../wire/Ui";
 import { UiPluginInstallParams, UiPluginInstallResult, UiPluginListResult, UiPluginRemoveParams, UiPluginRemoveResult, UiPluginRestoreParams, UiPluginSetStatusParams, UiPluginApplication, UiPluginValidateParams, UiPluginValidateResult } from "../wire/UiPlugin";
-import { HistoryNote, Request, TokenCountMethodWire, Turn, WaitingOn } from "../wire/Views";
+import { HistoryNote, TokenCountMethodWire } from "../wire/Views";
 
 const str = z.string();
 
-const CommandKindWire = z.enum(["prompt", "action", "client"]);
+const CommandKindWire = z.enum(["action", "client"]);
 
 const CommandArgument = z.object({
   name: str,
@@ -32,39 +32,18 @@ export const CommandView = z.object({
   kind: CommandKindWire,
   arguments: z.array(CommandArgument),
   argument_hint: str,
-  plugin: str.nullable().meta({ description: "The plugins row that registered it; null for a command of a working folder" }),
-  origin: z.enum(["builtin", "user", "workspace", "plugin"]).meta({ description: "A `workspace` command is untrusted content: the app must show it" }),
-  can_edit: z.boolean().meta({ description: "A file directly in the host's user commands folder: `commands.save` (with its id) and `commands.delete` may change it. False for a built-in, a plugin's example, a working folder's or a namespaced one" }),
+  plugin: str.nullable().meta({ description: "The plugins row that registered it" }),
+  origin: z.enum(["builtin", "plugin"]),
   enabled: z.boolean(),
-  disabled_reason: z.enum(["not_enabled", "disabled", "workspace_off", "colliding", "shadowed", "malformed"]).nullable(),
+  disabled_reason: z.enum(["not_enabled", "disabled", "colliding", "malformed"]).nullable(),
   allowed: z.boolean().meta({ description: "The caller may run it" }),
   requires: z.enum(["view", "run", "admin"]),
   access: z.enum(["read", "write", "admin"]),
   confirm: z.boolean().meta({ description: "The client asks first; the run is refused without `confirmed`" }),
-  override: z.boolean(),
-  standing: z.enum(["active", "shadowed", "colliding"]),
+  standing: z.enum(["active", "colliding"]),
   client_action: str.nullable(),
-  model: str.nullable(),
-  allowed_tools: z.array(str).nullable(),
 });
 
-export const CommandDetail = CommandView.extend({
-  template: str.meta({ description: "The body of a prompt command: placeholders `$ARGUMENTS`, `$1` to `$9`, `$name`, `$$`. Empty for an action or a client command" }),
-  file_text: str.meta({ description: "The whole file as written (front matter and body) for a command with `can_edit`; for any other prompt command the file it would be saved as (what to copy into a new command); empty for an action or a client command" }),
-});
-
-const commandId = str.min(1).meta({ description: "The `id` of `commands.list` (a name, with or without the slash, is also taken)" });
-
-const PromptRun = z.object({
-  kind: z.literal("prompt"),
-  command: str,
-  text: str.meta({ description: "The expanded message" }),
-  request: Request,
-  turn: Turn.nullable(),
-  queued: z.boolean(),
-  waiting_on: WaitingOn.nullable(),
-  created: z.boolean(),
-});
 const ActionRun = z.object({ kind: z.literal("action"), command: str, ok: z.boolean(), message: str, effects: z.array(str) });
 const ClientRun = z.object({ kind: z.literal("client"), command: str, client_action: str, arguments: OpenMap });
 
@@ -269,98 +248,18 @@ export const commands = methodsOf([
     idempotent: true,
   }),
   defineMethod({
-    method: "commands.get",
-    transport: "rest",
-    rest: { verb: "GET", route: `${HARNESS_PREFIX}/commands/{command_id}`, status: 200 },
-    summary: "One command in full: the list view with its template and the text of its file, and whether a person may edit it",
-    params: z.strictObject({ command_id: commandId }),
-    result: z.object({ command: CommandDetail }),
-    errors: ["command_not_found"],
-    scope: Scope.Any,
-    host: "NEW",
-    hostStatus: "NEW",
-    idempotent: true,
-  }),
-  defineMethod({
-    method: "commands.save",
-    transport: "rest",
-    rest: { verb: "POST", route: `${HARNESS_PREFIX}/commands`, status: 200 },
-    summary: "Write a user prompt command: `text` is the whole file (front matter and body). A new command (no `command_id`) with a name that any command has is refused; with `command_id` a command of the user's folder is updated (a changed `name` renames the file). It is checked as the commands plugin checks a file, and a refused text writes nothing; it is listed and runnable at once",
-    params: z.strictObject({
-      text: str.meta({ description: "The whole file: `---` front matter (`name`, `description`, `arguments`, `argument-hint`) `---` and the template. `override: true`, `confirm: true`, `model`, `allowed-tools` and a namespaced name are refused" }),
-      command_id: commandId.optional().meta({ description: "The command being updated (a file of the user's folder). Left out, a new command is made and `name` is needed in the front matter" }),
-    }),
-    result: z.object({ command: CommandDetail }),
-    errors: ["command_invalid", "command_exists", "command_read_only", "command_not_found", "commands_not_configured"],
-    scope: Scope.ConfigAdmin,
-    host: "NEW",
-    hostStatus: "NEW",
-    idempotent: false,
-  }),
-  defineMethod({
-    method: "commands.delete",
-    transport: "rest",
-    rest: { verb: "DELETE", route: `${HARNESS_PREFIX}/commands/{command_id}`, status: 200 },
-    summary: "Remove the file of a command of the user's folder. Any other command is refused",
-    params: z.strictObject({ command_id: commandId }),
-    result: z.object({}),
-    errors: ["command_not_found", "command_read_only", "commands_not_configured"],
-    scope: Scope.ConfigAdmin,
-    host: "NEW",
-    hostStatus: "NEW",
-    idempotent: true,
-  }),
-  defineMethod({
-    method: "commands.import",
-    transport: "rest",
-    rest: { verb: "POST", route: `${HARNESS_PREFIX}/commands/import`, status: 200 },
-    summary: "Read a command from file text: check it as `commands.save` does, say what it is and whether the name is taken, and write it only when `save` is true. It runs nothing; a text that does not read answers `valid: false` with why",
-    params: z.strictObject({
-      text: str.meta({ description: "The whole file; `name` is needed in its front matter" }),
-      save: z.boolean().default(false).meta({ description: "Write the command into the user's folder when it is valid (a name already taken is refused `command_exists`)" }),
-    }),
-    result: z.object({
-      valid: z.boolean(),
-      errors: z.array(z.object({ path: str.meta({ description: "Empty: the file as a whole" }), message: str })),
-      preview: z
-        .object({ name: str, description: str, arguments: z.array(CommandArgument), argument_hint: str, template: str, file_text: str })
-        .nullable()
-        .meta({ description: "What the file says; null when it is not valid" }),
-      exists: z.boolean().meta({ description: "A command of this name is already listed" }),
-      saved: CommandDetail.nullable().meta({ description: "The command as written, when `save` was true and it was valid" }),
-    }),
-    errors: ["command_exists", "commands_not_configured"],
-    scope: Scope.ConfigAdmin,
-    host: "NEW",
-    hostStatus: "NEW",
-    idempotent: false,
-  }),
-  defineMethod({
-    method: "commands.export",
-    transport: "rest",
-    rest: { verb: "POST", route: `${HARNESS_PREFIX}/commands/{command_id}/export`, status: 200 },
-    summary: "The file text of a prompt command, to share (an action or a client command has none: empty text), and a name for the file",
-    params: z.strictObject({ command_id: commandId }),
-    result: z.object({ text: str, file_name: str.meta({ description: "A name for the file: `<name>.md`" }) }),
-    errors: ["command_not_found"],
-    scope: Scope.Any,
-    host: "NEW",
-    hostStatus: "NEW",
-    idempotent: true,
-  }),
-  defineMethod({
     method: "commands.run",
     transport: "rest",
     rest: { verb: "POST", route: `${HARNESS_PREFIX}/commands/run`, status: 200, alt: [{ verb: "POST", route: `${HARNESS_PREFIX}/sessions/{session_id}/commands` }] },
-    summary: "Resolve and run a command: a prompt is sent as a message, an action runs with the caller's rights, a client command is handed back",
+    summary: "Resolve and run a command: an action runs with the caller's rights, a client command is handed back to the app",
     params: z.strictObject({
       session_id: Id.optional(),
       command: str.min(1).meta({ description: "The name, with or without the slash" }),
       arguments: z.union([str, OpenMap]).optional().meta({ description: "The text after the name, or the arguments by name" }),
       confirmed: z.boolean().default(false),
     }),
-    result: z.discriminatedUnion("kind", [PromptRun, ActionRun, ClientRun]),
-    errors: ["session_not_found", "command_not_found", "command_disabled", "command_forbidden", "command_invalid_arguments", "command_needs_confirmation", "session_forbidden", "session_state", "queue_full", "no_agent_source", "limit_reached"],
+    result: z.discriminatedUnion("kind", [ActionRun, ClientRun]),
+    errors: ["session_not_found", "command_not_found", "command_disabled", "command_forbidden", "command_invalid_arguments", "command_needs_confirmation", "session_forbidden"],
     scope: Scope.TurnsRun,
     host: "NEW",
     hostStatus: "NEW",

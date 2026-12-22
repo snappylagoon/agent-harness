@@ -58,23 +58,26 @@ test("Shift+Enter is a new line and does not send", async () => {
   await waitFor(() => expect(draftOf(ui.sessionId)).toBe("draft\n"));
 });
 
-test("an image added goes into the text as a token at the caret, with its number on the thumbnail", async () => {
+test("an image added goes into the text as a wikilink token at the caret, with its number on the thumbnail", async () => {
   const ui = await open();
   act(() => writeBox(boxKey(ui.sessionId), { draft: "look", files: [] }));
   await waitFor(() => expect(ui.content.textContent).toBe("look"));
   ui.drop(image("one.png"), image("two.png"));
-  await waitFor(() => expect(draftOf(ui.sessionId)).toBe("look [Image #1] [Image #2] "));
+  await waitFor(() => expect(draftOf(ui.sessionId)).toMatch(/^look \[Image\]\(image:[A-Za-z0-9._:-]+\) \[Image\]\(image:[A-Za-z0-9._:-]+\) $/));
   expect(filesOf(ui.sessionId)).toEqual(["one.png", "two.png"]);
   await waitFor(() => expect(ui.view.getByText("#2")).toBeTruthy());
   expect(ui.content.querySelectorAll(".cm-attachment-pill")).toHaveLength(2);
+  expect(ui.content.querySelectorAll(".cm-attachment-pill")[0]?.textContent).toBe("Image #1");
+  expect(ui.content.querySelectorAll(".cm-attachment-pill")[1]?.textContent).toBe("Image #2");
 });
 
-test("removing a thumbnail removes its token and renumbers the others", async () => {
+test("removing a thumbnail removes its exact wikilink token and updates the remaining pill number", async () => {
   const ui = await open();
   ui.drop(image("one.png"), image("two.png"));
-  await waitFor(() => expect(draftOf(ui.sessionId)).toBe("[Image #1] [Image #2] "));
+  await waitFor(() => expect(ui.content.querySelectorAll(".cm-attachment-pill")).toHaveLength(2));
+  const secondToken = draftOf(ui.sessionId).trim().split(" ")[1]!;
   fireEvent.click(await waitFor(() => ui.view.getByRole("button", { name: "Remove attachment one.png" })));
-  await waitFor(() => expect(draftOf(ui.sessionId)).toBe("[Image #1] "));
+  await waitFor(() => expect(draftOf(ui.sessionId)).toBe(`${secondToken} `));
   expect(filesOf(ui.sessionId)).toEqual(["two.png"]);
   await waitFor(() => expect(ui.content.textContent).toContain("Image #1"));
 });
@@ -82,10 +85,11 @@ test("removing a thumbnail removes its token and renumbers the others", async ()
 test("deleting a pill by hand keeps its attachment in the draft", async () => {
   const ui = await open();
   ui.drop(image("one.png"), image("two.png"));
-  await waitFor(() => expect(draftOf(ui.sessionId)).toBe("[Image #1] [Image #2] "));
+  await waitFor(() => expect(ui.content.querySelectorAll(".cm-attachment-pill")).toHaveLength(2));
+  const firstToken = draftOf(ui.sessionId).trim().split(" ")[0]!;
   fireEvent.keyDown(ui.content, { key: "Backspace" });
   fireEvent.keyDown(ui.content, { key: "Backspace" });
-  await waitFor(() => expect(draftOf(ui.sessionId)).toBe("[Image #1] "));
+  await waitFor(() => expect(draftOf(ui.sessionId)).toBe(`${firstToken} `));
   expect(filesOf(ui.sessionId)).toEqual(["one.png", "two.png"]);
 });
 
@@ -124,20 +128,22 @@ for (const path of PATHS) {
       const ui = await open();
       await path.add(ui, [image("shot.png")]);
       await waitFor(() => expect(filesOf(ui.sessionId)).toEqual(["shot.png"]));
-      await waitFor(() => expect(draftOf(ui.sessionId)).toContain("[Image #1]"));
+      await waitFor(() => expect(draftOf(ui.sessionId)).toMatch(/\[Image\]\(image:[A-Za-z0-9._:-]+\)/));
       await waitFor(() => expect(ui.content.querySelectorAll(".cm-attachment-pill")).toHaveLength(1));
     } finally {
       restore();
     }
   });
 
-  test(`a text file from ${path.name} is a chip and has no token`, async () => {
+  test(`a text file from ${path.name} gets its [notes.txt](attachment:...) wikilink pill in the text`, async () => {
     const restore = setNative({ notify: async () => undefined, openExternal: async () => undefined, openPath: async () => false, pickFiles: async () => [] });
     try {
       const ui = await open();
       await path.add(ui, [textFile("notes.txt")]);
       await waitFor(() => expect(filesOf(ui.sessionId)).toEqual(["notes.txt"]));
-      expect(draftOf(ui.sessionId)).not.toContain("[Image");
+      await waitFor(() => expect(draftOf(ui.sessionId)).toMatch(/\[notes\.txt\]\(attachment:[A-Za-z0-9._:-]+\)/));
+      await waitFor(() => expect(ui.content.querySelectorAll(".cm-attachment-pill")).toHaveLength(1));
+      expect(ui.content.querySelector(".cm-attachment-pill")?.textContent).toBe("notes.txt");
     } finally {
       restore();
     }
@@ -151,7 +157,7 @@ test("a pasted image goes in at the caret, in the middle of the text", async () 
   const view = (ui.content as unknown as { cmTile?: { view: { dispatch(spec: unknown): void } }; cmView?: { view: { dispatch(spec: unknown): void } } });
   act(() => (view.cmTile ?? view.cmView)!.view.dispatch({ selection: { anchor: 2 } }));
   paste(ui.content, "", [image("one.png")]);
-  await waitFor(() => expect(draftOf(ui.sessionId)).toBe("ab [Image #1] cd"));
+  await waitFor(() => expect(draftOf(ui.sessionId)).toMatch(/^ab \[Image\]\(image:[A-Za-z0-9._:-]+\) cd$/));
 });
 
 test("the default textarea box has no token: the image is only a thumbnail", async () => {

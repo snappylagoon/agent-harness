@@ -34,15 +34,22 @@ export type ComposerContextMenuPickerProps = {
   readonly onActive: (ids: { readonly item: string; readonly list: string } | null) => void;
 };
 
-const LABEL: Readonly<Record<PickerTrigger, string>> = { [PickerTrigger.Commands]: "Commands", [PickerTrigger.Skills]: "Skills", [PickerTrigger.Mention]: "Files and folders" };
+const LABEL: Readonly<Record<PickerTrigger, string>> = {
+  [PickerTrigger.Commands]: "Commands",
+  [PickerTrigger.Skills]: "Skills",
+  [PickerTrigger.Prompts]: "Prompts",
+  [PickerTrigger.Mention]: "Files and folders",
+};
 const WORD: Readonly<Record<PickerTrigger, { readonly plural: string; readonly one: string; readonly empty: string }>> = {
   [PickerTrigger.Commands]: { plural: "commands", one: "command", empty: "No command matches." },
   [PickerTrigger.Skills]: { plural: "skills", one: "skill", empty: "No skill matches." },
+  [PickerTrigger.Prompts]: { plural: "prompts", one: "prompt", empty: "No prompt matches." },
   [PickerTrigger.Mention]: { plural: "files and folders", one: "file or folder", empty: "No file or folder matches." },
 };
 
 export default function ComposerContextMenuPicker({ anchor, trigger, source, query, rows, lists, search, onRetry, index, popupId, onQuery, onChoose, onSearchKeyDown, onSearchBlur, onActive }: ComposerContextMenuPickerProps) {
-  const words = WORD[trigger];
+  const words = search !== null ? WORD[PickerTrigger.Mention] : WORD[trigger];
+  const label = search !== null ? LABEL[PickerTrigger.Mention] : LABEL[trigger];
   const list = useRef<HTMLDivElement | null>(null);
   const selected = index >= 0 ? (rows[index]?.id ?? "") : "";
 
@@ -61,7 +68,7 @@ export default function ComposerContextMenuPicker({ anchor, trigger, source, que
     <ComposerContextMenuPanel
       id={popupId}
       anchor={anchor}
-      label={LABEL[trigger]}
+      label={label}
       initialFocus={source === PickerSource.Shortcut}
       onMouseDown={(event) => {
         if (!(event.target instanceof HTMLInputElement)) {
@@ -83,16 +90,16 @@ function LoadRows({ lists, words }: { lists: LoadState; words: Words }) {
   return lists === LoadState.Failed ? <AlertRow>{`The ${words.plural} could not be loaded.`}</AlertRow> : null;
 }
 
-function SearchRows({ search, words, onRetry }: { search: SearchView; words: Words; onRetry: () => void }) {
+function SearchRows({ search, hasRows, words, onRetry }: { search: SearchView; hasRows: boolean; words: Words; onRetry: () => void }) {
   switch (search.kind) {
     case SearchViewKind.Idle:
-      return <div className="px-3 py-4 text-sm text-muted-foreground">Type to search files and folders</div>;
+      return hasRows ? null : <div className="px-3 py-4 text-sm text-muted-foreground">Type to search files and folders</div>;
     case SearchViewKind.Loading:
       return <StatusRow>Searching</StatusRow>;
     case SearchViewKind.List:
       return null;
     case SearchViewKind.Empty:
-      return <CommandEmpty>{words.empty}</CommandEmpty>;
+      return hasRows ? null : <CommandEmpty>{words.empty}</CommandEmpty>;
     case SearchViewKind.Error:
       return (
         <AlertRow>
@@ -148,17 +155,18 @@ type PickerBodyProps = Pick<ComposerContextMenuPickerProps, "trigger" | "source"
 };
 
 export function PickerBody({ trigger, source, query, rows, lists, search, onRetry, selected, listRef, onQuery, onChoose, onSearchKeyDown, onSearchBlur }: PickerBodyProps) {
-  const words = WORD[trigger];
-  const showRows = search === null ? isLoaded(lists) : search.kind === SearchViewKind.Loading || search.kind === SearchViewKind.List;
-  const count = (search === null ? isLoaded(lists) : search.kind === SearchViewKind.List) ? `${rows.length} ${rows.length === 1 ? words.one : words.plural}` : "";
+  const words = search !== null ? WORD[PickerTrigger.Mention] : WORD[trigger];
+  const label = search !== null ? LABEL[PickerTrigger.Mention] : LABEL[trigger];
+  const showRows = search === null ? isLoaded(lists) : rows.length > 0 || search.kind === SearchViewKind.Loading || search.kind === SearchViewKind.List;
+  const count = (search === null ? isLoaded(lists) : search.kind === SearchViewKind.List || rows.length > 0) ? `${rows.length} ${rows.length === 1 ? words.one : words.plural}` : "";
   return (
     <Command shouldFilter={false} value={selected} onValueChange={() => undefined} loop={false} label={`Search ${words.plural}`} onKeyDown={onSearchKeyDown} className="rounded-lg!">
       {source === PickerSource.Shortcut ? <CommandInput value={query} onValueChange={onQuery} onBlur={onSearchBlur} placeholder={`Search ${words.plural}`} aria-label={`Search ${words.plural}`} autoFocus /> : null}
-      <CommandList ref={listRef} label={LABEL[trigger]} className="[scrollbar-width:auto]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+      <CommandList ref={listRef} label={label} className="[scrollbar-width:auto]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
         {search === null ? <LoadRows lists={lists} words={words} /> : null}
         {search === null && isLoaded(lists) && rows.length === 0 ? <CommandEmpty>{words.empty}</CommandEmpty> : null}
-        {showRows ? <Rows rows={rows} onChoose={onChoose} dimmed={search?.kind === SearchViewKind.Loading} /> : null}
-        {search === null ? null : <SearchRows search={search} words={words} onRetry={onRetry} />}
+        {showRows ? <Rows rows={rows} onChoose={onChoose} dimmed={search?.kind === SearchViewKind.Loading && rows.every((row) => row.kind !== "attachment")} /> : null}
+        {search === null ? null : <SearchRows search={search} hasRows={rows.length > 0} words={words} onRetry={onRetry} />}
       </CommandList>
       <div role="status" aria-live="polite" className="sr-only">
         {count}

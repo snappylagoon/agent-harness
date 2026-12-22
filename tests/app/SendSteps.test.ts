@@ -154,14 +154,14 @@ describe("reduceSend", () => {
 describe("startRequest", () => {
   const ref = { kind: "skill", id: "review" } as const;
   test.each([
-    ["no references, timeline or settings", {}, ["sessionId", "message", "expandCommands"]],
-    ["an empty references list is omitted", { references: [] }, ["sessionId", "message", "expandCommands"]],
-    ["references are kept", { references: [ref] }, ["sessionId", "message", "expandCommands", "references"]],
-    ["a null timeline is omitted", { timelineId: null }, ["sessionId", "message", "expandCommands"]],
-    ["a timeline and settings are kept", { timelineId: "t1", settings: {} }, ["sessionId", "message", "expandCommands", "timelineId", "settings"]],
+    ["no references, timeline or settings", {}, ["sessionId", "message", "expandMentions"]],
+    ["an empty references list is omitted", { references: [] }, ["sessionId", "message", "expandMentions"]],
+    ["references are kept", { references: [ref] }, ["sessionId", "message", "expandMentions", "references"]],
+    ["a null timeline is omitted", { timelineId: null }, ["sessionId", "message", "expandMentions"]],
+    ["a timeline and settings are kept", { timelineId: "t1", settings: {} }, ["sessionId", "message", "expandMentions", "timelineId", "settings"]],
   ] as const)("%s", (_name, extra, keys) => {
     const request = startRequest({ sessionId: "s1", message: "hi", ...extra } as Parameters<typeof startRequest>[0]);
     expect(Object.keys(request).sort()).toEqual([...keys].sort());
-    expect(request.expandCommands).toBe(true);
+    expect(request.expandMentions).toBe(true);
   });
 });

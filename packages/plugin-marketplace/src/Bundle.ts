@@ -1,9 +1,9 @@
 import { AgentScope, parseAgentYaml } from "@agent-harness/core";
 import type { AgentParsed } from "@agent-harness/core";
-import { CommandOrigin } from "@agent-harness/kernel";
-import type { ICommandEntry } from "@agent-harness/kernel";
+import { UserPromptOrigin } from "@agent-harness/kernel";
+import type { IUserPromptEntry } from "@agent-harness/kernel";
 import { AGENT_FILE_SUFFIX } from "@agent-harness/plugin-agents";
-import { CommandRefused, commandPaths, parseCommandFile } from "@agent-harness/plugin-commands";
+import { UserPromptRefused, parseUserPromptFile, userPromptPaths } from "@agent-harness/plugin-prompts";
 import { readSkillFolder, skillFolders } from "@agent-harness/plugin-skills";
 import type { AiSkill } from "@agent-harness/agent";
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -37,6 +37,7 @@ const ManifestSchema = z.looseObject({
   version: z.string().min(1).optional(),
   description: z.string().optional(),
   skills: paths,
+  prompts: paths,
   commands: paths,
   agents: z.unknown().optional(),
   hooks: z.unknown().optional(),
@@ -48,6 +49,7 @@ export interface IBundleManifest {
   readonly version: string | null;
   readonly description: string;
   readonly skills: readonly string[];
+  readonly prompts: readonly string[];
   readonly commands: readonly string[];
   readonly agents: readonly string[];
 }
@@ -85,12 +87,14 @@ export function readManifest(folder: string): IBundleManifest {
     const names = typeof given === "string" ? [given] : Array.isArray(given) && given.every((one) => typeof one === "string") ? (given as string[]) : given === undefined ? (existsSync(join(folder, fallback)) ? [fallback] : []) : [];
     return names.map((one) => insideOf(folder, one, path));
   };
+  const promptDirs = [...new Set([...list(made.data.prompts, "prompts"), ...list(made.data.commands, "commands")])];
   return {
     name: made.data.name,
     version: made.data.version ?? null,
     description: made.data.description ?? "",
     skills: list(made.data.skills, "skills"),
-    commands: list(made.data.commands, "commands"),
+    prompts: promptDirs,
+    commands: promptDirs,
     agents: list(made.data.agents, "agents"),
   };
 }
@@ -145,7 +149,8 @@ export interface IBundle {
   readonly folder: string;
   readonly manifest: IBundleManifest;
   readonly skills: readonly AiSkill[];
-  readonly commands: readonly { readonly name: string; readonly entry: ICommandEntry }[];
+  readonly prompts: readonly { readonly name: string; readonly entry: IUserPromptEntry }[];
+  readonly commands: readonly { readonly name: string; readonly entry: IUserPromptEntry }[];
   readonly agents: readonly IBundleAgent[];
   readonly mcpServers: Readonly<Record<string, unknown>>;
   readonly warnings: readonly IBundleWarning[];
@@ -225,21 +230,21 @@ export function readBundle(folder: string): IBundle {
       }
     }
   }
-  const commands: { name: string; entry: ICommandEntry }[] = [];
-  for (const directory of manifest.commands) {
-    for (const found of commandPaths(directory)) {
+  const prompts: { name: string; entry: IUserPromptEntry }[] = [];
+  for (const directory of manifest.prompts) {
+    for (const found of userPromptPaths(directory)) {
       if (found.base.startsWith("_")) {
         continue;
       }
       try {
-        const file = parseCommandFile(readFileSync(found.path, "utf8"), found.path, found.namespace, found.base, CommandOrigin.Plugin);
-        commands.push({ name: `${manifest.name}:${file.name}`, entry: file.entry });
+        const file = parseUserPromptFile(readFileSync(found.path, "utf8"), found.path, found.namespace, found.base, UserPromptOrigin.Plugin);
+        prompts.push({ name: `${manifest.name}:${file.name}`, entry: file.entry });
       } catch (error) {
-        warnings.push({ path: found.path, message: error instanceof CommandRefused ? error.message : `${found.path}: ${error instanceof Error ? error.message : String(error)}` });
+        warnings.push({ path: found.path, message: error instanceof UserPromptRefused ? error.message : `${found.path}: ${error instanceof Error ? error.message : String(error)}` });
       }
     }
   }
-  return { folder, manifest, skills, commands, agents: agentsOf(manifest.name, manifest.agents, warnings), mcpServers: mcpServersOf(folder, manifestPath, raw, warnings), warnings };
+  return { folder, manifest, skills, prompts, commands: prompts, agents: agentsOf(manifest.name, manifest.agents, warnings), mcpServers: mcpServersOf(folder, manifestPath, raw, warnings), warnings };
 }
 
 export interface IBundleContents {

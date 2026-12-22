@@ -24,7 +24,7 @@ import { hashOf } from "./Versions";
 import type { DemoVersions } from "./Versions";
 
 
-type Kind = "prompt" | "action" | "client";
+type Kind = "action" | "client";
 type Argument = { readonly name: string; readonly description: string; readonly required: boolean; readonly type: "string" | "number" | "boolean" | "enum" | "session" | "file"; readonly choices?: readonly string[] };
 
 export type Command = {
@@ -34,15 +34,13 @@ export type Command = {
   readonly arguments?: readonly Argument[];
   readonly argumentHint?: string;
   readonly plugin: string | null;
-  readonly origin: "builtin" | "user" | "workspace" | "plugin";
+  readonly origin: "builtin" | "plugin";
   readonly requires?: "view" | "run" | "admin";
   readonly access: "read" | "write" | "admin";
   readonly confirm?: boolean;
   readonly clientAction?: string;
-  readonly template?: string;
-  readonly disabledReason?: "workspace_off";
-  readonly standing?: "active" | "shadowed" | "colliding";
-  readonly override?: boolean;
+  readonly disabledReason?: "disabled" | "not_enabled" | "colliding" | "malformed";
+  readonly standing?: "active" | "colliding";
 };
 
 const text = (name: string, description: string, required = false): Argument => ({ name, description, required, type: "string" });
@@ -60,7 +58,6 @@ const COMMANDS: readonly Command[] = [
   { name: "compact", description: "Summarise the conversation so far, now", kind: "action", arguments: [text("instructions", "What the summary should keep or focus on")], argumentHint: "[instructions]", plugin: "commands-turns", origin: "builtin", requires: "run", access: "write" },
   { name: "queue", description: "Open the queue of waiting messages", kind: "client", plugin: "commands-turns", origin: "builtin", access: "read", clientAction: "open_queue" },
   { name: "cost", description: "Show what this conversation cost", kind: "client", plugin: "commands-turns", origin: "builtin", access: "read", clientAction: "open_cost" },
-  { name: "delegate", description: "Ask the model to hand a task to a sub-agent", kind: "prompt", arguments: [text("task", "The task to delegate", true)], plugin: "commands-turns", origin: "builtin", requires: "run", access: "write", template: "Delegate the following task to the sub-agent that fits it best (use its delegate tool), then report what it found.\n\nTask: $task" },
   { name: "model", description: "Choose the model of this conversation", kind: "action", arguments: [text("name", "The model address", true)], plugin: "commands-models", origin: "builtin", requires: "admin", access: "write" },
   { name: "settings", description: "Open the settings of this conversation", kind: "client", plugin: "commands-models", origin: "builtin", access: "read", clientAction: "open_settings" },
   { name: "remember", description: "Remember something about this conversation", kind: "action", arguments: [text("text", "What to remember", true)], plugin: "commands-memory", origin: "builtin", requires: "admin", access: "write" },
@@ -73,11 +70,6 @@ const COMMANDS: readonly Command[] = [
   { name: "help", description: "List the commands", kind: "client", arguments: [text("name", "A command to explain")], plugin: "commands-client", origin: "builtin", access: "read", clientAction: "show_help" },
   { name: TEST_CHAT_MESSAGES_COMMAND, description: "Show Markdown and rich-block test messages in this chat", kind: "client", plugin: "commands-client", origin: "builtin", access: "read", clientAction: ClientActionId.TestChatMessages },
   { name: "theme", description: "Change the theme", kind: "client", arguments: [{ name: "mode", description: "light, dark or system", required: false, type: "enum", choices: ["light", "dark", "system"] }], plugin: "commands-client", origin: "builtin", access: "read", clientAction: "set_theme" },
-  { name: "review", description: "Review the changes in the working folder", kind: "prompt", arguments: [text("focus", "What to look at (a file, or a concern such as security)")], argumentHint: "[focus]", plugin: "commands-examples", origin: "plugin", requires: "run", access: "write", template: "Review the changes in the working folder. List the files you looked at, then report bugs, risky changes and missing tests, most serious first. $focus" },
-  { name: "summarize", description: "Summarize a file or a folder", kind: "prompt", arguments: [{ name: "path", description: "The file or folder to summarize", required: false, type: "file" }], argumentHint: "[path]", plugin: "commands-examples", origin: "plugin", requires: "run", access: "write", template: "Summarize $path (the working folder when no path is given) in at most ten lines." },
-  { name: "git:status", description: "Say what changed in the working folder", kind: "prompt", plugin: "commands-directory", origin: "user", requires: "run", access: "write", template: "Say what changed in the working folder, file by file." },
-  { name: "triage", description: "Triage the open issues of this repository", kind: "prompt", plugin: null, origin: "workspace", requires: "run", access: "write", template: "Triage the open issues.", disabledReason: "workspace_off" },
-  { name: "rename", description: "Rename this conversation, with a date", kind: "prompt", plugin: "commands-directory", origin: "user", requires: "run", access: "write", template: "Suggest a title with today's date for this conversation.", standing: "colliding" },
 ];
 
 const near = (commands: readonly Command[], name: string): string[] =>
@@ -97,7 +89,7 @@ function distance(a: string, b: string): number {
 
 const hintOf = (command: Command): string => command.argumentHint ?? (command.arguments ?? []).map((one) => (one.required ? `<${one.name}>` : `[${one.name}]`)).join(" ");
 
-const viewOf = (command: Command, canEdit = false): Record<string, unknown> => {
+const viewOf = (command: Command): Record<string, unknown> => {
   const requires = command.requires ?? (command.access === "admin" ? "admin" : command.access === "write" ? "run" : "view");
   const standing = command.standing ?? "active";
   const off = command.disabledReason ?? (standing === "active" ? null : standing);
@@ -118,12 +110,8 @@ const viewOf = (command: Command, canEdit = false): Record<string, unknown> => {
     requires,
     access: command.access,
     confirm: command.confirm === true,
-    override: command.override === true,
     standing,
     clientAction: command.clientAction ?? null,
-    model: null,
-    allowedTools: null,
-    canEdit,
   };
 };
 
@@ -134,7 +122,7 @@ function valuesOf(command: Command, raw: string | Record<string, unknown>): Reco
     return unknown === undefined ? Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, String(value)])) : `${unknown} is not an argument of this command`;
   }
   const words = raw.trim() === "" ? [] : raw.trim().split(/\s+/);
-  if (declared.length === 0 && command.kind !== "prompt" && words.length > 0) return `unexpected "${raw.trim()}"`;
+  if (declared.length === 0 && words.length > 0) return `unexpected "${raw.trim()}"`;
   const values: Record<string, string> = {};
   declared.forEach((argument, index) => {
     const given = index === declared.length - 1 ? words.slice(index).join(" ") : words[index];
@@ -145,24 +133,15 @@ function valuesOf(command: Command, raw: string | Record<string, unknown>): Reco
   return words.length > declared.length && declared.length > 0 && declared[declared.length - 1]!.type !== "string" ? `unexpected "${words.slice(declared.length).join(" ")}"` : values;
 }
 
-const expand = (command: Command, values: Record<string, string>, raw: string): string =>
-  (command.template ?? "").replace(/\$(\$|ARGUMENTS|[A-Za-z_][A-Za-z0-9_]*)/g, (whole, token: string) => {
-    if (token === "$") {
-      return "$";
-    }
-    if (token === "ARGUMENTS") {
-      return raw;
-    }
-    return (command.arguments ?? []).some((argument) => argument.name === token) ? (values[token] ?? "") : whole;
-  });
-
 const SKILL_BODIES: Readonly<Record<string, string>> = {
   "release-notes": "Group the changes by kind: Added, Changed, Fixed. One line each, in the past tense.",
   "house-style": "Use plain words and short sentences. No filler.",
 };
 
 export function withSkillMentions(text: string): string {
-  const names = [...text.matchAll(/(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g)].map((found) => found[2]!.replace(/[-_]+$/, ""));
+  const names = [...text.matchAll(/\[(?:\\.|[^[\]\r\n])+\]\(skill:([A-Za-z][A-Za-z0-9_:-]*)\)|(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g)].map((found) =>
+    (found[1] ?? found[3] ?? "").replace(/[-_]+$/, ""),
+  );
   const known = [...new Set(names)].filter((name) => SKILL_BODIES[name] !== undefined).slice(0, 5);
   return known.reduce((all, name) => `${all}\n\n[Skill: ${name}]\n${SKILL_BODIES[name]}\n[/Skill]`, text);
 }
@@ -176,12 +155,19 @@ export function userContent(text: string, command?: DemoCommandLine): { kind: "t
       { kind: "text", text, source: { kind: TextSourceKind.Command, name: command.name } },
     ];
   }
-  const blocks = [...text.matchAll(/\n\n\[Skill: ([^\]]+)\]\n[\s\S]*?\n\[\/Skill\]/g)];
+  const blocks = [...text.matchAll(/\n\n\[(Prompt|Skill): ([^\]]+)\]\n[\s\S]*?\n\[\/\1\]/g)];
   const first = blocks[0]?.index;
   if (first === undefined) {
     return [{ kind: "text", text }];
   }
-  return [{ kind: "text", text: text.slice(0, first) }, ...blocks.map((block) => ({ kind: "text" as const, text: block[0], source: { kind: TextSourceKind.Skill as string, name: block[1]! } }))];
+  return [
+    { kind: "text", text: text.slice(0, first) },
+    ...blocks.map((block) => ({
+      kind: "text" as const,
+      text: block[0],
+      source: { kind: (block[1] === "Prompt" ? TextSourceKind.Prompt : TextSourceKind.Skill) as string, name: block[2]! },
+    })),
+  ];
 }
 
 export type CommandsHooks = {
@@ -262,8 +248,8 @@ const PLUGINS = [
   { id: "skills", module: "@agent-harness/plugin-skills/Directory", registries: ["skills"], version: null, status: "mounted", title: "Skills", description: "Finds skills in folders.", category: "other" },
   { id: "commands-sessions", module: "@agent-harness/plugin-commands/Sessions", registries: ["commands"], version: null, status: "mounted", title: "Session commands", description: "Commands for sessions.", category: "other" },
   { id: "commands-turns", module: "@agent-harness/plugin-commands/Turns", registries: ["commands"], version: null, status: "mounted", title: "Turn commands", description: "Commands for turns.", category: "other" },
-  { id: "commands-examples", module: "@agent-harness/plugin-commands/Examples", registries: ["commands"], version: null, status: "mounted", title: "Example commands", description: "Commands that show how commands work.", category: "other" },
-  { id: "commands-directory", module: "@agent-harness/plugin-commands/Directory", registries: ["commands"], version: null, status: "mounted", title: "Command files", description: "Finds commands in folders.", category: "other" },
+  { id: "user-prompts-examples", module: "@agent-harness/plugin-prompts/UserExamples", registries: ["userPrompts"], version: null, status: "mounted", title: "Example prompts", description: "Shipped reusable prompts.", category: "other" },
+  { id: "user-prompts-directory", module: "@agent-harness/plugin-prompts/UserDirectory", registries: ["userPrompts"], version: null, status: "mounted", title: "User prompts", description: "Finds reusable prompts in folders.", category: "other" },
 ] as const;
 
 const COMMUNITY_ID = "acme-notes";
@@ -283,9 +269,9 @@ const CARD_ACTIONS: Record<CardState, readonly string[]> = { available: ["instal
 
 const PLUGIN_SEAMS: ReadonlySet<string> = new Set(["clock", "storage"]);
 
-export function createCommands(context: DemoContext, hooks: CommandsHooks, versions: DemoVersions): { readonly script: Script; readonly setCommunityEnabled: (params: { ref: string; enabled: boolean }) => unknown } {
-  const files = createCommandFiles({ fixed: () => COMMANDS, view: viewOf });
-  const all = (): readonly Command[] => [...COMMANDS, ...files.own()];
+export function createCommands(context: DemoContext, hooks: CommandsHooks, versions: DemoVersions): { readonly script: Script; readonly setCommunityEnabled: (params: { ref: string; enabled: boolean }) => unknown; readonly expandPrompts: (text: string, typedNames?: readonly string[]) => string } {
+  const files = createCommandFiles((sessionId) => void context.sessionOf(sessionId));
+  const all = (): readonly Command[] => COMMANDS;
   const switched = new Map<string, boolean>();
   const answers = new Map<string, "granted" | "denied" | "revoked">();
   let gate: "restricted" | "allowed" = "restricted";
@@ -479,7 +465,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       if (params.sessionId !== undefined) {
         context.sessionOf(params.sessionId);
       }
-      return { items: all().map((command) => viewOf(command, files.own().includes(command))), nextCursor: null };
+      return { items: all().map((command) => viewOf(command)), nextCursor: null };
     },
     "commands.run": (params) => {
       const session = params.sessionId === undefined ? null : context.sessionOf(params.sessionId);
@@ -508,11 +494,6 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       if (command.kind === "client") return { kind: "client", command: command.name, clientAction: command.clientAction ?? "", arguments: values };
       if (session === null) throw fail("command_forbidden", `Open a chat before running /${command.name}.`, { command: command.name, requires_session: true });
       switch (command.kind) {
-        case "prompt": {
-          const expanded = expand(command, values, typeof raw === "string" ? raw.trim() : Object.values(values).join(" "));
-          const sent = hooks.call("turns.start", { sessionId: session.id, message: expanded, commandLine: { name: command.name, line: `/${command.name}${typeof raw === "string" ? (raw.trim() === "" ? "" : ` ${raw.trim()}`) : ` ${Object.values(values).join(" ")}`}` } satisfies DemoCommandLine }) as Record<string, unknown>;
-          return { kind: "prompt", command: command.name, text: expanded, ...sent };
-        }
         case "action":
           return { kind: "action", command: command.name, ...action(session.id, command.name, values) };
         default:
@@ -718,5 +699,5 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     }
   }
 
-  return { script, setCommunityEnabled };
+  return { script, setCommunityEnabled, expandPrompts: files.expandInText };
 }

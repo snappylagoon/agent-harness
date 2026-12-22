@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ICommandArgument, ICommandEntry } from "@agent-harness/kernel";
-import { ArgumentProblemKind, ParsedKind, expandTemplate, parseArgumentObject, parseArguments } from "@agent-harness/plugin-commands";
+import { ArgumentProblemKind, ParsedKind, parseArgumentObject, parseArguments } from "@agent-harness/plugin-commands";
+import { expandTemplate, expandUserPrompt } from "@agent-harness/plugin-prompts";
 
 
 const arg = (name: string, type: ICommandArgument["type"] = "string", required = false, choices?: readonly string[]): ICommandArgument => ({ name, description: "", required, type, ...(choices === undefined ? {} : { choices }) });
-const entry = (args: readonly ICommandArgument[], kind: ICommandEntry["kind"] = "action"): Pick<ICommandEntry, "arguments" | "kind" | "argumentHint"> => ({ kind, arguments: args });
+const entry = (args: readonly ICommandArgument[]): Pick<ICommandEntry, "arguments" | "argumentHint"> => ({ arguments: args });
 
 const valuesOf = (declared: readonly ICommandArgument[], raw: string) => {
   const parsed = parseArguments(entry(declared), raw);
@@ -42,10 +43,6 @@ describe("parsing the text after the name", () => {
     expect(valuesOf(declared, raw)).toEqual(kinds);
   });
 
-  test("a prompt command with no declaration takes free text (it goes to $ARGUMENTS)", () => {
-    expect(parseArguments(entry([], "prompt"), "look at src").kind).toBe(ParsedKind.Parsed);
-  });
-
   test("the hint names what to type", () => {
     const parsed = parseArguments(entry(two), "");
     expect(parsed.kind === ParsedKind.Invalid && parsed.problems[0]).toMatchObject({ hint: "<file> [note]" });
@@ -61,7 +58,7 @@ describe("parsing the text after the name", () => {
   });
 });
 
-describe("expanding a template", () => {
+describe("expanding a user prompt template", () => {
   const input = { raw: "src/a.ts the parser", words: ["src/a.ts", "the", "parser"], values: { file: "src/a.ts", focus: "the parser" }, declared: ["file", "focus", "empty"] };
   test.each([
     ["$ARGUMENTS is the text as typed", "Look: $ARGUMENTS", "Look: src/a.ts the parser"],
@@ -76,5 +73,10 @@ describe("expanding a template", () => {
 
   test("an argument cannot smuggle a placeholder in", () => {
     expect(expandTemplate("$focus", { ...input, values: { focus: "$ARGUMENTS $1" } })).toBe("$ARGUMENTS $1");
+  });
+
+  test("a prompt pill expands non-blockingly even when arguments are omitted", () => {
+    const expanded = expandUserPrompt({ template: "Review $focus ($ARGUMENTS)", arguments: [arg("focus", "string", true)] }, "");
+    expect(expanded).toEqual({ text: "Review  ()", argumentKeys: [] });
   });
 });

@@ -12,7 +12,7 @@ import type { ComposerModalKind } from "./ComposerModals";
 
 export { ClientActionId, MANIFEST_ACTIONS, isClientActionId, isManifestAction } from "./ActionIds";
 
-export type PlusSub = "skills" | "commands";
+export type PlusSub = "skills" | "prompts" | "commands";
 
 export const SETTINGS_PATH = "/settings";
 export const MODELS_PATH = "/models";

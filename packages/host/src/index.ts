@@ -23,6 +23,7 @@ export type { IAuditEntry } from "./PluginAudit";
 export { canViewSession, isProjectMember } from "./methods/SessionAccess";
 export type { ConnectMcpInput, McpServerListed, SessionMcpServerInput } from "./methods/Mcp";
 export type { CommandListed, CommandHolds, CommandRunOutput, ListCommandsInput, PluginListed, RunCommandInput, SkillListed, ToolListed } from "./methods/Commands";
+export type { ImportUserPromptOutput, ListUserPromptsInput, SaveUserPromptInput, UserPromptCallerInput, UserPromptDetailed, UserPromptListed } from "./methods/UserPrompts";
 export type { GitTargetInput } from "./methods/Branches";
 export type { BrowserProfileView, PutBrowserProfileInput } from "./methods/BrowserProfiles";
 export type { ComputerProfileView, PutComputerProfileInput } from "./methods/ComputerProfiles";

@@ -28,7 +28,7 @@ export function acpModeState(currentModeId: AcpModeId): AcpSessionModeState {
   return { currentModeId, availableModes: ACP_MODE_IDS.map((id) => ({ id, ...MODE_TEXT[id] })) };
 }
 
-export const AcpCommandPrefix = { Command: "cmd:", Skill: "skill:" } as const;
+export const AcpCommandPrefix = { Command: "cmd:", Prompt: "prompt:", Skill: "skill:" } as const;
 
 export const AghaDeltaKind = { Text: "text", Reasoning: "reasoning" } as const;
 

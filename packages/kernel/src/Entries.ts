@@ -81,7 +81,7 @@ export interface IPromptEntry extends IEntry {
   readonly parameters: readonly IPromptParameter[];
 }
 
-export const CommandKind = { Prompt: "prompt", Action: "action", Client: "client" } as const;
+export const CommandKind = { Action: "action", Client: "client" } as const;
 export type CommandKind = (typeof CommandKind)[keyof typeof CommandKind];
 
 export const CommandAccess = { Read: "read", Write: "write", Admin: "admin" } as const;
@@ -90,8 +90,11 @@ export type CommandAccess = (typeof CommandAccess)[keyof typeof CommandAccess];
 export const CommandRequires = { View: "view", Run: "run", Admin: "admin" } as const;
 export type CommandRequires = (typeof CommandRequires)[keyof typeof CommandRequires];
 
-export const CommandOrigin = { Builtin: "builtin", User: "user", Workspace: "workspace", Plugin: "plugin" } as const;
+export const CommandOrigin = { Builtin: "builtin", Plugin: "plugin" } as const;
 export type CommandOrigin = (typeof CommandOrigin)[keyof typeof CommandOrigin];
+
+export const UserPromptOrigin = { Shipped: "shipped", User: "user", Workspace: "workspace", Plugin: "plugin" } as const;
+export type UserPromptOrigin = (typeof UserPromptOrigin)[keyof typeof UserPromptOrigin];
 
 export const CommandArgumentType = { String: "string", Number: "number", Boolean: "boolean", Enum: "enum", Session: "session", File: "file" } as const;
 export type CommandArgumentType = (typeof CommandArgumentType)[keyof typeof CommandArgumentType];
@@ -127,24 +130,29 @@ export interface ICommandEntry extends IEntry {
   readonly confirm?: boolean;
   readonly modelInvocable?: false;
   readonly origin?: CommandOrigin;
-  readonly override?: boolean;
   readonly name?: string;
-  readonly template?: string;
-  readonly expand?: (input: { readonly raw: string; readonly sessionId?: string }) => string;
   readonly handler?: (values: CommandValues, context: ICommandContext) => ICommandOutcome | Promise<ICommandOutcome>;
   readonly clientAction?: string;
+}
+
+export interface IUserPromptEntry extends IEntry {
+  readonly description: string;
+  readonly template: string;
+  readonly arguments?: readonly ICommandArgument[];
+  readonly argumentHint?: string;
+  readonly origin?: UserPromptOrigin;
+  readonly override?: boolean;
+  readonly name?: string;
   readonly file?: string;
-  readonly model?: string;
-  readonly allowedTools?: readonly string[];
 }
 
-export interface IWorkspaceCommand {
+export interface IWorkspaceUserPrompt {
   readonly id: string;
-  readonly entry: ICommandEntry;
+  readonly entry: IUserPromptEntry;
 }
 
-export interface ICommandsWorkspaceService {
-  read(workspace: string): { readonly commands: readonly IWorkspaceCommand[]; readonly refused: readonly string[] };
+export interface IUserPromptsWorkspaceService {
+  read(workspace: string): { readonly prompts: readonly IWorkspaceUserPrompt[]; readonly refused: readonly string[] };
 }
 
 export interface IClockService {

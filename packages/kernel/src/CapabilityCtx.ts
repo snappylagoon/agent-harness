@@ -53,6 +53,7 @@ export const REGISTRY_CAPABILITY: Partial<Record<RegistryKey, PluginCapabilityNa
   commands: PluginCapability.ContributeCommands,
   ui: PluginCapability.ContributeUi,
   prompts: PluginCapability.ContributePrompts,
+  userPrompts: PluginCapability.ContributePrompts,
 };
 
 export const LEGACY_CAPABILITIES: readonly PluginCapabilityName[] = [

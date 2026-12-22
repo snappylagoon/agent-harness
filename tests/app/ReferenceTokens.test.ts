@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildReferences, caretReferenceWins, PillKind, referencesForSend, referenceState, scanReferences } from "@agent-harness/app/features/editor/ReferenceTokens";
+import { buildReferences, caretReferenceWins, fileLinkToken, folderLinkToken, PillKind, promptLinkToken, referencesForSend, referenceState, scanReferences, skillLinkToken } from "@agent-harness/app/features/editor/ReferenceTokens";
 import type { KnownReferences, ReferenceCatalogue } from "@agent-harness/app/features/editor/ReferenceTokens";
 
 const ids = (text: string) => scanReferences(text).map((token) => `${token.sigil}${token.candidate}:${token.id}`);
@@ -26,6 +26,11 @@ describe("scanReferences: a token starts at a word start and ends at whitespace 
     ["@", []],
     ['@"a b"c', []],
     ["use $review on @a.ts\n$x", ["$skill:review", "@path:a.ts", "$skill:x"]],
+    [skillLinkToken("house-style"), ["[skill:house-style"]],
+    [promptLinkToken("git:status"), ["[prompt:git:status"]],
+    [fileLinkToken("C:/my dir/(auth)/[id].tsx"), ["[path:C:/my dir/(auth)/[id].tsx"]],
+    [folderLinkToken("/w/src"), ["[path:/w/src"]],
+    ["[Google](https://google.com)", []],
   ])("%j", (text, expected) => expect(ids(text)).toEqual(expected));
 
   test("the offsets are UTF-16 code units (a non-BMP character counts 2)", () => {
@@ -83,7 +88,20 @@ describe("referencesForSend: what a send carries next to the text", () => {
     ["shell words are not references", "$HOME $20k", ["HOME", "20k"], []],
     ["a quoted path", '@"my dir/b.ts"', [], [["file", "my dir/b.ts"]]],
     ["a folder", "@src/", [], [["folder", "src/"]]],
+    [
+      "wikilink pills for file, folder, prompt, skill and attachments",
+      `${fileLinkToken("/unindexed/Host.ts")} ${folderLinkToken("/unindexed/pkg")} ${promptLinkToken("review")} ${skillLinkToken("review")} [Image](orca-image:3f7cef0d-a240-402d-a52a-706746dce534) [spec.pdf](attachment:att-99)`,
+      [],
+      [
+        ["file", "/unindexed/Host.ts"],
+        ["folder", "/unindexed/pkg"],
+        ["prompt", "review"],
+        ["skill", "review"],
+        ["image", "3f7cef0d-a240-402d-a52a-706746dce534"],
+        ["attachment", "att-99"],
+      ],
+    ],
   ] as const)("%s", (_name, text, unavailable, expected) => {
-    expect(referencesForSend(text, withQuoted, unavailable).map((reference) => [reference.kind, reference.id])).toEqual(expected);
+    expect(referencesForSend(text, withQuoted, unavailable).map((reference) => [reference.kind, reference.id])).toEqual(expected.map((pair) => [...pair]));
   });
 });

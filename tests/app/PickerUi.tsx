@@ -44,11 +44,11 @@ export function pickerTests(): void {
       await waitFor(() => expect(commandNames(picker("Commands"))).toEqual(["/archive", "/restore"]));
     });
 
-    test("the description and the namespace are searched too", async () => {
+    test("the description and the namespace are searched across prompts and commands", async () => {
       const ui = await chat(false);
       await openPicker(ui, "/");
       type(ui.box, "/changed");
-      await waitFor(() => expect(commandNames(picker("Commands"))).toEqual(["/git:status"]));
+      await waitFor(() => expect(optionNames(picker("Commands"))).toEqual(["!git:status"]));
     });
 
     test("the number of results is announced", async () => {
@@ -95,11 +95,11 @@ export function pickerTests(): void {
 
     test("the arrows move over the rows, skipping what cannot be chosen", async () => {
       const ui = await chat(false);
-      const list = await openPicker(ui, "/ren");
+      const list = await openPicker(ui, "/tria");
       const rows = within(list).getAllByRole("option");
-      expect(rows.map((row) => row.getAttribute("aria-disabled"))).toEqual(["false", "true"]);
+      expect(rows.map((row) => row.getAttribute("aria-disabled"))).toEqual(["true"]);
       key(ui.box, "ArrowDown");
-      await waitFor(() => expect(list.querySelector("[aria-selected=true]")).toBe(rows[0]!));
+      expect(list.querySelector("[aria-selected=true]")).toBeNull();
     });
 
     test.each([
@@ -165,7 +165,7 @@ export function pickerTests(): void {
       type(ui.box, "hello");
       key(ui.box, "K", { ctrlKey: true, shiftKey: true });
       const search = await waitFor(() => body().getByRole("combobox", { name: "Search skills" }));
-      expect(within(picker("Skills")).getAllByRole("option").length).toBe(3);
+      expect(within(picker("Skills")).getAllByRole("option").length).toBe(6);
       fireEvent.change(search, { target: { value: "house" } });
       await waitFor(() => expect(optionNames(picker("Skills"))).toEqual(["$house-style"]));
       key(search, "Enter");
@@ -196,27 +196,27 @@ export function pickerTests(): void {
 
     test("a command that asks first runs again with confirmed when the person says Run", async () => {
       const ui = await chat(false);
-      type(ui.box, "/archive");
+      await openPicker(ui, "/archive");
       key(ui.box, "Enter");
       const dialog = await waitFor(() => body().getByRole("alertdialog", { name: "Run /archive?" }));
       fireEvent.click(within(dialog).getByRole("button", { name: "Run" }));
       await waitFor(async () => expect((await ui.client.sessions.get({ sessionId: ui.sessionId })).session.state).toBe("closed"));
     });
 
-    test("a prompt command queues behind a running turn", async () => {
+    test("a !prompt message queues behind a running turn", async () => {
       const ui = await chat(true);
-      type(ui.box, "/review security");
+      type(ui.box, "!review security");
       key(ui.box, "Enter");
       await waitFor(() => ui.form.getByRole("button", { name: "Queued messages (1)" }));
       expect(ui.box.value).toBe("");
     });
 
-    test("a prompt command starts a turn when the session is idle", async () => {
+    test("a !prompt message starts a turn when the session is idle", async () => {
       const ui = await chat(false);
-      type(ui.box, "/summarize notes.md");
+      type(ui.box, "!summarize notes.md");
       key(ui.box, "Enter");
       await waitFor(async () => expect(await turnsOf(ui)).toHaveLength(1));
-      await waitFor(() => expect(ui.view.getAllByText(/Summarize notes\.md/).length).toBeGreaterThan(0));
+      await waitFor(() => expect(ui.view.getAllByText(/!summarize notes\.md/).length).toBeGreaterThan(0));
     });
 
     test("a client command does what the app is asked: /queue expands the queue card", async () => {
@@ -240,25 +240,28 @@ export function pickerTests(): void {
 
     test("/help opens the list of commands, grouped, with a search", async () => {
       const ui = await chat(false);
-      type(ui.box, "/help");
+      await openPicker(ui, "/help");
       key(ui.box, "Enter");
       const dialog = await waitFor(() => body().getByRole("dialog", { name: "Commands" }));
-      await waitFor(() => expect(dialog.querySelector('section[aria-label="Working folder (untrusted)"]')).not.toBeNull());
+      await waitFor(() => expect(dialog.querySelector('section[aria-label="Built in"]')).not.toBeNull());
       fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search commands" }), { target: { value: "archive" } });
       await waitFor(() => expect(within(dialog).getAllByRole("listitem").map((row) => row.getAttribute("data-command"))).toEqual(["archive", "restore"]));
     });
 
-    test("an unknown name the engine has suggestions for is said, then sent as typed", async () => {
+    test("an unknown command keeps the draft and shows suggestions without falling through to turns.start", async () => {
       const ui = await chat(false);
-      type(ui.box, "/renam");
+      await openPicker(ui, "/renam");
+      key(ui.box, "Escape");
+      await waitUntilGone(() => body().queryByRole("listbox"));
       key(ui.box, "Enter");
       await waitFor(() => body().getByText(/Unknown command \/renam\. Did you mean \/rename/));
-      await waitFor(() => ui.view.getByText("You said: /renam"), { timeout: 3000 });
+      expect(ui.box.value).toBe("/renam");
     });
 
     test("a path is sent as typed, with no word about commands", async () => {
       const ui = await chat(false);
       type(ui.box, "/etc/hosts");
+      await waitFor(() => body().getByText("No command matches."));
       key(ui.box, "Enter");
       await waitFor(() => ui.view.getByText("You said: /etc/hosts"), { timeout: 3000 });
       expect(body().queryByText(/Unknown command/)).toBeNull();
@@ -280,7 +283,9 @@ export function pickerTests(): void {
       client.sessions.workspace.get = async () => {
         throw new Error("the network is down");
       };
-      type(ui.box, "/pwd");
+      await openPicker(ui, "/pwd");
+      key(ui.box, "Escape");
+      await waitUntilGone(() => body().queryByRole("listbox"));
       key(ui.box, "Enter");
       await waitFor(() => body().getByText(/the network is down/));
       expect(ui.box.value).toBe("/pwd");
@@ -289,17 +294,19 @@ export function pickerTests(): void {
       await waitFor(() => body().getByText("This session has no working folder yet."));
     });
 
-    test("a command that is off says why in words and keeps the draft", async () => {
+    test("a prompt name typed as /triage is refused as an unknown command and keeps the draft", async () => {
       const ui = await chat(false);
-      type(ui.box, "/triage");
+      await openPicker(ui, "/triage");
       key(ui.box, "Enter");
-      await waitFor(() => ui.view.getByText(/\/triage is off: Commands of the working folder are off/));
+      await waitFor(() => ui.view.getByText(/Unknown command \/triage/));
       expect(ui.box.value).toBe("/triage");
     });
 
     test("an action that fails shows its words, and the draft stays", async () => {
       const ui = await chat(false);
-      type(ui.box, "/stop");
+      await openPicker(ui, "/stop");
+      key(ui.box, "Escape");
+      await waitUntilGone(() => body().queryByRole("listbox"));
       key(ui.box, "Enter");
       await waitFor(() => ui.view.getByText("No turn is running."));
       expect(ui.box.value).toBe("/stop");
@@ -356,13 +363,20 @@ export function pickerTests(): void {
       return waitFor(() => body().getByRole("group", { name }));
     };
 
-    test("Commands lists them grouped by origin, and its search narrows them", async () => {
+    test("Commands lists its items grouped by origin, and search narrows them", async () => {
       const ui = await chat(false);
       const sub = await openSub(ui, "Commands");
       await waitFor(() => within(sub).getByText("Built in"));
-      expect(within(sub).getByText("Working folder (untrusted)")).toBeTruthy();
       fireEvent.change(within(sub).getByRole("combobox", { name: "Search commands" }), { target: { value: "archive" } });
       await waitFor(() => expect(within(sub).getAllByRole("option").map((item) => item.querySelector("span.font-mono")?.textContent)).toEqual(["/archive", "/restore"]));
+    });
+
+    test("Prompts lists its items grouped by origin, and choosing one puts its !name token in the box", async () => {
+      const ui = await chat(false);
+      const promptsSub = await openSub(ui, "Prompts");
+      await waitFor(() => within(promptsSub).getByText("Working folder (untrusted)"));
+      fireEvent.click(await waitFor(() => within(promptsSub).getByRole("option", { name: /^!review/ })));
+      await waitFor(() => expect(ui.box.value).toBe("!review "));
     });
 
     test("choosing a command that needs arguments puts its name in the box; one that needs none runs", async () => {
@@ -385,7 +399,7 @@ export function pickerTests(): void {
 
     test("/tools opens the Tools modal over the chat", async () => {
       const ui = await chat(false);
-      type(ui.box, "/tools");
+      await openPicker(ui, "/tools");
       key(ui.box, "Enter");
       await waitFor(() => within(document.body).getByRole("dialog", { name: "Tools" }));
       expect(window.location.hash).not.toContain("settings");

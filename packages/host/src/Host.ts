@@ -79,8 +79,8 @@ import { agentsApplier, deleteAgent, exportAgentOf, exportSkillOf, getAgent, imp
 import type { AgentDetailed, AgentListed, ExportAgentOutput, ExportSkillOutput, ImportAgentInput, ImportAgentOutput, SaveAgentInput, SaveAgentOutput } from "./methods/Agents";
 import { HostVersions, diffVersionsOf, getVersionOf, listVersionsOf, purgeVersionOf, restoreVersionOf, versionKeysOf, versionsOf } from "./methods/Versions";
 import type { RestoreVersionHostInput, VersionKeysPage, VersionListPage } from "./methods/Versions";
-import { deleteCommand, exportCommand, getCommand, importCommand, saveCommand } from "./methods/CommandFiles";
-import type { CommandCallerInput, CommandDetailed, ImportCommandOutput, SaveCommandInput } from "./methods/CommandFiles";
+import { deleteUserPrompt, exportUserPrompt, getUserPrompt, importUserPrompt, listUserPrompts, saveUserPrompt } from "./methods/UserPrompts";
+import type { ImportUserPromptOutput, ListUserPromptsInput, SaveUserPromptInput, UserPromptCallerInput, UserPromptDetailed, UserPromptListed } from "./methods/UserPrompts";
 import { commandGate, getSkill, getTool, listCommands, listPlugins, listSkills, listTools, putSkill, runCommand, skillHashOf, skillsApplier } from "./methods/Commands";
 import type { SkillDetailed, ToolDetailed } from "./methods/Commands";
 import type { CommandListed, CommandRunOutput, ListCommandsInput, PluginListed, RunCommandInput, SkillListed, ToolListed } from "./methods/Commands";
@@ -156,7 +156,7 @@ import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
 import type { CallerInput as IssueCaller } from "./methods/Issues";
 import type { CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
 import { removeSessionToolOutput, sweepToolOutput } from "./ToolOutput";
-import { rowsWithCommands, rowsWithFolders, rowsWithPrompts, rowsWithSessionHooks, rowsWithToolOutput, rowsWithWorkspaces, sessionShell, sessionWorkspace, workspaceSkill } from "./Workspace";
+import { rowsWithFolders, rowsWithPrompts, rowsWithSessionHooks, rowsWithToolOutput, rowsWithUserPrompts, rowsWithWorkspaces, sessionShell, sessionWorkspace, workspaceSkill } from "./Workspace";
 import {
   hostAddProject,
   hostAddProjectPerson,
@@ -549,6 +549,7 @@ export type HostOptions = {
   readonly projectsGit?: ProjectGitRunner;
   readonly systemPrompt?: SystemPromptSource;
   readonly commands?: string;
+  readonly userPromptsDir?: string;
   readonly promptsDir?: string;
   readonly agent?: HostAgent;
   /** Profile default model per operation id (`operation_models`): the default executor when the settings set none for that operation. */
@@ -772,11 +773,13 @@ export interface IHost {
   /** Remove the replacement file; see `system_prompt.reset`. */
   resetSystemPrompt(): Promise<SystemPromptView>;
   readonly commandsDir: string | null;
-  getCommand(input: CommandCallerInput & { readonly commandId: string }): Promise<CommandDetailed>;
-  saveCommand(input: SaveCommandInput): Promise<CommandDetailed>;
-  deleteCommand(commandId: string): Record<string, never>;
-  importCommand(input: CommandCallerInput & { readonly text: string; readonly save?: boolean }): Promise<ImportCommandOutput>;
-  exportCommand(commandId: string): { readonly text: string; readonly fileName: string };
+  readonly userPromptsDir: string | null;
+  listUserPrompts(input: ListUserPromptsInput): Promise<{ readonly items: readonly UserPromptListed[] }>;
+  getUserPrompt(input: UserPromptCallerInput & { readonly promptId: string }): Promise<UserPromptDetailed>;
+  saveUserPrompt(input: SaveUserPromptInput): Promise<UserPromptDetailed>;
+  deleteUserPrompt(promptId: string): Record<string, never>;
+  importUserPrompt(input: UserPromptCallerInput & { readonly text: string; readonly save?: boolean }): Promise<ImportUserPromptOutput>;
+  exportUserPrompt(promptId: string): { readonly text: string; readonly fileName: string };
   listWorkspaceFolders(): { readonly items: readonly { readonly path: string; readonly access: "ask" | "full" }[] };
   addWorkspaceFolder(input: AddWorkspaceFolderInput): Promise<{ readonly path: string; readonly access: "ask" | "full" }>;
   removeWorkspaceFolder(input: { readonly caller: AiCaller; readonly path: string }): Record<string, never>;
@@ -1274,8 +1277,9 @@ function rowsOfOptions(rows: readonly IPluginRowInput[], options: HostOptions, b
   const withWorkspaces = options.workspaces === undefined ? withHooks : rowsWithWorkspaces(withHooks, options.workspaces);
   const withFolders = options.workspaceFolders === undefined ? withWorkspaces : rowsWithFolders(withWorkspaces, options.workspaceFolders);
   const withOutput = options.toolOutputDir === undefined ? withFolders : rowsWithToolOutput(withFolders, options.toolOutputDir);
-  const withCommands = options.commands === undefined ? withOutput : rowsWithCommands(withOutput, options.commands);
-  return options.promptsDir === undefined ? withCommands : rowsWithPrompts(withCommands, options.promptsDir);
+  const userPromptsFolder = options.userPromptsDir ?? options.commands;
+  const withUserPrompts = userPromptsFolder === undefined ? withOutput : rowsWithUserPrompts(withOutput, userPromptsFolder, options.commands);
+  return options.promptsDir === undefined ? withUserPrompts : rowsWithPrompts(withUserPrompts, options.promptsDir);
 }
 
 export async function createHost(options: HostOptions = {}): Promise<IHost> {
@@ -2571,24 +2575,32 @@ class Host implements IHost {
     return this.options.commands ?? null;
   }
 
-  getCommand(input: CommandCallerInput & { readonly commandId: string }): Promise<CommandDetailed> {
-    return getCommand(this, input);
+  get userPromptsDir(): string | null {
+    return this.options.userPromptsDir ?? this.options.commands ?? null;
   }
 
-  saveCommand(input: SaveCommandInput): Promise<CommandDetailed> {
-    return saveCommand(this, input);
+  listUserPrompts(input: ListUserPromptsInput): Promise<{ readonly items: readonly UserPromptListed[] }> {
+    return listUserPrompts(this, input);
   }
 
-  deleteCommand(commandId: string): Record<string, never> {
-    return deleteCommand(this, commandId);
+  getUserPrompt(input: UserPromptCallerInput & { readonly promptId: string }): Promise<UserPromptDetailed> {
+    return getUserPrompt(this, input);
   }
 
-  importCommand(input: CommandCallerInput & { readonly text: string; readonly save?: boolean }): Promise<ImportCommandOutput> {
-    return importCommand(this, input);
+  saveUserPrompt(input: SaveUserPromptInput): Promise<UserPromptDetailed> {
+    return saveUserPrompt(this, input);
   }
 
-  exportCommand(commandId: string): { readonly text: string; readonly fileName: string } {
-    return exportCommand(this, commandId);
+  deleteUserPrompt(promptId: string): Record<string, never> {
+    return deleteUserPrompt(this, promptId);
+  }
+
+  importUserPrompt(input: UserPromptCallerInput & { readonly text: string; readonly save?: boolean }): Promise<ImportUserPromptOutput> {
+    return importUserPrompt(this, input);
+  }
+
+  exportUserPrompt(promptId: string): { readonly text: string; readonly fileName: string } {
+    return exportUserPrompt(this, promptId);
   }
 
   get workspaceFoldersFile(): string | null {

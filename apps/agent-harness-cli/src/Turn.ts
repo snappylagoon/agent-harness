@@ -133,7 +133,7 @@ export function startInputOf(sessionId: string, message: string, options: Partia
   return {
     sessionId,
     message,
-    expandCommands: true,
+    expandMentions: true,
     ...(options.timeline === undefined ? {} : { timelineId: options.timeline }),
     ...(settings === undefined ? {} : { settings }),
     ...(options.instructions === undefined ? {} : { instructions: options.instructions }),

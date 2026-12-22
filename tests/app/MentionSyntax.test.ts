@@ -5,10 +5,17 @@ import type { Sigil } from "@agent-harness/app/features/chat/MentionSyntax";
 
 describe("the scope prefixes", () => {
   test.each<[Sigil, string, MentionScope]>([
+    [SLASH, "s:pdf", MentionScope.Skills],
     [SLASH, "skill:pdf", MentionScope.Skills],
+    [SLASH, "p:rev", MentionScope.Prompts],
+    [SLASH, "prompt:rev", MentionScope.Prompts],
+    [SLASH, "c:ren", MentionScope.Commands],
     [SLASH, "cmd:ren", MentionScope.Commands],
     [SLASH, "command:ren", MentionScope.Commands],
     [SLASH, "commands:ren", MentionScope.Commands],
+    [SLASH, "f:src", MentionScope.FilesAll],
+    [SLASH, "file:a.ts", MentionScope.Files],
+    [SLASH, "folder:src", MentionScope.Folders],
     [AT, "file:a.ts", MentionScope.Files],
     [AT, "folder:src", MentionScope.Folders],
   ])("%s%s narrows to %s and the prefix is not in the query", (sigil, word, scope) => {
@@ -31,7 +38,7 @@ describe("the scope prefixes", () => {
     [SLASH, "", MentionScope.All, ""],
     [SLASH, "ren", MentionScope.All, "ren"],
     [SLASH, "foo:bar", MentionScope.All, "foo:bar"],
-    [AT, "skill:x", MentionScope.All, "skill:x"],
+    [AT, "skill:x", MentionScope.FilesAll, "skill:x"],
     [SLASH, "skill:", MentionScope.Skills, ""],
   ])("%s %j: scope %s, query %j", (sigil, word, scope, query) => {
     expect(parseMention(sigil, word)).toEqual({ scope, query });

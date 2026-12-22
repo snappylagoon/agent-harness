@@ -64,7 +64,7 @@ describe("the exit code of an ended turn", () => {
 });
 
 describe("declined confirm prompts make no call", () => {
-  test.each([[["queue", "rm", "ses_1", "req_2"]], [["feedback", "rm", "ses_1", "trn_1"]], [["agents", "rm", "researcher"]], [["commands", "rm", "review"]], [["marketplace", "rm", "acme"]], [["sessions", "rm", "ses_1"]], [["profile", "rm", "old"]], [["prompts", "reset", "op_summarize"]], [["session-types", "settings", "restore", "chat", "2"]], [["sessions", "settings", "restore", "ses_1", "2"]]])("%j", async (argv) => {
+  test.each([[["queue", "rm", "ses_1", "req_2"]], [["feedback", "rm", "ses_1", "trn_1"]], [["agents", "rm", "researcher"]], [["user-prompts", "rm", "review"]], [["marketplace", "rm", "acme"]], [["sessions", "rm", "ses_1"]], [["profile", "rm", "old"]], [["prompts", "reset", "op_summarize"]], [["session-types", "settings", "restore", "chat", "2"]], [["sessions", "settings", "restore", "ses_1", "2"]]])("%j", async (argv) => {
     const { code, fake } = await cli([...argv, ...SERVER], { stdin: ["n"] });
     expect(code).toBe(2);
     expect(fake.calls).toEqual([]);

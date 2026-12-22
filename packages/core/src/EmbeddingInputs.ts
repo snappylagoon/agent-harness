@@ -15,6 +15,7 @@ export const EmbeddingSkipReason = {
   NoBytes: "no_bytes",
   EmptyText: "empty_text",
   SkillBody: "skill_body",
+  PromptExpansion: "prompt_expansion",
   CommandExpansion: "command_expansion",
   Reasoning: "reasoning",
   ToolUse: "tool_use",
@@ -88,7 +89,13 @@ export function embeddingInputsOf(
     switch (part.kind) {
       case "text":
         if (part.source !== undefined && part.source.kind !== TextSourceKind.CommandLine) {
-          skipped.push({ partIndex, kind: part.kind, reason: part.source.kind === TextSourceKind.Command ? EmbeddingSkipReason.CommandExpansion : EmbeddingSkipReason.SkillBody });
+          const reason =
+            part.source.kind === TextSourceKind.Command
+              ? EmbeddingSkipReason.CommandExpansion
+              : part.source.kind === TextSourceKind.Prompt
+                ? EmbeddingSkipReason.PromptExpansion
+                : EmbeddingSkipReason.SkillBody;
+          skipped.push({ partIndex, kind: part.kind, reason });
         } else {
           addText(part.text, partIndex, part.kind);
         }

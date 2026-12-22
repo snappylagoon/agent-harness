@@ -90,23 +90,32 @@ function operationWidenings(type: SessionConfig, over: SessionConfig): readonly 
   return keys;
 }
 
-function commandWidenings(type: SessionConfig, over: SessionConfig): readonly string[] {
+function listWidenings(
+  prefix: "commands" | "userPrompts",
+  held: { readonly enabled?: readonly string[]; readonly disabled?: readonly string[]; readonly workspace?: boolean },
+  asked: { readonly enabled?: readonly string[]; readonly disabled?: readonly string[]; readonly workspace?: boolean },
+): readonly string[] {
   const keys: string[] = [];
-  const held = type.commands ?? {};
-  const asked = over.commands ?? {};
   const typeOff = held.disabled ?? [];
   const enabled = asked.enabled;
   if (enabled !== undefined && enabled.some((name) => commandNameMatchesAny(typeOff, name) || (held.enabled !== undefined && !commandNameMatchesAny(held.enabled, name)))) {
-    keys.push("commands.enabled");
+    keys.push(`${prefix}.enabled`);
   }
   const disabled = asked.disabled;
   if (disabled !== undefined && typeOff.some((name) => !commandNameMatchesAny(disabled, name))) {
-    keys.push("commands.disabled");
+    keys.push(`${prefix}.disabled`);
   }
   if (asked.workspace === true && held.workspace !== true) {
-    keys.push("commands.workspace");
+    keys.push(`${prefix}.workspace`);
   }
   return keys;
+}
+
+function commandWidenings(type: SessionConfig, over: SessionConfig): readonly string[] {
+  return [
+    ...listWidenings("commands", type.commands ?? {}, over.commands ?? {}),
+    ...listWidenings("userPrompts", type.userPrompts ?? {}, over.userPrompts ?? {}),
+  ];
 }
 
 const AGENT_BUDGET = ["maxSteps", "maxTotalTokens", "maxSeconds", "maxCostUsd", "maxOperationTokens"] as const;

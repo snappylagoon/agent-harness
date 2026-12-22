@@ -501,11 +501,15 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
           return [];
         }
       };
-      const [commands, skills] = await Promise.all([items("commands.list", () => client.commands.list({ sessionId })), items("skills.list", () => client.skills.list({ sessionId }))]);
+      const [commands, skills, prompts] = await Promise.all([
+        items("commands.list", () => client.commands.list({ sessionId })),
+        items("skills.list", () => client.skills.list({ sessionId })),
+        client.userPrompts === undefined ? Promise.resolve([]) : items("user_prompts.list", () => client.userPrompts!.list({ sessionId })),
+      ]);
       if (!finished) {
         connection.notify(AcpClientNotification.SessionUpdate, {
           sessionId,
-          update: { sessionUpdate: AcpSessionUpdateKind.AvailableCommandsUpdate, availableCommands: commandsToAvailable(commands, skills) },
+          update: { sessionUpdate: AcpSessionUpdateKind.AvailableCommandsUpdate, availableCommands: commandsToAvailable(commands, skills, prompts) },
         });
       }
     }, "available_commands_update");

@@ -98,7 +98,7 @@ const row = (name: string, origin: PromptRow["origin"], description = "", args: 
   ({ id: `${name}@${origin}`, name, origin, description, kind: "prompt", arguments: args.map((one) => ({ name: one, description: "", required: false, type: "string" })) }) as unknown as PromptRow;
 
 describe("the library", () => {
-  const rows = [row("review", "plugin", "Review the changes", ["focus"]), row("release-notes", "user", "Draft release notes"), row("triage", "workspace", "Triage issues"), row("delegate", "builtin", "Hand a task over")];
+  const rows = [row("review", "plugin", "Review the changes", ["focus"]), row("release-notes", "user", "Draft release notes"), row("triage", "workspace", "Triage issues"), row("delegate", "shipped", "Hand a task over")];
 
   test.each([
     ["all", "", ["review", "release-notes", "triage", "delegate"]],

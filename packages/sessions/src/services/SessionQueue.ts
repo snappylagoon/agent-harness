@@ -5,13 +5,12 @@ import type { AiCaller } from "@agent-harness/core/Caller";
 import { CONTEXT_REFERENCE_KINDS, ContextReferenceKind } from "@agent-harness/core";
 import { newId } from "@agent-harness/core/Ids";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
-import { type AiMessage, AiRole, aiMessageFromText, aiMessageModelText, aiMessageText, aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
+import { type AiContextReference, type AiMessage, AiRole, aiMessageFromText, aiMessageText, aiMessageWithCaller, aiMessageWithId, aiMessageWithReferences } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";
 import { takesSteers } from "../Coding";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
-import { emitCommandExpansion, emitSkillExpansion, expandCommandMessage, expandSkillMessage, withCommandParts } from "../Commands";
-import type { SkillExpansionNote } from "../Commands";
-import type { CommandExpansionNote } from "../Commands";
+import { emitPromptExpansion, emitSkillExpansion, expandPromptMessage, expandSkillMessage } from "../Commands";
+import type { PromptExpansionNote, SkillExpansionNote } from "../Commands";
 import { gateUserPrompt } from "../Hooks";
 import {
   DEFAULT_QUEUE_DEPTH,
@@ -67,10 +66,7 @@ export type SendMessageInput = {
   readonly externalRef?: string | null;
   readonly delegateFollowUp?: true;
   readonly traceparent?: string | null;
-  readonly expandCommands?: boolean;
-  readonly mentionText?: string;
-  readonly expansion?: CommandExpansionNote;
-  readonly commandLine?: string;
+  readonly expandMentions?: boolean;
   readonly references?: readonly { readonly kind: string; readonly id: string; readonly label?: string }[];
 };
 
@@ -137,31 +133,49 @@ async function requestFor(
   }
   content = content.caller === null ? aiMessageWithCaller(content, input.caller) : content;
   content = content.id !== null ? content : aiMessageWithId(content, newId());
-  let expansion: CommandExpansionNote | null = input.expansion ?? null;
+  let promptNotes: readonly PromptExpansionNote[] = [];
+  let unresolvedPrompts: readonly string[] = [];
   let mentioned: readonly SkillExpansionNote[] = [];
   let unresolved: readonly string[] = [];
   const references = input.references ?? [];
   const known: ReadonlySet<string> = new Set(CONTEXT_REFERENCE_KINDS);
   const ignored: IgnoredReference[] = references.filter((one) => !known.has(one.kind)).map((one) => ({ kind: one.kind, id: one.id }));
-  const typedSkills = references.filter((one) => one.kind === ContextReferenceKind.Skill).map((one) => one.id);
+  const validRefs: AiContextReference[] = references
+    .filter((one): one is { readonly kind: ContextReferenceKind; readonly id: string; readonly label?: string } => known.has(one.kind) && one.id.length > 0)
+    .map((one) => ({ kind: one.kind, id: one.id, ...(one.label === undefined ? {} : { label: one.label }) }));
+  const typedPrompts = validRefs.filter((one) => one.kind === ContextReferenceKind.Prompt).map((one) => one.id);
+  const typedSkills = validRefs.filter((one) => one.kind === ContextReferenceKind.Skill).map((one) => one.id);
   const typed = aiMessageText(content);
-  if (input.expandCommands === true) {
-    const expanded = await expandCommandMessage(env, session, content, input.caller);
-    content = expanded.message;
-    expansion = expanded.note ?? expansion;
-  } else if (input.expansion !== undefined && input.commandLine !== undefined) {
-    content = withCommandParts(content, input.commandLine, input.expansion.name, aiMessageModelText(content));
+  const reads = input.expandMentions === true;
+  if (reads || typedPrompts.length > 0) {
+    const prompts = await expandPromptMessage(env, session, content, reads ? typed : "", typedPrompts);
+    content = prompts.message;
+    promptNotes = prompts.notes;
+    unresolvedPrompts = prompts.unresolved;
   }
-  if (input.expandCommands === true || input.mentionText !== undefined || typedSkills.length > 0) {
-    const reads = input.expandCommands === true || input.mentionText !== undefined;
-    const skills = expandSkillMessage(env, content, reads ? (input.mentionText ?? typed) : "", session.id, typedSkills);
+  if (reads || typedSkills.length > 0) {
+    const skills = expandSkillMessage(env, content, reads ? typed : "", session.id, typedSkills);
     content = skills.message;
     mentioned = skills.notes;
     unresolved = skills.unresolved;
   }
+  const canonicalRefs: AiContextReference[] = [...validRefs];
+  for (const note of promptNotes) {
+    if (!canonicalRefs.some((one) => one.kind === ContextReferenceKind.Prompt && one.id === note.name)) {
+      canonicalRefs.push({ kind: ContextReferenceKind.Prompt, id: note.name, label: note.name });
+    }
+  }
+  for (const note of mentioned) {
+    if (!canonicalRefs.some((one) => one.kind === ContextReferenceKind.Skill && one.id === note.name)) {
+      canonicalRefs.push({ kind: ContextReferenceKind.Skill, id: note.name, label: note.name });
+    }
+  }
+  if (canonicalRefs.length > 0) {
+    content = aiMessageWithReferences(content, canonicalRefs);
+  }
   content = await gateUserPrompt(env, session, content);
-  if (expansion !== null) {
-    emitCommandExpansion(env, session, expansion, aiMessageModelText(content).length);
+  for (const note of promptNotes) {
+    emitPromptExpansion(env, session, note);
   }
   for (const note of mentioned) {
     emitSkillExpansion(env, session, note);
@@ -182,8 +196,10 @@ async function requestFor(
     ["external_ref", input.externalRef ?? null],
     [DELEGATE_FOLLOW_UP, input.delegateFollowUp ?? null],
     ["traceparent", input.traceparent ?? null],
-    ["references", references.length > 0 ? references.map((one) => ({ ...one })) : null],
+    ["references", canonicalRefs.length > 0 ? canonicalRefs.map((one) => ({ ...one })) : null],
     ["ignored_references", ignored.length > 0 ? ignored : null],
+    ["prompts_loaded", promptNotes.length > 0 ? promptNotes.map((one) => ({ ...one })) : null],
+    ["unresolved_prompts", unresolvedPrompts.length > 0 ? [...unresolvedPrompts] : null],
     ["skills_loaded", mentioned.length > 0 ? mentioned.map((one) => ({ ...one })) : null],
     ["unresolved", unresolved.length > 0 ? [...unresolved] : null],
     ["when_idle", whenIdle !== "next_turn" ? whenIdle : null],

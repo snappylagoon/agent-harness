@@ -29,6 +29,11 @@ export function usePromptList() {
   return useQuery({ queryKey: keys.prompts.list, queryFn: async () => (await client.prompts.list({})).items, retry: false });
 }
 
+export function useUserPromptCatalogue() {
+  const client = useClient();
+  return useQuery({ queryKey: keys.userPrompts.list(null), queryFn: async () => (await client.userPrompts.list({})).items, retry: false });
+}
+
 export function useMcpServerList() {
   const client = useClient();
   return useQuery({ queryKey: keys.mcp.servers, queryFn: async () => (await client.mcp.servers.list({})).items, retry: false });

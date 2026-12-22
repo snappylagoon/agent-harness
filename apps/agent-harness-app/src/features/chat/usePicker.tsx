@@ -2,21 +2,55 @@ import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useReducer, use
 import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 
 import type { ComposerBoxHandle } from "../editor/Controller";
+import { attachmentLinkToken, tokenText } from "../editor/AttachmentTokens";
 
 import { useQueryClient } from "@tanstack/react-query";
 
 import { assertNever } from "@agent-harness/client-sdk";
 import { keys } from "../../client/Query";
 import { useClient } from "../../client/ClientProvider";
-import { findFiles, useCommandList, useSkillList } from "./Menus";
+import { useSessionFiles } from "../attachments/useSessionFiles";
+import { attachmentTokenKindOf } from "./ComposerTokens";
+import { findFiles, useCommandList, useSkillList, useUserPromptList } from "./Menus";
 import { LoadState, loadState } from "../../client/LoadState";
 import { EffectKind, IDLE, MENTION_WAIT_MS, SearchEventType, SearchKind, SearchViewKind, reduceSearch, searchView } from "./MentionSearchState";
 import type { SearchEvent, SearchState } from "./MentionSearchState";
 import { MentionScope } from "./MentionSyntax";
-import { RowKind, commandRow, fileRow, filterRows, mergedRows, rowsForScope, skillRow } from "./PickerEntries";
+import {
+  RowKind,
+  commandRow,
+  fileRow,
+  filterRows,
+  mergedRows,
+  rowsForScope,
+  sessionAttachmentRow,
+  skillRow,
+  stagedAttachmentRow,
+  userPromptRow,
+} from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
-import { CLOSED, ChoiceKind, PickerEventType, PickerKey, PickerKind, PickerSource, PickerTrigger, choiceOf, commandInDraft, insertToken, isSkillShortcut, pickerKeyOf, pickerRowsOf, reducePicker, settleIndex, withoutToken } from "./PickerState";
+import {
+  CLOSED,
+  ChoiceKind,
+  PickerEventType,
+  PickerKey,
+  PickerKind,
+  PickerSource,
+  PickerTrigger,
+  choiceOf,
+  commandInDraft,
+  insertToken,
+  isFilePickerTrigger,
+  isSkillShortcut,
+  pickerKeyOf,
+  pickerRowsOf,
+  reducePicker,
+  settleIndex,
+  withoutToken,
+} from "./PickerState";
 import type { KeyFacts } from "./PickerState";
+import { fileKey, reusedReceiptOf } from "./SendSteps";
+import type { ReusedFileReceipt } from "./SendSteps";
 
 
 const ComposerContextMenuPicker = lazy(() => import("./ComposerContextMenuPicker"));
@@ -51,6 +85,9 @@ export type UsePickerOptions = {
   readonly anchor: HTMLElement | null;
   readonly draft: string;
   readonly setDraft: (text: string) => void;
+  readonly draftFiles?: readonly File[];
+  readonly wikilinks?: boolean;
+  readonly onReuseSessionFile?: (receipt: ReusedFileReceipt) => { readonly number: number; readonly id: string; readonly name: string };
   readonly run?: (text: string, keepDraft: boolean) => void;
 };
 
@@ -67,7 +104,7 @@ export type UsePicker = {
   readonly open: boolean;
 };
 
-export function usePicker({ sessionId, projectId = null, box, anchor, draft, setDraft, run }: UsePickerOptions): UsePicker {
+export function usePicker({ sessionId, projectId = null, box, anchor, draft, setDraft, draftFiles = [], wikilinks = false, onReuseSessionFile, run }: UsePickerOptions): UsePicker {
   const [state, dispatch] = useReducer(reducePicker, CLOSED);
   const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [active, setActive] = useState<{ readonly item: string; readonly list: string } | null>(null);
@@ -82,21 +119,60 @@ export function usePicker({ sessionId, projectId = null, box, anchor, draft, set
   const after = useRef<number | null>(null);
   const report = useCallback((ids: { readonly item: string; readonly list: string } | null): void => setActive((before) => (before?.item === ids?.item && before?.list === ids?.list ? before : ids)), []);
   const open = state.kind === PickerKind.Open ? state : null;
-  const wantsCommands = open?.trigger === PickerTrigger.Commands && open.scope !== MentionScope.Skills;
-  const wantsSkills = open?.trigger === PickerTrigger.Skills || (open?.trigger === PickerTrigger.Commands && open.scope !== MentionScope.Commands);
-  const commands = useCommandList(sessionId, wantsCommands);
-  const skills = useSkillList(wantsSkills);
+  const isFileMode = open !== null && isFilePickerTrigger(open.trigger, open.scope);
 
-  const all: readonly PickerRow[] = useMemo(
-    () => rowsForScope(MentionScope.All, { commands: wantsCommands ? (commands.data ?? []).map(commandRow) : [], skills: wantsSkills ? (skills.data ?? []).map(skillRow) : [], files: [] }),
-    [wantsCommands, wantsSkills, commands.data, skills.data],
-  );
+  const wantsSkills =
+    open !== null &&
+    !isFileMode &&
+    (open.trigger === PickerTrigger.Skills || (open.trigger === PickerTrigger.Commands && (open.scope === MentionScope.All || open.scope === MentionScope.Skills)));
+  const wantsPrompts =
+    open !== null &&
+    !isFileMode &&
+    (open.trigger === PickerTrigger.Prompts || (open.trigger === PickerTrigger.Commands && (open.scope === MentionScope.All || open.scope === MentionScope.Prompts)));
+  const wantsCommands =
+    open !== null &&
+    !isFileMode &&
+    open.trigger === PickerTrigger.Commands &&
+    (open.scope === MentionScope.All || open.scope === MentionScope.Commands);
+
+  const commands = useCommandList(sessionId, wantsCommands);
+  const prompts = useUserPromptList(sessionId, wantsPrompts);
+  const skills = useSkillList(wantsSkills);
+  const sessionFiles = useSessionFiles(isFileMode ? sessionId : null);
+
+  const attachmentRows = useMemo(() => {
+    if (!isFileMode || open?.scope === MentionScope.Folders) return [];
+    const stagedIds = new Set(draftFiles.map((file) => reusedReceiptOf(file)?.id).filter((id): id is string => id !== undefined));
+    const staged = draftFiles.map((file, idx) => stagedAttachmentRow(file, idx));
+    const uploaded = sessionFiles.files.filter((file) => !stagedIds.has(file.id)).map(sessionAttachmentRow);
+    return filterRows([...staged, ...uploaded], open?.query ?? "");
+  }, [isFileMode, open?.scope, open?.query, draftFiles, sessionFiles.files]);
+
   const view = useMemo(() => searchView(search), [search]);
   const hits = view.kind === SearchViewKind.List || view.kind === SearchViewKind.Loading ? view.items : null;
-  const rows = useMemo(() => (open?.trigger === PickerTrigger.Mention ? rowsForScope(open.scope, { commands: [], skills: [], files: (hits ?? []).map(fileRow) }) : open?.trigger === PickerTrigger.Commands ? mergedRows(filterRows(all.filter((row) => row.kind === RowKind.Command), open.query), filterRows(all.filter((row) => row.kind === RowKind.Skill), open.query)) : filterRows(all, open?.query ?? "")), [all, open?.trigger, open?.scope, open?.query, hits]);
+
+  const rows: readonly PickerRow[] = useMemo(() => {
+    if (open === null) return [];
+    if (isFileMode) {
+      return rowsForScope(open.scope, {
+        skills: [],
+        prompts: [],
+        commands: [],
+        attachments: attachmentRows,
+        files: (hits ?? []).map(fileRow),
+      });
+    }
+    const skillRows = wantsSkills ? filterRows((skills.data ?? []).map(skillRow), open.query) : [];
+    const promptRows = wantsPrompts ? filterRows((prompts.data ?? []).map(userPromptRow), open.query) : [];
+    const commandRows = wantsCommands ? filterRows((commands.data ?? []).map(commandRow), open.query) : [];
+    return mergedRows(skillRows, promptRows, commandRows);
+  }, [open, isFileMode, attachmentRows, hits, wantsSkills, wantsPrompts, wantsCommands, skills.data, prompts.data, commands.data]);
+
   const selectable = useMemo(() => rows.map((row) => row.selectable), [rows]);
   const index = open === null ? -1 : settleIndex(open.index, selectable);
-  const status = listState(open?.trigger === PickerTrigger.Mention ? [] : [...(wantsCommands ? [commands] : []), ...(wantsSkills ? [skills] : [])]);
+  const status = listState(
+    isFileMode ? [] : [...(wantsSkills ? [skills] : []), ...(wantsPrompts ? [prompts] : []), ...(wantsCommands ? [commands] : [])],
+  );
 
   const step = useCallback(
     (event: SearchEvent): void => {
@@ -129,16 +205,15 @@ export function usePicker({ sessionId, projectId = null, box, anchor, draft, set
     [client, queries],
   );
 
-  const mention = open?.trigger === PickerTrigger.Mention ? open : null;
-  const mentionScope = mention?.scope;
-  const mentionQuery = mention?.query;
+  const fileScope = isFileMode ? open?.scope : undefined;
+  const fileQuery = isFileMode ? open?.query : undefined;
   useEffect(() => {
-    if (mentionScope === undefined || mentionQuery === undefined) {
+    if (fileScope === undefined || fileQuery === undefined) {
       step({ type: SearchEventType.Closed });
       return;
     }
-    step({ type: SearchEventType.QueryChanged, query: mentionQuery, scope: mentionScope, listing: true });
-  }, [sessionId, projectId, mentionScope, mentionQuery, step]);
+    step({ type: SearchEventType.QueryChanged, query: fileQuery, scope: fileScope, listing: true });
+  }, [sessionId, projectId, fileScope, fileQuery, step]);
   useEffect(() => () => clearTimer(timer), []);
 
   useEffect(() => {
@@ -156,7 +231,7 @@ export function usePicker({ sessionId, projectId = null, box, anchor, draft, set
       }
       const leading = open.source === PickerSource.Shortcut || draft.slice(0, open.anchor).trim() === "";
       const caret = open.source === PickerSource.Shortcut ? open.anchor : (box.current?.selectionStart ?? draft.length);
-      const choice = choiceOf(open.trigger, row, how, run !== undefined, leading);
+      const choice = choiceOf(open.trigger, row, how, run !== undefined, leading, wikilinks);
       dispatch({ type: PickerEventType.Chosen });
       switch (choice.kind) {
         case ChoiceKind.Insert: {
@@ -168,6 +243,29 @@ export function usePicker({ sessionId, projectId = null, box, anchor, draft, set
           const next = insertToken(draft, open.anchor, caret, choice.token);
           after.current = next.caret;
           setDraft(next.text);
+          box.current?.focus();
+          return;
+        }
+        case ChoiceKind.Attachment: {
+          let number = (choice.stagedIndex ?? -1) + 1;
+          const stagedFile = choice.stagedIndex !== undefined ? draftFiles[choice.stagedIndex] : undefined;
+          let attachmentId = stagedFile !== undefined ? fileKey(stagedFile) : "";
+          let name = stagedFile?.name ?? row.name;
+          let mediaType = stagedFile?.type ?? "";
+          if (number <= 0 && choice.receipt !== undefined && onReuseSessionFile !== undefined) {
+            const reused = onReuseSessionFile(choice.receipt);
+            number = reused.number;
+            attachmentId = reused.id;
+            name = reused.name;
+            mediaType = choice.receipt.mediaType;
+          }
+          if (number > 0) {
+            const kind = attachmentTokenKindOf({ type: mediaType });
+            const token = wikilinks && attachmentId !== "" ? `${attachmentLinkToken(attachmentId, name, kind)} ` : `${tokenText(number, kind)} `;
+            const next = insertToken(draft, open.anchor, caret, token);
+            after.current = next.caret;
+            setDraft(next.text);
+          }
           box.current?.focus();
           return;
         }
@@ -192,7 +290,7 @@ export function usePicker({ sessionId, projectId = null, box, anchor, draft, set
           return assertNever(choice, "picker choice");
       }
     },
-    [open, box, draft, setDraft, run],
+    [open, box, draft, setDraft, draftFiles, wikilinks, onReuseSessionFile, run],
   );
 
   const keyOf = (event: KeyboardEvent<HTMLElement>): boolean => {
@@ -200,7 +298,7 @@ export function usePicker({ sessionId, projectId = null, box, anchor, draft, set
       return false;
     }
     const row = index >= 0 ? rows[index] : undefined;
-    const source = open.trigger === PickerTrigger.Mention ? ({ from: "search", view: view.kind } as const) : ({ from: "list", status } as const);
+    const source = isFileMode ? ({ from: "search", view: view.kind } as const) : ({ from: "list", status } as const);
     const key = pickerKeyOf(factsOf(event), pickerRowsOf(row !== undefined, source));
     switch (key) {
       case PickerKey.Next:
@@ -243,8 +341,11 @@ export function usePicker({ sessionId, projectId = null, box, anchor, draft, set
 
   const knownNames = (): readonly string[] | undefined => {
     const commandItems = queries.getQueryData<readonly { readonly name: string }[]>(keys.commands.list(sessionId));
+    const promptItems = queries.getQueryData<readonly { readonly name: string }[]>(keys.userPrompts.list(sessionId));
     const skillItems = queries.getQueryData<readonly { readonly name: string }[]>(keys.commands.skills);
-    return commandItems === undefined || skillItems === undefined ? undefined : [...commandItems, ...skillItems].map((item) => item.name);
+    return commandItems === undefined || promptItems === undefined || skillItems === undefined
+      ? undefined
+      : [...skillItems, ...promptItems, ...commandItems].map((item) => item.name);
   };
   const onText = (text: string, caret: number): void => {
     setDraft(text);
@@ -268,7 +369,7 @@ export function usePicker({ sessionId, projectId = null, box, anchor, draft, set
           query={open.query}
           rows={rows}
           lists={status}
-          search={open.trigger === PickerTrigger.Mention ? view : null}
+          search={isFileMode ? view : null}
           onRetry={() => step({ type: SearchEventType.Retry })}
           index={index}
           popupId={popupId}

@@ -1,11 +1,12 @@
 import { assertNever } from "@agent-harness/client-sdk";
 
 import { LoadState } from "../../client/LoadState";
+import { caretReferenceWins, fileLinkToken, folderLinkToken, promptLinkToken, skillLinkToken } from "../editor/ReferenceTokens";
 import { SearchViewKind } from "./MentionSearchState";
-import { AT, MentionScope, SLASH, mentionToken, parseMention } from "./MentionSyntax";
+import { AT, BANG, MentionScope, SCOPE_PREFIXES, SLASH, isFileMentionScope, mentionToken, parseMention, promptToken } from "./MentionSyntax";
 
 
-export const PickerTrigger = { Commands: "commands", Skills: "skills", Mention: "mention" } as const;
+export const PickerTrigger = { Commands: "commands", Skills: "skills", Prompts: "prompts", Mention: "mention" } as const;
 export type PickerTrigger = (typeof PickerTrigger)[keyof typeof PickerTrigger];
 
 export const PickerSource = { Typed: "typed", Shortcut: "shortcut" } as const;
@@ -34,19 +35,32 @@ export type Detected = { readonly trigger: PickerTrigger; readonly anchor: numbe
 
 const SKILL_WORD = /^\$([A-Za-z][\w:-]*)?$/;
 const SHELL_WORD = /^[A-Z0-9_]+$/;
+const PROMPT_WORD = /^!([A-Za-z][\w:-]*)?$/;
+const SLASH_SCOPE_KEYS = Object.keys(SCOPE_PREFIXES[SLASH]);
 
 export function detectTrigger(draft: string, caret: number, known?: readonly string[]): Detected | null {
   const end = Math.max(0, Math.min(caret, draft.length));
   const before = draft.slice(0, end);
   const wordStart = before.search(/\S*$/);
   const word = before.slice(wordStart);
-  if (word.startsWith(SLASH)) {
-    const found = { trigger: PickerTrigger.Commands, anchor: wordStart, end, ...parseMention(SLASH, word.slice(1)) };
-    const wanted = found.query.toLowerCase();
-    return wordStart > 0 && known !== undefined && wanted !== "" && !known.some((name) => name.toLowerCase().startsWith(wanted)) ? null : found;
-  }
   if (word.startsWith(AT)) {
     return { trigger: PickerTrigger.Mention, anchor: wordStart, end, ...parseMention(AT, word.slice(1)) };
+  }
+  if (caretReferenceWins(draft, end)) {
+    return null;
+  }
+  if (word.startsWith(SLASH)) {
+    const parsed = parseMention(SLASH, word.slice(1));
+    const found = { trigger: PickerTrigger.Commands, anchor: wordStart, end, ...parsed };
+    if (parsed.scope !== MentionScope.All) {
+      return found;
+    }
+    const wanted = found.query.toLowerCase();
+    const matchesPrefix = SLASH_SCOPE_KEYS.some((prefix) => prefix.startsWith(wanted));
+    return wordStart > 0 && known !== undefined && wanted !== "" && !matchesPrefix && !known.some((name) => name.toLowerCase().startsWith(wanted)) ? null : found;
+  }
+  if (word.startsWith(BANG) && PROMPT_WORD.test(word)) {
+    return { trigger: PickerTrigger.Prompts, anchor: wordStart, end, scope: MentionScope.Prompts, query: word.slice(1) };
   }
   const skill = SKILL_WORD.exec(word);
   if (skill !== null && word.length >= 2 && !SHELL_WORD.test(word.slice(1))) {
@@ -207,31 +221,65 @@ export function pickerKeyOf(facts: KeyFacts, rows: PickerRows): PickerKey {
 export const isSkillShortcut = (facts: KeyFacts): boolean => facts.key.toLowerCase() === "k" && facts.shiftKey && (facts.ctrlKey || facts.metaKey) && !facts.altKey && !facts.composing;
 
 
-export const ChoiceKind = { Insert: "insert", Run: "run", Lead: "lead" } as const;
+export const ChoiceKind = { Insert: "insert", Run: "run", Lead: "lead", Attachment: "attachment" } as const;
 export type Choice =
   | { readonly kind: typeof ChoiceKind.Insert; readonly token: string }
   | { readonly kind: typeof ChoiceKind.Run; readonly text: string; readonly inline: boolean }
-  | { readonly kind: typeof ChoiceKind.Lead; readonly name: string };
+  | { readonly kind: typeof ChoiceKind.Lead; readonly name: string }
+  | { readonly kind: typeof ChoiceKind.Attachment; readonly stagedIndex?: number; readonly receipt?: { readonly id: string; readonly sha256: string; readonly name: string; readonly mediaType: string; readonly bytes?: number } };
 
-export type Pickable = { readonly name: string; readonly requiredArguments: number; readonly kind?: "command" | "skill" | "file" | "folder"; readonly path?: string };
+export type Pickable = {
+  readonly name: string;
+  readonly requiredArguments: number;
+  readonly kind?: "command" | "prompt" | "skill" | "attachment" | "file" | "folder";
+  readonly path?: string;
+  readonly confirm?: boolean;
+  readonly attachment?: { readonly stagedIndex?: number; readonly receipt?: { readonly id: string; readonly sha256: string; readonly name: string; readonly mediaType: string; readonly bytes?: number } };
+};
 
-export function choiceOf(trigger: PickerTrigger, row: Pickable, how: typeof PickerKey.Choose | typeof PickerKey.Insert, canRun: boolean, leading = true): Choice {
+export function choiceOf(
+  trigger: PickerTrigger,
+  row: Pickable,
+  how: typeof PickerKey.Choose | typeof PickerKey.Insert,
+  canRun: boolean,
+  leading = true,
+  wikilinks = false,
+): Choice {
+  if (row.kind === "skill" || trigger === PickerTrigger.Skills) {
+    return { kind: ChoiceKind.Insert, token: wikilinks ? `${skillLinkToken(row.name)} ` : `$${row.name} ` };
+  }
+  if (row.kind === "prompt" || trigger === PickerTrigger.Prompts) {
+    return { kind: ChoiceKind.Insert, token: wikilinks ? `${promptLinkToken(row.name)} ` : promptToken(row.name) };
+  }
+  if (row.kind === "attachment") {
+    return {
+      kind: ChoiceKind.Attachment,
+      ...(row.attachment?.stagedIndex === undefined ? {} : { stagedIndex: row.attachment.stagedIndex }),
+      ...(row.attachment?.receipt === undefined ? {} : { receipt: row.attachment.receipt }),
+    };
+  }
+  if (row.kind === "file" || row.kind === "folder" || trigger === PickerTrigger.Mention) {
+    const target = row.path ?? row.name;
+    const token = wikilinks
+      ? `${row.kind === "folder" ? folderLinkToken(target) : fileLinkToken(target)} `
+      : mentionToken(target);
+    return { kind: ChoiceKind.Insert, token };
+  }
   switch (trigger) {
-    case PickerTrigger.Skills:
-      return { kind: ChoiceKind.Insert, token: `$${row.name} ` };
-    case PickerTrigger.Mention:
-      return { kind: ChoiceKind.Insert, token: mentionToken(row.path ?? row.name) };
-    case PickerTrigger.Commands:
-      if (row.kind === "skill") {
-        return { kind: ChoiceKind.Insert, token: `$${row.name} ` };
-      }
+    case PickerTrigger.Commands: {
+      const readyToRun = how === PickerKey.Choose && canRun && row.requiredArguments === 0;
       if (!leading) {
-        return how === PickerKey.Choose && canRun && row.requiredArguments === 0 ? { kind: ChoiceKind.Run, text: `/${row.name}`, inline: true } : { kind: ChoiceKind.Lead, name: row.name };
+        return readyToRun ? { kind: ChoiceKind.Run, text: `/${row.name}`, inline: true } : { kind: ChoiceKind.Lead, name: row.name };
       }
-      return how === PickerKey.Choose && canRun && row.requiredArguments === 0 ? { kind: ChoiceKind.Run, text: `/${row.name}`, inline: false } : { kind: ChoiceKind.Insert, token: `/${row.name} ` };
+      return readyToRun ? { kind: ChoiceKind.Run, text: `/${row.name}`, inline: false } : { kind: ChoiceKind.Insert, token: `/${row.name} ` };
+    }
     default:
       return assertNever(trigger, "picker trigger");
   }
+}
+
+export function isFilePickerTrigger(trigger: PickerTrigger, scope: MentionScope): boolean {
+  return trigger === PickerTrigger.Mention || isFileMentionScope(scope);
 }
 
 export function withoutToken(draft: string, anchor: number, caret: number): { readonly text: string; readonly caret: number } {

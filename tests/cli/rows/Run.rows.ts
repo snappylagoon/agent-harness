@@ -2,7 +2,7 @@ import type { Row } from "./Row";
 import { session } from "./Row";
 
 const started = { request: {}, turn: { id: "trn_1", state: "pending" }, queued: false, waitingOn: null, created: true };
-const BASE = { session_id: "ses_1", message: "x", expand_commands: true };
+const BASE = { session_id: "ses_1", message: "x", expand_mentions: true };
 
 export const ROWS: readonly Row[] = [
   {

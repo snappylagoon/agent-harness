@@ -1,11 +1,9 @@
 
 import type { AiAgentConfig, AiAgentResponse } from "@agent-harness/agent";
 import type { AiCaller } from "@agent-harness/core/Caller";
-import { TextSourceKind } from "@agent-harness/core";
 import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";
-import { expandCommandMessage } from "../Commands";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import { specOf } from "../Spec";
 import { BranchReason, type Session, type SessionTimeline, type SessionTurn } from "../records";
@@ -46,14 +44,10 @@ export type AnswerAgainReconcile = {
 export type RegenerateInput = Omit<AnswerAgainInput, "message">;
 export type RegenerateOutput = AnswerAgainOutput;
 
-async function againMessage(env: SessionEnv, session: Session, input: AnswerAgainInput): Promise<string | AiMessage> {
+async function againMessage(env: SessionEnv, _session: Session, input: AnswerAgainInput): Promise<string | AiMessage> {
   const stored = await env.uow.messages.ofTurns([input.turnId]);
   const asked = stored.map((item) => item.message).find((message) => message.role === AiRole.USER) ?? null;
   if (input.message !== undefined) {
-    const wasCommand = asked?.content.some((part) => part.kind === "text" && part.source?.kind === TextSourceKind.CommandLine) === true;
-    if (wasCommand && typeof input.message === "string") {
-      return (await expandCommandMessage(env, session, aiMessageFromText(AiRole.USER, input.message, { caller: input.caller }), input.caller)).message;
-    }
     return input.message;
   }
   if (asked === null) {
@@ -62,7 +56,13 @@ async function againMessage(env: SessionEnv, session: Session, input: AnswerAgai
   if (asked.content.length === 0) {
     throw new SessionRefused("empty_user_message", "that turn's user message is empty");
   }
-  return AiMessageSchema.parse({ id: null, role: AiRole.USER, content: asked.content, caller: asked.caller });
+  return AiMessageSchema.parse({
+    id: null,
+    role: AiRole.USER,
+    content: asked.content,
+    caller: asked.caller,
+    ...(asked.references === undefined ? {} : { references: asked.references }),
+  });
 }
 
 export type StartAnswerAgainOutput = {

@@ -40,6 +40,7 @@ async function open(seen: HookPayload[] = []): Promise<IHost> {
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
       { id: "skills", module: "@agent-harness/plugin-skills/Directory", options: { directory: skills } },
       { id: "commands-turns", module: "@agent-harness/plugin-commands/Turns" },
+      { id: "user-prompts-examples", module: "@agent-harness/plugin-prompts/UserExamples" },
     ] as never,
     agents: new StaticAgentSource((_session, _config, commit) => new AiAgent("agent", { model: "test:m", client: new ScriptedGenerator(answer("done")), commit })),
     polling: { cancelSeconds: 0.05, heartbeatSeconds: 0.05 },
@@ -83,17 +84,17 @@ async function storedParts(host: IHost, sessionId: string, turnId: string): Prom
   return (message?.content ?? []).flatMap((part) => (part.kind === "text" ? [{ text: part.text, ...(part.source === undefined ? {} : { source: part.source }) }] : []));
 }
 
-const send = async (host: IHost, message: string, expandCommands: boolean | "unset" = true): Promise<string> => {
+const send = async (host: IHost, message: string, expandMentions: boolean | "unset" = true): Promise<string> => {
   const sessionId = (await host.createSession({ caller: ann })).session.id;
-  const started = await host.startTurn({ caller: ann, sessionId, message, ...(expandCommands === "unset" ? {} : { expandCommands }) });
+  const started = await host.startTurn({ caller: ann, sessionId, message, ...(expandMentions === "unset" ? {} : { expandMentions }) });
   return await sentText(host, sessionId, started.turn!.id);
 };
 
 type Reference = { kind: string; id: string };
 
-const sendWith = async (host: IHost, message: string, references: Reference[], expandCommands?: boolean) => {
+const sendWith = async (host: IHost, message: string, references: Reference[], expandMentions?: boolean) => {
   const sessionId = (await host.createSession({ caller: ann })).session.id;
-  const started = await host.startTurn({ caller: ann, sessionId, message, references: references as never, ...(expandCommands === undefined ? {} : { expandCommands }) });
+  const started = await host.startTurn({ caller: ann, sessionId, message, references: references as never, ...(expandMentions === undefined ? {} : { expandMentions }) });
   const text = await sentText(host, sessionId, started.turn!.id);
   const loaded: Record<string, unknown>[] = [];
   for await (const line of host.streamTurnTrace({ caller: ann, sessionId, turnId: started.turn!.id, includeDeltas: false })) {
@@ -106,9 +107,10 @@ const sendWith = async (host: IHost, message: string, references: Reference[], e
 
 const block = (name: string, body: string): string => `\n\n[Skill: ${name}]\n${body}\n[/Skill]`;
 
-describe("a message sent with expandCommands", () => {
+describe("a message sent with expandMentions", () => {
   test.each<[name: string, message: string, expected: string]>([
     ["a mention keeps the text and appends the skill", "please $alpha", `please $alpha${block("alpha", "Do alpha first.")}`],
+    ["a wikilink mention keeps the text and appends the skill", "please [alpha](skill:alpha)", `please [alpha](skill:alpha)${block("alpha", "Do alpha first.")}`],
     ["two mentions, in order, each once", "$beta then $alpha and $beta", `$beta then $alpha and $beta${block("beta", "Do beta second.")}${block("alpha", "Do alpha first.")}`],
     ["a skill the model may not call is allowed by a person's mention", "use $hidden", `use $hidden${block("hidden", "Only a person may call this.")}`],
     ["a number, a word's end, the escape and an unknown name stay literal", "$5 a$alpha $$alpha $nope", "$5 a$alpha $$alpha $nope"],
@@ -120,7 +122,7 @@ describe("a message sent with expandCommands", () => {
   test("the stored message stays as typed: each skill body is its own part with a typed source", async () => {
     const host = await open();
     const sessionId = (await host.createSession({ caller: ann })).session.id;
-    const started = await host.startTurn({ caller: ann, sessionId, message: "$beta then $alpha", expandCommands: true });
+    const started = await host.startTurn({ caller: ann, sessionId, message: "$beta then $alpha", expandMentions: true });
     const parts = (await storedParts(host, sessionId, started.turn!.id)).filter((part) => !part.text.startsWith("<note "));
     expect(parts).toEqual([
       { text: "$beta then $alpha" },
@@ -129,12 +131,14 @@ describe("a message sent with expandCommands", () => {
     ]);
   });
 
-  test("a command line with a mention expands both: the command's text, then the skill's block", async () => {
+  test("a prompt pill and a skill mention in one message expand both: the prompt block, then the skill block", async () => {
     const host = await open();
-    const text = await send(host, "/delegate fix it with $alpha");
-    expect(text.startsWith("Delegate the following task")).toBe(true);
-    expect(text).toContain("Task: fix it with $alpha");
-    expect(text.endsWith(block("alpha", "Do alpha first."))).toBe(true);
+    for (const raw of ["!delegate fix it with $alpha", "[delegate](prompt:delegate) fix it with [alpha](skill:alpha)"]) {
+      const text = await send(host, raw);
+      expect(text).toContain("[Prompt: delegate]");
+      expect(text).toContain("Task: fix it with ");
+      expect(text.endsWith(block("alpha", "Do alpha first."))).toBe(true);
+    }
   });
 
   test("a skill longer than the room is cut and the message says so", async () => {
@@ -164,7 +168,7 @@ const betaBlock = block("beta", "Do beta second.");
 
 describe("references merge with the text scan", () => {
   test.each<[name: string, message: string, references: Reference[], expand: boolean | undefined, text: string, loaded: string[], unresolved: string[]]>([
-    ["typed only, no mention in the text, expandCommands off", "please go", [skillRef("alpha")], undefined, `please go${alphaBlock}`, ["alpha"], []],
+    ["typed only, no mention in the text, expandMentions off", "please go", [skillRef("alpha")], undefined, `please go${alphaBlock}`, ["alpha"], []],
     ["text only", "use $alpha", [], true, `use $alpha${alphaBlock}`, ["alpha"], []],
     ["typed and mentioned: once, then the next mention", "$alpha $beta", [skillRef("alpha")], true, `$alpha $beta${alphaBlock}${betaBlock}`, ["alpha", "beta"], []],
     ["an unknown typed skill: no block, listed as unresolved", "hi", [skillRef("nope"), skillRef("beta")], undefined, `hi${betaBlock}`, ["beta"], ["nope"]],
@@ -189,7 +193,7 @@ describe("references merge with the text scan", () => {
   });
 });
 
-describe("without expandCommands", () => {
+describe("without expandMentions", () => {
   test.each([
     ["not set", "unset" as const],
     ["false", false],
@@ -202,12 +206,11 @@ describe("without expandCommands", () => {
   });
 });
 
-describe("commands.run", () => {
-  test("a prompt command's arguments are read for mentions; its own template never is", async () => {
+describe("skills are never registered as commands", () => {
+  test("ctx.commands contains no skill entries, and prompt templates never pull skills from inside their own template", async () => {
     const host = await open();
-    const sessionId = (await host.createSession({ caller: ann })).session.id;
-    const out = await host.runCommand({ caller: ann, sessionId, command: "delegate", arguments: "ship it with $beta" });
-    const text = await sentText(host, sessionId, out.kind === "prompt" ? out.sent.turn!.id : "");
+    expect((await host.listCommands({ caller: ann })).items.some((item) => item.name === "alpha")).toBe(false);
+    const text = await send(host, "!delegate ship it with $beta");
     expect(text.endsWith(block("beta", "Do beta second."))).toBe(true);
     expect(text.match(/\[Skill: /g)).toHaveLength(1);
   });

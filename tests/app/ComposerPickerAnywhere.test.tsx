@@ -73,19 +73,29 @@ async function typed(editor: Editor, text: string, caret: number) {
   return { ...ui, key: (name: string) => fireEvent.keyDown(area, { key: name }), moveCaret: (to: number) => act(() => { area.setSelectionRange(to, to); fireEvent.select(area); }), caret: () => area.selectionStart, text: () => area.value };
 }
 
-const list = (name: "Commands" | "Skills") => body().getByRole("listbox", { name });
-const options = (name: "Commands" | "Skills" = "Commands") => within(list(name)).getAllByRole("option");
+const list = (name: "Commands" | "Skills" | "Prompts" | "Files and folders") => body().getByRole("listbox", { name });
+const options = (name: "Commands" | "Skills" | "Prompts" | "Files and folders" = "Commands") => within(list(name)).getAllByRole("option");
 const nameOf = (option: HTMLElement) => option.querySelector("span.font-mono")!.textContent!;
-const sections = (name: "Commands" | "Skills") =>
+const sections = (name: "Commands" | "Skills" | "Prompts" | "Files and folders") =>
   [...list(name).querySelectorAll("[cmdk-group]")].map((group) => [group.querySelector("[cmdk-group-heading]")?.textContent, group.querySelectorAll("[cmdk-item]").length] as const);
 
 for (const editor of EDITORS) {
-  test(`${editor.name}: a slash in the middle of the text lists the commands and the skills, each under its heading`, async () => {
+  test(`${editor.name}: a slash in the middle of the text lists Skills, Prompts and Commands in that exact order`, async () => {
     await typed(editor, "asd /", 5);
     await waitFor(() => expect(options().length).toBeGreaterThan(0), { timeout: 3000 });
     const found = sections("Commands");
-    expect(found.map(([heading]) => heading)).toEqual(["Skills", "Commands"]);
+    expect(found.map(([heading]) => heading)).toEqual(["Skills", "Prompts", "Commands"]);
     expect(found.every(([, count]) => count > 0)).toBe(true);
+  });
+
+  test(`${editor.name}: ! and /p: filter to Prompts only and picking inserts a prompt pill without sending`, async () => {
+    const ui = await typed(editor, "asd /p:rev", 10);
+    await waitFor(() => expect(options("Commands").length).toBeGreaterThan(0), { timeout: 3000 });
+    expect(sections("Commands").map(([heading]) => heading)).toEqual(["Prompts"]);
+    expect(options("Commands").some((option) => nameOf(option) === "!review")).toBe(true);
+    ui.key("Enter");
+    const expected = editor.flag ? "asd [review](prompt:review) " : "asd !review ";
+    await waitFor(() => expect(ui.text()).toBe(expected));
   });
 
   test(`${editor.name}: a dollar lists the skills only, under one heading`, async () => {
@@ -100,10 +110,11 @@ for (const editor of EDITORS) {
     const at = options().findIndex((option) => nameOf(option) === "$release-notes");
     for (let step = 0; step < at; step += 1) ui.key("ArrowDown");
     ui.key("Enter");
-    await waitFor(() => expect(ui.text()).toBe("hello $release-notes world"));
-    expect(ui.caret()).toBe("hello $release-notes".length);
+    const token = editor.flag ? "[release-notes](skill:release-notes)" : "$release-notes";
+    await waitFor(() => expect(ui.text()).toBe(`hello ${token} world`));
+    expect(ui.caret()).toBe(`hello ${token}`.length);
     expect((await ui.client.turns.list({ sessionId: ui.sessionId })).items).toHaveLength(0);
-    expect(draftOf(ui.sessionId)).toBe("hello $release-notes world");
+    expect(draftOf(ui.sessionId)).toBe(`hello ${token} world`);
   });
 
   test(`${editor.name}: a command picked from a slash in the middle runs at once and only its token goes`, async () => {

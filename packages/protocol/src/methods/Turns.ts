@@ -42,7 +42,7 @@ const startParams = {
   client_data: OpenMap.optional().meta({ description: "Stored, never read" }),
   traceparent: str.optional(),
   references: z.array(ContextReference).optional().meta({ description: "The pills of the message, typed {kind, id, label?} next to the text" }),
-  expand_commands: z.boolean().default(false).meta({ description: "A message that starts with /name is looked up as a command and, when it is a prompt command, replaced by its expansion (off unless the client says so)" }),
+  expand_mentions: z.boolean().default(false).meta({ description: "Scan the message text for !prompt and $skill mentions and append their bodies as sourced context parts (typed references in `references` are always expanded)" }),
 };
 
 const startResult = z.object({

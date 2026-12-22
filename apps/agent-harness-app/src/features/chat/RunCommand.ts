@@ -31,17 +31,19 @@ export function decideLine(text: string): LineDecision {
 
 
 export const OutcomeKind = { Started: "started", Notice: "notice", Client: "client" } as const;
+export type Started = {
+  readonly kind: typeof OutcomeKind.Started;
+  readonly turn: { readonly id: string; readonly originTimelineId?: string | null } | null;
+  readonly text: string;
+  readonly queued: boolean;
+};
 export type Outcome =
-  | { readonly kind: typeof OutcomeKind.Started; readonly turn: Extract<RunResult, { kind: "prompt" }>["turn"]; readonly text: string; readonly queued: boolean }
+  | Started
   | { readonly kind: typeof OutcomeKind.Notice; readonly ok: boolean; readonly message: string; readonly effects: readonly string[] }
   | { readonly kind: typeof OutcomeKind.Client; readonly action: string; readonly arguments: Readonly<Record<string, unknown>> };
 
-export type Started = Extract<Outcome, { readonly kind: typeof OutcomeKind.Started }>;
-
 export function outcomeOf(result: RunResult): Outcome {
   switch (result.kind) {
-    case "prompt":
-      return { kind: OutcomeKind.Started, turn: result.turn, text: result.text, queued: result.queued };
     case "action":
       return { kind: OutcomeKind.Notice, ok: result.ok, message: result.message, effects: result.effects };
     case "client":
@@ -66,7 +68,7 @@ export type Failure =
 
 const stringsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : []);
 
-const REASONS = ["not_enabled", "disabled", "workspace_off", "colliding", "shadowed", "malformed"] as const;
+const REASONS = ["not_enabled", "disabled", "colliding", "malformed"] as const;
 const isReason = (value: unknown): value is (typeof REASONS)[number] => REASONS.includes(value as (typeof REASONS)[number]);
 
 export function failureOf(error: unknown, line: CommandLine): Failure {
@@ -81,8 +83,6 @@ export function failureOf(error: unknown, line: CommandLine): Failure {
       const suggestions = stringsOf(details["suggestions"]);
       return { kind: FailureKind.Refused, message: `Unknown command /${line.name}.${suggestions.length === 0 ? "" : ` Did you mean ${suggestions.map((name) => `/${name}`).join(", ")}?`}` };
     }
-    case "command_not_expandable":
-      return { kind: FailureKind.Refused, message: error.message };
     case "command_invalid_arguments":
       return { kind: FailureKind.Usage, hint: typeof details["hint"] === "string" ? details["hint"] : "", message: error.message };
     case "command_disabled": {

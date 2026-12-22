@@ -166,6 +166,13 @@ export const keys = {
     list: ["prompts", "list"] as const,
     get: (id: string) => ["prompts", "get", id] as const,
   },
+  userPrompts: {
+    all: ["userPrompts"] as const,
+    list: (sessionId: string | null) => ["userPrompts", "list", sessionId] as const,
+    library: ["userPrompts", "library"] as const,
+    file: (id: string) => ["userPrompts", "file", id] as const,
+    exported: (id: string) => ["userPrompts", "exported", id] as const,
+  },
   systemPrompt: ["systemPrompt"] as const,
   versions: {
     all: ["versions"] as const,

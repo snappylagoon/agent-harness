@@ -29,6 +29,7 @@ export {
   ModelsRegistry,
   ProjectTypesRegistry,
   PromptsRegistry,
+  UserPromptsRegistry,
   ProvidersRegistry,
   REGISTRY_KEYS,
   REGISTRY_SERVICES,
@@ -50,7 +51,7 @@ export type { IHookIssueFilter, IHookIssueView, IHookLookupScope, IHookLookupSou
 export { HOOK_TIMEOUT_MS, registerHook } from "./Hooks";
 export type { IPluginHookSpec } from "./Hooks";
 export { UI_CONTRACT, UI_SLOT_SINCE } from "@agent-harness/protocol/wire";
-export { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires } from "./Entries";
+export { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires, UserPromptOrigin } from "./Entries";
 export type {
   CommandValues,
   IAccessService,
@@ -64,8 +65,9 @@ export type {
   ICommandContext,
   ICommandEntry,
   ICommandOutcome,
-  ICommandsWorkspaceService,
-  IWorkspaceCommand,
+  IUserPromptEntry,
+  IUserPromptsWorkspaceService,
+  IWorkspaceUserPrompt,
   IVersionApplier,
   IVersionApplyContext,
   IVersionKind,

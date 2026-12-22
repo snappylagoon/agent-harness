@@ -16,6 +16,15 @@ export function useCommandList(sessionId: string | null, enabled: boolean) {
   });
 }
 
+export function useUserPromptList(sessionId: string | null, enabled: boolean) {
+  const client = useClient();
+  return useQuery({
+    queryKey: keys.userPrompts.list(sessionId),
+    queryFn: async () => (await client.userPrompts.list(sessionId === null ? {} : { sessionId })).items,
+    enabled,
+  });
+}
+
 export function useSkillList(enabled: boolean) {
   const client = useClient();
   return useQuery({ queryKey: keys.commands.skills, queryFn: async () => (await client.skills.list({})).items, enabled, staleTime: STALE_MS.slow });

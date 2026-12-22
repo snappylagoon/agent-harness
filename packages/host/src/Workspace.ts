@@ -67,15 +67,15 @@ export function foldersNote(folders: readonly GivenFolder[], shell: string | nul
   };
 }
 
-const COMMANDS_DIRECTORY_MODULE = "@agent-harness/plugin-commands/Directory";
+const USER_PROMPTS_DIRECTORY_MODULE = "@agent-harness/plugin-prompts/UserDirectory";
 
-export function rowsWithCommands(rows: readonly IPluginRowInput[], directory: string): readonly IPluginRowInput[] {
+export function rowsWithUserPrompts(rows: readonly IPluginRowInput[], directory: string, migrateFrom?: string): readonly IPluginRowInput[] {
   return rows.map((row) => {
     const options = (row.options ?? {}) as Record<string, unknown>;
-    if (row.module !== COMMANDS_DIRECTORY_MODULE || "directory" in options || "directories" in options) {
+    if (row.module !== USER_PROMPTS_DIRECTORY_MODULE || "directory" in options || "directories" in options) {
       return row;
     }
-    return { ...row, options: { ...options, directory } };
+    return { ...row, options: { ...options, directory, ...(migrateFrom === undefined ? {} : { migrateFrom }) } };
   });
 }
 

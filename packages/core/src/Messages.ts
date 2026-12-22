@@ -3,6 +3,7 @@ import { z } from "zod";
 import { repr } from "./Base";
 import { TEXT_SOURCE_KINDS, TextSourceKind, isDisplayOnlyTextSource } from "@agent-harness/protocol/TextSourceKind";
 import { AiCallerSchema, type AiCaller } from "./Caller";
+import { CONTEXT_REFERENCE_KINDS } from "./ContextReferenceKind";
 import {
   DOCUMENT_NAME,
   AiFileMedium,
@@ -445,12 +446,22 @@ const ALLOWED_ROLES: Readonly<Record<AiContentKind, ReadonlySet<AiRole>>> = {
 };
 const UNSENT_KINDS: ReadonlySet<string> = new Set([AiContentKind.Text, AiContentKind.Extension]);
 
+export const AiContextReferenceSchema = z
+  .strictObject({
+    kind: z.enum(CONTEXT_REFERENCE_KINDS),
+    id: z.string().min(1),
+    label: z.string().optional(),
+  })
+  .readonly();
+export type AiContextReference = z.infer<typeof AiContextReferenceSchema>;
+
 export const AiMessageSchema = z
   .strictObject({
     id: z.string().min(1).nullable().default(null),
     role: AiRoleSchema,
     content: z.array(AiContentSchema).min(1).readonly(),
     caller: AiCallerSchema.nullable().default(null),
+    references: z.array(AiContextReferenceSchema).readonly().optional(),
   })
   .superRefine((message, ctx) => {
     for (const part of message.content) {
@@ -506,6 +517,17 @@ export function aiMessageWithCaller(message: AiMessage, caller: AiCaller | null)
   return AiMessageSchema.parse({ ...message, caller });
 }
 
+export function aiMessageWithReferences(message: AiMessage, references: readonly AiContextReference[]): AiMessage {
+  if (references.length === 0) {
+    if (message.references === undefined) {
+      return message;
+    }
+    const { references: _dropped, ...rest } = message;
+    return AiMessageSchema.parse(rest);
+  }
+  return AiMessageSchema.parse({ ...message, references });
+}
+
 export function aiIsNotePart(message: AiMessage, index: number): boolean {
   if (message.role !== AiRole.USER || index >= message.content.length - 1) {
     return false;
@@ -517,15 +539,24 @@ export function aiMessageSkills(message: AiMessage): readonly AiText[] {
   return message.content.filter((part): part is AiText => part.kind === "text" && part.source?.kind === TextSourceKind.Skill);
 }
 
+export function aiMessagePrompts(message: AiMessage): readonly AiText[] {
+  return message.content.filter((part): part is AiText => part.kind === "text" && part.source?.kind === TextSourceKind.Prompt);
+}
+
 export function aiIsDisplayOnlyPart(part: AiContent): boolean {
   return part.kind === "text" && isDisplayOnlyTextSource(part.source?.kind);
 }
 
 export function aiMessageForModel(message: AiMessage): AiMessage {
-  if (!message.content.some(aiIsDisplayOnlyPart)) {
+  const hasDisplayOnly = message.content.some(aiIsDisplayOnlyPart);
+  if (!hasDisplayOnly && message.references === undefined) {
     return message;
   }
-  return AiMessageSchema.parse({ ...message, content: message.content.filter((part) => !aiIsDisplayOnlyPart(part)) });
+  const { references: _dropped, ...rest } = message;
+  return AiMessageSchema.parse({
+    ...rest,
+    ...(hasDisplayOnly ? { content: message.content.filter((part) => !aiIsDisplayOnlyPart(part)) } : {}),
+  });
 }
 
 export function aiMessageText(message: AiMessage): string {
@@ -537,7 +568,7 @@ export function aiMessageText(message: AiMessage): string {
 
 export function aiMessageModelText(message: AiMessage): string {
   return message.content
-    .filter((part, index): part is AiText => part.kind === "text" && (part.source === undefined || part.source.kind === TextSourceKind.Command) && !aiIsNotePart(message, index))
+    .filter((part, index): part is AiText => part.kind === "text" && (part.source === undefined || part.source.kind === TextSourceKind.Prompt || part.source.kind === TextSourceKind.Command) && !aiIsNotePart(message, index))
     .map((part) => part.text)
     .join("\n");
 }

@@ -6,8 +6,8 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { assertNever } from "@agent-harness/client-sdk";
 import { Spinner } from "@/components/ui/spinner";
 import { LoadState, isLoaded, loadState } from "../../client/LoadState";
-import { useCommandList, useSkillList } from "./Menus";
-import { ORIGIN_LABEL, commandRow, filterRows, groupByOrigin, skillRow } from "./PickerEntries";
+import { useCommandList, useSkillList, useUserPromptList } from "./Menus";
+import { ORIGIN_LABEL, commandRow, filterRows, groupByOrigin, skillRow, userPromptRow } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
 import { RowView } from "./PickerRow";
 
@@ -87,6 +87,24 @@ export function SkillsList({ onChoose, onInspect }: { onChoose: (row: PickerRow)
     <SearchList what="skills" query={query} onQuery={setQuery} state={skillState} none={isLoaded(skillState) && rows.length === 0}>
       {rows.map((row) => (
         <Item key={row.id} row={row} onChoose={onChoose} {...(onInspect === undefined ? {} : { onInspect })} />
+      ))}
+    </SearchList>
+  );
+}
+
+export function PromptsList({ sessionId, onChoose }: { sessionId: string | null; onChoose: (row: PickerRow) => void }) {
+  const prompts = useUserPromptList(sessionId, true);
+  const promptState = loadState(prompts);
+  const [query, setQuery] = useState("");
+  const groups = useMemo(() => groupByOrigin(filterRows((prompts.data ?? []).map(userPromptRow), query)), [prompts.data, query]);
+  return (
+    <SearchList what="prompts" query={query} onQuery={setQuery} state={promptState} none={isLoaded(promptState) && groups.length === 0}>
+      {groups.map((group) => (
+        <CommandGroup key={group.origin} heading={ORIGIN_LABEL[group.origin]}>
+          {group.rows.map((row) => (
+            <Item key={row.id} row={row} onChoose={onChoose} />
+          ))}
+        </CommandGroup>
       ))}
     </SearchList>
   );

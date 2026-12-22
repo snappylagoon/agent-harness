@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import type { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { createClient } from "@agent-harness/client-sdk";
 import type { AgentClient } from "@agent-harness/client-sdk";
 
@@ -66,10 +67,10 @@ export type Part = { readonly kind: string; readonly text?: string; readonly sou
 export async function sendAndRead(
   client: AgentClient,
   message: string,
-  options: { readonly expandCommands: boolean; readonly references?: { kind: "skill" | "file" | "folder" | "image"; id: string }[] },
+  options: { readonly expandMentions: boolean; readonly references?: { kind: ContextReferenceKind; id: string; label?: string }[] },
 ): Promise<{ readonly sessionId: string; readonly parts: [byTranscript: Part[], byGet: Part[]] }> {
   const sessionId = (await client.sessions.create({ sessionType: "chat" })).session.id;
-  const started = await client.turns.start({ sessionId, message, expandCommands: options.expandCommands, ...(options.references === undefined ? {} : { references: options.references }) });
+  const started = await client.turns.start({ sessionId, message, expandMentions: options.expandMentions, ...(options.references === undefined ? {} : { references: options.references }) });
   const turnId = started.turn!.id;
   const stop = Date.now() + 30_000;
   for (;;) {

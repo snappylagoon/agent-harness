@@ -321,13 +321,19 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
             <MessageContent>
               <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
               <MessageAttachments attachments={message.attachments} align="end" />
-              {(message.skills ?? []).length === 0 ? null : (
+              {(message.prompts ?? []).length === 0 && (message.skills ?? []).length === 0 ? null : (
                 <div role="group" aria-label="Skills" className="flex max-w-full flex-wrap justify-end gap-1">
-                  {(message.skills ?? []).map((name, at) => <Badge key={`${name}:${at}`} variant="secondary">${name}</Badge>)}
+                  {(message.prompts ?? []).map((name, at) => <Badge key={`prompt:${name}:${at}`} variant="secondary">!{name}</Badge>)}
+                  {(message.skills ?? []).map((name, at) => <Badge key={`skill:${name}:${at}`} variant="secondary">${name}</Badge>)}
                 </div>
               )}
               {(index === 0 ? userContent : undefined) ?? (text === "" ? null : (
-                <UserMessageBubble messageKey={`${view.turnId}:${message.messageId ?? index}:user`} text={text} />
+                <UserMessageBubble
+                  messageKey={`${view.turnId}:${message.messageId ?? index}:user`}
+                  text={text}
+                  references={message.references}
+                  attachments={message.attachments}
+                />
               ))}
               <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
               {index !== 0 || userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}

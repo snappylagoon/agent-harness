@@ -76,7 +76,7 @@ async function sentText(host: IHost, sessionId: string, turnId: string): Promise
 
 const send = async (host: IHost, message: string): Promise<{ text: string; sessionId: string }> => {
   const sessionId = (await host.createSession({ caller: ann })).session.id;
-  const started = await host.startTurn({ caller: ann, sessionId, message, expandCommands: true });
+  const started = await host.startTurn({ caller: ann, sessionId, message, expandMentions: true });
   return { text: await sentText(host, sessionId, started.turn!.id), sessionId };
 };
 
@@ -86,10 +86,8 @@ describe("a skill's arguments", () => {
   test.each<[how: string, message: string, expected: string]>([
     ["a mention takes the text after it", "$echo hello world", `$echo hello world${block("echo", "Got: hello world / first=hello")}`],
     ["a mention's text stops at the next mention", "$echo one $plain", `$echo one $plain${block("echo", "Got: one / first=one")}${block("plain", "Just do it.")}`],
-    ["a slash command takes them as the whole text", "/echo hello world", "Got: hello world / first=hello"],
-    ["a slash command appends arguments no placeholder took", "/plain now", "Just do it.\n\nARGUMENTS: now"],
-    ["a slash command with no arguments is the body", "/plain", "Just do it."],
-    ["a forked skill is sent as a task for the delegate tool", "/fan the diff", 'Delegate the following task to the sub-agent "reviewer" (use its delegate tool), then report what it found.\n\nTask (the skill fan):\nReview the diff'],
+    ["a slash /skill is no longer a command: it stays literal text", "/echo hello world", "/echo hello world"],
+    ["a forked skill mentioned with $fan expands as a task for the delegate tool", "$fan the diff", `$fan the diff${block("fan", 'Delegate the following task to the sub-agent "reviewer" (use its delegate tool), then report what it found.\n\nTask (the skill fan):\nReview the diff')}`],
   ])("%s", async (_how, message, expected) => {
     const host = await open();
     expect((await send(host, message)).text).toBe(expected);
@@ -97,8 +95,8 @@ describe("a skill's arguments", () => {
 
   test("the folder and the session are filled in", async () => {
     const host = await open();
-    const { text, sessionId } = await send(host, "/where");
-    expect(text).toBe(`Folder: ${join(skillsRoot, "where")} Session: ${sessionId}`);
+    const { text, sessionId } = await send(host, "$where");
+    expect(text).toBe(`$where${block("where", `Folder: ${join(skillsRoot, "where")} Session: ${sessionId}`)}`);
   });
 });
 
@@ -124,10 +122,11 @@ describe("user-invocable: false", () => {
     expect((await send(host, message)).text).toBe(expected);
   });
 
-  test("the commands list has the invocable skills and not that one", async () => {
+  test("the commands list contains no skills while the skills list reports userInvocable", async () => {
     const host = await open();
-    const names = (await host.listCommands({ caller: ann })).items.map((item) => item.name);
-    expect(names).toEqual(expect.arrayContaining(["echo", "plain", "where"]));
-    expect(names).not.toContain("quiet");
+    const commandNames = (await host.listCommands({ caller: ann })).items.map((item) => item.name);
+    expect(commandNames).toEqual([]);
+    expect((await host.getSkill("echo", { caller: ann })).userInvocable).toBe(true);
+    expect((await host.getSkill("quiet", { caller: ann })).userInvocable).toBe(false);
   });
 });

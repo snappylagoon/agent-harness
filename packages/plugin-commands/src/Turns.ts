@@ -2,7 +2,7 @@ import { OPERATIONS } from "@agent-harness/core";
 import { CommandAccess, CommandRequires } from "@agent-harness/kernel";
 import type { ICommandContext, ICommandOutcome } from "@agent-harness/kernel";
 
-import { action, callerOf, client, compactCount, domain, done, friendly, hostOf, prompt, refused, text } from "./Builtin";
+import { action, callerOf, client, compactCount, domain, done, friendly, hostOf, refused, text } from "./Builtin";
 import { ClientAction } from "./ClientActions";
 import { given } from "./Sessions";
 
@@ -45,9 +45,4 @@ export default domain("commands-turns", {
   context: client(ClientAction.OpenContext, { description: "Show how full the context is" }),
   cost: client(ClientAction.OpenCost, { description: "Show what this conversation cost" }),
   usage: client(ClientAction.OpenUsage, { description: "Show the tokens this conversation used" }),
-  delegate: prompt(
-    CommandAccess.Write,
-    { description: "Ask the model to hand a task to a sub-agent", arguments: [text("task", "The task to delegate", true)] },
-    "Delegate the following task to the sub-agent that fits it best (use its delegate tool), then report what it found.\n\nTask: $task",
-  ),
 });

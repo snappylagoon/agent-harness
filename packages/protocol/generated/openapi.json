@@ -83,6 +83,9 @@
       "name": "prompts"
     },
     {
+      "name": "user_prompts"
+    },
+    {
       "name": "system_prompt"
     },
     {
@@ -21849,8 +21852,10 @@
                           "type": "string",
                           "enum": [
                             "skill",
+                            "prompt",
                             "file",
                             "folder",
+                            "attachment",
                             "image"
                           ]
                         },
@@ -21869,9 +21874,9 @@
                       "additionalProperties": false
                     }
                   },
-                  "expand_commands": {
+                  "expand_mentions": {
                     "default": false,
-                    "description": "A message that starts with /name is looked up as a command and, when it is a prompt command, replaced by its expansion (off unless the client says so)",
+                    "description": "Scan the message text for !prompt and $skill mentions and append their bodies as sourced context parts (typed references in `references` are always expanded)",
                     "type": "boolean"
                   }
                 },
@@ -22338,8 +22343,10 @@
                           "type": "string",
                           "enum": [
                             "skill",
+                            "prompt",
                             "file",
                             "folder",
+                            "attachment",
                             "image"
                           ]
                         },
@@ -22358,9 +22365,9 @@
                       "additionalProperties": false
                     }
                   },
-                  "expand_commands": {
+                  "expand_mentions": {
                     "default": false,
-                    "description": "A message that starts with /name is looked up as a command and, when it is a prompt command, replaced by its expansion (off unless the client says so)",
+                    "description": "Scan the message text for !prompt and $skill mentions and append their bodies as sourced context parts (typed references in `references` are always expanded)",
                     "type": "boolean"
                   },
                   "mode": {
@@ -46301,6 +46308,1563 @@
         }
       }
     },
+    "/api/v1/harness/user-prompts": {
+      "get": {
+        "operationId": "user_prompts_list",
+        "summary": "The reusable user prompts (`!name`), with what is on in a session and whether each is editable",
+        "tags": [
+          "user_prompts"
+        ],
+        "x-method": "user_prompts.list",
+        "x-transport": "rest",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "With a session: what is on in it (including workspace prompts when allowed); the caller needs to view it",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "The registry id (unique); `name` is what a person types after `!`"
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "With its namespace (`git:status`, `bundle:review`)"
+                              },
+                              "namespace": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "arguments": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "description": {
+                                      "type": "string"
+                                    },
+                                    "required": {
+                                      "type": "boolean"
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "string",
+                                        "number",
+                                        "boolean",
+                                        "enum",
+                                        "session",
+                                        "file"
+                                      ]
+                                    },
+                                    "choices": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "description",
+                                    "required",
+                                    "type"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "argument_hint": {
+                                "type": "string"
+                              },
+                              "plugin": {
+                                "description": "The plugins row that registered it; null for a prompt of a working folder",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "origin": {
+                                "type": "string",
+                                "enum": [
+                                  "shipped",
+                                  "user",
+                                  "workspace",
+                                  "plugin"
+                                ],
+                                "description": "A `workspace` prompt is untrusted content: the app must show it"
+                              },
+                              "can_edit": {
+                                "type": "boolean",
+                                "description": "A file directly in the host's user prompts folder: `user_prompts.save` (with its id) and `user_prompts.delete` may change it. False for a shipped example, a bundle's, a working folder's or a namespaced one"
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "disabled_reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not_enabled",
+                                      "disabled",
+                                      "workspace_off",
+                                      "colliding",
+                                      "shadowed",
+                                      "malformed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "override": {
+                                "type": "boolean"
+                              },
+                              "standing": {
+                                "type": "string",
+                                "enum": [
+                                  "active",
+                                  "shadowed",
+                                  "colliding"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "namespace",
+                              "description",
+                              "arguments",
+                              "argument_hint",
+                              "plugin",
+                              "origin",
+                              "can_edit",
+                              "enabled",
+                              "disabled_reason",
+                              "override",
+                              "standing"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "post": {
+        "operationId": "user_prompts_save",
+        "summary": "Write a reusable user prompt: `text` is the whole file (front matter and body). A new prompt (no `prompt_id`) with a name that any prompt has is refused; with `prompt_id` a prompt of the user's folder is updated (a changed `name` renames the file)",
+        "tags": [
+          "user_prompts"
+        ],
+        "x-method": "user_prompts.save",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "description": "The whole file: `---` front matter (`name`, `description`, `arguments`, `argument-hint`) `---` and the template. `override: true`, `confirm: true`, `model`, `allowed-tools` and a namespaced name are refused"
+                  },
+                  "prompt_id": {
+                    "description": "The prompt being updated (a file of the user's folder). Left out, a new prompt is made and `name` is needed in the front matter",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "prompt": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "The registry id (unique); `name` is what a person types after `!`"
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "With its namespace (`git:status`, `bundle:review`)"
+                            },
+                            "namespace": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "arguments": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "required": {
+                                    "type": "boolean"
+                                  },
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "string",
+                                      "number",
+                                      "boolean",
+                                      "enum",
+                                      "session",
+                                      "file"
+                                    ]
+                                  },
+                                  "choices": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "description",
+                                  "required",
+                                  "type"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "argument_hint": {
+                              "type": "string"
+                            },
+                            "plugin": {
+                              "description": "The plugins row that registered it; null for a prompt of a working folder",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "origin": {
+                              "type": "string",
+                              "enum": [
+                                "shipped",
+                                "user",
+                                "workspace",
+                                "plugin"
+                              ],
+                              "description": "A `workspace` prompt is untrusted content: the app must show it"
+                            },
+                            "can_edit": {
+                              "type": "boolean",
+                              "description": "A file directly in the host's user prompts folder: `user_prompts.save` (with its id) and `user_prompts.delete` may change it. False for a shipped example, a bundle's, a working folder's or a namespaced one"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "disabled_reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not_enabled",
+                                    "disabled",
+                                    "workspace_off",
+                                    "colliding",
+                                    "shadowed",
+                                    "malformed"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "override": {
+                              "type": "boolean"
+                            },
+                            "standing": {
+                              "type": "string",
+                              "enum": [
+                                "active",
+                                "shadowed",
+                                "colliding"
+                              ]
+                            },
+                            "template": {
+                              "type": "string",
+                              "description": "The body of the prompt: placeholders `$ARGUMENTS`, `$1` to `$9`, `$name`, `$$`"
+                            },
+                            "file_text": {
+                              "type": "string",
+                              "description": "The whole file as written (front matter and body) for a prompt with `can_edit`; for any other prompt the file it would be saved as (what to copy into a new prompt)"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "namespace",
+                            "description",
+                            "arguments",
+                            "argument_hint",
+                            "plugin",
+                            "origin",
+                            "can_edit",
+                            "enabled",
+                            "disabled_reason",
+                            "override",
+                            "standing",
+                            "template",
+                            "file_text"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, user_prompt_read_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "user_prompt_read_only"
+            ]
+          },
+          "404": {
+            "description": "Error: user_prompt_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_prompt_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: user_prompt_exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_prompt_exists"
+            ]
+          },
+          "422": {
+            "description": "Error: user_prompt_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_prompt_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: user_prompts_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_prompts_not_configured"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/user-prompts/{prompt_id}": {
+      "get": {
+        "operationId": "user_prompts_get",
+        "summary": "One reusable user prompt in full: the list view with its template, the text of its file, and whether a person may edit it",
+        "tags": [
+          "user_prompts"
+        ],
+        "x-method": "user_prompts.get",
+        "x-transport": "rest",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The `id` of `user_prompts.list` (a name, with or without `!`, is also taken)"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "prompt": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "The registry id (unique); `name` is what a person types after `!`"
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "With its namespace (`git:status`, `bundle:review`)"
+                            },
+                            "namespace": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "arguments": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "required": {
+                                    "type": "boolean"
+                                  },
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "string",
+                                      "number",
+                                      "boolean",
+                                      "enum",
+                                      "session",
+                                      "file"
+                                    ]
+                                  },
+                                  "choices": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "description",
+                                  "required",
+                                  "type"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "argument_hint": {
+                              "type": "string"
+                            },
+                            "plugin": {
+                              "description": "The plugins row that registered it; null for a prompt of a working folder",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "origin": {
+                              "type": "string",
+                              "enum": [
+                                "shipped",
+                                "user",
+                                "workspace",
+                                "plugin"
+                              ],
+                              "description": "A `workspace` prompt is untrusted content: the app must show it"
+                            },
+                            "can_edit": {
+                              "type": "boolean",
+                              "description": "A file directly in the host's user prompts folder: `user_prompts.save` (with its id) and `user_prompts.delete` may change it. False for a shipped example, a bundle's, a working folder's or a namespaced one"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "disabled_reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not_enabled",
+                                    "disabled",
+                                    "workspace_off",
+                                    "colliding",
+                                    "shadowed",
+                                    "malformed"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "override": {
+                              "type": "boolean"
+                            },
+                            "standing": {
+                              "type": "string",
+                              "enum": [
+                                "active",
+                                "shadowed",
+                                "colliding"
+                              ]
+                            },
+                            "template": {
+                              "type": "string",
+                              "description": "The body of the prompt: placeholders `$ARGUMENTS`, `$1` to `$9`, `$name`, `$$`"
+                            },
+                            "file_text": {
+                              "type": "string",
+                              "description": "The whole file as written (front matter and body) for a prompt with `can_edit`; for any other prompt the file it would be saved as (what to copy into a new prompt)"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "namespace",
+                            "description",
+                            "arguments",
+                            "argument_hint",
+                            "plugin",
+                            "origin",
+                            "can_edit",
+                            "enabled",
+                            "disabled_reason",
+                            "override",
+                            "standing",
+                            "template",
+                            "file_text"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: user_prompt_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_prompt_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "operationId": "user_prompts_delete",
+        "summary": "Remove the file of a prompt of the user's folder. Any other prompt is refused",
+        "tags": [
+          "user_prompts"
+        ],
+        "x-method": "user_prompts.delete",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The `id` of `user_prompts.list` (a name, with or without `!`, is also taken)"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, user_prompt_read_only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "user_prompt_read_only"
+            ]
+          },
+          "404": {
+            "description": "Error: user_prompt_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_prompt_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: user_prompts_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_prompts_not_configured"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/user-prompts/import": {
+      "post": {
+        "operationId": "user_prompts_import",
+        "summary": "Read a reusable prompt from file text: check it as `user_prompts.save` does, say what it is and whether the name is taken, and write it only when `save` is true",
+        "tags": [
+          "user_prompts"
+        ],
+        "x-method": "user_prompts.import",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "description": "The whole file; `name` is needed in its front matter"
+                  },
+                  "save": {
+                    "default": false,
+                    "description": "Write the prompt into the user's folder when it is valid (a name already taken is refused `user_prompt_exists`)",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "valid": {
+                          "type": "boolean"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "description": "Empty: the file as a whole"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "preview": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "arguments": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "description": {
+                                        "type": "string"
+                                      },
+                                      "required": {
+                                        "type": "boolean"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "string",
+                                          "number",
+                                          "boolean",
+                                          "enum",
+                                          "session",
+                                          "file"
+                                        ]
+                                      },
+                                      "choices": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "description",
+                                      "required",
+                                      "type"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "argument_hint": {
+                                  "type": "string"
+                                },
+                                "template": {
+                                  "type": "string"
+                                },
+                                "file_text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "description",
+                                "arguments",
+                                "argument_hint",
+                                "template",
+                                "file_text"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "What the file says; null when it is not valid"
+                        },
+                        "exists": {
+                          "type": "boolean",
+                          "description": "A prompt of this name is already listed"
+                        },
+                        "saved": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "description": "The registry id (unique); `name` is what a person types after `!`"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "description": "With its namespace (`git:status`, `bundle:review`)"
+                                },
+                                "namespace": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "arguments": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "description": {
+                                        "type": "string"
+                                      },
+                                      "required": {
+                                        "type": "boolean"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "string",
+                                          "number",
+                                          "boolean",
+                                          "enum",
+                                          "session",
+                                          "file"
+                                        ]
+                                      },
+                                      "choices": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "description",
+                                      "required",
+                                      "type"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "argument_hint": {
+                                  "type": "string"
+                                },
+                                "plugin": {
+                                  "description": "The plugins row that registered it; null for a prompt of a working folder",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "origin": {
+                                  "type": "string",
+                                  "enum": [
+                                    "shipped",
+                                    "user",
+                                    "workspace",
+                                    "plugin"
+                                  ],
+                                  "description": "A `workspace` prompt is untrusted content: the app must show it"
+                                },
+                                "can_edit": {
+                                  "type": "boolean",
+                                  "description": "A file directly in the host's user prompts folder: `user_prompts.save` (with its id) and `user_prompts.delete` may change it. False for a shipped example, a bundle's, a working folder's or a namespaced one"
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "disabled_reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "not_enabled",
+                                        "disabled",
+                                        "workspace_off",
+                                        "colliding",
+                                        "shadowed",
+                                        "malformed"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "override": {
+                                  "type": "boolean"
+                                },
+                                "standing": {
+                                  "type": "string",
+                                  "enum": [
+                                    "active",
+                                    "shadowed",
+                                    "colliding"
+                                  ]
+                                },
+                                "template": {
+                                  "type": "string",
+                                  "description": "The body of the prompt: placeholders `$ARGUMENTS`, `$1` to `$9`, `$name`, `$$`"
+                                },
+                                "file_text": {
+                                  "type": "string",
+                                  "description": "The whole file as written (front matter and body) for a prompt with `can_edit`; for any other prompt the file it would be saved as (what to copy into a new prompt)"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "namespace",
+                                "description",
+                                "arguments",
+                                "argument_hint",
+                                "plugin",
+                                "origin",
+                                "can_edit",
+                                "enabled",
+                                "disabled_reason",
+                                "override",
+                                "standing",
+                                "template",
+                                "file_text"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The prompt as written, when `save` was true and it was valid"
+                        }
+                      },
+                      "required": [
+                        "valid",
+                        "errors",
+                        "preview",
+                        "exists",
+                        "saved"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "409": {
+            "description": "Error: user_prompt_exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_prompt_exists"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: user_prompts_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_prompts_not_configured"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/user-prompts/{prompt_id}/export": {
+      "post": {
+        "operationId": "user_prompts_export",
+        "summary": "The file text of a reusable user prompt, to share, and a name for the file",
+        "tags": [
+          "user_prompts"
+        ],
+        "x-method": "user_prompts.export",
+        "x-transport": "rest",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The `id` of `user_prompts.list` (a name, with or without `!`, is also taken)"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "file_name": {
+                          "type": "string",
+                          "description": "A name for the file: `<name>.md`"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "file_name"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: user_prompt_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "user_prompt_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/system_prompt": {
       "get": {
         "operationId": "system_prompt_get",
@@ -47005,7 +48569,6 @@
                               "kind": {
                                 "type": "string",
                                 "enum": [
-                                  "prompt",
                                   "action",
                                   "client"
                                 ]
@@ -47055,7 +48618,7 @@
                                 "type": "string"
                               },
                               "plugin": {
-                                "description": "The plugins row that registered it; null for a command of a working folder",
+                                "description": "The plugins row that registered it",
                                 "type": [
                                   "string",
                                   "null"
@@ -47065,15 +48628,8 @@
                                 "type": "string",
                                 "enum": [
                                   "builtin",
-                                  "user",
-                                  "workspace",
                                   "plugin"
-                                ],
-                                "description": "A `workspace` command is untrusted content: the app must show it"
-                              },
-                              "can_edit": {
-                                "type": "boolean",
-                                "description": "A file directly in the host's user commands folder: `commands.save` (with its id) and `commands.delete` may change it. False for a built-in, a plugin's example, a working folder's or a namespaced one"
+                                ]
                               },
                               "enabled": {
                                 "type": "boolean"
@@ -47085,9 +48641,7 @@
                                     "enum": [
                                       "not_enabled",
                                       "disabled",
-                                      "workspace_off",
                                       "colliding",
-                                      "shadowed",
                                       "malformed"
                                     ]
                                   },
@@ -47120,14 +48674,10 @@
                                 "type": "boolean",
                                 "description": "The client asks first; the run is refused without `confirmed`"
                               },
-                              "override": {
-                                "type": "boolean"
-                              },
                               "standing": {
                                 "type": "string",
                                 "enum": [
                                   "active",
-                                  "shadowed",
                                   "colliding"
                                 ]
                               },
@@ -47135,25 +48685,6 @@
                                 "type": [
                                   "string",
                                   "null"
-                                ]
-                              },
-                              "model": {
-                                "type": [
-                                  "string",
-                                  "null"
-                                ]
-                              },
-                              "allowed_tools": {
-                                "anyOf": [
-                                  {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
                                 ]
                               }
                             },
@@ -47167,18 +48698,14 @@
                               "argument_hint",
                               "plugin",
                               "origin",
-                              "can_edit",
                               "enabled",
                               "disabled_reason",
                               "allowed",
                               "requires",
                               "access",
                               "confirm",
-                              "override",
                               "standing",
-                              "client_action",
-                              "model",
-                              "allowed_tools"
+                              "client_action"
                             ],
                             "additionalProperties": false
                           }
@@ -47271,1494 +48798,12 @@
             ]
           }
         }
-      },
-      "post": {
-        "operationId": "commands_save",
-        "summary": "Write a user prompt command: `text` is the whole file (front matter and body). A new command (no `command_id`) with a name that any command has is refused; with `command_id` a command of the user's folder is updated (a changed `name` renames the file). It is checked as the commands plugin checks a file, and a refused text writes nothing; it is listed and runnable at once",
-        "tags": [
-          "commands"
-        ],
-        "x-method": "commands.save",
-        "x-transport": "rest",
-        "x-scope": "config:admin",
-        "x-host": "NEW",
-        "x-host-status": "NEW",
-        "x-idempotent": false,
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/ProtocolVersionHeader"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "text": {
-                    "type": "string",
-                    "description": "The whole file: `---` front matter (`name`, `description`, `arguments`, `argument-hint`) `---` and the template. `override: true`, `confirm: true`, `model`, `allowed-tools` and a namespaced name are refused"
-                  },
-                  "command_id": {
-                    "description": "The command being updated (a file of the user's folder). Left out, a new command is made and `name` is needed in the front matter",
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "text"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "const": true
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "command": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "description": "The registry id (unique); `name` is what a person types"
-                            },
-                            "name": {
-                              "type": "string",
-                              "description": "With its namespace (`git:status`)"
-                            },
-                            "namespace": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "description": {
-                              "type": "string"
-                            },
-                            "kind": {
-                              "type": "string",
-                              "enum": [
-                                "prompt",
-                                "action",
-                                "client"
-                              ]
-                            },
-                            "arguments": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "name": {
-                                    "type": "string"
-                                  },
-                                  "description": {
-                                    "type": "string"
-                                  },
-                                  "required": {
-                                    "type": "boolean"
-                                  },
-                                  "type": {
-                                    "type": "string",
-                                    "enum": [
-                                      "string",
-                                      "number",
-                                      "boolean",
-                                      "enum",
-                                      "session",
-                                      "file"
-                                    ]
-                                  },
-                                  "choices": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                },
-                                "required": [
-                                  "name",
-                                  "description",
-                                  "required",
-                                  "type"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "argument_hint": {
-                              "type": "string"
-                            },
-                            "plugin": {
-                              "description": "The plugins row that registered it; null for a command of a working folder",
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "origin": {
-                              "type": "string",
-                              "enum": [
-                                "builtin",
-                                "user",
-                                "workspace",
-                                "plugin"
-                              ],
-                              "description": "A `workspace` command is untrusted content: the app must show it"
-                            },
-                            "can_edit": {
-                              "type": "boolean",
-                              "description": "A file directly in the host's user commands folder: `commands.save` (with its id) and `commands.delete` may change it. False for a built-in, a plugin's example, a working folder's or a namespaced one"
-                            },
-                            "enabled": {
-                              "type": "boolean"
-                            },
-                            "disabled_reason": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "not_enabled",
-                                    "disabled",
-                                    "workspace_off",
-                                    "colliding",
-                                    "shadowed",
-                                    "malformed"
-                                  ]
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "allowed": {
-                              "type": "boolean",
-                              "description": "The caller may run it"
-                            },
-                            "requires": {
-                              "type": "string",
-                              "enum": [
-                                "view",
-                                "run",
-                                "admin"
-                              ]
-                            },
-                            "access": {
-                              "type": "string",
-                              "enum": [
-                                "read",
-                                "write",
-                                "admin"
-                              ]
-                            },
-                            "confirm": {
-                              "type": "boolean",
-                              "description": "The client asks first; the run is refused without `confirmed`"
-                            },
-                            "override": {
-                              "type": "boolean"
-                            },
-                            "standing": {
-                              "type": "string",
-                              "enum": [
-                                "active",
-                                "shadowed",
-                                "colliding"
-                              ]
-                            },
-                            "client_action": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "model": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "allowed_tools": {
-                              "anyOf": [
-                                {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string"
-                                  }
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "template": {
-                              "type": "string",
-                              "description": "The body of a prompt command: placeholders `$ARGUMENTS`, `$1` to `$9`, `$name`, `$$`. Empty for an action or a client command"
-                            },
-                            "file_text": {
-                              "type": "string",
-                              "description": "The whole file as written (front matter and body) for a command with `can_edit`; for any other prompt command the file it would be saved as (what to copy into a new command); empty for an action or a client command"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "name",
-                            "namespace",
-                            "description",
-                            "kind",
-                            "arguments",
-                            "argument_hint",
-                            "plugin",
-                            "origin",
-                            "can_edit",
-                            "enabled",
-                            "disabled_reason",
-                            "allowed",
-                            "requires",
-                            "access",
-                            "confirm",
-                            "override",
-                            "standing",
-                            "client_action",
-                            "model",
-                            "allowed_tools",
-                            "template",
-                            "file_text"
-                          ],
-                          "additionalProperties": false
-                        }
-                      },
-                      "required": [
-                        "command"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "ok",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Error: invalid_params",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "invalid_params"
-            ]
-          },
-          "401": {
-            "description": "Error: unauthenticated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "unauthenticated"
-            ]
-          },
-          "403": {
-            "description": "Error: command_read_only, forbidden_scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "command_read_only",
-              "forbidden_scope"
-            ]
-          },
-          "404": {
-            "description": "Error: command_not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "command_not_found"
-            ]
-          },
-          "409": {
-            "description": "Error: command_exists",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "command_exists"
-            ]
-          },
-          "422": {
-            "description": "Error: command_invalid",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "command_invalid"
-            ]
-          },
-          "500": {
-            "description": "Error: internal_error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "internal_error"
-            ]
-          },
-          "501": {
-            "description": "Error: commands_not_configured",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "commands_not_configured"
-            ]
-          }
-        }
-      }
-    },
-    "/api/v1/harness/commands/{command_id}": {
-      "get": {
-        "operationId": "commands_get",
-        "summary": "One command in full: the list view with its template and the text of its file, and whether a person may edit it",
-        "tags": [
-          "commands"
-        ],
-        "x-method": "commands.get",
-        "x-transport": "rest",
-        "x-scope": "*",
-        "x-host": "NEW",
-        "x-host-status": "NEW",
-        "x-idempotent": true,
-        "parameters": [
-          {
-            "name": "command_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "description": "The `id` of `commands.list` (a name, with or without the slash, is also taken)"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/ProtocolVersionHeader"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "const": true
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "command": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "description": "The registry id (unique); `name` is what a person types"
-                            },
-                            "name": {
-                              "type": "string",
-                              "description": "With its namespace (`git:status`)"
-                            },
-                            "namespace": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "description": {
-                              "type": "string"
-                            },
-                            "kind": {
-                              "type": "string",
-                              "enum": [
-                                "prompt",
-                                "action",
-                                "client"
-                              ]
-                            },
-                            "arguments": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "name": {
-                                    "type": "string"
-                                  },
-                                  "description": {
-                                    "type": "string"
-                                  },
-                                  "required": {
-                                    "type": "boolean"
-                                  },
-                                  "type": {
-                                    "type": "string",
-                                    "enum": [
-                                      "string",
-                                      "number",
-                                      "boolean",
-                                      "enum",
-                                      "session",
-                                      "file"
-                                    ]
-                                  },
-                                  "choices": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                },
-                                "required": [
-                                  "name",
-                                  "description",
-                                  "required",
-                                  "type"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "argument_hint": {
-                              "type": "string"
-                            },
-                            "plugin": {
-                              "description": "The plugins row that registered it; null for a command of a working folder",
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "origin": {
-                              "type": "string",
-                              "enum": [
-                                "builtin",
-                                "user",
-                                "workspace",
-                                "plugin"
-                              ],
-                              "description": "A `workspace` command is untrusted content: the app must show it"
-                            },
-                            "can_edit": {
-                              "type": "boolean",
-                              "description": "A file directly in the host's user commands folder: `commands.save` (with its id) and `commands.delete` may change it. False for a built-in, a plugin's example, a working folder's or a namespaced one"
-                            },
-                            "enabled": {
-                              "type": "boolean"
-                            },
-                            "disabled_reason": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "not_enabled",
-                                    "disabled",
-                                    "workspace_off",
-                                    "colliding",
-                                    "shadowed",
-                                    "malformed"
-                                  ]
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "allowed": {
-                              "type": "boolean",
-                              "description": "The caller may run it"
-                            },
-                            "requires": {
-                              "type": "string",
-                              "enum": [
-                                "view",
-                                "run",
-                                "admin"
-                              ]
-                            },
-                            "access": {
-                              "type": "string",
-                              "enum": [
-                                "read",
-                                "write",
-                                "admin"
-                              ]
-                            },
-                            "confirm": {
-                              "type": "boolean",
-                              "description": "The client asks first; the run is refused without `confirmed`"
-                            },
-                            "override": {
-                              "type": "boolean"
-                            },
-                            "standing": {
-                              "type": "string",
-                              "enum": [
-                                "active",
-                                "shadowed",
-                                "colliding"
-                              ]
-                            },
-                            "client_action": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "model": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "allowed_tools": {
-                              "anyOf": [
-                                {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string"
-                                  }
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "template": {
-                              "type": "string",
-                              "description": "The body of a prompt command: placeholders `$ARGUMENTS`, `$1` to `$9`, `$name`, `$$`. Empty for an action or a client command"
-                            },
-                            "file_text": {
-                              "type": "string",
-                              "description": "The whole file as written (front matter and body) for a command with `can_edit`; for any other prompt command the file it would be saved as (what to copy into a new command); empty for an action or a client command"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "name",
-                            "namespace",
-                            "description",
-                            "kind",
-                            "arguments",
-                            "argument_hint",
-                            "plugin",
-                            "origin",
-                            "can_edit",
-                            "enabled",
-                            "disabled_reason",
-                            "allowed",
-                            "requires",
-                            "access",
-                            "confirm",
-                            "override",
-                            "standing",
-                            "client_action",
-                            "model",
-                            "allowed_tools",
-                            "template",
-                            "file_text"
-                          ],
-                          "additionalProperties": false
-                        }
-                      },
-                      "required": [
-                        "command"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "ok",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Error: invalid_params",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "invalid_params"
-            ]
-          },
-          "401": {
-            "description": "Error: unauthenticated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "unauthenticated"
-            ]
-          },
-          "403": {
-            "description": "Error: forbidden_scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "forbidden_scope"
-            ]
-          },
-          "404": {
-            "description": "Error: command_not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "command_not_found"
-            ]
-          },
-          "500": {
-            "description": "Error: internal_error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "internal_error"
-            ]
-          }
-        }
-      },
-      "delete": {
-        "operationId": "commands_delete",
-        "summary": "Remove the file of a command of the user's folder. Any other command is refused",
-        "tags": [
-          "commands"
-        ],
-        "x-method": "commands.delete",
-        "x-transport": "rest",
-        "x-scope": "config:admin",
-        "x-host": "NEW",
-        "x-host-status": "NEW",
-        "x-idempotent": true,
-        "parameters": [
-          {
-            "name": "command_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "description": "The `id` of `commands.list` (a name, with or without the slash, is also taken)"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/ProtocolVersionHeader"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "const": true
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {},
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "ok",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Error: invalid_params",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "invalid_params"
-            ]
-          },
-          "401": {
-            "description": "Error: unauthenticated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "unauthenticated"
-            ]
-          },
-          "403": {
-            "description": "Error: command_read_only, forbidden_scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "command_read_only",
-              "forbidden_scope"
-            ]
-          },
-          "404": {
-            "description": "Error: command_not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "command_not_found"
-            ]
-          },
-          "500": {
-            "description": "Error: internal_error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "internal_error"
-            ]
-          },
-          "501": {
-            "description": "Error: commands_not_configured",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "commands_not_configured"
-            ]
-          }
-        }
-      }
-    },
-    "/api/v1/harness/commands/import": {
-      "post": {
-        "operationId": "commands_import",
-        "summary": "Read a command from file text: check it as `commands.save` does, say what it is and whether the name is taken, and write it only when `save` is true. It runs nothing; a text that does not read answers `valid: false` with why",
-        "tags": [
-          "commands"
-        ],
-        "x-method": "commands.import",
-        "x-transport": "rest",
-        "x-scope": "config:admin",
-        "x-host": "NEW",
-        "x-host-status": "NEW",
-        "x-idempotent": false,
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/ProtocolVersionHeader"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "text": {
-                    "type": "string",
-                    "description": "The whole file; `name` is needed in its front matter"
-                  },
-                  "save": {
-                    "default": false,
-                    "description": "Write the command into the user's folder when it is valid (a name already taken is refused `command_exists`)",
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "text"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "const": true
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "valid": {
-                          "type": "boolean"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "path": {
-                                "type": "string",
-                                "description": "Empty: the file as a whole"
-                              },
-                              "message": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "path",
-                              "message"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        "preview": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "name": {
-                                  "type": "string"
-                                },
-                                "description": {
-                                  "type": "string"
-                                },
-                                "arguments": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "name": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "required": {
-                                        "type": "boolean"
-                                      },
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
-                                          "string",
-                                          "number",
-                                          "boolean",
-                                          "enum",
-                                          "session",
-                                          "file"
-                                        ]
-                                      },
-                                      "choices": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string"
-                                        }
-                                      }
-                                    },
-                                    "required": [
-                                      "name",
-                                      "description",
-                                      "required",
-                                      "type"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "argument_hint": {
-                                  "type": "string"
-                                },
-                                "template": {
-                                  "type": "string"
-                                },
-                                "file_text": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "name",
-                                "description",
-                                "arguments",
-                                "argument_hint",
-                                "template",
-                                "file_text"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ],
-                          "description": "What the file says; null when it is not valid"
-                        },
-                        "exists": {
-                          "type": "boolean",
-                          "description": "A command of this name is already listed"
-                        },
-                        "saved": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "id": {
-                                  "type": "string",
-                                  "description": "The registry id (unique); `name` is what a person types"
-                                },
-                                "name": {
-                                  "type": "string",
-                                  "description": "With its namespace (`git:status`)"
-                                },
-                                "namespace": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                },
-                                "description": {
-                                  "type": "string"
-                                },
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "prompt",
-                                    "action",
-                                    "client"
-                                  ]
-                                },
-                                "arguments": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "name": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "required": {
-                                        "type": "boolean"
-                                      },
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
-                                          "string",
-                                          "number",
-                                          "boolean",
-                                          "enum",
-                                          "session",
-                                          "file"
-                                        ]
-                                      },
-                                      "choices": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string"
-                                        }
-                                      }
-                                    },
-                                    "required": [
-                                      "name",
-                                      "description",
-                                      "required",
-                                      "type"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "argument_hint": {
-                                  "type": "string"
-                                },
-                                "plugin": {
-                                  "description": "The plugins row that registered it; null for a command of a working folder",
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                },
-                                "origin": {
-                                  "type": "string",
-                                  "enum": [
-                                    "builtin",
-                                    "user",
-                                    "workspace",
-                                    "plugin"
-                                  ],
-                                  "description": "A `workspace` command is untrusted content: the app must show it"
-                                },
-                                "can_edit": {
-                                  "type": "boolean",
-                                  "description": "A file directly in the host's user commands folder: `commands.save` (with its id) and `commands.delete` may change it. False for a built-in, a plugin's example, a working folder's or a namespaced one"
-                                },
-                                "enabled": {
-                                  "type": "boolean"
-                                },
-                                "disabled_reason": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "not_enabled",
-                                        "disabled",
-                                        "workspace_off",
-                                        "colliding",
-                                        "shadowed",
-                                        "malformed"
-                                      ]
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "allowed": {
-                                  "type": "boolean",
-                                  "description": "The caller may run it"
-                                },
-                                "requires": {
-                                  "type": "string",
-                                  "enum": [
-                                    "view",
-                                    "run",
-                                    "admin"
-                                  ]
-                                },
-                                "access": {
-                                  "type": "string",
-                                  "enum": [
-                                    "read",
-                                    "write",
-                                    "admin"
-                                  ]
-                                },
-                                "confirm": {
-                                  "type": "boolean",
-                                  "description": "The client asks first; the run is refused without `confirmed`"
-                                },
-                                "override": {
-                                  "type": "boolean"
-                                },
-                                "standing": {
-                                  "type": "string",
-                                  "enum": [
-                                    "active",
-                                    "shadowed",
-                                    "colliding"
-                                  ]
-                                },
-                                "client_action": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                },
-                                "model": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                },
-                                "allowed_tools": {
-                                  "anyOf": [
-                                    {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "template": {
-                                  "type": "string",
-                                  "description": "The body of a prompt command: placeholders `$ARGUMENTS`, `$1` to `$9`, `$name`, `$$`. Empty for an action or a client command"
-                                },
-                                "file_text": {
-                                  "type": "string",
-                                  "description": "The whole file as written (front matter and body) for a command with `can_edit`; for any other prompt command the file it would be saved as (what to copy into a new command); empty for an action or a client command"
-                                }
-                              },
-                              "required": [
-                                "id",
-                                "name",
-                                "namespace",
-                                "description",
-                                "kind",
-                                "arguments",
-                                "argument_hint",
-                                "plugin",
-                                "origin",
-                                "can_edit",
-                                "enabled",
-                                "disabled_reason",
-                                "allowed",
-                                "requires",
-                                "access",
-                                "confirm",
-                                "override",
-                                "standing",
-                                "client_action",
-                                "model",
-                                "allowed_tools",
-                                "template",
-                                "file_text"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ],
-                          "description": "The command as written, when `save` was true and it was valid"
-                        }
-                      },
-                      "required": [
-                        "valid",
-                        "errors",
-                        "preview",
-                        "exists",
-                        "saved"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "ok",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Error: invalid_params",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "invalid_params"
-            ]
-          },
-          "401": {
-            "description": "Error: unauthenticated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "unauthenticated"
-            ]
-          },
-          "403": {
-            "description": "Error: forbidden_scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "forbidden_scope"
-            ]
-          },
-          "409": {
-            "description": "Error: command_exists",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "command_exists"
-            ]
-          },
-          "500": {
-            "description": "Error: internal_error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "internal_error"
-            ]
-          },
-          "501": {
-            "description": "Error: commands_not_configured",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "commands_not_configured"
-            ]
-          }
-        }
-      }
-    },
-    "/api/v1/harness/commands/{command_id}/export": {
-      "post": {
-        "operationId": "commands_export",
-        "summary": "The file text of a prompt command, to share (an action or a client command has none: empty text), and a name for the file",
-        "tags": [
-          "commands"
-        ],
-        "x-method": "commands.export",
-        "x-transport": "rest",
-        "x-scope": "*",
-        "x-host": "NEW",
-        "x-host-status": "NEW",
-        "x-idempotent": true,
-        "parameters": [
-          {
-            "name": "command_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "description": "The `id` of `commands.list` (a name, with or without the slash, is also taken)"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/ProtocolVersionHeader"
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {},
-                "required": [],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "const": true
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "text": {
-                          "type": "string"
-                        },
-                        "file_name": {
-                          "type": "string",
-                          "description": "A name for the file: `<name>.md`"
-                        }
-                      },
-                      "required": [
-                        "text",
-                        "file_name"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "ok",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Error: invalid_params",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "invalid_params"
-            ]
-          },
-          "401": {
-            "description": "Error: unauthenticated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "unauthenticated"
-            ]
-          },
-          "403": {
-            "description": "Error: forbidden_scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "forbidden_scope"
-            ]
-          },
-          "404": {
-            "description": "Error: command_not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "command_not_found"
-            ]
-          },
-          "500": {
-            "description": "Error: internal_error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "internal_error"
-            ]
-          }
-        }
       }
     },
     "/api/v1/harness/commands/run": {
       "post": {
         "operationId": "commands_run",
-        "summary": "Resolve and run a command: a prompt is sent as a message, an action runs with the caller's rights, a client command is handed back",
+        "summary": "Resolve and run a command: an action runs with the caller's rights, a client command is handed back to the app",
         "tags": [
           "commands"
         ],
@@ -48830,62 +48875,6 @@
                     },
                     "data": {
                       "oneOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "type": "string",
-                              "const": "prompt"
-                            },
-                            "command": {
-                              "type": "string"
-                            },
-                            "text": {
-                              "type": "string",
-                              "description": "The expanded message"
-                            },
-                            "request": {
-                              "$ref": "#/components/schemas/Request"
-                            },
-                            "turn": {
-                              "anyOf": [
-                                {
-                                  "$ref": "#/components/schemas/Turn"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "queued": {
-                              "type": "boolean"
-                            },
-                            "waiting_on": {
-                              "anyOf": [
-                                {
-                                  "$ref": "#/components/schemas/WaitingOn"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "created": {
-                              "type": "boolean"
-                            }
-                          },
-                          "required": [
-                            "kind",
-                            "command",
-                            "text",
-                            "request",
-                            "turn",
-                            "queued",
-                            "waiting_on",
-                            "created"
-                          ],
-                          "additionalProperties": false
-                        },
                         {
                           "type": "object",
                           "properties": {
@@ -49013,19 +49002,6 @@
               "session_not_found"
             ]
           },
-          "409": {
-            "description": "Error: session_state",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "session_state"
-            ]
-          },
           "422": {
             "description": "Error: command_disabled, command_invalid_arguments, command_needs_confirmation",
             "content": {
@@ -49041,20 +49017,6 @@
               "command_needs_confirmation"
             ]
           },
-          "429": {
-            "description": "Error: limit_reached, queue_full",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "limit_reached",
-              "queue_full"
-            ]
-          },
           "500": {
             "description": "Error: internal_error",
             "content": {
@@ -49067,19 +49029,6 @@
             "x-error-codes": [
               "internal_error"
             ]
-          },
-          "503": {
-            "description": "Error: no_agent_source",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "no_agent_source"
-            ]
           }
         }
       }
@@ -49087,7 +49036,7 @@
     "/api/v1/harness/sessions/{session_id}/commands": {
       "post": {
         "operationId": "commands_run_2",
-        "summary": "Resolve and run a command: a prompt is sent as a message, an action runs with the caller's rights, a client command is handed back",
+        "summary": "Resolve and run a command: an action runs with the caller's rights, a client command is handed back to the app",
         "tags": [
           "commands"
         ],
@@ -49169,62 +49118,6 @@
                           "properties": {
                             "kind": {
                               "type": "string",
-                              "const": "prompt"
-                            },
-                            "command": {
-                              "type": "string"
-                            },
-                            "text": {
-                              "type": "string",
-                              "description": "The expanded message"
-                            },
-                            "request": {
-                              "$ref": "#/components/schemas/Request"
-                            },
-                            "turn": {
-                              "anyOf": [
-                                {
-                                  "$ref": "#/components/schemas/Turn"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "queued": {
-                              "type": "boolean"
-                            },
-                            "waiting_on": {
-                              "anyOf": [
-                                {
-                                  "$ref": "#/components/schemas/WaitingOn"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "created": {
-                              "type": "boolean"
-                            }
-                          },
-                          "required": [
-                            "kind",
-                            "command",
-                            "text",
-                            "request",
-                            "turn",
-                            "queued",
-                            "waiting_on",
-                            "created"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "type": "string",
                               "const": "action"
                             },
                             "command": {
@@ -49347,19 +49240,6 @@
               "session_not_found"
             ]
           },
-          "409": {
-            "description": "Error: session_state",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "session_state"
-            ]
-          },
           "422": {
             "description": "Error: command_disabled, command_invalid_arguments, command_needs_confirmation",
             "content": {
@@ -49375,20 +49255,6 @@
               "command_needs_confirmation"
             ]
           },
-          "429": {
-            "description": "Error: limit_reached, queue_full",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "limit_reached",
-              "queue_full"
-            ]
-          },
           "500": {
             "description": "Error: internal_error",
             "content": {
@@ -49400,19 +49266,6 @@
             },
             "x-error-codes": [
               "internal_error"
-            ]
-          },
-          "503": {
-            "description": "Error: no_agent_source",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "x-error-codes": [
-              "no_agent_source"
             ]
           }
         }
@@ -88848,15 +88701,10 @@
           "capability_denied",
           "checksum_mismatch",
           "command_disabled",
-          "command_exists",
           "command_forbidden",
-          "command_invalid",
           "command_invalid_arguments",
           "command_needs_confirmation",
-          "command_not_expandable",
           "command_not_found",
-          "command_read_only",
-          "commands_not_configured",
           "community_restricted",
           "computer_profile_invalid_pattern",
           "computer_profile_name_taken",
@@ -89104,6 +88952,11 @@
           "unsupported_audio_format",
           "unsupported_media_type",
           "user_message_not_found",
+          "user_prompt_exists",
+          "user_prompt_invalid",
+          "user_prompt_not_found",
+          "user_prompt_read_only",
+          "user_prompts_not_configured",
           "version_conflict",
           "version_content_too_large",
           "version_kind_unsupported",
@@ -90335,6 +90188,7 @@
                     "type": "string",
                     "enum": [
                       "skill",
+                      "prompt",
                       "command",
                       "command_line"
                     ]
@@ -90591,6 +90445,37 @@
                 "type": "null"
               }
             ]
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "skill",
+                    "prompt",
+                    "file",
+                    "folder",
+                    "attachment",
+                    "image"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [

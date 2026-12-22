@@ -12,7 +12,7 @@ const agent = { id: "x", origin: "user", revision: "r" };
 describe("the catalogue commands that remove, read standard input or write files", () => {
   test.each([
     ["agents", "researcher"],
-    ["commands", "review"],
+    ["user-prompts", "review"],
   ])("%s rm asks first and declining makes no call", async (group, name) => {
     const no = await cli([group, "rm", name, ...SERVER], { stdin: ["n"] });
     expect(no.code).toBe(2);
@@ -21,7 +21,7 @@ describe("the catalogue commands that remove, read standard input or write files
 
   test.each([
     ["agents", "agents.save", { yaml: "agent: x" }, { agent }],
-    ["commands", "commands.save", { text: "agent: x" }, { command: { id: "x", name: "x" } }],
+    ["user-prompts", "user_prompts.save", { text: "agent: x" }, { prompt: { id: "x", name: "x" } }],
   ])("%s save reads the body from standard input", async (group, method, params, answer) => {
     const script: Script = { [method]: answer };
     const { code, fake } = await cli([group, "save", "--in", "-", ...SERVER], { script, stdin: ["agent: x"] });

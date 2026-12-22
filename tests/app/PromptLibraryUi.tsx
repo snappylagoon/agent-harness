@@ -13,7 +13,7 @@ const connect = (unavailable = false): Connection => {
   const client = unavailable
     ? new Proxy(demo.client, {
         get: (target, key) =>
-          key === "commands" ? { ...target.commands, list: async () => Promise.reject(new AgentError({ code: "commands_not_configured", message: "no commands folder", status: 501 })) } : Reflect.get(target, key),
+          key === "userPrompts" ? { ...target.userPrompts, list: async () => Promise.reject(new AgentError({ code: "user_prompts_not_configured", message: "no prompts folder", status: 501 })) } : Reflect.get(target, key),
       })
     : demo.client;
   return { mode: "demo", client, label: "Demo data (in memory)", dispose: () => demo.client.close() };

@@ -107,7 +107,7 @@ plugins:
   - id: commands-sessions
     module: "@agent-harness/plugin-commands/Sessions"   # /rename /archive /restore /delete /branch /label /regenerate /retry, and /new /edit /resume
   - id: commands-turns
-    module: "@agent-harness/plugin-commands/Turns"   # /stop /steer /approve /deny /delegate, and /queue /context /cost /usage
+    module: "@agent-harness/plugin-commands/Turns"   # /stop /steer /approve /deny /compact, and /queue /context /cost /usage
   - id: commands-memory
     module: "@agent-harness/plugin-commands/Memory"   # /remember /forget, and /memory /labels
   - id: commands-files
@@ -118,14 +118,13 @@ plugins:
     module: "@agent-harness/plugin-commands/Debug"   # /agents /skills /tools /plugins /trace /doctor /explain
   - id: commands-client
     module: "@agent-harness/plugin-commands/Client"   # /help /theme /sidebar /version /search
-  # the example prompt commands (/review, /explain-file, /summarize, /commit-message, /test-plan: config/commands/), built in
-  - id: commands-examples
-    module: "@agent-harness/plugin-commands/Examples"
-  # the user's own command files, one markdown file per command, in AGENT_HARNESS_COMMANDS_DIR (the app sets it to <app data>/commands; the folder is made when the engine starts).
-  # `workspace: true` would also read <working folder>/.commands of a session, untrusted content that a session type must turn on (commands.workspace): off here.
-  - id: commands-directory
-    module: "@agent-harness/plugin-commands/Directory"
-    options: { create: true, watch: true }   # watch: a file dropped into the folder is a command at once, though the app's engine does not watch its plugins
+
+  # --- reusable user prompts (!name pills): shipped examples (config/user-prompts/) and user files in AGENT_HARNESS_USER_PROMPTS_DIR (<app data>/user-prompts) ---
+  - id: user-prompts-examples
+    module: "@agent-harness/plugin-prompts/UserExamples"
+  - id: user-prompts-directory
+    module: "@agent-harness/plugin-prompts/UserDirectory"
+    options: { create: true, watch: true }
 
   # --- agents (docs/AGENTS.md): the shipped examples, and the user's own files, one *.agent.yaml each, in AGENT_HARNESS_AGENTS_DIR (the app sets it to <app data>/agents; the folder is made when the engine starts) ---
   - id: agents-directory
@@ -206,7 +205,7 @@ plugins:
   # --- skills from marketplaces and repositories (docs/MARKETPLACE.md): the Skills tab of the app's settings adds, installs and imports through these two rows ---
   # `stateDir` is relative to the sidecar's working folder (the app data folder): marketplaces and their cache, what is installed, and the skill repositories imported.
   # No `project`: only the `user` scope is offered. Nothing installs untrusted: the app shows what a plugin or repository ships and asks first.
-  # Mount `bundles` after `commands-directory`, with the same `stateDir` as `marketplace`.
+  # Mount `bundles` after `user-prompts-directory`, with the same `stateDir` as `marketplace`.
   - id: marketplace
     module: "@agent-harness/plugin-marketplace/Marketplace"
     options: { stateDir: ./plugins }

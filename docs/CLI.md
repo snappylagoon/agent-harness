@@ -105,12 +105,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `approvals release <approval-id>` | Drop your claim on a pending ask |
 | `approvals answer <session-id> <ask-id>` | Answer an ask: --approve or --deny. With --turn the ask belongs to that turn, otherwise it is a sub-agent's stored ask |
 | `commands ls [session-id]` | The commands (/name) and whether each is on; with a session id, what that session offers and you may run |
-| `commands run <session-id> </name> [arguments...]` | Run a command in a session: a prompt is sent, an action runs with your rights, a client command is only named |
-| `commands show <name>` | One command in full: how it runs, its arguments, its template and whether you may edit it |
-| `commands save --in <file\|->` | Write a user prompt command from its whole file (front matter and template); with --id, update that command |
-| `commands rm <name>` | Remove the file of a command of your user folder |
-| `commands import --in <file\|->` | Check a command file and say whether its name is taken; it is written only with --save |
-| `commands export <name>` | The file text of a prompt command, to share |
+| `commands run <session-id> </name> [arguments...]` | Run a command in a session: an action runs with your rights, a client command is only named |
 | `admin drain` | Extract attached documents and embed what is queued, once, now (needs admin:operator) |
 | `admin files collect` | Delete the file blobs no live file references, once, now (needs admin:operator) |
 | `host drain` | Get the host ready to stop: refuse new turns, let running ones end or wait, cancel the rest after the timeout (needs admin:operator) |
@@ -124,15 +119,15 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `agents versions <agent>` | The versions of one agent, newest first (who, when, where from, note) |
 | `agents diff <agent> [<from> [<to>]]` | What changed between two versions of a agent: text hunks and a list of changes (to defaults to latest, from to the one before) |
 | `agents restore <agent> <version>` | Write an old version of a agent back as a new version (the document's own checks run again) |
-| `folders ls` | The library of extra folders (the Global scope: a new chat starts with a copy of it), with their access; a chat's own list is `session.folders.*`, not in the CLI |
-| `folders add <absolute-path>` | Put a folder in the library, or change its access (full needs an operator) |
-| `folders rm <path>` | Take a folder out of the library (chats keep their copies) |
+| `folders ls` | The extra folders the model's file tools can reach, with their access |
+| `folders add <absolute-path>` | Give the file tools a folder, or change its access (full needs an operator) |
+| `folders rm <path>` | Take a folder away from the file tools |
 | `sessions read <session-id \| hit-path>` | Read turns of a session as a model reads them (a session id, or a hit path from `agha search`) |
 | `jobs ls <session-id>` | List the background tool calls (jobs) of a session, newest first |
 | `jobs show <job-id>` | One job: tool, state, times, delivery, output and error |
 | `jobs cancel <job-id>` | Cancel a running job (says so when it had ended already) |
 | `issues create <title>` | Make an issue on a project's board; with --session it is also on that chat's board |
-| `issues get <issue>` | One issue with its labels |
+| `issues get <issue>` | One issue with its labels and links (the turns that made, worked on and reviewed it) |
 | `issues list` | A board: the issues of a project, or only those of one chat |
 | `issues update <issue>` | Change an issue (reads it first unless --expected-updated-at is given, so a write over a newer copy is issue_conflict); --label sets the whole label set |
 | `issues comment <issue> <text>` | Add a comment to the log of an issue |
@@ -201,6 +196,12 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `prompts history <prompt>` | The versions of one prompt, newest first (who, when, where from, note) |
 | `prompts diff <prompt> [<from> [<to>]]` | What changed between two versions of a prompt: text hunks and a list of changes (to defaults to latest, from to the one before) |
 | `prompts restore <prompt> <version>` | Write an old version of a prompt back as a new version (the document's own checks run again) |
+| `user-prompts ls [session-id]` | The reusable user prompts (!name), where each comes from, and whether each is on |
+| `user-prompts show <name>` | One reusable user prompt in full: its arguments, its template and whether you may edit it |
+| `user-prompts save --in <file\|->` | Write a reusable user prompt from its whole file (front matter and template); with --id, update that prompt |
+| `user-prompts rm <name>` | Remove the file of a prompt of your user folder |
+| `user-prompts import --in <file\|->` | Check a prompt file and say whether its name is taken; it is written only with --save |
+| `user-prompts export <name>` | The file text of a reusable user prompt, to share |
 | `queue ls <session-id>` | The messages waiting behind the turn in flight, in order (--all: every request and what became of it) |
 | `queue rm <session-id> <request-id>` | Take a queued message back |
 | `queue promote <session-id> <request-id>` | Make a queued message a steer of the turn in flight |

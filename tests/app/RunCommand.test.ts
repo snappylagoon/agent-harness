@@ -27,17 +27,15 @@ describe("the command line", () => {
   test.each([
     ["/test-chat-messages", LineKind.Run], ["/theme dark", LineKind.Run],
     ["/stop", LineKind.Run], ["/unknown-command", LineKind.Run],
+    ["!review src", LineKind.Send], ["$house-style", LineKind.Send],
     ["hello", LineKind.Send], ["/etc/hosts", LineKind.Send],
   ])("%s enters %s", (text, kind) => {
     expect(decideLine(text).kind).toBe(kind);
   });
 });
 
-const prompt = { kind: "prompt", command: "review", text: "Review it", request: {}, turn: null, queued: true, waitingOn: null, created: true } as unknown as RunResult;
-
 describe("an answer", () => {
   test.each<[string, RunResult, Outcome]>([
-    ["a prompt queued behind the running turn", prompt, { kind: OutcomeKind.Started, turn: null, text: "Review it", queued: true }],
     ["an action", { kind: "action", command: "rename", ok: true, message: "Renamed", effects: ["session.title"] }, { kind: OutcomeKind.Notice, ok: true, message: "Renamed", effects: ["session.title"] }],
     ["a failed action", { kind: "action", command: "rename", ok: false, message: "No title", effects: [] }, { kind: OutcomeKind.Notice, ok: false, message: "No title", effects: [] }],
     ["a client command", { kind: "client", command: "theme", clientAction: "set_theme", arguments: { mode: "dark" } }, { kind: OutcomeKind.Client, action: "set_theme", arguments: { mode: "dark" } }],
@@ -69,9 +67,8 @@ describe("a refusal", () => {
     ["unknown, with suggestions", failed("command_not_found", { suggestions: ["rename", "remember"] }), { kind: FailureKind.Refused, message: "Unknown command /ren. Did you mean /rename, /remember?" }],
     ["unknown, with no suggestions", failed("command_not_found", { suggestions: [] }), { kind: FailureKind.Refused, message: "Unknown command /ren." }],
     ["unknown, with no details", failed("command_not_found"), { kind: FailureKind.Refused, message: "Unknown command /ren." }],
-    ["not expandable", failed("command_not_expandable"), { kind: FailureKind.Refused, message: "engine: command_not_expandable" }],
     ["wrong arguments", failed("command_invalid_arguments", { hint: "[title]" }), { kind: FailureKind.Usage, hint: "[title]", message: "engine: command_invalid_arguments" }],
-    ["off", failed("command_disabled", { reason: "workspace_off" }), { kind: FailureKind.Refused, message: expect.stringContaining("/ren is off: Commands of the working folder are off") }],
+    ["off", failed("command_disabled", { reason: "disabled" }), { kind: FailureKind.Refused, message: expect.stringContaining("/ren is off: Turned off in the settings") }],
     ["off for a reason the app does not know", failed("command_disabled", { reason: "new_reason" }), { kind: FailureKind.Refused, message: "/ren is off: engine: command_disabled" }],
     ["not allowed", failed("command_forbidden"), { kind: FailureKind.Refused, message: "You are not allowed to run /ren here." }],
     ["a full queue", failed("queue_full"), { kind: FailureKind.Failed, error: expect.any(AgentError) }],

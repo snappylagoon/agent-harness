@@ -31,6 +31,7 @@ export interface AcpHostClient {
     answer(input: { sessionId: string; askId: string; raisedSessionId?: string; approved: boolean; duration: "once" | "turn" | "session" }): Promise<unknown>;
   };
   readonly commands: { list(input: { sessionId: string }): Promise<Page> };
+  readonly userPrompts?: { list(input: { sessionId: string }): Promise<Page> };
   readonly skills: { list(input: { sessionId: string }): Promise<Page> };
   readonly mcp: {
     readonly sessionServers: {

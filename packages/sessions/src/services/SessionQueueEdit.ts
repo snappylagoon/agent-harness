@@ -2,7 +2,6 @@
 import type { AiCaller } from "@agent-harness/core";
 import { assertNever } from "@agent-harness/core";
 import { AiMessageSchema, TextSourceKind, aiMessageText } from "@agent-harness/core";
-import { expandCommandMessage } from "../Commands";
 import { SessionAction } from "../Access";
 import { takesSteers } from "../Coding";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
@@ -200,12 +199,10 @@ export async function commitQueueEdit(env: SessionEnv, input: CommitQueueEditInp
   if (input.message.trim() === "") {
     throw new SessionRefused("empty_user_message", "a message cannot be empty");
   }
-  const wasCommand = request.content.content.some((block) => block.kind === "text" && block.source?.kind === TextSourceKind.CommandLine);
-  const kept = request.content.content.filter((block) => block.kind !== "text" || block.source?.kind === TextSourceKind.Skill);
+  const kept = request.content.content.filter(
+    (block) => block.kind !== "text" || block.source?.kind === TextSourceKind.Prompt || block.source?.kind === TextSourceKind.Skill,
+  );
   let content = AiMessageSchema.parse({ ...request.content, content: [{ kind: "text", text: input.message }, ...kept] });
-  if (wasCommand) {
-    content = (await expandCommandMessage(env, session, content, input.caller)).message;
-  }
   content = await gateUserPrompt(env, session, content);
   const changed = aiMessageText(content) !== aiMessageText(request.content);
   request.options = { ...request.options, [EDIT_LEASE]: input.leaseId, ...(changed ? { [EDITED_AT]: env.clock.now().toISOString() } : {}) };

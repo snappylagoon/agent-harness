@@ -1,6 +1,7 @@
 import { AgentError, CLIENT_ERROR_CODES, WireErrorCode, assertNever } from "@agent-harness/client-sdk";
 import type { MethodParams, MethodResult } from "@agent-harness/client-sdk";
 import { documentNameFrom, mediaTypeFor, AiFileMedium, newId } from "@agent-harness/core/BrowserInput";
+import { remapAttachmentIds } from "../editor/AttachmentTokens";
 
 export type FileReceipt = Pick<MethodResult<"files.attach">, "id" | "sha256" | "name" | "mediaType">;
 export type MessageInput = MethodParams<"turns.start">["message"];
@@ -22,7 +23,7 @@ type StartParams = MethodParams<"turns.start">;
 type StartInput = { readonly sessionId: string; readonly message: MessageInput; readonly references?: Readonly<StartParams["references"]> | undefined; readonly timelineId?: string | null | undefined; readonly settings?: StartParams["settings"] | undefined };
 
 export function startRequest({ sessionId, message, references, timelineId, settings }: StartInput): StartParams {
-  return { sessionId, message, expandCommands: true, ...(references === undefined || references.length === 0 ? {} : { references: [...references] }), ...(timelineId === undefined || timelineId === null ? {} : { timelineId }), ...(settings === undefined ? {} : { settings }) };
+  return { sessionId, message, expandMentions: true, ...(references === undefined || references.length === 0 ? {} : { references: [...references] }), ...(timelineId === undefined || timelineId === null ? {} : { timelineId }), ...(settings === undefined ? {} : { settings }) };
 }
 
 const unknownOutcome = (error: unknown): boolean => error instanceof AgentError && (error.code === WireErrorCode.RequestTimeout || (error.status !== null ? error.status >= 500 || error.status === 408 : [CLIENT_ERROR_CODES.network, CLIENT_ERROR_CODES.aborted, CLIENT_ERROR_CODES.badResponse].some((code) => code === error.code)));
@@ -127,12 +128,34 @@ export function reduceSend(state: SendState, event: SendEvent): SendState {
   }
 }
 
+export type ReusedFileReceipt = FileReceipt & { readonly bytes?: number };
 const fileIds = new WeakMap<object, string>();
-let nextFileId = 0;
+const reusedReceipts = new WeakMap<object, ReusedFileReceipt>();
 export function fileKey(file: object): string {
   let id = fileIds.get(file);
-  if (id === undefined) { id = `file-${++nextFileId}`; fileIds.set(file, id); }
+  if (id === undefined) {
+    id = reusedReceipts.get(file)?.id ?? newId();
+    fileIds.set(file, id);
+  }
   return id;
+}
+
+export function reusedSessionFile(receipt: ReusedFileReceipt): File {
+  const file = new File([new Uint8Array(1)], receipt.name, { type: receipt.mediaType });
+  reusedReceipts.set(file, receipt);
+  fileIds.set(file, receipt.id);
+  return file;
+}
+
+export function copyReusedReceipt(from: object, to: object): void {
+  const held = reusedReceipts.get(from);
+  if (held !== undefined) reusedReceipts.set(to, held);
+  const existingId = fileIds.get(from);
+  if (existingId !== undefined && !fileIds.has(to)) fileIds.set(to, existingId);
+}
+
+export function reusedReceiptOf(file: object): ReusedFileReceipt | undefined {
+  return reusedReceipts.get(file);
 }
 
 export type SendCalls<F extends { readonly name: string; readonly size: number; readonly lastModified?: number }> = {
@@ -179,10 +202,15 @@ export async function runSend<F extends { readonly name: string; readonly size: 
         const key = fileKey(file);
         if (!state.attached.includes(key)) {
           abort.signal.throwIfAborted();
-          uploading = key;
-          const receipt = await calls.attach(state.sessionId, file, abort.signal);
-          step({ type: SendEventType.Attached, key, receipt });
-          uploading = null;
+          const reused = reusedReceiptOf(file);
+          if (reused !== undefined) {
+            step({ type: SendEventType.Attached, key, receipt: reused });
+          } else {
+            uploading = key;
+            const receipt = await calls.attach(state.sessionId, file, abort.signal);
+            step({ type: SendEventType.Attached, key, receipt });
+            uploading = null;
+          }
         }
       }
       step({ type: SendEventType.FilesDone });
@@ -191,11 +219,19 @@ export async function runSend<F extends { readonly name: string; readonly size: 
     if (starting.kind !== SendKind.Starting) {
       return null;
     }
-    const message = uncertain.kind === SendKind.Uncertain && uncertain.step === SendStep.Start && uncertain.message !== undefined ? uncertain.message : messageWithFiles(text, files.map((file) => {
-      const receipt = starting.receipts?.[fileKey(file)];
+    const idMap = new Map<string, string>();
+    const resolvedReceipts = files.map((file) => {
+      const key = fileKey(file);
+      const receipt = starting.receipts?.[key];
       if (receipt === undefined) throw new Error("An attachment has no upload receipt; the message has not been sent.");
+      if (key !== receipt.id) idMap.set(key, receipt.id);
       return receipt;
-    }));
+    });
+    const remappedText = remapAttachmentIds(text, idMap);
+    const message =
+      uncertain.kind === SendKind.Uncertain && uncertain.step === SendStep.Start && uncertain.message !== undefined
+        ? uncertain.message
+        : messageWithFiles(remappedText, resolvedReceipts);
     step({ type: SendEventType.MessagePrepared, message });
     abort.signal.throwIfAborted();
     await calls.start(starting.sessionId, message, starting.requestKey ?? newId(), abort.signal);

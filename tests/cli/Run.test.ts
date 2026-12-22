@@ -258,11 +258,10 @@ describe("chat: a slash line and Ctrl+C", () => {
     expect(err).toContain("done by the app: theme has no effect in the CLI");
   });
 
-  test("a prompt command is followed as the turn it started", async () => {
-    const prompt = { kind: "prompt", command: "review", text: "review src", request: {}, turn: { id: "trn_1", state: "pending" }, queued: false, waitingOn: null, created: true };
-    const { out, fake } = await cli(["chat", "--session", "ses_1", ...SERVER], { script: { ...SCRIPT, "commands.run": prompt }, streams: stream(delta("m1", "looks fine"), ended("final_answer")), stdin: ["/review src"] });
+  test("a !prompt line goes straight to turns.start with expand_mentions and is followed", async () => {
+    const { out, fake } = await cli(["chat", "--session", "ses_1", ...SERVER], { script: SCRIPT, streams: stream(delta("m1", "looks fine"), ended("final_answer")), stdin: ["!review src"] });
     expect(out).toBe("looks fine\n");
-    expect(calls(fake, "turns.start")).toEqual([]);
+    expect(fake.calls.find((call) => call.method === "turns.start")?.params).toMatchObject({ session_id: "ses_1", message: "!review src", expand_mentions: true });
   });
 
   test("an unknown command prints the error and keeps the loop going", async () => {

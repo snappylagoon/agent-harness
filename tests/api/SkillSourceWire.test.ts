@@ -24,11 +24,11 @@ const launch = () =>
 const skillPart = (name: string) => ({ kind: "text", text: `\n\n[Skill: ${name}]\nDo ${name} first.\n[/Skill]`, source: { kind: TextSourceKind.Skill, name } });
 
 describe("a message with a skill, read back over HTTP", () => {
-  test.each<[name: string, message: string, options: { expandCommands: boolean; references?: { kind: ContextReferenceKind; id: string }[] }, skills: string[]]>([
-    ["a $mention", "go with $alpha", { expandCommands: true }, ["alpha"]],
-    ["two $mentions", "go with $beta and $alpha", { expandCommands: true }, ["beta", "alpha"]],
-    ["a reference pill and no mention", "go please", { expandCommands: false, references: [{ kind: ContextReferenceKind.Skill, id: "alpha" }] }, ["alpha"]],
-    ["no skill", "go please", { expandCommands: true }, []],
+  test.each<[name: string, message: string, options: { expandMentions: boolean; references?: { kind: ContextReferenceKind; id: string }[] }, skills: string[]]>([
+    ["a $mention", "go with $alpha", { expandMentions: true }, ["alpha"]],
+    ["two $mentions", "go with $beta and $alpha", { expandMentions: true }, ["beta", "alpha"]],
+    ["a reference pill and no mention", "go please", { expandMentions: false, references: [{ kind: ContextReferenceKind.Skill, id: "alpha" }] }, ["alpha"]],
+    ["no skill", "go please", { expandMentions: true }, []],
   ])("%s keeps the source", async (_name, message, options, skills) => {
     const { parts: [byTranscript, byGet] } = await sendAndRead(await launch(), message, options);
     for (const parts of [byTranscript, byGet]) {

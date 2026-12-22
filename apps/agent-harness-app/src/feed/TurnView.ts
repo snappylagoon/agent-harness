@@ -5,12 +5,12 @@ import type { CompactionRecord } from "@agent-harness/protocol/TranscriptMessage
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { QUESTION_TOOL } from "../features/chat/ComposerContextMenuAsk";
-import { inlineParts, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
+import { inlineParts, promptsOf, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
 import { parseDelegateResults } from "@agent-harness/client-sdk";
 import { PartStatus } from "./Reducer";
 import type { CompactionError, DelegateResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, stageOf } from "./TurnStage";
-import { attachmentsOf } from "../features/attachments/MessageAttachments";
+import { attachmentsOf, referencesOf } from "../features/attachments/MessageAttachments";
 import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
 
 
@@ -211,7 +211,14 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
       if (hidden.has(stored.id)) continue;
       const { results, rest } = parseDelegateResults(textOf(message));
       delegateResults.push(...results);
-      const said = { messageId: stored.id, text: rest, attachments: attachmentsOf(message), skills: skillsOf(message) };
+      const said = {
+        messageId: stored.id,
+        text: rest,
+        attachments: attachmentsOf(message),
+        skills: skillsOf(message),
+        prompts: promptsOf(message),
+        references: referencesOf(message),
+      };
       userMessages.push(said);
       if (userSeen) {
         parts.push(...inlineParts(said, results));

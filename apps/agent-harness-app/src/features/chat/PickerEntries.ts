@@ -7,12 +7,26 @@ import { scopeBadge } from "../settings/ScriptBadges";
 
 
 export type CommandItem = MethodResult<"commands.list">["items"][number];
+export type UserPromptItem = MethodResult<"user_prompts.list">["items"][number];
 export type SkillItem = MethodResult<"skills.list">["items"][number];
 export type ToolItem = MethodResult<"tools.list">["items"][number];
 export type PluginItem = MethodResult<"plugins.list">["items"][number];
+export type SessionFileItem = MethodResult<"files.list">["items"][number];
 
-export const RowKind = { Command: "command", Skill: "skill", File: "file", Folder: "folder" } as const;
+export const RowKind = {
+  Skill: "skill",
+  Prompt: "prompt",
+  Command: "command",
+  Attachment: "attachment",
+  File: "file",
+  Folder: "folder",
+} as const;
 export type RowKind = (typeof RowKind)[keyof typeof RowKind];
+
+export type PickerAttachmentMeta = {
+  readonly stagedIndex?: number;
+  readonly receipt?: { readonly id: string; readonly sha256: string; readonly name: string; readonly mediaType: string; readonly bytes?: number };
+};
 
 export type PickerRow = {
   readonly id: string;
@@ -29,9 +43,10 @@ export type PickerRow = {
   readonly requiredArguments: number;
   readonly selectable: boolean;
   readonly reason: string | null;
+  readonly attachment?: PickerAttachmentMeta;
 };
 
-type DisabledReason = NonNullable<CommandItem["disabledReason"]>;
+type DisabledReason = NonNullable<CommandItem["disabledReason"]> | NonNullable<UserPromptItem["disabledReason"]>;
 
 export function reasonText(reason: DisabledReason): string {
   switch (reason) {
@@ -40,20 +55,29 @@ export function reasonText(reason: DisabledReason): string {
     case "disabled":
       return "Turned off in the settings";
     case "workspace_off":
-      return "Commands of the working folder are off. Turn commands.workspace on in the session type to use them";
+      return "Prompts of the working folder are off. Turn userPrompts.workspace on in the session type to use them";
     case "colliding":
-      return "Another command has the same name";
+      return "Another entry has the same name";
     case "shadowed":
       return "A file with override: true replaces it";
     case "malformed":
-      return "The command file could not be read";
+      return "The file could not be read";
     default:
       return assertNever(reason, "disabled reason");
   }
 }
 
 export function commandRow(item: CommandItem): PickerRow {
-  const reason = item.disabledReason !== null ? reasonText(item.disabledReason) : !item.enabled ? "Turned off" : !item.allowed ? "You are not allowed to run it here" : item.standing !== "active" ? reasonText(item.standing === "shadowed" ? "shadowed" : "colliding") : null;
+  const reason =
+    item.disabledReason !== null
+      ? reasonText(item.disabledReason)
+      : !item.enabled
+        ? "Turned off"
+        : !item.allowed
+          ? "You are not allowed to run it here"
+          : item.standing !== "active"
+            ? reasonText("colliding")
+            : null;
   return {
     id: `command:${item.id}`,
     kind: RowKind.Command,
@@ -66,6 +90,32 @@ export function commandRow(item: CommandItem): PickerRow {
     confirm: item.confirm,
     path: "",
     requiredArguments: item.arguments.filter((argument) => argument.required).length,
+    selectable: reason === null,
+    reason,
+  };
+}
+
+export function userPromptRow(item: UserPromptItem): PickerRow {
+  const reason =
+    item.disabledReason !== null
+      ? reasonText(item.disabledReason)
+      : !item.enabled
+        ? "Turned off"
+        : item.standing !== "active"
+          ? reasonText(item.standing === "shadowed" ? "shadowed" : "colliding")
+          : null;
+  return {
+    id: `prompt:${item.id}`,
+    kind: RowKind.Prompt,
+    name: item.name,
+    namespace: item.namespace,
+    description: item.description,
+    hint: item.argumentHint,
+    badge: "",
+    origin: item.origin,
+    confirm: false,
+    path: "",
+    requiredArguments: 0,
     selectable: reason === null,
     reason,
   };
@@ -90,6 +140,46 @@ export function skillRow(item: SkillItem): PickerRow {
   };
 }
 
+export function stagedAttachmentRow(file: { readonly name: string; readonly type: string }, index: number): PickerRow {
+  return {
+    id: `attachment:staged:${index + 1}`,
+    kind: RowKind.Attachment,
+    name: file.name,
+    namespace: null,
+    description: `Staged (#${index + 1})`,
+    hint: "",
+    badge: "",
+    origin: "",
+    confirm: false,
+    path: file.name,
+    requiredArguments: 0,
+    selectable: true,
+    reason: null,
+    attachment: { stagedIndex: index },
+  };
+}
+
+export function sessionAttachmentRow(file: SessionFileItem): PickerRow {
+  return {
+    id: `attachment:session:${file.id}`,
+    kind: RowKind.Attachment,
+    name: file.name,
+    namespace: null,
+    description: "Attached in this chat",
+    hint: "",
+    badge: "",
+    origin: "",
+    confirm: false,
+    path: file.name,
+    requiredArguments: 0,
+    selectable: true,
+    reason: null,
+    attachment: {
+      receipt: { id: file.id, sha256: file.sha256, name: file.name, mediaType: file.mediaType, bytes: file.bytes },
+    },
+  };
+}
+
 export type FileHit = MethodResult<"files.find">["items"][number];
 
 export function fileRow(hit: FileHit): PickerRow {
@@ -110,18 +200,37 @@ export function fileRow(hit: FileHit): PickerRow {
   };
 }
 
-export const mergedRows = (commands: readonly PickerRow[], skills: readonly PickerRow[]): readonly PickerRow[] => [...skills, ...commands];
+export const mergedRows = (
+  skills: readonly PickerRow[],
+  prompts: readonly PickerRow[],
+  commands: readonly PickerRow[] = [],
+): readonly PickerRow[] => [...skills, ...prompts, ...commands];
 
-export function rowsForScope(scope: MentionScope, lists: { readonly commands: readonly PickerRow[]; readonly skills: readonly PickerRow[]; readonly files: readonly PickerRow[] }): readonly PickerRow[] {
+export function rowsForScope(
+  scope: MentionScope,
+  lists: {
+    readonly skills: readonly PickerRow[];
+    readonly prompts?: readonly PickerRow[];
+    readonly commands: readonly PickerRow[];
+    readonly attachments?: readonly PickerRow[];
+    readonly files: readonly PickerRow[];
+  },
+): readonly PickerRow[] {
+  const prompts = lists.prompts ?? [];
+  const attachments = lists.attachments ?? [];
   switch (scope) {
     case MentionScope.All:
-      return [...lists.skills, ...lists.commands, ...lists.files];
-    case MentionScope.Commands:
-      return lists.commands;
+      return [...lists.skills, ...prompts, ...lists.commands, ...attachments, ...lists.files];
     case MentionScope.Skills:
       return lists.skills;
+    case MentionScope.Prompts:
+      return prompts;
+    case MentionScope.Commands:
+      return lists.commands;
+    case MentionScope.FilesAll:
+      return [...attachments, ...lists.files];
     case MentionScope.Files:
-      return lists.files.filter((row) => row.kind === RowKind.File);
+      return [...attachments, ...lists.files.filter((row) => row.kind === RowKind.File)];
     case MentionScope.Folders:
       return lists.files.filter((row) => row.kind === RowKind.Folder);
     default:
@@ -129,8 +238,15 @@ export function rowsForScope(scope: MentionScope, lists: { readonly commands: re
   }
 }
 
-export const KIND_GROUP_LABEL: Readonly<Record<RowKind, string>> = { command: "Commands", skill: "Skills", file: "Files", folder: "Folders" };
-const KIND_ORDER = [RowKind.Skill, RowKind.Command, RowKind.File, RowKind.Folder] as const;
+export const KIND_GROUP_LABEL: Readonly<Record<RowKind, string>> = {
+  skill: "Skills",
+  prompt: "Prompts",
+  command: "Commands",
+  attachment: "Attachments",
+  file: "Files",
+  folder: "Folders",
+};
+const KIND_ORDER = [RowKind.Skill, RowKind.Prompt, RowKind.Command, RowKind.Attachment, RowKind.File, RowKind.Folder] as const;
 
 export function groupByKind(rows: readonly PickerRow[]): readonly { readonly kind: RowKind; readonly label: string; readonly rows: readonly PickerRow[] }[] {
   return KIND_ORDER.map((kind) => ({ kind, label: KIND_GROUP_LABEL[kind], rows: rows.filter((row) => row.kind === kind) })).filter((group) => group.rows.length > 0);
@@ -162,13 +278,20 @@ export function filterRows(rows: readonly PickerRow[], query: string): readonly 
     .map((entry) => entry.row);
 }
 
-export const ORIGIN_ORDER = ["builtin", "plugin", "user", "workspace"] as const;
-export const ORIGIN_LABEL: Readonly<Record<(typeof ORIGIN_ORDER)[number], string>> = { builtin: "Built in", plugin: "Plugins", user: "Your commands", workspace: "Working folder (untrusted)" };
+export const ORIGIN_ORDER = ["builtin", "shipped", "plugin", "user", "workspace"] as const;
+export type OriginKey = (typeof ORIGIN_ORDER)[number];
+export const ORIGIN_LABEL: Readonly<Record<OriginKey, string>> = {
+  builtin: "Built in",
+  shipped: "Shipped",
+  plugin: "Plugins",
+  user: "Yours",
+  workspace: "Working folder (untrusted)",
+};
 
-export function groupByOrigin(rows: readonly PickerRow[]): readonly { readonly origin: (typeof ORIGIN_ORDER)[number]; readonly rows: readonly PickerRow[] }[] {
+export function groupByOrigin(rows: readonly PickerRow[]): readonly { readonly origin: OriginKey; readonly rows: readonly PickerRow[] }[] {
   return ORIGIN_ORDER.map((origin) => ({ origin, rows: rows.filter((row) => row.origin === origin) })).filter((group) => group.rows.length > 0);
 }
 
 export const usageOf = (row: Pick<PickerRow, "name" | "hint">): string => (row.hint === "" ? `/${row.name}` : `/${row.name} ${row.hint}`);
 
-export const KIND_LABEL: Readonly<Record<CommandItem["kind"], string>> = { prompt: "prompt", action: "action", client: "app" };
+export const KIND_LABEL: Readonly<Record<CommandItem["kind"], string>> = { action: "action", client: "app" };

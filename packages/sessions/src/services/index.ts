@@ -78,8 +78,8 @@ export { OWNER_ONLY, ProjectTeam, SessionAction, ProjectAction, projectAllowed, 
 export type { IAccessPolicy } from "../Access";
 export type { TraceLine } from "../Trace";
 
-export { effectiveCommandSettings, sessionConfigOf } from "../Commands";
-export type { CommandSettings } from "../Commands";
+export { effectiveCommandSettings, effectiveUserPromptSettings, sessionConfigOf } from "../Commands";
+export type { CommandSettings, UserPromptSettings } from "../Commands";
 
 export * from "./SessionExport";
 export * from "./SessionOperationRuns";

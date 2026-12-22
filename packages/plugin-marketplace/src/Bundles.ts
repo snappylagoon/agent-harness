@@ -29,8 +29,8 @@ export interface IBundlesOptions {
 
 export default definePlugin<IBundlesOptions>({
   name: "bundles-directory",
-  inject: ["skills", "commands", "agents"],
-  capabilities: [PluginCapability.ContributeSkills, PluginCapability.ContributeCommands, PluginCapability.ContributeAgents],
+  inject: ["skills", "userPrompts", "agents"],
+  capabilities: [PluginCapability.ContributeSkills, PluginCapability.ContributePrompts, PluginCapability.ContributeAgents],
   apply(ctx, options) {
     const configured = [...(options.directory === undefined ? [] : [options.directory]), ...(options.directories ?? [])];
     for (const directory of configured) {
@@ -86,11 +86,11 @@ export default definePlugin<IBundlesOptions>({
             say("bundles/warned", { path: agent.path, message: `${agent.path}: agent not registered: ${error instanceof Error ? error.message : String(error)}` });
           }
         }
-        for (const command of bundle.commands) {
+        for (const prompt of bundle.prompts) {
           try {
-            ctx.commands.register(command.name, { ...command.entry, name: command.name }, ctx);
+            ctx.userPrompts.register(prompt.name, { ...prompt.entry, name: prompt.name }, ctx);
           } catch (error) {
-            say("bundles/warned", { path: command.entry.file ?? folder, message: `${command.entry.file ?? folder}: not registered: ${error instanceof Error ? error.message : String(error)}` });
+            say("bundles/warned", { path: prompt.entry.file ?? folder, message: `${prompt.entry.file ?? folder}: not registered: ${error instanceof Error ? error.message : String(error)}` });
           }
         }
       } catch (error) {

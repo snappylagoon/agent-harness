@@ -7,7 +7,6 @@ export const CommandErrorCode = {
   Forbidden: "command_forbidden",
   InvalidArguments: "command_invalid_arguments",
   NeedsConfirmation: "command_needs_confirmation",
-  NotExpandable: "command_not_expandable",
 } as const;
 export type CommandErrorCode = (typeof CommandErrorCode)[keyof typeof CommandErrorCode];
 
@@ -38,13 +37,17 @@ export function commandNameMatchesAny(patterns: readonly string[], name: string)
 }
 
 export const SKILL_MENTION_LIMITS = { skills: 5, chars: 20_000 } as const;
+export const PROMPT_MENTION_LIMITS = { prompts: 5, chars: 20_000 } as const;
+export const USER_PROMPT_NAME = COMMAND_NAME;
 
-const MENTION = /(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g;
+const MENTION = /\[(?:\\.|[^[\]\r\n])+\]\(skill:([A-Za-z][A-Za-z0-9_:-]*)\)|(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g;
+const PROMPT_MENTION = /\[(?:\\.|[^[\]\r\n])+\]\(prompt:([a-z][a-z0-9_-]*(?::[a-z][a-z0-9_-]*)*)\)|(^|\s)!([a-z][a-z0-9_-]*(?::[a-z][a-z0-9_-]*)*)/g;
 
 export function skillMentions(text: string): readonly string[] {
   const found: string[] = [];
   for (const match of text.matchAll(MENTION)) {
-    const name = match[2]!.replace(/[-_]+$/, "");
+    const raw = match[1] ?? match[3] ?? "";
+    const name = raw.replace(/[-_]+$/, "");
     if (name !== "" && !found.includes(name)) {
       found.push(name);
     }
@@ -57,10 +60,42 @@ export type SkillMention = { readonly name: string; readonly arguments: string }
 export function skillMentionsWithArguments(text: string): readonly SkillMention[] {
   const found: { name: string; start: number; end: number }[] = [];
   for (const match of text.matchAll(MENTION)) {
-    const name = match[2]!.replace(/[-_]+$/, "");
+    const linked = match[1];
+    const raw = linked ?? match[3] ?? "";
+    const name = raw.replace(/[-_]+$/, "");
     if (name !== "" && !found.some((one) => one.name === name)) {
-      const start = (match.index ?? 0) + match[1]!.length;
-      found.push({ name, start, end: start + 1 + match[2]!.length });
+      const lead = linked !== undefined ? 0 : (match[2]?.length ?? 0);
+      const start = (match.index ?? 0) + lead;
+      found.push({ name, start, end: (match.index ?? 0) + match[0].length });
+    }
+  }
+  return found.map((one, index) => ({ name: one.name, arguments: text.slice(one.end, found[index + 1]?.start ?? text.length).trim() }));
+}
+
+export function promptMentions(text: string): readonly string[] {
+  const found: string[] = [];
+  for (const match of text.matchAll(PROMPT_MENTION)) {
+    const raw = match[1] ?? match[3] ?? "";
+    const name = raw.replace(/[-_]+$/, "");
+    if (name !== "" && USER_PROMPT_NAME.test(name) && !found.includes(name)) {
+      found.push(name);
+    }
+  }
+  return found;
+}
+
+export type PromptMention = { readonly name: string; readonly arguments: string };
+
+export function promptMentionsWithArguments(text: string): readonly PromptMention[] {
+  const found: { name: string; start: number; end: number }[] = [];
+  for (const match of text.matchAll(PROMPT_MENTION)) {
+    const linked = match[1];
+    const raw = linked ?? match[3] ?? "";
+    const name = raw.replace(/[-_]+$/, "");
+    if (name !== "" && USER_PROMPT_NAME.test(name) && !found.some((one) => one.name === name)) {
+      const lead = linked !== undefined ? 0 : (match[2]?.length ?? 0);
+      const start = (match.index ?? 0) + lead;
+      found.push({ name, start, end: (match.index ?? 0) + match[0].length });
     }
   }
   return found.map((one, index) => ({ name: one.name, arguments: text.slice(one.end, found[index + 1]?.start ?? text.length).trim() }));

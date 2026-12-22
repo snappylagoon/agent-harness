@@ -3,8 +3,6 @@ import * as clock from "@agent-harness/plugin-clock/System";
 import * as clockManual from "@agent-harness/plugin-clock/Manual";
 import * as commandsClient from "@agent-harness/plugin-commands/Client";
 import * as commandsDebug from "@agent-harness/plugin-commands/Debug";
-import * as commandsDirectory from "@agent-harness/plugin-commands/Directory";
-import * as commandsExamples from "@agent-harness/plugin-commands/Examples";
 import * as commandsFiles from "@agent-harness/plugin-commands/Files";
 import * as commandsMemory from "@agent-harness/plugin-commands/Memory";
 import * as commandsModels from "@agent-harness/plugin-commands/Models";
@@ -29,6 +27,8 @@ import * as providersOpenai from "@agent-harness/plugin-providers/Openai";
 import * as providersOpenrouter from "@agent-harness/plugin-providers/Openrouter";
 import * as promptsDirectory from "@agent-harness/plugin-prompts/Directory";
 import * as promptsTools from "@agent-harness/plugin-prompts/Tools";
+import * as userPromptsDirectory from "@agent-harness/plugin-prompts/UserDirectory";
+import * as userPromptsExamples from "@agent-harness/plugin-prompts/UserExamples";
 import * as secretsDb from "@agent-harness/plugin-secrets/Db";
 import * as secrets from "@agent-harness/plugin-secrets";
 import * as seamAccess from "@agent-harness/plugin-seams/Access";
@@ -85,8 +85,6 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-clock/Manual": clockManual,
   "@agent-harness/plugin-commands/Client": commandsClient,
   "@agent-harness/plugin-commands/Debug": commandsDebug,
-  "@agent-harness/plugin-commands/Directory": commandsDirectory,
-  "@agent-harness/plugin-commands/Examples": commandsExamples,
   "@agent-harness/plugin-commands/Files": commandsFiles,
   "@agent-harness/plugin-commands/Memory": commandsMemory,
   "@agent-harness/plugin-commands/Models": commandsModels,
@@ -111,6 +109,8 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-providers/Openrouter": providersOpenrouter,
   "@agent-harness/plugin-prompts/Directory": promptsDirectory,
   "@agent-harness/plugin-prompts/Tools": promptsTools,
+  "@agent-harness/plugin-prompts/UserDirectory": userPromptsDirectory,
+  "@agent-harness/plugin-prompts/UserExamples": userPromptsExamples,
   "@agent-harness/plugin-secrets/Db": secretsDb,
   "@agent-harness/plugin-secrets": secrets,
   "@agent-harness/plugin-seams/Access": seamAccess,

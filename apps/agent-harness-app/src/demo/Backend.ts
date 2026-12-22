@@ -94,6 +94,7 @@ export type DemoTurn = {
   state: string;
   userText: string;
   command?: DemoCommandLine;
+  references?: readonly { readonly kind: string; readonly id: string; readonly label?: string }[];
   userMessageId: string;
   answerText: string;
   answerMessageId: string | null;
@@ -276,7 +277,17 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const transcriptTurn = (turn: DemoTurn) => {
     const messages: { id: string; turnId: string; sequence: number; message: Record<string, unknown>; createdAt: string }[] = [
-      { id: turn.userMessageId, turnId: turn.id, sequence: 1, message: { role: "user", content: userContent(turn.userText, turn.command) }, createdAt: turn.createdAt },
+      {
+        id: turn.userMessageId,
+        turnId: turn.id,
+        sequence: 1,
+        message: {
+          role: "user",
+          content: userContent(turn.userText, turn.command),
+          ...(turn.references === undefined || turn.references.length === 0 ? {} : { references: turn.references }),
+        },
+        createdAt: turn.createdAt,
+      },
     ];
     if (turn.delegations.length > 0) {
       messages.push({
@@ -471,7 +482,14 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     }
     emit(turn, "commit", FeedKind.turnStarted, { step: 1 });
     emit(turn, "commit", FeedKind.modelRequested, { step: 1, purpose: "agent", address: turn.model, messageId: `${turn.id}-live` });
-    emit(turn, "commit", FeedKind.messageAppended, { message: { role: "user", content: userContent(turn.userText, turn.command) }, index: 0 });
+    emit(turn, "commit", FeedKind.messageAppended, {
+      message: {
+        role: "user",
+        content: userContent(turn.userText, turn.command),
+        ...(turn.references === undefined || turn.references.length === 0 ? {} : { references: turn.references }),
+      },
+      index: 0,
+    });
     await sleep();
     await announceDelegations(turn);
     if (turn.scripted !== undefined) {
@@ -692,7 +710,11 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       id: nextId("req"),
       sessionId: turn.sessionId,
       seq: turn.depth,
-      content: { role: "user", content: userContent(text, command) },
+      content: {
+        role: "user",
+        content: userContent(text, command),
+        ...(turn.references === undefined || turn.references.length === 0 ? {} : { references: turn.references }),
+      },
       authorId: "demo-user",
       authorKind: "user",
       kind: "message",
@@ -1107,11 +1129,20 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       }
       context.assertTaskFolder?.(session.id);
       const typed = messageText(params.message);
-      const expanded = params.expandCommands === true ? withSkillMentions(typed) : typed;
-      const mentioned = new Set([...typed.matchAll(/(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g)].map((found) => found[2]));
-      const extra = (params.references ?? []).filter((reference) => reference.kind === ContextReferenceKind.Skill && !mentioned.has(reference.id)).map((reference) => `$${reference.id}`).join(" ");
-      const text = extra === "" ? expanded : expanded + withSkillMentions(extra).slice(extra.length);
-      const ignoredReferences = (params.references ?? []).filter((reference) => !(CONTEXT_REFERENCE_KINDS as readonly string[]).includes(reference.kind)).map((reference) => ({ kind: reference.kind as string, id: reference.id }));
+      const knownKinds = new Set<string>(CONTEXT_REFERENCE_KINDS);
+      const validRefs = (params.references ?? []).filter((reference) => knownKinds.has(reference.kind));
+      const ignoredReferences = (params.references ?? []).filter((reference) => !knownKinds.has(reference.kind)).map((reference) => ({ kind: reference.kind as string, id: reference.id }));
+      const typedPrompts = validRefs.filter((reference) => reference.kind === ContextReferenceKind.Prompt).map((reference) => reference.id);
+      const typedSkills = validRefs.filter((reference) => reference.kind === ContextReferenceKind.Skill).map((reference) => reference.id);
+      const scans = params.expandMentions === true;
+      const withPrompts = scans || typedPrompts.length > 0 ? commands.expandPrompts(scans ? typed : "", typedPrompts) : "";
+      const promptSuffix = scans ? withPrompts.slice(typed.length) : withPrompts;
+      const baseWithPrompts = typed + promptSuffix;
+      const withSkills = scans ? withSkillMentions(typed).slice(typed.length) : "";
+      const mentionedSkills = scans ? new Set([...typed.matchAll(/(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g)].map((found) => found[2])) : new Set<string>();
+      const extraSkillInput = typedSkills.filter((id) => !mentionedSkills.has(id)).map((id) => `$${id}`).join(" ");
+      const extraSkills = extraSkillInput === "" ? "" : withSkillMentions(extraSkillInput).slice(extraSkillInput.length);
+      const text = baseWithPrompts + withSkills + extraSkills;
       const running = [...turns.values()].find((candidate) => candidate.sessionId === session.id && !candidate.ended);
       if (running !== undefined) {
         const added = queue.add(session, text, params.timelineId ?? session.activeTimelineId, params.settings, commandOf(params));
@@ -1121,6 +1152,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const seen = params.externalRef === undefined ? undefined : [...turns.values()].find((candidate) => candidate.sessionId === session.id && candidate.externalRef === params.externalRef);
       if (seen !== undefined) return { ...startResult(seen, text, commandOf(params)), ignoredReferences, created: false };
       const turn = start(session, params.timelineId ?? session.activeTimelineId, text, params.settings, commandOf(params));
+      if (validRefs.length > 0) turn.references = validRefs;
       if (params.externalRef !== undefined) turn.externalRef = params.externalRef;
       memory.extract(session, turn);
       if (/delegate/i.test(text)) {

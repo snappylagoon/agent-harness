@@ -61,7 +61,8 @@ async function until(check: () => Promise<boolean>, what: string, ms = 8000): Pr
   throw new Error(`STALE: ${what}`);
 }
 
-const names = async (host: IHost): Promise<string[]> => (await host.listCommands({ caller: ann })).items.map((item) => item.name);
+const skillNames = async (host: IHost): Promise<string[]> => (await host.listSkills({ caller: ann })).items.map((item) => item.name);
+const promptNames = async (host: IHost): Promise<string[]> => (await host.listUserPrompts({ caller: ann })).items.map((item) => item.name);
 
 function marketplaceFolder(): string {
   const root = temp("mk-market-");
@@ -85,27 +86,29 @@ describe("through the /plugin commands", () => {
 
     const inspected = await run(host, sessionId, "plugin:inspect", "tools@team");
     expect(inspected.message).toContain("1 skill(s), 1 command(s), 1 agent(s) (reviewer: tools:lint), 1 script file(s) (skills/lint/scripts/run.sh)");
-    expect(await names(host)).not.toContain("tools:lint");
+    expect(await skillNames(host)).not.toContain("tools:lint");
     expect(host.kernel.root.agents.get("tools:reviewer")).toBeUndefined();
 
     await expect(run(host, sessionId, "plugin:install", "tools@team")).rejects.toThrow(/asks for confirmation/);
-    expect(await names(host)).not.toContain("tools:lint");
+    expect(await skillNames(host)).not.toContain("tools:lint");
 
     expect(await run(host, sessionId, "plugin:install", "tools@team", true)).toMatchObject({ ok: true, message: expect.stringContaining("Installed tools@team 1.0.0 (user)") });
-    await until(async () => (await names(host)).includes("tools:lint"), "the installed skill is a command");
-    expect(await names(host)).toEqual(expect.arrayContaining(["tools:lint", "tools:fix"]));
+    await until(async () => (await skillNames(host)).includes("tools:lint") && (await promptNames(host)).includes("tools:fix"), "the installed skill and prompt appear");
+    expect(await skillNames(host)).toContain("tools:lint");
+    expect(await promptNames(host)).toContain("tools:fix");
+    expect((await host.listCommands({ caller: ann })).items.some((one) => one.name.startsWith("tools:"))).toBe(false);
     expect(host.kernel.root.skills.get("tools:lint")?.invoke?.({ arguments: "the diff" })).toBe("Lint the diff.");
     expect(host.kernel.root.agents.get("tools:reviewer")).toMatchObject({ origin: "bundle:tools", canEdit: false });
     expect(host.listAgents().items.find((one) => one.id === "tools:reviewer")?.missing.skills).toEqual([]);
 
     expect(await run(host, sessionId, "plugin:disable", "tools@team")).toMatchObject({ ok: true });
-    await until(async () => !(await names(host)).includes("tools:lint"), "a disabled plugin goes");
+    await until(async () => !(await skillNames(host)).includes("tools:lint"), "a disabled plugin goes");
     expect(host.kernel.root.agents.get("tools:reviewer")).toBeUndefined();
     expect(await run(host, sessionId, "plugin:enable", "tools@team")).toMatchObject({ ok: true });
-    await until(async () => (await names(host)).includes("tools:lint"), "an enabled plugin comes back");
+    await until(async () => (await skillNames(host)).includes("tools:lint"), "an enabled plugin comes back");
 
     expect(await run(host, sessionId, "plugin:uninstall", "tools@team")).toMatchObject({ ok: true });
-    await until(async () => !(await names(host)).includes("tools:fix"), "an uninstalled plugin goes");
+    await until(async () => !(await promptNames(host)).includes("tools:fix"), "an uninstalled plugin goes");
     expect(host.kernel.root.skills.get("tools:lint")).toBeUndefined();
     expect(host.kernel.root.agents.get("tools:reviewer")).toBeUndefined();
   }, 30_000);
@@ -132,18 +135,19 @@ describe("through the /plugin commands", () => {
     commitAll(market);
     expect(await run(host, sessionId, "plugin:marketplace-add", `file:///${market.replaceAll("\\", "/")}`)).toMatchObject({ ok: true });
     expect(await run(host, sessionId, "plugin:install", "remote@net", true)).toMatchObject({ ok: true });
-    await until(async () => (await names(host)).includes("remote:go"), "the git plugin's skill");
+    await until(async () => (await skillNames(host)).includes("remote:go"), "the git plugin's skill");
     expect((await run(host, sessionId, "plugin:list", "")).message).toContain("remote@net");
   }, 30_000);
 });
 
 describe("a bundle in a folder", () => {
-  test("loads its skills and commands, and a bundle that is not one is refused while the others load", async () => {
+  test("loads its skills into skills and its templates into userPrompts, while a broken bundle is refused", async () => {
     const parent = temp("mk-bundles-");
     bundle(join(parent, "good"), { name: "good", skills: { hello: "Hello." }, commands: { ping: "Ping" } });
     put(parent, "bad/.claude-plugin/plugin.json", "{nope");
     const { host } = await open({ bundlesDirectory: parent });
-    expect(await names(host)).toEqual(expect.arrayContaining(["good:hello", "good:ping"]));
+    expect(await skillNames(host)).toContain("good:hello");
+    expect(await promptNames(host)).toContain("good:ping");
     expect(host.kernel.root.skills.get("good:hello")?.invoke?.({})).toBe("Hello.");
   });
 });

@@ -119,8 +119,23 @@ const resultEvent = (toolUseId: string, call: OpenCall, failed: boolean, output:
   call: { toolUseId, name: call.name, input: call.input, state: failed ? AiToolCallState.Failed : AiToolCallState.Succeeded, result: { output } },
 });
 
-export function commandsToAvailable(commands: readonly unknown[], skills: readonly unknown[]): AcpAvailableCommand[] {
+export function commandsToAvailable(commands: readonly unknown[], skills: readonly unknown[], prompts: readonly unknown[] = []): AcpAvailableCommand[] {
   const out: AcpAvailableCommand[] = [];
+  for (const item of skills) {
+    if (!isRecord(item) || str(item.name) === null) {
+      continue;
+    }
+    const names = list(item.inputs).filter(isRecord).map((a) => str(a.name)).filter((n): n is string => n !== null);
+    out.push(available(`${AcpCommandPrefix.Skill}${str(item.name)!}`, str(item.description), names.map((n) => `<${n}>`).join(" ")));
+  }
+  for (const item of prompts) {
+    if (!isRecord(item) || str(item.name) === null || item.enabled === false) {
+      continue;
+    }
+    const hint = str(item.argumentHint) ?? "";
+    const names = list(item.arguments).filter(isRecord).map((a) => str(a.name)).filter((n): n is string => n !== null);
+    out.push(available(`${AcpCommandPrefix.Prompt}${str(item.name)!}`, str(item.description), hint !== "" ? hint : names.map((n) => `<${n}>`).join(" ")));
+  }
   for (const item of commands) {
     if (!isRecord(item) || str(item.name) === null || item.enabled === false || item.allowed === false) {
       continue;
@@ -128,13 +143,6 @@ export function commandsToAvailable(commands: readonly unknown[], skills: readon
     const hint = str(item.argumentHint) ?? "";
     const names = list(item.arguments).filter(isRecord).map((a) => str(a.name)).filter((n): n is string => n !== null);
     out.push(available(`${AcpCommandPrefix.Command}${str(item.name)!}`, str(item.description), hint !== "" ? hint : names.map((n) => `<${n}>`).join(" ")));
-  }
-  for (const item of skills) {
-    if (!isRecord(item) || str(item.name) === null) {
-      continue;
-    }
-    const names = list(item.inputs).filter(isRecord).map((a) => str(a.name)).filter((n): n is string => n !== null);
-    out.push(available(`${AcpCommandPrefix.Skill}${str(item.name)!}`, str(item.description), names.map((n) => `<${n}>`).join(" ")));
   }
   return out;
 }

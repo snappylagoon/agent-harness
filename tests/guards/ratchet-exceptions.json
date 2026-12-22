@@ -143,7 +143,6 @@
   "pluginJson": {},
   "pluginRelativeEscape": {
     "packages/plugin-agents/src/Directory.ts": 1,
-    "packages/plugin-commands/src/Examples.ts": 5,
     "packages/plugin-skills/src/Internal.ts": 29
   },
   "pluginDeepImport": {

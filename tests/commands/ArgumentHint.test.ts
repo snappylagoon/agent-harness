@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { CommandOrigin } from "@agent-harness/kernel";
-import { CommandRefused, parseCommandFile } from "@agent-harness/plugin-commands";
+import { UserPromptOrigin } from "@agent-harness/kernel";
+import { UserPromptRefused, parseUserPromptFile } from "@agent-harness/plugin-prompts";
 
 
-const hintOf = (front: string): string | undefined => parseCommandFile(`---\ndescription: d\n${front}\n---\nDo it`, "x.md", [], "x", CommandOrigin.Plugin).entry.argumentHint;
+const hintOf = (front: string): string | undefined =>
+  parseUserPromptFile(`---\ndescription: d\n${front}\n---\nDo it`, "x.md", [], "x", UserPromptOrigin.Plugin).entry.argumentHint;
 
-describe("argument-hint of a command file", () => {
+describe("argument-hint of a user prompt file", () => {
   test.each<[what: string, front: string, expected: string]>([
     ["a quoted string", 'argument-hint: "[focus]"', "[focus]"],
     ["a bare [word], which YAML reads as a list", "argument-hint: [focus]", "[focus]"],
@@ -17,6 +18,6 @@ describe("argument-hint of a command file", () => {
   });
 
   test("a mapping is still refused", () => {
-    expect(() => hintOf("argument-hint: { a: 1 }")).toThrow(CommandRefused);
+    expect(() => hintOf("argument-hint: { a: 1 }")).toThrow(UserPromptRefused);
   });
 });

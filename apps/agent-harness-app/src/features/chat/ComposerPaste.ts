@@ -1,4 +1,5 @@
 import { mediaTypeFor, mediaTypeForPath, newId } from "@agent-harness/core/BrowserInput";
+import { copyReusedReceipt, reusedReceiptOf } from "./SendSteps";
 
 export const PasteDecisionKind = { NativeInline: "native_inline", Attachments: "attachments", Unsupported: "unsupported" } as const;
 export const PASTE_TEXT_CHARACTERS = 2500;
@@ -22,20 +23,23 @@ export function stageFile(file: File): File {
   const copy = new File([file], name, { type, lastModified: file.lastModified });
   const text = pastedTexts.get(file);
   if (text !== undefined) pastedTexts.set(copy, text);
+  copyReusedReceipt(file, copy);
   return copy;
 }
 
 export function fileBlockReason(file: File, capabilities: Readonly<Record<string, unknown>> | undefined, batch: readonly File[] = [file]): string | null {
-  if (file.size > PASTE_FILE_BYTES) return `${file.name} exceeds the 32 MiB file limit.`;
+  const reused = reusedReceiptOf(file);
+  const size = reused?.bytes ?? file.size;
+  if (size > PASTE_FILE_BYTES) return `${file.name} exceeds the 32 MiB file limit.`;
   let medium: string;
   let canonicalType: string;
   try { const entry = mediaTypeFor(file.type); medium = entry.medium; canonicalType = entry.mediaType; } catch { return `${file.name} has an unsupported type for a message attachment.`; }
   if (medium === "text") return null;
-  if (file.size === 0) return `${file.name} is empty and cannot be sent as a binary attachment.`;
+  if (size === 0) return `${file.name} is empty and cannot be sent as a binary attachment.`;
   const input = capabilities?.["input"] as { modalities?: unknown; limits?: Record<string, { formats?: readonly string[]; maxBytes?: number; maxItems?: number }> } | undefined;
   if (Array.isArray(input?.modalities) && !input.modalities.includes(medium)) return `${file.name}: the selected model does not accept ${medium} attachments.`;
   const limits = input?.limits?.[medium];
-  if (limits?.maxBytes !== undefined && file.size > limits.maxBytes) return `${file.name} exceeds the selected model's file size limit.`;
+  if (limits?.maxBytes !== undefined && size > limits.maxBytes) return `${file.name} exceeds the selected model's file size limit.`;
   if (limits?.formats !== undefined && !limits.formats.includes(canonicalType)) return `${file.name}: the selected model does not accept this format.`;
   if (limits?.maxItems !== undefined && batch.filter((one) => { try { return mediaTypeFor(one.type).medium === medium; } catch { return false; } }).length > limits.maxItems) return `${file.name}: too many ${medium} attachments for the selected model.`;
   return null;

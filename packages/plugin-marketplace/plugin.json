@@ -8,7 +8,7 @@
   "experimental": false,
   "capabilities": [
     "contribute_skills",
-    "contribute_commands",
+    "contribute_prompts",
     "contribute_agents"
   ]
 }

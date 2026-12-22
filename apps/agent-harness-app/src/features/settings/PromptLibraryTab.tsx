@@ -37,7 +37,7 @@ import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "../labels/
 import { searchTexts } from "./PromptCommands";
 
 
-const refreshKey = ["commands"] as const;
+const refreshKey = ["userPrompts"] as const;
 
 const notConfigured = (error: unknown): boolean => isAgentError(error) && error.status === 501;
 
@@ -72,8 +72,8 @@ function Actions({ row, act, busy }: { row: PromptRow; act: Act; busy: boolean }
           <AlertDialogTrigger render={<SettingsAction icon={Trash2Icon} label="Delete" variant="ghost" disabled={busy} aria-label={`Delete ${row.name}`} />} />
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete /{row.name}?</AlertDialogTitle>
-              <AlertDialogDescription>Its file is removed, and /{row.name} no longer runs. Export it first to keep it.</AlertDialogDescription>
+              <AlertDialogTitle>Delete !{row.name}?</AlertDialogTitle>
+              <AlertDialogDescription>Its file is removed, and !{row.name} can no longer be used. Export it first to keep it.</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Keep it</AlertDialogCancel>
@@ -89,7 +89,7 @@ function Actions({ row, act, busy }: { row: PromptRow; act: Act; busy: boolean }
 function NameButton({ row, act }: { row: PromptRow; act: Act }) {
   return (
     <button type="button" className="text-left font-mono text-sm font-medium hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => act.open(row)}>
-      /{row.name}
+      !{row.name}
     </button>
   );
 }
@@ -215,9 +215,9 @@ function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: 
   const editingId = row !== null && row.canEdit ? row.id : undefined;
   const check = mode === "form" ? checkPrompt(form) : checkPromptText(text);
   const save = useMutation({
-    mutationFn: async () => await client.commands.save({ text: mode === "form" ? serializePrompt(form) : text, ...(editingId === undefined ? {} : { commandId: editingId }) }),
+    mutationFn: async () => await client.userPrompts.save({ text: mode === "form" ? serializePrompt(form) : text, ...(editingId === undefined ? {} : { promptId: editingId }) }),
     onSuccess: (out) => {
-      notifySuccess(`Saved /${out.command.name}.`);
+      notifySuccess(`Saved !${out.prompt.name}.`);
       onSaved();
     },
   });
@@ -242,11 +242,11 @@ function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: 
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent scrollable data-document-dialog="" className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{row === null ? "New prompt" : view ? `/${row.name}` : `Edit /${row.name}`}</DialogTitle>
+          <DialogTitle>{row === null ? "New prompt" : view ? `!${row.name}` : `Edit !${row.name}`}</DialogTitle>
           <DialogDescription>
             {view
-              ? `${row !== null && originOf(row) === "workspace" ? "It comes from a working folder: read it before you run it. " : ""}A prompt that is not your own cannot be edited. Duplicate it to make your own.`
-              : "The form and the whole file are the same document. When you run /name in the composer, the text becomes your message."}
+              ? `${row !== null && originOf(row) === "workspace" ? "It comes from a working folder: read it before you use it. " : ""}A prompt that is not your own cannot be edited. Duplicate it to make your own.`
+              : "The form and the whole file are the same document. Reference it as !name (or /p:name) in the composer to include it as a pill."}
           </DialogDescription>
           <DocumentViewSwitch value={mode} disabled={save.isPending} onChange={show} />
         </DialogHeader>
@@ -265,7 +265,7 @@ function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: 
                 <Field>
                   <FieldLabel htmlFor="prompt-name">Name</FieldLabel>
                   <Input id="prompt-name" value={form.name} readOnly={view} placeholder="review" onChange={(event) => edit({ name: event.target.value })} />
-                  <FieldDescription>Lowercase words joined by - or _. You run it as /name.</FieldDescription>
+                  <FieldDescription>Lowercase words joined by - or _. Reference it as !name in the composer.</FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="prompt-description">Description</FieldLabel>
@@ -325,7 +325,7 @@ type Opening = "edit" | "view" | "copy";
 
 function EditorOf({ row, how, taken, onDuplicate, onClose, onSaved }: { row: PromptRow; how: Opening; taken: readonly string[]; onDuplicate: (form: PromptForm) => void; onClose: () => void; onSaved: () => void }) {
   const client = useClient();
-  const detail = useQuery({ queryKey: keys.commands.file(row.id), queryFn: async () => (await client.commands.get({ commandId: row.id })).command, retry: false });
+  const detail = useQuery({ queryKey: keys.userPrompts.file(row.id), queryFn: async () => (await client.userPrompts.get({ promptId: row.id })).prompt, retry: false });
   if (detail.isError) {
     return (
       <Dialog open onOpenChange={onClose}>
@@ -359,7 +359,7 @@ function EditorOf({ row, how, taken, onDuplicate, onClose, onSaved }: { row: Pro
 function ExportDialog({ row, onClose }: { row: PromptRow; onClose: () => void }) {
   const client = useClient();
   const { copied, copy } = useCopied();
-  const out = useQuery({ queryKey: keys.commands.exported(row.id), queryFn: async () => await client.commands.export({ commandId: row.id }), retry: false });
+  const out = useQuery({ queryKey: keys.userPrompts.exported(row.id), queryFn: async () => await client.userPrompts.export({ promptId: row.id }), retry: false });
   const download = (): void => {
     if (out.data === undefined) {
       return;
@@ -375,7 +375,7 @@ function ExportDialog({ row, onClose }: { row: PromptRow; onClose: () => void })
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent scrollable className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Export /{row.name}</DialogTitle>
+          <DialogTitle>Export !{row.name}</DialogTitle>
           <DialogDescription>The text of its file, to share. Whoever imports it chooses the name it is saved under.</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
@@ -401,11 +401,11 @@ function ExportDialog({ row, onClose }: { row: PromptRow; onClose: () => void })
 function ImportDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const client = useClient();
   const [text, setText] = useState("");
-  const check = useMutation({ mutationFn: async () => await client.commands.import({ text, save: false }) });
+  const check = useMutation({ mutationFn: async () => await client.userPrompts.import({ text, save: false }) });
   const save = useMutation({
-    mutationFn: async () => await client.commands.import({ text, save: true }),
+    mutationFn: async () => await client.userPrompts.import({ text, save: true }),
     onSuccess: (out) => {
-      notifySuccess(`Imported /${out.saved?.name ?? "the prompt"}.`);
+      notifySuccess(`Imported !${out.saved?.name ?? "the prompt"}.`);
       onSaved();
     },
   });
@@ -451,7 +451,7 @@ function ImportDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
           {result === undefined ? null : result.valid && result.preview !== null ? (
             <section aria-label="Import check" className="flex flex-col gap-3 text-sm">
               <p>
-                <code className="font-mono font-medium">/{result.preview.name}</code>: {result.preview.description}
+                <code className="font-mono font-medium">!{result.preview.name}</code>: {result.preview.description}
               </p>
               {result.preview.argumentHint === "" ? null : <p className="font-mono text-xs text-muted-foreground">{result.preview.argumentHint}</p>}
               {result.preview.arguments.length === 0 ? null : (
@@ -461,7 +461,7 @@ function ImportDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
                 <FieldLabel htmlFor="prompt-import-text">Text of the prompt</FieldLabel>
                 <Textarea id="prompt-import-text" aria-label="Text of the prompt" className="min-h-32 font-mono text-xs" readOnly spellCheck={false} value={result.preview.template} />
               </Field>
-              {result.exists ? <p className="text-destructive" role="alert">A command named /{result.preview.name} already exists. Rename it in the file to import this one.</p> : null}
+              {result.exists ? <p className="text-destructive" role="alert">A prompt named !{result.preview.name} already exists. Rename it in the file to import this one.</p> : null}
               <CheckPanel check={{ errors: [], warnings: notes }} shown={false} />
             </section>
           ) : (
@@ -501,12 +501,12 @@ function CommandPromptLibrary() {
   const [view, setView] = useCollectionView("prompts");
   const [dialog, setDialog] = useState<Dialogs>({ kind: "none" });
   const [acting, setActing] = useState<string | null>(null);
-  const list = useQuery({ queryKey: keys.commands.library, queryFn: async () => (await client.commands.list({})).items, retry: false });
+  const list = useQuery({ queryKey: keys.userPrompts.library, queryFn: async () => (await client.userPrompts.list({})).items, retry: false });
   const refresh = (): Promise<void> => queries.invalidateQueries({ queryKey: refreshKey });
   const remove = useMutation({
     mutationFn: async (row: PromptRow) => {
       setActing(row.id);
-      return await client.commands.delete({ commandId: row.id });
+      return await client.userPrompts.delete({ promptId: row.id });
     },
     onSuccess: () => notifySuccess("Prompt deleted."),
     onSettled: async () => {
@@ -553,7 +553,7 @@ function CommandPromptLibrary() {
       />
       {list.isError ? (
         unavailable ? (
-          <ProblemAlert title="Prompts are not set up" message="This engine has no folder for your own prompts. Add the commands plugin with a user folder to its plugins file (docs/COMMANDS.md), then come back." />
+          <ProblemAlert title="Prompts are not set up" message="This engine has no folder for your own prompts. Add the user-prompts-directory plugin with a user folder to its plugins file, then come back." />
         ) : (
           <ProblemAlert message={messageOf(list.error)} />
         )
@@ -583,9 +583,9 @@ function CommandPromptLibrary() {
 
 
 export function PromptLibraryTab() {
-  const [kind, setKind] = useState<"commands" | "personality">("commands");
+  const [kind, setKind] = useState<"prompts" | "personality">("prompts");
   return <div className="space-y-4">
-    <PillTabs label="Prompt kind" value={kind} onValueChange={setKind} tabs={[{ value: "commands", label: "Commands" }, { value: "personality", label: "Personalities" }]} />
-    {kind === "commands" ? <CommandPromptLibrary /> : <PersonalityLibrary />}
+    <PillTabs label="Prompt kind" value={kind} onValueChange={setKind} tabs={[{ value: "prompts", label: "Prompts" }, { value: "personality", label: "Personalities" }]} />
+    {kind === "prompts" ? <CommandPromptLibrary /> : <PersonalityLibrary />}
   </div>;
 }

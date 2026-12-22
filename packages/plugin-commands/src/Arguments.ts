@@ -1,5 +1,5 @@
 import { assertNever } from "@agent-harness/core";
-import { CommandArgumentType, CommandKind } from "@agent-harness/kernel";
+import { CommandArgumentType } from "@agent-harness/kernel";
 import type { CommandValues, ICommandArgument, ICommandEntry } from "@agent-harness/kernel";
 
 
@@ -124,7 +124,7 @@ function coerced(argument: ICommandArgument, text: string): string | number | bo
 
 const isProblem = (value: string | number | boolean | ArgumentProblem): value is ArgumentProblem => typeof value === "object";
 
-export function parseArguments(entry: Pick<ICommandEntry, "argumentHint" | "arguments" | "kind">, raw: string): ParsedArguments {
+export function parseArguments(entry: Pick<ICommandEntry, "argumentHint" | "arguments">, raw: string): ParsedArguments {
   const text = raw.trim();
   const declared = entry.arguments ?? [];
   const hint = argumentHint(entry);
@@ -172,8 +172,7 @@ export function parseArguments(entry: Pick<ICommandEntry, "argumentHint" | "argu
       values[argument.name] = value;
     }
   }
-  const freeText = declared.length === 0 && entry.kind === CommandKind.Prompt;
-  if (next < positional.length && !freeText) {
+  if (next < positional.length) {
     problems.push({ kind: ArgumentProblemKind.Unexpected, text: text.slice(positional[next]!.start).trim(), hint });
   }
   if (problems.length > 0) {
@@ -182,7 +181,7 @@ export function parseArguments(entry: Pick<ICommandEntry, "argumentHint" | "argu
   return { kind: ParsedKind.Parsed, values, raw: text, words: words.map((word) => word.text) };
 }
 
-export function parseArgumentObject(entry: Pick<ICommandEntry, "argumentHint" | "arguments" | "kind">, given: Readonly<Record<string, unknown>>): ParsedArguments {
+export function parseArgumentObject(entry: Pick<ICommandEntry, "argumentHint" | "arguments">, given: Readonly<Record<string, unknown>>): ParsedArguments {
   const declared = entry.arguments ?? [];
   const hint = argumentHint(entry);
   const problems: ArgumentProblem[] = [];

@@ -8,7 +8,7 @@ import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { FeedKind } from "./Kinds";
 import { TurnStage, isTerminal, stageOf } from "./TurnStage";
-import { attachmentsOf } from "../features/attachments/MessageAttachments";
+import { attachmentsOf, referencesOf } from "../features/attachments/MessageAttachments";
 import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
 
 
@@ -279,6 +279,13 @@ export const skillsOf = (message: Dict): string[] =>
     .map((part) => asString(asDict(part["source"])["name"]))
     .filter((name) => name !== "");
 
+export const promptsOf = (message: Dict): string[] =>
+  asArray(message["content"])
+    .map(asDict)
+    .filter((part) => sourceKindOf(part) === TextSourceKind.Prompt)
+    .map((part) => asString(asDict(part["source"])["name"]))
+    .filter((name) => name !== "");
+
 const TEXT_BLOCK_SEPARATOR = "\n\n";
 
 export const streamingTextOf = (state: LiveTurn): string => Object.values(state.textBlocks).join(TEXT_BLOCK_SEPARATOR);
@@ -352,7 +359,14 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       if (message["role"] === "user") {
         const { results, rest } = parseDelegateResults(text);
         const first = !state.userSeen;
-        const said = { messageId: null, text: rest, attachments: attachmentsOf(message), skills: skillsOf(message) };
+        const said = {
+          messageId: null,
+          text: rest,
+          attachments: attachmentsOf(message),
+          skills: skillsOf(message),
+          prompts: promptsOf(message),
+          references: referencesOf(message),
+        };
         const started = first && results.length > 0 && rest === "";
         return {
           ...state,

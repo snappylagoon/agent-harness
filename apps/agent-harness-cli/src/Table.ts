@@ -17,6 +17,7 @@ import { PLUGIN_COMMANDS } from "./commands/Plugins";
 import { PLUGIN_DATA_COMMANDS } from "./commands/PluginData";
 import { UI_COMMANDS } from "./commands/Ui";
 import { PROMPT_COMMANDS } from "./commands/Prompts";
+import { USER_PROMPT_COMMANDS } from "./commands/UserPrompts";
 import { QUEUE_COMMANDS } from "./commands/Queue";
 import { SEARCH_COMMANDS } from "./commands/Search";
 import { SKILL_COMMANDS } from "./commands/Skills";
@@ -70,6 +71,7 @@ export const COMMANDS: readonly Command[] = [
   ...PLUGIN_COMMANDS,
   ...PLUGIN_DATA_COMMANDS,
   ...PROMPT_COMMANDS,
+  ...USER_PROMPT_COMMANDS,
   ...QUEUE_COMMANDS,
   ...SEARCH_COMMANDS,
   ...SKILL_COMMANDS,

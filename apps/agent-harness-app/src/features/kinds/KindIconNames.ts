@@ -1,6 +1,7 @@
 
 export const KindIconName = {
   Skill: "graduation-cap",
+  Prompt: "sparkles",
   Command: "square-terminal",
   File: "file",
   Text: "file-text",

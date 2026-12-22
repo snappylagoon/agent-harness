@@ -68,10 +68,6 @@ export function client(clientAction: ClientAction, common: Pick<ICommandEntry, "
   return { kind: CommandKind.Client, access: CommandAccess.Read, ...common, clientAction };
 }
 
-export function prompt(access: ICommandEntry["access"], common: Common, template: string): ICommandEntry {
-  return { kind: CommandKind.Prompt, access, ...common, template };
-}
-
 export function domain(name: string, entries: Readonly<Record<string, ICommandEntry>>) {
   return definePlugin<Record<string, never>>({
     name,

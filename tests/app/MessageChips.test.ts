@@ -1,15 +1,17 @@
 import { expect, test } from "bun:test";
 
-import { splitMessageText } from "@agent-harness/app/features/chat/MessageChips";
+import { mergeMessageReferences, splitMessageText } from "@agent-harness/app/features/chat/MessageChips";
 import type { MessageSegment } from "@agent-harness/app/features/chat/MessageChips";
 
-const known = { skills: new Set(["review"]), paths: new Set(["src/a.ts", "my docs/x.md", "src"]), folders: new Set(["src"]) };
+const known = { skills: new Set(["review"]), prompts: new Set(["delegate"]), paths: new Set(["src/a.ts", "my docs/x.md", "src"]), folders: new Set(["src"]) };
 const t = (text: string): MessageSegment => ({ type: "text", text });
-const chip = (kind: "skill" | "file" | "folder", id: string, label: string, raw: string): MessageSegment => ({ type: "chip", kind, id, label, raw });
+const chip = (kind: "skill" | "prompt" | "file" | "folder", id: string, label: string, raw: string): MessageSegment => ({ type: "chip", kind, id, label, raw });
 
 test.each<[string, string, readonly MessageSegment[]]>([
   ["empty text", "", []],
   ["known skill", "run $review now", [t("run "), chip("skill", "review", "review", "$review"), t(" now")]],
+  ["known prompt", "run !delegate now", [t("run "), chip("prompt", "delegate", "delegate", "!delegate"), t(" now")]],
+  ["unknown prompt stays text", "!important", [t("!important")]],
   ["unknown skill stays text", "$nope", [t("$nope")]],
   ["$20k stays text", "pay $20k", [t("pay $20k")]],
   ["a$b stays text", "a$b", [t("a$b")]],
@@ -19,4 +21,38 @@ test.each<[string, string, readonly MessageSegment[]]>([
   ["two tokens", "$review @src/a.ts", [chip("skill", "review", "review", "$review"), t(" "), chip("file", "src/a.ts", "a.ts", "@src/a.ts")]],
 ])("%s", (_name, text, expected) => {
   expect(splitMessageText(text, known)).toEqual(expected);
+});
+
+test("persisted message references hydrate @file, @folder and !prompt chips and inline [File #N] attachments", () => {
+  const empty = { skills: new Set<string>(), prompts: new Set<string>(), paths: new Set<string>(), folders: new Set<string>() };
+  const merged = mergeMessageReferences(empty, [
+    { kind: "prompt", id: "review" },
+    { kind: "file", id: "/work/Host.ts" },
+  ]);
+  expect(splitMessageText("!review @/work/Host.ts [File #1]", merged, [{ fileId: "f1", name: "report.pdf" }])).toEqual([
+    chip("prompt", "review", "review", "!review"),
+    t(" "),
+    chip("file", "/work/Host.ts", "Host.ts", "@/work/Host.ts"),
+    t(" "),
+    { type: "attachment", attachmentKind: "File", number: 1, name: "report.pdf", label: "report.pdf", raw: "[File #1]" },
+  ]);
+
+  expect(
+    splitMessageText(
+      "[review](prompt:review) [Host.ts](file:/work/Host.ts) [Image](orca-image:f1) [spec.pdf](attachment:f2)",
+      empty,
+      [
+        { fileId: "f1", name: "shot.png" },
+        { fileId: "f2", name: "spec.pdf" },
+      ],
+    ),
+  ).toEqual([
+    chip("prompt", "review", "review", "[review](prompt:review)"),
+    t(" "),
+    chip("file", "/work/Host.ts", "Host.ts", "[Host.ts](file:/work/Host.ts)"),
+    t(" "),
+    { type: "attachment", attachmentKind: "Image", number: 1, name: "shot.png", label: "Image #1", raw: "[Image](orca-image:f1)" },
+    t(" "),
+    { type: "attachment", attachmentKind: "File", number: 2, name: "spec.pdf", label: "spec.pdf", raw: "[spec.pdf](attachment:f2)" },
+  ]);
 });

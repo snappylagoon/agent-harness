@@ -58,7 +58,7 @@ export const IssueLinkRole = z.enum(ISSUE_LINK_ROLES);
 export const FeedbackTrust = z.enum(["verified", "claimed"]);
 export const Rating = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 export const SearchMode = z.enum(["hybrid", "semantic", "keyword", "grep", "glob"]);
-export const ContextReferenceKind = z.enum(["skill", "file", "folder", "image"]);
+export const ContextReferenceKind = z.enum(["skill", "prompt", "file", "folder", "attachment", "image"]);
 export const ContextReference = z.strictObject({
   kind: ContextReferenceKind,
   id: z.string().min(1),
@@ -206,6 +206,7 @@ export const AiMessage = z.object({
   role: z.enum(["system", "user", "assistant", "tool"]),
   content: z.array(AiMessagePart).min(1),
   caller: Caller.nullable().optional(),
+  references: z.array(ContextReference).optional(),
 });
 
 export const MessageInput = z.union([str.min(1), AiMessage]);

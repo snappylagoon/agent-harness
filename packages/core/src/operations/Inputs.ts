@@ -139,6 +139,8 @@ export function transcript(messages: readonly AiMessage[], options: TranscriptOp
       }
       if (part.kind === "text" && part.source?.kind === TextSourceKind.Skill) {
         parts.push(`(loaded the skill ${clean(part.source.name)})`);
+      } else if (part.kind === "text" && part.source?.kind === TextSourceKind.Prompt) {
+        parts.push(`(used the prompt ${clean(part.source.name)})`);
       } else if (part.kind === "text") {
         parts.push(clean(part.text));
       } else if (part.kind === "file") {

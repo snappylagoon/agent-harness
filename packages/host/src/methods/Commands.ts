@@ -1,10 +1,10 @@
 
-import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SKILL_TURN_TOOLS, SkillReferenceSource, TokenCountMethod, assertNever, commandInvocation, countTexts } from "@agent-harness/core";
+import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SKILL_TURN_TOOLS, SkillReferenceSource, TokenCountMethod, assertNever, countTexts } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { SkillOrigin } from "@agent-harness/core/SkillOrigin";
-import { CommandKind, CommandOrigin, CommandRequires, PluginCategory, PluginStatus, loadPluginManifest, manifestFolderOf, pluginKind } from "@agent-harness/kernel";
+import { CommandKind, CommandRequires, PluginCategory, PluginStatus, loadPluginManifest, manifestFolderOf, pluginKind } from "@agent-harness/kernel";
 import type { PluginKind } from "@agent-harness/kernel";
-import type { CommandValues, ICommandArgument, ICommandEntry, ISkillEntry, IVersionApplier, PluginTrust, RegistryKey, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
+import type { CommandValues, ICommandArgument, ISkillEntry, IVersionApplier, PluginTrust, RegistryKey, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
 import type { IPluginCapabilityRow } from "../PluginGrants";
 import { nativeHalfOf } from "./NativeHalf";
 import type { PluginNativeHalf } from "./NativeHalf";
@@ -18,10 +18,9 @@ import { SKILL_NAME_RULE, writeSkillFolder } from "@agent-harness/plugin-skills/
 import { readSkillFiles, skillFolderSnapshot } from "@agent-harness/plugin-skills/Directory";
 import type { ISkillFolderEntry, SkillsFiles } from "@agent-harness/plugin-skills/Directory";
 import type { PluginOrigin } from "@agent-harness/protocol/wire";
-import { CommandExpansionKind } from "@agent-harness/sessions";
-import type { CommandExpansion, ICommandGate, Session } from "@agent-harness/sessions";
+import type { ICommandGate, Session } from "@agent-harness/sessions";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused, effectiveCommandSettings, SessionAction, loadSession, sessionAccess, sessionConfigOf, toolServerOf } from "@agent-harness/sessions/services";
-import type { SendMessageOutput, SessionEnv } from "@agent-harness/sessions/services";
+import type { SessionEnv } from "@agent-harness/sessions/services";
 import { defaultContentHash, scrubbedContentHash } from "@agent-harness/sessions/services";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -33,6 +32,7 @@ import { mayOffer } from "../PluginTurnTools";
 import { sessionWorkspace } from "../Workspace";
 import { originOfRow, providesSeam } from "./PluginOverrides";
 import { groupIdsByTool } from "./ToolGroupResolve";
+import { resolveUserPromptForTurn } from "./UserPrompts";
 import { versionsOf } from "./Versions";
 
 export const COMMANDS_SOURCE = "commands";
@@ -40,17 +40,6 @@ export const COMMANDS_SOURCE = "commands";
 export type CommandHolds = (requires: CommandRequires) => boolean;
 
 const allowAll: CommandHolds = () => true;
-
-
-function workspaceSources(host: IHost, sessionId: string): ICommandSource[] {
-  const root = host.kernel.root;
-  const folder = root.get("commandsWorkspace");
-  const path = folder === undefined ? null : sessionWorkspace(root, sessionId);
-  if (folder === undefined || path === null || !existsSync(path)) {
-    return [];
-  }
-  return folder.read(path).commands.map(({ id, entry }) => ({ id, entry, plugin: null }));
-}
 
 type CommandState = {
   readonly catalogue: readonly ICommandRow[];
@@ -62,7 +51,6 @@ async function stateFor(host: IHost, env: SessionEnv, session: Session | null, c
   const root = host.kernel.root;
   const settings = session === null ? DEFAULT_COMMAND_POLICY : await effectiveCommandSettings(env, session);
   const registered: ICommandSource[] = root.commands.list().map(({ id, entry, owner }) => ({ id, entry, plugin: owner ?? null }));
-  const files = session !== null && settings.workspace ? workspaceSources(host, session.id) : [];
   const mayDo = {
     [CommandRequires.View]: session === null || (await sessionAccess(env, caller, session, SessionAction.View)),
     [CommandRequires.Run]: session === null || (await sessionAccess(env, caller, session, SessionAction.Run)),
@@ -79,16 +67,10 @@ async function stateFor(host: IHost, env: SessionEnv, session: Session | null, c
     }
   };
   return {
-    catalogue: buildCatalogue([...registered, ...files]),
-    policy: { enabled: settings.enabled, disabled: settings.disabled, workspace: settings.workspace },
+    catalogue: buildCatalogue(registered),
+    policy: { enabled: settings.enabled, disabled: settings.disabled },
     permits: (requires) => holds(requires) && may(requires),
   };
-}
-
-
-export function canEditCommand(host: IHost, entry: ICommandEntry): boolean {
-  const folder = host.commandsDir;
-  return folder !== null && entry.origin === CommandOrigin.User && entry.file !== undefined && resolve(dirname(entry.file)) === resolve(folder);
 }
 
 export type ListCommandsInput = { readonly caller: AiCaller; readonly sessionId?: string | null; readonly holds?: CommandHolds };
@@ -103,18 +85,14 @@ export type CommandListed = {
   readonly argumentHint: string;
   readonly plugin: string | null;
   readonly origin: string;
-  readonly canEdit: boolean;
   readonly enabled: boolean;
   readonly disabledReason: string | null;
   readonly allowed: boolean;
   readonly requires: CommandRequires;
   readonly access: string;
   readonly confirm: boolean;
-  readonly override: boolean;
   readonly standing: CommandStanding;
   readonly clientAction: string | null;
-  readonly model: string | null;
-  readonly allowedTools: readonly string[] | null;
 };
 
 export async function listCommands(host: IHost, input: ListCommandsInput): Promise<{ readonly items: readonly CommandListed[] }> {
@@ -135,18 +113,14 @@ export async function listCommands(host: IHost, input: ListCommandsInput): Promi
           argumentHint: argumentHint(row.entry),
           plugin: row.plugin,
           origin: row.origin,
-          canEdit: canEditCommand(host, row.entry),
           enabled: off === null,
           disabledReason: off,
           allowed: state.permits(requires),
           requires,
           access: row.entry.access,
           confirm: row.entry.confirm === true,
-          override: row.entry.override === true,
           standing: row.standing,
           clientAction: row.entry.clientAction ?? null,
-          model: row.entry.model ?? null,
-          allowedTools: row.entry.allowedTools ?? null,
         };
       }),
     };
@@ -164,7 +138,6 @@ export type RunCommandInput = {
 };
 
 export type CommandRunOutput =
-  | { readonly kind: typeof CommandKind.Prompt; readonly command: string; readonly text: string; readonly sent: SendMessageOutput }
   | { readonly kind: typeof CommandKind.Action; readonly command: string; readonly ok: boolean; readonly message: string; readonly effects: readonly string[] }
   | { readonly kind: typeof CommandKind.Client; readonly command: string; readonly clientAction: string; readonly arguments: CommandValues };
 
@@ -198,18 +171,6 @@ async function perform(host: IHost, input: RunCommandInput & { readonly sessionI
   const { command, plan } = resolution;
   host.kernel.root.provenance.record({ kind: "command", registry: "commands" satisfies RegistryKey, id: command.id, ref: input.sessionId });
   switch (plan.kind) {
-    case CommandKind.Prompt: {
-      const sent = await host.startTurn({
-        caller: input.caller,
-        sessionId: input.sessionId,
-        message: plan.text,
-        metadata: { command: command.name },
-        mentionText: typedArguments(input.arguments),
-        commandLine: [`/${command.name}`, typedArguments(input.arguments)].filter((part) => part !== "").join(" "),
-        expansion: { name: command.name, source: COMMANDS_SOURCE, argumentKeys: plan.argumentKeys },
-      });
-      return { kind: CommandKind.Prompt, command: command.name, text: plan.text, sent };
-    }
     case CommandKind.Action: {
       const outcome = await plan.handler(plan.values, { sessionId: input.sessionId, caller: input.caller, host });
       return { kind: CommandKind.Action, command: command.name, ok: outcome.ok, message: outcome.message, effects: outcome.ok ? outcome.effects : [] };
@@ -227,7 +188,7 @@ export async function runCommand(host: IHost, input: RunCommandInput): Promise<C
   const resolution = await host.withEnv(async (env) => {
     const session = input.sessionId == null ? null : await loadSession(env, input.sessionId, input.caller);
     const state = await stateFor(host, env, session, input.caller, input.holds ?? allowAll);
-    return resolveCommand({ name: slashless(input.command), arguments: input.arguments ?? "", confirmed: input.confirmed === true, ...(input.sessionId == null ? {} : { sessionId: input.sessionId }), ...state });
+    return resolveCommand({ name: slashless(input.command), arguments: input.arguments ?? "", confirmed: input.confirmed === true, ...state });
   });
   if (input.sessionId == null && resolution.kind === ResolutionKind.NeedsConfirmation && resolution.command.entry.kind !== CommandKind.Client) throw sessionRequired(resolution.command.name);
   switch (resolution.kind) {
@@ -266,45 +227,10 @@ function renderedSkill(host: IHost, name: string, mention?: { readonly arguments
   }
 }
 
-const typedArguments = (given: RunCommandInput["arguments"]): string =>
-  typeof given === "string" ? given : Object.values(given ?? {}).filter((value): value is string => typeof value === "string").join(" ");
-
-
 export function commandGate(host: IHost): ICommandGate {
   return {
+    promptBody: ({ env, session, name, arguments: raw }) => resolveUserPromptForTurn(host, env, session, name, raw),
     skillBody: (name, mention) => renderedSkill(host, name, mention),
-    async expand({ env, session, caller, text }): Promise<CommandExpansion> {
-      const invocation = commandInvocation(text);
-      if (invocation === null) {
-        return { kind: CommandExpansionKind.NotACommand };
-      }
-      const state = await stateFor(host, env, session, caller, allowAll);
-      const resolution = resolveCommand({ name: invocation.name, arguments: invocation.rest, confirmed: false, sessionId: session.id, ...state });
-      switch (resolution.kind) {
-        case ResolutionKind.Unknown:
-          return { kind: CommandExpansionKind.NotACommand };
-        case ResolutionKind.Resolved: {
-          const plan = resolution.plan;
-          switch (plan.kind) {
-            case CommandKind.Prompt:
-              host.kernel.root.provenance.record({ kind: "command", registry: "commands" satisfies RegistryKey, id: resolution.command.id, ref: session.id });
-              return { kind: CommandExpansionKind.Expanded, text: plan.text, name: resolution.command.name, source: COMMANDS_SOURCE, argumentKeys: plan.argumentKeys };
-            case CommandKind.Action:
-            case CommandKind.Client:
-              throw new SessionRefused(CommandErrorCode.NotExpandable, `/${resolution.command.name} is ${plan.kind === CommandKind.Action ? "an action" : "something the app does"}, not a prompt: run it with commands.run`, { command: resolution.command.name });
-            default:
-              return assertNever(plan, "command plan");
-          }
-        }
-        case ResolutionKind.Disabled:
-        case ResolutionKind.Forbidden:
-        case ResolutionKind.InvalidArguments:
-        case ResolutionKind.NeedsConfirmation:
-          throw refusalOf(resolution);
-        default:
-          return assertNever(resolution, "command resolution");
-      }
-    },
   };
 }
 

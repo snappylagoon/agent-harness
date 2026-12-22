@@ -1,6 +1,6 @@
 import { useLocalization } from "@agent-harness/i18n/react";
 import { EyeIcon, FolderPlusIcon, PaperclipIcon, PlusIcon } from "lucide-react";
-import { CommandIcon, SkillIcon } from "../kinds/KindIcons";
+import { CommandIcon, PromptIcon, SkillIcon } from "../kinds/KindIcons";
 import { Suspense, lazy } from "react";
 import type { Dispatch, ReactNode } from "react";
 
@@ -17,6 +17,7 @@ import type { PlusEvent, PlusState } from "./PlusMenuState";
 
 
 const SkillsList = lazy(() => import("./PlusLists").then((module) => ({ default: module.SkillsList })));
+const PromptsList = lazy(() => import("./PlusLists").then((module) => ({ default: module.PromptsList })));
 const CommandsList = lazy(() => import("./PlusLists").then((module) => ({ default: module.CommandsList })));
 
 export type ComposerMenuProps = {
@@ -49,7 +50,6 @@ function Sub({ sub, label, icon, hint, plus, onPlus, children }: SubProps) {
     <DropdownMenuSub open={open} onOpenChange={(next) => onPlus(next ? { type: PlusEventType.SubOpened, sub } : { type: PlusEventType.SubClosed, sub })}>
       <DropdownMenuSubTrigger>
         {icon}
-        { }
         <span className="flex-1">{label}</span>
         {hint === undefined ? null : <DropdownMenuShortcut className="ml-0 flex items-center gap-1">{hint}</DropdownMenuShortcut>}
       </DropdownMenuSubTrigger>
@@ -107,6 +107,9 @@ export function ComposerMenu({ sessionId, onAttachFiles, onViewAttachments, onAd
               inspect({ kind: "skill", name });
             }}
           />
+        </Sub>
+        <Sub sub="prompts" label="Prompts" icon={<PromptIcon />} hint={<Kbd>!</Kbd>} plus={plus} onPlus={onPlus}>
+          <PromptsList sessionId={sessionId} onChoose={onChoose} />
         </Sub>
         <Sub sub="commands" label={engine.t("app.composer.commands")} icon={<CommandIcon />} hint={<Kbd>/</Kbd>} plus={plus} onPlus={onPlus}>
           <CommandsList sessionId={sessionId} onChoose={onChoose} />

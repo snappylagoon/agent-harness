@@ -63,9 +63,20 @@ export const SessionCommandsSettingsSchema = sparseObject({
 }).readonly();
 export type SessionCommandsSettings = z.infer<typeof SessionCommandsSettingsSchema>;
 
+export const SessionUserPromptsSettingsSchema = sparseObject({
+  enabled: z.array(z.string().min(1)).readonly().optional(),
+  disabled: z.array(z.string().min(1)).readonly().optional(),
+  workspace: z.boolean().optional(),
+}).readonly();
+export type SessionUserPromptsSettings = z.infer<typeof SessionUserPromptsSettingsSchema>;
+
 export const DEFAULT_COMMANDS_ENABLED: readonly string[] = ["*"];
 export const DEFAULT_COMMANDS_DISABLED: readonly string[] = [];
 export const DEFAULT_COMMANDS_WORKSPACE = false;
+
+export const DEFAULT_USER_PROMPTS_ENABLED: readonly string[] = ["*"];
+export const DEFAULT_USER_PROMPTS_DISABLED: readonly string[] = [];
+export const DEFAULT_USER_PROMPTS_WORKSPACE = false;
 
 export const SessionNotesSettingsSchema = sparseObject({
   enabled: z.array(z.string().min(1)).readonly().optional(),
@@ -119,6 +130,7 @@ export const SessionConfigSchema = sparseObject({
   feedback: SessionFeedbackSettingsSchema.optional(),
   queue: SessionQueueSettingsSchema.optional(),
   commands: SessionCommandsSettingsSchema.optional(),
+  userPrompts: SessionUserPromptsSettingsSchema.optional(),
   notes: SessionNotesSettingsSchema.optional(),
   files: SessionFilesSettingsSchema.optional(),
   references: SessionReferencesSettingsSchema.optional(),
@@ -136,6 +148,7 @@ export const SESSION_CONFIG_MERGE_RULES: MergeRules = {
     feedback: {},
     queue: {},
     commands: {},
+    userPrompts: {},
     notes: {},
     files: {},
     references: {},

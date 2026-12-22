@@ -176,7 +176,10 @@ export function mentionPickerTests(): void {
 
   describe("the / picker: scopes", () => {
     test.each([
+      ["/s:", (name: string) => name.startsWith("$")],
       ["/skill:", (name: string) => name.startsWith("$")],
+      ["/p:", (name: string) => name.startsWith("!")],
+      ["/c:", (name: string) => name.startsWith("/")],
       ["/cmd:", (name: string) => name.startsWith("/")],
     ])("%s lists only its own kind", async (text, own) => {
       const ui = await mentionChat();
@@ -185,12 +188,20 @@ export function mentionPickerTests(): void {
       expect(names("Commands").every(own)).toBe(true);
     });
 
-    test("a bare slash lists the commands and the skills under headings", async () => {
+    test("/f: unifies file mentions and references under the slash menu", async () => {
+      const ui = await mentionChat();
+      type(ui.box, "/f:app");
+      await waitFor(() => expect(files()).toEqual(["app.ts", "app"]));
+    });
+
+    test("a bare slash lists Skills, Prompts and Commands under headings in order", async () => {
       const ui = await mentionChat();
       type(ui.box, "/");
       await waitFor(() => expect(names("Commands").some((name) => name.startsWith("$"))).toBe(true));
+      expect(names("Commands").some((name) => name.startsWith("!"))).toBe(true);
       expect(names("Commands").some((name) => name.startsWith("/"))).toBe(true);
-      expect(body().getAllByText("Skills").length).toBeGreaterThan(0);
+      const headings = [...body().getByRole("listbox", { name: "Commands" }).querySelectorAll("[cmdk-group-heading]")].map((el) => el.textContent);
+      expect(headings).toEqual(["Skills", "Prompts", "Commands"]);
     });
 
     test("choosing a skill from the slash list inserts $name", async () => {

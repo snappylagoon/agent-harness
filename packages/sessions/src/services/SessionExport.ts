@@ -66,6 +66,8 @@ function exportedMessage(message: AiMessage, redact: (text: string) => string): 
     switch (part.kind) {
       case AiContentKind.Text:
         if (part.source?.kind === TextSourceKind.Command) {
+        } else if (part.source?.kind === TextSourceKind.Prompt) {
+          parts.push(`[Prompt: ${part.source.name}]`);
         } else if (part.source?.kind === TextSourceKind.Skill) {
           parts.push(`[Skill: ${part.source.name}]`);
         } else if (!aiIsNotePart(message, index)) {

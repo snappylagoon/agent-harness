@@ -4,7 +4,7 @@ import { parseYaml, toYaml } from "../../lib/Yaml";
 import { matchesSearch } from "./Collection";
 
 
-export type PromptRow = MethodResult<"commands.list">["items"][number];
+export type PromptRow = MethodResult<"user_prompts.list">["items"][number];
 
 export const ARGUMENT_TYPES = ["string", "number", "boolean", "enum", "session", "file"] as const;
 export type ArgumentType = (typeof ARGUMENT_TYPES)[number];
@@ -186,7 +186,7 @@ export const originOf = (row: Pick<PromptRow, "origin">): PromptOrigin => (row.o
 
 export const originLabel = (row: Pick<PromptRow, "origin">): string => ORIGIN_FILTERS.find((one) => one.value === originOf(row))?.label ?? "";
 
-export const promptsOf = (items: readonly PromptRow[]): PromptRow[] => items.filter((item) => item.kind === "prompt");
+export const promptsOf = (items: readonly PromptRow[]): PromptRow[] => [...items];
 
 export const searchTexts = (row: PromptRow): string[] => [row.name, row.description, ...row.arguments.map((argument) => argument.name)];
 

@@ -3,7 +3,7 @@ import { useTypingReporter } from "../notifications/Presence";
 import { useDisplayFormat } from "../localization/DisplayFormat";
 import { ArrowUpIcon, ArrowUpRightIcon, FileIcon, XIcon } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { useSkillList } from "./Menus";
+import { useSkillList, useUserPromptList } from "./Menus";
 import { FileKindIcon } from "../kinds/FileKindIcon";
 import type { ClipboardEvent, KeyboardEvent, RefObject } from "react";
 
@@ -36,10 +36,10 @@ import { ComposerMenu } from "./ComposerMenu";
 import { EditEventType, EditKind, EnterAction, PendingKind, PendingEventType, controlsOf, enterActionOf, phaseOf, reducePending, textAfterEnd } from "./ComposerState";
 import type { EditEvent } from "./ComposerState";
 import { usePane } from "../layout/PaneContext";
-import { removeAttachmentToken } from "../editor/AttachmentTokens";
+import { removeAttachmentById, removeAttachmentToken } from "../editor/AttachmentTokens";
 import type { ComposerBoxHandle } from "../editor/Controller";
 import { useFlag } from "../settings/Flags";
-import { imageNumbers, placeTokens } from "./ComposerTokens";
+import { attachmentTokensFor, placeTokens } from "./ComposerTokens";
 import { DictationButton } from "../dictation/DictationButton";
 import { InterimPill } from "../dictation/InterimPill";
 import { useDictation } from "../dictation/useDictation";
@@ -59,7 +59,8 @@ import type { PickerRow } from "./PickerEntries";
 import { boxKey, boxLifetime, boxSendStore, readBox, readBoxEdit, sameBox, sendBox, updateBoxEdit, useBox, useBoxEdit, useBoxSend, writeBox } from "../../modules/ComposerApi";
 import type { ComposerStash } from "../../modules/ComposerApi";
 import { classifyPaste, fileBlockReason, PasteDecisionKind, pastedTextOf, snapshotPaste, stageFile } from "./ComposerPaste";
-import { fileKey, SendKind, SendStep } from "./SendSteps";
+import { fileKey, reusedReceiptOf, reusedSessionFile, SendKind, SendStep } from "./SendSteps";
+import type { ReusedFileReceipt } from "./SendSteps";
 import { PastedTextPreview, PreviewKind } from "./PastedTextPreview";
 import type { Preview } from "./PastedTextPreview";
 import { useOfferings } from "../models/Offerings";
@@ -79,7 +80,7 @@ import { ConfirmKind, FeedbackKind, RunEnd, useRunCommand } from "./useRunComman
 import { registerDelegatesMenu } from "./ClientActions";
 import { ComposerStop } from "./StopButton";
 import { usePicker } from "./usePicker";
-import { CatalogueStatus, PillKind, referencesForSend } from "../editor/ReferenceTokens";
+import { CatalogueStatus, PillKind, promptLinkToken, referencesForSend, skillLinkToken } from "../editor/ReferenceTokens";
 import type { ReferenceCatalogue } from "../editor/ReferenceTokens";
 import type { ComposerSlotContext } from "../../slots/Slots";
 import { queueTiming, useQueue } from "./useQueue";
@@ -324,18 +325,31 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
       notifyInfo(`This build cannot read a file from its path (${unreadable.join(", ")}). Drop the file on the message box instead.`);
     }
     const staged = files.map(stageFile);
-    const numbers = codemirror ? imageNumbers(readBox(boxId).files.length, staged) : [];
+    const tokens = codemirror ? attachmentTokensFor(readBox(boxId).files.length, staged) : [];
     setChips((current) => [...current, ...staged.map((file) => ({ id: fileKey(file), file }))]);
-    const placed = placeTokens(box.current, readBox(boxId).draft, numbers);
+    const placed = placeTokens(box.current, readBox(boxId).draft, tokens);
     if (placed !== null) setDraft(placed);
     if (editing !== null && files.length > 0) setPasteNotice("Files are kept with your normal draft when this queued-message edit ends; Save changes only its text.");
   };
+
+  const reuseSessionFile = useCallback((receipt: ReusedFileReceipt): { readonly number: number; readonly id: string; readonly name: string } => {
+    const current = readBox(boxId);
+    const existing = current.files.findIndex((file) => reusedReceiptOf(file)?.id === receipt.id);
+    if (existing >= 0) {
+      const held = current.files[existing]!;
+      return { number: existing + 1, id: fileKey(held), name: held.name };
+    }
+    const staged = reusedSessionFile(receipt);
+    writeBox(boxId, { ...current, files: [...current.files, staged] });
+    return { number: current.files.length + 1, id: fileKey(staged), name: staged.name };
+  }, [boxId]);
 
   const removeChip = (id: string): void => {
     const current = readBox(boxId);
     const position = current.files.findIndex((file) => fileKey(file) === id);
     if (position < 0) return;
-    writeBox(boxId, { draft: codemirror ? removeAttachmentToken(current.draft, position + 1) : current.draft, files: current.files.filter((_, at) => at !== position) });
+    const nextDraft = codemirror ? removeAttachmentToken(removeAttachmentById(current.draft, id), position + 1) : current.draft;
+    writeBox(boxId, { draft: nextDraft, files: current.files.filter((_, at) => at !== position) });
   };
 
   const onEditorText = (text: string, caret: number): void => {
@@ -350,7 +364,13 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     if (sameBox(boxId, lifetime)) add(picked);
   };
 
-  const messageReferences = (text: string) => referencesForSend(text, known, box.current?.editor?.pills(PillKind.Skill).map((pill) => pill.id));
+  const messageReferences = (text: string) =>
+    referencesForSend(
+      text,
+      known,
+      box.current?.editor?.pills(PillKind.Skill).map((pill) => pill.id),
+      box.current?.editor?.pills(PillKind.Prompt).map((pill) => pill.id),
+    );
 
   const saveCouncilRoster = async (): Promise<boolean> => {
     if (sessionId === null || council.setup?.roster == null || !council.ready) return false;
@@ -497,12 +517,42 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     }
   };
 
-  const picker = usePicker({ sessionId, projectId, box, anchor, draft, setDraft, run: (line: string, keepDraft: boolean) => void submit(line, keepDraft) });
+  const picker = usePicker({
+    sessionId,
+    projectId,
+    box,
+    anchor,
+    draft,
+    setDraft,
+    draftFiles: hostBox.files,
+    wikilinks: codemirror,
+    onReuseSessionFile: reuseSessionFile,
+    run: (line: string, keepDraft: boolean) => void submit(line, keepDraft),
+  });
   const skillList = useSkillList(true);
+  const promptList = useUserPromptList(sessionId, true);
   const pickedPaths = picker.picked;
   const skillNames = skillList.data;
-  const known = useMemo(() => ({ skills: new Set((skillNames ?? []).map((skill) => skill.name)), paths: new Set(pickedPaths.keys()), folders: new Set([...pickedPaths].filter(([, folder]) => folder).map(([path]) => path)) }), [skillNames, pickedPaths]);
-  const catalogue = useMemo<ReferenceCatalogue>(() => (skillList.isError ? { status: CatalogueStatus.Failed } : skillNames === undefined ? { status: CatalogueStatus.Loading } : { status: CatalogueStatus.Ready, ...known }), [skillList.isError, skillNames, known]);
+  const promptNames = promptList.data;
+  const known = useMemo(
+    () => ({
+      skills: new Set((skillNames ?? []).map((skill) => skill.name)),
+      prompts: new Set((promptNames ?? []).filter((prompt) => prompt.enabled && prompt.standing === "active").map((prompt) => prompt.name)),
+      paths: new Set(pickedPaths.keys()),
+      folders: new Set([...pickedPaths].filter(([, folder]) => folder).map(([path]) => path)),
+    }),
+    [skillNames, promptNames, pickedPaths],
+  );
+  const catalogue = useMemo<ReferenceCatalogue>(
+    () =>
+      skillList.isError
+        ? { status: CatalogueStatus.Failed }
+        : skillNames === undefined
+          ? { status: CatalogueStatus.Loading }
+          : { status: CatalogueStatus.Ready, ...known },
+    [skillList.isError, skillNames, known],
+  );
+  const attachmentList = useMemo(() => hostBox.files.map((file) => ({ id: fileKey(file), name: file.name, mediaType: file.type })), [hostBox.files]);
 
   const placeholder = readOnly ? READ_ONLY_NOTE : editing !== null ? engine.t("app.composer.editHint") : running ? engine.t("app.composer.queueHint") : engine.t("app.composer.sendHint");
 
@@ -583,9 +633,12 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
 
   const chooseFromMenu = (row: PickerRow): void => {
     dispatchPlus({ type: PlusEventType.Closed });
-    if (row.kind === RowKind.Skill) {
+    if (row.kind === RowKind.Skill || row.kind === RowKind.Prompt) {
       const caret = box.current?.selectionStart ?? draft.length;
-      const next = insertToken(draft, caret, caret, `$${row.name} `);
+      const token = codemirror
+        ? `${row.kind === RowKind.Skill ? skillLinkToken(row.name) : promptLinkToken(row.name)} `
+        : `${row.kind === RowKind.Skill ? "$" : "!"}${row.name} `;
+      const next = insertToken(draft, caret, caret, token);
       setDraft(next.text);
       box.current?.focus();
       return;
@@ -685,6 +738,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
               label={engine.t("app.composer.message")}
               autoFocus={!!autoFocus}
               attachments={chips.length}
+              attachmentList={attachmentList}
               references={catalogue}
               aria={picker.boxProps}
               handleRef={box}

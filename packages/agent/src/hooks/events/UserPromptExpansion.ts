@@ -8,7 +8,7 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 
-export const HookExpansionKind = { Skill: "skill", Command: "command" } as const;
+export const HookExpansionKind = { Skill: "skill", Prompt: "prompt", Command: "command" } as const;
 
 export const UserPromptExpansionPayloadSchema = hookPayload(HookEvent.UserPromptExpansion, {
   name: z.string().min(1),

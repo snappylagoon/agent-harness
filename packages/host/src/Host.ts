@@ -310,6 +310,8 @@ import {
   type GetTurnInput,
   type ListPendingApprovalsInput,
   type ListQueueInput,
+  type GetToolResultsInput,
+  type ToolResultItem,
   type ListQueueOutput,
   type ListTurnsInput,
   type ListTurnsOutput,
@@ -915,6 +917,7 @@ export interface IHost {
   cancelQueueEdit(input: CancelQueueEditInput): Promise<CancelQueueEditOutput>;
   listPendingApprovals(input: ListPendingApprovalsInput): Promise<readonly PendingApproval[]>;
   answerApproval(input: AnswerApprovalInput): Promise<AnswerApprovalOutput>;
+  getToolResults(input: GetToolResultsInput): Promise<readonly ToolResultItem[]>;
   listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput>;
   listApprovalInbox(input: ListApprovalInboxInput): Promise<ApprovalInboxPage>;
   claimApproval(input: ClaimApprovalInput): Promise<ClaimApprovalOutput>;
@@ -3351,6 +3354,10 @@ class Host implements IHost {
 
   async cancelQueueEdit(input: CancelQueueEditInput): Promise<CancelQueueEditOutput> {
     return await turns.cancelEdit(this.turnHost, input);
+  }
+
+  async getToolResults(input: GetToolResultsInput): Promise<readonly ToolResultItem[]> {
+    return await turns.toolResults(this.turnHost, input);
   }
 
   async listPendingApprovals(input: ListPendingApprovalsInput): Promise<readonly PendingApproval[]> {

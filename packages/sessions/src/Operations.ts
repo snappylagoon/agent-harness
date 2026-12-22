@@ -55,7 +55,7 @@ export type {
 } from "./services/SessionQueueEdit";
 export type { ListQueueInput, ListQueueOutput, SendMessageInput, SendMessageOutput, SteerInput, WithdrawRequestInput, WithdrawRequestOutput } from "./services/SessionQueue";
 export { listTurns, getTurn } from "./services/SessionReads";
-export type { GetTurnInput, ListTurnsInput, ListTurnsOutput, TranscriptTurn } from "./services/SessionReads";
+export type { GetToolResultsInput, ToolResultItem, GetTurnInput, ListTurnsInput, ListTurnsOutput, TranscriptTurn } from "./services/SessionReads";
 export { requestCancel } from "./services/SessionCancel";
 export type { RequestCancelInput, RequestCancelOutput } from "./services/SessionCancel";
 export type { FeedDetail } from "./services/SessionFeed";

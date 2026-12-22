@@ -227,6 +227,7 @@ export const CASES: readonly Case[] = [
   { method: "turns.calls", params: tid },
   { method: "turns.list", params: sid },
   { method: "turns.cancel", params: async (_w, c) => freshTurn(c) },
+  { method: "turns.tool_results", params: (w) => ({ ...tid(w), toolUseIds: ["none"] }) },
   { method: "turns.answer", params: (w) => ({ ...tid(w), askId: "approve:nothing", approved: true }), error: "not_awaiting" },
   { method: "turns.feedback.get", params: tid },
   { method: "turns.feedback.rate", params: (w) => ({ ...tid(w), rating: 3, surface: "conformance" }) },

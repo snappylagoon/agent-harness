@@ -153,4 +153,48 @@ describe("a settled turn keeps the work sections between its compactions", () =>
     expect(view.parts.map((part) => part.kind)).toEqual(["compaction", "text"]);
     expect(view.partTimes).toEqual([null, Date.parse("2026-01-01T01:00:00Z")]);
   });
+
+  // The shape the host writes for a summarising compaction: the summary is a user message, a `summarized` step follows it, and the turn's separator has no summary message id.
+  const summarised = (n: number, at: string) => [
+    { id: `sum${n}`, sequence: 0, createdAt: at, message: { role: "user", content: [{ kind: "text", text: "Summary of the earlier conversation (the messages before this point are left out; this stands in for them):\n\nGoal" }] } },
+    { id: `rec${n}`, sequence: 0, createdAt: at, message: { role: "step", content: [{ kind: "extension", type: "summarized", node: "summaries.session", summaryMessageId: `sum${n}`, covers: [] }] } },
+  ];
+  const steered = (id: string, text: string, at: string) => ({ id, sequence: 0, createdAt: at, message: { role: "user", content: [{ kind: "text", text }] } });
+  const summary = (revision: number) => ({ kind: "compacted", summaryId: `id${revision}`, summaryMessageId: null, revision, turnsCovered: 1, tokensBefore: 120_000, tokensAfter: 10_000 + revision, trigger: "tokens", placement: "during" });
+
+  test.each([["final_answer"], ["canceled"], ["failed"], ["timed_out"], ["exhausted"]])("%s: summarising compactions with no anchor id stay where they happened", (state) => {
+    const view = viewOfTranscript(stored(state, [
+      said("a1", "one", "2026-01-01T01:00:00Z"),
+      ...summarised(1, "2026-01-01T02:00:00Z"),
+      said("a2", "two", "2026-01-01T03:00:00Z"),
+      ...summarised(2, "2026-01-01T04:00:00Z"),
+      said("a3", "three", "2026-01-01T05:00:00Z"),
+    ], [summary(2), summary(3)]));
+    expect(view.parts.map((part) => part.kind)).toEqual(["text", "compaction", "text", "compaction", "text"]);
+    expect(view.parts.flatMap((part) => (part.kind === "compaction" && part.separator?.kind === "compacted" ? [part.separator.revision] : []))).toEqual([2, 3]);
+  });
+
+  test("a steer message between two compactions keeps its own place and splits the work again", () => {
+    const view = viewOfTranscript(stored("final_answer", [
+      said("a1", "one", "2026-01-01T01:00:00Z"),
+      ...summarised(1, "2026-01-01T02:00:00Z"),
+      steered("steer", "also do this", "2026-01-01T03:00:00Z"),
+      said("a2", "two", "2026-01-01T04:00:00Z"),
+      ...summarised(2, "2026-01-01T05:00:00Z"),
+      said("a3", "three", "2026-01-01T06:00:00Z"),
+    ], [summary(2), summary(3)]));
+    expect(view.parts.map((part) => part.kind)).toEqual(["text", "compaction", "user", "text", "compaction", "text"]);
+  });
+
+  test("a stage 1 record and a summarising record in one turn each take their own separator", () => {
+    const view = viewOfTranscript(stored("final_answer", [
+      said("a1", "one", "2026-01-01T01:00:00Z"),
+      squeezed("s1", 120_000, 20_000, "2026-01-01T02:00:00Z"),
+      said("a2", "two", "2026-01-01T03:00:00Z"),
+      ...summarised(1, "2026-01-01T04:00:00Z"),
+      said("a3", "three", "2026-01-01T05:00:00Z"),
+    ], [during(120_000, 20_000), summary(2)]));
+    expect(view.parts.map((part) => part.kind)).toEqual(["text", "compaction", "text", "compaction", "text"]);
+    expect(view.parts.flatMap((part) => (part.kind === "compaction" && part.separator?.kind === "compacted" ? [part.separator.revision] : []))).toEqual([null, 2]);
+  });
 });

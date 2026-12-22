@@ -83,6 +83,50 @@ const usageOf = (turn: TranscriptTurn["turn"]): Usage | null =>
     ? null
     : { inputTokens: turn.inputTokens, outputTokens: turn.outputTokens, cacheReadTokens: turn.cacheReadTokens, cacheWriteTokens: turn.cacheWriteTokens, costUsd: turn.costUsd === null ? null : String(turn.costUsd) };
 
+type CompactedSeparator = Extract<TurnSeparator, { readonly kind: "compacted" }>;
+
+/**
+ * A stage 1 or 2 compaction and a stage 3 one without a summary message id have a separator in the turn's snapshot but no
+ * link to a place in the transcript. The step record written when it happened is that place. A `context_compacted` record
+ * names its token counts, so it claims the separator with the same counts. A `summarized` record whose summary message
+ * is no separator's anchor claims the next separator still free, in the order they were made. A separator no record
+ * claims stays unplaced (the caller puts it before the answer).
+ */
+function claimSeparators(
+  messages: readonly { readonly message: unknown }[],
+  free: readonly CompactedSeparator[],
+  placed: ReadonlyMap<string, CompactedSeparator>,
+): Map<object, CompactedSeparator> {
+  const claimed = new Map<object, CompactedSeparator>();
+  const taken = new Set<CompactedSeparator>();
+  const records: { readonly raw: object; readonly record: Dict }[] = [];
+  for (const { message } of messages) {
+    const step = message as unknown as Dict;
+    if ((step["role"] as string) !== "step") continue;
+    for (const raw of asArray(step["content"])) {
+      const record = asDict(raw);
+      if (record["kind"] === "extension") records.push({ raw: raw as object, record });
+    }
+  }
+  for (const { raw, record } of records) {
+    if (record["type"] !== CONTEXT_COMPACTED_EXTENSION) continue;
+    const before = pick(record, "tokensBefore", "tokens_before");
+    const after = pick(record, "tokensAfter", "tokens_after");
+    const match = free.find((one) => !taken.has(one) && before != null && (one.tokensBefore ?? null) === before && (one.tokensAfter ?? null) === (after ?? null));
+    if (match !== undefined) {
+      taken.add(match);
+      claimed.set(raw, match);
+    }
+  }
+  const rest = free.filter((one) => !taken.has(one));
+  for (const { raw, record } of records) {
+    if (record["type"] !== SUMMARIZED_EXTENSION || rest.length === 0) continue;
+    if (placed.has(asString(pick(record, "summaryMessageId", "summary_message_id")))) continue;
+    claimed.set(raw, rest.shift()!);
+  }
+  return claimed;
+}
+
 export function viewOfTranscript(item: TranscriptTurn): TurnView {
   const calls = new Map<string, ToolView>();
   const nonRetryableCalls = new Set<string>();
@@ -143,6 +187,8 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
   // A stage 1 or 2 compaction has no summary message to anchor it, but its record sits in a step message at the point it happened: the separator that matches the record's token counts is placed there, so the sections between compactions survive a reload.
   const unanchored = turnSeparators.filter((separator): separator is Extract<TurnSeparator, { readonly kind: "compacted" }> => separator.kind === "compacted" && separator.placement === "during" && separator.summaryMessageId == null);
   const anchored = new Set<TurnSeparator>();
+  // Which step record stands for which separator, decided before the walk so the two kinds of record cannot take each other's.
+  const claimed = claimSeparators(messages, unanchored, placed);
   const partTimes: (number | null)[] = [];
   const stamp = (at: number | null): void => {
     while (partTimes.length < parts.length) partTimes.push(at);
@@ -158,10 +204,8 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
         const record = asDict(raw);
         if (record["type"] === SUMMARY_FAILED_EXTENSION) {
           parts.push({ kind: "compaction", node: null, status: CompactionStatus.Failed, separator: null });
-        } else if (record["kind"] === "extension" && record["type"] === CONTEXT_COMPACTED_EXTENSION) {
-          const before = pick(record, "tokensBefore", "tokens_before");
-          const after = pick(record, "tokensAfter", "tokens_after");
-          const match = unanchored.find((one) => !anchored.has(one) && before != null && (one.tokensBefore ?? null) === before && (one.tokensAfter ?? null) === (after ?? null));
+        } else {
+          const match = claimed.get(raw as object);
           if (match !== undefined) {
             anchored.add(match);
             parts.push({ kind: "compaction", node: null, status: CompactionStatus.Done, separator: match });

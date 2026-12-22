@@ -9,7 +9,7 @@ const continuitySchema = z.object({ generation: z.number().int().positive().safe
 const VerificationPhase = { Pending: "pending", Proved: "proved", Acknowledged: "acknowledged", BootstrapAcknowledged: "bootstrap_acknowledged" } as const;
 type Verification = { phase: typeof VerificationPhase.Pending | typeof VerificationPhase.BootstrapAcknowledged } | { phase: typeof VerificationPhase.Proved | typeof VerificationPhase.Acknowledged; proof: DeploymentContinuity };
 type DeploymentBinding = { kind: "unmanaged" } | { kind: "managed"; receiptId: string; generation: number; purpose: (typeof DeploymentPurpose)[keyof typeof DeploymentPurpose] };
-const READ_METHODS = new Set(["meta.health", "meta.info", "sessions.get", "sessions.transcript", "sessions.agent.history", "turns.list", "turns.get", "approvals.list", "events.read", "events.subscribe", "host.events"]);
+const READ_METHODS = new Set(["meta.health", "meta.info", "sessions.get", "sessions.transcript", "sessions.agent.history", "turns.list", "turns.get", "turns.tool_results", "approvals.list", "events.read", "events.subscribe", "host.events"]);
 type AdmissionState =
   | { phase: typeof DeploymentAdmissionPhase.Probation; verification: Verification }
   | { phase: typeof DeploymentAdmissionPhase.Opening; proof: DeploymentContinuity | null; operation: Promise<void> }

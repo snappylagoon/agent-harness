@@ -235,6 +235,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "turns.queue.edit.commit": "turns:run",
   "turns.queue.edit.cancel": "turns:run",
   "turns.get": "sessions:read",
+  "turns.tool_results": "sessions:read",
   "turns.calls": "usage:read",
   "turns.list": "sessions:read",
   "turns.cancel": "turns:run",

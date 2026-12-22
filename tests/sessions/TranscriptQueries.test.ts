@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { MikroUnit } from "@agent-harness/storage/orm/mikro/Unit";
 import { measureSessionContext } from "@agent-harness/sessions/services/SessionContext";
-import { getTranscript } from "@agent-harness/sessions/services/SessionReads";
+import { getToolResults, getTranscript } from "@agent-harness/sessions/services/SessionReads";
 import { seedLongSession } from "../support/LongSession";
 import { ScriptedGenerator, answer } from "./SubAgentSupport";
 import { ann, freshEnv } from "./ServicesCSupport";
@@ -132,5 +132,23 @@ describe("the turn repository's pages", () => {
     const w = await world();
     expect((await w.uow.turns.tailOfTimeline(w.timeline.id, 3)).map((turn) => turn.id)).toEqual(w.ids.slice(-3));
     expect(await w.uow.turns.tailOfTimeline(w.timeline.id, 100)).toHaveLength(TURNS);
+  });
+});
+
+describe("sessions getToolResults", () => {
+  test("gives the whole result of the asked tool use ids of the turn, and ignores the others", async () => {
+    const w = await world();
+    const [first, second] = w.ids;
+    const items = await getToolResults(w.env, { caller: ann, sessionId: w.session.id, turnId: first!, toolUseIds: ["use-0-1", "use-0-0", "use-1-0", "nope"] });
+    expect(items).toEqual([
+      { toolUseId: "use-0-0", output: "x".repeat(50), isError: false },
+      { toolUseId: "use-0-1", output: "x".repeat(50), isError: false },
+    ]);
+    expect(await getToolResults(w.env, { caller: ann, sessionId: w.session.id, turnId: second!, toolUseIds: ["use-0-0"] })).toEqual([]);
+  });
+
+  test("a turn that is not of the session is not found", async () => {
+    const w = await world();
+    await expect(getToolResults(w.env, { caller: ann, sessionId: w.session.id, turnId: "no-such-turn", toolUseIds: ["use-1-0"] })).rejects.toMatchObject({ code: "turn_not_found" });
   });
 });

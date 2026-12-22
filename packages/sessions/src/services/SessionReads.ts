@@ -59,6 +59,26 @@ export async function getTurn(env: SessionEnv, input: GetTurnInput): Promise<Tra
   return transcriptTurn(turn, await env.uow.messages.ofTurns([turn.id]), await env.uow.toolCalls.ofTurn(turn.id));
 }
 
+export type GetToolResultsInput = GetTurnInput & { readonly toolUseIds: readonly string[] };
+
+export type ToolResultItem = { readonly toolUseId: string; readonly output: string; readonly isError: boolean };
+
+/** The whole results of some tool calls of a turn: what a lean transcript read clipped. Reads the call rows only. */
+export async function getToolResults(env: SessionEnv, input: GetToolResultsInput): Promise<readonly ToolResultItem[]> {
+  const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
+  const turn = await env.uow.turns.get(input.turnId);
+  if (turn === null || turn.sessionId !== session.id) {
+    throw new SessionNotFound("turn_not_found", `no turn ${input.turnId} in this session`);
+  }
+  const items: ToolResultItem[] = [];
+  for (const stored of await env.uow.toolCalls.byToolUseIds(turn.id, input.toolUseIds)) {
+    const result = stored.call.result as { readonly output?: unknown; readonly isError?: unknown } | null | undefined;
+    if (result === null || result === undefined) continue;
+    items.push({ toolUseId: stored.toolUseId, output: typeof result.output === "string" ? result.output : JSON.stringify(result.output ?? null), isError: result.isError === true });
+  }
+  return items;
+}
+
 export type GetTranscriptInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;

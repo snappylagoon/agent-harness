@@ -1156,6 +1156,11 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     "turns.feedback.remove": (params) => ({ removed: ratings.delete(ratingKey(params.turnId, params.messageId)), tally: tally() }),
     "turns.get": (params) => transcriptTurn(turnOf(params.sessionId, params.turnId)),
     "turns.cancel": (params) => {
+    "turns.tool_results": (params) => {
+      const turn = turnOf(params.sessionId, params.turnId);
+      const wanted = new Set(params.toolUseIds);
+      return { items: toolCallView(turn).filter((entry) => wanted.has(entry.toolUseId) && entry.call.result !== null).map((entry) => ({ toolUseId: entry.toolUseId, output: entry.call.result!.output, isError: entry.call.result!.isError })) };
+    },
       const session = sessionOf(params.sessionId);
       const open = params.turnId === undefined ? [...turns.values()].reverse().find((turn) => turn.sessionId === session.id && !turn.ended) : turnOf(session.id, params.turnId);
       if (open === undefined || open.ended) {

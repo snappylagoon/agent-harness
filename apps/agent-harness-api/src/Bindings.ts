@@ -465,6 +465,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "turns.get": async (c, p) => transcriptTurnView(await c.host.getTurn({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
   "turns.calls": async (c, p) => turnCallsView(await c.host.turnCalls({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
   "turns.list": async (c, p) => ({ ...(await c.host.listTurns({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId })), nextCursor: null }),
+  "turns.tool_results": async (c, p) => ({ items: await c.host.getToolResults({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, toolUseIds: p.toolUseIds }) }),
   "turns.cancel": (c, p) => c.host.cancelTurn({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, reason: p.reason, clearQueue: p.clearQueue }),
   "turns.answer": (c, p) => c.host.answerTurn({ ...p, caller: who(c) } as never),
   "turns.feedback.get": (c, p) => c.host.getFeedback({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, messageId: p.messageId }),

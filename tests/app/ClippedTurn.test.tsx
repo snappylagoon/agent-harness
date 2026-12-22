@@ -7,8 +7,11 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import { TurnCard } from "@agent-harness/app/features/chat/TurnCard";
 import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
+import { withWholeResults } from "@agent-harness/app/features/chat/useFullTurn";
+import { CompactionStatus } from "@agent-harness/app/feed/Reducer";
 import { clippedNote, viewOfTranscript } from "@agent-harness/app/feed/TurnView";
-import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
+import type { TranscriptTurn, TurnView } from "@agent-harness/app/feed/TurnView";
+import { Placement, WorkPhase, clippedIdsOf, foldedGroups, workOf } from "@agent-harness/app/feed/TurnWork";
 
 
 releaseDom();
@@ -50,43 +53,94 @@ describe("a lean turn view", () => {
   });
 });
 
-describe("the whole turn is read when a work drawer opens", () => {
-  const calls: string[] = [];
+/** Two work drawers (a compaction line splits them), each with one clipped result: u1 in the first, u2 in the second. */
+const twoGroups = (): TurnView => {
+  const base = viewOfTranscript(turn(true));
+  const first = base.tools["c1"]!;
+  const second = { ...first, callId: "c2", toolUseId: "u2" };
+  const parts: TurnView["parts"] = [
+    { kind: "tool", callId: "c1" },
+    { kind: "compaction", node: null, status: CompactionStatus.Done, separator: null },
+    { kind: "tool", callId: "c2" },
+    { kind: "text", text: "Done." },
+  ];
+  return { ...base, parts, tools: { c1: first, c2: second } };
+};
+
+describe("the folded groups of a turn", () => {
+  test.each([
+    ["one run of work", [Placement.Drawer, Placement.Drawer, Placement.Final], WorkPhase.Worked, [{ at: 0, length: 2 }]],
+    ["a line outside splits the runs", [Placement.Drawer, Placement.Outside, Placement.Drawer, Placement.Final], WorkPhase.Worked, [{ at: 0, length: 1 }, { at: 2, length: 1 }]],
+    ["while it works the answer being written is folded too", [Placement.Drawer, Placement.Outside, Placement.Drawer, Placement.Final], WorkPhase.Working, [{ at: 0, length: 1 }, { at: 2, length: 2 }]],
+    ["no work", [Placement.Final], WorkPhase.Plain, []],
+  ] as const)("%s", (_name, placements, phase, expected) => {
+    expect(foldedGroups({ placements, final: null, steps: 0, phase })).toEqual(expected);
+  });
+
+  test("each group names only its own clipped tool use ids", () => {
+    const view = twoGroups();
+    const groups = foldedGroups(workOf(view));
+    expect(groups.map((group) => clippedIdsOf(view, group))).toEqual([["u1"], ["u2"]]);
+  });
+});
+
+describe("only the clipped results of the opened work drawer are read", () => {
+  const calls: string[][] = [];
   let release: () => void = () => undefined;
   const client = {
     sessions: { turnChanges: { list: async () => ({ turns: [] }) } },
-    turns: { get: async (input: { turnId: string }) => { calls.push(input.turnId); await new Promise<void>((resolve) => { release = resolve; }); return turn(false); } },
+    turns: {
+      toolResults: async (input: { toolUseIds: string[] }) => {
+        calls.push(input.toolUseIds);
+        await new Promise<void>((resolve) => { release = resolve; });
+        return { items: input.toolUseIds.map((toolUseId) => ({ toolUseId, output: `${WHOLE}-${toolUseId}`, isError: false })) };
+      },
+    },
   } as unknown as AgentClient;
   const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
-  const draw = (lean: boolean) =>
+  const draw = (view: TurnView) =>
     render(
       <ClientProvider value={{ mode: "demo", client, label: "Fake" }}>
         <QueryClientProvider client={createQueryClient()}>
-          <TurnCard view={viewOfTranscript(turn(lean))} sessionId="s1" isLast={false} busy={false} actions={actions} />
+          <TurnCard view={view} sessionId="s1" isLast={false} busy={false} actions={actions} />
         </QueryClientProvider>
       </ClientProvider>,
     );
 
-  test("not while the drawer is closed, once when it opens, and the whole output shows", async () => {
+  test("nothing while closed; the newest group reads only its ids; the older group stays clipped", async () => {
     calls.length = 0;
-    const ui = draw(true);
+    const ui = draw(twoGroups());
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls).toEqual([]);
-    fireEvent.click(ui.container.querySelector("[data-slot=work-drawer-trigger]")!);
-    await waitFor(() => expect(calls).toEqual(["t1"]));
-    fireEvent.click(ui.container.querySelector("[data-slot=work-drawer-content] button")!);
-    expect(ui.container.textContent).toContain("Open the work steps to load it");
-    expect(ui.container.textContent).not.toContain(TAIL);
+    const triggers = ui.container.querySelectorAll("[data-slot=work-drawer-trigger]");
+    expect(triggers.length).toBe(2);
+    fireEvent.click(triggers[1]!);
+    await waitFor(() => expect(calls).toEqual([["u2"]]));
+    const contents = ui.container.querySelectorAll("[data-slot=work-drawer-content]");
+    fireEvent.click(contents[contents.length - 1]!.querySelector("button")!);
+    expect(ui.container.textContent).not.toContain(`${TAIL}-u2`);
     release();
-    await waitFor(() => expect(ui.container.textContent).toContain(TAIL));
-    expect(ui.container.textContent).not.toContain("Open the work steps to load it");
+    await waitFor(() => expect(ui.container.textContent).toContain(`${TAIL}-u2`));
+    expect(calls).toEqual([["u2"]]);
   });
 
-  test("a turn read whole never reads again", async () => {
+  test("a turn read whole never reads", async () => {
     calls.length = 0;
-    const ui = draw(false);
+    const ui = draw(viewOfTranscript(turn(false)));
     fireEvent.click(ui.container.querySelector("[data-slot=work-drawer-trigger]")!);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls).toEqual([]);
+  });
+});
+
+describe("whole results laid over a clipped view", () => {
+  test("a tool read whole loses its clip; the turn stays clipped while another tool is", () => {
+    const view = twoGroups();
+    const half = withWholeResults(view, [{ toolUseId: "u1", output: WHOLE, isError: true }]);
+    expect(half.tools["c1"]).toMatchObject({ output: WHOLE, isError: true });
+    expect(half.tools["c1"]!.outputBytes).toBeUndefined();
+    expect(half.clipped).toBe(true);
+    const all = withWholeResults(half, [{ toolUseId: "u2", output: WHOLE, isError: false }]);
+    expect(all.clipped).toBe(false);
   });
 });

@@ -55,6 +55,34 @@ export function workOf(view: TurnView): TurnWork {
   return { placements, final, steps, phase: phaseOf(view, steps) };
 }
 
+/** A part is folded into a work drawer: placed in the drawer, or (while the turn works) the answer still being written. */
+export const foldedAt = (work: TurnWork, index: number): boolean => work.placements[index] === Placement.Drawer || (work.phase === WorkPhase.Working && work.placements[index] === Placement.Final);
+
+/** One work drawer: the run of folded parts that starts at part `at`. Its drawer id is `<turn id>:<at>`. */
+export type FoldedGroup = { readonly at: number; readonly length: number };
+
+/** The work drawers of a turn, in order: each is a maximal run of contiguous folded parts. */
+export function foldedGroups(work: TurnWork): readonly FoldedGroup[] {
+  const groups: { at: number; length: number }[] = [];
+  work.placements.forEach((_, index) => {
+    if (!foldedAt(work, index)) return;
+    const last = groups[groups.length - 1];
+    if (last !== undefined && last.at + last.length === index) last.length += 1;
+    else groups.push({ at: index, length: 1 });
+  });
+  return groups;
+}
+
+/** The tool use ids of the clipped tool results inside one group: what its drawer must load when it opens. */
+export function clippedIdsOf(view: TurnView, group: FoldedGroup): readonly string[] {
+  const ids: string[] = [];
+  for (const part of view.parts.slice(group.at, group.at + group.length)) {
+    const tool = part.kind === "tool" ? view.tools[part.callId] : undefined;
+    if (tool?.outputBytes !== undefined) ids.push(tool.toolUseId);
+  }
+  return ids;
+}
+
 function phaseOf(view: TurnView, steps: number): WorkPhase {
   if (view.live) return view.state === TurnStage.Pending ? WorkPhase.Queued : WorkPhase.Working;
   return steps > 0 ? WorkPhase.Worked : WorkPhase.Plain;

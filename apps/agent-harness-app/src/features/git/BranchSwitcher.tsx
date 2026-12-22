@@ -1,5 +1,7 @@
-import { CheckIcon, ChevronDownIcon, FolderOpenIcon, GitBranchIcon } from "lucide-react";
-import { useRef } from "react";
+import { isAgentError } from "@agent-harness/client-sdk";
+import { useQueryClient } from "@tanstack/react-query";
+import { CheckIcon, ChevronDownIcon, FolderOpenIcon, GitBranchIcon, PlusIcon } from "lucide-react";
+import { useReducer, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { FadeText } from "@/components/ui/fade-text";
@@ -9,8 +11,14 @@ import { Spinner } from "@/components/ui/spinner";
 
 import { GitBranchEventKind, GitBranchPhase, DETACHED_LABEL, NO_BRANCHES_TEXT, SEARCH_BRANCHES_TEXT, gitBranchChipView } from "../chat/GitBranchChipState";
 import type { GitBranches } from "../chat/useGitBranches";
+import { gitActions } from "../../client/Git";
+import type { GitTarget } from "../../client/Git";
+import { useClient } from "../../client/ClientProvider";
+import { keys } from "../../client/Query";
+import { messageOf } from "../../lib/Errors";
 import { native } from "../../native/Native";
 import { checkoutPathKey, pathLabel, useProjectWorkspaceList } from "../workspaces/ProjectCheckouts";
+import { BranchCreateEventKind, BranchCreatePhase, INITIAL_BRANCH_CREATE, gitFailureText, reduceBranchCreate } from "./GitPanelState";
 
 export const PROJECT_CHECKOUT_LABEL = "Project checkout";
 export const NOT_CHECKED_OUT_LABEL = "Not checked out";
@@ -20,12 +28,19 @@ export function checkoutLocation(path: string | null, workspaces: ReadonlyMap<st
   return workspaces.get(checkoutPathKey(path)) ?? (current ? PROJECT_CHECKOUT_LABEL : pathLabel(path));
 }
 
-export function BranchSwitcher({ projectId, branches, repoPath }: {
+export const CREATE_BRANCH_TEXT = "Create branch…";
+export const NEW_BRANCH_NAME_TEXT = "New branch name";
+
+export function BranchSwitcher({ projectId, target, branches, repoPath }: {
   readonly projectId: string;
+  readonly target: GitTarget;
   readonly branches: GitBranches;
   readonly repoPath: string | null;
 }) {
   const search = useRef<HTMLInputElement>(null);
+  const client = useClient();
+  const queries = useQueryClient();
+  const [creating, dispatchCreate] = useReducer(reduceBranchCreate, INITIAL_BRANCH_CREATE);
   const workspaces = useProjectWorkspaceList(projectId).data;
   const places = new Map((workspaces?.items ?? []).flatMap((workspace) =>
     workspace.repos.filter((repo) => repo.worktree ?? repo.kind === "git").map((repo) => [checkoutPathKey(repo.path), workspace.name] as const),
@@ -38,6 +53,19 @@ export function BranchSwitcher({ projectId, branches, repoPath }: {
   }
   const label = repo.current ?? DETACHED_LABEL;
   const rows = view.repos.find((one) => one.path === repo.path)?.rows ?? [];
+  const create = (): void => {
+    if (creating.phase === BranchCreatePhase.Creating || creating.name.trim() === "") return;
+    const name = creating.name.trim();
+    dispatchCreate({ kind: BranchCreateEventKind.Submitted });
+    gitActions(client, target, repo.path).createBranch(name, { checkout: true }).then(
+      () => {
+        dispatchCreate({ kind: BranchCreateEventKind.Created });
+        dispatch({ kind: GitBranchEventKind.Closed });
+        return Promise.all([queries.invalidateQueries({ queryKey: keys.sessions.all }), queries.invalidateQueries({ queryKey: keys.projects.all }), queries.invalidateQueries({ queryKey: keys.git.all })]);
+      },
+      (error: unknown) => dispatchCreate({ kind: BranchCreateEventKind.Failed, message: gitFailureText(isAgentError(error) ? error.code : null, messageOf(error)) }),
+    );
+  };
   const byName = new Map(repo.branches.map((row) => [row.name, row] as const));
   return (
     <Popover open={state.phase !== GitBranchPhase.Closed} onOpenChange={(open) => dispatch({ kind: open ? GitBranchEventKind.Opened : GitBranchEventKind.Closed })}>
@@ -78,6 +106,16 @@ export function BranchSwitcher({ projectId, branches, repoPath }: {
             })}
           </ul>
         )}
+        <form className="flex flex-col gap-1 border-t p-2" aria-label={CREATE_BRANCH_TEXT} onSubmit={(event) => { event.preventDefault(); create(); }}>
+          <div className="flex items-center gap-1">
+            <Input placeholder={NEW_BRANCH_NAME_TEXT} aria-label={NEW_BRANCH_NAME_TEXT} value={creating.name} aria-invalid={creating.phase === BranchCreatePhase.Failed || undefined}
+              onChange={(event) => dispatchCreate({ kind: BranchCreateEventKind.NameChanged, name: event.target.value })} />
+            <Button type="submit" size="sm" variant="outline" className="h-(--chrome-control-height) shrink-0 gap-1" disabled={creating.phase === BranchCreatePhase.Creating || creating.name.trim() === ""}>
+              {creating.phase === BranchCreatePhase.Creating ? <Spinner aria-label="Creating" /> : <PlusIcon aria-hidden />}{CREATE_BRANCH_TEXT}
+            </Button>
+          </div>
+          {creating.phase === BranchCreatePhase.Failed ? <p role="alert" className="text-xs text-destructive">{creating.message}</p> : null}
+        </form>
         {view.error === null ? null : <div role="alert" className="border-t px-3 py-2 text-xs text-destructive">{view.error}</div>}
       </PopoverContent>
     </Popover>

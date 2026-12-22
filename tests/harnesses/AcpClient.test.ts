@@ -35,7 +35,7 @@ function harnessOver(script: PeerStep[], extra: { cancelTimeoutMs?: number } = {
 }
 
 const user = AiMessageSchema.parse({ id: "u1", role: "user", content: [{ kind: "text", text: "hello" }] });
-const context = { settings: { modelId: "grok-test" }, system: null, messages: [user], turn: { messages: [user] } } as unknown as AiAgentContext;
+const context = { settings: { modelId: "grok-test" }, system: null, messages: [user], availableSummaries: [], turn: { messages: [user] } } as unknown as AiAgentContext;
 const stepOf = (approver: ((ask: unknown) => Promise<boolean>) | null): IAiHarnessServices =>
   ({
     toolset: { specs: new Map(), enabled: [] },

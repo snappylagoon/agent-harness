@@ -1,7 +1,9 @@
 # Compaction: keeping a conversation inside its model's window
 
-What exists, the rules it follows, how to configure it, and what is not done. The code is `Summarize`
-(`packages/agent/src/default/nodes/Summarize.ts`); the scenarios are `tests/bdd/plugins/FullLoop/Compaction*.feature` and
+What exists, the rules it follows, how to configure it, and what is not done. Two operations share the work.
+`summaries.session` writes a summary (a checkpoint): it holds the model, the prompt and the budget. `compaction.context` decides when
+and how the model input shrinks: it holds no model and no prompt. The code is `Compact` (`packages/agent/src/default/nodes/Compact.ts`),
+which wraps `Summarize` (`packages/agent/src/default/nodes/Summarize.ts`); the scenarios are `tests/bdd/plugins/FullLoop/Compaction*.feature` and
 `tests/agent/Compaction.test.ts`.
 
 ## What it is
@@ -11,8 +13,10 @@ the earlier part of the conversation **in what the model is sent**. It never rew
 `user` message plus an `AiSummarized` record naming the messages it `covers`, and `toContext()` hides the covered messages and shows
 the summary where the first of them was. Ids, events and the audit trail do not change.
 
-A `Summarize` node sits in front of every arrival at `generate` (the first model call of a turn and the call after each tool
-batch). It does nothing until the size passes the threshold.
+A `Compact` node sits in front of every arrival at `generate` (the first model call of a turn and the call after each tool
+batch). It does nothing until the size passes the threshold. The rules below describe the summarising stage (stage 3, see
+[Stages](#stages-the-compact-node)) and the `Summarize` node. The records are two: `AiSummarized` (written by the summarizer;
+stored records and old summary runs stay readable) and `AiContextCompacted` (written by `Compact` when it applies a checkpoint or shrinks).
 
 ## The rules
 
@@ -126,7 +130,8 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 
 - Stage 1 applies the newest checkpoint whose covered messages all lie before the `keepRecentTurns` boundary and are not covered yet. It makes no call. A checkpoint in `availableSummaries` hides nothing until a record names it.
 - Stage 2 runs only with `prune_tool_outputs` (default off): it cuts tool results older than the recent batches (shared cutter in `engine/Shrink.ts`, also used by the context-window retry) and drops repeated skill payloads. The turn in flight is never touched.
-- Checkpoints bind at turn start (the turn has generated nothing yet), or mid-turn when the window itself is at risk (`bindCheckpoints`).
+- Checkpoints bind at turn start (the turn has generated nothing yet). The only mid-turn bind is a window-safety compaction, when the size is over the hard limit of the window (`bindCheckpoints`).
+- Phase 2 (checkpoints) changes nothing the model sees: a stored checkpoint hides nothing until an `AiContextCompacted` record names it.
 
 ### How the host wires it
 
@@ -214,7 +219,15 @@ When a turn closes (`TurnClose.close`), `decideCheckpoint` compares the counters
 
 `runCheckpointJob` follows `runSessionOperationApart`: gather in a unit, make the summary with no unit held (chaining `<previous_summary>` from the newest checkpoint), then in a unit store one row (trigger `cadence`, revision = latest + 1) only if the newest turn of the timeline is still the one it started from. A moved head, a cancelled job or a failure drops the result: no row is written. It journals no `AiSummarized` message, makes no operation run and never throws into the turn; a failure is logged. One job runs per session and timeline (`reduceCheckpointJob`: Idle, Running with the head id; duplicate and stale events change nothing).
 
+## Settings: read fallback
+
+`strategy` (`window` or `summarize`) and `window_tokens` moved from `summaries.session` to `compaction.context`. Stored settings stay readable: when `operations.compaction` has no value, the old fields under `operations.summaries` (aspect or `session` operation) are read (`compactionFromLegacy`). A write goes to `operations.compaction` only. The model, prompt and budget never moved.
+
 ## Not done
+
+- **The host does not set `SessionEnv.startCheckpoint`.** The cadence job exists and is tested, but no host starts it, so no checkpoint is made in the background yet.
+- **No bus event for checkpoints.** A stored checkpoint publishes nothing on the event bus.
+- **No `PostCompact` hook for `AiContextCompacted`.** The hook fires only from the `summaries.session` `operation.completed` event.
 
 - **A real tokenizer.** The seam exists and the default is better than four characters a token, but it is still an estimate; the
   provider's count of the last call is the only exact number, and it is one call stale.

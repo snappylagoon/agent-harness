@@ -1,9 +1,10 @@
 import { cn } from "cn";
-import { BotIcon, Loader2Icon } from "lucide-react";
+import { BotIcon } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import type { ReactNode } from "react";
 
+import { Spinner } from "@/components/ui/spinner";
 import { CollapsibleContent } from "@/components/ui/collapsible";
 import { TraceCollapsible, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { TurnStage } from "../../feed/TurnStage";
@@ -150,7 +151,7 @@ function WorkingSpinner({ view, harnessName }: { readonly view: TurnView; readon
   const status = turnSpinnerStatus(view, harnessName);
   return (
     <div data-slot="turn-spinner-row" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2Icon aria-label={status.aria} role="status" data-slot="turn-spinner" className="size-4 shrink-0 motion-safe:animate-spin" />
+      <Spinner aria-label={status.aria} data-slot="turn-spinner" />
       <span aria-hidden="true">{status.label}</span>
     </div>
   );

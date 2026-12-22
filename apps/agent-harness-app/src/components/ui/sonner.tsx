@@ -2,9 +2,10 @@
 
 import { useEffect } from "react"
 
+import { Spinner } from "./spinner"
 import { useTheme } from "@/features/theme/ThemeProvider"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon, XIcon } from "lucide-react"
+import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, XIcon } from "lucide-react"
 
 const INTERACTIVE = "a, button, input, select, textarea, summary, [role=button], [role=link]"
 
@@ -63,7 +64,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           <OctagonXIcon className="size-4" />
         ),
         loading: (
-          <Loader2Icon className="size-4 animate-spin" />
+          <Spinner decorative />
         ),
       }}
       style={

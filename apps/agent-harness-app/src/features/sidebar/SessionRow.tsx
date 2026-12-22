@@ -1,7 +1,8 @@
 import { FadeText } from "@/components/ui/fade-text";
+import { Spinner } from "@/components/ui/spinner";
 import { isCouncilConversation } from "@agent-harness/plugin-council/Ui";
 import { cn } from "cn";
-import { Loader2Icon, ShieldQuestionIcon, UsersIcon } from "lucide-react";
+import { ShieldQuestionIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { ATTENTION_TEXT, AttentionState } from "../attention/Attention";
@@ -45,7 +46,7 @@ function RowStatus({ indicator }: { indicator: RowIndicator }) {
   return (
     <span data-slot="session-status" data-status={indicator} role="img" aria-label={label} title={label} className="inline-flex size-4 shrink-0 items-center justify-center">
       {indicator === RowIndicator.Working ? (
-        <Loader2Icon data-slot="session-working" aria-hidden="true" className="size-3.5 text-muted-foreground motion-safe:animate-spin" />
+        <Spinner decorative data-slot="session-working" className="size-3.5 text-muted-foreground" />
       ) : (
         <StateDot state={AttentionState.DoneUnseen} />
       )}

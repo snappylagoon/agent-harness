@@ -378,8 +378,8 @@ export function composerTests(): void {
         expect(meter.parentElement === selector.parentElement).toBe(true);
         expect(order(meter, selector)).toBe(true);
       }
-      expect(chip.textContent).toContain("agent-harness");
-      expect(chip.getAttribute("aria-label")).toContain(String.raw`C:\Demo\Projects\agent-harness`);
+      expect(chip.textContent).toContain("library");
+      expect(chip.getAttribute("aria-label")).toContain(String.raw`C:\Demo\Projects\library`);
       fireEvent.click(chip);
       await waitFor(() => body().getByRole("dialog", { name: "Folders for this chat" }));
       expect(window.location.hash).not.toContain("settings");

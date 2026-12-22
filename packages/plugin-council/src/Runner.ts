@@ -5,7 +5,7 @@ import { AiAnswerSchema, checkAnswer, type AiQuestionAsk } from "@agent-harness/
 import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
 import { z } from "zod";
 
-import { builtInPreset, COUNCIL_CONTEXT_LIMIT, DEFAULT_WRAP_UP_SECONDS, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, memberReadOnly, sessionRosterSchema, usesNativeHarness } from "./Config";
+import { builtInPreset, COUNCIL_CONTEXT_LIMIT, DEFAULT_WRAP_UP_SECONDS, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, memberIsolation, memberReadOnly, sessionRosterSchema, usesNativeHarness } from "./Config";
 import type { CouncilReference, CouncilSessionRoster, Member } from "./Config";
 import type { CouncilBrief, CouncilPort } from "./Port";
 import { CouncilQuestionStatus, MemberStatus, RunEventKind, RunPhase, stepRun } from "./Run";
@@ -138,7 +138,7 @@ export class CouncilRunner {
       const run: StoredRun = {
         id: requestId ?? newId(),
         preset: {
-          ...base, count, members, readOnly: roster.readOnly,
+          ...base, count, members, readOnly: roster.readOnly, isolation: roster.isolation,
           instructions: roster.synthesisInstructions ?? base.instructions,
           sharedInstructions: roster.sharedInstructions ?? base.sharedInstructions,
           minimumReplies: Math.min(count, roster.minimumReplies ?? base.minimumReplies),
@@ -160,7 +160,7 @@ export class CouncilRunner {
         return run.id;
       }
       const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve(), changed: new Set() };
-      this.launch(active, release, () => this.deliberate(port, active, chairTurn), settled);
+      this.launch(port, active, release, () => this.deliberate(port, active, chairTurn), settled);
       return run.id;
     } catch (error) {
       release();
@@ -187,13 +187,13 @@ export class CouncilRunner {
     return true;
   }
 
-  private launch(active: ActiveRun, release: () => void, work: () => Promise<void>, done?: (state: RunState) => void): void {
+  private launch(port: CouncilPort, active: ActiveRun, release: () => void, work: () => Promise<void>, done?: (state: RunState) => void): void {
     this.active.set(active.run.id, active);
     setImmediate(() => {
       void work().catch(async (error: unknown) => {
         console.warn(`Council run ${active.run.id} failed`, error);
         await this.transition(active, { kind: RunEventKind.WorkerLost });
-      }).catch(() => undefined).finally(() => {
+      }).catch(() => undefined).then(() => port.release?.({ runId: active.run.id })).catch(() => undefined).finally(() => {
         this.active.delete(active.run.id);
         release();
         done?.(active.run.state);
@@ -296,7 +296,7 @@ export class CouncilRunner {
       try {
         const reply = await withAbort(signal, () => port.invoke({
           runId: run.id, origin: brief.origin, member, signal, prompt,
-          readOnly: memberReadOnly(member, preset.readOnly),
+          readOnly: memberReadOnly(member, preset.readOnly), isolation: memberIsolation(member, preset.isolation),
           ...(preset.wrapUpSeconds === undefined ? {} : { wrapUpSeconds: preset.wrapUpSeconds }),
           callId: `${run.id}:member:${index}`,
           onSession: (childSessionId) => {
@@ -351,7 +351,11 @@ export class CouncilRunner {
     const reports = members.map((result, index) => ({
       member: run.preset.members[index]?.role ?? `Member ${index + 1}`,
       status: result.status,
-      ...(result.status === MemberStatus.Completed ? { reply: result.reply.text } : {}),
+      ...(result.status === MemberStatus.Completed ? {
+        reply: result.reply.text,
+        ...(result.reply.changedFiles?.length ? { changed_files: result.reply.changedFiles } : {}),
+        ...(result.reply.warning === undefined ? {} : { warning: result.reply.warning }),
+      } : {}),
     }));
     return JSON.stringify({ question: run.focus, ...(context === "" ? {} : { context }), reports });
   }

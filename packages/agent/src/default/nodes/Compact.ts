@@ -1,4 +1,4 @@
-import { OPERATIONS, aiMessageExtensions, type AiMessage } from "@agent-harness/core";
+import { APPLY_CHECKPOINTS, OPERATIONS, aiMessageExtensions, type AiMessage, type ApplyCheckpoints } from "@agent-harness/core";
 import { AiNode, AiNodeOutput, AiOutcome } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import type { AiGraphStep } from "../../engine/Step";
@@ -15,6 +15,7 @@ import {
   stepMessage,
 } from "../../records/Messages";
 import { KEEP_RECENT_BATCHES } from "../Defaults";
+import { CHECKPOINT_DECISION, shouldApplyCheckpoint } from "./CompactPolicy";
 import { AiRead, messagesRead } from "./Read";
 import { capSpent, resolveOperation } from "./SideCall";
 import { Summarize } from "./Summarize";
@@ -40,6 +41,8 @@ export const CompactEvent = {
   SummarizerOk: "summarizer_ok",
   SummarizerError: "summarizer_error",
   NothingToSummarise: "nothing_to_summarise",
+  CadenceDue: "cadence_due",
+  CadenceEmpty: "cadence_empty",
 } as const;
 export type CompactEvent = (typeof CompactEvent)[keyof typeof CompactEvent];
 
@@ -53,8 +56,10 @@ const E = CompactEvent;
  * |------------------|----------------------------------------|------------------|
  * | measuring        | size_under                             | under_threshold  |
  * | measuring        | size_over                              | still_over       |
+ * | measuring        | cadence_due (under threshold, policy)  | still_over       |
  * | still_over       | checkpoint_applied / pruned            | checkpoint_ready |
  * | still_over       | nothing_to_apply                       | gap              |
+ * | still_over       | cadence_empty (cadence: no call, no prune) | done         |
  * | checkpoint_ready | size_under                             | done             |
  * | checkpoint_ready | size_over                              | still_over       |
  * | gap              | summarizer_ok / nothing_to_summarise   | done             |
@@ -63,8 +68,11 @@ const E = CompactEvent;
 export function nextCompactState(state: CompactState, event: CompactEvent): CompactState {
   switch (state) {
     case S.Measuring:
-      return event === E.SizeUnder ? S.UnderThreshold : event === E.SizeOver ? S.StillOver : state;
+      return event === E.SizeUnder ? S.UnderThreshold : event === E.SizeOver || event === E.CadenceDue ? S.StillOver : state;
     case S.StillOver:
+      if (event === E.CadenceEmpty) {
+        return S.Done;
+      }
       return event === E.CheckpointApplied || event === E.Pruned ? S.CheckpointReady : event === E.NothingToApply ? S.Gap : state;
     case S.CheckpointReady:
       return event === E.SizeUnder ? S.Done : event === E.SizeOver ? S.StillOver : state;
@@ -94,6 +102,8 @@ export type CompactOptions = NonNullable<ConstructorParameters<typeof Summarize>
   readonly pruneToolOutputs?: boolean;
   /** Stage 1 may bind a stored checkpoint (at turn start, or when the window is at risk). Default on. */
   readonly bindCheckpoints?: boolean;
+  /** When a ready checkpoint is bound: on_threshold (only over the threshold) or on_cadence (also under it, at turn start). Default on_threshold. */
+  readonly applyCheckpoints?: ApplyCheckpoints;
 };
 
 /**
@@ -103,12 +113,14 @@ export type CompactOptions = NonNullable<ConstructorParameters<typeof Summarize>
 export class Compact extends AiNode {
   readonly pruneToolOutputs: boolean;
   readonly bindCheckpoints: boolean;
+  readonly applyCheckpoints: ApplyCheckpoints;
   readonly summarizer: Summarize;
 
   constructor(options: CompactOptions = {}) {
     super(options.name ?? OPERATIONS["summaries.session"].id);
     this.pruneToolOutputs = options.pruneToolOutputs ?? false;
     this.bindCheckpoints = options.bindCheckpoints ?? true;
+    this.applyCheckpoints = options.applyCheckpoints ?? APPLY_CHECKPOINTS.OnThreshold;
     this.summarizer = new Summarize(options);
   }
 
@@ -120,7 +132,11 @@ export class Compact extends AiNode {
     }
     const over = await summarizer.threshold(context, step.generator);
     const fits = (ctx: AiAgentContext): boolean => over !== null && summarizer.size(ctx) <= over;
-    let state: CompactState = nextCompactState(CompactState.Measuring, fits(context) ? CompactEvent.SizeUnder : CompactEvent.SizeOver);
+    const cadence = fits(context) && (await this.cadenceDue(context, over, step));
+    let state: CompactState = nextCompactState(
+      CompactState.Measuring,
+      cadence ? CompactEvent.CadenceDue : fits(context) ? CompactEvent.SizeUnder : CompactEvent.SizeOver,
+    );
     const emitted: AiMessage[] = [];
     const tried = { checkpoint: false, prune: false };
     while (state === CompactState.StillOver) {
@@ -135,7 +151,7 @@ export class Compact extends AiNode {
           event = CompactEvent.CheckpointApplied;
         }
       }
-      if (fields === null && this.pruneToolOutputs && !tried.prune) {
+      if (fields === null && this.pruneToolOutputs && !tried.prune && !cadence) {
         tried.prune = true;
         fields = this.shrunk(context);
         event = CompactEvent.Pruned;
@@ -148,7 +164,7 @@ export class Compact extends AiNode {
         context = aiAgentContextAppended(context, staged);
         emitted.push(staged);
       } else {
-        event = CompactEvent.NothingToApply;
+        event = cadence ? CompactEvent.CadenceEmpty : CompactEvent.NothingToApply;
       }
       state = nextCompactState(state, event);
       if (state === CompactState.CheckpointReady) {
@@ -173,8 +189,34 @@ export class Compact extends AiNode {
     if (!this.bindCheckpoints) {
       return false;
     }
-    const generated = context.turn.messages.some((message) => aiMessageExtensions(message, AiGeneratedExtension).length > 0);
-    return !generated || size > hardLimit;
+    return !this.generated(context) || size > hardLimit;
+  }
+
+  /** Under the threshold, at turn start, the cadence policy may still bind a ready checkpoint (never a call, never a prune). */
+  private async cadenceDue(context: AiAgentContext, over: number | null, step: AiGraphStep): Promise<boolean> {
+    if (!this.bindCheckpoints || this.applyCheckpoints !== APPLY_CHECKPOINTS.OnCadence) {
+      return false;
+    }
+    const ready = this.readyCheckpoint(context, over);
+    if (ready === null) {
+      return false;
+    }
+    const size = this.summarizer.size(context);
+    return (
+      shouldApplyCheckpoint({
+        policy: this.applyCheckpoints,
+        size,
+        over,
+        atTurnStart: !this.generated(context),
+        coveredTurns: ready.checkpoint.coveredTurnIds.length,
+        keepRecentTurns: this.summarizer.keepRecentTurns,
+        windowAtRisk: size > (await this.hardLimit(context, step)),
+      }) === CHECKPOINT_DECISION.Apply
+    );
+  }
+
+  private generated(context: AiAgentContext): boolean {
+    return context.turn.messages.some((message) => aiMessageExtensions(message, AiGeneratedExtension).length > 0);
   }
 
   private async hardLimit(context: AiAgentContext, step: AiGraphStep): Promise<number> {

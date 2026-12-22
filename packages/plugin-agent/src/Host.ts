@@ -23,8 +23,8 @@ import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO } from "@agent-harne
 import { Compact, GENERATE } from "@agent-harness/agent/default/nodes/index";
 import type { AiTokenCounter } from "@agent-harness/core/Tokens";
 import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/harness/Internal";
-import { OPERATIONS } from "@agent-harness/core";
-import type { McpLoading } from "@agent-harness/core";
+import { APPLY_CHECKPOINTS, OPERATIONS } from "@agent-harness/core";
+import type { ApplyCheckpoints, McpLoading } from "@agent-harness/core";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { AiPromptSchema } from "@agent-harness/core/Prompt";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
@@ -119,6 +119,7 @@ export interface IRegistryCompaction {
   readonly keepRecentBatches?: number | null;
   readonly counter?: AiTokenCounter | null;
   readonly pruneToolOutputs?: boolean;
+  readonly applyCheckpoints?: ApplyCheckpoints;
 }
 
 export function compactedLoop(compaction: IRegistryCompaction = {}): AiGraph {
@@ -132,6 +133,7 @@ export function compactedLoop(compaction: IRegistryCompaction = {}): AiGraph {
         keepRecentBatches: compaction.keepRecentBatches === undefined ? KEEP_RECENT_BATCHES : compaction.keepRecentBatches,
         counter: compaction.counter ?? null,
         pruneToolOutputs: compaction.pruneToolOutputs ?? false,
+        applyCheckpoints: compaction.applyCheckpoints ?? APPLY_CHECKPOINTS.OnThreshold,
         name: "compaction",
       }),
     )

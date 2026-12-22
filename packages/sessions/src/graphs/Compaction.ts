@@ -3,7 +3,7 @@ import { defaultGraph } from "@agent-harness/agent/default/graphs/index";
 import { Afterwards, CatalogCheck, Compact, FactExtraction, GENERATE, MemoryRecall, TurnSummary } from "@agent-harness/agent/default/nodes/index";
 import { isFinalAnswer } from "@agent-harness/agent/default/Rules";
 import { operationSettings, type AiGraph, END, to } from "@agent-harness/agent";
-import { OPERATIONS } from "@agent-harness/core";
+import { APPLY_CHECKPOINTS, OPERATIONS } from "@agent-harness/core";
 import { HistoryStrategy } from "../records/Settings";
 import type { SessionConfig } from "../records/Settings";
 import { memoryRecall } from "../SettingsLadder";
@@ -33,6 +33,7 @@ export function compactionNode(config: SessionConfig): Compact | null {
     keepRecentTurns: Math.max(1, options.keep_recent_turns ?? KEEP_RECENT_TURNS),
     keepRecentBatches: options.keep_recent_batches || KEEP_RECENT_BATCHES,
     pruneToolOutputs: options.prune_tool_outputs ?? false,
+    applyCheckpoints: options.apply_checkpoints ?? APPLY_CHECKPOINTS.OnThreshold,
     name: "compaction",
   });
 }

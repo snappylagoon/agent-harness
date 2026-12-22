@@ -10,7 +10,8 @@ import { MessageScrollerContent, MessageScrollerItem } from "@agent-harness/app/
 import { TranscriptScroller } from "@agent-harness/app/features/chat/TranscriptScroller";
 import { TurnCard } from "@agent-harness/app/features/chat/TurnCard";
 import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
-import { isDrawerTopAboveViewport, workDrawerScrollTop } from "@agent-harness/app/features/chat/WorkDrawerSticky";
+import { ANIMATED_PANEL } from "@agent-harness/app/features/chat/WorkDrawer";
+import { DRAWER_ANIMATION_MS, holdScrollAnchor, isDrawerTopAboveViewport, workDrawerScrollTop } from "@agent-harness/app/features/chat/WorkDrawerSticky";
 import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
@@ -88,6 +89,33 @@ describe("work drawer sticky math", () => {
     expect(isDrawerTopAboveViewport(63, 40, 24)).toBe(false);
     expect(isDrawerTopAboveViewport(64, 40, 24)).toBe(false);
     expect(isDrawerTopAboveViewport(100, 40, 24)).toBe(false);
+  });
+});
+
+describe("the scroll anchoring of the transcript during a drawer's open or close", () => {
+  const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+  test("is off while the panel animates and on again after", async () => {
+    const viewport = document.createElement("div");
+    holdScrollAnchor(viewport);
+    expect(viewport.style.overflowAnchor).toBe("none");
+    await sleep(DRAWER_ANIMATION_MS + 150);
+    expect(viewport.style.overflowAnchor).toBe("");
+  });
+
+  test("a second toggle inside the hold keeps it off for a full new hold", async () => {
+    const viewport = document.createElement("div");
+    holdScrollAnchor(viewport);
+    await sleep(DRAWER_ANIMATION_MS);
+    holdScrollAnchor(viewport);
+    await sleep(DRAWER_ANIMATION_MS);
+    expect(viewport.style.overflowAnchor).toBe("none");
+    await sleep(200);
+    expect(viewport.style.overflowAnchor).toBe("");
+  });
+
+  test("the panel transition is as long as the hold assumes", () => {
+    expect(ANIMATED_PANEL).toContain(`duration-${DRAWER_ANIMATION_MS}`);
   });
 });
 

@@ -6,6 +6,26 @@ import { HeaderPosition, headerPosition } from "../markdown/HeaderPosition";
 
 const VIEWPORT_SELECTOR = "[data-slot=message-scroller-viewport]";
 
+/** The height transition of a drawer panel (`ANIMATED_PANEL` in `WorkDrawer.tsx` spells the same number as `duration-200`). */
+export const DRAWER_ANIMATION_MS = 200;
+const ANCHOR_HOLD_MS = DRAWER_ANIMATION_MS + 100;
+const anchorHolds = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+
+/**
+ * Turns the browser's scroll anchoring off for the length of a drawer's open or close.
+ * While the panel grows, Chrome picks a node below it as the anchor and scrolls to keep that node still: the drawer header and the message above it
+ * then slide up by the growth, and slide back when it closes. The anchoring stays on the rest of the time, where it keeps the view still when older turns are added above.
+ */
+export function holdScrollAnchor(viewport: HTMLElement): void {
+  const pending = anchorHolds.get(viewport);
+  if (pending !== undefined) clearTimeout(pending);
+  viewport.style.overflowAnchor = "none";
+  anchorHolds.set(viewport, setTimeout(() => {
+    viewport.style.removeProperty("overflow-anchor");
+    anchorHolds.delete(viewport);
+  }, ANCHOR_HOLD_MS));
+}
+
 export function workDrawerScrollTop(
   drawerRectTop: number,
   viewportRectTop: number,
@@ -115,9 +135,10 @@ export function useStickyWorkDrawer(open: boolean): {
   }, [open]);
 
   const onOpenChange = (next: boolean, setOpen: (value: boolean) => void): void => {
+    const root = rootRef.current;
+    const viewport = root === null ? null : findWorkDrawerViewport(root);
+    if (viewport !== null) holdScrollAnchor(viewport);
     if (!next && open) {
-      const root = rootRef.current;
-      const viewport = root === null ? null : findWorkDrawerViewport(root);
       if (root !== null && viewport !== null) {
         const paddingTop = Number.parseFloat(getComputedStyle(viewport).paddingTop) || 0;
         const viewTop = viewport.getBoundingClientRect().top;

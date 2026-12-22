@@ -20,12 +20,20 @@ import { useStickyWorkDrawer } from "./WorkDrawerSticky";
 import { useFadeScroll } from "../../lib/useFadeScroll";
 
 
-const STICKY_TRIGGER = "data-[stuck=true]:sticky data-[stuck=true]:z-20 data-[stuck=true]:bg-background data-[stuck=true]:py-1.5 data-[stuck=true]:rounded-none data-[header-position=sticky]:shadow-[0_1px_0_var(--border)]";
+/**
+ * The header has the same box open and closed: `py-1.5` is always there and `-my-1.5` takes it back out of the layout.
+ * Padding that appeared only when the drawer opened made the header taller, and the browser's scroll anchoring then moved the whole transcript by the difference.
+ */
+const STICKY_TRIGGER = "-my-1.5 py-1.5 data-[stuck=true]:sticky data-[stuck=true]:z-20 data-[stuck=true]:bg-background data-[stuck=true]:rounded-none data-[header-position=sticky]:shadow-[0_1px_0_var(--border)]";
 
-/** An open drawer is never taller than the free area above the composer; its steps scroll inside. */
-const CAPPED_DRAWER = "data-[open=true]:flex data-[open=true]:max-h-(--transcript-avail) data-[open=true]:flex-col";
-const CAPPED_CONTENT = "flex min-h-0 min-w-0 flex-1 flex-col";
-const CAPPED_STEPS = "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-2";
+/**
+ * The panel opens and closes by its height (`--collapsible-panel-height` is `auto` while it rests, so the steps can still grow).
+ * The cap sits on the steps list, not on a flex chain above it: a list that may shrink measures as empty while the panel is still 0 tall, and the open would not animate.
+ * The cap is the free area above the composer, less the header row.
+ * `duration-200` is `DRAWER_ANIMATION_MS`: the transcript holds its scroll anchoring that long (`holdScrollAnchor`).
+ */
+export const ANIMATED_PANEL = "min-w-0 overflow-hidden h-(--collapsible-panel-height) transition-[height] duration-200 ease-out motion-reduce:transition-none data-starting-style:h-0 data-ending-style:h-0";
+const CAPPED_STEPS = "flex max-h-[calc(var(--transcript-avail)-1.5rem)] min-w-0 flex-col gap-2 overflow-y-auto pt-2";
 const AT_BOTTOM = 8;
 
 /** While the work runs, keep the newest step in view inside the capped drawer, unless the reader scrolled up. */
@@ -98,7 +106,6 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
       data-slot="work-drawer"
       data-open={open ? "true" : "false"}
       data-header-position={sticky.position}
-      className={CAPPED_DRAWER}
     >
       <TraceCollapsibleTrigger
         ref={sticky.triggerRef}
@@ -113,7 +120,7 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
           <WorkingTitle span={span} activity={text} active={active} label={label} />
         </TraceLine>
       </TraceCollapsibleTrigger>
-      <CollapsibleContent data-slot="work-drawer-content" className={CAPPED_CONTENT}>
+      <CollapsibleContent data-slot="work-drawer-content" className={ANIMATED_PANEL}>
         <WorkSteps stepsRef={steps}>
           {children}
           {open && active ? <WorkingSpinner view={view} harnessName={harnessName} /> : null}
@@ -135,7 +142,6 @@ function WorkDrawer({ drawerId, span, settledAs, label, children }: { readonly d
       data-slot="work-drawer"
       data-open={open ? "true" : "false"}
       data-header-position={sticky.position}
-      className={CAPPED_DRAWER}
     >
       <TraceCollapsibleTrigger
         ref={sticky.triggerRef}
@@ -150,7 +156,7 @@ function WorkDrawer({ drawerId, span, settledAs, label, children }: { readonly d
           <TraceTitle>{label === undefined ? null : `${label} · `}{status}</TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
-      <CollapsibleContent data-slot="work-drawer-content" className={CAPPED_CONTENT}>
+      <CollapsibleContent data-slot="work-drawer-content" className={ANIMATED_PANEL}>
         <WorkSteps>
           {children}
         </WorkSteps>

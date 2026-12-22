@@ -17,6 +17,7 @@ import { useCouncilAvailable, useCouncilRuns } from "./useCouncil";
 
 const REPLY_STATUS = {
   [MemberStatus.Pending]: "Waiting for reply",
+  [MemberStatus.Completed]: "No reply saved",
   [MemberStatus.Failed]: "Failed",
   [MemberStatus.TimedOut]: "Timed out",
   [MemberStatus.Canceled]: "Canceled",

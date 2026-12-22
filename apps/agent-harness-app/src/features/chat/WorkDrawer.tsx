@@ -17,6 +17,7 @@ import type { TurnView } from "../../feed/TurnView";
 import { FINAL_ANCHOR } from "./TranscriptJump";
 import { setDrawerOpen, useDrawerOpen, useSecondClock } from "./WorkDrawerState";
 import { useStickyWorkDrawer } from "./WorkDrawerSticky";
+import { useFadeScroll } from "../../lib/useFadeScroll";
 
 
 const STICKY_TRIGGER = "data-[stuck=true]:sticky data-[stuck=true]:z-20 data-[stuck=true]:bg-background data-[stuck=true]:py-1.5 data-[stuck=true]:rounded-none data-[header-position=sticky]:shadow-[0_1px_0_var(--border)]";
@@ -43,6 +44,16 @@ function useFollowBottom(box: RefObject<HTMLDivElement | null>, enabled: boolean
     follow();
     return () => { node.removeEventListener("scroll", onScroll); changes?.disconnect(); sizes?.disconnect(); };
   }, [box, enabled]);
+}
+
+/** The scrolling list of steps: it feathers its top and bottom edges while there is more to see. */
+function WorkSteps({ stepsRef, children }: { readonly stepsRef?: RefObject<HTMLDivElement | null>; readonly children: ReactNode }): ReactNode {
+  const fade = useFadeScroll<HTMLDivElement>({ ref: stepsRef, gutter: "auto" });
+  return (
+    <div ref={fade.ref} onScroll={fade.onScroll} style={fade.style} {...fade.attributes} role="region" aria-label="Work steps" data-scrolling className={CAPPED_STEPS}>
+      {children}
+    </div>
+  );
 }
 
 /** The only part that ticks: a section that has ended is plain text and does not render every second. */
@@ -103,10 +114,10 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className={CAPPED_CONTENT}>
-        <div ref={steps} role="region" aria-label="Work steps" data-scrolling className={CAPPED_STEPS}>
+        <WorkSteps stepsRef={steps}>
           {children}
           {open && active ? <WorkingSpinner view={view} harnessName={harnessName} /> : null}
-        </div>
+        </WorkSteps>
       </CollapsibleContent>
     </TraceCollapsible>
   );
@@ -140,9 +151,9 @@ function WorkDrawer({ drawerId, span, settledAs, label, children }: { readonly d
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className={CAPPED_CONTENT}>
-        <div role="region" aria-label="Work steps" data-scrolling className={CAPPED_STEPS}>
+        <WorkSteps>
           {children}
-        </div>
+        </WorkSteps>
       </CollapsibleContent>
     </TraceCollapsible>
   );

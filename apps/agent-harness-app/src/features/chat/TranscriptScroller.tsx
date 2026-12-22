@@ -40,7 +40,8 @@ export const TRANSCRIPT_AVAIL = "--transcript-avail";
 export { useTranscriptJump } from "./TranscriptJump";
 
 const distanceOf = (viewport: HTMLElement): number => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
-const scrollableOf = (viewport: HTMLElement): boolean => viewport.scrollHeight - viewport.clientHeight > END_EDGE;
+const END_RETRY_FRAMES = 10;
+const scrollableOf =(viewport: HTMLElement): boolean => viewport.scrollHeight - viewport.clientHeight > END_EDGE;
 const JumpDirection = { Start: "start", End: "end" } as const;
 type JumpDirection = (typeof JumpDirection)[keyof typeof JumpDirection];
 type ScrollJump = { readonly direction: JumpDirection; readonly sequence: number };
@@ -207,7 +208,14 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     const toEnd = (): void => { node.scrollTo({ top: node.scrollHeight, behavior: "instant" }); previousTop.current = node.scrollTop; };
     toEnd();
     send({ type: FollowEventType.ScrollToEndSettled });
-    requestAnimationFrame(() => { if (distanceOf(node) > END_EDGE) toEnd(); });
+    // Rows below can still change height (lazy rows, the capped drawer, the reserved space): keep going to the end for a few frames.
+    let frames = END_RETRY_FRAMES;
+    const again = (): void => {
+      if (distanceOf(node) > END_EDGE) toEnd();
+      frames -= 1;
+      if (frames > 0) requestAnimationFrame(again);
+    };
+    requestAnimationFrame(again);
   }, [cancelByInput, send]);
 
   useEffect(() => {

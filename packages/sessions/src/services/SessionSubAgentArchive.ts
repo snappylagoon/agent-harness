@@ -1,6 +1,7 @@
 
 import { emitSessionEnd } from "../Hooks";
 import { SessionMoveKind, SessionState, SubAgentLifeEvent, subAgentLifeOf, subAgentLifeStep } from "../records";
+import { cancelSessionCheckpoint } from "./SessionCheckpoints";
 import { SUBAGENT_SESSION_TYPE, withState } from "./SessionSubAgents";
 import type { SessionEnv } from "./Support";
 
@@ -30,6 +31,7 @@ export async function archiveExpiredSubAgents(env: SessionEnv, input: ArchiveExp
     }
     if (await env.uow.sessions.move(session, SessionMoveKind.Close)) {
       emitSessionEnd(env, session, { reason: "closed", fromState: SessionState.Active, toState: SessionState.Closed });
+      cancelSessionCheckpoint(session);
       archived.push(session.id);
     }
   }

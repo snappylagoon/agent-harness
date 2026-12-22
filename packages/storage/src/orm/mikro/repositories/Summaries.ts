@@ -1,9 +1,12 @@
 
+import { EventType } from "@agent-harness/event-bus";
+import type { SessionSummaryStoredData } from "@agent-harness/event-bus";
 import type { SessionSummary, SessionTurnSummary } from "@agent-harness/sessions";
 import type { ISessionSummaryRepository } from "@agent-harness/sessions/repositories/Summaries";
 import { SessionSummaryEntity, SessionTurnSummaryEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { dropOwners } from "./Embeddings";
+import { emitEvent } from "./Emit";
 
 const withDefaults = (row: SessionSummary): SessionSummary => ({
   ...row,
@@ -18,6 +21,9 @@ export class MikroSessionSummaryRepository implements ISessionSummaryRepository 
   async add(summary: SessionSummary): Promise<void> {
     summary.createdAt ??= this.unit.now();
     await this.unit.insert(SessionSummaryEntity, summary);
+    await emitEvent(this.unit, EventType.SessionSummaryStored, summary.sessionId, {
+      session_id: summary.sessionId, timeline_id: summary.timelineId, summary_id: summary.id, revision: summary.revision,
+    } satisfies SessionSummaryStoredData);
   }
 
   async revisions(sessionId: string, timelineId: string): Promise<readonly SessionSummary[]> {

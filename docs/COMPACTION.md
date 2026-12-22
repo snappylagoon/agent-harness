@@ -215,9 +215,9 @@ Three options on `summaries.session` turn it on. Each is a positive integer and 
 | `every_messages` | messages |
 | `every_tokens` | tokens (rough estimate) |
 
-When a turn closes (`TurnClose.close`), `decideCheckpoint` compares the counters with the options: it skips when no option is set, nothing is uncovered, a job already runs for the timeline, or a turn is in flight. A due checkpoint is launched through the optional `SessionEnv.startCheckpoint`, which the host sets; the close never waits for it. Where it is unset, nothing starts.
+When a turn closes (`TurnClose.close`), `decideCheckpoint` compares the counters with the options: it skips when no option is set, nothing is uncovered, a job already runs for the timeline, or a turn is in flight. A due checkpoint is launched through the optional `SessionEnv.startCheckpoint`, which the host sets (`Host.startCheckpoint`: a timer after the unit has ended, skipped once the host is closed, then `runCheckpointJob` through `withEnv`); the close never waits for it. Where it is unset (a bare `SessionEnv`), nothing starts.
 
-`runCheckpointJob` follows `runSessionOperationApart`: gather in a unit, make the summary with no unit held (chaining `<previous_summary>` from the newest checkpoint), then in a unit store one row (trigger `cadence`, revision = latest + 1) only if the newest turn of the timeline is still the one it started from. A moved head, a cancelled job or a failure drops the result: no row is written. It journals no `AiSummarized` message, makes no operation run and never throws into the turn; a failure is logged. One job runs per session and timeline (`reduceCheckpointJob`: Idle, Running with the head id; duplicate and stale events change nothing).
+`runCheckpointJob` follows `runSessionOperationApart`: gather in a unit, make the summary with no unit held (chaining `<previous_summary>` from the newest checkpoint), then in a unit store one row (trigger `cadence`, revision = latest + 1) only if the newest turn of the timeline is still the one it started from. A moved head, a cancelled job or a failure drops the result: no row is written. `cancelCheckpoint` (in memory only) runs when a session is closed or archived, when a turn is abandoned, and when a new turn starts on the timeline. When the row is stored, the repository publishes `session.summary_stored` (`session_id`, `timeline_id`, `summary_id`, `revision`) in the same transaction; the app invalidates the `tree` queries on it. It journals no `AiSummarized` message, makes no operation run and never throws into the turn; a failure is logged. One job runs per session and timeline (`reduceCheckpointJob`: Idle, Running with the head id; duplicate and stale events change nothing).
 
 ## Settings: read fallback
 
@@ -225,8 +225,6 @@ When a turn closes (`TurnClose.close`), `decideCheckpoint` compares the counters
 
 ## Not done
 
-- **The host does not set `SessionEnv.startCheckpoint`.** The cadence job exists and is tested, but no host starts it, so no checkpoint is made in the background yet.
-- **No bus event for checkpoints.** A stored checkpoint publishes nothing on the event bus.
 - **No `PostCompact` hook for `AiContextCompacted`.** The hook fires only from the `summaries.session` `operation.completed` event.
 
 - **A real tokenizer.** The seam exists and the default is better than four characters a token, but it is still an estimate; the

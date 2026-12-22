@@ -17,6 +17,7 @@ import type { Session, SessionFileBlob, SessionTimeline, SessionTurn } from "../
 import { sessionPrefix } from "../Trace";
 import { bindAgentToSession } from "./SessionAgentBinding";
 import { bindProjectToSession, resolveSessionProject } from "./SessionProjectBinding";
+import { cancelSessionCheckpoint } from "./SessionCheckpoints";
 import { reinstate } from "./SessionMemoryForget";
 import { loadSession, sessionAccess, requireInput, requireIntRange, requireNonEmpty, requireState } from "./Support";
 import type { SessionEnv } from "./Support";
@@ -302,6 +303,7 @@ export async function updateSession(env: SessionEnv, input: UpdateSessionInput):
     }
     if (input.state === SessionState.Closed && before !== SessionState.Closed) {
       emitSessionEnd(env, session, { reason: "closed", fromState: before, toState: input.state });
+      cancelSessionCheckpoint(session);
     }
   }
   if (input.activeTimelineId !== undefined && input.activeTimelineId !== null) {

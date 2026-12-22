@@ -81,6 +81,7 @@ export function decideCheckpoint(state: CheckpointState, options: CheckpointOpti
  *   Idle    --Started(head)-->  Running(head)
  *   Running --Stored(head)-->   Idle        Running --Dropped(head)--> Idle
  *   Running --Failed(head)-->   Idle        any     --Cancelled-->     Idle
+ *   Cancelled comes from: the session closed or archived, a turn abandoned (failed or canceled), and a new turn started on the timeline (its head moves).
  *   Started while Running, and a result for another head or while Idle, change nothing (duplicate or stale).
  */
 export const CheckpointJobKind = { Idle: "idle", Running: "running" } as const;
@@ -325,6 +326,13 @@ export async function runCheckpointJob(inUnit: OperationUnit, input: CheckpointJ
     const message = error instanceof Error ? error.message : String(error);
     console.warn(`session ${input.sessionId}: the checkpoint failed: ${message}`);
     return { kind: CheckpointOutcomeKind.Failed, message };
+  }
+}
+
+/** Cancels the job on the active timeline of a session that was closed. In memory only. */
+export function cancelSessionCheckpoint(session: { readonly id: string; readonly activeTimelineId: string | null }, jobs: CheckpointJobs = checkpointJobs): void {
+  if (session.activeTimelineId !== null) {
+    cancelCheckpoint(session.id, session.activeTimelineId, jobs);
   }
 }
 

@@ -18,7 +18,7 @@ import { decideAction, type ComputerDeciderConfig } from "./computer/Decider";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
-import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
+import { ensureProjectOrchestrator, runCheckpointJob } from "@agent-harness/sessions/services";
 import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/services";
 
 import { HookDispatcher } from "@agent-harness/agent";
@@ -1659,6 +1659,7 @@ class Host implements IHost {
       onRequestExpired: options.onRequestExpired ?? null,
       onQueueEvent: options.onQueueEvent ?? null,
       onTurnPending: (turnId) => this.runDetached(turnId),
+      startCheckpoint: (input) => this.startCheckpoint(input),
       commands: commandGate(this),
       hooks: this.hooks,
       workspaceProbe: workspaceProbe((id, uow) => this.sessionGitFolders(id, uow)),
@@ -1670,6 +1671,16 @@ class Host implements IHost {
       client: this.client,
       openUnitNow: () => (storage().capabilities.concurrentUnits ? () => lazyUnit(storage().unitOfWork()) : null),
     };
+  }
+
+  /** Starts a checkpoint job apart from the caller: later (after the unit that closed the turn has ended), with no unit held while the model runs. It never throws. */
+  private startCheckpoint(input: { readonly caller: AiCaller; readonly sessionId: string }): void {
+    setTimeout(() => {
+      if (!hostAllows(this.phase, "work")) {
+        return;
+      }
+      void runCheckpointJob((work) => this.withEnv(work, {}, "host.checkpoint"), input);
+    }, 0);
   }
 
   async env(overrides: Partial<SessionEnv> = {}): Promise<SessionEnv> {

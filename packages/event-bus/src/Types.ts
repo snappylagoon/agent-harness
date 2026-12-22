@@ -19,6 +19,7 @@ export const EventType = {
   ProjectUpdated: "project.updated",
   ProjectDeleted: "project.deleted",
   SessionProjectChanged: "session.project_changed",
+  SessionSummaryStored: "session.summary_stored",
   SessionFoldersChanged: "session.folders_changed",
   WorkspaceFoldersChanged: "workspace.folders_changed",
   TaskFolderCreated: "task_folder.created",

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { AiRole, aiMessageFromText, aiMessageText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
+import { APPLY_CHECKPOINTS } from "@agent-harness/core";
 import { OPERATIONS } from "@agent-harness/core/operations/Names";
 import { Compact, CompactEvent, CompactState, nextCompactState } from "@agent-harness/agent/default/nodes/Compact";
 import { AiOutcome } from "@agent-harness/agent/engine/Node";
@@ -34,6 +35,9 @@ describe("the compact state machine: one transition per state and event", () => 
     [S.Done, E.SummarizerError, S.Done],
     [S.SummarizerFailed, E.SummarizerOk, S.SummarizerFailed],
     [S.Gap, E.SizeUnder, S.Gap],
+    [S.Measuring, E.CadenceDue, S.StillOver],
+    [S.StillOver, E.CadenceEmpty, S.Done],
+    [S.UnderThreshold, E.CadenceDue, S.UnderThreshold],
   ];
   test.each(rows)("%s on %s goes to %s", (state, event, next) => {
     expect(nextCompactState(state, event)).toBe(next);
@@ -93,6 +97,46 @@ describe("the compact node: stages in order, a call only for the gap", () => {
     const out = await new Compact({ over: 400, keepRecentTurns: 1, bindCheckpoints: false }).run({ context }, step);
     expect(out.messages.every((m) => !m.content.some((part) => AiContextCompactedExtension.is(part)))).toBe(true);
     expect(generator.calls).toBe(1);
+  });
+
+  describe("apply_checkpoints: a ready checkpoint under the threshold", () => {
+    const cadence = { over: 100_000, keepRecentTurns: 1 };
+    const covering = (context: AiAgentContext): AiAgentContext =>
+      AiAgentContextSchema.parse({
+        ...context,
+        availableSummaries: [{ ...checkpoint, coveredTurnIds: Array.from({ length: 8 }, (_, i) => `t${i}`) }],
+      });
+
+    test("on_cadence at turn start applies it with no call, and the record names the checkpoint", async () => {
+      const generator = new ScriptedGenerator(SUMMARY);
+      const { step } = recordingStep(generator);
+      const context = covering(agentContext(conversation(), { turnLength: 1 }));
+      const out = await new Compact({ ...cadence, applyCheckpoints: APPLY_CHECKPOINTS.OnCadence }).run({ context }, step);
+      expect(generator.calls).toBe(0);
+      expect(out.messages).toHaveLength(1);
+      const record = out.messages[0]?.content.find((part) => AiContextCompactedExtension.is(part));
+      expect(JSON.stringify(record)).toContain("cp1");
+    });
+
+    test("on_threshold (the default) applies nothing on the same context", async () => {
+      const generator = new ScriptedGenerator(SUMMARY);
+      const { step } = recordingStep(generator);
+      const context = covering(agentContext(conversation(), { turnLength: 1 }));
+      const out = await new Compact(cadence).run({ context }, step);
+      expect(out.messages).toHaveLength(0);
+      expect(generator.calls).toBe(0);
+    });
+
+    test("on_cadence with no ready checkpoint: no call, nothing applied", async () => {
+      const generator = new ScriptedGenerator(SUMMARY);
+      const { step } = recordingStep(generator);
+      const out = await new Compact({ ...cadence, applyCheckpoints: APPLY_CHECKPOINTS.OnCadence, pruneToolOutputs: true }).run(
+        { context: agentContext(conversation(), { turnLength: 1 }) },
+        step,
+      );
+      expect(out.messages).toHaveLength(0);
+      expect(generator.calls).toBe(0);
+    });
   });
 
   test("no checkpoint: the summarizer path gives what Summarize gives", async () => {

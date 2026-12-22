@@ -154,7 +154,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
       {empty ? (
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
-        <ul aria-label="Sessions" className="flex flex-col gap-0.5">
+        <ul aria-label="Sessions" className="flex flex-col gap-2">
           {groups.attention.map((row) => withMenu(row, <SessionItem approval row={row} projectId={projectId} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
           {groups.rest.map((row) => withMenu(row, <SessionItem row={row} projectId={projectId} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
         </ul>

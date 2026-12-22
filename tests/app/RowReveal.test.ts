@@ -43,6 +43,7 @@ describe("sidebar and main gutters", () => {
 
   test.each<[string, string, RegExp]>([
     ["session list keeps the 4px side margin", "features/sidebar/SessionList.tsx", /flex flex-col gap-2 px-1 pb-2"/],
+    ["session list keeps the 8px row gap", "features/sidebar/SessionList.tsx", /<ul aria-label="Sessions" className="flex flex-col gap-2">/],
     ["routed surface keeps the 4px side margin", "layout/shell-surfaces.css", /\.routed-surface \{\s*margin: 8px 4px;/],
     ["right sidebar header gutter", "features/surfaces/RightSidebar.tsx", /border-b px-1"/],
     ["right sidebar body gutter", "features/surfaces/RightSidebar.tsx", /overflow-auto px-1 py-3"/],

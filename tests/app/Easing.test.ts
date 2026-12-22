@@ -48,7 +48,7 @@ describe("sidebar and rail motion", () => {
   });
 
   test("a rail drag is not eased", () => {
-    expect(read("layout/ShellNavigation.tsx")).toContain("data-[dragging=true]:transition-none");
+    expect(read("layout/ShellNavigation.tsx")).toContain("data-resizing:transition-none");
   });
 });
 
@@ -63,6 +63,6 @@ describe("live resize of the content beside the sidebar", () => {
   });
 
   test("a cancelled sidebar drag goes back to its starting width", () => {
-    expect(read("components/ui/sidebar.tsx")).toContain("a cancelled drag goes back to the width it started with");
+    expect(read("components/ui/sidebar.tsx")).toMatch(/cancel: \(\) => \{\s+clear\(\)\s+rail\.setAttribute\("aria-valuenow", String\(start\)\)/);
   });
 });

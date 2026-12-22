@@ -32,7 +32,12 @@ async function bash(input: Record<string, unknown>): Promise<AiToolOutcome> {
   return await runtime.invoke(AiToolInvocationSchema.parse({ callId: "c1", tool: "bash", input, enabled: aiToolListOf(["bash"]), conversationId: SESSION.replaceAll("-", "") }));
 }
 const textOf = (outcome: AiToolOutcome): string => (outcome.kind === "completed" ? outcome.output : outcome.kind === "failed" ? `${outcome.error.code}: ${outcome.error.message}` : "");
-const where = (): string => (chooseShell().kind === "pwsh" || chooseShell().kind === "powershell" ? "(Get-Location).Path" : "pwd");
+const where = (): string => {
+  const kind = chooseShell().kind;
+  // Git Bash prints a POSIX path with `pwd`; `pwd -W` prints the Windows form.
+  return kind === "pwsh" || kind === "powershell" ? "(Get-Location).Path" : kind === "git_bash" ? "pwd -W" : "pwd";
+};
+const slashes = (path: string): string => path.replaceAll("\\", "/").toLowerCase();
 
 describe("the bash tool", () => {
   test("is the one tool served by default, and it can change things (so a person approves it)", async () => {
@@ -49,7 +54,7 @@ describe("the bash tool", () => {
   test("runs in the session's working folder, and says the exit code", async () => {
     const out = textOf(await bash({ command: where() }));
     expect(out.startsWith("[exit 0 in ")).toBe(true);
-    expect(out.toLowerCase()).toContain(join(work, SESSION).toLowerCase());
+    expect(slashes(out)).toContain(slashes(join(work, SESSION)));
   });
 
   test("a failing command is a result, not a failed call", async () => {

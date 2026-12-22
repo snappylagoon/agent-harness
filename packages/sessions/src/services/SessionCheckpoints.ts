@@ -1,4 +1,4 @@
-import { isAiCallError, roughTokenCounter } from "@agent-harness/core";
+import { OPERATIONS, isAiCallError, roughTokenCounter } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { operationSettings } from "@agent-harness/agent";
 import { hydrate } from "../Hydrate";
@@ -178,7 +178,7 @@ export type CheckpointJobInput = {
 
 /** The checkpoint options of the session, from its resolved settings. */
 export function checkpointOptionsOf(settings: Awaited<ReturnType<typeof runSettingsOf>>): CheckpointOptions {
-  return operationSettings(settings.config.operations, "summaries.session").options as CheckpointOptions;
+  return operationSettings(settings.config.operations, OPERATIONS["summaries.session"].id).options as CheckpointOptions;
 }
 
 async function uncoveredOf(env: SessionEnv, sessionId: string, timelineId: string) {

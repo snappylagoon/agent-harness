@@ -294,7 +294,7 @@ type LooseCommon = CommonOperationSettings<Record<string, unknown>>;
 
 export function operationSettings<I extends OperationId>(settings: OperationsSettings | undefined, id: I): EffectiveOperation<I> {
   const entry = OPERATIONS[id];
-  const source = id === "compaction.context" ? (compactionFromLegacy(settings) as OperationsSettings | undefined) : settings;
+  const source = id === OPERATIONS["compaction.context"].id ? (compactionFromLegacy(settings) as OperationsSettings | undefined) : settings;
   const aspect = (source?.[entry.aspect as AspectId] ?? {}) as LooseCommon & { readonly operations?: Readonly<Record<string, LooseCommon>> };
   const own = aspect.operations?.[entry.operation] ?? {};
   const enabled = aspect.enabled === false ? false : (own.enabled ?? (entry.inherits ? aspect.enabled : undefined) ?? entry.enabled);

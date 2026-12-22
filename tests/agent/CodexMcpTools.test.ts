@@ -74,6 +74,11 @@ test.skipIf(Bun.which("codex") === null)("the real codex is offered our MCP tool
   } finally {
     await gateway.stop();
     await served.stop();
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    // Windows: codex may still hold a file in its home for a moment after exit (EBUSY). The temp folder is not under test: a failed delete must not fail the test.
+    try {
+      rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch {
+      /* left in the temp folder; the OS cleans it */
+    }
   }
 }, 90_000);

@@ -1,17 +1,18 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ASK_USER_QUESTION, BuiltinTool, FileReadOp } from "@agent-harness/agent";
+import { ASK_USER_QUESTION, BuiltinTool, FileReadOp, FileWriteOp, builtinTools } from "@agent-harness/agent";
 import { AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { invokeCouncilDelegate } from "@agent-harness/host/CouncilDelegate";
 import { MemberKind, type CouncilInvocation } from "@agent-harness/plugin-council";
+import { answerApproval, listPendingApprovals } from "@agent-harness/sessions/services/SessionApprovals";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { SessionTurnState, newProject, newProjectRepo, newSessionProject, newSessionTypeSettings } from "@agent-harness/sessions/records";
 import { SUBAGENT_SESSION_TYPE, ensureSubAgentSessionType } from "@agent-harness/sessions/services/SessionSubAgents";
-import { freshEnv } from "../sessions/ServicesCSupport";
+import { freshEnv, until } from "../sessions/ServicesCSupport";
 import { ScriptedGenerator, SlowModel, answer, delegateAgent, noteTool, toolCall } from "../sessions/SubAgentSupport";
 
 const fixture = mkdtempSync(join(tmpdir(), "council-boundary-"));
@@ -20,7 +21,7 @@ mkdirSync(root);
 writeFileSync(join(root, "review.txt"), "inspectable council fixture");
 afterAll(() => rmSync(fixture, { recursive: true, force: true }));
 
-async function world(generator = new ScriptedGenerator(answer("reviewed")), externalHarness = false) {
+async function world(generator = new ScriptedGenerator(answer("reviewed")), externalHarness = false, fileTools = false) {
   const made = await freshEnv(generator);
   const saved: string[] = [];
   const parsed = parseAgentYaml("version: 1\nagent: reviewer\ndescription: Review\ninstructions: Inspect.\n");
@@ -29,7 +30,7 @@ async function world(generator = new ScriptedGenerator(answer("reviewed")), exte
     ...made.env,
     agents: new StaticAgentSource((_session, _config, commit) => {
       const agent = delegateAgent("reviewer", generator, {
-        commit, tools: [noteTool(saved)],
+        commit, tools: fileTools ? { local: [noteTool(saved)], files: builtinTools(root, { tools: [BuiltinTool.FileWrite, BuiltinTool.Bash] }) } : [noteTool(saved)],
         delegates: [{ name: "nested", description: "A nested delegate", agent: delegateAgent("nested", new ScriptedGenerator(answer("nested"))) }],
       });
       return externalHarness ? agent.withHarness({ name: "external" } as never) : agent;
@@ -49,7 +50,7 @@ async function world(generator = new ScriptedGenerator(answer("reviewed")), exte
   } as unknown as IHost;
   const input: CouncilInvocation = {
     runId: "council-test", origin: { sessionId: made.session.id, timelineId: made.timeline.id, turnId: null, caller: AiCallerSchema.parse({ id: made.session.ownerId }) },
-    member: { kind: MemberKind.Agent, agentId: "reviewer" }, instructions: "", prompt: "Review", signal: new AbortController().signal,
+    member: { kind: MemberKind.Agent, agentId: "reviewer" }, readOnly: true, instructions: "", prompt: "Review", signal: new AbortController().signal,
   };
   return { ...made, host, input, saved };
 }
@@ -163,4 +164,63 @@ test("Council cancellation stops an executing child", async () => {
   const [child] = await uow.sessions.childrenOf(session.id, { parentTurnId: null });
   expect(child).toBeDefined();
   expect((await uow.turns.onTimelines([child!.activeTimelineId!])).get(child!.activeTimelineId!)?.at(-1)?.state).toBe(SessionTurnState.Canceled);
+});
+
+const names = (model: ScriptedGenerator) => (model.requests[0]!.tools ?? []).flatMap((tool) => "function" in tool ? [tool.function.name] : []);
+
+test.each([
+  ["a read only agent", MemberKind.Agent, true],
+  ["a writable agent", MemberKind.Agent, false],
+  ["a writable model", MemberKind.Model, false],
+] as const)("Council offers %s the matching tools", async (_name, kind, readOnly) => {
+  const model = new ScriptedGenerator(answer("done"));
+  const { host, input } = await world(model, false, true);
+  const member = kind === MemberKind.Agent ? input.member : { kind: MemberKind.Model, model: "" } as const;
+  await invokeCouncilDelegate(host, { ...input, member, readOnly });
+  const offered = names(model);
+  expect(offered.some((name) => name.endsWith(BuiltinTool.FileWrite))).toBe(!readOnly);
+  expect(offered.some((name) => name.endsWith(BuiltinTool.Bash))).toBe(!readOnly);
+  expect(offered.includes(BuiltinTool.FileRead)).toBe(readOnly);
+});
+
+async function approveWhileRunning(world: Awaited<ReturnType<typeof world>>, running: Promise<unknown>): Promise<void> {
+  let done = false;
+  void running.finally(() => { done = true; }).catch(() => undefined);
+  const { env, input, session } = world;
+  while (!done) {
+    const [ask] = await listPendingApprovals(env, { caller: input.origin.caller, sessionId: session.id });
+    if (ask !== undefined) {
+      await answerApproval(env, { caller: input.origin.caller, sessionId: session.id, askId: ask.askId, approved: true });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+test("a writable Council member changes a file in its workspace", async () => {
+  const target = join(root, "written.txt");
+  const model = new ScriptedGenerator(toolCall(`files___${BuiltinTool.FileWrite}`, { input: { op: FileWriteOp.Write, path: "written.txt", content: "member wrote this" } }), answer("written"));
+  const made = await world(model, false, true);
+  const running = invokeCouncilDelegate(made.host, { ...made.input, readOnly: false });
+  await approveWhileRunning(made, running);
+  expect((await running).text).toBe("written");
+  expect(readFileSync(target, "utf8")).toBe("member wrote this");
+});
+
+test("a writable Council member waits on the Council session for an answer to its write", async () => {
+  const model = new ScriptedGenerator(toolCall("save_note", { input: { text: "pending" } }), answer("saved"));
+  const made = await world(model);
+  const running = invokeCouncilDelegate(made.host, { ...made.input, readOnly: false });
+  await until(async () => (await listPendingApprovals(made.env, { caller: made.input.origin.caller, sessionId: made.session.id })).length === 1);
+  expect(made.saved).toEqual([]);
+  await approveWhileRunning(made, running);
+  await running;
+  expect(made.saved).toEqual(["pending"]);
+});
+
+test("a read only Council member cannot write a file", async () => {
+  const target = join(root, "refused.txt");
+  const model = new ScriptedGenerator(toolCall(BuiltinTool.FileWrite, { input: { op: FileWriteOp.Write, path: "refused.txt", content: "no" } }), answer("done"));
+  const { host, input } = await world(model, false, true);
+  await invokeCouncilDelegate(host, { ...input, readOnly: true });
+  expect(() => readFileSync(target, "utf8")).toThrow();
 });

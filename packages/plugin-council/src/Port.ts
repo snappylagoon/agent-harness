@@ -29,6 +29,8 @@ export interface CouncilInvocation {
   /** After this many seconds the member gets no tools and must write up what it found; it is not stopped. */
   readonly wrapUpSeconds?: number;
   readonly mode?: CouncilRunMode;
+  /** The resolved read only flag (memberReadOnly of the member and the roster); false runs the member with the full Assistant toolset. */
+  readonly readOnly?: boolean;
   readonly parent?: CouncilOrigin;
   readonly callId?: string;
   readonly onSession?: (childSessionId: string) => void;

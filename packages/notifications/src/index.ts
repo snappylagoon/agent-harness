@@ -1,4 +1,5 @@
 export { type Channel, ChannelId, type Notification } from "./Channel";
+export { NoticeDecision, type NoticeDecisionRecord } from "./Decision";
 export { Inbox, INBOX_PAGE_LIMIT } from "./Inbox";
 export {
   defaultPreferences,

@@ -1,6 +1,7 @@
 
 import { NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
 import { AiErrorCode, IssueActorKind, SelfEditPhase, SelfEditChildState, type AiCaller } from "@agent-harness/core";
+import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { canConfigureTypes, eligibleApprovers, loadSession, SessionAction, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
 import { NotificationSessionKind } from "@agent-harness/protocol/NotificationKinds";
 import { isCouncilConversation } from "@agent-harness/plugin-council";
@@ -142,6 +143,7 @@ export async function startNotificationService(host: Pick<OpsHost, "withEnv" | "
   const service = new NotificationService({
     bus: bus as Bus & { consumer: ConsumerFactory }, repository, presence, preferences: repositoryPreferences(repository, legacy),
     recipients: notificationRecipients(host),
+    onDecision: ({ decision, ...fields }) => hostLog(HostLogLevel.Info, HostLogKind.Notice, { decision, ...fields }),
     tenant: async (sessionId) => sessionId === null ? null : host.withEnv(async env => (await env.uow.sessions.get(sessionId))?.tenant ?? null),
   });
   await service.start();

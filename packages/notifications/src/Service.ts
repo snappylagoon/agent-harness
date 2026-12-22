@@ -12,6 +12,7 @@ import {
 } from "@agent-harness/event-bus";
 import type { INotificationRepository, NotificationRecord } from "@agent-harness/storage";
 import { type Channel, ChannelId, type Notification } from "./Channel";
+import { NoticeDecision, type NoticeDecisionRecord } from "./Decision";
 import { Inbox } from "./Inbox";
 import { isEnabled, memoryPreferences, normalizePreferences, soundFor, soundWhenFocusedFor, type NotificationPreferences, type PreferencesStore } from "./Preferences";
 import { Presence } from "./Presence";
@@ -35,6 +36,7 @@ export type NotificationServiceOptions = {
   now?: () => number;
   consumer?: ConsumerOptions;
   tenant?: (sessionId: string | null) => Promise<string | null>;
+  onDecision?: (record: NoticeDecisionRecord) => void;
 };
 
 export const notificationIdOf = (eventId: string): string => `ntf_${eventId}`;
@@ -55,6 +57,7 @@ export class NotificationService {
   private readonly now: () => number;
   private readonly consumerOptions: ConsumerOptions | undefined;
   private readonly tenant: NotificationServiceOptions["tenant"];
+  private readonly onDecision: NotificationServiceOptions["onDecision"];
   private readonly windows = new Map<string, number>();
   private readonly handled = new Set<string>();
   private handle: ConsumerHandle | null = null;
@@ -72,6 +75,7 @@ export class NotificationService {
     this.coalesceMs = options.coalesceMs ?? DEFAULT_COALESCE_MS;
     this.consumerOptions = options.consumer;
     this.tenant = options.tenant;
+    this.onDecision = options.onDecision;
     this.inbox = new Inbox(this.repository, () => new Date(this.now()));
     this.channels = [...(options.channels ?? [])];
   }
@@ -168,12 +172,19 @@ export class NotificationService {
     const delivered: { personId: string; osOn: boolean; sound: HookSound; focused: boolean }[] = [];
     const inboxPeople: string[] = [];
     let extra: Channel[] = [];
+    const decide = (decision: NoticeDecision, personId: string, more: Pick<NoticeDecisionRecord, "osClientId" | "soundClientId"> = {}): void => {
+      try {
+        this.onDecision?.({ decision, kind: match.kind, eventId: event.id, sessionId: match.sessionId, personId, ...more });
+      } catch {
+      }
+    };
     for (const personId of await resolveRecipients(match, event, this.recipients)) {
       const focused = this.presence.focusedOn(match.sessionId, personId);
       const preferences = await this.getPreferences(personId);
       const sound = soundFor(preferences, match.kind);
       const soundWhenFocused = soundWhenFocusedFor(preferences, match.kind);
       if (focused && (sound === HookSound.Off || !soundWhenFocused)) {
+        decide(NoticeDecision.SkippedFocused, personId);
         continue;
       }
       const enabled = (channel: string): boolean => isEnabled(preferences, match.kind, channel);
@@ -181,9 +192,11 @@ export class NotificationService {
       const osOn = !focused && enabled(ChannelId.Os);
       const channels = focused ? [] : this.channels.filter((channel) => enabled(channel.id));
       if (!inboxOn && !osOn && sound === HookSound.Off && channels.length === 0) {
+        decide(NoticeDecision.SkippedDisabled, personId);
         continue;
       }
       if (inboxOn && (await this.repository.findUnseenFor(personId, match.kind, match.subject)) !== null) {
+        decide(NoticeDecision.SkippedUnseenDuplicate, personId);
         continue;
       }
       if (COALESCED_KINDS.has(match.kind)) {
@@ -191,6 +204,7 @@ export class NotificationService {
         const startedAt = this.windows.get(key);
         const at = this.now();
         if (startedAt !== undefined && at - startedAt < this.coalesceMs) {
+          decide(NoticeDecision.SkippedCoalesced, personId);
           continue;
         }
         this.windows.set(key, at);
@@ -217,6 +231,7 @@ export class NotificationService {
     for (const { personId, osOn, sound, focused } of delivered) {
       const osClientId = osOn ? this.presence.osClientFor(match.sessionId, personId) : null;
       const soundClientId = sound === HookSound.Off ? null : focused ? this.presence.soundClientFor(match.sessionId, personId) : this.presence.osClientFor(match.sessionId, personId);
+      decide(NoticeDecision.Delivered, personId, { osClientId, soundClientId });
       await this.bus.publish({
         type: EventType.NotificationCreated,
         source: NOTIFICATIONS_SOURCE,

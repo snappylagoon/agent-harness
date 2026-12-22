@@ -1,6 +1,7 @@
 import type { BrowserAdapter } from "../features/browser/Contract";
 import type { ComputerAdapter } from "../features/computer/Automation";
 import type { HookSound, SessionHookNotice } from "@agent-harness/protocol/NotificationKinds";
+import { NoticeResult, reportNotice } from "./NoticeResult";
 
 export type PickPathOptions = { readonly kind: "folder" | "file"; readonly title?: string; readonly defaultPath?: string };
 
@@ -39,21 +40,26 @@ const browserNative: Native = {
   async notify(title, body, onClick) {
     try {
       if (typeof Notification === "undefined") {
+        reportNotice(NoticeResult.Unsupported);
         return;
       }
       if (Notification.permission === "default") {
         await Notification.requestPermission();
       }
-      if (Notification.permission === "granted") {
-        const notice = new Notification(title, { body, silent: true });
-        if (onClick !== undefined) {
-          notice.onclick = () => {
-            window.focus();
-            onClick();
-          };
-        }
+      if (Notification.permission !== "granted") {
+        reportNotice(NoticeResult.PermissionDenied);
+        return;
       }
-    } catch {
+      const notice = new Notification(title, { body, silent: true });
+      if (onClick !== undefined) {
+        notice.onclick = () => {
+          window.focus();
+          onClick();
+        };
+      }
+      reportNotice(NoticeResult.Shown);
+    } catch (error) {
+      reportNotice(NoticeResult.Failed, error);
     }
   },
   async openExternal(url) {

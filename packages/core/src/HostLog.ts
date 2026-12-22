@@ -28,6 +28,7 @@ export const HostLogKind = {
   Snapshot: "snapshot",
   Watcher: "watcher",
   WorkspaceProbe: "workspace_probe",
+  Notice: "notice",
 } as const;
 export type HostLogKind = (typeof HostLogKind)[keyof typeof HostLogKind];
 

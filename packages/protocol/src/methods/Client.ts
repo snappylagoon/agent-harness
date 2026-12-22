@@ -12,6 +12,7 @@ export const ClientEventKind = {
   SlowFetch: "slow_fetch",
   FailedFetch: "failed_fetch",
   ResizeProbe: "resize_probe",
+  Notice: "notice",
 } as const;
 export type ClientEventKind = (typeof ClientEventKind)[keyof typeof ClientEventKind];
 

@@ -2,8 +2,38 @@ import { describe, expect, test } from "bun:test";
 import { NotificationKind } from "@agent-harness/agent";
 import { EventType } from "@agent-harness/event-bus";
 import { HookSound, selectedHookSound, SOUND_WHEN_FOCUSED_CHANNEL } from "@agent-harness/protocol/NotificationKinds";
-import { defaultPreferences, NotificationService, memoryPreferences, normalizePreferences, type RecipientContext, repositoryPreferences } from "@agent-harness/notifications";
+import { defaultPreferences, NoticeDecision, type NoticeDecisionRecord, NotificationService, memoryPreferences, normalizePreferences, type RecipientContext, repositoryPreferences } from "@agent-harness/notifications";
 import { ended, issueEvent, published, RecordingChannel, setup, waiting } from "./Support";
+
+describe("the decision of the notification service", () => {
+  const second = (service: { presence: { set: (person: string, report: { clientId: string; visible: boolean; focusedSessionId: string | null }) => void } }) => service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: null });
+  const cases: { name: string; expected: NoticeDecision; run: (s: ReturnType<typeof setup>) => Promise<void> }[] = [
+    { name: "a new finished turn is delivered", expected: NoticeDecision.Delivered, run: async ({ service }) => { second(service); await service.handleEvent(ended("completed", "s1")); } },
+    { name: "a focused session is skipped", expected: NoticeDecision.SkippedFocused, run: async ({ service }) => { service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: "s1" }); await service.handleEvent(ended("completed", "s1")); } },
+    { name: "a second finished turn inside the window is skipped", expected: NoticeDecision.SkippedCoalesced, run: async ({ service }) => { await service.handleEvent(ended("completed", "s1")); await service.handleEvent(ended("completed", "s2")); } },
+    { name: "an unseen repeat is skipped", expected: NoticeDecision.SkippedUnseenDuplicate, run: async ({ service }) => { await service.handleEvent(waiting("approval", "a1")); await service.handleEvent(waiting("approval", "a1")); } },
+  ];
+  test.each(cases)("$name", async ({ expected, run }) => {
+    const seen: NoticeDecisionRecord[] = [];
+    const world = setup({ onDecision: (record) => seen.push(record) });
+    await run(world);
+    expect(seen.at(-1)?.decision).toBe(expected);
+  });
+
+  test("a delivered record names the window chosen for the toast", async () => {
+    const seen: NoticeDecisionRecord[] = [];
+    const { service } = setup({ onDecision: (record) => seen.push(record) });
+    second(service);
+    await service.handleEvent(ended("completed", "s1"));
+    expect(seen).toEqual([expect.objectContaining({ decision: NoticeDecision.Delivered, kind: NotificationKind.TurnFinished, sessionId: "s1", personId: "local", osClientId: "w1" })]);
+  });
+
+  test("a failing listener does not stop the notice", async () => {
+    const { repository, service } = setup({ onDecision: () => { throw new Error("log is down"); } });
+    await service.handleEvent(waiting("approval", "a1"));
+    expect(repository.rows.size).toBe(1);
+  });
+});
 
 describe("the notification service", () => {
   test.each([HookSound.Bell, HookSound.Custom])("%s can target one window with both the toast and inbox turned off", async (sound) => {

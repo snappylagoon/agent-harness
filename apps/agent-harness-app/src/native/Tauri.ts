@@ -12,6 +12,7 @@ import { nativeBrowser } from "./Browser";
 import { nativeComputer } from "./Computer";
 import { connectWithManagedQuit } from "./ManagedQuit";
 import { pickFilesWithInput, setNative } from "./Native";
+import { NoticeResult, reportNotice } from "./NoticeResult";
 
 const QUIT_EVENT = "quit-requested";
 const QUIT_COMMAND = "quit";
@@ -35,6 +36,7 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
     async notify(title, body, onClick) {
       try {
         if (!(await isPermissionGranted()) && (await requestPermission()) !== "granted") {
+          reportNotice(NoticeResult.PermissionDenied);
           return;
         }
         sendNotification({ title, body, silent: true } as Parameters<typeof sendNotification>[0]);
@@ -46,7 +48,9 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
           window.addEventListener("focus", once);
           setTimeout(() => window.removeEventListener("focus", once), 30_000);
         }
-      } catch {
+        reportNotice(NoticeResult.Shown);
+      } catch (error) {
+        reportNotice(NoticeResult.Failed, error);
       }
     },
     openExternal: (target) => openUrl(target),

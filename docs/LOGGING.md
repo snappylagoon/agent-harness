@@ -25,6 +25,7 @@ Rules: a kind is a row of `HostLogKind`, never a string at the call site; thresh
 | `git_call` | warn | A git call took `HostLogThresholdMs.SlowGit` or more | `op`, `lane`, `cwd`, `ms` |
 | `git_queue` | warn | A git call waited `HostLogThresholdMs.SlowGit` or more in its queue, or left the queue with a time-out (`timedOut`). `lane` is `default` or `snapshot` | `op`, `lane`, `waitMs`, `queued` |
 | `client_event` | warn or error | The app reported something (see below) | `source: "app"`, `callerId`, `event`, `name`, `message`, `ms`, `status` |
+| `notice` | info | The notification service decided what to do with an event for one person (`NoticeDecision`, `packages/notifications/src/Decision.ts`): `delivered`, `skipped_focused`, `skipped_disabled`, `skipped_unseen_duplicate` or `skipped_coalesced`. An event with no matching rule, or a replay, makes no line | `decision`, `kind`, `eventId`, `sessionId`, `personId`, and for `delivered` the window chosen for the toast and the sound (`osClientId`, `soundClientId`, null when none) |
 
 The monitors are in `apps/agent-harness-api/src/Vitals.ts`; their timers are unref'd. The in-flight table is `Requests.ts` (`RequestTracker`): one entry per request with its operation name and start time. Streams (SSE) and the WebSocket upgrade are not timed as requests.
 
@@ -39,6 +40,7 @@ The monitors are in `apps/agent-harness-api/src/Vitals.ts`; their timers are unr
 | `slow_fetch` | A call that took 1 s or more to its headers |
 | `failed_fetch` | A call that threw (an abort is not reported) or answered 500 or more |
 | `resize_probe` | One report of `window.__resizeProbe.run` (docs/APP.md, "Resize probe"), at level info |
+| `notice` | What the app did with an OS notice the server sent to this window, at level info. `name` is the `NoticeResult` (`apps/agent-harness-app/src/native/NoticeResult.ts`): `shown`, `skipped_stale` (the event was more than 30 s old), `permission_denied`, `unsupported` or `failed` (`message` has the error) |
 
 Events are batched (2 s), rate limited to 20 a minute (the rest are dropped), clipped to 200 characters, and sent through the connection of `ClientProvider`. The wrapper never reports the `client-log` call itself. The event kinds are `ClientEventKind` in `@agent-harness/protocol`.
 

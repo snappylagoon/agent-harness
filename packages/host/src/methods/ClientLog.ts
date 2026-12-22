@@ -14,7 +14,7 @@ export type ClientLogInput = { readonly caller: AiCaller; readonly events: reado
 
 export function logClientEvents(input: ClientLogInput): number {
   for (const { kind, ...rest } of input.events) {
-    const level = kind === ClientEventKind.ResizeProbe ? HostLogLevel.Info : undefined;
+    const level = kind === ClientEventKind.ResizeProbe || kind === ClientEventKind.Notice ? HostLogLevel.Info : undefined;
     const slow = kind === ClientEventKind.LongTask || kind === ClientEventKind.SlowFetch;
     hostLog(level ?? (slow ? HostLogLevel.Warn : HostLogLevel.Error), HostLogKind.ClientEvent, { source: "app", callerId: input.caller.id, event: kind, ...rest });
   }

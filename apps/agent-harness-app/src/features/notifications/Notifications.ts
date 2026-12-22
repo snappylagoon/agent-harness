@@ -9,6 +9,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { eventHubOf } from "../events/EventHub";
 import { native } from "../../native/Native";
+import { NoticeResult, reportNotice } from "../../native/NoticeResult";
 import { useHashPath } from "../../router/Router";
 import { focusedSessionOfDock, openBlocked } from "../attention/useAttention";
 import { subscribeFocusedPane } from "../layout/FocusedPane";
@@ -118,7 +119,10 @@ export function useNotificationEvents(): void {
           delivered.current.add(created.notificationId);
           if (delivered.current.size > 256) delivered.current.delete(delivered.current.values().next().value!);
           const at = (event as { time?: unknown }).time;
-          if (typeof at === "string" && Date.now() - Date.parse(at) > 30_000) return;
+          if (typeof at === "string" && Date.now() - Date.parse(at) > 30_000) {
+            if (isOsClient(created, clientIdOfWindow())) reportNotice(NoticeResult.SkippedStale, created.kind);
+            return;
+          }
           const fields = event.data as Record<string, unknown> | undefined;
           const sound = fields?.["sound"];
           if (fields?.["sound_client_id"] === clientIdOfWindow() && (sound === HookSound.Default || sound === HookSound.Chime || sound === HookSound.Bell || sound === HookSound.Custom)) {
@@ -127,7 +131,7 @@ export function useNotificationEvents(): void {
           }
           if (isOsClient(created, clientIdOfWindow())) {
             const title = fields?.["title"];
-            void showOsNotice(client, created, typeof title === "string" ? title : undefined).catch(() => undefined);
+            void showOsNotice(client, created, typeof title === "string" ? title : undefined).catch((error: unknown) => reportNotice(NoticeResult.Failed, error));
           }
         },
       });

@@ -217,7 +217,8 @@
                             "unhandled_rejection",
                             "slow_fetch",
                             "failed_fetch",
-                            "resize_probe"
+                            "resize_probe",
+                            "notice"
                           ]
                         },
                         "name": {

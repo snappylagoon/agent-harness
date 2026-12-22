@@ -1,7 +1,10 @@
 import { useContext, useState } from "react";
 
+import { SlidersHorizontalIcon } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { DefaultMark } from "@/components/ui/default-mark";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,7 +36,7 @@ function OptionRow({ field, scope, value, onChange, defaults }: Edit & { field: 
   const hint = fallback === undefined ? undefined : Array.isArray(fallback) ? fallback.join(", ") : String(fallback);
   const isDefault = fallback !== undefined && (stored === undefined || JSON.stringify(stored) === JSON.stringify(fallback));
   return (
-    <SettingsRow label={label} description={field.description} {...(stored === undefined ? {} : { source: <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => set(undefined)}>Use the default</Button> })}>
+    <SettingsRow label={label} description={field.description} {...(stored === undefined ? {} : { source: <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => set(undefined)}>Reset</Button> })}>
       {field.kind === "boolean" ? <Switch aria-label={label} data-option={name} checked={shown === true} onCheckedChange={(checked) => set(checked)} /> : null}
       {field.kind === "enum" ? (
         <PickOne label={label} value={String(shown ?? field.choices[0] ?? "")} choices={field.choices.map((choice) => ({ value: choice, label: choice }))} onChange={(choice) => set(choice)} />
@@ -74,19 +77,18 @@ function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, o
   const fields = optionFieldsOf(optionsSchema).filter((field) => optionsOnly === undefined || optionsOnly.has(field.path[0] ?? ""));
   return (
     <SettingsGroup label={`${prefix} settings`}>
-      {optionsOnly !== undefined ? <p className="text-sm text-muted-foreground">The model, prompt and budget of the summary are set on Summaries.</p> : null}
+      {optionsOnly !== undefined ? <p className="text-sm text-muted-foreground">Model, prompt and limit: see Summaries.</p> : null}
       {optionsOnly !== undefined ? null : <SettingsRow
         label="Enabled"
-        description={`On by default: ${enabledByDefault ? "yes" : "no"}.`}
-        {...(enabled === undefined ? {} : { source: <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => onChange(setEnabled(value, scope, undefined))}>Use the default</Button> })}
+        description={`Default: ${enabledByDefault ? "on" : "off"}`}
+        {...(enabled === undefined ? {} : { source: <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => onChange(setEnabled(value, scope, undefined))}>Reset</Button> })}
       >
         <Switch aria-label={`${prefix} enabled`} checked={typeof enabled === "boolean" ? enabled : enabledByDefault} onCheckedChange={(checked) => onChange(setEnabled(value, scope, checked))} />
         {enabled === undefined || enabled === enabledByDefault ? <DefaultMark /> : null}
       </SettingsRow>}
-      {optionsOnly !== undefined ? null : <SettingsRow label="Executors" description="Tried in order: the next runs when one fails or is not confident enough." below={<ExecutorChain scope={scope} value={value} onChange={onChange} allowed={allowed} implemented={implemented} defaults={defaults} />} />}
-      {optionsOnly !== undefined ? null : <SettingsRow label="Budget" description="The most tokens one run may spend. Blank leaves it to the session's side-call limit.">
-        <NumberBox label={`${prefix} token budget`} value={tokens} integer min={1} onChange={(next) => onChange(setBudget(value, scope, next))} />
-        <span className="text-xs text-muted-foreground">tokens</span>
+      {optionsOnly !== undefined ? null : <SettingsRow label="Models" description="Tried top to bottom." below={<ExecutorChain scope={scope} value={value} onChange={onChange} allowed={allowed} implemented={implemented} defaults={defaults} />} />}
+      {optionsOnly !== undefined ? null : <SettingsRow label="Token limit" description="Most tokens one run may use.">
+        <NumberBox label={`${prefix} token budget`} value={tokens} integer min={1} placeholder="Session limit" onChange={(next) => onChange(setBudget(value, scope, next))} />
       </SettingsRow>}
       {fields.map((field) => (
         <OptionRow key={pathKey(field.path)} field={field} scope={scope} value={value} onChange={onChange} defaults={optionDefaults} />
@@ -120,12 +122,9 @@ function OperationOverride({ aspect, operation, value, onChange }: Edit & { aspe
   const set = isDict(readOverride(value, aspect.id, operation.operation));
   const query = useContext(SettingsSearchContext);
   return (
-    <details className={`rounded-xl border bg-card p-3 ${query.trim() !== "" ? SETTINGS_SEARCH_ACTIVE : ""}`} data-slot="operation-override" data-operation={operation.id} {...(set ? { open: true } : {})}>
-      <summary className="cursor-pointer text-sm font-medium">Override for {label}</summary>
-      <div className="mt-3">
-        <OperationFields aspect={aspect} operation={operation} value={value} onChange={onChange} />
-      </div>
-    </details>
+    <Disclosure bordered icon={SlidersHorizontalIcon} title={label} hint={set ? "Custom" : undefined} defaultOpen={set} className={query.trim() !== "" ? SETTINGS_SEARCH_ACTIVE : ""} data-slot="operation-override" data-operation={operation.id}>
+      <OperationFields aspect={aspect} operation={operation} value={value} onChange={onChange} />
+    </Disclosure>
   );
 }
 

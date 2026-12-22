@@ -101,43 +101,29 @@ export function operationsTests(): void {
         }
         return found;
       });
-      fireEvent.click(within(card).getAllByRole("button", { name: "Add executor" })[0]!);
-      fireEvent.click(await waitFor(() => within(card).getByRole("combobox", { name: "Executor 1 endpoint" })));
+      fireEvent.click(within(card).getAllByRole("button", { name: "Add model" })[0]!);
+      fireEvent.click(await waitFor(() => within(card).getByRole("combobox", { name: "Model 1 type" })));
       const offered = (await waitFor(() => within(document.body).getAllByRole("option"))).map((option) => option.textContent);
       const aspect = catalogue.aspects.find((one) => one.id === id)!;
       const allowed = operation === null ? sharedEndpoints(aspect) : aspect.operations.find((one) => one.operation === operation)!.endpoints;
-      expect(offered).toEqual(allowed.map((kind) => ((IMPLEMENTED_ENDPOINTS as readonly string[]).includes(kind) ? kind : `${kind} (not implemented yet)`)));
+      const word: Record<string, string> = { chat: "Chat", decision: "Quick answer", extraction: "Extract", rerank: "Rerank", embedding: "Embed" };
+      expect(offered).toEqual(allowed.map((kind) => ((IMPLEMENTED_ENDPOINTS as readonly string[]).includes(kind) ? word[kind] : `${word[kind]} (soon)`)));
     });
     describe("the decision model picker and preset", () => {
       const presetCard = async (view: ReturnType<typeof open>): Promise<HTMLElement> =>
         waitFor(() => {
-          const found = [...view.container.querySelectorAll<HTMLElement>("[data-slot=operation-card]")].find((card) => within(card).queryAllByRole("combobox", { name: "Preset decision model" }).length > 0);
+          const found = [...view.container.querySelectorAll<HTMLElement>("[data-slot=operation-card]")].find((card) => within(card).queryAllByRole("button", { name: DECISION_PRESET_LABEL }).length > 0);
           if (found === undefined) {
             throw new Error("no card offers the preset yet");
           }
           return found;
         });
 
-      test("the picker lists the models that answer a decision, cheapest first, with a badge and a price", async () => {
+      test("picking a model in the preset writes the decision chain, then chat", async () => {
         const view = open(DECISIONS_VIEW);
         const card = await presetCard(view);
-        fireEvent.click(within(card).getAllByRole("combobox", { name: "Preset decision model" })[0]!);
-        const options = (await waitFor(() => within(document.body).getAllByRole("option"))).map((option) => option.textContent ?? "");
-        expect(options.length).toBeGreaterThan(1);
-        expect(options.every((text) => /[(native|structured|plain)] .*(per 1M tokens|price unknown)$/.test(text))).toBe(true);
-        const inputs = options.map((text) => Number(/$([0-9.]+) in/.exec(text)?.[1] ?? Number.POSITIVE_INFINITY));
-        expect(inputs).toEqual([...inputs].sort((a, b) => a - b));
-      });
-
-      test("the preset button is off until a model is picked, then writes the decision chain", async () => {
-        const view = open(DECISIONS_VIEW);
-        const card = await presetCard(view);
-        const button = within(card).getAllByRole("button", { name: DECISION_PRESET_LABEL })[0]!;
-        expect(button.hasAttribute("disabled")).toBe(true);
-        fireEvent.click(within(card).getAllByRole("combobox", { name: "Preset decision model" })[0]!);
-        fireEvent.click((await waitFor(() => within(document.body).getAllByRole("option")))[0]!);
-        await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
-        fireEvent.click(button);
+        fireEvent.click(within(card).getAllByRole("button", { name: DECISION_PRESET_LABEL })[0]!);
+        fireEvent.click(await waitFor(() => { const row = document.body.querySelector<HTMLElement>("[data-row]"); if (row === null) throw new Error("no model row yet"); return row; }));
         await waitFor(() => expect([...card.querySelectorAll("[data-slot=executor]")].map((row) => row.getAttribute("data-endpoint"))).toEqual(["decision", "chat"]));
       });
     });

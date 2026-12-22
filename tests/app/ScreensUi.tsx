@@ -479,6 +479,7 @@ export function screenTests(): void {
         expect(ui.view.queryByRole("region", { name: "Doctor" })).toBeNull();
 
         fireEvent.click(ui.view.getByRole("tab", { name: "Sessions" }));
+        fireEvent.click(await waitFor(() => ui.view.getByRole("button", { name: /Advanced \(JSON\)/ })));
         const editor = await waitFor(() => ui.view.getByLabelText("Settings", { selector: "textarea" }) as HTMLTextAreaElement);
         await waitFor(() => expect(editor.value).toContain("maxOutputTokens"));
         fireEvent.change(editor, { target: { value: "[1]" } });

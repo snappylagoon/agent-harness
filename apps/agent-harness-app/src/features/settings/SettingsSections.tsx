@@ -2,8 +2,11 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { BracesIcon } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { DefaultMark } from "@/components/ui/default-mark";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -479,8 +482,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
       ) : null}
 
       {shown("advanced") ? (
-        <details className="rounded-xl border bg-card p-4" data-slot="advanced">
-          <summary className="cursor-pointer text-sm font-medium">Advanced (JSON)</summary>
+        <Disclosure bordered icon={BracesIcon} title="Advanced (JSON)" data-slot="advanced">
           <p className="mt-2 mb-3 text-xs text-muted-foreground">
             {origin === null ? "The whole document this type stores, including settings the sections above do not show." : "The settings this session overrides, as stored: only what it sets, and settings the sections above do not show. Anything left out is inherited."}{" "}
             What you change here shows in the sections, and the other way round.
@@ -508,7 +510,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
             />
             {form.advancedError === null ? null : <FieldError>{form.advancedError}</FieldError>}
           </Field>
-        </details>
+        </Disclosure>
       ) : null}
     </div>
   );

@@ -30,7 +30,10 @@ async function openTypes(connection: Connection) {
     steps: () => view.getByLabelText("Steps") as HTMLInputElement,
     noLimit: () => view.getByRole("switch", { name: "No limit on steps" }),
     save: () => view.getByRole("button", { name: "Save settings" }) as HTMLButtonElement,
-    json: () => view.getByLabelText("Settings", { selector: "textarea" }) as HTMLTextAreaElement,
+    json: () => {
+      if (view.queryByLabelText("Settings", { selector: "textarea" }) === null) fireEvent.click(view.getByRole("button", { name: /Advanced \(JSON\)/ }));
+      return view.getByLabelText("Settings", { selector: "textarea" }) as HTMLTextAreaElement;
+    },
   };
 }
 
@@ -147,8 +150,8 @@ export function typeSettingsTests(): void {
 
     test("General holds Model, Approvals, Limits, Tools, then the Advanced box: what the Operations view holds is not there", async () => {
       const ui = await openTypes(connect());
-      const order = [...ui.view.container.querySelectorAll("section[aria-label], details[data-slot=advanced]")]
-        .map((node) => (node.tagName === "DETAILS" ? "Advanced" : node.getAttribute("aria-label")))
+      const order = [...ui.view.container.querySelectorAll("section[aria-label], [data-slot=advanced]")]
+        .map((node) => (node.getAttribute("data-slot") === "advanced" ? "Advanced" : node.getAttribute("aria-label")))
         .filter((name) => ["Model", "Approvals", "Automations", "Memory", "Session prompts", "Limits", "Tools", "Advanced"].includes(name ?? ""));
       expect(order).toEqual(["Model", "Approvals", "Limits", "Tools", "Advanced"]);
     });

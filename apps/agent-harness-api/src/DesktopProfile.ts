@@ -1,7 +1,10 @@
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import profileText from "../../../config/plugins.desktop.yaml" with { type: "text" };
 
 const FILES_MODULE = "@agent-harness/plugin-seams/Files";
+export const PROFILE_PLUGIN_DUPLICATE = "profile_plugin_duplicate";
+const PROFILE_PLUGINS_FILE = "profile_plugins.yaml";
 
 export function desktopRows(dataDirectory: string, resourceDirectory: string): readonly Record<string, unknown>[] {
   const data = resolve(dataDirectory), resources = resolve(resourceDirectory);
@@ -9,6 +12,17 @@ export function desktopRows(dataDirectory: string, resourceDirectory: string): r
   if (!Array.isArray(profile.plugins)) throw new Error("desktop_profile_unavailable");
   const own=profile.plugins.filter(row=>row.module!==FILES_MODULE);
   const rows=own.some(row=>row.module==="@agent-harness/plugin-secrets")?own:[{id:"managed-normal-secrets",module:"@agent-harness/plugin-secrets",options:{providers:["env"]}},...own];
+  const profileFile = join(resources, PROFILE_PLUGINS_FILE);
+  if (existsSync(profileFile)) {
+    const extra = (Bun.YAML.parse(readFileSync(profileFile, "utf8")) as { plugins?: unknown } | null)?.plugins ?? [];
+    if (!Array.isArray(extra)) throw new Error("desktop_profile_unavailable");
+    const seen = new Set(rows.map(row => row.id));
+    for (const row of extra as Record<string, unknown>[]) {
+      if (seen.has(row.id)) throw new Error(`${PROFILE_PLUGIN_DUPLICATE}: ${String(row.id)}`);
+      seen.add(row.id);
+      rows.push(row);
+    }
+  }
   return rows.map(row => {
     const options = { ...(row.options as Record<string, unknown> | undefined) };
     switch (row.id) {

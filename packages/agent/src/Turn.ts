@@ -16,7 +16,7 @@ import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/gener
 import { aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
 import { HOST_TOOL_GROUP } from "./Catalog";
 import { SKILLS_TOOL } from "./SkillsTool";
-import { BuiltinTool } from "./tools/BuiltinNames";
+import { BuiltinTool, FILE_TOOLS } from "./tools/BuiltinNames";
 import { askUserQuestionSpec } from "./tools/Ask";
 import { AiToolCallState } from "./tools/Call";
 import {
@@ -313,7 +313,7 @@ export async function start(options: {
       if (!skillToolOwner.has(toolName)) skillToolOwner.set(toolName, skill.name);
     }
   }
-  const bootstrap = new Set<string>([BuiltinTool.Bash, SKILLS_TOOL, CATALOG_TOOLS.ListMcps, CATALOG_TOOLS.LoadTools]);
+  const bootstrap = new Set<string>([BuiltinTool.Bash, ...FILE_TOOLS, SKILLS_TOOL, CATALOG_TOOLS.ListMcps, CATALOG_TOOLS.LoadTools]);
   const mcpServerOf = step.catalog?.serverOf(servers) ?? null;
   const serverOf = (toolName: string) => {
     const mcp = mcpServerOf?.(toolName) ?? null;

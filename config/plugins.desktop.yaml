@@ -76,8 +76,8 @@ plugins:
     module: "@agent-harness/plugin-projects/Detect"
   - id: builtin
     module: "@agent-harness/plugin-tools/Builtin"
-    # `bash`, and the two file tools the shipped builder uses (file_read, file_write; the other agents narrow them away). A working folder per session under AGENT_HARNESS_WORKSPACES_DIR (the app sets it to Documents/Agent Harness); made when a tool first needs it
-    options: { tools: [bash, file_read, file_write] }
+    # `bash`, the file tools (file_read, file_write, move_file) and the search tools (grep, glob); the agents narrow them. A working folder per session under AGENT_HARNESS_WORKSPACES_DIR (the app sets it to Documents/Agent Harness); made when a tool first needs it
+    options: { tools: [bash, file_read, file_write, move_file, grep, glob] }
   # Task Board core plugin (docs/ISSUES.md): issue tools, delegation gate/options, review lifecycle, skills, and board UI
   - id: task-board
     module: "@agent-harness/plugin-task-board/TaskBoard"

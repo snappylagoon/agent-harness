@@ -5,6 +5,7 @@ import { priceUsage as priceCatalogueUsage } from "@agent-harness/core/models/Pr
 import { decimalAdd, decimalShares } from "@agent-harness/agent";
 import { TOKEN, TOKEN_KINDS, TURN_REST, newSessionMessageContext, newSessionMessageUsage, newSessionUsageItem } from "./records/Usage";
 import type { SessionMessageUsage } from "./records/Usage";
+import { newSessionPromptSnapshot, promptDigest, type SessionPromptSystemPart, type SessionPromptTool } from "./records/PromptSnapshot";
 import { TURN_PURPOSE } from "@agent-harness/core/operations/Run";
 import { usageTotalsComplete } from "./repositories/Usage";
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
@@ -151,6 +152,8 @@ export type RecordUsageInput = {
   readonly latencyMs?: number | null;
   readonly offering?: OfferingPricing | null;
   readonly components?: readonly AiContextComponent[] | null;
+  /** What was sent: stored as a shared snapshot when the context row is written. */
+  readonly prompt?: { readonly systemParts: readonly SessionPromptSystemPart[]; readonly tools: readonly SessionPromptTool[] } | null;
 };
 
 export async function recordUsage(uow: ISessionUnitOfWork, input: RecordUsageInput): Promise<SessionMessageUsage | null> {
@@ -226,6 +229,14 @@ async function recordContext(uow: ISessionUnitOfWork, input: RecordUsageInput, h
     inputCost = decimalAdd(header.costUsd, `-${outputCost}`);
   }
   const costs = inputCost === null ? components.map(() => null) : decimalShares(inputCost, tokens);
+  const prompt = input.prompt ?? null;
+  let digest: string | null = null;
+  if (prompt !== null) {
+    digest = promptDigest(prompt.systemParts, prompt.tools);
+    await uow.usage.recordPromptSnapshot(
+      newSessionPromptSnapshot({ tenant: header.tenant, digest, systemParts: prompt.systemParts.map((part) => ({ ...part })), tools: prompt.tools.map((tool) => ({ ...tool })) }),
+    );
+  }
   await uow.usage.recordContext(
     newSessionMessageContext({
       turnId: header.turnId,
@@ -242,6 +253,7 @@ async function recordContext(uow: ISessionUnitOfWork, input: RecordUsageInput, h
       inputCostUsd: inputCost,
       outputCostUsd: outputCost,
       components: components.map((part, index) => ({ kind: part.kind, name: part.name, tokens: tokens[index] ?? 0, estimatedTokens: part.tokens, costUsd: costs[index] ?? null })),
+      promptDigest: digest,
       at: header.at,
     }),
   );

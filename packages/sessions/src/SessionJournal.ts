@@ -15,6 +15,7 @@ import {
   type AiControlAppliedEvent,
   type AiMessageAppendedEvent,
   type AiModelGeneratedEvent,
+  type AiModelRequestedEvent,
 } from "@agent-harness/agent/events/Kinds";
 import type { AiToolCall } from "@agent-harness/agent/tools/Call";
 import { AsyncLock } from "@agent-harness/core/Async";
@@ -38,7 +39,7 @@ import { type Screen } from "./TurnCause";
 import type { TurnSeparator } from "./Separators";
 import { startsTurn, writeFirstEdge } from "./TurnEdges";
 import { priceUsage, recordUsage } from "./Usage";
-import type { OfferingPrices } from "./Usage";
+import type { OfferingPrices, RecordUsageInput } from "./Usage";
 
 export const STEERS: readonly string[] = [AiAgentCommandName.Inject, AiAgentCommandName.Redirect];
 
@@ -55,7 +56,7 @@ export class SessionJournal implements IAiPricer {
   private readonly turn: SessionTurn;
   private started: boolean;
   private readonly sessionId: string;
-  private readonly requested = new Map<string, { readonly at: Date; readonly composition: readonly AiContextComponent[] | null }>();
+  private readonly requested = new Map<string, { readonly at: Date; readonly composition: readonly AiContextComponent[] | null; readonly prompt: RecordUsageInput["prompt"] }>();
   private readonly turnId: string;
   private readonly state: JournalState;
   private readonly lock = new AsyncLock();
@@ -275,7 +276,7 @@ export class SessionJournal implements IAiPricer {
         await this.decided((event as AiAskAnsweredEvent).ask.id);
         return;
       case AiAgentEventKind.ModelRequested:
-        this.requested.set(requestKey(event.step, String(event.purpose), event.node), { at: event.at, composition: (event.composition as readonly AiContextComponent[] | null | undefined) ?? null });
+        this.requested.set(requestKey(event.step, String(event.purpose), event.node), { at: event.at, composition: (event.composition as readonly AiContextComponent[] | null | undefined) ?? null, prompt: promptOf(event) });
         return;
       case AiAgentEventKind.ModelGenerated:
         await this.generated(event as AiModelGeneratedEvent);
@@ -348,6 +349,7 @@ export class SessionJournal implements IAiPricer {
       at: event.at,
       latencyMs: asked !== undefined ? Math.trunc(event.at.getTime() - asked.at.getTime()) : null,
       components: asked?.composition ?? null,
+      prompt: asked?.prompt ?? null,
     });
   }
 
@@ -451,6 +453,16 @@ export class SessionJournal implements IAiPricer {
     }
     await this.uow.toolCalls.save(row);
   }
+}
+
+/** What the call sent: the system parts (when the emitter had them) and the tool definitions. Null when neither is known. */
+function promptOf(event: AiModelRequestedEvent): RecordUsageInput["prompt"] {
+  const systemParts = event.systemParts ?? null;
+  if (systemParts === null) {
+    return null;
+  }
+  const tools = (event.context?.tools ?? []).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.inputSchema }));
+  return { systemParts: systemParts.map((part) => ({ kind: part.kind, name: part.name, text: part.text })), tools };
 }
 
 function requestKey(step: number, purpose: string, node: string | null): string {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { OPERATIONS } from "@agent-harness/core/operations/Names";
-import { CompactionStatus, emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
+import { PartStatus, emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 import type { LiveTurn } from "@agent-harness/app/feed/Reducer";
 import { viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
@@ -20,20 +20,20 @@ describe("a compaction in the live feed is one part that goes from running to do
     let state = feed(emptyLiveTurn("hi", "t1"), 1, { kind: "message.appended", message: message("Looking.") });
     state = feed(state, 2, started);
     expect(state.parts.map((part) => part.kind)).toEqual(["text", "compaction"]);
-    expect(state.parts[1]).toMatchObject({ status: CompactionStatus.Running });
+    expect(state.parts[1]).toMatchObject({ status: PartStatus.Running });
     state = feed(state, 3, { kind: "turn.separator", separator: compacted });
     state = feed(state, 4, { kind: "message.appended", message: message("Done.") });
     expect(state.parts.map((part) => part.kind)).toEqual(["text", "compaction", "text"]);
-    expect(state.parts[1]).toMatchObject({ status: CompactionStatus.Done, separator: { kind: "compacted", revision: 1 } });
+    expect(state.parts[1]).toMatchObject({ status: PartStatus.Done, separator: { kind: "compacted", revision: 1 } });
     expect(state.separators).toEqual([]);
   });
 
   test.each([
-    ["the operation fails", { kind: "operation.failed", node: "compaction", run: runOf }, CompactionStatus.Failed],
-    ["the operation is skipped", { kind: "operation.skipped", node: "compaction", run: runOf }, CompactionStatus.Failed],
-    ["the operation completes", { kind: "operation.completed", node: "compaction", run: runOf }, CompactionStatus.Done],
-    ["another node's operation fails", { kind: "operation.failed", node: "title", run: { operation: OPERATIONS["title.generate"].id } }, CompactionStatus.Running],
-    ["the turn ends while it runs", { kind: "turn.ended", state: "canceled" }, CompactionStatus.Failed],
+    ["the operation fails", { kind: "operation.failed", node: "compaction", run: runOf }, PartStatus.Failed],
+    ["the operation is skipped", { kind: "operation.skipped", node: "compaction", run: runOf }, PartStatus.Failed],
+    ["the operation completes", { kind: "operation.completed", node: "compaction", run: runOf }, PartStatus.Done],
+    ["another node's operation fails", { kind: "operation.failed", node: "title", run: { operation: OPERATIONS["title.generate"].id } }, PartStatus.Running],
+    ["the turn ends while it runs", { kind: "turn.ended", state: "canceled" }, PartStatus.Failed],
   ])("%s: the part is %s", (_name, event, status) => {
     const state = feed(feed(emptyLiveTurn("hi", "t1"), 1, started), 2, event);
     expect(state.parts[0]).toMatchObject({ kind: "compaction", status });
@@ -41,7 +41,7 @@ describe("a compaction in the live feed is one part that goes from running to do
 
   test("a separator with no started event still shows, and a manual one stays after the turn", () => {
     const lone = feed(emptyLiveTurn("hi", "t1"), 1, { kind: "turn.separator", separator: compacted });
-    expect(lone.parts).toEqual([expect.objectContaining({ kind: "compaction", status: CompactionStatus.Done })]);
+    expect(lone.parts).toEqual([expect.objectContaining({ kind: "compaction", status: PartStatus.Done })]);
     const manual = feed(emptyLiveTurn("hi", "t1"), 1, { kind: "turn.separator", separator: { ...compacted, trigger: "manual", placement: "after" } });
     expect([manual.parts, manual.separators.length]).toEqual([[], 1]);
   });
@@ -82,9 +82,9 @@ describe("a stored turn puts the compaction where the summary message sits", () 
 
 describe("the words of a compaction row", () => {
   test.each([
-    [{ status: CompactionStatus.Running, separator: null }, "Compacting context"],
-    [{ status: CompactionStatus.Failed, separator: null }, "Context compaction did not finish"],
-    [{ status: CompactionStatus.Done, separator: null }, "Context compacted"],
+    [{ kind: "compaction", node: null, status: PartStatus.Running }, "Compacting context"],
+    [{ kind: "compaction", node: null, status: PartStatus.Failed, error: null }, "Context compaction did not finish"],
+    [{ kind: "compaction", node: null, status: PartStatus.Done, separator: null }, "Context compacted"],
   ])("%o reads %s", (part, text) => {
     expect(compactionLabel(part, (address) => address)).toBe(text);
   });
@@ -95,7 +95,7 @@ describe("a retry after a failed summary reuses the failed row", () => {
     let state = feed(emptyLiveTurn("hi", "t1"), 1, started);
     state = feed(state, 2, { kind: "operation.failed", node: "compaction", run: runOf });
     state = feed(state, 3, started);
-    expect(state.parts).toEqual([expect.objectContaining({ kind: "compaction", status: CompactionStatus.Running })]);
+    expect(state.parts).toEqual([expect.objectContaining({ kind: "compaction", status: PartStatus.Running })]);
   });
 });
 
@@ -144,7 +144,7 @@ describe("a settled turn keeps the work sections between its compactions", () =>
       said("a3", "three", "2026-01-01T05:00:00Z"),
     ], [during(121_000, 19_000), during(120_000, 20_000)]));
     expect(view.parts.map((part) => part.kind)).toEqual(["text", "compaction", "text", "compaction", "text"]);
-    expect(view.parts.flatMap((part) => (part.kind === "compaction" ? [part.separator?.kind === "compacted" ? part.separator.tokensBefore : null] : []))).toEqual([120_000, 121_000]);
+    expect(view.parts.flatMap((part) => (part.kind === "compaction" && part.status === "done" ? [part.separator?.kind === "compacted" ? part.separator.tokensBefore : null] : []))).toEqual([120_000, 121_000]);
     expect(view.partTimes).toEqual([Date.parse("2026-01-01T01:00:00Z"), Date.parse("2026-01-01T02:00:00Z"), Date.parse("2026-01-01T03:00:00Z"), Date.parse("2026-01-01T04:00:00Z"), Date.parse("2026-01-01T05:00:00Z")]);
   });
 
@@ -171,7 +171,7 @@ describe("a settled turn keeps the work sections between its compactions", () =>
       said("a3", "three", "2026-01-01T05:00:00Z"),
     ], [summary(2), summary(3)]));
     expect(view.parts.map((part) => part.kind)).toEqual(["text", "compaction", "text", "compaction", "text"]);
-    expect(view.parts.flatMap((part) => (part.kind === "compaction" && part.separator?.kind === "compacted" ? [part.separator.revision] : []))).toEqual([2, 3]);
+    expect(view.parts.flatMap((part) => (part.kind === "compaction" && part.status === "done" && part.separator?.kind === "compacted" ? [part.separator.revision] : []))).toEqual([2, 3]);
   });
 
   test("a steer message between two compactions keeps its own place and splits the work again", () => {
@@ -195,6 +195,6 @@ describe("a settled turn keeps the work sections between its compactions", () =>
       said("a3", "three", "2026-01-01T05:00:00Z"),
     ], [during(120_000, 20_000), summary(2)]));
     expect(view.parts.map((part) => part.kind)).toEqual(["text", "compaction", "text", "compaction", "text"]);
-    expect(view.parts.flatMap((part) => (part.kind === "compaction" && part.separator?.kind === "compacted" ? [part.separator.revision] : []))).toEqual([null, 2]);
+    expect(view.parts.flatMap((part) => (part.kind === "compaction" && part.status === "done" && part.separator?.kind === "compacted" ? [part.separator.revision] : []))).toEqual([null, 2]);
   });
 });

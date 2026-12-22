@@ -36,34 +36,59 @@ export type Part =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "reasoning"; readonly text: string }
   | { readonly kind: "tool"; readonly callId: string }
-  | { readonly kind: "user"; readonly message: UserMessageView }
-  | { readonly kind: "report"; readonly results: readonly DelegateResult[] }
-  | { readonly kind: "skill"; readonly load: SkillLoad | null; readonly checks: readonly SkillToolsCheck[] }
-  | { readonly kind: "compaction"; readonly node: string | null; readonly status: CompactionStatus; readonly separator: CompactedSeparator | null };
+  /** A message that came in during the turn (a steer): in the turn only once it was applied, so always done. */
+  | { readonly kind: "user"; readonly status: typeof PartStatus.Done; readonly message: UserMessageView }
+  /** Sub-agent results: done when every result is, failed when one failed, stopped, ran out of budget or was lost. */
+  | { readonly kind: "report"; readonly status: Settled; readonly results: readonly DelegateResult[] }
+  /** Skills loaded for the turn: failed when none could load and some name did not resolve or some tool was unavailable. */
+  | { readonly kind: "skill"; readonly status: Settled; readonly load: SkillLoad | null; readonly checks: readonly SkillToolsCheck[] }
+  | CompactionPart;
+
+/** Why a compaction did not finish, when the feed or the stored turn says (a failed run through the feed does not). */
+export type CompactionError = { readonly code: string; readonly message: string };
+
+/** One compaction line, by status: each status holds only its own data. */
+export type CompactionPart =
+  | { readonly kind: "compaction"; readonly node: string | null; readonly status: typeof PartStatus.Running }
+  | { readonly kind: "compaction"; readonly node: string | null; readonly status: typeof PartStatus.Done; readonly separator: CompactedSeparator | null }
+  | { readonly kind: "compaction"; readonly node: string | null; readonly status: typeof PartStatus.Failed; readonly error: CompactionError | null };
 
 type CompactedSeparator = Extract<TurnSeparator, { readonly kind: "compacted" }>;
 
-export const CompactionStatus = { Running: "running", Done: "done", Failed: "failed" } as const;
-export type CompactionStatus = (typeof CompactionStatus)[keyof typeof CompactionStatus];
+/**
+ * Where an event of a turn stands, the same four words for every kind of part that is an event (a tool call, a steer
+ * message, a sub-agent report, a skill load, a compaction). `waiting` means it needs a person (an approval or a question).
+ * Text and reasoning are not events and have none.
+ */
+export const PartStatus = { Running: "running", Waiting: "waiting", Done: "done", Failed: "failed" } as const;
+export type PartStatus = (typeof PartStatus)[keyof typeof PartStatus];
+
+/** What a status means for an event that is over by the time the turn shows it (it can only have worked or not). */
+type Settled = typeof PartStatus.Done | typeof PartStatus.Failed;
 
 const COMPACTION_OPERATION: string = OPERATIONS["summaries.session"].id;
-
-type CompactionPart = Extract<Part, { readonly kind: "compaction" }>;
 
 const compactionAt = (parts: readonly Part[], wanted: (part: CompactionPart) => boolean): number =>
   parts.findLastIndex((part) => part.kind === "compaction" && wanted(part));
 
-function withCompaction(parts: readonly Part[], at: number, next: Partial<CompactionPart>): readonly Part[] {
-  return parts.map((part, index) => (index === at && part.kind === "compaction" ? { ...part, ...next } : part));
+const running = (node: string | null): CompactionPart => ({ kind: "compaction", node, status: PartStatus.Running });
+const done = (node: string | null, separator: CompactedSeparator | null): CompactionPart => ({ kind: "compaction", node, status: PartStatus.Done, separator });
+const failed = (node: string | null, error: CompactionError | null = null): CompactionPart => ({ kind: "compaction", node, status: PartStatus.Failed, error });
+
+/** The compaction part at `at`, turned into `next(part)`. */
+function turnCompaction(parts: readonly Part[], at: number, next: (part: CompactionPart) => CompactionPart): readonly Part[] {
+  return parts.map((part, index) => (index === at && part.kind === "compaction" ? next(part) : part));
 }
 
 function endCompactions(state: LiveTurn): LiveTurn {
-  return state.parts.some((part) => part.kind === "compaction" && part.status === CompactionStatus.Running)
-    ? { ...state, parts: state.parts.map((part) => (part.kind === "compaction" && part.status === CompactionStatus.Running ? { ...part, status: CompactionStatus.Failed } : part)) }
+  return state.parts.some((part) => part.kind === "compaction" && part.status === PartStatus.Running)
+    ? { ...state, parts: state.parts.map((part) => (part.kind === "compaction" && part.status === PartStatus.Running ? failed(part.node) : part)) }
     : state;
 }
 
-export type TurnSeparator = MethodResult<"sessions.transcript">["items"][number]["separators"][number] | WorkspaceSeparator;
+/** A compaction that failed arrives as its own wire separator (`compaction_failed`); the reader turns it into a compaction part, so it never stays in a view's separators. */
+export type FailedCompactionSeparator = Extract<MethodResult<"sessions.transcript">["items"][number]["separators"][number], { readonly kind: "compaction_failed" }>;
+export type TurnSeparator = Exclude<MethodResult<"sessions.transcript">["items"][number]["separators"][number], FailedCompactionSeparator> | WorkspaceSeparator;
 
 export const WorkspaceSeparatorKind = { FolderAdded: "folder_added", BranchChanged: "branch_changed" } as const;
 export type WorkspaceSeparator =
@@ -73,7 +98,43 @@ export type WorkspaceSeparator =
 export type Usage = { readonly inputTokens: number; readonly outputTokens: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number; readonly costUsd: string | null };
 
 export function inlineParts(message: UserMessageView, results: readonly DelegateResult[]): Part[] {
-  return [...(message.text === "" && message.attachments.length === 0 ? [] : [{ kind: "user" as const, message }]), ...(results.length === 0 ? [] : [{ kind: "report" as const, results }])];
+  return [
+    ...(message.text === "" && message.attachments.length === 0 ? [] : [{ kind: "user" as const, status: PartStatus.Done, message }]),
+    ...(results.length === 0 ? [] : [{ kind: "report" as const, status: reportStatus(results), results }]),
+  ];
+}
+
+export const reportStatus = (results: readonly DelegateResult[]): Settled => (results.every((result) => result.status === "done") ? PartStatus.Done : PartStatus.Failed);
+
+export function skillStatus(load: SkillLoad | null, checks: readonly SkillToolsCheck[]): Settled {
+  const loaded = (load?.skills.length ?? 0) + checks.reduce((sum, check) => sum + check.loaded.length, 0);
+  const missed = (load?.unresolved.length ?? 0) + checks.reduce((sum, check) => sum + check.unavailable.length, 0);
+  return loaded === 0 && missed > 0 ? PartStatus.Failed : PartStatus.Done;
+}
+
+const TOOL_PART_STATUS = {
+  pending: PartStatus.Running,
+  running: PartStatus.Running,
+  awaiting_approval: PartStatus.Waiting,
+  succeeded: PartStatus.Done,
+  failed: PartStatus.Failed,
+  denied: PartStatus.Failed,
+} as const satisfies Record<ToolStatus, PartStatus>;
+
+/** The status of a part that is an event; null for text and reasoning. A tool's own status stays on its `ToolView`; this maps it. */
+export function partStatus(part: Part, tools: Readonly<Record<string, ToolView>>): PartStatus | null {
+  switch (part.kind) {
+    case "text":
+    case "reasoning":
+      return null;
+    case "tool":
+      return TOOL_PART_STATUS[tools[part.callId]?.status ?? "pending"];
+    case "user":
+    case "report":
+    case "skill":
+    case "compaction":
+      return part.status;
+  }
 }
 
 export type DelegateResult = ReturnType<typeof parseDelegateResults>["results"][number];
@@ -357,26 +418,26 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     case FeedKind.operationStarted: {
       if (asString(event["operation"]) !== COMPACTION_OPERATION) return state;
       const node = asString(event["node"]) || null;
-      const again = compactionAt(state.parts, (part) => part.status === CompactionStatus.Failed && part.separator === null);
-      if (again === state.parts.length - 1 && again >= 0) return { ...state, parts: withCompaction(state.parts, again, { status: CompactionStatus.Running }) };
-      return { ...state, parts: [...state.parts, { kind: "compaction", node, status: CompactionStatus.Running, separator: null }] };
+      const again = compactionAt(state.parts, (part) => part.status === PartStatus.Failed);
+      if (again === state.parts.length - 1 && again >= 0) return { ...state, parts: turnCompaction(state.parts, again, (part) => running(part.node)) };
+      return { ...state, parts: [...state.parts, running(node)] };
     }
     case FeedKind.operationFailed:
     case FeedKind.operationSkipped:
     case FeedKind.operationCompleted: {
       if (asString(asDict(event["run"])["operation"]) !== COMPACTION_OPERATION) return state;
-      const at = compactionAt(state.parts, (part) => part.status === CompactionStatus.Running);
+      const at = compactionAt(state.parts, (part) => part.status === PartStatus.Running);
       if (at < 0) return state;
-      return { ...state, parts: withCompaction(state.parts, at, { status: kind === FeedKind.operationCompleted ? CompactionStatus.Done : CompactionStatus.Failed }) };
+      return { ...state, parts: turnCompaction(state.parts, at, (part) => (kind === FeedKind.operationCompleted ? done(part.node, null) : failed(part.node))) };
     }
     case FeedKind.turnSeparator: {
       const separator = asDict(event["separator"]);
       if (separator["kind"] === "compacted" && separator["placement"] !== "after") {
         const placed = separator as unknown as CompactedSeparator;
-        const at = compactionAt(state.parts, (part) => part.separator === null && part.status !== CompactionStatus.Failed);
+        const at = compactionAt(state.parts, (part) => part.status === PartStatus.Running || (part.status === PartStatus.Done && part.separator === null));
         return {
           ...state,
-          parts: at < 0 ? [...state.parts, { kind: "compaction", node: null, status: CompactionStatus.Done, separator: placed }] : withCompaction(state.parts, at, { status: CompactionStatus.Done, separator: placed }),
+          parts: at < 0 ? [...state.parts, done(null, placed)] : turnCompaction(state.parts, at, (part) => done(part.node, placed)),
         };
       }
       return ["settings_changed", "day_gap", "branched", "compacted", ...Object.values(WorkspaceSeparatorKind)].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;
@@ -389,7 +450,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         return name === "" ? [] : [{ name, size: typeof skill["size"] === "number" ? skill["size"] : 0 }];
       });
       const load: SkillLoad = { skills, unresolved: names(event["unresolved"]), tools: names(event["tools"]) };
-      return skills.length + load.unresolved.length + load.tools.length === 0 ? state : { ...state, parts: [...state.parts, { kind: "skill", load, checks: [] }] };
+      return skills.length + load.unresolved.length + load.tools.length === 0 ? state : { ...state, parts: [...state.parts, { kind: "skill", status: skillStatus(load, []), load, checks: [] }] };
     }
     case FeedKind.skillToolsChecked: {
       const skill = asString(event["skill"]);
@@ -405,8 +466,8 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       const last = state.parts[state.parts.length - 1];
       // The check follows the load that named the skill; without a load right before it, it stands alone.
       return last?.kind === "skill"
-        ? { ...state, parts: [...state.parts.slice(0, -1), { ...last, checks: [...last.checks, check] }] }
-        : { ...state, parts: [...state.parts, { kind: "skill", load: null, checks: [check] }] };
+        ? { ...state, parts: [...state.parts.slice(0, -1), { ...last, status: skillStatus(last.load, [...last.checks, check]), checks: [...last.checks, check] }] }
+        : { ...state, parts: [...state.parts, { kind: "skill", status: skillStatus(null, [check]), load: null, checks: [check] }] };
     }
     case FeedKind.turnPersisted: {
       const stage = stageOf(asString(event["state"]));

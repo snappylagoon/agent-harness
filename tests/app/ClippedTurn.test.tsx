@@ -8,7 +8,7 @@ import { QueryClientProvider, createQueryClient } from "@agent-harness/app/clien
 import { TurnCard } from "@agent-harness/app/features/chat/TurnCard";
 import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
 import { withWholeResults } from "@agent-harness/app/features/chat/useFullTurn";
-import { CompactionStatus } from "@agent-harness/app/feed/Reducer";
+import { PartStatus } from "@agent-harness/app/feed/Reducer";
 import { clippedNote, viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn, TurnView } from "@agent-harness/app/feed/TurnView";
 import { Placement, WorkPhase, clippedIdsOf, foldedGroups, workOf } from "@agent-harness/app/feed/TurnWork";
@@ -60,7 +60,7 @@ const twoGroups = (): TurnView => {
   const second = { ...first, callId: "c2", toolUseId: "u2" };
   const parts: TurnView["parts"] = [
     { kind: "tool", callId: "c1" },
-    { kind: "compaction", node: null, status: CompactionStatus.Done, separator: null },
+    { kind: "compaction", node: null, status: PartStatus.Done, separator: null },
     { kind: "tool", callId: "c2" },
     { kind: "text", text: "Done." },
   ];

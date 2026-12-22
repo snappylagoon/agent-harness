@@ -14,6 +14,8 @@ export const SUMMARIZED_EXTENSION = "summarized";
 export const REPAIR_REQUESTED_EXTENSION = "repair_requested";
 export const SUMMARY_FAILED_EXTENSION = "summary_failed";
 export const CONTEXT_COMPACTED_EXTENSION = "context_compacted";
+/** A wire-only separator: a compaction that failed. The step record that says so is not sent, so the API turns it into this. */
+export const COMPACTION_FAILED_SEPARATOR = "compaction_failed";
 
 /** What the pairing of compactions needs to know of one step record. */
 export type CompactionRecord<K> = {

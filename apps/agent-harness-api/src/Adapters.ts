@@ -1,6 +1,6 @@
 import { AiMessageSchema, assertNever } from "@agent-harness/core";
 import { WireErrorCode } from "@agent-harness/protocol";
-import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, claimCompactions } from "@agent-harness/protocol/TranscriptMessages";
+import { COMPACTION_FAILED_SEPARATOR, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION, claimCompactions } from "@agent-harness/protocol/TranscriptMessages";
 import type { CompactionRecord } from "@agent-harness/protocol/TranscriptMessages";
 
 import { ApiError } from "./Errors";
@@ -164,7 +164,12 @@ function anchoredSeparators(turn: TranscriptTurnOf, visible: readonly { readonly
     const sequence = named == null ? undefined : bySequence.get(named);
     if (sequence !== undefined && !visible.some((entry) => entry.id === named)) anchorOf.set(separator, nextAfter(sequence));
   }
-  return turn.separators.map((separator) => (anchorOf.has(separator) ? ({ ...separator, summaryMessageId: anchorOf.get(separator) ?? null } as SeparatorOf) : separator));
+  const failed = records.flatMap((one) => {
+    if (one.type !== SUMMARY_FAILED_EXTENSION) return [];
+    const ext = one.key as unknown as Readonly<Record<string, unknown>>;
+    return [{ kind: COMPACTION_FAILED_SEPARATOR, code: String(ext["code"] ?? ""), message: String(ext["message"] ?? ""), beforeMessageId: nextAfter(at.get(one.key)!) } as unknown as SeparatorOf];
+  });
+  return [...turn.separators.map((separator) => (anchorOf.has(separator) ? ({ ...separator, summaryMessageId: anchorOf.get(separator) ?? null } as SeparatorOf) : separator)), ...failed];
 }
 
 export function transcriptTurnView(turn: TranscriptTurnOf, options: { readonly lean?: boolean } = {}): TranscriptTurnOf {

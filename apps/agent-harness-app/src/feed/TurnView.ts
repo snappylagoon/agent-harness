@@ -1,5 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { claimCompactions, CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { COMPACTION_FAILED_SEPARATOR, claimCompactions, CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 import type { CompactionRecord } from "@agent-harness/protocol/TranscriptMessages";
 
 import { asArray, asDict, asString, pick } from "../lib/Json";
@@ -7,8 +7,8 @@ import type { Dict } from "../lib/Json";
 import { QUESTION_TOOL } from "../features/chat/ComposerContextMenuAsk";
 import { inlineParts, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
 import { parseDelegateResults } from "@agent-harness/client-sdk";
-import { CompactionStatus } from "./Reducer";
-import type { DelegateResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
+import { PartStatus } from "./Reducer";
+import type { CompactionError, DelegateResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, stageOf } from "./TurnStage";
 import { attachmentsOf } from "../features/attachments/MessageAttachments";
 import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
@@ -156,7 +156,18 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     }
   }
   const placed = new Map<string, Extract<TurnSeparator, { readonly kind: "compacted" }>>();
-  const turnSeparators = item.separators ?? [];
+  const wireSeparators = item.separators ?? [];
+  const turnSeparators = wireSeparators.filter((separator): separator is TurnSeparator => separator.kind !== COMPACTION_FAILED_SEPARATOR);
+  // A compaction that failed has no part in the stored messages (its step record is not sent); the server says which message it came before.
+  const failedBefore = new Map<string, CompactionError[]>();
+  const failedAtEnd: CompactionError[] = [];
+  for (const separator of wireSeparators) {
+    if (separator.kind !== COMPACTION_FAILED_SEPARATOR) continue;
+    const error = { code: separator.code, message: separator.message };
+    const before = separator.beforeMessageId;
+    if (before != null && messages.some((one) => one.id === before)) failedBefore.set(before, [...(failedBefore.get(before) ?? []), error]);
+    else failedAtEnd.push(error);
+  }
   for (const separator of turnSeparators) {
     if (separator.kind !== "compacted" || separator.placement === "after") continue;
     const anchor = separator.summaryMessageId;
@@ -178,18 +189,19 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     const message = stored.message as unknown as Dict;
     const role = message["role"];
     // A compaction line goes just before the message its separator names: the summary message itself, or (when the server hid that one) the first message after it.
+    for (const error of failedBefore.get(stored.id) ?? []) parts.push({ kind: "compaction", node: null, status: PartStatus.Failed, error });
     const compacted = placed.get(stored.id);
-    if (compacted !== undefined) parts.push({ kind: "compaction", node: null, status: CompactionStatus.Done, separator: compacted });
+    if (compacted !== undefined) parts.push({ kind: "compaction", node: null, status: PartStatus.Done, separator: compacted });
     if ((role as string) === "step") {
       for (const raw of asArray(message["content"])) {
         const record = asDict(raw);
         if (record["type"] === SUMMARY_FAILED_EXTENSION) {
-          parts.push({ kind: "compaction", node: null, status: CompactionStatus.Failed, separator: null });
+          parts.push({ kind: "compaction", node: null, status: PartStatus.Failed, error: { code: asString(record["code"]), message: asString(record["message"]) } });
         } else {
           const match = claimed.get(raw as object);
           if (match !== undefined) {
             anchored.add(match);
-            parts.push({ kind: "compaction", node: null, status: CompactionStatus.Done, separator: match });
+            parts.push({ kind: "compaction", node: null, status: PartStatus.Done, separator: match });
           }
         }
       }
@@ -263,10 +275,15 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     (separator): separator is Extract<TurnSeparator, { readonly kind: "compacted" }> =>
       separator.kind === "compacted" && separator.placement === "during" && !anchored.has(separator) && !(separator.summaryMessageId != null && placed.get(separator.summaryMessageId) === separator),
   );
+  if (failedAtEnd.length > 0) {
+    const insertAt = last?.kind === "text" ? parts.length - 1 : parts.length;
+    parts.splice(insertAt, 0, ...failedAtEnd.map((error): Part => ({ kind: "compaction", node: null, status: PartStatus.Failed, error })));
+    partTimes.splice(insertAt, 0, ...failedAtEnd.map(() => null));
+  }
   if (duringCompactions.length > 0) {
     // Place mid-turn compactions before the final answer text (or at the end of work if no final text yet).
     const insertAt = last?.kind === "text" ? parts.length - 1 : parts.length;
-    parts.splice(insertAt, 0, ...duringCompactions.map((separator): Part => ({ kind: "compaction", node: null, status: CompactionStatus.Done, separator })));
+    parts.splice(insertAt, 0, ...duringCompactions.map((separator): Part => ({ kind: "compaction", node: null, status: PartStatus.Done, separator })));
     partTimes.splice(insertAt, 0, ...duringCompactions.map(() => null));
   }
   return {

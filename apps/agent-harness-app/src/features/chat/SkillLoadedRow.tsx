@@ -38,7 +38,7 @@ function ChecksRows({ check }: { readonly check: SkillToolsCheck }) {
 export function SkillRows({ part }: { readonly part: Extract<Part, { readonly kind: "skill" }> }) {
   const loaded = part.load === null ? null : loadedText(part.load);
   return (
-    <div className="flex flex-col gap-1">
+    <div data-event="skill" data-status={part.status} className="flex flex-col gap-1">
       {loaded === null ? null : (
         <p data-slot="skill-loaded" className={NOTE}>
           <SkillIcon aria-hidden className="size-3.5 shrink-0" />

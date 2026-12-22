@@ -85176,6 +85176,40 @@
             "properties": {
               "kind": {
                 "type": "string",
+                "const": "compaction_failed"
+              },
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "before_message_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The compaction failed just before this message; null when nothing was sent after it."
+              }
+            },
+            "required": [
+              "kind",
+              "code",
+              "message",
+              "before_message_id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
                 "const": "compacted"
               },
               "summary_id": {

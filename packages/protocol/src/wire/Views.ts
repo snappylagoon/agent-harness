@@ -247,6 +247,7 @@ export const TurnSeparator = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("branched"), session_id: Id, timeline_id: Id, message_id: Id }),
   z.object({ kind: z.literal("folder_added"), path: str, branch: nstr }),
   z.object({ kind: z.literal("branch_changed"), path: str, from: nstr, to: nstr }),
+  z.object({ kind: z.literal("compaction_failed"), code: str, message: str, before_message_id: Id.nullable().meta({ description: "The compaction failed just before this message; null when nothing was sent after it." }) }),
   z.object({
     kind: z.literal("compacted"),
     summary_id: Id.nullable(),

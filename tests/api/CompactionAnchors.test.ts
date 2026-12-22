@@ -20,7 +20,9 @@ function drawn(state: string, messages: ReturnType<typeof entry>[], separators: 
   return viewOfTranscript(json as never);
 }
 const kinds = (view: ReturnType<typeof viewOfTranscript>) => view.parts.map((part) => part.kind);
-const revisions = (view: ReturnType<typeof viewOfTranscript>) => view.parts.flatMap((part) => (part.kind === "compaction" && part.separator?.kind === "compacted" ? [part.separator.revision] : []));
+const revisions = (view: ReturnType<typeof viewOfTranscript>) => view.parts.flatMap((part) => (part.kind === "compaction" && part.status === "done" && part.separator?.kind === "compacted" ? [part.separator.revision] : []));
+const statuses = (view: ReturnType<typeof viewOfTranscript>) => view.parts.flatMap((part) => (part.kind === "compaction" ? [part.status] : []));
+const failure = (id: string, code: string) => entry(id, "step", [{ kind: "extension", type: "summary_failed", node: "summaries.session", code, message: `${code} happened` }]);
 
 describe("a turn read from the wire keeps a work section between its compactions", () => {
   const build = (): [ReturnType<typeof entry>[], unknown[]] => {
@@ -67,5 +69,27 @@ describe("a turn read from the wire keeps a work section between its compactions
     const messages = [entry("u", "user", [text("go")]), said("a1", "one"), ...summarised(1)];
     const view = drawn("canceled", messages, [separator(2)]);
     expect(kinds(view)).toEqual(["compaction", "text"]);
+  });
+
+  test.each([["final_answer"], ["canceled"], ["failed"], ["running"]])("%s: a failed compaction keeps its place, its status and its error", (state) => {
+    sequence = 0;
+    const messages = [entry("u", "user", [text("go")]), said("a1", "one"), failure("f1", "model_error"), said("a2", "two"), ...summarised(1), said("a3", "three")];
+    const view = drawn(state, messages, [separator(2)]);
+    expect(kinds(view)).toEqual(["text", "compaction", "text", "compaction", "text"]);
+    expect(statuses(view)).toEqual(["failed", "done"]);
+    expect(view.parts[1]).toMatchObject({ status: "failed", error: { code: "model_error", message: "model_error happened" } });
+  });
+
+  test("a failed compaction with nothing sent after it shows before the answer", () => {
+    sequence = 0;
+    const view = drawn("failed", [entry("u", "user", [text("go")]), said("a1", "one"), failure("f1", "timeout")], []);
+    expect(kinds(view)).toEqual(["compaction", "text"]);
+    expect(view.parts[0]).toMatchObject({ status: "failed", error: { code: "timeout" } });
+  });
+
+  test("a failed compaction is not left among the separators the turn card draws", () => {
+    sequence = 0;
+    const view = drawn("final_answer", [entry("u", "user", [text("go")]), said("a1", "one"), failure("f1", "timeout"), said("a2", "two")], []);
+    expect(view.separators).toEqual([]);
   });
 });

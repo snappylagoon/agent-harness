@@ -5,8 +5,8 @@ import { keys } from "../../client/Query";
 import { Link, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { compactionLabel, separatorLabel } from "./SeparatorText";
-import { CompactionStatus } from "../../feed/Reducer";
-import type { Part, TurnSeparator } from "../../feed/Reducer";
+import { PartStatus } from "../../feed/Reducer";
+import type { CompactionPart, Part, TurnSeparator } from "../../feed/Reducer";
 
 
 function Divider({ kind, children }: { readonly kind: string; readonly children: React.ReactNode }) {
@@ -19,9 +19,9 @@ function Divider({ kind, children }: { readonly kind: string; readonly children:
   );
 }
 
-function CompactionRule({ kind, label, running = false, status }: { readonly kind: "compacting" | "compacted"; readonly label: string; readonly running?: boolean; readonly status?: CompactionStatus }) {
+function CompactionRule({ kind, label, running = false, status }: { readonly kind: "compacting" | "compacted"; readonly label: string; readonly running?: boolean; readonly status?: PartStatus }) {
   return (
-    <div role="separator" data-separator={kind} data-compaction={status} aria-busy={running || undefined} className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
+    <div role="separator" data-separator={kind} data-event="compaction" data-status={status} aria-busy={running || undefined} className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
       <span aria-hidden className="h-px flex-1 bg-border" />
       <span className={running ? "shimmer-text max-w-[80%] text-center" : "max-w-[80%] text-center"}>{label}</span>
       <span aria-hidden className="h-px flex-1 bg-border" />
@@ -58,8 +58,8 @@ function BranchedDivider({ sessionId, timelineId }: { readonly sessionId: string
 
 const addressText = (address: string): string => address;
 
-export function CompactionRow({ part }: { readonly part: Extract<Part, { readonly kind: "compaction" }> }) {
-  const running = part.status === CompactionStatus.Running;
+export function CompactionRow({ part }: { readonly part: CompactionPart }) {
+  const running = part.status === PartStatus.Running;
   return <CompactionRule kind={running ? "compacting" : "compacted"} label={compactionLabel(part, addressText)} running={running} status={part.status} />;
 }
 

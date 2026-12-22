@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { XIcon } from "lucide-react";
 import { newId } from "@agent-harness/core/BrowserInput";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
-import { builtInPreset, COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, DEFAULT_PRESET, MemberKind } from "@agent-harness/plugin-council/Ui";
+import { builtInPreset, COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, DEFAULT_PRESET, MemberKind, type MemberIsolation } from "@agent-harness/plugin-council/Ui";
 import type { CouncilRoster, Member } from "@agent-harness/plugin-council/Ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 import { useCouncilAvailable, useCouncilPresets, useCouncilRoster } from "./useCouncil";
 import { CouncilBoardPresets } from "./CouncilBoardPresets";
-import { CouncilChairCard, CouncilMemberBoard, type BoardMember } from "./CouncilMemberBoard";
+import { CouncilChairCard, CouncilMemberBoard, CouncilRunOptions, type BoardMember } from "./CouncilMemberBoard";
 
 type Board = Omit<CouncilRoster, "members"> & { readonly members: readonly BoardMember[] };
 type CouncilSetup = { readonly id: string; readonly sessionId: string | null; readonly sessionRoster: boolean; readonly edited: Board | null };
@@ -47,6 +47,8 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
     sharedInstructions: preset.sharedInstructions,
     synthesisInstructions: storedPreset?.instructions,
     minimumReplies: storedPreset?.minimumReplies,
+    ...(storedPreset?.readOnly === undefined ? {} : { readOnly: storedPreset.readOnly }),
+    ...(storedPreset?.isolation === undefined ? {} : { isolation: storedPreset.isolation }),
   };
   const defaultsQuery = needsSaved && (!saved.isSuccess || saved.data !== null) ? saved : presets;
   const defaults = !defaultsQuery.isSuccess ? null : {
@@ -59,6 +61,8 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
     members: board.members.map(({ definition }) => definition),
     chair: board.chair,
     ...(board.sharedInstructions === undefined ? {} : { sharedInstructions: board.sharedInstructions.trim() }),
+    ...(board.readOnly === undefined ? {} : { readOnly: board.readOnly }),
+    ...(board.isolation === undefined ? {} : { isolation: board.isolation }),
     ...(board.synthesisInstructions === undefined ? {} : { synthesisInstructions: board.synthesisInstructions }),
     ...(board.minimumReplies === undefined || board.members.length === 0 ? {} : { minimumReplies: Math.min(board.members.length, board.minimumReplies) }),
   };
@@ -84,6 +88,8 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
     remove: (id: string) => update((value) => ({ ...value, members: value.members.filter((member) => member.id !== id) })),
     edit: (id: string, definition: Member) => update((value) => ({ ...value, members: value.members.map((member) => member.id === id ? { id, definition } : member) })),
     editChair: (chair: Member) => update((value) => ({ ...value, chair })),
+    editReadOnly: (readOnly: boolean) => update((value) => ({ ...value, readOnly })),
+    editIsolation: (isolation: MemberIsolation) => update((value) => ({ ...value, isolation })),
     editGuidance: (sharedInstructions: string) => update((value) => ({ ...value, sharedInstructions })),
     loadPreset: (preset: CouncilRoster) => {
       const edited = {
@@ -114,6 +120,8 @@ export function CouncilComposerControls({ council, disabled, onSave }: { readonl
         defaults.isError ? <div role="alert" className="flex items-center gap-2">Could not load Council configuration. <Button type="button" variant="outline" size="sm" onClick={() => void defaults.refetch()}>Retry</Button></div> : <p role="status" className="text-muted-foreground">Loading Council configuration</p>
       ) : (
         <>
+          <CouncilRunOptions readOnly={board.readOnly} isolation={board.isolation} members={board.members.map(({ definition }) => definition)} disabled={disabled}
+            onReadOnly={council.editReadOnly} onIsolation={council.editIsolation} />
           <CouncilMemberBoard members={board.members} disabled={disabled} sessionRoster={sessionRoster} chatModel={council.chatModel}
             onAdd={council.add} onRemove={council.remove} onChange={council.edit} />
           <div data-slot="council-chair">

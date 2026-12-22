@@ -3,7 +3,7 @@ import { newId } from "@agent-harness/core/BrowserInput";
 import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, CouncilCollection, DEFAULT_PRESET, MemberKind, builtInPreset, presetSchema, readOnlyUnenforced } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, CouncilCollection, DEFAULT_PRESET, MemberKind, builtInPreset, presetSchema } from "@agent-harness/plugin-council/Ui";
 import type { Preset } from "@agent-harness/plugin-council/Ui";
 import type { PluginRecord } from "@agent-harness/client-sdk";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
 import { carryEffort, entryOf, isNonChatOffering } from "../chat/Models";
 import { useOfferings } from "../models/Offerings";
-import { CouncilMemberBoard, CouncilSkillsPicker, type BoardMember } from "./CouncilMemberBoard";
+import { CouncilMemberBoard, CouncilRunOptions, CouncilSkillsPicker, type BoardMember } from "./CouncilMemberBoard";
 import { CouncilPromptPicker, CouncilPromptRules } from "./CouncilPromptPicker";
 import { ModelPicker } from "../models/ModelPicker";
 import { PersonalityPicker } from "../personalities/PersonalityPicker";
@@ -66,8 +66,8 @@ function PresetEditor({ id, initial, saved, onSaved, selector }: {
       <section aria-label="Ordered Council members" className="space-y-3">
         <h3 className="font-medium">Default members</h3>
         <p className="text-xs text-muted-foreground">Runs use the first N members in this order. Members use the Assistant tools and can change files unless Read only is set.</p>
-        <label className="flex items-center gap-2 text-xs"><input type="checkbox" aria-label="Council read only" checked={draft.readOnly === true} onChange={(event) => setDraft({ ...draft, readOnly: event.target.checked })} />Read only</label>
-        {draft.readOnly === true && draft.members.some((member) => readOnlyUnenforced(member.definition)) ? <p className="text-xs text-muted-foreground">Read only does not apply to members that use an installed harness.</p> : null}
+        <CouncilRunOptions readOnly={draft.readOnly} isolation={draft.isolation} members={draft.members.map(({ definition }) => definition)} disabled={save.isPending}
+          onReadOnly={(readOnly) => setDraft({ ...draft, readOnly })} onIsolation={(isolation) => setDraft({ ...draft, isolation })} />
         <CouncilMemberBoard members={draft.members} disabled={save.isPending} sessionRoster={false} chatModel=""
           onAdd={() => {
             const member = { id: newId(), definition: { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT } };

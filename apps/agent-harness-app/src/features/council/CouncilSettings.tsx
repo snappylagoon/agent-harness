@@ -55,15 +55,16 @@ function PresetEditor({ id, initial, saved, onSaved, selector }: {
       return { ...current, members };
     });
   };
-  return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (parsed.success && recordId.trim() !== "") save.mutate(); }}>
-    <fieldset disabled={save.isPending} className="space-y-4">
+  return <form className="min-w-0 space-y-4" onSubmit={(event) => { event.preventDefault(); if (parsed.success && recordId.trim() !== "") save.mutate(); }}>
+    {/* A fieldset is as wide as its content unless told otherwise; min-w-0 lets the member board scroll inside itself instead of widening the page. */}
+    <fieldset disabled={save.isPending} className="min-w-0 space-y-4">
       <div className="grid gap-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
         {selector}
         <label className="block min-w-0 space-y-1">Preset ID<Input aria-label="Council preset ID" value={recordId} disabled={id !== ""} required maxLength={80} onChange={(event) => setRecordId(event.target.value)} /></label>
         <label className="block min-w-0 space-y-1">Name<Input aria-label="Council preset name" value={draft.name} required maxLength={80} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
       </div>
       <CouncilPromptRules />
-      <section aria-label="Ordered Council members" className="space-y-3">
+      <section aria-label="Ordered Council members" className="min-w-0 space-y-3">
         <h3 className="font-medium">Default members</h3>
         <p className="text-xs text-muted-foreground">Runs use the first N members in this order. Agent members run with read-only tools.</p>
         <CouncilMemberBoard members={draft.members} disabled={save.isPending} sessionRoster={false} chatModel=""

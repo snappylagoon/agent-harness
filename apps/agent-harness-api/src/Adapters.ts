@@ -1,6 +1,7 @@
 import { AiMessageSchema, assertNever } from "@agent-harness/core";
 import { WireErrorCode } from "@agent-harness/protocol";
-import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, claimCompactions } from "@agent-harness/protocol/TranscriptMessages";
+import type { CompactionRecord } from "@agent-harness/protocol/TranscriptMessages";
 
 import { ApiError } from "./Errors";
 import type { AiMessage } from "@agent-harness/core";
@@ -130,6 +131,42 @@ function clipped<T extends { readonly kind: string }>(part: T): T {
   return { ...part, output: result.output.slice(0, cut), outputBytes: Buffer.byteLength(result.output) };
 }
 
+type SeparatorOf = TranscriptTurnOf["separators"][number];
+
+/**
+ * The reader draws a compaction line just before the message its separator names (`summaryMessageId`). The summary message
+ * is hidden from the wire, and a stage 1 or 2 compaction, or a summarising one that kept no id, names nothing, so the line
+ * would fall to the end of the turn and the work before it would be one long section. Here each compaction is pointed at the
+ * first message that is sent after the point where it happened: where its summary message was, or where its step record sits.
+ * A compaction after the last message stays unplaced.
+ */
+function anchoredSeparators(turn: TranscriptTurnOf, visible: readonly { readonly id: string; readonly sequence: number }[]): TranscriptTurnOf["separators"] {
+  const nextAfter = (sequence: number): string | null => visible.find((entry) => entry.sequence > sequence)?.id ?? null;
+  const bySequence = new Map(turn.messages.map((entry) => [entry.id, entry.sequence] as const));
+  const compacted = turn.separators.filter((separator): separator is SeparatorOf & { readonly kind: "compacted" } => separator.kind === "compacted" && separator.placement !== "after");
+  const records: CompactionRecord<object>[] = [];
+  const at = new Map<object, number>();
+  for (const entry of [...turn.messages].sort((a, b) => a.sequence - b.sequence)) {
+    if (entry.message.role.sent) continue;
+    for (const part of entry.message.content) {
+      if (part.kind !== "extension") continue;
+      const ext = part as unknown as Readonly<Record<string, unknown>>;
+      records.push({ key: part, type: String(ext["type"] ?? ""), tokensBefore: ext["tokensBefore"], tokensAfter: ext["tokensAfter"], summaryMessageId: typeof ext["summaryMessageId"] === "string" ? ext["summaryMessageId"] : "" });
+      at.set(part, entry.sequence);
+    }
+  }
+  const named = new Set(compacted.flatMap((separator) => (separator.summaryMessageId == null ? [] : [separator.summaryMessageId])));
+  const claimed = claimCompactions(records, compacted.filter((separator) => separator.summaryMessageId == null), (id) => named.has(id));
+  const anchorOf = new Map<SeparatorOf, string | null>();
+  for (const [part, separator] of claimed) anchorOf.set(separator, nextAfter(at.get(part)!));
+  for (const separator of compacted) {
+    const named = separator.summaryMessageId;
+    const sequence = named == null ? undefined : bySequence.get(named);
+    if (sequence !== undefined && !visible.some((entry) => entry.id === named)) anchorOf.set(separator, nextAfter(sequence));
+  }
+  return turn.separators.map((separator) => (anchorOf.has(separator) ? ({ ...separator, summaryMessageId: anchorOf.get(separator) ?? null } as SeparatorOf) : separator));
+}
+
 export function transcriptTurnView(turn: TranscriptTurnOf, options: { readonly lean?: boolean } = {}): TranscriptTurnOf {
   const shown = new Set(["text", "reasoning", "tool_use", "tool_result", "file"]);
   const nonRetryableCalls = new Set(
@@ -159,9 +196,11 @@ export function transcriptTurnView(turn: TranscriptTurnOf, options: { readonly l
     .filter((entry) => entry.message.role.sent && !hidden.has(entry.id) && (entry.message.id === null || !hidden.has(entry.message.id)))
     .map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.filter((part) => shown.has(part.kind)) } }))
     .filter((entry) => entry.message.content.length > 0);
-  if (options.lean !== true) return { ...turn, messages: messages as never };
+  const separators = anchoredSeparators(turn, messages);
+  if (options.lean !== true) return { ...turn, messages: messages as never, separators };
   return {
     ...turn,
+    separators,
     messages: messages.map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.map(clipped) } })) as never,
     toolCalls: withoutRepeatedResults(turn, messages as never),
   };

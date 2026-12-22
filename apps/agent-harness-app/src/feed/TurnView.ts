@@ -1,5 +1,6 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { claimCompactions, CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import type { CompactionRecord } from "@agent-harness/protocol/TranscriptMessages";
 
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
@@ -85,46 +86,23 @@ const usageOf = (turn: TranscriptTurn["turn"]): Usage | null =>
 
 type CompactedSeparator = Extract<TurnSeparator, { readonly kind: "compacted" }>;
 
-/**
- * A stage 1 or 2 compaction and a stage 3 one without a summary message id have a separator in the turn's snapshot but no
- * link to a place in the transcript. The step record written when it happened is that place. A `context_compacted` record
- * names its token counts, so it claims the separator with the same counts. A `summarized` record whose summary message
- * is no separator's anchor claims the next separator still free, in the order they were made. A separator no record
- * claims stays unplaced (the caller puts it before the answer).
- */
+/** The step records of a raw turn, in sequence order, paired with the separators they stand for (see `claimCompactions`). */
 function claimSeparators(
   messages: readonly { readonly message: unknown }[],
   free: readonly CompactedSeparator[],
   placed: ReadonlyMap<string, CompactedSeparator>,
 ): Map<object, CompactedSeparator> {
-  const claimed = new Map<object, CompactedSeparator>();
-  const taken = new Set<CompactedSeparator>();
-  const records: { readonly raw: object; readonly record: Dict }[] = [];
+  const records: CompactionRecord<object>[] = [];
   for (const { message } of messages) {
     const step = message as unknown as Dict;
     if ((step["role"] as string) !== "step") continue;
     for (const raw of asArray(step["content"])) {
       const record = asDict(raw);
-      if (record["kind"] === "extension") records.push({ raw: raw as object, record });
+      if (record["kind"] !== "extension") continue;
+      records.push({ key: raw as object, type: asString(record["type"]), tokensBefore: pick(record, "tokensBefore", "tokens_before"), tokensAfter: pick(record, "tokensAfter", "tokens_after"), summaryMessageId: asString(pick(record, "summaryMessageId", "summary_message_id")) });
     }
   }
-  for (const { raw, record } of records) {
-    if (record["type"] !== CONTEXT_COMPACTED_EXTENSION) continue;
-    const before = pick(record, "tokensBefore", "tokens_before");
-    const after = pick(record, "tokensAfter", "tokens_after");
-    const match = free.find((one) => !taken.has(one) && before != null && (one.tokensBefore ?? null) === before && (one.tokensAfter ?? null) === (after ?? null));
-    if (match !== undefined) {
-      taken.add(match);
-      claimed.set(raw, match);
-    }
-  }
-  const rest = free.filter((one) => !taken.has(one));
-  for (const { raw, record } of records) {
-    if (record["type"] !== SUMMARIZED_EXTENSION || rest.length === 0) continue;
-    if (placed.has(asString(pick(record, "summaryMessageId", "summary_message_id")))) continue;
-    claimed.set(raw, rest.shift()!);
-  }
-  return claimed;
+  return claimCompactions(records, free, (id) => placed.has(id));
 }
 
 export function viewOfTranscript(item: TranscriptTurn): TurnView {
@@ -199,6 +177,9 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     when = timeOf(stored.createdAt);
     const message = stored.message as unknown as Dict;
     const role = message["role"];
+    // A compaction line goes just before the message its separator names: the summary message itself, or (when the server hid that one) the first message after it.
+    const compacted = placed.get(stored.id);
+    if (compacted !== undefined) parts.push({ kind: "compaction", node: null, status: CompactionStatus.Done, separator: compacted });
     if ((role as string) === "step") {
       for (const raw of asArray(message["content"])) {
         const record = asDict(raw);
@@ -215,8 +196,6 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
       continue;
     }
     if (role === "user") {
-      const compacted = placed.get(stored.id);
-      if (compacted !== undefined) parts.push({ kind: "compaction", node: null, status: CompactionStatus.Done, separator: compacted });
       if (hidden.has(stored.id)) continue;
       const { results, rest } = parseDelegateResults(textOf(message));
       delegateResults.push(...results);

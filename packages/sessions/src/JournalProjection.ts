@@ -155,7 +155,7 @@ async function summary(
       turnsCovered: added.turnsCovered,
       tokensBefore: made.tokensBefore ?? null,
       tokensAfter: made.tokensAfter ?? null,
-      trigger: added.trigger,
+      trigger: added.trigger === SummaryTrigger.Manual ? SummaryTrigger.Manual : SummaryTrigger.Tokens,
       placement,
     };
     appendTurnSeparator(target, separator);

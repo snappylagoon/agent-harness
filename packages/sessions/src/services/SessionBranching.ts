@@ -8,6 +8,7 @@ import {
   type SessionTimeline,
   type SessionTurn,
   newSession,
+  newSessionSummary,
   newSessionTimeline,
   sessionTurnStateTerminal,
 } from "../records";
@@ -128,6 +129,7 @@ export async function branchFromMessage(env: SessionEnv, input: BranchFromMessag
   await uow.timelines.add(root);
   const files = new FileCopies(env, source, branch, input.caller.id);
   let parent: string | null = null;
+  const copiedIds = new Map<string, string>();
   for (const original of turns) {
     const copy: SessionTurn = {
       ...original,
@@ -150,9 +152,45 @@ export async function branchFromMessage(env: SessionEnv, input: BranchFromMessag
       await uow.messages.append({ ...message, turnId: copy.id, message: await files.message(message.message) });
     }
     await writeTurnEdges(uow, { turnId: copy.id, sessionId: branch.id, tenant: branch.tenant }, sessionEmbeddingOf(env)?.model ?? null);
+    copiedIds.set(original.id, copy.id);
     parent = copy.id;
   }
+  await copyCheckpoints(env, { sessionId: source.id, timelineId: timeline.id }, { sessionId: branch.id, timelineId: root.id }, copiedIds);
   branch.activeTimelineId = root.id;
   await uow.sessions.save(branch);
   return { session: branch, timeline: root, copiedTurns: turns.length };
+}
+
+/**
+ * Copies the checkpoints of the source timeline whose covered turns and through turn were all copied.
+ * Ids are mapped to the copied turns and revisions are renumbered from 1 in order; `createdAt` is kept.
+ * branchIn needs no copy: it shares the turns, so the checkpoints of the timeline cover the same turn ids.
+ */
+async function copyCheckpoints(
+  env: SessionEnv,
+  from: { readonly sessionId: string; readonly timelineId: string },
+  to: { readonly sessionId: string; readonly timelineId: string },
+  copiedIds: ReadonlyMap<string, string>,
+): Promise<void> {
+  const oldestFirst = [...(await env.uow.summaries.revisions(from.sessionId, from.timelineId))].sort((a, b) => a.revision - b.revision);
+  let revision = 0;
+  for (const one of oldestFirst) {
+    const through = copiedIds.get(one.throughTurnId);
+    const covered = one.coveredTurnIds.map((id) => copiedIds.get(id));
+    if (through === undefined || covered.length === 0 || covered.some((id) => id === undefined)) {
+      continue;
+    }
+    revision += 1;
+    await env.uow.summaries.add(
+      newSessionSummary({
+        ...one,
+        id: newId(),
+        sessionId: to.sessionId,
+        timelineId: to.timelineId,
+        throughTurnId: through,
+        coveredTurnIds: covered as string[],
+        revision,
+      }),
+    );
+  }
 }

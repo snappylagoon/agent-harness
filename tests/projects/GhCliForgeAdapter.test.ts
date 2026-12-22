@@ -117,6 +117,26 @@ describe("currentPr", () => {
     expect(await adapter.currentPr("/repo")).toEqual({ status: "none", branch: "feature/x", defaultBranch: "main", remote: "origin" });
   });
 
+  test("none: when gh repo view fails, the default branch comes from the remote HEAD ref", async () => {
+    const calls: string[][] = [];
+    const run: GhRunner = async (_exe, args) => (args[0] === "pr"
+      ? { code: 1, stdout: "", stderr: 'no pull requests found for branch "feature/x"' }
+      : { code: 1, stdout: "", stderr: "boom" });
+    const adapter = new GhCliForgeAdapter({
+      run,
+      git: (args) => {
+        calls.push([...args]);
+        return args.includes("refs/remotes/origin/HEAD") ? "origin/trunk\n" : "feature/x\n";
+      },
+      remotes: () => github,
+      env: () => ({ Path: "/bin" }),
+      exists: (p) => p === GH,
+      platform: "linux",
+    });
+    expect(await adapter.currentPr("/repo")).toMatchObject({ status: "none", defaultBranch: "trunk" });
+    expect(calls.some((c) => c.includes("refs/remotes/origin/HEAD"))).toBe(true);
+  });
+
   test("unreadable pull request JSON is a typed error, not a crash", async () => {
     const { adapter } = harness({ "pr view": { stdout: "{not json" } });
     await expect(adapter.currentPr("/repo")).rejects.toMatchObject({ code: ForgeErrorCode.BadOutput });

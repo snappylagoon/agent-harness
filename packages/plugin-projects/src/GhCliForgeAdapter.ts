@@ -264,7 +264,18 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     try {
       const text = await this.gh(ctx, ["repo", "view", ctx.slug, "--json", "defaultBranchRef"], GH_READ_TIMEOUT_MS);
       const name = (parseJson(text ?? "", "repository") as { defaultBranchRef?: { name?: unknown } } | null)?.defaultBranchRef?.name;
-      return typeof name === "string" ? name : "";
+      if (typeof name === "string" && name !== "") return name;
+    } catch {
+    }
+    return this.localDefaultBranch(ctx);
+  }
+
+  /** The default branch from the local `refs/remotes/<remote>/HEAD`, when `gh repo view` gives none. */
+  private async localDefaultBranch(ctx: IContext): Promise<string> {
+    try {
+      const ref = String(await this.git(["symbolic-ref", "--short", "-q", `refs/remotes/${ctx.remote.name}/HEAD`], ctx.repo, { timeoutMs: GH_READ_TIMEOUT_MS })).trim();
+      const prefix = `${ctx.remote.name}/`;
+      return ref.startsWith(prefix) ? ref.slice(prefix.length) : "";
     } catch {
       return "";
     }

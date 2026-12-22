@@ -25,6 +25,8 @@ const WAIT = { timeout: 15_000 };
 const REPO = String.raw`C:\Work\shop-repo`;
 type Demo = ReturnType<typeof createDemoBackend>;
 
+// The tab updates from async queries while the tests wait with timers, outside act(): this is not an act environment.
+beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false; });
 beforeEach(() => {
   window.history.replaceState(null, "", "#/chats");
   resetPluginState();

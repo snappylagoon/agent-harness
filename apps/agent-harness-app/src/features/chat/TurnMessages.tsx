@@ -257,12 +257,11 @@ export type TurnMessagesProps = {
 };
 
 export function TurnMessages({ view, userContent, children, beforeAnswer, footer, userFooter, sessionType, sessionId, harnessName = null, councilRun }: TurnMessagesProps) {
-  const phase = councilRun?.state.phase;
-  const answer = councilRun?.state.phase === RunPhase.Completed ? councilRun.state.answer : null;
-  const chairStarted = councilRun?.synthesisStartedAt !== undefined || phase === RunPhase.Synthesizing || phase === RunPhase.Completed
-    || (councilRun?.state.phase === RunPhase.Failed && councilRun.state.failure.kind === "chair");
-  const waitingForMembers = councilRun === null || phase === RunPhase.Queued || phase === RunPhase.Deliberating;
-  const lastText = answer === null ? -1 : view.parts.findLastIndex((part) => part.kind === "text");
+  const phase = councilRun?.phase;
+  const chairStarted = phase === RunPhase.HandedOver;
+  const waitingForMembers = councilRun === null || phase === RunPhase.FanningOut || phase === RunPhase.Waiting;
+  // The chair answer is the turn's own final text; an old run may still carry the answer it stored.
+  const lastText = chairStarted ? view.parts.findLastIndex((part) => part.kind === "text") : -1;
   const hint = stepsHint(view.state, view.error, sessionType);
   const delegationGroups = delegationGroupsOf(view);
   const hasTargetedTool = Object.values(view.tools).some((tool) =>
@@ -275,9 +274,9 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
     const resolvedSession = tool.name === SEND_MESSAGE
       ? /^Sent to (\S+?)(?:[.;]| \(job )/.exec(tool.output ?? "")?.[1]
       : /^<agent_session session="([^"]+)"/.exec(tool.output ?? "")?.[1];
-    const councilMember = Object.entries(councilRun?.memberSessions ?? {}).find(([, id]) => id === target || id === resolvedSession);
+    const councilMember = (councilRun?.members ?? []).find((one) => one.sessionId !== undefined && (one.sessionId === target || one.sessionId === resolvedSession));
     if (councilMember !== undefined) {
-      const index = Number(councilMember[0]);
+      const index = councilMember.index;
       const member = councilRun?.preset.members[index];
       if (member !== undefined) return member.role ?? (member.kind === MemberKind.Agent ? member.agentId : `Member ${index + 1}`);
     }
@@ -376,7 +375,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />
           <MessageAttachments attachments={view.attachments} align="start" />
           {waitingForMembers ? null : <WorkLayout
-            view={councilRun?.synthesisStartedAt === undefined ? view : { ...view, startedAt: councilRun.synthesisStartedAt }}
+            view={view}
             work={workOf(view)}
             harnessName={harnessName}
             label={chairStarted ? "Starting Chair Synthesis" : undefined}
@@ -385,8 +384,8 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
             nodes={view.parts.map((part, index) => {
             switch (part.kind) {
               case "text": {
-                if (index === lastText && answer !== null && councilRun != null) {
-                  return <CouncilResult key={councilRun.id} block={{ kind: AgentBlockKind.Council, session: null, job: councilRun.id, ending: null, text: answer.text }} sessionId={sessionId} clampKey={`${view.turnId}:council`} />;
+                if (index === lastText && councilRun != null) {
+                  return <CouncilResult key={councilRun.id} block={{ kind: AgentBlockKind.Council, session: null, job: councilRun.id, ending: null, text: councilRun.answer?.text ?? part.text }} sessionId={sessionId} clampKey={`${view.turnId}:council`} />;
                 }
                 if (sessionType === COUNCIL_SESSION_TYPE) {
                   const { block, rest } = parseAgentBlock(part.text);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { UsersIcon } from "lucide-react";
-import { MemberKind, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
+import { MemberKind, MemberStatus } from "@agent-harness/plugin-council/Ui";
 import type { CouncilRun } from "@agent-harness/plugin-council/Ui";
 
 import { Button } from "@/components/ui/button";
@@ -23,20 +23,20 @@ const REPLY_STATUS = {
 } as const;
 
 function CouncilReplies({ run, dock }: { readonly run: CouncilRun; readonly dock: boolean }) {
-  const states = "members" in run.state ? run.state.members : [];
+  const states = run.members;
   return (
     <FadeScroll axis="x" className="flex min-w-0 items-start gap-2 overflow-x-auto pb-2" role="region" aria-label="Council member replies" tabIndex={0} data-slot="council-member-replies">
       {run.preset.members.slice(0, run.preset.count).map((member, index) => {
         const name = memberLabel(member);
         const state = states[index];
-        const childId = run.memberSessions?.[index] ?? (state?.status === MemberStatus.Completed ? state.reply.childSessionId : undefined);
+        const childId = state?.sessionId ?? state?.reply?.childSessionId;
         return (
           <section key={index} data-slot="council-member-reply" className="flex w-72 max-w-[85%] shrink-0 flex-col gap-1 rounded-lg border bg-muted/50 p-2 text-sm text-foreground">
             <div className="flex min-w-0 items-center justify-between gap-1">
               <h3 className="truncate font-medium" title={name}>{name}</h3>
               {dock && childId !== undefined ? <OpenSessionsBesideButton name={member.role ?? name} sessionIds={[childId]} /> : null}
             </div>
-            {state?.status === MemberStatus.Completed ? (
+            {state?.status === MemberStatus.Completed && state.reply !== undefined ? (
               <>
                 <FadeScroll className="max-h-64 min-w-0 overflow-y-auto" gutter="auto" role="region" aria-label={`Reply from ${name}`} tabIndex={0}>
                   <Markdown>{state.reply.text}</Markdown>
@@ -44,7 +44,7 @@ function CouncilReplies({ run, dock }: { readonly run: CouncilRun; readonly dock
                 <CouncilReplyMetadata label={member.role ?? (member.kind === MemberKind.Agent ? agentLabel(member.agentId) : "Member")} reply={state.reply} fallbackModel={member.model} />
               </>
             ) : (
-              <p className="text-muted-foreground">{state?.status === MemberStatus.Failed && state.reason !== "" ? state.reason : REPLY_STATUS[state?.status ?? MemberStatus.Pending]}</p>
+              <p className="text-muted-foreground">{state?.status === MemberStatus.Failed && state.reason ? state.reason : REPLY_STATUS[state?.status ?? MemberStatus.Pending]}</p>
             )}
           </section>
         );
@@ -59,8 +59,8 @@ export function CouncilResult({ block, sessionId }: { readonly block: AgentBlock
   const query = useCouncilRuns(sessionId ?? "", canInspect);
   const run = canInspect ? query.data?.find((one) => one.id === block.job) : undefined;
   const dock = useFlag("dockEnabled");
-  const sessionIds = run === undefined || !("members" in run.state) ? [] : run.state.members.flatMap((member, index) => {
-    const child = run.memberSessions?.[index] ?? (member.status === MemberStatus.Completed ? member.reply.childSessionId : undefined);
+  const sessionIds = run === undefined ? [] : run.members.flatMap((member) => {
+    const child = member.sessionId ?? member.reply?.childSessionId;
     return child === undefined ? [] : [child];
   });
   const [details, setDetails] = useState(false);
@@ -97,8 +97,8 @@ export function CouncilResult({ block, sessionId }: { readonly block: AgentBlock
         ) : null}
       </TraceCollapsible>
       <div className="min-w-0 space-y-2" data-slot="council-answer">
-        <Markdown>{run?.state.phase === RunPhase.Completed ? run.state.answer.text : block.text}</Markdown>
-        {run?.state.phase === RunPhase.Completed ? <CouncilReplyMetadata label="Chair" reply={run.state.answer} fallbackModel={run.chair === undefined ? run.preset.chair : run.chair.model} /> : null}
+        <Markdown>{run?.answer?.text ?? block.text}</Markdown>
+        {run?.answer === undefined ? null : <CouncilReplyMetadata label="Chair" reply={run.answer} fallbackModel={run.chair === undefined ? run.preset.chair : run.chair.model} />}
         {run === undefined ? null : <CouncilTotals run={run} />}
         {canInspect ? <Button type="button" variant="ghost" size="sm" onClick={() => setDetails(true)}>View run</Button> : null}
       </div>

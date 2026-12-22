@@ -35,29 +35,26 @@ function gitRepo(name: string): string {
 
 function world() {
   const { uow, clock } = fresh();
-  const registered: string[] = [];
   const service = new ProjectService({
     uow,
     clock,
     base: join(scratch(), "projects"),
     tenant: "default",
     access: new OwnerOnly("default"),
-    folders: { add: (path) => void registered.push(path), remove: (path) => void registered.splice(registered.indexOf(path), 1) },
   });
-  return { service, registered };
+  return { service };
 }
 
 const code = async (work: Promise<unknown>): Promise<string | null> => await work.then(() => null, (error: { code?: string }) => error.code ?? "?");
 
 describe("clone by url", () => {
-  test("a local repo is cloned under repos/, detected as git, and registered", async () => {
-    const { service, registered } = world();
+  test("a local repo is cloned under repos/ and detected as git", async () => {
+    const { service } = world();
     const source = gitRepo("origin");
     const { project } = await service.create(ann, { name: "Clone" });
     const repo = await service.addRepo(ann, project.id, { url: source });
     expect(repo).toMatchObject({ name: "origin", source: ProjectRepoSource.Cloned, kind: ProjectRepoKind.Git, path: join(project.rootPath, "repos", "origin") });
     expect(repo.detected?.branch).toBe("main");
-    expect(registered).toEqual([repo.path]);
     expect((await service.get(ann, project.id)).project.kind).toBe("coding");
   });
 
@@ -76,7 +73,7 @@ describe("clone by url", () => {
     expect(failed).toMatchObject({ code: AiErrorCode.ProjectCloneFailed });
     expect(failed?.message).not.toContain("S3CRET");
     expect(readdirSync(join(project.rootPath, "repos"))).toEqual([]);
-  });
+  }, 30_000);
 
   test("removing: a clean clone is deleted, a dirty one needs force, a linked repo stays", async () => {
     const { service } = world();

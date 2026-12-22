@@ -31,6 +31,7 @@ export type EnvFixed = {
   readonly onQueueEvent: SessionEnv["onQueueEvent"];
   readonly onTurnPending: SessionEnv["onTurnPending"];
   readonly startCheckpoint?: SessionEnv["startCheckpoint"];
+  readonly startFacts?: SessionEnv["startFacts"];
   readonly commands: ICommandGate | null;
   readonly hooks: HookDispatcher | null;
   readonly searchTimeoutSeconds: number | null;
@@ -113,6 +114,7 @@ export function liveSessionEnv(
     onQueueEvent: fixed.onQueueEvent,
     onTurnPending: fixed.onTurnPending,
     startCheckpoint: fixed.startCheckpoint,
+    startFacts: fixed.startFacts,
     commands: fixed.commands,
     taskFolders: fixed.taskFolders ?? null,
     workspaceProbe: fixed.workspaceProbe ?? null,

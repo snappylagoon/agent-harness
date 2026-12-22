@@ -19,7 +19,7 @@ import { decideAction, type ComputerDeciderConfig } from "./computer/Decider";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
-import { ensureProjectOrchestrator, runCheckpointJob } from "@agent-harness/sessions/services";
+import { ensureProjectOrchestrator, runCheckpointJob, runFactsJob } from "@agent-harness/sessions/services";
 import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/services";
 
 import { HookDispatcher } from "@agent-harness/agent";
@@ -1694,6 +1694,7 @@ class Host implements IHost {
       onQueueEvent: options.onQueueEvent ?? null,
       onTurnPending: (turnId) => this.runDetached(turnId),
       startCheckpoint: (input) => this.startCheckpoint(input),
+      startFacts: (input) => this.startFacts(input),
       commands: commandGate(this),
       hooks: this.hooks,
       workspaceProbe: workspaceProbe((id, uow) => this.sessionGitFolders(id, uow)),
@@ -1714,6 +1715,16 @@ class Host implements IHost {
         return;
       }
       void runCheckpointJob((work) => this.withEnv(work, {}, "host.checkpoint"), input);
+    }, 0);
+  }
+
+  /** Starts the facts job of a saved turn apart from the caller: later, in a unit of its own. It never throws. */
+  private startFacts(input: Parameters<NonNullable<SessionEnv["startFacts"]>>[0]): void {
+    setTimeout(() => {
+      if (!hostAllows(this.phase, "work")) {
+        return;
+      }
+      void runFactsJob((work) => this.withEnv(work, {}, "host.facts"), input);
     }, 0);
   }
 

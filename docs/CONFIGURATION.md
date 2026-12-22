@@ -141,7 +141,7 @@ operations:
     options: { guidance: "a coding chat" }          # typed per aspect, no free record: an unknown key is refused
   memory:
     enabled: true
-    options: { kinds: [fact, preference], max_items: 8, visibility: session, labels: { mode: create } }
+    options: { kinds: [fact, preference], max_items: 8, visibility: session, timing: after_turn, labels: { mode: create } }
     operations:                         # a per-operation override of the same shape
       recall:  { enabled: true, options: { sources: session, candidates: 20, min_relevance: 0.3, max_items: 8, max_tokens: 1500, judge: true } }
       resolve: { options: { same_above: 0.96, ask_above: 0.5, candidates: 5 } }
@@ -153,6 +153,8 @@ operations:
     enabled: true                       # false leaves loading to the model
     options: { recent: 6, recent_chars: 500, max_picks: 5 }
 ```
+
+`operations.memory.options.timing` sets when facts are extracted. `after_turn` (the default): the extraction runs after the turn is `final_answer` and saved, so the turn duration stops at the answer. A failure never fails the turn. Deleting the session or stopping the host abandons the extraction silently. A new turn does not wait for it, so recall may miss those facts for a moment. `in_turn`: today's order; the extraction runs before the turn ends and the turn waits for it.
 
 An aspect's `options` also reach its operations unless the table marks them as their own (`memory.recall` and `memory.resolve` take only
 `operations.memory.operations.<operation>.options`; `summaries.turn` and `summaries.commit` have none). `maxOperationTokens` of the agent's limits still caps the side calls.

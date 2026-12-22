@@ -1,6 +1,6 @@
 
 import { operationSettings } from "@agent-harness/agent";
-import { OPERATIONS } from "@agent-harness/core";
+import { MEMORY_TIMING, memoryTimingOf, OPERATIONS, type MemoryTiming } from "@agent-harness/core";
 import { DEFAULT_MEMORY_LABELS, type MemoryLabelsMode, memoryLabelsMode, type SessionConfig } from "./records/Settings";
 import type { SessionGraphKind } from "./graphs/Kinds";
 import { memoryKindList } from "./SettingsLadder";
@@ -11,6 +11,7 @@ export type JournalPolicy = {
   readonly summary: boolean;
   readonly turnSummary: boolean;
   readonly memory: boolean;
+  readonly memoryTiming: MemoryTiming;
   readonly memoryKinds: readonly string[] | null;
   readonly maxItems: number | null;
   readonly memoryLabelsMode: MemoryLabelsMode;
@@ -24,6 +25,7 @@ export function newJournalPolicy(init: Partial<JournalPolicy> = {}): JournalPoli
     summary: false,
     turnSummary: false,
     memory: false,
+    memoryTiming: MEMORY_TIMING.AfterTurn,
     memoryKinds: null,
     maxItems: null,
     memoryLabelsMode: DEFAULT_MEMORY_LABELS,
@@ -45,6 +47,7 @@ export function journalPolicyOf(kind: SessionGraphKind | null, config: SessionCo
     summary: projects.has("summary") || (child && kind === null),
     turnSummary: projects.has("turnSummary") && operationSettings(config.operations, OPERATIONS["summaries.turn"].id).enabled,
     memory: projects.has("memory") && extract.enabled,
+    memoryTiming: memoryTimingOf(extract.options),
     memoryKinds: memoryKindList(config),
     maxItems: extract.options.max_items ?? null,
     memoryLabelsMode: memoryLabelsMode(config),

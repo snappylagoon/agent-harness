@@ -27,7 +27,6 @@ A reference is the string `secret:<scheme>:<path>`: the scheme is lower case (`e
 | `secret_store_unavailable` | no provider for the scheme, or a provider failed |
 | `bad_secret_reference` | the text is not a reference, or the path is refused (a directory, too large, relative) |
 | `plaintext_secret_refused` | a plain value in a field that takes a reference (below) |
-| `gateway_sign_in_required` | the gateway refresh token was refused by the identity provider; run `bun run gateway:login` |
 
 **An error message never contains a value.** It names the reference as written (`secret:env:OPENAI_API_KEY: no such secret`); for a text that is not a reference it says so without echoing it, because that text may be the secret itself, put where a reference belongs.
 

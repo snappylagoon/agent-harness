@@ -38,7 +38,7 @@ const REPOSITORIES = {
   toolCalls: { get: true, ofTurn: true, ofTurns: true, byParkedToken: true, add: true, save: true, overdue: true },
   feedback: { turnFeedback: true, messageFeedback: true, add: true, save: true, delete: true, turnTally: true, messageTally: true },
   events: { applied: true, mark: true, last: true },
-  summaries: { add: true, latest: true, revisions: true, addTurnSummary: true, turnSummary: true, turnSummariesOf: true, removeTurnSummaries: true },
+  summaries: { add: true, latest: true, revisions: true, coveringTurns: true, addTurnSummary: true, turnSummary: true, turnSummariesOf: true, removeTurnSummaries: true },
   memories: { add: true, get: true, save: true, setTags: true, setKind: true, carrying: true, labelCounts: true, setCluster: true, setSupersededBy: true, remove: true, active: true, ofSession: true, search: true, claimUnembedded: true, setEmbeddingModel: true, claimUnresolved: true, lockBoundary: true, neighbours: true, sameStatement: true, clusterMembers: true, ofCluster: true, unresolvedCopies: true, lockEach: true, supersededByAny: true, tombstoned: true, addTombstone: true, clearTombstones: true, fillTeam: true, tombstones: true, getTombstone: true, removeTombstone: true, embeddingStatus: true, page: true, byExternalKey: true, requeue: true, addChange: true, changesOf: true, forgetStatements: true },
   edges: { add: true, put: true, ofTurn: true, ofSession: true, removeOfTurn: true },
   vectors: { write: true, ofOwner: true, ofOwners: true, ownersWithVectors: true, copyOwner: true, deleteOfOwner: true, deleteOfOwnerExcept: true, modelCounts: true, scan: true },

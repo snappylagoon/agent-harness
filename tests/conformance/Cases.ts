@@ -184,6 +184,7 @@ export const CASES: readonly Case[] = [
   { method: "sessions.branches.list", params: sid },
   { method: "sessions.branches.switch", params: () => ({ sessionId: FAKE, repo: "none", branch: "main" }), error: "session_not_found" },
   { method: "projects.branches.list", params: () => ({ projectId: FAKE }), error: "project_not_found" },
+  { method: "projects.branches.history", params: () => ({ projectId: FAKE }), error: "project_not_found" },
   { method: "projects.branches.switch", params: () => ({ projectId: FAKE, repo: "none", branch: "main" }), error: "project_not_found" },
   { method: "marketplace.list", params: () => ({}), error: "marketplace_not_configured" },
   { method: "marketplace.inspect", params: () => ({ kind: "plugin", ref: "a@b" }), error: "marketplace_not_configured" },

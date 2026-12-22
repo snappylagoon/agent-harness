@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { METHODS, toWire } from "@agent-harness/protocol";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { answerApproval } from "@agent-harness/app/features/approvals/Approvals";
 import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
@@ -25,6 +26,22 @@ const setup = () => {
   };
   return { demo, client, newSession, follow, say };
 };
+
+describe("demo backend: project Git history", () => {
+  test.each([
+    ["the project root", undefined],
+    ["a task folder", "fix-1"],
+  ])("projects.branches.history for %s answers the protocol shape", async (_name, workspace) => {
+    const { client } = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [String.raw`C:\Work\shop-repo`] });
+    if (workspace !== undefined) await client.projects.workspaces.create({ projectId: project.id, name: workspace });
+    const history = await client.projects.branches.history({ projectId: project.id, ...(workspace === undefined ? {} : { workspace }) });
+    const wire = toWire(METHODS["projects.branches.history"].result, history);
+    expect(METHODS["projects.branches.history"].result.safeParse(wire).success).toBe(true);
+    expect(history.repos).toHaveLength(1);
+    expect(history.repos[0]!.commits[0]).toMatchObject({ subject: "Initialize workspace", parentIds: [] });
+  });
+});
 
 describe("demo backend", () => {
   test("creating a session lists it with the chosen model label, newest first", async () => {

@@ -16,8 +16,8 @@ const isDirty = (workspace: string | null): boolean => workspace !== null && wor
 export function createGitBranches(context: DemoContext): { script: GitBranchesApi; projectScript: ProjectGitBranchesApi; attach(client: AgentClient): void } {
   const reposOf = (sessionId: string) => context.gitReposOf?.(sessionId) ?? [];
   const projectReposOf = (projectId: string, workspace?: string) => context.projectGitReposOf?.(projectId, workspace) ?? [];
-  const history = async ({ sessionId }: { sessionId: string }): Promise<MethodResult<"sessions.branches.history">> => ({
-    repos: reposOf(sessionId).map((repo) => ({
+  const historyOf = (repos: readonly { path: string; branch: string | null }[]): MethodResult<"sessions.branches.history"> => ({
+    repos: repos.map((repo) => ({
       path: repo.path, branch: repo.branch,
       commits: [{
         id: "5c24d10000000000000000000000000000000001", parentIds: [],
@@ -25,6 +25,8 @@ export function createGitBranches(context: DemoContext): { script: GitBranchesAp
       }],
     })),
   });
+  const history = async ({ sessionId }: { sessionId: string }): Promise<MethodResult<"sessions.branches.history">> => historyOf(reposOf(sessionId));
+  const projectHistory = async ({ projectId, workspace }: { projectId: string; workspace?: string }): Promise<MethodResult<"projects.branches.history">> => historyOf(projectReposOf(projectId, workspace));
   const entry = (repo: { path: string; branch: string | null; workspace: string | null }): GitRepoBranches => {
     const names = [...DEMO_BRANCHES, ...(repo.branch === null || DEMO_BRANCHES.includes(repo.branch) ? [] : [repo.branch])];
     return {
@@ -55,6 +57,7 @@ export function createGitBranches(context: DemoContext): { script: GitBranchesAp
   };
   const projectScript: ProjectGitBranchesApi = {
     list: async ({ projectId, workspace }): Promise<GitBranchList> => ({ repos: projectReposOf(projectId, workspace).map(entry) }),
+    history: projectHistory,
     switch: async ({ projectId, workspace, repo: path, branch }): Promise<GitRepoBranches> => {
       const repo = projectReposOf(projectId, workspace).find((one) => one.path === path);
       return checkAndSwitch(repo, path, branch, () => context.setProjectGitBranch?.(projectId, workspace, path, branch));
@@ -74,7 +77,7 @@ export function createGitBranches(context: DemoContext): { script: GitBranchesAp
       (client as unknown as { sessions: { branches: GitBranchesApi & { history: typeof history } } }).sessions.branches = {
         list: asCall(script.list), switch: asCall(script.switch), history: asCall(history),
       };
-      (client as unknown as { projects: { branches: ProjectGitBranchesApi } }).projects.branches = { list: asCall(projectScript.list), switch: asCall(projectScript.switch) };
+      (client as unknown as { projects: { branches: ProjectGitBranchesApi } }).projects.branches = { list: asCall(projectScript.list), history: asCall(projectScript.history), switch: asCall(projectScript.switch) };
     },
   };
 }

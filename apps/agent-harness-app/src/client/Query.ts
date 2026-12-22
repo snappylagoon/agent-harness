@@ -189,6 +189,7 @@ export const keys = {
     workspaceLineage: (id: string) => ["projects", "workspaces", id, "lineage"] as const,
     workspaceStatus: (id: string) => ["projects", "workspaces", "status", id] as const,
     gitBranches: (id: string, workspace: string | null) => ["projects", "git_branches", id, workspace] as const,
+    branchHistory: (id: string, workspace?: string | null) => ["projects", "git_history", id, workspace ?? null] as const,
     sharedFolders: (excludeProjectId: string) => ["projects", "folders", "shared", excludeProjectId] as const,
   },
   webhooks: {

@@ -25,6 +25,14 @@ export const RepoBranches = z.object({
   branches: z.array(BranchEntry),
 });
 
+export const BranchHistory = z.object({ repos: z.array(z.object({
+  path: str,
+  branch: str.nullable(),
+  commits: z.array(z.object({
+    id: str, parent_ids: z.array(str), subject: str, author: str, committed_at: IsoInstant,
+  })),
+})) });
+
 export const branches = methodsOf([
   defineMethod({
     method: "sessions.branches.history",
@@ -32,13 +40,7 @@ export const branches = methodsOf([
     rest: { verb: "GET", route: `${BRANCHES}/history`, status: 200 },
     summary: "The latest 50 commits reachable from HEAD in each Git checkout of a session, in topological order",
     params: z.strictObject({ session_id: Id }),
-    result: z.object({ repos: z.array(z.object({
-      path: str,
-      branch: str.nullable(),
-      commits: z.array(z.object({
-        id: str, parent_ids: z.array(str), subject: str, author: str, committed_at: IsoInstant,
-      })),
-    })) }),
+    result: BranchHistory,
     errors: ["session_not_found", "session_forbidden"],
     scope: Scope.SessionsRead,
     host: "NEW",
@@ -78,6 +80,19 @@ export const branches = methodsOf([
     summary: "The local git branches of each repo folder of a project (its root repos, or the worktrees of one task folder), with the checked out one, whether tracked files are dirty, and the worktree that holds a branch when it is not this folder",
     params: z.strictObject({ project_id: projectId, workspace: workspaceName.optional() }),
     result: z.object({ repos: z.array(RepoBranches) }),
+    errors: ["project_not_found", "project_forbidden", "workspace_name_invalid", "worktree_not_found"],
+    scope: Scope.ProjectsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.branches.history",
+    transport: "rest",
+    rest: { verb: "GET", route: `${PROJECT_BRANCHES}/history`, status: 200 },
+    summary: "The latest 50 commits reachable from HEAD in each Git checkout of a project (its root repos, or the worktrees of one task folder), in topological order",
+    params: z.strictObject({ project_id: projectId, workspace: workspaceName.optional() }),
+    result: BranchHistory,
     errors: ["project_not_found", "project_forbidden", "workspace_name_invalid", "worktree_not_found"],
     scope: Scope.ProjectsRead,
     host: "NEW",

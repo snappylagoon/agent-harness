@@ -431,6 +431,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.branches.history": (c, p) => c.host.branchesHistory({ caller: who(c), sessionId: p.sessionId }),
   "sessions.branches.switch": (c, p) => c.host.branchesSwitch({ caller: who(c), sessionId: p.sessionId, repo: p.repo, branch: p.branch }),
   "projects.branches.list": (c, p) => c.host.projectBranchesList({ caller: who(c), projectId: p.projectId, ...(p.workspace === undefined ? {} : { workspace: p.workspace }) }),
+  "projects.branches.history": (c, p) => c.host.projectBranchesHistory({ caller: who(c), projectId: p.projectId, ...(p.workspace === undefined ? {} : { workspace: p.workspace }) }),
   "projects.branches.switch": (c, p) => c.host.projectBranchesSwitch({ caller: who(c), projectId: p.projectId, ...(p.workspace === undefined ? {} : { workspace: p.workspace }), repo: p.repo, branch: p.branch }),
   "sessions.turn_changes.undo": (c, p) => c.host.turnChangesUndo({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, after: p.after }),
   "mcp.servers.list": (c) => pageOf(c.host.listMcpServers().items.map(mcpServerWire)),

@@ -89,6 +89,13 @@ describe("a project over REST", () => {
     expect(history.json.data).toMatchObject({ repos: [{ branch: "main", commits: [{ subject: "first", parent_ids: [] }] }] });
   });
 
+  test("a project reader can load the project root's commit history over REST", async () => {
+    const { json } = await call(running, "POST", P, { body: { name: "Project History", repos: [gitRepo("project-history-repo")] } });
+    const history = await call(running, "GET", `${P}/${json.data.id}/branches/history`);
+    expect(history.status).toBe(200);
+    expect(history.json.data).toMatchObject({ repos: [{ branch: "main", commits: [{ subject: "first", parent_ids: [] }] }] });
+  });
+
   const refusals: readonly (readonly [label: string, verb: string, path: string, body: unknown, token: string, status: number, code: string])[] = [
     ["a project that is not there", "GET", `${P}/nope`, undefined, "agha_ann_secret", 404, "project_not_found"],
     ["a path that is not absolute", "POST", `${P}/add`, { path: "relative/folder" }, "agha_ann_secret", 422, "project_path_invalid"],

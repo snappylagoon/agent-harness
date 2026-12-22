@@ -258,9 +258,24 @@ describe("projects.branches.list and projects.branches.switch", () => {
     expect(git(linked, "symbolic-ref", "--short", "HEAD")).toBe("dev");
   });
 
+  test("projects.branches.history reads the commits of the project root repo and of a task folder", async () => {
+    const linked = repo("app");
+    const project = await host.createProject({ caller: ann, name: "Project history", repos: [linked] });
+    git(linked, "commit", "-q", "--allow-empty", "-m", "Root only");
+    const root = await host.projectBranchesHistory({ caller: ann, projectId: project.project.id });
+    expect(root.repos.map((one) => [norm(one.path), one.branch, one.commits.map((c) => c.subject)])).toEqual([[norm(linked), "main", ["Root only", "init"]]]);
+    const workspace = await host.createProjectWorkspace({ caller: ann, projectId: project.project.id, name: "audit-2", branch: "review/audit-2" });
+    git(workspace.repos[0]!.path, "commit", "-q", "--allow-empty", "-m", "Task only");
+    const task = await host.projectBranchesHistory({ caller: ann, projectId: project.project.id, workspace: "audit-2" });
+    expect(task.repos).toHaveLength(1);
+    expect(task.repos[0]).toMatchObject({ branch: "review/audit-2", commits: [{ subject: "Task only", parentIds: [expect.any(String)] }, { subject: "Root only" }, { subject: "init" }] });
+  });
+
   test.each([
     ["unknown task folder", () => host.projectBranchesList({ caller: ann, projectId: "project-branches-refusals", workspace: "nope" }), AiErrorCode.WorktreeNotFound],
     ["invalid task folder name", () => host.projectBranchesList({ caller: ann, projectId: "project-branches-refusals", workspace: "../escape" }), AiErrorCode.WorkspaceNameInvalid],
+    ["history of an unknown task folder", () => host.projectBranchesHistory({ caller: ann, projectId: "project-branches-refusals", workspace: "nope" }), AiErrorCode.WorktreeNotFound],
+    ["history with an invalid task folder name", () => host.projectBranchesHistory({ caller: ann, projectId: "project-branches-refusals", workspace: "../escape" }), AiErrorCode.WorkspaceNameInvalid],
     ["foreign repo path", () => host.projectBranchesSwitch({ caller: ann, projectId: "project-branches-refusals", repo: repo("foreign"), branch: "dev" }), AiErrorCode.InvalidInput],
   ] as const)("refused: %s", async (_name, runCall, code) => {
     const linked = repo("app");

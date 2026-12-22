@@ -253,6 +253,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "sessions.branches.list": "sessions:read",
   "sessions.branches.switch": "sessions:write",
   "projects.branches.list": "projects:read",
+  "projects.branches.history": "projects:read",
   "projects.branches.switch": "projects:write",
   "approvals.list": "approvals:read",
   "approvals.answer": "turns:run",

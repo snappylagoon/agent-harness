@@ -95,7 +95,7 @@ import { filesFind } from "./methods/FilesFind";
 import { AttentionStamps, followAttention, type AttentionItem } from "./AttentionStamps";
 import { listAttentionOf, type ListAttentionInput } from "./methods/Attention";
 import { branchChangesDiff, branchChangesList } from "./methods/BranchChanges";
-import { branchesHistory, branchesList, branchesSwitch, projectBranchesList, projectBranchesSwitch } from "./methods/Branches";
+import { branchesHistory, branchesList, branchesSwitch, projectBranchesHistory, projectBranchesList, projectBranchesSwitch } from "./methods/Branches";
 import type { BranchHistory, BranchesInput, BranchesListOutput, BranchesSwitchInput, ProjectBranchesInput, ProjectBranchesSwitchInput, RepoBranches } from "./methods/Branches";
 import type { BranchChangesDiffOutput, BranchChangesListOutput } from "./methods/BranchChanges";
 import { RepoMode, removeTurnCheckpoints } from "./methods/TurnCheckpoints";
@@ -999,6 +999,7 @@ export interface IHost {
   branchesHistory(input: BranchesInput): Promise<BranchHistory>;
   branchesSwitch(input: BranchesSwitchInput): Promise<RepoBranches>;
   projectBranchesList(input: ProjectBranchesInput): Promise<BranchesListOutput>;
+  projectBranchesHistory(input: ProjectBranchesInput): Promise<BranchHistory>;
   projectBranchesSwitch(input: ProjectBranchesSwitchInput): Promise<RepoBranches>;
   listMcpServers(): { readonly items: readonly McpServerListed[] };
   connectMcpServer(input: ConnectMcpInput): Promise<McpServerListed>;
@@ -3624,6 +3625,10 @@ class Host implements IHost {
 
   projectBranchesList(input: ProjectBranchesInput): Promise<BranchesListOutput> {
     return projectBranchesList(this, input);
+  }
+
+  projectBranchesHistory(input: ProjectBranchesInput): Promise<BranchHistory> {
+    return projectBranchesHistory(this, input);
   }
 
   projectBranchesSwitch(input: ProjectBranchesSwitchInput): Promise<RepoBranches> {

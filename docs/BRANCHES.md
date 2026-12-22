@@ -25,6 +25,7 @@ The app chip (docs/APP.md, "Git branch chip") is drawn when `sessions.branches.l
 | `sessions.branches.list` | `sessions:read` | `session_id` | `{ repos: [{ path, current, dirty, branches: [{ name, current, checked_out_in }] }] }` |
 | `sessions.branches.switch` | `sessions:write` (the right to run the session) | `session_id`, `repo`, `branch` | the new entry of that repo: `{ path, current, dirty, branches }` |
 | `projects.branches.list` | `projects:read` | `project_id`, optional `workspace` | `{ repos: [{ path, current, dirty, branches: [{ name, current, checked_out_in }] }] }` |
+| `projects.branches.history` | `projects:read` | `project_id`, optional `workspace` | the same `{ repos: [{ path, branch, commits }] }` as `sessions.branches.history`, for the project root repos or the worktrees of one task folder (errors: `project_not_found`, `project_forbidden`, `workspace_name_invalid`, `worktree_not_found`) |
 | `projects.branches.switch` | `projects:write` (`admin` on the project) | `project_id`, optional `workspace`, `repo`, `branch` | the new entry of that repo: `{ path, current, dirty, branches }` |
 
 - `path` is the folder as the session reaches it; `repo` of a switch must be one of those paths (compared as paths: case, slashes). Any other path is refused `invalid_input`.

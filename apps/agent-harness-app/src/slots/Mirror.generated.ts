@@ -218,6 +218,8 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "sessions.transcript": "sessions:read",
   "sessions.summaries.list": "sessions:read",
   "sessions.context.measure": "sessions:read",
+  "sessions.inspect": "sessions:read",
+  "sessions.prompt_snapshot.get": "sessions:read",
   "sessions.workspace.get": "sessions:read",
   "sessions.project.get": "sessions:read",
   "sessions.project.unbind": "sessions:write",

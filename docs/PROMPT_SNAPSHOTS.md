@@ -56,3 +56,9 @@ A snapshot that another session still uses stays. The usage ledger tables keep t
 - The text is stored as it was sent. The prompt rules forbid secrets in a prompt, so a snapshot holds none by design. The store does not redact it.
 - A snapshot is private to its session. The read methods `inspectSession` and `getPromptSnapshot` need the same permission as the context measure (`view`; a caller who may not view gets `session_not_found`).
 - A person who can read the database file can read the snapshots. Treat the file as you treat the messages.
+
+## Reading
+
+- `sessions.inspect` (`GET /sessions/{session_id}/inspect`) gives the steps of a timeline with each step's `prompt_digest`. It does not carry the text.
+- `sessions.prompt_snapshot.get` (`GET /sessions/{session_id}/prompt-snapshots/{digest}`) gives the system parts and the tool declarations of one digest. An unknown digest is `prompt_snapshot_not_found` (404). Both methods need the scope `sessions:read` and the session `view` permission.
+- The demo world answers both from a fixed fixture (`apps/agent-harness-app/src/demo/Admin.ts`).

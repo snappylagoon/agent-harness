@@ -6,7 +6,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { EMBEDDING_MAX_DIMENSIONS, EmbeddingSetStatus } from "@agent-harness/protocol/EmbeddingChange";
 
 import type { DemoTurn } from "./Backend";
-import { DEMO_CACHED_TOKENS, DEMO_CALL_COST, DEMO_INPUT_TOKENS, DEMO_OUTPUT_TOKENS, demoCache, demoComposition, demoInputCost, demoOutputCost } from "./Composition";
+import { DEMO_PROMPT_DIGEST, DEMO_CACHED_TOKENS, DEMO_CALL_COST, DEMO_INPUT_TOKENS, DEMO_OUTPUT_TOKENS, demoCache, demoComposition, demoInputCost, demoOutputCost } from "./Composition";
 import { money } from "./Context";
 import type { DemoContext } from "./Context";
 import type { DemoFiles } from "./Files";
@@ -326,6 +326,76 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       }
       const byServer = [...servers].map(([server, row]) => ({ server, ...row, costUsd: null })).sort((x, y) => y.tokens - x.tokens);
       return { timelineId, source: "last_request", turnId: last.id, messageId: last.answerMessageId, model: "demo:fast", totalTokens: DEMO_INPUT_TOKENS, reported: true, estimatedTokens: estimated, outputTokens: DEMO_OUTPUT_TOKENS, inputCostUsd: demoInputCost, outputCostUsd: demoOutputCost, components: [...components].sort((x, y) => y.tokens - x.tokens), notRecorded: [], byKind, byServer };
+    },
+    "sessions.inspect": (params) => {
+      const session = context.sessionOf(params.sessionId);
+      const timelineId = params.timelineId ?? session.activeTimelineId;
+      const turns = context.timelineTurns(session.id, timelineId).filter((turn) => turn.ended);
+      const inspected = turns.map((turn) => {
+        const { components } = demoComposition(context.timelineTurns(session.id, timelineId).filter((other) => other.ended && other.depth <= turn.depth));
+        const at = turn.endedAt ?? turn.createdAt;
+        return {
+          id: turn.id,
+          state: turn.state,
+          model: "demo:fast",
+          startedAt: turn.createdAt,
+          endedAt: at,
+          durationMs: 800,
+          tokens: DEMO_INPUT_TOKENS + DEMO_OUTPUT_TOKENS,
+          costUsd: money(DEMO_CALL_COST),
+          steps: [
+            {
+              step: 1,
+              messageId: turn.answerMessageId ?? `${turn.id}-call`,
+              purpose: "turn",
+              model: "demo:fast",
+              provider: "demo",
+              stopReason: turn.tool === null ? "end_turn" : "tool_use",
+              latencyMs: 800,
+              inputTokens: DEMO_INPUT_TOKENS,
+              ...demoCache(turn.depth),
+              outputTokens: DEMO_OUTPUT_TOKENS,
+              costUsd: money(DEMO_CALL_COST),
+              components,
+              promptDigest: DEMO_PROMPT_DIGEST,
+              calls: turn.tool === null ? [] : [{ toolName: turn.tool.name, startedAt: turn.createdAt, endedAt: at, outcome: "ok", argumentBytes: JSON.stringify(turn.tool.input).length }],
+            },
+          ],
+        };
+      });
+      const steps = inspected.flatMap((turn) => turn.steps);
+      const tools = new Map<string, { calls: number; argumentBytes: number }>();
+      for (const call of steps.flatMap((step) => step.calls)) {
+        const row = tools.get(call.toolName) ?? { calls: 0, argumentBytes: 0 };
+        tools.set(call.toolName, { calls: row.calls + 1, argumentBytes: row.argumentBytes + call.argumentBytes });
+      }
+      return {
+        session: { id: session.id, title: session.title ?? null, agent: session.agentRef, sessionType: session.sessionType ?? "chat", createdAt: session.createdAt, model: steps.length === 0 ? null : "demo:fast" },
+        timelineId,
+        turns: inspected,
+        totals: {
+          byModel:
+            steps.length === 0
+              ? []
+              : [{ model: "demo:fast", steps: steps.length, inputTokens: steps.length * DEMO_INPUT_TOKENS, cacheReadTokens: steps.reduce((total, step) => total + step.cacheReadTokens, 0), cacheWriteTokens: steps.reduce((total, step) => total + step.cacheWriteTokens, 0), outputTokens: steps.length * DEMO_OUTPUT_TOKENS, costUsd: money(steps.length * DEMO_CALL_COST), unpricedSteps: 0 }],
+          byTool: [...tools].map(([toolName, row]) => ({ toolName, calls: row.calls, errors: 0, argumentBytes: row.argumentBytes })),
+        },
+      };
+    },
+    "sessions.prompt_snapshot.get": (params) => {
+      context.sessionOf(params.sessionId);
+      if (params.digest !== DEMO_PROMPT_DIGEST) {
+        throw fail("prompt_snapshot_not_found", `no prompt snapshot ${params.digest}`);
+      }
+      return {
+        digest: DEMO_PROMPT_DIGEST,
+        systemParts: [
+          { kind: "system", name: "system", text: "You are the demo assistant. Answer briefly." },
+          { kind: "skill", name: "house-style", text: "Write short sentences." },
+        ],
+        tools: [{ name: "write_note", description: "Write a note to the session's folder", parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"] } }],
+        createdAt: context.now(),
+      };
     },
     "sessions.workspace.get": (params) => ({ path: String.raw`C:\Demo\Agent Harness` + "\\" + context.sessionOf(params.sessionId).id, exists: turnsOf(params.sessionId).length > 0 }),
     "sessions.project.get": () => ({ project: null, workspace: null, writer: null }),

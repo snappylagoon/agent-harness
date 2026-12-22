@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { bootHarness, definePlugin, modulesOf, PluginCapability, type IKernel } from "@agent-harness/kernel";
+import { bootHarness, definePlugin, PluginCapability, type IKernel } from "@agent-harness/kernel";
 import * as codeGraphModule from "@agent-harness/plugin-code-graph";
 import {
   CODE_GRAPH_PLUGIN,
@@ -136,9 +136,9 @@ describe("plugin-code-graph end-to-end", () => {
       builtins: {
         "workspace-stub": workspaceStub,
       },
-      modules: modulesOf({
+      modules: {
         "@agent-harness/plugin-code-graph/CodeGraph": codeGraphModule,
-      }),
+      },
       plugins: [
         { id: "workspace-stub", module: "cordis:workspace-stub", enabled: true },
         { id: CODE_GRAPH_PLUGIN, module: "@agent-harness/plugin-code-graph/CodeGraph", enabled: true, options: { dataDir } },
@@ -257,7 +257,7 @@ describe("plugin-code-graph end-to-end", () => {
     const dataDir = makeTempDir("cg-plugin-ops-");
 
     const kernel = await bootHarness({
-      modules: modulesOf({ "@agent-harness/plugin-code-graph": codeGraphModule }),
+      modules: { "@agent-harness/plugin-code-graph": codeGraphModule },
       plugins: [
         {
           id: CODE_GRAPH_PLUGIN,
@@ -315,7 +315,7 @@ describe("plugin-code-graph end-to-end", () => {
     const dataDir = makeTempDir("cg-dogfood-kernel-");
 
     const kernel = await bootHarness({
-      modules: modulesOf({ "@agent-harness/plugin-code-graph": codeGraphModule }),
+      modules: { "@agent-harness/plugin-code-graph": codeGraphModule },
       plugins: [
         {
           id: CODE_GRAPH_PLUGIN,

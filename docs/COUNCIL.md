@@ -18,6 +18,20 @@ Members using the internal harness can ask for clarification with the standard q
 
 The chat shows the model, reported token count, finish time, and duration beneath the chair's answer and each member reply when those details are available. The Council total adds the reported tokens from members and the chair and shows elapsed time from the start of the run through the chair's answer.
 
+## The join
+
+Each Council turn keeps one join record (collection `runs`, session scope; the run id is the join id). The host reads the roster from the session once, when the turn starts, and the join keeps a snapshot of it. A regenerate or a new message reads the saved roster again.
+
+| Phase | Meaning |
+| --- | --- |
+| `fanning_out` | The members are being started, one child session each. |
+| `waiting` | The join waits for the member sessions. |
+| `handed_over` | Enough members replied (`minimumReplies`). The chair, the lead agent of the Council session, gets the reports as the `council` note and answers in the same turn. |
+| `failed` | Every member settled and too few replied. The turn shows the error and the replies stay in the record. |
+| `canceled` | The chat turn was stopped. Pending members are stopped and marked `canceled`. |
+
+The status of a member (`pending`, `completed`, `failed`, `timed_out`, `canceled`) comes from the turn state of its own child session, which the join records as `members[].sessionId`. When a member session runs a new turn (regenerate or retry), that member is `pending` again and the join waits for it, also after `failed`. Events carry the id of the chair turn; an event of an older turn is ignored. `wrapUpSeconds` is the join deadline: when it passes, the members are told to write up their findings, and they are not stopped. Old stored runs (with a `state`) stay readable: they are shown as a join (queued as `fanning_out`, deliberating as `waiting`, synthesizing and completed as `handed_over`) and are never rewritten.
+
 ## One-off Council runs
 
 Use `/council` in an open chat or from **New session** to open the Council board above the composer. Add or remove up to six member columns and configure the chair in the bottom row. Use each header to choose **Custom** or an existing agent. The board starts with the same **Ask** defaults used in new Council chats.
@@ -41,6 +55,6 @@ In **Settings → AI → Council**, use the same scrollable member cards as the 
 
 Council members run as inspectable child sessions, including custom cards that only select a model. Council's workspace tools are file read, glob, and grep. The chair sees member roles and replies. Run details show identities, child sessions, and reported costs.
 
-The chair starts after the members settle. Council uses the normal limits of the chat and child sessions, which have unlimited steps and time by default. In a Council chat, **Starting Chair Synthesis** shows the synthesis time and opens the chair’s work in the same turn as your message. Reads of member messages are grouped inside that work. When expanded, **Message from Council** shows the individual replies directly above the chair’s answer. If too few members reply, Council shows the failure and saves any replies. A one-off Council can retry the chair with the saved replies, or use **Send answer** if delivery failed. Stopping a chat turn leaves a one-off Council running. Stopping a Council chat turn also stops its members.
+The chair starts after the members settle. Council uses the normal limits of the chat and child sessions, which have unlimited steps and time by default. In a Council chat, **Starting Chair Synthesis** shows the synthesis time and opens the chair’s work in the same turn as your message. Reads of member messages are grouped inside that work. When expanded, **Message from Council** shows the individual replies directly above the chair’s answer. If too few members reply, Council shows the failure and saves any replies. A one-off Council can retry the chair with the saved replies, or use **Send answer** if delivery failed. Stopping a Council chat turn also stops its members and marks the join `canceled`.
 
 The desktop configuration enables `council`. The host checks `invoke_models` and `spawn_delegates` for the bundled plugin. The plugin stores presets in user scope and rosters and runs in session scope through plugin data. One-off chat delivery uses the normal turn queue and the run ID for deduplication.

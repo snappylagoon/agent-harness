@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Council as a plain parent session with child sessions: plan](2026-12-22-council-as-parent-session-plan.md) | Plan (nothing built): one mode (`/council` opens a council session, the chair is the lead agent), members are as generic as the Assistant agent and can change files unless `readOnly`, per-member worktrees, a join record that reads child-session state; steps c0 to c7 |
 | [OutSystems LLM Gateway: the `os-llm-gateway` profile: plan](2026-12-21-outsystems-gateway-plan.md) | Plan (nothing built): launched with `AGENT_HARNESS_MODEL_PROFILE=os-llm-gateway` and `bun run app:desktop:local`, no AWS or DeepSeek key; `auth: bearer` on the Anthropic binding, a `secret:gateway:` token scheme that renews per call, a one-time `gateway:login`, and a per-profile default model; steps g0 to g7, five decisions to confirm |
 | [Personality prompt contract benchmark](reports/2026-12-20-personality-prompts.md) | Built: seeded prompts, user assignments, per-turn resolution and Council snapshots; offline contract and evidence checks pass; live model quality unmeasured. |
 | [Council plugin implementation plan](COUNCIL_PLAN.md) | Implemented on `feat/council-plugin`. G66 verifies background chat delivery, composer overrides, and read-only agent members. |

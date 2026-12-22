@@ -1,4 +1,5 @@
-import { BanIcon, CheckIcon, CircleIcon, ClockIcon, Loader2Icon, ShieldAlertIcon, XIcon } from "lucide-react";
+import { BanIcon, CheckIcon, CircleIcon, ClockIcon, ShieldAlertIcon, XIcon } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 
 import { Badge } from "@/components/ui/badge";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
@@ -21,7 +22,7 @@ export function MarkIcon({ mark, className }: { mark: Mark; className?: string }
     case Mark.Clock:
       return <ClockIcon aria-hidden className={className} />;
     case Mark.Spinner:
-      return <Loader2Icon aria-hidden className={`motion-safe:animate-spin ${className ?? ""}`} />;
+      return <Spinner decorative className={className} />;
     case Mark.Shield:
       return <ShieldAlertIcon aria-hidden className={className} />;
     case Mark.Check:

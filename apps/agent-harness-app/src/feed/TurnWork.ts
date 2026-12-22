@@ -3,6 +3,7 @@ import { agentToolLabel, delegationsOf, isAgentTool } from "../features/subagent
 import { AGENT_SESSION } from "../../../../packages/core/src/DelegateTalk";
 import type { ToolView } from "./Reducer";
 import { TurnStage } from "./TurnStage";
+import { TURN_STATUS_COPY, describeActiveTurnLabel, elapsedOf, formatActiveTurnLabel, formatElapsed } from "./TurnStatus";
 import type { TurnView } from "./TurnView";
 
 
@@ -63,15 +64,9 @@ export function finalTextOf(view: TurnView, work: TurnWork): string | null {
   return part?.kind === "text" ? part.text : null;
 }
 
-export function elapsedOf(view: Pick<TurnView, "live" | "startedAt" | "endedAt">, now: number): number | null {
-  const start = view.startedAt ?? null;
-  if (start === null) return null;
-  const end = view.live ? now : (view.endedAt ?? null);
-  return end === null ? null : end - start;
-}
+export { elapsedOf, formatElapsed };
 
-
-export const ACTIVITY_THINKING = "Thinking";
+export const ACTIVITY_THINKING = TURN_STATUS_COPY.thinking;
 
 export const ACTIVITY_MAX = 3;
 
@@ -147,29 +142,15 @@ export function activityOf(view: Pick<TurnView, "parts" | "tools">, recipientOf?
 }
 
 export function turnSpinnerStatus(
-  view: Pick<TurnView, "parts" | "streaming" | "reasoning">,
+  view: Pick<TurnView, "parts" | "streaming" | "reasoning"> & { readonly cancelling?: boolean; readonly retrying?: string | null },
   harnessName: string | null,
 ): { readonly label: string; readonly aria: string } {
   const preparing = view.parts.length === 0 && view.streaming === "" && view.reasoning === "";
-  if (preparing && harnessName !== null && harnessName !== "") {
-    return { label: `Waiting for ${harnessName}\u2026`, aria: `Waiting for ${harnessName}` };
-  }
-  return { label: "Working\u2026", aria: "Working" };
+  return formatActiveTurnLabel(describeActiveTurnLabel({ cancelling: view.cancelling, retrying: view.retrying, waitingFor: preparing ? harnessName : null }), true);
 }
 
 export function activityText(activity: TurnActivity): string {
   return activity.more === 0 ? activity.labels.join(", ") : `${activity.labels.join(", ")} +${activity.more} more`;
-}
-
-export function formatElapsed(ms: number | null | undefined): string | null {
-  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return null;
-  const total = Math.floor(ms / 1000);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  if (hours > 0) return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
-  if (minutes > 0) return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
-  return `${seconds}s`;
 }
 
 export type WorkSpan = Pick<TurnView, "live" | "startedAt" | "endedAt">;

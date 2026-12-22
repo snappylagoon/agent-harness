@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AccountUsageKind, UsageAccountId, type AccountUsageRow } from "@agent-harness/protocol";
 import { GripVerticalIcon, RefreshCwIcon } from "lucide-react";
@@ -105,7 +106,7 @@ function AccountRows({ accounts }: { accounts: readonly AccountUsageRow[] }) {
 export function AccountUsagePanel() {
   const { query, refresh } = useAccountUsage();
   return <section aria-label="Account usage and balances" data-slot="account-usage-panel">
-    <header data-slot="account-usage-header" className="flex shrink-0 items-center justify-between gap-3 border-b px-3"><h3 className="truncate text-sm font-medium">Usage <span className="font-normal text-muted-foreground">· all accounts</span></h3><Tip label="Refresh account usage"><Button variant="ghost" size="icon-sm" aria-label="Refresh account usage" disabled={query.isFetching || refresh.isPending} onClick={() => refresh.mutate()}><RefreshCwIcon className={query.isFetching || refresh.isPending ? "animate-spin" : ""} /></Button></Tip></header>
+    <header data-slot="account-usage-header" className="flex shrink-0 items-center justify-between gap-3 border-b px-3"><h3 className="truncate text-sm font-medium">Usage <span className="font-normal text-muted-foreground">· all accounts</span></h3><Tip label="Refresh account usage"><Button variant="ghost" size="icon-sm" aria-label="Refresh account usage" disabled={query.isFetching || refresh.isPending} onClick={() => refresh.mutate()}><Spinner decorative icon={RefreshCwIcon} spinning={query.isFetching || refresh.isPending} /></Button></Tip></header>
     <div data-slot="account-usage-content" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3">
       {query.isPending ? <p role="status" className="py-3 text-sm text-muted-foreground">Reading account usage…</p> : query.isError ? <p role="alert" className="py-3 text-sm text-muted-foreground">Could not read account usage. Try Refresh.</p> : <AccountRows accounts={query.data.accounts} />}
       {refresh.isError ? <p role="alert" className="pb-2 text-xs text-destructive">Refresh failed. Showing the previous snapshot.</p> : null}

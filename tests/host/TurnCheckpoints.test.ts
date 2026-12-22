@@ -8,9 +8,9 @@ import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { baseSnapshotId, createTurnSnapshots } from "@agent-harness/host/Snapshots";
-import { startTurnSnapshots, turnChangesDiff, turnChangesList } from "@agent-harness/host/methods/TurnChanges";
+import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "@agent-harness/host/methods/TurnChanges";
 import type { TurnChangesHost } from "@agent-harness/host/methods/TurnChanges";
-import { checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, turnChangesFromRefs } from "@agent-harness/host/methods/TurnCheckpoints";
+import { checkpointTurnEnd, RepoMode, checkpointTurnStart, removeTurnCheckpoints, taskFolderRepos, turnChangesFromRefs } from "@agent-harness/host/methods/TurnCheckpoints";
 import { listCheckpoints, runGit } from "@agent-harness/plugin-projects";
 
 
@@ -67,9 +67,11 @@ function turn(repos: readonly string[], id: string, edit: () => void): number | 
   return checkpointTurnEnd(repos, sessionId, id);
 }
 
-function hostOf(repos: readonly string[], snapshotsDir?: string, folder: string | null = repos[0] ?? null): TurnChangesHost {
+/** `inPlace`: no task folder, the repos are linked ones the agent edits where they are. */
+function hostOf(repos: readonly string[], snapshotsDir?: string, folder: string | null = repos[0] ?? null, inPlace = false): TurnChangesHost {
   return Object.create(host, {
-    taskFolderRepos: { value: async () => repos },
+    taskFolderRepos: { value: async () => (inPlace ? [] : repos) },
+    trackedRepos: { value: async () => ({ mode: inPlace ? RepoMode.InPlace : RepoMode.Worktree, repos }) },
     snapshots: { value: snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir }) },
     snapshotFolder: { value: async () => folder },
   }) as TurnChangesHost;
@@ -97,6 +99,13 @@ describe("checkpoints of a task folder", () => {
     checkpointTurnStart([dir], sessionId, id);
     checkpointTurnEnd([dir], sessionId, id);
     expect(listCheckpoints({ repo: dir, sessionId })).toHaveLength(2);
+  });
+
+  test("removing the checkpoints of a session leaves no ref behind", () => {
+    const dir = repo();
+    turn([dir], next(), () => put(dir, "a.txt", "a1\n"));
+    removeTurnCheckpoints([dir, "/no/such/folder"], sessionId);
+    expect(listCheckpoints({ repo: dir, sessionId })).toEqual([]);
   });
 
   test("a failing repo never throws", () => {
@@ -185,5 +194,44 @@ describe("the methods", () => {
     expect(list.turns.map((one) => one.turnId)).toContain(id);
     const heard = await bus.read([EventType.TurnChangesRecorded], 0, 50);
     expect(heard.events.map((event) => event.data)).toContainEqual({ session_id: sessionId, turn_id: id, files: 1, tenant: host.tenant });
+  });
+
+  describe("a linked repo edited in place", () => {
+    const events = async (mine: TurnChangesHost, dir: string, id: string, edit: () => void): Promise<void> => {
+      const bus = await host.bus();
+      const send = (type: string): Promise<void> => bus.publish({ type, source: "test", subject: sessionId, data: { session_id: sessionId, turn_id: id } });
+      await send(EventType.TurnStarted);
+      for (let i = 0; i < 100 && !listCheckpoints({ repo: dir, sessionId }).some((one) => one.turnId === baseSnapshotId(id)); i += 1) {
+        await Bun.sleep(50);
+      }
+      edit();
+      await send(EventType.TurnEnded);
+      for (let i = 0; i < 100 && !listCheckpoints({ repo: dir, sessionId }).some((one) => one.turnId === id); i += 1) {
+        await Bun.sleep(50);
+      }
+      void mine;
+    };
+
+    test("each turn takes its own base, so what the person changed between turns is not the turn's", async () => {
+      const dir = repo();
+      const mine = hostOf([dir], undefined, dir, true);
+      const bus = await host.bus();
+      stops.push(startTurnSnapshots(mine, bus));
+      const first = next();
+      await events(mine, dir, first, () => put(dir, "agent1.txt", "1\n"));
+      put(dir, "mine.txt", "typed by the person\n");
+      const second = next();
+      await events(mine, dir, second, () => put(dir, "agent2.txt", "2\n"));
+      const list = (await turnChangesList(mine, call)) as unknown as { turns: { turnId: string; files: { path: string }[] }[] };
+      expect(list.turns.map((one) => [one.turnId, one.files.map((file) => file.path)])).toEqual([[first, ["agent1.txt"]], [second, ["agent2.txt"]]]);
+    }, 20000);
+
+    test("it is view-only: undo is refused with task_folder_required", async () => {
+      const dir = repo();
+      const mine = hostOf([dir], undefined, dir, true);
+      turn([dir], "ip1", () => put(dir, "a.txt", "a1\n"));
+      await expect(turnChangesUndo(mine, { ...call, turnId: "ip1" })).rejects.toMatchObject({ code: "task_folder_required" });
+      expect(Bun.file(join(dir, "a.txt")).size).toBe(3);
+    }, 20000);
   });
 });

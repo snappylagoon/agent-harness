@@ -8,7 +8,7 @@ import type { IHost } from "../Host";
 import { SnapshotOff, baseSnapshotId } from "../Snapshots";
 import type { SnapshotChange, SnapshotFileDiff, SnapshotFileStat, SnapshotOffResult, SnapshotTurn, TurnSnapshots } from "../Snapshots";
 import { publishHostEvent } from "./Changes";
-import { checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, turnChangesFromRefs, turnDiffFromRefs } from "./TurnCheckpoints";
+import { checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, trackedRepos, turnChangesFromRefs, turnDiffFromRefs } from "./TurnCheckpoints";
 import type { TurnCheckpointHost } from "./TurnCheckpoints";
 import { restoreTurns } from "./TurnRestore";
 
@@ -37,7 +37,7 @@ const refWork = new Set<Promise<void>>();
 
 async function open(host: TurnChangesHost, caller: AiCaller, sessionId: string, action: SessionAction): Promise<{ readonly snapshots: TurnSnapshots; readonly turns: SnapshotTurn[] } | { readonly repos: readonly string[] } | SnapshotOffResult> {
   await host.withEnv(async (env) => await loadSession(env, sessionId, caller, { action }));
-  const repos = await taskFolderRepos(host, sessionId);
+  const { repos } = await trackedRepos(host, sessionId);
   if (repos.length > 0) {
     await Promise.allSettled([...refWork]);
     return { repos };
@@ -117,10 +117,10 @@ async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots | nul
   if (sessionId === "" || turnId === "") {
     return;
   }
-  const repos = await taskFolderRepos(host, sessionId);
+  const { repos, mode } = await trackedRepos(host, sessionId);
   if (repos.length > 0) {
     if (event.type === EventType.TurnStarted) {
-      checkpointTurnStart(repos, sessionId, turnId);
+      checkpointTurnStart(repos, sessionId, turnId, {}, mode);
       return;
     }
     const files = checkpointTurnEnd(repos, sessionId, turnId);

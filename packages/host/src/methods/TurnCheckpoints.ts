@@ -1,13 +1,19 @@
 
 import { basename } from "node:path";
 
-import { checkpointDiff, listCheckpoints, takeCheckpoint } from "@agent-harness/plugin-projects";
+import { checkpointDiff, listCheckpoints, removeCheckpoints, takeCheckpoint } from "@agent-harness/plugin-projects";
 import type { GitRunner, ICheckpoint, ICheckpointFile } from "@agent-harness/plugin-projects";
 
 import { baseSnapshotId } from "../Snapshots";
 import type { SnapshotFileDiff, SnapshotFileStat, SnapshotHunk, SnapshotStatus } from "../Snapshots";
 
-export type TurnCheckpointHost = { taskFolderRepos?(sessionId: string): Promise<readonly string[]> };
+/** How the agent works in the tracked repos. A worktree is the session's own checkout (undo works); in place is the person's own repo (view only). */
+export const RepoMode = { Worktree: "worktree", InPlace: "in_place" } as const;
+export type RepoMode = (typeof RepoMode)[keyof typeof RepoMode];
+
+export type TrackedRepos = { readonly mode: RepoMode; readonly repos: readonly string[] };
+
+export type TurnCheckpointHost = { taskFolderRepos?(sessionId: string): Promise<readonly string[]>; trackedRepos?(sessionId: string): Promise<TrackedRepos> };
 
 export type TurnCheckpointOptions = { readonly run?: GitRunner | undefined };
 
@@ -18,15 +24,38 @@ export async function taskFolderRepos(host: TurnCheckpointHost, sessionId: strin
   return host.taskFolderRepos === undefined ? [] : await host.taskFolderRepos(sessionId);
 }
 
-export const gitOf = (repo: string, options: TurnCheckpointOptions) => ({ repo, ...(options.run === undefined ? {} : { run: options.run }) });
+/** Where turn changes are recorded and read: the task folder's worktrees, or the linked repos edited in place (view only). */
+export async function trackedRepos(host: TurnCheckpointHost, sessionId: string): Promise<TrackedRepos> {
+  if (host.trackedRepos !== undefined) {
+    return await host.trackedRepos(sessionId);
+  }
+  return { mode: RepoMode.Worktree, repos: await taskFolderRepos(host, sessionId) };
+}
 
-export function checkpointTurnStart(repos: readonly string[], sessionId: string, turnId: string, options: TurnCheckpointOptions = {}): void {
+const warnCheckpoint = (what: string, repo: string, error: unknown): void => console.warn(`turn checkpoint ${what} failed in ${repo}: ${error instanceof Error ? error.message : String(error)}`);
+
+/** Deletes the hidden checkpoint refs of a session, so they do not pile up in the repo after it is deleted. */
+export function removeTurnCheckpoints(repos: readonly string[], sessionId: string, options: TurnCheckpointOptions = {}): void {
   for (const repo of repos) {
     try {
-      if (listCheckpoints({ ...gitOf(repo, options), sessionId }).length === 0) {
+      removeCheckpoints({ ...gitOf(repo, options), sessionId });
+    } catch (error) {
+      warnCheckpoint("cleanup", repo, error);
+    }
+  }
+}
+
+export const gitOf = (repo: string, options: TurnCheckpointOptions) => ({ repo, ...(options.run === undefined ? {} : { run: options.run }) });
+
+/** In place, a base is taken at each turn start, so what the person changed between turns is not credited to the turn. In a worktree only the first turn needs one. */
+export function checkpointTurnStart(repos: readonly string[], sessionId: string, turnId: string, options: TurnCheckpointOptions = {}, mode: RepoMode = RepoMode.Worktree): void {
+  for (const repo of repos) {
+    try {
+      if (mode === RepoMode.InPlace || listCheckpoints({ ...gitOf(repo, options), sessionId }).length === 0) {
         takeCheckpoint({ ...gitOf(repo, options), sessionId, turnId: baseSnapshotId(turnId) });
       }
-    } catch {
+    } catch (error) {
+      warnCheckpoint("base", repo, error);
     }
   }
 }
@@ -37,7 +66,8 @@ export function checkpointTurnEnd(repos: readonly string[], sessionId: string, t
     try {
       takeCheckpoint({ ...gitOf(repo, options), sessionId, turnId });
       taken = true;
-    } catch {
+    } catch (error) {
+      warnCheckpoint("end", repo, error);
     }
   }
   if (!taken) {

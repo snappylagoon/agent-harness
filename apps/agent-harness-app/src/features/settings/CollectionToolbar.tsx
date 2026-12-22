@@ -1,4 +1,5 @@
 import { KanbanIcon, LayoutGridIcon, ListIcon, PlusIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
@@ -86,7 +87,7 @@ export function CollectionToolbar<V extends string = CollectionView>({
           )}
           {onRefresh === undefined ? null : (
             <Button type="button" variant="outline" size="icon" disabled={refreshing} aria-label={`Refresh ${noun}`} title={`Refresh ${noun}`} onClick={onRefresh}>
-              <RefreshCwIcon className={refreshing ? "animate-spin" : undefined} aria-hidden="true" />
+              <Spinner decorative icon={RefreshCwIcon} spinning={refreshing} />
             </Button>
           )}
           {extra}

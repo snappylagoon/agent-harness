@@ -1,4 +1,5 @@
 import { useLocalization } from "@agent-harness/i18n/react";
+import { Spinner } from "@/components/ui/spinner";
 import { LoaderCircleIcon, MicIcon, MicOffIcon, XIcon } from "lucide-react";
 
 import { InputGroupButton } from "@/components/ui/input-group";
@@ -76,7 +77,7 @@ export function DictationButton({ dictation }: { dictation: DictationApi }) {
           className={CHROME}
           onClick={() => void dictation.toggle()}
         >
-          {view.phase === DictationPhase.Listening ? <LevelMeter level={view.level} /> : busy ? <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" /> : <MicIcon />}
+          {view.phase === DictationPhase.Listening ? <LevelMeter level={view.level} /> : busy ? <Spinner decorative icon={LoaderCircleIcon} /> : <MicIcon />}
         </InputGroupButton>
       </Tip>
     </>

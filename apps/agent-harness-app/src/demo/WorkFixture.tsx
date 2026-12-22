@@ -97,15 +97,18 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
     });
   },
   short: () => base("short", { userText: "A short question.", userMessages: [{ messageId: "u2", text: "A short question.", attachments: [] }], answerMessageId: "m1", parts: [{ kind: "text", text: "A short answer." }] }),
-  working: () =>
-    base("working", {
+  working: () => {
+    const steps = Number(params.get("steps") ?? "0");
+    const done = Array.from({ length: steps }, (_, at) => command(`s${at}`, `git log -n ${at + 1} --oneline`));
+    return base("working", {
       state: TurnStage.Running,
       live: true,
       startedAt: NOW - 12_000,
       endedAt: null,
-      parts: [{ kind: "tool", callId: "a" }],
-      tools: { a: tool("a", { status: "running", output: null, input: { command: "git branch --show-current && git rev-parse --short dev && git worktree add -b feature/work-drawer ../worktrees/work-drawer dev" } }) },
-    }),
+      parts: [...done.map((row) => ({ kind: "tool" as const, callId: row.callId })), { kind: "tool", callId: "a" }],
+      tools: { ...Object.fromEntries(done.map((row) => [row.callId, row])), a: tool("a", { status: "running", output: null, input: { command: "git branch --show-current && git rev-parse --short dev && git worktree add -b feature/work-drawer ../worktrees/work-drawer dev" } }) },
+    });
+  },
   waiting: () =>
     base("waiting", {
       state: TurnStage.AwaitingApproval,

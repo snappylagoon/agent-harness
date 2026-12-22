@@ -4,7 +4,7 @@ import { act, useRef, useState } from "react";
 import type { ComposerBoxHandle } from "@agent-harness/app/features/editor/Controller";
 import { EditorCore } from "@agent-harness/app/features/editor/EditorCore";
 import { attachmentCount } from "@agent-harness/app/features/editor/Pills";
-import { composerProfile, markdownProfile, ProfileId } from "@agent-harness/app/features/editor/Profiles";
+import { composerProfile, markdownProfile, ProfileId, yamlProfile } from "@agent-harness/app/features/editor/Profiles";
 import { LanguageId } from "@agent-harness/app/features/viewer/Registry";
 
 import { cleanup, fireEvent, render, releaseDom, waitFor } from "./Dom";
@@ -27,6 +27,7 @@ function Host({ profile, initial = "", submits, count = 0 }: { readonly profile:
 test.each([
   [ProfileId.Composer, composerProfile(), { language: LanguageId.Plain, wrap: true, lineNumbers: false, undoHistory: true }],
   [ProfileId.Markdown, markdownProfile({ lineNumbers: true }), { language: LanguageId.Markdown, wrap: true, lineNumbers: true, undoHistory: true }],
+  [ProfileId.Yaml, yamlProfile(), { language: LanguageId.Yaml, wrap: false, lineNumbers: true, undoHistory: true }],
 ])("the %s profile options", (id, profile, expected) => {
   expect(profile.id).toBe(id);
   expect(profile).toMatchObject(expected);
@@ -35,6 +36,11 @@ test.each([
 test("the composer profile grows between two heights; the markdown profile leaves the height to the host", () => {
   expect(composerProfile().autosize).toEqual({ minHeight: "4rem", maxHeight: "40vh" });
   expect(markdownProfile().autosize).toBeNull();
+});
+
+test("the yaml profile mounts with the yaml language", async () => {
+  render(<Host profile={yamlProfile()} initial="limits:\n  max_steps: 7\n" />);
+  await waitFor(() => expect(editor().getLanguage()).toBe("yaml"));
 });
 
 test("the markdown profile mounts with the markdown language and edits text", async () => {

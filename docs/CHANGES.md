@@ -13,6 +13,8 @@ The host takes them only when it is given `snapshotsDir`, in the background, nev
 
 A session in a workspace does not use the hidden snapshot repository. The host takes one hidden-ref checkpoint of each repo worktree per turn, under `refs/agha/checkpoints/<session>/<n>` (the user's index, HEAD and branches are not touched; see [PROJECTS.md](PROJECTS.md) "Checkpoints"). A turn's changes are the diff from the checkpoint before it to its own, so a branch switch during a run shows in the next turn. The wire is the same. With several repos the paths start with the repo name. Undo works by checkpoint ref (see "Undo"). A session with no workspace cannot undo: it is refused with `task_folder_required`.
 
+A project session with no workspace edits its linked git repos in place. The host checkpoints those repos the same way (`Host.trackedRepos`), and takes a base checkpoint at the start of every turn, so a change the person made between turns is not credited to a turn. The list and the diff work; this is view only, and undo is refused with `task_folder_required`. The Branch view still needs a workspace. The hidden refs are not yet removed.
+
 ## The feed, scopes and the watch kind
 
 Five REST methods (`packages/protocol/src/methods/TurnChanges.ts`, bodies in `packages/host/src/methods/TurnChanges.ts`):

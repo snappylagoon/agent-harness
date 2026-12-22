@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Spinner } from "@/components/ui/spinner";
 import { CheckIcon, CopyIcon, RefreshCwIcon } from "lucide-react";
 import { useEffect, useReducer } from "react";
 
@@ -174,7 +175,7 @@ export function HarnessesTab() {
         <p className="text-xs text-muted-foreground" data-slot="harness-terms-note">{HARNESS_TERMS_NOTE}</p>
         <div className="flex h-(--chrome-height) items-center justify-end">
           <Button variant="outline" className="h-(--chrome-control-height)" disabled={refresh.isPending || state === LoadState.Loading} onClick={() => refresh.mutate()}>
-            <RefreshCwIcon className={refresh.isPending ? "animate-spin" : undefined} />
+            <Spinner decorative icon={RefreshCwIcon} spinning={refresh.isPending} />
             Refresh
           </Button>
         </div>

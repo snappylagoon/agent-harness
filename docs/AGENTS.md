@@ -121,7 +121,7 @@ The catalogue ID is `assistant`. Existing sessions and Council rosters that refe
 
 In **Settings ? AI ? Prompts ? Personalities**, choose a seeded prompt such as Analyst, Skeptic, Pragmatist, Researcher, Reviewer, or Chair. You can copy a prompt or create your own. A configuration administrator can edit shared prompts. In **Settings ? AI ? Agents**, select a personality for an agent, including the bundled Assistant. This personal preference applies on subsequent turns. Portable agent definitions can also specify a default personality ID in YAML.
 
-Council cards can inherit the agent?s personality, choose a different one, or clear it for that seat. The host resolves the instructions before execution and saves the resolved prompt and revision for each Council run. The instructions are separate from submitted chat text and do not change tools or permissions.
+Council cards can inherit the agent’s personality, choose a different one, or clear it for that seat. The host resolves the instructions before execution and saves the resolved prompt and revision for each Council run. The instructions are separate from submitted chat text and do not change tools or permissions.
 
 ## Writing, importing and exporting
 

@@ -1,4 +1,4 @@
-import { ContextReferenceKind, TurnTrigger } from "@agent-harness/core";
+import { ContextReferenceKind } from "@agent-harness/core";
 import { PluginCapability, requireCapability } from "@agent-harness/kernel";
 import { COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council";
 import type { CouncilPort } from "@agent-harness/plugin-council";
@@ -6,15 +6,12 @@ import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { loadSession, SessionAction } from "@agent-harness/sessions/services";
 
 import { invokeCouncilDelegate } from "./CouncilDelegate";
+import { releaseCouncilWorktrees } from "./CouncilWorktrees";
 import { councilFiles, councilSkills } from "./CouncilReferences";
 import type { IHost } from "./Host";
 import { snapshotCouncilMember } from "./Personalities";
 
 const MAX_TURNS = 12;
-
-function safeText(value: string): string {
-  return value.replace(/<(?=\/?[A-Za-z_!?])/g, "&lt;");
-}
 
 export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
   const guard = () => host.kernel.lookupGuard(COUNCIL_ID);
@@ -46,13 +43,6 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
       const files = await councilFiles(host, input, input.references ?? [], COUNCIL_CONTEXT_LIMIT - brief.context.length);
       return { ...brief, context: scrubPatterns(brief.context + files).text };
     },
-    async coordinate(input, prepare) {
-      requireCapability(guard(), PluginCapability.SpawnDelegates);
-      const skills = await host.withReadEnv((env) => Promise.resolve(councilSkills(env, input.origin.sessionId, input.member.skills ?? [])), "council.chair.skills");
-      const instructions = scrubPatterns([input.member.personalitySnapshot?.text, input.member.systemPrompt, input.instructions, skills].filter(Boolean).join("\n\n")).text;
-      const reply = await invokeCouncilDelegate(host, { ...input, instructions }, prepare);
-      return { ...reply, text: scrubPatterns(reply.text).text };
-    },
     async invoke(input) {
       const { member, signal } = input;
       signal.throwIfAborted();
@@ -67,13 +57,6 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
       const reply = await invokeCouncilDelegate(host, { ...input, prompt, instructions });
       return { ...reply, text: scrubPatterns(reply.text).text };
     },
-    async deliver({ runId, origin, topic, answer }) {
-      const key = `council:${runId}`;
-      await host.startTurn({
-        caller: origin.caller, sessionId: origin.sessionId, timelineId: origin.timelineId,
-        idempotencyKey: key, externalRef: key, metadata: { trigger: TurnTrigger.JobResult, job_id: runId },
-        message: `<council_result job="${runId}">\n${safeText(topic)}\n\n${safeText(answer)}\n</council_result>\n\n(This is the answer from Council to a previous request.)`,
-      });
-    },
+    release: ({ runId }) => releaseCouncilWorktrees(host, runId),
   };
 }

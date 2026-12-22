@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { AgentRole, AiCallerSchema, agentToYaml, parseAgentYaml } from "@agent-harness/core";
 import { createHost, boundAgentOverlay } from "@agent-harness/host";
 import { initializePersonalities, resolvePersonality, snapshotCouncilMember } from "@agent-harness/host/Personalities";
-import { PERSONALITIES_ID, PERSONALITY_SEEDS, PersonalityCollection, MemberKind, selectedPersonality, CouncilRunner, type CouncilInvocation, type CouncilPort } from "@agent-harness/plugin-council";
+import { PERSONALITIES_ID, PERSONALITY_SEEDS, PersonalityCollection, MemberKind, selectedPersonality, CouncilRunner, COUNCIL_SESSION_TYPE, type CouncilInvocation, type CouncilPort, type CouncilSessionRoster } from "@agent-harness/plugin-council";
 import type { DataService } from "@agent-harness/plugin-data";
 import { hostPluginDataDelete, hostPluginDataBatch, hostPluginDataUpdate } from "@agent-harness/host/methods/PluginData";
 import { newSession } from "@agent-harness/sessions/records";
@@ -95,23 +95,20 @@ test("Council persists resolved members and sends shared instructions and skills
   const runner = new CouncilRunner(presets, runs, () => () => {});
   const invoked: CouncilInvocation[] = [];
   const origin = { sessionId: "personality-council", timelineId: "timeline", turnId: null, caller };
-  const done = Promise.withResolvers<void>();
   const reply = { text: "Answer", model: "fake", totalTokens: 1, elapsedMs: 1, endedAt: new Date().toISOString() };
   const port: CouncilPort = {
-    prepare: async () => ({ origin, context: "Context data", model: "fake", skillInstructions: "Selected skill instruction" }),
+    prepare: async () => ({ origin, context: "Context data", model: "fake", sessionType: COUNCIL_SESSION_TYPE, skillInstructions: "Selected skill instruction" }),
     snapshotMember: (member, userId) => snapshotCouncilMember(host.kernel.root, userId, member),
     invoke: async (input) => { invoked.push(input); return reply; },
-    coordinate: async (input, prepare) => { invoked.push(input); await prepare(origin); return reply; },
-    deliver: async () => { done.resolve(); },
   };
-  const id = await runner.start(port, { sessionId: origin.sessionId, caller, focus: "User question", roster: {
+  const roster = {
     sharedInstructions: "Shared perspective", members: [{ kind: MemberKind.Model, model: "fake", personality: "skeptic", role: "Historical label" }],
     chair: { kind: MemberKind.Model, model: "fake", personality: "chair" },
-  } });
-  const timer = setTimeout(() => done.reject(new Error("STALE: personality Council completion")), 3000);
-  try { await done.promise; } finally { clearTimeout(timer); }
-  const saved = await runs.get(id, [{ kind: "session", id: origin.sessionId }]);
-  expect(saved?.data["chair"]).toMatchObject({ personalitySnapshot: { id: "chair", text: PERSONALITY_SEEDS[5].text } });
+  } as CouncilSessionRoster;
+  const timer = setTimeout(() => { throw new Error("STALE: personality Council completion"); }, 3000);
+  let result;
+  try { result = await runner.runTurn(port, { sessionId: origin.sessionId, caller, focus: "User question", turnId: "turn-1" }, new AbortController().signal, { roster, execute: async () => reply }); } finally { clearTimeout(timer); }
+  const saved = await runs.get(result!.id, [{ kind: "session", id: origin.sessionId }]);
   const member = invoked.find((one) => one.member.personality === "skeptic")!;
   expect(member.instructions).toBe("Shared perspective\n\nSelected skill instruction");
   expect(member.prompt).toBe(JSON.stringify({ question: "User question", context: "Context data" }));

@@ -14,7 +14,7 @@ import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
 import { carryEffort, entryOf, isNonChatOffering } from "../chat/Models";
 import { useOfferings } from "../models/Offerings";
-import { CouncilMemberBoard, CouncilSkillsPicker, type BoardMember } from "./CouncilMemberBoard";
+import { CouncilMemberBoard, CouncilRunOptions, CouncilSkillsPicker, type BoardMember } from "./CouncilMemberBoard";
 import { CouncilPromptPicker, CouncilPromptRules } from "./CouncilPromptPicker";
 import { ModelPicker } from "../models/ModelPicker";
 import { PersonalityPicker } from "../personalities/PersonalityPicker";
@@ -66,7 +66,9 @@ function PresetEditor({ id, initial, saved, onSaved, selector }: {
       <CouncilPromptRules />
       <section aria-label="Ordered Council members" className="min-w-0 space-y-3">
         <h3 className="font-medium">Default members</h3>
-        <p className="text-xs text-muted-foreground">Runs use the first N members in this order. Agent members run with read-only tools.</p>
+        <p className="text-xs text-muted-foreground">Runs use the first N members in this order. Members use the Assistant tools and can change files unless Read only is set.</p>
+        <CouncilRunOptions readOnly={draft.readOnly} isolation={draft.isolation} members={draft.members.map(({ definition }) => definition)} disabled={save.isPending}
+          onReadOnly={(readOnly) => setDraft({ ...draft, readOnly })} onIsolation={(isolation) => setDraft({ ...draft, isolation })} />
         <CouncilMemberBoard members={draft.members} disabled={save.isPending} sessionRoster={false} chatModel=""
           onAdd={() => {
             const member = { id: newId(), definition: { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT } };

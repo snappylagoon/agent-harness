@@ -1,8 +1,8 @@
 import { Fragment, useMemo } from "react";
-import { CouncilQuestionStatus, CouncilRunMode, RunPhase, type CouncilQuestion, type CouncilRun } from "@agent-harness/plugin-council/Ui";
+import { CouncilQuestionStatus, RunPhase, type CouncilQuestion, type CouncilRun } from "@agent-harness/plugin-council/Ui";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import { questionAskOf } from "../chat/ComposerContextMenuAsk";
-import { CouncilQuestionRow, CouncilStart, CouncilUserMessage } from "./CouncilRun";
+import { CouncilQuestionRow, CouncilStart } from "./CouncilRun";
 import { useCouncilAvailable, useCouncilRuns } from "./useCouncil";
 
 const ActivityKind = { Started: "started", Question: "question" } as const;
@@ -13,7 +13,7 @@ type Activity = { readonly id: string; readonly at: number; readonly run: Counci
 
 export function pendingCouncilQuestion(anchors: ReadonlyMap<string | null, readonly Activity[]>) {
   const pending = [...anchors.values()].flat()
-    .filter((row) => row.kind === ActivityKind.Question && row.question.status === CouncilQuestionStatus.Pending && row.run.state.phase === RunPhase.Deliberating)
+    .filter((row) => row.kind === ActivityKind.Question && row.question.status === CouncilQuestionStatus.Pending && row.run.phase === RunPhase.Waiting)
     .sort((first, second) => first.at - second.at)[0];
   if (pending === undefined || pending.kind !== ActivityKind.Question) return null;
   const { question, run } = pending;
@@ -53,10 +53,7 @@ export function useCouncilTranscript(sessionId: string, timelineId: string | nul
 
 export function CouncilTranscriptRows({ rows, sessionId, inline = false }: { readonly rows: readonly Activity[] | undefined; readonly sessionId: string; readonly inline?: boolean }) {
   return rows?.map((row) => {
-    const body = row.kind === ActivityKind.Started ? <>
-      {row.run.mode === CouncilRunMode.Conversation ? null : <CouncilUserMessage id={row.id} text={row.run.focus} />}
-      <CouncilStart run={row.run} sessionId={sessionId} />
-    </>
+    const body = row.kind === ActivityKind.Started ? <CouncilStart run={row.run} sessionId={sessionId} />
       : <CouncilQuestionRow run={row.run} question={row.question} sessionId={sessionId} />;
     return inline ? <Fragment key={row.id}>{body}</Fragment>
       : <MessageScrollerItem key={row.id} messageId={row.id}>{body}</MessageScrollerItem>;

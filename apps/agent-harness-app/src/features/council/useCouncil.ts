@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { COUNCIL_ID, COUNCIL_ROSTER_ID, CouncilCollection, boardPresetSchema, presetSchema, sessionRosterSchema } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_ID, COUNCIL_ROSTER_ID, CouncilCollection, boardPresetSchema, presetSchema, readJoin, sessionRosterSchema } from "@agent-harness/plugin-council/Ui";
 import type { CouncilBoardPreset, CouncilRun, CouncilSessionRoster, Preset } from "@agent-harness/plugin-council/Ui";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -78,7 +78,7 @@ export function useCouncilRuns(sessionId: string, enabled: boolean) {
     queryKey: councilKeys.runs(sessionId), enabled, retry: false,
     queryFn: async () => {
       const runs: CouncilRun[] = [];
-      for await (const row of client.pluginData.collection<CouncilRun>(COUNCIL_ID, CouncilCollection.Runs).all({ scopeKind: "session", scopeId: sessionId })) runs.push(row.data);
+      for await (const row of client.pluginData.collection<CouncilRun>(COUNCIL_ID, CouncilCollection.Runs).all({ scopeKind: "session", scopeId: sessionId })) runs.push(readJoin(row.data));
       return runs;
     },
   });
@@ -88,6 +88,6 @@ export function useCouncilRun(sessionId: string, id: string, enabled: boolean) {
   const client = useClient();
   return useQuery({
     queryKey: councilKeys.run(sessionId, id), enabled, retry: false,
-    queryFn: async () => (await client.pluginData.collection<CouncilRun>(COUNCIL_ID, CouncilCollection.Runs).get(id, { scopeKind: "session", scopeId: sessionId })).data,
+    queryFn: async () => readJoin((await client.pluginData.collection<CouncilRun>(COUNCIL_ID, CouncilCollection.Runs).get(id, { scopeKind: "session", scopeId: sessionId })).data),
   });
 }

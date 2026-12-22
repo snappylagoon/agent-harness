@@ -114,7 +114,7 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
         validateInUnit,
       }, harness);
       const modelOverride = member.model || undefined;
-      const plan = confined ? { kind: "shared" as const } : await memberWorktreePlan(host, input);
+      const plan = confined ? { kind: "shared" as const } : await memberWorktreePlan(host, input, env);
       if (plan.kind === "worktree") recordCouncilWorktree(input.runId, origin.caller, plan.projectId, plan.folder);
       const result = await runner.run({
         delegate: {

@@ -8,12 +8,13 @@ import type { ReactNode } from "react";
 import { ATTENTION_TEXT, AttentionState } from "../attention/Attention";
 import { StateDot } from "../attention/StateDot";
 import { useRowModel } from "../chat/SessionModel";
-import { ModelText } from "../models/AiIcon";
+import { AiMark, AiMarkSize } from "../models/AiIcon";
+import { AiIconScope } from "../models/AiIcons";
 import { useFlag } from "../settings/Flags";
 import type { Checkout } from "../workspaces/ProjectCheckouts";
 import { RowIndicator, ownerLabel, rowTierLabel, sessionTitle } from "./Grouping";
 import type { AttentionItem, SessionRow } from "./Grouping";
-import { SessionRowTail } from "./SessionRowTail";
+import { SessionRowCheckout, SessionRowTime } from "./SessionRowTail";
 import { useWhoami } from "./Whoami";
 
 function RowDot({ blocked }: { blocked: boolean }) {
@@ -27,15 +28,20 @@ export function SessionRowDetails({ row, tier, checkout, onHistory }: { row: Ses
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
       {owner === null ? null : <span data-owner-label className="max-w-[25%] truncate text-xs opacity-70">{owner}</span>}
-      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs opacity-70">
-        {model === null ? null : <span className="min-w-0"><ModelText address={model} /></span>}
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+        {model === null ? null : (
+          <span title={model} className="shrink-0 opacity-70">
+            <AiMark name={model} modelId={model} scope={AiIconScope.Lab} size={AiMarkSize.Sm} />
+          </span>
+        )}
+        <SessionRowCheckout checkout={checkout} onHistory={onHistory} />
       </span>
       {tier === undefined ? null : (
         <span data-attention-tier={tier.tier} data-restored={tier.restored ? "true" : undefined} className="max-w-[25%] truncate text-xs">
           {rowTierLabel(tier)}
         </span>
       )}
-      <SessionRowTail updatedAt={row.updatedAt} checkout={checkout} onHistory={onHistory} />
+      <SessionRowTime updatedAt={row.updatedAt} />
     </span>
   );
 }

@@ -37,7 +37,7 @@ async function seed(): Promise<{ connection: Connection; ids: Record<string, str
 }
 
 const sidebar = (): HTMLElement => document.querySelector<HTMLElement>("[data-slot=sidebar]")!;
-const titles = (list: HTMLElement): string[] => within(list).getAllByRole("link").map((link) => link.querySelector(".truncate.text-sm")!.textContent ?? "");
+const titles = (list: HTMLElement): string[] => within(list).getAllByRole("link").map((link) => link.querySelector("[data-slot=fade-text]")!.textContent ?? "");
 
 export function sidebarTests(): void {
   beforeEach(() => {
@@ -167,7 +167,8 @@ export function sidebarTests(): void {
       const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
       expect(titles(list)).toEqual(["Waiting one", "Beta", "Alpha"]);
       expect(within(list).getAllByText("Needs approval")).toHaveLength(1);
-      await waitFor(() => expect(within(sidebar()).getAllByText("demo:fast")).toHaveLength(3));
+      await waitFor(() => expect(list.querySelectorAll('[title="demo:fast"] [data-ai-mark]')).toHaveLength(3));
+      expect(within(sidebar()).queryByText("demo:fast")).toBeNull();
       expect(within(sidebar()).queryByText("Settled")).toBeNull();
     });
 
@@ -477,13 +478,15 @@ export function sidebarTests(): void {
     const rowOf = (title: string): HTMLElement => within(sidebar()).getByText(title).closest("li")!;
     const menuItems = async (): Promise<string[]> => (await waitFor(() => within(document.body).getAllByRole("menuitem"))).map((item) => item.textContent ?? "");
 
-    test("a row is its title, then the model and the time: no avatar", async () => {
+    test("a row is its title, then the model icon and the time: no avatar or full model name", async () => {
       const { connection } = await seed();
       open("#/models", connection);
       const link = await waitFor(() => within(sidebar()).getByText("Alpha").closest("a")!);
-      expect(link.children).toHaveLength(2);
-      expect(link.children[1]!.textContent).toContain("demo:fast");
-      expect(link.querySelector("time")).not.toBeNull();
+      const item = link.parentElement!;
+      expect(item.children).toHaveLength(2);
+      expect(item.children[1]!.querySelector('[title="demo:fast"] [data-ai-mark]')).not.toBeNull();
+      expect(item.children[1]!.textContent).not.toContain("demo:fast");
+      expect(item.querySelector("time")).not.toBeNull();
     });
 
     test("the right button on a chat row opens the chat options at the pointer, and Open follows the chat", async () => {

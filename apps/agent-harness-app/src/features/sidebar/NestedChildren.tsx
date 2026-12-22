@@ -6,7 +6,8 @@ import { AttentionState } from "../attention/Attention";
 import { useFocusedWorkspaceSession } from "../navigation/WorkspaceNavigation";
 import { StateDot } from "../attention/StateDot";
 import { agentIconOf } from "../layout/TabIcons";
-import { ModelText } from "../models/AiIcon";
+import { AiMark, AiMarkSize } from "../models/AiIcon";
+import { AiIconScope } from "../models/AiIcons";
 import { StateBadge } from "../subagents/StateBadge";
 import { countLabel } from "../subagents/States";
 import { useDelegates } from "../subagents/useDelegates";
@@ -18,7 +19,7 @@ import { RowContextMenu } from "./RowContextMenu";
 import { RowAction, RowKind, rowActions } from "./RowMenu";
 import { Tip } from "./Tip";
 import type { AgentRowView } from "./Agents";
-import { SessionRowTail } from "./SessionRowTail";
+import { SessionRowCheckout, SessionRowTime } from "./SessionRowTail";
 import type { Checkout } from "../workspaces/ProjectCheckouts";
 
 
@@ -139,8 +140,15 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate">{child.name}</span>
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="min-w-0 flex-1 text-muted-foreground" title={child.model ?? undefined}><ModelText address={child.model} /></span>
-                  <SessionRowTail updatedAt={child.updatedAt} checkout={checkoutOf?.(child.id)} />
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
+                    {child.model === null || child.model === "" ? null : (
+                      <span title={child.model} className="shrink-0 opacity-70">
+                        <AiMark name={child.model} modelId={child.model} scope={AiIconScope.Lab} size={AiMarkSize.Sm} />
+                      </span>
+                    )}
+                    <SessionRowCheckout checkout={checkoutOf?.(child.id)} />
+                  </span>
+                  <SessionRowTime updatedAt={child.updatedAt} />
                 </span>
               </span>
               <StateBadge view={child.view} />

@@ -19,6 +19,7 @@ import { createCommandFiles } from "./CommandFiles";
 import type { DemoContext } from "./Context";
 import { ClientActionId } from "../features/chat/ActionIds";
 import { matchMembers } from "../features/settings/ToolGroupEditor";
+import { PluginCapability } from "../../../../packages/kernel/src/Capabilities";
 import { hashOf } from "./Versions";
 import type { DemoVersions } from "./Versions";
 
@@ -267,16 +268,16 @@ const PLUGINS = [
 
 const COMMUNITY_ID = "acme-notes";
 const COMMUNITY_CAPABILITIES = [
-  { capability: "contribute_tools", state: "granted" as const, enforced: true, needsSecond: false },
-  { capability: "hooks_observe", state: "requested" as const, enforced: true, needsSecond: false },
+  { capability: PluginCapability.ContributeTools, state: "granted" as const, enforced: true, needsSecond: false },
+  { capability: PluginCapability.HooksObserve, state: "requested" as const, enforced: true, needsSecond: false },
 ];
 
 type CardState = "available" | "installed_disabled" | "enabled";
 type CatalogueRow = { id: string; title: string; author: string; description: string; repo: string; category: string; version: string; capabilities: string[]; sha256: string };
 type CatalogueEntry = CatalogueRow & { state: CardState };
 const COMMUNITY_CATALOGUE: readonly CatalogueRow[] = [
-  { id: "acme-weather", title: "Acme weather", author: "Acme", description: "Shows the weather in a panel.", repo: "github:acme/acme-weather", category: "other", version: "1.2.0", capabilities: ["contribute_ui", "network:api.weather.example"], sha256: "a1".repeat(32) },
-  { id: "acme-timer", title: "Acme timer", author: "Acme", description: "Adds a timer tool for the agent.", repo: "github:acme/acme-timer", category: "other", version: "0.3.0", capabilities: ["contribute_tools"], sha256: "b2".repeat(32) },
+  { id: "acme-weather", title: "Acme weather", author: "Acme", description: "Shows the weather in a panel.", repo: "github:acme/acme-weather", category: "other", version: "1.2.0", capabilities: [PluginCapability.ContributeUi, "network:api.weather.example"], sha256: "a1".repeat(32) },
+  { id: "acme-timer", title: "Acme timer", author: "Acme", description: "Adds a timer tool for the agent.", repo: "github:acme/acme-timer", category: "other", version: "0.3.0", capabilities: [PluginCapability.ContributeTools], sha256: "b2".repeat(32) },
 ];
 const CARD_ACTIONS: Record<CardState, readonly string[]> = { available: ["install"], installed_disabled: ["enable", "remove"], enabled: ["disable", "remove"] };
 
@@ -616,7 +617,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       needGate();
       const path = params.url.replace(/\/+$/, "").replace(/^(https:\/\/github\.com\/|github:)/, "");
       const id = (path.split("/").pop() ?? "plugin").toLowerCase();
-      const row: CatalogueEntry = catalogue.get(id) ?? { id, title: id, author: "Unknown", description: "Added from a URL.", repo: `github:${path}`, category: "other", version: "0.1.0", capabilities: ["contribute_tools"], sha256: "c3".repeat(32), state: "available" };
+      const row: CatalogueEntry = catalogue.get(id) ?? { id, title: id, author: "Unknown", description: "Added from a URL.", repo: `github:${path}`, category: "other", version: "0.1.0", capabilities: [PluginCapability.ContributeTools], sha256: "c3".repeat(32), state: "available" };
       if (!params.trusted) {
         return communityDone(row, "Approve what it asks for to install it.", false, true);
       }

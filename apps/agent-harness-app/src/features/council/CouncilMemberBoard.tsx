@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_SKILL_LIMIT, MemberIsolation, MemberKind, readOnlyUnenforced, type Member } from "@agent-harness/plugin-council/Ui";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { FadeScroll } from "@/components/ui/fade-scroll";
 import { Input } from "@/components/ui/input";
@@ -181,13 +183,11 @@ export function CouncilRunOptions({ readOnly, isolation, members, disabled, onRe
 }) {
   return <div className="space-y-1 pb-2 text-xs">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-      <label className="flex items-center gap-2"><input type="checkbox" aria-label="Council read only" checked={readOnly === true} disabled={disabled} onChange={(event) => onReadOnly(event.target.checked)} />Read only</label>
-      <label className="flex items-center gap-2"><span>Isolation</span>
-        <select aria-label="Council isolation" className={`${SELECT_CLASS} w-auto`} value={isolation ?? MemberIsolation.Worktree} disabled={disabled} onChange={(event) => onIsolation(event.target.value as MemberIsolation)}>
-          <option value={MemberIsolation.Worktree}>Worktree (own git worktree)</option>
-          <option value={MemberIsolation.Shared}>Shared workspace</option>
-        </select>
-      </label>
+      <div className="flex items-center gap-2"><Checkbox aria-label="Council read only" checked={readOnly === true} disabled={disabled} onCheckedChange={(checked) => onReadOnly(checked)} />Read only</div>
+      <div className="flex items-center gap-2"><span>Isolation</span>
+        <ChoiceSelect aria-label="Council isolation" className="h-8 w-auto text-xs" value={isolation ?? MemberIsolation.Worktree} disabled={disabled} onChange={onIsolation}
+          options={[{ value: MemberIsolation.Worktree, label: "Worktree (own git worktree)" }, { value: MemberIsolation.Shared, label: "Shared workspace" }]} />
+      </div>
     </div>
     {isolation === MemberIsolation.Shared ? <p className="text-muted-foreground">Writable members then share one workspace and can overwrite each other.</p> : null}
     {readOnly === true && members.some(readOnlyUnenforced) ? <p className="text-muted-foreground">Read only does not apply to members that use an installed harness.</p> : null}
@@ -198,33 +198,25 @@ function MemberRunOptions({ title, member, disabled, onChange }: { readonly titl
   const unenforced = readOnlyUnenforced(member);
   const choice = member.readOnly === undefined ? READ_ONLY_CHOICE.Inherit : member.readOnly ? READ_ONLY_CHOICE.ReadOnly : READ_ONLY_CHOICE.Writable;
   return <>
-    <label className="block space-y-1">
+    <div className="block space-y-1">
       <span>Files</span>
-      <select aria-label={`Read only for ${title}`} className={SELECT_CLASS} value={choice} disabled={disabled || unenforced}
-        onChange={(event) => {
+      <ChoiceSelect aria-label={`Read only for ${title}`} className={SELECT_CLASS} value={choice} disabled={disabled || unenforced}
+        onChange={(next) => {
           const { readOnly: _readOnly, ...rest } = member;
-          const next = event.target.value;
           onChange(next === READ_ONLY_CHOICE.Inherit ? rest as Member : { ...rest, readOnly: next === READ_ONLY_CHOICE.ReadOnly } as Member);
-        }}>
-        <option value={READ_ONLY_CHOICE.Inherit}>Council default</option>
-        <option value={READ_ONLY_CHOICE.ReadOnly}>Read only</option>
-        <option value={READ_ONLY_CHOICE.Writable}>Can change files</option>
-      </select>
+        }}
+        options={[{ value: READ_ONLY_CHOICE.Inherit, label: "Council default" }, { value: READ_ONLY_CHOICE.ReadOnly, label: "Read only" }, { value: READ_ONLY_CHOICE.Writable, label: "Can change files" }]} />
       {unenforced ? <span className="block text-muted-foreground">Cannot be restricted: this member runs in an installed harness</span> : null}
-    </label>
-    <label className="block space-y-1">
+    </div>
+    <div className="block space-y-1">
       <span>Isolation</span>
-      <select aria-label={`Isolation for ${title}`} className={SELECT_CLASS} value={member.isolation ?? INHERIT} disabled={disabled}
-        onChange={(event) => {
+      <ChoiceSelect aria-label={`Isolation for ${title}`} className={SELECT_CLASS} value={member.isolation ?? INHERIT} disabled={disabled}
+        onChange={(next) => {
           const { isolation: _isolation, ...rest } = member;
-          const next = event.target.value;
-          onChange(next === INHERIT ? rest as Member : { ...rest, isolation: next as MemberIsolation } as Member);
-        }}>
-        <option value={INHERIT}>Council default</option>
-        <option value={MemberIsolation.Worktree}>Worktree</option>
-        <option value={MemberIsolation.Shared}>Shared workspace</option>
-      </select>
-    </label>
+          onChange(next === INHERIT ? rest as Member : { ...rest, isolation: next } as Member);
+        }}
+        options={[{ value: INHERIT, label: "Council default" }, { value: MemberIsolation.Worktree, label: "Worktree" }, { value: MemberIsolation.Shared, label: "Shared workspace" }]} />
+    </div>
   </>;
 }
 

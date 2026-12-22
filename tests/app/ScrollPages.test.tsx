@@ -27,7 +27,7 @@ describe("the scroll box fills the settings card", () => {
   const src = (path: string): string => readFileSync(new URL(`../../apps/agent-harness-app/src/${path}`, import.meta.url), "utf8");
   const box = renderToStaticMarkup(<ScrollPages items={[1]} resetKey="">{() => null}</ScrollPages>);
 
-  test.each([["flex-1"], ["min-h-48"], ["overflow-y-auto"]])("the box has %s", (name) => {
+  test.each([["flex-1"], ["min-h-48"], ["overflow-auto"]])("the box has %s", (name) => {
     expect(box).toContain(name);
   });
 
@@ -38,8 +38,8 @@ describe("the scroll box fills the settings card", () => {
   test.each([
     ["the panel is a flex column that can shrink", "features/settings/ManagementPage.tsx", /settings-body flex min-h-0 flex-1 flex-col overflow-auto/],
     ["the page wrapper is marked", "features/settings/ManagementPage.tsx", /settings-page/],
-    ["the panel stops scrolling when it holds a box", "layout/shell-surfaces.css", /\.settings-body:has\(\[data-slot="scroll-pages"\]\)\s*\{\s*overflow: hidden/],
-    ["every ancestor of a box is a shrinkable flex column", "layout/shell-surfaces.css", /:has\(\[data-slot="scroll-pages"\]\)\s*\{\s*display: flex;\s*flex: 1 1 auto;\s*flex-direction: column;\s*min-height: 0/],
+    ["the panel stops scrolling when it holds a box", "layout/shell-surfaces.css", /\.settings-body:has\(:is\(\[data-slot="scroll-pages"\][^)]*\)\)\s*\{\s*overflow: hidden/],
+    ["every ancestor of a box is a shrinkable flex column", "layout/shell-surfaces.css", /:has\(:is\(\[data-slot="scroll-pages"\][^)]*\)\)\s*\{\s*display: flex;\s*flex: 1 1 auto;\s*flex-direction: column;\s*min-height: 0/],
   ])("%s", (_name, path, pattern) => {
     expect(src(path)).toMatch(pattern);
   });

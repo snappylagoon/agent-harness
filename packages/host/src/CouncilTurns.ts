@@ -1,5 +1,5 @@
 import { AiAgentConfigSchema, AiTurnOutcome, aiAgentConfigOverriddenBy, aiAgentResponseOutputText } from "@agent-harness/agent";
-import { usageTotal } from "@agent-harness/agent/records/Usage";
+import { usageTotal } from "@agent-harness/agent";
 import { AiRole, ContextReferenceKind, HARNESS_IDS, HARNESS_NAME, aiMessageSkills, aiMessageText, deferred } from "@agent-harness/core";
 import { COUNCIL_CONTEXT_LIMIT, COUNCIL_SESSION_TYPE, MemberKind, isCouncilConversation, referenceSchema, type Reply } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
@@ -66,7 +66,7 @@ export function councilTurnWorkflow(host: IHost): NonNullable<SessionEnv["turnWo
         const skills = councilSkills(env, session.id, chair.skills ?? []);
         await env.uow.commit();
 
-        const ready = Promise.withResolvers<{
+        const ready = deferred<{
           readonly instructions: string;
           readonly note: { readonly name: string; readonly text: string; readonly idle: boolean; readonly always: boolean };
         } | null>();

@@ -17,14 +17,16 @@ export class AsyncLock {
   }
 }
 
-export type Deferred<T = void> = { readonly promise: Promise<T>; readonly resolve: (value: T) => void };
+export type Deferred<T = void> = { readonly promise: Promise<T>; readonly resolve: (value: T) => void; readonly reject: (reason: unknown) => void };
 
 export function deferred<T = void>(): Deferred<T> {
   let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((done) => {
+  let reject: (reason: unknown) => void = () => undefined;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 export class TimedOut extends Error {

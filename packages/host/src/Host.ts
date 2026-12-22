@@ -128,7 +128,7 @@ import { createGitReader } from "./GitReader";
 import { workspaceProbe } from "./WorkspaceProbe";
 import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
-import { runningChildren } from "@agent-harness/sessions/RunningChildren";
+import { runningChildren } from "@agent-harness/sessions";
 import { ProjectBindings, loadBinding, projectHarnessCwd, repoPathOf } from "./ProjectBinding";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue, hostCreateMilestone, hostListMilestones, hostUpdateMilestone } from "./methods/Issues";
 import * as pluginData from "./methods/PluginData";
@@ -397,7 +397,7 @@ import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelIn
 import { exportMemoriesOf, liftTombstone, listTombstones, memoryEmbeddingStatusOf, tagMemories } from "./methods/MemoryAdmin";
 import type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";
 import { lazyUnit } from "@agent-harness/storage/LazyUnit";
-import { NestedLeaseError } from "@agent-harness/storage/orm/mikro/Unit";
+import { NestedLeaseError } from "@agent-harness/storage";
 import type { ReadingSink } from "@agent-harness/sessions";
 import { createDbSecretProvider, defaultMasterKey, deleteSecret, listSecrets, rotateDataKey, rotateMasterKey, setSecret } from "@agent-harness/plugin-secrets/Db";
 import type { DeleteSecretInput, ListSecretsInput, MasterKeyFn, RotateDataKeyOutput, RotateMasterKeyInput, RotateMasterKeyOutput, SecretListing, SetSecretInput } from "@agent-harness/plugin-secrets/Db";

@@ -1,6 +1,7 @@
 import { BASH_TOOL, bashTitle } from "../features/chat/Adapter";
 import { agentToolLabel, delegationsOf, isAgentTool } from "../features/subagents/Rows";
 import { AGENT_SESSION } from "../../../../packages/core/src/DelegateTalk";
+import { BuiltinTool } from "../../../../packages/agent/src/tools/BuiltinNames";
 import type { ToolView } from "./Reducer";
 import { TurnStage } from "./TurnStage";
 import { TURN_STATUS_COPY, describeActiveTurnLabel, elapsedOf, formatActiveTurnLabel, formatElapsed } from "./TurnStatus";
@@ -111,9 +112,9 @@ function activityLabel(tool: ToolView, recipient?: string): string {
       const path = fieldOf(input, "from");
       return path === "" ? "Moving a file" : `Moving ${baseName(path)}`;
     }
-    case "grep":
-    case "glob": {
-      const verb = tool.name === "grep" ? "Searching" : "Finding";
+    case BuiltinTool.Grep:
+    case BuiltinTool.Glob: {
+      const verb = tool.name === BuiltinTool.Grep ? "Searching" : "Finding";
       const pattern = fieldOf(input, "pattern");
       return pattern === "" ? verb : `${verb} ${pattern}`;
     }

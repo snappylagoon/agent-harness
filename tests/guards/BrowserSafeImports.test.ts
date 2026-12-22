@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { expect, test } from "bun:test";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
@@ -17,6 +17,11 @@ function appFiles(): string[] {
   return [...new Bun.Glob("**/*.{ts,tsx}").scanSync({ cwd: APP })].map((path) => join(APP, path));
 }
 
+/** The file system of Windows and macOS ignores case; the browser build (Linux CI) does not, so `/ui` must not find `Ui.ts`. */
+function isFileExactCase(path: string): boolean {
+  return existsSync(path) && statSync(path).isFile() && readdirSync(dirname(path)).includes(basename(path));
+}
+
 function resolveSpecifier(from: string, specifier: string): string | null {
   let base: string | null = null;
   if (specifier.startsWith(".")) {
@@ -32,7 +37,7 @@ function resolveSpecifier(from: string, specifier: string): string | null {
   }
   for (const extension of ["", ...EXTENSIONS]) {
     const candidate = base + extension;
-    if (/\.(ts|tsx)$/.test(candidate) && existsSync(candidate) && statSync(candidate).isFile()) {
+    if (/\.(ts|tsx)$/.test(candidate) && isFileExactCase(candidate)) {
       return candidate;
     }
   }

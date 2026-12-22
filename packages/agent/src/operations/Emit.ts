@@ -1,4 +1,5 @@
 import type { AiCallError } from "@agent-harness/core";
+import { ignoreUnknown } from "@agent-harness/protocol/Never";
 import { OperationEventKind } from "@agent-harness/core/operations/Run";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
 import type { AiGraphStep } from "../engine/Step";
@@ -44,6 +45,9 @@ export async function emitOperationRunEventTo(emitter: AiEmitter, event: Operati
       await emitter.emit(AiOperationSkippedEvent, payload);
       return;
     }
+    default:
+      ignoreUnknown(event);
+      return;
   }
 }
 

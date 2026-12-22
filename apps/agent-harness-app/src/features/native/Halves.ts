@@ -1,3 +1,4 @@
+import { ignoreUnknown } from "@agent-harness/protocol/Never";
 
 export const NativeHalfPhase = { Idle: "idle", Binding: "binding", Bound: "bound", Backoff: "backoff", Unbinding: "unbinding" } as const;
 export type NativeHalfState =
@@ -119,6 +120,7 @@ export function createNativeHalves(halves: readonly NativeHalf[], options: Nativ
       case P.Binding: if (!slot.running) launch(half, slot); break;
       case P.Bound:
       case P.Unbinding: break;
+      default: ignoreUnknown(slot.state.phase); break;
     }
   };
   const each = (run: (half: NativeHalf, slot: Slot) => void): void => { for (const half of halves) run(half, slots.get(half.id)!); };

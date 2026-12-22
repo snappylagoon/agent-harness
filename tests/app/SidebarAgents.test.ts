@@ -7,7 +7,7 @@ import type { DelegateItem } from "@agent-harness/app/features/sidebar/Agents";
 
 
 const item = (over: Partial<DelegateItem>): DelegateItem =>
-  ({ id: "s1", agentRef: "writer", task: "Draft it", parentTitle: "Lead", agentState: DelegateState.Idle, agentStateCause: null, updatedAt: "2026-01-01T00:00:00.000Z", ...over }) as DelegateItem;
+  ({ id: "s1", agentRef: "writer", task: "Draft it", parentTitle: "Lead", agentState: DelegateState.Idle, agentStateCause: null, labels: {}, updatedAt: "2026-01-01T00:00:00.000Z", ...over }) as DelegateItem;
 
 describe("sidebar agents", () => {
   test("rows sort blocked, working, done, idle, unknown, then newest first", () => {

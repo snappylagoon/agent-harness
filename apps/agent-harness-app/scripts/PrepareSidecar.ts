@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { packageEngine } from "../../../scripts/PackageEngine";
 import { ensureWorkspace } from "../../../scripts/EnsureWorkspace";
+import { profilePluginsSource } from "./ModelSource";
 import { sidecarFileName } from "./Triple";
 
 const APP = resolve(import.meta.dir, "..");
@@ -30,6 +31,8 @@ copy(plugins, join(APP, "src-tauri/resources/plugins.yaml"));
 copy(join(ROOT, "config/model_labs.yaml"), join(APP, "src-tauri/resources/model_labs.yaml"));
 copy(join(ROOT, "config/model_providers.yaml"), join(APP, "src-tauri/resources/model_providers.yaml"));
 copy(join(ROOT, "config/system_prompt.md"), join(APP, "src-tauri/resources/system_prompt.md"));
+const profilePlugins = profilePluginsSource(ROOT, process.env);
+if (profilePlugins !== null) copy(profilePlugins, join(APP, "src-tauri/resources/profile_plugins.yaml"));
 
 await packageEngine(ROOT, join(APP, "src-tauri/resources"));
 

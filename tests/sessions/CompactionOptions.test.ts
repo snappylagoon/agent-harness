@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { OPERATIONS } from "@agent-harness/core";
+import { APPLY_CHECKPOINTS, OPERATIONS } from "@agent-harness/core";
 import { operationSettings } from "@agent-harness/agent";
 import { compactionNode, compactionOf } from "@agent-harness/sessions/graphs/Compaction";
 import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
@@ -57,8 +57,8 @@ describe("the compaction node and prune_tool_outputs", () => {
 
 describe("the compaction node takes apply_checkpoints from compaction.context", () => {
   test.each([
-    ["not set: on_threshold", {}, "on_threshold"],
-    ["on_cadence", { apply_checkpoints: "on_cadence" }, "on_cadence"],
+    ["not set: on_threshold", {}, APPLY_CHECKPOINTS.OnThreshold],
+    ["on_cadence", { apply_checkpoints: APPLY_CHECKPOINTS.OnCadence }, APPLY_CHECKPOINTS.OnCadence],
   ])("%s", (_name, options, expected) => {
     const node = compactionNode(SessionConfigSchema.parse({ operations: { summaries: { enabled: true }, compaction: { options } } }));
     expect(node?.applyCheckpoints).toBe(expected);

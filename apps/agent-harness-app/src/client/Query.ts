@@ -185,6 +185,12 @@ export const keys = {
     diff: ["git", "diff"] as const,
     statusOf: (target: unknown, repo: string | null) => ["git", "status", target, repo] as const,
     diffOf: (target: unknown, repo: string, scope: string, path: string | null) => ["git", "diff", target, repo, scope, path] as const,
+    pr: {
+      all: ["git", "pr"] as const,
+      currentOf: (target: unknown, repo: string | null) => ["git", "pr", "current", target, repo] as const,
+      checksOf: (target: unknown, repo: string, number: number) => ["git", "pr", "checks", target, repo, number] as const,
+      commentsOf: (target: unknown, repo: string, number: number) => ["git", "pr", "comments", target, repo, number] as const,
+    },
   },
   projects: {
     all: ["projects"] as const,

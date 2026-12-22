@@ -90,3 +90,8 @@ export { BRANCH_DIFF_MAX_BYTES, BRANCH_DIFF_MAX_FILES, PATHSPEC_BATCH_CHARS, bat
 export type { BranchFileStatus, BranchLineCounts, IBranchDiff, IBranchDiffFile, IBranchFilePatch } from "./BranchDiff";
 export { restoreFromCheckpoint } from "./CheckpointRestore";
 export type { CheckpointRestoreResult, IRestoredFile } from "./CheckpointRestore";
+export { CheckConclusion, CheckStatus, ForgeError, ForgeErrorCode, ForgeUnavailableReason, PrMergeMethod, PrMergeState, PrMergeable, PrState, ThreadKind } from "./ForgeAdapter";
+export type { ForgeAdapter, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrComment, IPrCounts, IPrIssueLink, IPrReaction, IPrThread, PrCurrent } from "./ForgeAdapter";
+export { COMMENTS_QUERY, GH_PUSH_TIMEOUT_MS, GH_READ_TIMEOUT_MS, GH_WRITE_TIMEOUT_MS, GhCliForgeAdapter, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION, defaultGhRunner, ghCandidates, locateGh } from "./GhCliForgeAdapter";
+export type { GhRunner, IGhCliOptions, IGhRunOptions, IGhRunResult } from "./GhCliForgeAdapter";
+export { countsOf, parseChecks, parseThreads } from "./GhForgeParse";

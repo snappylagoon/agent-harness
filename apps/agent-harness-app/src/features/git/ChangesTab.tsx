@@ -1,6 +1,6 @@
 import { isAgentError } from "@agent-harness/client-sdk";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDownIcon, ChevronRightIcon, EllipsisIcon, GitPullRequestCreateIcon, ListIcon, ListTreeIcon, MinusIcon, PlusIcon, RefreshCwIcon, SearchIcon, Undo2Icon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, EllipsisIcon, GitPullRequestCreateIcon, GitPullRequestIcon, ListIcon, ListTreeIcon, MinusIcon, PlusIcon, RefreshCwIcon, SearchIcon, Undo2Icon } from "lucide-react";
 import { useEffect, useReducer, useRef, useState } from "react";
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { useClient } from "../../client/ClientProvider";
 import { gitActions, useGitStatus } from "../../client/Git";
 import type { GitFile, GitRepoStatus, GitTarget } from "../../client/Git";
+import type { GitPrCurrent } from "../../client/PullRequests";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import type { GitBranches } from "../chat/useGitBranches";
@@ -45,7 +46,7 @@ export function upstreamText(repo: Pick<GitRepoStatus, "upstream" | "mergeBase" 
   return parts.join(" · ");
 }
 
-export function ChangesTab({ projectId, target, branches, repoPath, onRepo, history, historyExpanded, onHistoryExpanded, onCreatePr }: {
+export function ChangesTab({ projectId, target, branches, repoPath, onRepo, history, historyExpanded, onHistoryExpanded, pr, onOpenPr }: {
   readonly projectId: string;
   readonly target: GitTarget;
   readonly branches: GitBranches;
@@ -54,7 +55,9 @@ export function ChangesTab({ projectId, target, branches, repoPath, onRepo, hist
   readonly history: HistoryScope;
   readonly historyExpanded: boolean;
   readonly onHistoryExpanded: (expanded: boolean) => void;
-  readonly onCreatePr: () => void;
+  /** The pull request of the branch, once known: an open one shows a `#number` pill, a missing one `Create PR`. */
+  readonly pr: GitPrCurrent | undefined;
+  readonly onOpenPr: () => void;
 }) {
   const client = useClient();
   const queries = useQueryClient();
@@ -200,9 +203,15 @@ export function ChangesTab({ projectId, target, branches, repoPath, onRepo, hist
         <div className="flex min-w-0 flex-1 items-center">
           <BranchSwitcher projectId={projectId} target={target} branches={branches} repoPath={repoPath} />
         </div>
-        <Button type="button" size="sm" className="h-(--chrome-control-height) shrink-0 gap-1" onClick={onCreatePr}>
-          <GitPullRequestCreateIcon aria-hidden />Create PR
-        </Button>
+        {pr?.status === "ok" ? (
+          <Button type="button" size="sm" variant="outline" data-slot="pr-pill" className="h-(--chrome-control-height) shrink-0 gap-1" aria-label={`Open pull request #${pr.pr.number}`} onClick={onOpenPr}>
+            <GitPullRequestIcon aria-hidden />#{pr.pr.number}
+          </Button>
+        ) : pr?.status === "none" ? (
+          <Button type="button" size="sm" className="h-(--chrome-control-height) shrink-0 gap-1" onClick={onOpenPr}>
+            <GitPullRequestCreateIcon aria-hidden />Create PR
+          </Button>
+        ) : null}
         <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label="Refresh" onClick={() => void refreshAll()}>
           <RefreshCwIcon aria-hidden />
         </Button>

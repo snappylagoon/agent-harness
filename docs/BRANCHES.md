@@ -61,6 +61,19 @@ The **Changes** sub-tab of the right sidebar Git tab (`features/git/ChangesTab.t
 - **Create branch.** The branch switcher ends with a **Create branch…** row: a name, validated by the host (`invalid_input` is shown in the row), then `git.branches.create` with checkout and a refresh.
 - **Diff in the dock.** A click on a row opens a read-only diff tab (`PaneKind.File` with `gitDiffScope`, `gitRepo` and `workspace` on the `PaneRef`, drawn by `GitDiffPane` from `git.diff`). `openGitDiff` gives the tab the id `git-diff:<target>:<repo>:<scope>:<path|all>`, so a second click on the same row focuses the tab. **View all diff** opens the whole scope. Paths, branch names and commit text are always plain text.
 
+## Pull requests (PR tab)
+
+The **PR** sub-tab of the Git tab (`features/git/PrTab.tsx`) shows the pull request of the branch that is checked out in the target (the focused session, else the project). It calls the `git.pr.*` methods through `client/PullRequests.ts`; the host reaches the forge through a `ForgeAdapter`, and the first one is `GhCliForgeAdapter` (it runs `gh` with the reconstructed user env and no prompts). The target is the same `GitTarget` as `git.*`.
+
+- **Pill.** The Changes tab shows a `#<number>` pill when the branch has an open pull request, or **Create PR** when it has none and `gh` is usable. Both jump to the PR sub-tab. The PR sub-tab has a dot while the open pull request has a failing check or an unresolved review thread.
+- **Unavailable.** `no_remote`, `unsupported_forge`, `cli_missing` and `auth_required` show a setup text and Refresh. The tab runs no `gh auth` flow.
+- **None.** The branch has no pull request: the form asks for a title, base branch, description and a draft switch. The base branch starts as the default branch: `gh repo view` gives it, and when that fails the host reads the local `refs/remotes/<remote>/HEAD`. The field is empty only when both fail.
+- **Ok.** Header, merge and update-branch actions, CHECKS and COMMENTS. **Fix** and **Address with AI** put a grounded prompt in the chat composer draft; nothing is sent.
+- **Refresh.** The active query refetches on window focus. A mutation invalidates the `git.pr` queries, and merge, create and update branch also the `git` queries. A turn that works in the folder makes a mutation fail with `turn_in_progress`.
+- **Untrusted text.** Titles, branch names and comment bodies are plain text or the safe `Markdown` component.
+
+The full description of the tab, with its state machine and tests, is in [APP.md](APP.md); the methods are in [PROTOCOL_CATALOGUE.md](specs/PROTOCOL_CATALOGUE.md).
+
 ## Separators
 
 A turn tells that its folders changed since the previous turn, from stored facts. Each turn stores `snapshot.workspace = [{ path, branch }]`, read once at its first start through the session env seam `workspaceProbe` (the sessions package imports nothing of the host; the host answers with `GitReader`). The probe runs inside the turn and reads the session and its project binding through the turn's own unit, so it takes no second lease on a store with one connection (libSQL, SQLite). Before this rule, the probe waited 15 s for the lease the turn held, the error was hidden, and no separator appeared. A probe that fails now writes one `workspace_probe` line in the host log with the session id; the turn goes on without separators.

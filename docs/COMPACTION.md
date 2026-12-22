@@ -149,6 +149,22 @@ The row is a `compaction` part of the turn (`feed/Reducer.ts`) and is placed out
 
 After a failed summary the node waits `RETRY_AFTER_MESSAGES` (6) new messages of the turn, then tries again; one answer in the wrong shape (`invalid_output`) is tried once more at once (`INVALID_OUTPUT_RETRIES`). The output allowance of the model takes at most half of the window share off the limit (`MAX_OUTPUT_DEDUCTION`), so a large allowance cannot make the limit tiny.
 
+## Checkpoints (background summaries)
+
+A checkpoint is an immutable `session_summaries` row that covers a list of turns (`coveredTurnIds`, cumulative; `throughTurnId` is the newest). A background producer can store them while the person works. It is **off by default** and **nothing reads the rows yet**: the model sees exactly what it saw before.
+
+Three options on `summaries.session` turn it on. Each is a positive integer and none has a default:
+
+| Option | A checkpoint is due when the turns no checkpoint covers hold at least this many |
+|---|---|
+| `every_turns` | turns |
+| `every_messages` | messages |
+| `every_tokens` | tokens (rough estimate) |
+
+When a turn closes (`TurnClose.close`), `decideCheckpoint` compares the counters with the options: it skips when no option is set, nothing is uncovered, a job already runs for the timeline, or a turn is in flight. A due checkpoint is launched through the optional `SessionEnv.startCheckpoint`, which the host sets; the close never waits for it. Where it is unset, nothing starts.
+
+`runCheckpointJob` follows `runSessionOperationApart`: gather in a unit, make the summary with no unit held (chaining `<previous_summary>` from the newest checkpoint), then in a unit store one row (trigger `cadence`, revision = latest + 1) only if the newest turn of the timeline is still the one it started from. A moved head, a cancelled job or a failure drops the result: no row is written. It journals no `AiSummarized` message, makes no operation run and never throws into the turn; a failure is logged. One job runs per session and timeline (`reduceCheckpointJob`: Idle, Running with the head id; duplicate and stale events change nothing).
+
 ## Not done
 
 - **A real tokenizer.** The seam exists and the default is better than four characters a token, but it is still an estimate; the

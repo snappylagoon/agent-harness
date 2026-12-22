@@ -1,13 +1,12 @@
-// G66 (offline): a held Council run leaves the session free, then delivers its answer.
+// G66 (offline): a Council turn holds its members, then answers in the Council session.
 import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AiSignalHarness, AiTurnOutcome, BuiltinTool, WorkspaceAccess, aiHarnessEnd, aiModelFinished, type AiAgentContext } from "@agent-harness/agent";
-import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, DEFAULT_PROJECT_AGENT, HARNESS_NAME, HarnessId, ISSUE_READ, ISSUE_REVIEW, ISSUE_WRITE, OPERATIONS, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
+import { AiSignalHarness, AiTurnOutcome, WorkspaceAccess, aiHarnessEnd, aiModelFinished, type AiAgentContext } from "@agent-harness/agent";
+import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, DEFAULT_PROJECT_AGENT, HARNESS_NAME, HarnessId, ISSUE_READ, ISSUE_REVIEW, ISSUE_WRITE, OPERATIONS, aiMessageFromText, aiMessageText, parseAgentYaml } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
-import { invokeCouncilDelegate } from "@agent-harness/host/CouncilDelegate";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { TASK_BOARD_SKILL_ID } from "@agent-harness/plugin-task-board";
 import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, builtInPreset, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
@@ -58,6 +57,12 @@ const openCouncilHost = (withBundledAgent = false, board?: { projects: string; r
     loops: { embedding: false, files: false, recovery: false, turns: false },
 });
 
+const runsOf = async (host: Awaited<ReturnType<typeof openCouncilHost>>, sessionId: string) => (await host.pluginDataList({
+  caller, plugin: COUNCIL_ID, collection: CouncilCollection.Runs, scopeKind: "session", scopeId: sessionId,
+})).rows.map((row) => row.data as unknown as CouncilRun);
+
+const councilAgent = (agentId: string) => ({ kind: MemberKind.Agent, agentId, harness: HARNESS_NAME }) as const;
+
 test("a Council Assistant delegate discovers and loads the Task Board skill and reads its own project", async () => {
   const projects = mkdtempSync(join(tmpdir(), "council-board-"));
   const host = await openCouncilHost(true, { projects, replies: [
@@ -65,19 +70,22 @@ test("a Council Assistant delegate discovers and loads the Task Board skill and 
     { tools: [{ name: SKILLS_TOOL, input: { op: "load", skill_name: TASK_BOARD_SKILL_ID } }] },
     { tools: [{ name: ISSUE_READ, input: { op: "list" } }] },
     "Reviewed project tasks.",
+    "The chair answer.",
   ] });
   try {
     const { project } = await host.createProject({ caller, name: "Council board" });
     const { project: other } = await host.createProject({ caller, name: "Separate board" });
-    const { session } = await host.createSession({ caller, project: project.id });
+    const { session } = await host.createSession({ caller, project: project.id, labels: { model: "fake:scripted", [COUNCIL_SESSION_LABEL]: "true" } });
+    const scope = { caller, sessionId: session.id };
     await host.createIssue({ caller, projectId: project.id, title: "Verify project release" });
     await host.createIssue({ caller, projectId: other.id, title: "Separate board task" });
-    const reply = await invokeCouncilDelegate(host, {
-      runId: newId(), origin: { caller, sessionId: session.id, timelineId: session.activeTimelineId!, turnId: null },
-      member: { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, tools: [] }, readOnly: true, instructions: "", prompt: "Review project tasks.",
-      signal: AbortSignal.timeout(10_000),
-    });
-    const child = await host.getTranscript({ caller, sessionId: reply.childSessionId! });
+    const agent = { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, harness: HARNESS_NAME };
+    expect(await host.runCommand({
+      ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: { roster: JSON.stringify({ readOnly: true, members: [agent], chair: agent }) },
+    })).toMatchObject({ ok: true });
+    await host.startTurn({ ...scope, message: "Review project tasks." });
+    const run = await until(async () => (await runsOf(host, session.id)).find((one) => one.state.phase === RunPhase.Completed));
+    const child = await host.getTranscript({ caller, sessionId: run.memberSessions![0]! });
     const output = child.items.flatMap(({ messages }) => messages.flatMap(({ message }) =>
       message.content.flatMap((part) => part.kind === "tool_result" ? [part.output] : [])));
     expect(output[0]).toContain(TASK_BOARD_SKILL_ID);
@@ -121,6 +129,7 @@ test(goldenLabel("G66"), async () => {
   const gate = Promise.withResolvers<void>();
   const host = await openCouncilHost();
   try {
+    registerCouncilAgents(host, ["reviewer", "chair"]);
     const original = host.councilPort;
     const invoked = Promise.withResolvers<void>();
     const prompts: string[] = [];
@@ -134,60 +143,31 @@ test(goldenLabel("G66"), async () => {
         return reply;
       },
     } });
-    const { session } = await host.createSession({ caller, labels: { model: "fake:scripted" } });
+    const { session } = await host.createSession({ caller, labels: { model: "fake:scripted", [COUNCIL_SESSION_LABEL]: "true" } });
     const scope = { caller, sessionId: session.id };
-    await host.startTurn({ ...scope, message: "Private conversation marker" });
-    await until(async () => {
-      const transcript = await host.getTranscript(scope);
-      return transcript.items.some((item) => sessionTurnStateTerminal(item.turn.state)
-        && item.messages.some(({ message }) => aiMessageText(message) === "Private conversation marker")) ? true : undefined;
-    });
-    const argumentsForRun = { focus: "Check the tradeoffs", context: "Selected design notes", members: 2, request_id: newId() };
     expect(await host.runCommand({ ...scope, command: "council" })).toMatchObject({ kind: "action", ok: false });
-    await expect(host.runCommand({ ...scope, command: "council:run", arguments: argumentsForRun })).rejects.toThrow();
-    expect(prompts).toEqual([]);
-    const result = await host.runCommand({ ...scope, command: "council:run", arguments: argumentsForRun, confirmed: true });
-    expect(result).toMatchObject({ kind: "action", ok: true, message: "Council running" });
-    expect(await host.runCommand({ ...scope, command: "council:run", arguments: argumentsForRun, confirmed: true })).toEqual(result);
+    expect(await host.runCommand({
+      ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true,
+      arguments: { roster: JSON.stringify({ members: [{ ...councilAgent("reviewer"), personality: "analyst" }, { ...councilAgent("reviewer"), personality: "skeptic" }], chair: councilAgent("chair") }) },
+    })).toMatchObject({ ok: true });
+    await host.startTurn({ ...scope, message: "Check the tradeoffs" });
     await Promise.race([invoked.promise, Bun.sleep(3000).then(() => { throw new Error("STALE: Council did not start"); })]);
     const liveRun = await until(async () => {
-      const row = await host.pluginDataGet({ ...scope, plugin: COUNCIL_ID, collection: CouncilCollection.Runs, scopeKind: "session", scopeId: session.id, id: argumentsForRun.request_id });
-      const run = row.data as unknown as CouncilRun;
-      return Object.keys(run.memberSessions ?? {}).length === 2 ? run : undefined;
+      const run = (await runsOf(host, session.id))[0];
+      return Object.keys(run?.memberSessions ?? {}).length === 2 ? run : undefined;
     });
     expect(liveRun.state.phase).toBe(RunPhase.Deliberating);
-    const chat = await host.startTurn({ ...scope, message: "We can continue chatting." });
-    expect(chat.turn).not.toBeNull();
 
     gate.resolve();
     const answered = await until(async () => {
       const transcript = await host.getTranscript(scope);
       const messages = transcript.items.flatMap((item) => item.messages.map(({ message }) => aiMessageText(message)));
-      return messages.some((text) => text.includes("</council_result>")) ? messages : undefined;
+      return messages.includes("The test answer.") ? messages : undefined;
     });
-    expect(answered.filter((text) => text.includes("</council_result>"))).toEqual([
-      expect.stringMatching(/<council_result job="[^"]+">\s*Check the tradeoffs\s*The test answer\./),
-    ]);
-    expect(prompts.map((prompt) => JSON.parse(prompt))).toEqual(Array.from({ length: 2 }, () => expect.objectContaining({
-      question: "Check the tradeoffs", context: "Selected design notes",
-    })));
-    expect(prompts.join("\n")).not.toContain("Private conversation marker");
+    expect(answered.filter((text) => text === "The test answer.")).toHaveLength(1);
+    expect(prompts.map((prompt) => JSON.parse(prompt))).toEqual(Array.from({ length: 2 }, () => expect.objectContaining({ question: "Check the tradeoffs" })));
   } finally {
     gate.resolve();
-    await host.dispose();
-  }
-}, 20_000);
-
-test("Council can deliver the first entry in a new chat", async () => {
-  const host = await openCouncilHost();
-  try {
-    const { session } = await host.createSession({ caller, labels: { model: "fake:scripted" } });
-    const scope = { caller, sessionId: session.id };
-    const result = await host.runCommand({ ...scope, command: "council:run", confirmed: true, arguments: { focus: "Check the deployment", members: 1 } });
-    expect(result).toMatchObject({ ok: true });
-    const first = await until(async () => (await host.getTranscript(scope)).items[0]);
-    expect(first.messages.map(({ message }) => aiMessageText(message)).join("\n")).toContain("</council_result>");
-  } finally {
     await host.dispose();
   }
 }, 20_000);
@@ -333,7 +313,7 @@ test.each([true, false])("a Council saves its input before a failed run with aut
   }
 }, 20_000);
 
-test.each(["conversation", "background"])("a %s Council runs the configured model and effort on each selected harness", async (mode) => {
+test("a Council runs the configured model and effort on each selected harness", async () => {
   const host = await openCouncilHost();
   try {
     const root = host.kernel.root;
@@ -354,8 +334,7 @@ test.each(["conversation", "background"])("a %s Council runs the configured mode
       }
     }
     root.harnesses.register(HarnessId.Codex, { factory: () => new FixtureHarness() }, root);
-    const conversation = mode === "conversation";
-    const { session } = await host.createSession({ caller, ...(conversation ? { sessionType: COUNCIL_SESSION_TYPE } : {}) });
+    const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE });
     const scope = { caller, sessionId: session.id };
     const topic = "Review this decision.";
     const roster = JSON.stringify({
@@ -365,10 +344,9 @@ test.each(["conversation", "background"])("a %s Council runs the configured mode
       ],
       chair: { kind: MemberKind.Agent, agentId: "chair", harness: HarnessId.Codex, reasoning: "low" },
     });
-    const started = await host.runCommand({ ...scope, command: conversation ? COUNCIL_CONFIGURE_COMMAND : "council:run",
-      confirmed: true, arguments: conversation ? { roster } : { roster, focus: topic } });
+    const started = await host.runCommand({ ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: { roster } });
     expect(started).toMatchObject({ ok: true });
-    if (conversation) await host.startTurn({ ...scope, message: topic });
+    await host.startTurn({ ...scope, message: topic });
     const item = await until(async () => (await host.getTranscript(scope)).items.find((turn) =>
       turn.messages.some(({ message }) => aiMessageText(message).includes("Answer from the selected harness."))));
     expect(heard.slice(0, 2).sort((a, b) => a.model.localeCompare(b.model))).toEqual([
@@ -376,14 +354,12 @@ test.each(["conversation", "background"])("a %s Council runs the configured mode
       { model: "review-native", reasoning: "high", prompt: expect.stringContaining("Review this decision.") },
     ]);
     expect(heard[2]).toMatchObject({ model: "fake:scripted", reasoning: "low", prompt: expect.stringContaining("Answer from the selected harness.") });
-    if (conversation) {
-      expect(item.turn.harness).toBe(HarnessId.Codex);
-      expect(await until(async () => (await host.getSession(scope)).session.title ?? undefined)).toBe("Review this decision");
-      const { turn } = await host.generate({ ...scope, message: "Consider the follow-up." });
-      expect((await host.listOperationRuns({ ...scope, turnId: turn.id, operation: OPERATIONS["title.generate"].id })).items)
-        .toMatchObject([{ status: OperationRunStatus.Failed }]);
-      expect((await host.getSession(scope)).session.title).toBe("Review this decision");
-    }
+    expect(item.turn.harness).toBe(HarnessId.Codex);
+    expect(await until(async () => (await host.getSession(scope)).session.title ?? undefined)).toBe("Review this decision");
+    const { turn } = await host.generate({ ...scope, message: "Consider the follow-up." });
+    expect((await host.listOperationRuns({ ...scope, turnId: turn.id, operation: OPERATIONS["title.generate"].id })).items)
+      .toMatchObject([{ status: OperationRunStatus.Failed }]);
+    expect((await host.getSession(scope)).session.title).toBe("Review this decision");
   } finally {
     await host.dispose();
   }
@@ -446,40 +422,33 @@ test("a Council board uses its selected input and executes the configured chair"
     const root = host.kernel.root;
     root.skills.register("shared-fixture", { description: "Selected in the composer", render: () => "shared skill content" }, root);
     root.skills.register("member-fixture", { description: "Selected on the member card", render: () => "member skill content" }, root);
-    const { session } = await host.createSession({ caller, labels: { model: "fake:scripted" } });
+    const { session } = await host.createSession({ caller, labels: { model: "fake:scripted", [COUNCIL_SESSION_LABEL]: "true" } });
     const scope = { caller, sessionId: session.id };
-    const chair = { kind: MemberKind.Model, model: "fake:scripted", tools: [BuiltinTool.FileRead], systemPrompt: "Summarize the reports." };
-    const result = await host.runCommand({ ...scope, command: "council:run", confirmed: true, arguments: {
-      focus: "Check the deployment",
-      roster: JSON.stringify({ members: [{ kind: MemberKind.Model, model: "", skills: ["member-fixture"], systemPrompt: "Look for risks." }], chair }),
-      references: JSON.stringify([
-        { kind: ContextReferenceKind.File, id: "selected.txt" },
-        { kind: ContextReferenceKind.File, id: join(projectRepo, "repo.txt") },
-        { kind: ContextReferenceKind.File, id: "../outside.txt" },
-        { kind: ContextReferenceKind.Skill, id: "shared-fixture" },
-      ]),
-    } });
-    if (result.kind !== "action" || !result.ok || result.effects[0] === undefined) throw new Error("Council did not start");
+    const chair = { kind: MemberKind.Model, model: "fake:scripted", harness: HARNESS_NAME, systemPrompt: "Summarize the reports." };
+    expect(await host.runCommand({
+      ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true,
+      arguments: { roster: JSON.stringify({ readOnly: true, members: [{ kind: MemberKind.Model, model: "", harness: HARNESS_NAME, skills: ["member-fixture"], systemPrompt: "Look for risks." }], chair }) },
+    })).toMatchObject({ ok: true });
+    await host.startTurn({ ...scope, message: "Check the deployment", references: [
+      { kind: ContextReferenceKind.File, id: "selected.txt" },
+      { kind: ContextReferenceKind.File, id: join(projectRepo, "repo.txt") },
+      { kind: ContextReferenceKind.File, id: "../outside.txt" },
+      { kind: ContextReferenceKind.Skill, id: "shared-fixture" },
+    ] });
     const run = await until(async () => {
-      const { data } = await host.pluginDataGet({ ...scope, plugin: "council", collection: "runs", scopeKind: "session", scopeId: session.id, id: result.effects[0]! });
-      const record = data as unknown as CouncilRun;
-      if (record.state.phase === RunPhase.Failed) throw new Error(`Council failed: ${record.state.failure.kind}`);
-      return record.state.phase === RunPhase.Completed ? record : undefined;
+      const record = (await runsOf(host, session.id))[0];
+      if (record?.state.phase === RunPhase.Failed) throw new Error(`Council failed: ${record.state.failure.kind}`);
+      return record?.state.phase === RunPhase.Completed ? record : undefined;
     });
-    expect(run.chair).toEqual({ ...chair, personalitySnapshot: null });
+    expect(run.chair).toMatchObject({ systemPrompt: "Summarize the reports." });
     const metadata = { model: "fake:scripted", totalTokens: 135, elapsedMs: expect.any(Number), endedAt: expect.any(String) };
     if (run.state.phase !== RunPhase.Completed) throw new Error("Missing Council answer.");
-    const chairId = run.state.answer.childSessionId!;
     const childId = run.memberSessions?.[0]!;
     const child = await host.getSession({ caller, sessionId: childId });
-    const lead = await host.getSession({ caller, sessionId: chairId });
-    expect(child.session.parentSessionId).toBe(chairId);
-    expect(lead.session.parentSessionId).toBe(session.id);
+    expect(child.session.parentSessionId).toBe(session.id);
     expect(child.session.parentTurnId).not.toBeNull();
-    expect(run.state).toMatchObject({
-      members: [{ status: MemberStatus.Completed, reply: metadata }],
-      answer: metadata,
-    });
+    expect(run.state).toMatchObject({ members: [{ status: MemberStatus.Completed, reply: metadata }] });
+
     const transcript = await host.getTranscript({ caller, sessionId: childId });
     const question = transcript.items
       .flatMap((turn) => turn.messages)
@@ -501,54 +470,40 @@ test("a Council board uses its selected input and executes the configured chair"
   }
 }, 20_000);
 
-test("a Council question and synthesis outlast a preset's legacy timeout while chat stays available", async () => {
+test("a Council member question waits for the reply and the answer follows", async () => {
   const host = await openCouncilHost();
   try {
-    const root = host.kernel.root;
-    root.skills.register("chair-fixture", { description: "Selected in Council defaults", render: () => "preset chair skill content" }, root);
+    registerCouncilAgents(host, ["reviewer", "chair"]);
     const port = host.councilPort;
     Object.defineProperty(host, "councilPort", { value: {
       ...port,
-      coordinate: (input: Parameters<typeof port.coordinate>[0], prepare: Parameters<typeof port.coordinate>[1]) => port.coordinate(input, async (parent) => {
-        const reports = await prepare(parent);
-        await Bun.sleep(1_100);
-        input.signal.throwIfAborted();
-        return reports;
-      }),
-      invoke: async (input: Parameters<typeof port.invoke>[0]) => input.member.kind === MemberKind.Agent
-        ? { text: await input.ask!(AiQuestionAskSchema.parse({
-          id: "ask:environment", subject: { kind: "tool_call", id: "environment" }, title: "Deployment",
-          questions: [{ id: "env", title: "Which environment?", options: [{ id: "stage", title: "Use staging" }] }],
-        }), "fake:scripted", null, input.signal) }
-        : { text: input.prompt.includes("Use staging") ? "Check staging" : "Before the reply" },
+      invoke: async (input: Parameters<typeof port.invoke>[0]) => ({ text: await input.ask!(AiQuestionAskSchema.parse({
+        id: "ask:environment", subject: { kind: "tool_call", id: "environment" }, title: "Deployment",
+        questions: [{ id: "env", title: "Which environment?", options: [{ id: "stage", title: "Use staging" }] }],
+      }), "fake:scripted", null, input.signal) }),
     } });
-    const { session } = await host.createSession({ caller, labels: { model: "fake:scripted" } });
+    const { session } = await host.createSession({ caller, labels: { model: "fake:scripted", [COUNCIL_SESSION_LABEL]: "true" } });
     const scope = { caller, sessionId: session.id };
-    const preset = await host.pluginDataCreate({
-      caller, plugin: COUNCIL_ID, collection: CouncilCollection.Presets, scopeKind: "user",
-      data: { ...builtInPreset("code-plan", "fake:scripted")!, timeoutSeconds: 1, chairSkills: ["chair-fixture"], chairSystemPrompt: "Summarize the evidence." },
-    });
-    const result = await host.runCommand({ ...scope, command: "council:run", confirmed: true, arguments: { preset: preset.id, members: 1, focus: "Check the deployment" } });
-    if (result.kind !== "action" || !result.ok || result.effects[0] === undefined) throw new Error("Council did not start");
-    const runId = result.effects[0];
-    const readRun = async () => (await host.pluginDataGet({ caller, plugin: "council", collection: "runs", scopeKind: "session", scopeId: session.id, id: runId })).data as unknown as CouncilRun;
-    const pending = await until(async () => (await readRun()).questions?.find((one) => one.status === CouncilQuestionStatus.Pending));
-    expect(await host.startTurn({ ...scope, message: "Meanwhile, discuss another topic." })).toMatchObject({ turn: expect.anything() });
-    await Bun.sleep(1_100);
+    expect(await host.runCommand({
+      ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true,
+      arguments: { roster: JSON.stringify({ members: [councilAgent("reviewer")], chair: councilAgent("chair") }) },
+    })).toMatchObject({ ok: true });
+    await host.startTurn({ ...scope, message: "Check the deployment" });
+    const readRun = async () => (await runsOf(host, session.id))[0]!;
+    const pending = await until(async () => (await runsOf(host, session.id))[0]?.questions?.find((one) => one.status === CouncilQuestionStatus.Pending));
+    const runId = (await readRun()).id;
     expect(pending.model).toBe("fake:scripted");
     const args = { run: runId, question: pending.id, replies: JSON.stringify([{ questionId: "env", chosen: ["stage"] }]) };
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: { ...args, replies: "[]" } })).toMatchObject({ ok: false });
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: args })).toMatchObject({ ok: true });
     const completed = await until(async () => {
       const { state } = await readRun();
-      return state.phase === RunPhase.Completed && state.delivery === "delivered" ? state : undefined;
+      return state.phase === RunPhase.Completed ? state : undefined;
     });
     expect(completed).toMatchObject({
       members: [{ status: MemberStatus.Completed, reply: { text: expect.stringContaining("Use staging") } }],
-      answer: { text: "The test answer.", childSessionId: expect.any(String) },
+      answer: { text: "The test answer." },
     });
-    const savedRun = await readRun();
-    expect(savedRun.chair).toMatchObject({ skills: ["chair-fixture"], systemPrompt: "Summarize the evidence." });
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: args })).toMatchObject({ ok: false });
   } finally {
     await host.dispose();
@@ -558,8 +513,7 @@ test("a Council question and synthesis outlast a preset's legacy timeout while c
 const completed = { status: MemberStatus.Completed, reply: { text: "One reply" } } as const;
 const pending = { status: MemberStatus.Pending } as const;
 const deliberating = { phase: RunPhase.Deliberating, members: [completed, pending] } as const;
-const chairFailed = { phase: RunPhase.Failed, members: [completed], failure: { kind: "chair", attempt: 1 } } as const;
-const retried = { phase: RunPhase.Synthesizing, members: [completed], attempt: 2 } as const;
+const synthesizing = { phase: RunPhase.Synthesizing, members: [completed], attempt: 1 } as const;
 
 test.each<readonly [string, RunState, RunEvent, number, RunState]>([
   ["the last member settles with quorum", deliberating, { kind: RunEventKind.MemberSettled, index: 1, result: { status: MemberStatus.Failed, reason: "No reply" } }, 1,
@@ -577,8 +531,9 @@ test.each<readonly [string, RunState, RunEvent, number, RunState]>([
     { phase: RunPhase.Deliberating, members: [completed, pending] }],
   ["a canceled run does not reopen", { phase: RunPhase.Canceled, members: [{ status: MemberStatus.Failed, reason: "No reply" }] }, { kind: RunEventKind.MemberReopened, index: 0 }, 1,
     { phase: RunPhase.Canceled, members: [{ status: MemberStatus.Failed, reason: "No reply" }] }],
-  ["retry keeps member replies", chairFailed, { kind: RunEventKind.ChairRetried }, 1, retried],
-  ["late chair answer", retried, { kind: RunEventKind.ChairCompleted, attempt: 1, answer: { text: "Stale" } }, 1, retried],
+  ["the chair fails and keeps member replies", synthesizing, { kind: RunEventKind.ChairFailed, attempt: 1 }, 1,
+    { phase: RunPhase.Failed, members: [completed], failure: { kind: "chair", attempt: 1 } }],
+  ["late chair answer", synthesizing, { kind: RunEventKind.ChairCompleted, attempt: 2, answer: { text: "Stale" } }, 1, synthesizing],
 ])("Council transition: %s", (_label, state, event, minimum, expected) => {
   expect(stepRun(state, event, minimum)).toEqual(expected);
 });

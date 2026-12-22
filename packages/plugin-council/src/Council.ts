@@ -3,7 +3,7 @@ import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { Context, ICommandContext, ICommandEntry } from "@agent-harness/kernel";
 import { dataOf } from "@agent-harness/plugin-data";
 
-import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_REPLY_COMMAND, COUNCIL_RUN_COMMAND, CouncilCollection, referencesSchema, rosterSchema, sessionRosterSchema } from "./Config";
+import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_REPLY_COMMAND, CouncilCollection, sessionRosterSchema } from "./Config";
 import { CouncilConversation } from "./Conversation";
 import type { CouncilPort } from "./Port";
 import { CouncilRunner } from "./Runner";
@@ -33,41 +33,6 @@ export default definePlugin({
     new CouncilConversation(ctx, runner);
 
     const focus = { name: "focus", description: "What the council should consider", type: "string", required: true } as const;
-    const start: ICommandEntry = {
-      kind: "action", access: "write", description: "Start a council in this chat.", modelInvocable: false,
-      async handler(values, context) {
-        try {
-          const runId = await runner.start(portOf(context), {
-            sessionId: context.sessionId,
-            caller: AiCallerSchema.parse(context.caller),
-            ...(typeof values.preset === "string" ? { presetId: values.preset } : {}),
-            ...(typeof values.members === "number" ? { count: values.members } : {}),
-            focus: typeof values.focus === "string" ? values.focus : "",
-            ...(typeof values.context === "string" ? { context: values.context } : {}),
-            ...(typeof values.request_id === "string" ? { requestId: values.request_id } : {}),
-            ...(typeof values.roster === "string" ? { roster: rosterSchema.parse(JSON.parse(values.roster)) } : {}),
-            ...(typeof values.references === "string" ? { references: referencesSchema.parse(JSON.parse(values.references)) } : {}),
-          });
-          return { ok: true, message: "Council running", effects: [runId] };
-        } catch (error) {
-          return { ok: false, message: error instanceof Error ? error.message : "Unable to start Council." };
-        }
-      },
-    };
-    const configured: ICommandEntry = {
-      ...start,
-      confirm: true,
-      arguments: [
-        { name: "preset", description: "Council preset", type: "string", required: false },
-        { name: "members", description: "Number of members", type: "number", required: false },
-        { name: "context", description: "Context selected for this question", type: "string", required: false },
-        { name: "request_id", description: "Idempotency key for starting Council", type: "string", required: false },
-        { name: "roster", description: "Council members and chair configuration", type: "string", required: false },
-        { name: "references", description: "Selected context references", type: "string", required: false },
-        focus,
-      ],
-    };
-
     const stop: ICommandEntry = {
       kind: "action", access: "write", description: "Stop a council in this chat.", modelInvocable: false,
       arguments: [{ name: "run", description: "Council run ID", type: "string", required: true }],
@@ -75,18 +40,6 @@ export default definePlugin({
         const stopped = await runner.cancel(context.sessionId, String(values.run));
         return stopped ? { ok: true, message: "Council stopped", effects: [] }
           : { ok: false, message: "This council is no longer running." };
-      },
-    };
-
-    const retry: ICommandEntry = {
-      kind: "action", access: "write", description: "Retry the Council answer.", modelInvocable: false,
-      arguments: [{ name: "run", description: "Council run ID", type: "string", required: true }],
-      async handler(values, context) {
-        const retried = await runner.retry(portOf(context), {
-          sessionId: context.sessionId, caller: AiCallerSchema.parse(context.caller), id: String(values.run),
-        });
-        return retried ? { ok: true, message: "Council retry started", effects: [] }
-          : { ok: false, message: "This council cannot be retried." };
       },
     };
 
@@ -110,9 +63,8 @@ export default definePlugin({
         ctx.commands.register(COUNCIL_ID, {
           kind: "action", access: "write", description: "Set up a Council question.", modelInvocable: false,
           arguments: [{ ...focus, required: false }],
-          handler: () => ({ ok: false, message: "Set up your question in the chat composer, then select Send to Council." }),
+          handler: () => ({ ok: false, message: "Type /council in the chat composer to open a new Council session." }),
         }, ctx),
-        ctx.commands.register(COUNCIL_RUN_COMMAND, configured, ctx),
         ctx.commands.register(COUNCIL_REPLY_COMMAND, {
           kind: "action", access: "write", description: "Answer a Council member’s question.", modelInvocable: false,
           arguments: [
@@ -133,7 +85,6 @@ export default definePlugin({
           },
         }, ctx),
         ctx.commands.register("council:stop", stop, ctx),
-        ctx.commands.register("council:retry", retry, ctx),
       ];
     };
     const unmount = () => {

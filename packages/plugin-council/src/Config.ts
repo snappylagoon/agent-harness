@@ -10,7 +10,6 @@ import { DEFAULT_PROJECT_AGENT, canonicalAgentId } from "@agent-harness/protocol
 import { PERSONALITY_SEEDS, type PersonalitySnapshot } from "./Personalities";
 
 export const COUNCIL_ID = "council";
-export const COUNCIL_RUN_COMMAND = "council:run";
 export const COUNCIL_REPLY_COMMAND = "council:reply";
 export const COUNCIL_CONFIGURE_COMMAND = "council:configure";
 export const COUNCIL_SESSION_TYPE = COUNCIL_ID;

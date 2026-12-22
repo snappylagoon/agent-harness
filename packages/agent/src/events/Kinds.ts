@@ -291,6 +291,12 @@ export const AiModelRequestedEvent = defineEvent(K.ModelRequested, {
     .readonly()
     .nullable()
     .default(null),
+  /** The system parts sent with the call, verbatim, for the stored prompt snapshot. Null when the emitter has none. */
+  systemParts: z
+    .array(z.strictObject({ kind: z.string().min(1), name: z.string(), text: z.string() }).readonly())
+    .readonly()
+    .nullable()
+    .default(null),
 });
 
 export const AiModelDeltaEvent = defineEvent(K.ModelDelta, {

@@ -8,7 +8,8 @@ import { DEMO_PROMPT_IDS } from "@agent-harness/app/lib/Wire";
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
 
-async function openPrompts() {
+/** The prompts of one operation live on that operation's tab: Title, Decisions or Memory. */
+async function openPrompts(tab: "title" | "decisions" | "memory" = "title") {
   const demo = createDemoBackend({ validate: true });
   const updates: Record<string, unknown>[] = [];
   const update = demo.client.sessionTypes.settings.update.bind(demo.client.sessionTypes.settings);
@@ -17,9 +18,9 @@ async function openPrompts() {
     return update(params as never);
   }) as never;
   const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
-  window.location.hash = "#/settings?tab=types&view=operations";
+  window.location.hash = `#/settings?tab=types&view=${tab}`;
   const view = render(<App connection={connection} />);
-  await waitFor(() => view.getByRole("group", { name: "Title prompts", hidden: true }));
+  await waitFor(() => view.getByRole("group", { name: `${tab[0]!.toUpperCase()}${tab.slice(1)} prompts`, hidden: true }));
   const row = (label: string): HTMLElement => within(view.container).getByText(label, { selector: "span.text-sm" }).closest<HTMLElement>("[data-slot=settings-row]")!;
   const dialog = async (): Promise<HTMLElement> => await waitFor(() => within(document.body).getByRole("dialog"));
   const editor = async (): Promise<HTMLTextAreaElement> => (await waitFor(() => within(document.body).getByLabelText(/^(File|Text)$/))) as HTMLTextAreaElement;
@@ -37,13 +38,15 @@ export function promptsTests(): void {
     });
 
     test("each row says where its text comes from: Built-in, or Global file refused for a hand-edited file the host would not take", async () => {
-      const ui = await openPrompts();
-      expect(sourceIn(ui.row("Title generate"))).toBe("Built-in");
-      expect(sourceIn(ui.row("Decisions decide"))).toBe("Global file refused");
+      const title = await openPrompts();
+      expect(sourceIn(title.row("Title generate"))).toBe("Built-in");
+      cleanup();
+      const decisions = await openPrompts("decisions");
+      expect(sourceIn(decisions.row("Decisions decide"))).toBe("Global file refused");
     });
 
     test("a prompt row offers both Edit for this type and Edit globally", async () => {
-      const ui = await openPrompts();
+      const ui = await openPrompts("memory");
       expect(within(ui.row("Memory resolve")).getByRole("button", { name: /for this type/ })).toBeTruthy();
       expect(within(ui.row("Memory resolve")).getByRole("button", { name: /globally/ })).toBeTruthy();
     });
@@ -75,7 +78,7 @@ export function promptsTests(): void {
     });
 
     test("a refused global file shows its reason in the editor", async () => {
-      const ui = await openPrompts();
+      const ui = await openPrompts("decisions");
       fireEvent.click(within(ui.row("Decisions decide")).getByRole("button", { name: "Edit Decisions decide globally" }));
       await waitFor(() => within(document.body).getByText("Used but not declared: $limit.", { selector: "[data-slot=alert-description]" }));
       expect((await ui.editor()).value).toContain("$limit");

@@ -127,10 +127,10 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 
 ## In the app
 
-Settings > Sessions has six views: General, Memory, Compaction, Operations, Hooks, Archived (`features/operations/View.ts`). A header (`features/settings/SessionsHeader.tsx`) stays at the top while the page scrolls: the view switch and, for the first four views, a search box. It is opaque and ends in a feather, not a border.
+Settings > Sessions has nine views: General, Memory, Compaction, Summaries, Title, Decisions, Catalogue, Hooks, Archived (`features/operations/View.ts`). A header (`features/settings/SessionsHeader.tsx`) stays at the top while the page scrolls: the view switch with a YAML switch, then, on the settings views, a search box, the session type and its history. It is opaque and ends in a feather, not a border. Save is in a footer that stays at the bottom.
 
-- **Compaction** holds the compaction section (the switch, the fixed token cap `summarize_over_tokens`, the window share `over_ratio` as a percentage from 30 to 95, the recent turns and the recent tool steps kept verbatim); **Memory** holds the memory section. The Summaries card of Operations no longer repeats these four options (`COMPACTION_OPTIONS` in `OperationCard.tsx`); it keeps the per-turn summary and the other settings of the aspect.
-- **Search** filters the rows of General, Memory, Compaction and Operations together (`SettingsSearchContext` in `Group.tsx`): a row stays when its label or description holds the text, a category whose title matches keeps all its rows, and a category with no row left is hidden. Escape clears it.
+- **Compaction** holds the compaction section (the switch, the fixed token cap `summarize_over_tokens`, the window share `over_ratio` as a percentage from 30 to 95, the recent turns and the recent tool steps kept verbatim); **Memory** holds the memory section. Compaction is the `summaries.session` operation and Summaries is `summaries.turn`, each with its own tab, Operation part and Prompts part. The Summaries tab does not repeat the four compaction options (`COMPACTION_OPTIONS` in `OperationCard.tsx`).
+- **Search** filters the rows of every settings tab together (`SettingsSearchContext` in `Group.tsx`): a row stays when its label or description holds the text, a category whose title matches keeps all its rows, and a category with no row left is hidden. Escape clears it.
 
 ## In the chat
 

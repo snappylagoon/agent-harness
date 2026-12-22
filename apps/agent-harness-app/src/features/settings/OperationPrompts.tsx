@@ -25,12 +25,12 @@ const notConfigured = (error: unknown): boolean => isAgentError(error) && error.
 
 type Open = { readonly operation: CatalogueOperation; readonly layer: "type" | "global" };
 
-export function OperationPrompts({ aspect, value, onChange }: { aspect: CatalogueAspect; value: Dict | undefined; onChange: (next: Dict) => void }) {
+export function OperationPrompts({ aspect, only, value, onChange }: { aspect: CatalogueAspect; only?: string; value: Dict | undefined; onChange: (next: Dict) => void }) {
   const client = useClient();
   const list = useQuery({ queryKey: keys.prompts.list, queryFn: async () => (await client.prompts.list({})).items, retry: false });
   const [open, setOpen] = useState<Open | null>(null);
   const items = list.data ?? [];
-  const rows = aspect.operations.flatMap((operation) => {
+  const rows = aspect.operations.filter((operation) => only === undefined || operation.operation === only).flatMap((operation) => {
     const item = items.find((one) => one.id === operation.promptId);
     return item === undefined ? [] : [{ operation, item }];
   });

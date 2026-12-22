@@ -28,8 +28,8 @@ async function openTypeHistory(connection: Connection) {
   window.location.hash = "#/settings";
   const view = render(<App connection={connection} />);
   fireEvent.click(await waitFor(() => view.getByRole("tab", { name: "Sessions" })));
-  fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Show history" })));
-  await waitFor(() => view.getByRole("list", { name: "Versions" }));
+  fireEvent.click(await waitFor(() => view.getByRole("button", { name: "History", exact: true })));
+  await waitFor(() => within(document.body).getByRole("list", { name: "Versions" }));
   return view;
 }
 
@@ -41,14 +41,14 @@ export function historySettingsTests(): void {
       const { connection, restores } = connect();
       await setType(connection, 4);
       const view = await openTypeHistory(connection);
-      expect(within(view.getByRole("list", { name: "Versions" })).getAllByRole("listitem")).toHaveLength(2);
-      fireEvent.click(view.getByRole("button", { name: "Restore version 1" }));
+      expect(within(body().getByRole("list", { name: "Versions" })).getAllByRole("listitem")).toHaveLength(2);
+      fireEvent.click(body().getByRole("button", { name: "Restore version 1" }));
       const dialog = await waitFor(() => body().getByRole("alertdialog"));
       fireEvent.click(await waitFor(() => within(dialog).getByRole("button", { name: "Restore" })));
       await waitFor(() => expect(restores).toHaveLength(1));
       expect(restores[0]).toMatchObject({ code: "chat", version: 1, expectedVersion: 2 });
       await waitUntilGone(() => body().queryByRole("alertdialog"));
-      await waitFor(() => view.getByRole("button", { name: "Restore version 2" }));
+      await waitFor(() => body().getByRole("button", { name: "Restore version 2" }));
       expect((await connection.client.sessionTypes.settings.get({ code: "chat" })).settings?.version).toBe(3);
     });
 
@@ -56,7 +56,7 @@ export function historySettingsTests(): void {
       const { connection } = connect();
       await setType(connection, 4);
       const view = await openTypeHistory(connection);
-      fireEvent.click(view.getByRole("button", { name: "Restore version 1" }));
+      fireEvent.click(body().getByRole("button", { name: "Restore version 1" }));
       const dialog = await waitFor(() => body().getByRole("alertdialog"));
       await setType(connection, 6);
       fireEvent.click(await waitFor(() => within(dialog).getByRole("button", { name: "Restore" })));

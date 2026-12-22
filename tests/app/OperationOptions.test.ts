@@ -44,11 +44,11 @@ test("setting a nested option writes the group, and clearing it leaves nothing b
 });
 
 test.each([
-  ["/settings?tab=types", SessionsView.Operations, "/settings?tab=types&view=operations"],
-  ["/settings?tab=types&view=operations", SessionsView.General, "/settings?tab=types"],
-  ["/settings?tab=session-hooks", SessionsView.Operations, "/settings?tab=types&view=operations"],
-  ["/settings?tab=types&key=a&view=operations", SessionsView.Operations, "/settings?tab=types&key=a&view=operations"],
-  ["/settings", SessionsView.Operations, "/settings?view=operations"],
+  ["/settings?tab=types", SessionsView.Title, "/settings?tab=types&view=title"],
+  ["/settings?tab=types&view=title", SessionsView.General, "/settings?tab=types"],
+  ["/settings?tab=session-hooks", SessionsView.Title, "/settings?tab=types&view=title"],
+  ["/settings?tab=types&key=a&view=title", SessionsView.Title, "/settings?tab=types&key=a&view=title"],
+  ["/settings", SessionsView.Title, "/settings?view=title"],
 ])("the address %s with the %s view is %s", (address, view, expected) => {
   expect(withView(address, view)).toBe(expected);
 });

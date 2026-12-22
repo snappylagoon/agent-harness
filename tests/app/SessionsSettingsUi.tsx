@@ -40,7 +40,7 @@ export function sessionsSettingsTests(): void {
       const bar = header(view.container);
       expect(bar.className).toContain("sticky");
       expect(within(bar).queryByRole("navigation")).toBeNull();
-      fireEvent.click(within(bar).getByRole("button", { name: "Operations" }));
+      fireEvent.click(within(bar).getByRole("button", { name: "General" }));
       await waitFor(() => view.getByText("Operations model"));
     });
 
@@ -72,13 +72,46 @@ export function sessionsSettingsTests(): void {
       await waitFor(() => view.getByRole("region", { name: "Limits" }));
     });
 
-    test("the Operations summaries card no longer repeats the compaction options", async () => {
-      const { view } = open("#/settings?tab=types&view=operations");
+    test("the Summaries tab does not repeat the compaction options", async () => {
+      const { view } = open("#/settings?tab=types&view=summaries");
       await waitFor(() => expect(view.container.querySelector("[data-slot=operation-card][data-aspect=summaries]")).not.toBeNull());
       const card = view.container.querySelector("[data-slot=operation-card][data-aspect=summaries]") as HTMLElement;
       for (const label of ["Summarize over tokens", "Over ratio", "Keep recent turns", "Keep recent batches"]) {
         expect(within(card).queryByText(label)).toBeNull();
       }
+    });
+
+    test("Save sits in a footer that stays at the bottom of the page, on every settings tab", async () => {
+      for (const hash of ["#/settings?tab=types", COMPACTION_VIEW, "#/settings?tab=types&view=title"]) {
+        const { view } = open(hash);
+        const save = await waitFor(() => view.getByRole("button", { name: "Save settings" }));
+        expect(save.closest("[data-slot=settings-footer]")?.className).toContain("sticky");
+        cleanup();
+      }
+    });
+
+    test("the session type and its history are in the header, and the history opens in a modal", async () => {
+      const { view } = open("#/settings?tab=types");
+      await waitFor(() => view.getByRole("button", { name: "Save settings" }));
+      const bar = header(view.container);
+      expect(within(bar).getByRole("combobox", { name: "Session type" })).toBeTruthy();
+      expect(view.container.querySelector("[data-slot=settings-category][aria-label=\"Session type\"]")).toBeNull();
+      fireEvent.click(within(bar).getByRole("button", { name: "History" }));
+      await waitFor(() => within(document.body).getByRole("dialog"));
+    });
+
+    test("YAML swaps the page for one editor of the type's settings, and a text that does not parse stops Save", async () => {
+      const { view } = open("#/settings?tab=types");
+      await waitFor(() => view.getByRole("button", { name: "Save settings" }));
+      fireEvent.click(within(header(view.container)).getByRole("button", { name: "YAML" }));
+      const editor = await waitFor(() => view.getByLabelText("Settings (YAML)")) as HTMLTextAreaElement;
+      expect(view.queryByRole("region", { name: "Limits" })).toBeNull();
+      fireEvent.change(editor, { target: { value: "limits: [unclosed" } });
+      await waitFor(() => expect(view.getByRole("button", { name: "Save settings" }).hasAttribute("disabled")).toBe(true));
+      fireEvent.change(editor, { target: { value: "limits:\n  max_steps: 7\n" } });
+      await waitFor(() => expect(view.getByRole("button", { name: "Save settings" }).hasAttribute("disabled")).toBe(false));
+      fireEvent.click(within(header(view.container)).getByRole("button", { name: "YAML" }));
+      await waitFor(() => view.getByRole("region", { name: "Limits" }));
     });
   });
 }

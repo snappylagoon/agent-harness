@@ -169,7 +169,7 @@ export function typeSettingsTests(): void {
 
     test("the rename switch moved to the Title card: it shows the stored value and saves operations.title.enabled with the type", async () => {
       const connection = connect();
-      window.location.hash = "#/settings?tab=types&view=operations";
+      window.location.hash = "#/settings?tab=types&view=title";
       const view = render(<App connection={connection} />);
       const rename = await waitFor(() => view.getByRole("switch", { name: "Title enabled" }));
       expect(rename.getAttribute("aria-checked")).toBe("false");

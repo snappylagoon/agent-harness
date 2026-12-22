@@ -16,7 +16,8 @@ import { messageOf } from "../../lib/Errors";
 import { native } from "../../native/Native";
 import { notifyError, notifyInfo } from "../../lib/Toast";
 import { APP_VERSION } from "../../lib/Version";
-import { navigate } from "../../router/Router";
+import { navigate, pathFor } from "../../router/Router";
+import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { splitPicked } from "../files/Uploads";
 import { Tip, TooltipGroup } from "../sidebar/Tip";
 import { useTheme } from "../theme/ThemeProvider";
@@ -24,9 +25,10 @@ import { performClientAction } from "./ClientActions";
 import type { ActionEnv, PlusSub } from "./ClientActions";
 import { ComposerContextMenu } from "./ComposerContextMenu";
 import { CouncilComposerControls, useCouncilComposer } from "../council/CouncilComposer";
-import { councilArguments, councilRosterCommand } from "../council/Council";
+import { councilRosterCommand } from "../council/Council";
+import { useStartCouncil } from "../council/useStartCouncil";
 import type { CouncilAsk } from "../council/Council";
-import { COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_RUN_COMMAND, COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 import type { AskAnswer } from "./ComposerContextMenu";
 import type { OpenAsk } from "./ComposerContextMenuAsk";
 import { MENU_IDLE, MenuEventType, reduceMenu } from "./ComposerContextMenuState";
@@ -378,6 +380,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
       : null;
   });
 
+  const startCouncilSession = useStartCouncil();
   const sendCouncil = async (question: string): Promise<void> => {
     const setup = council.setup;
     if (setup?.roster == null || !council.ready || question === "") return;
@@ -398,8 +401,8 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
         if (onFirstCouncil === undefined) return;
         await onFirstCouncil(request);
       } else {
-        const result = await client.commands.run({ sessionId, command: COUNCIL_RUN_COMMAND, arguments: councilArguments(request), confirmed: true });
-        if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "Unable to start Council.");
+        const workspace = await client.sessions.workspace.get({ sessionId }).then((found) => found.path, () => null);
+        navigate(pathFor(SESSION_ROUTE, { id: await startCouncilSession(request, { workspace }) }));
       }
       end = RunEnd.Done;
       if (readBox(boxId).draft === before) setDraft("");
@@ -427,7 +430,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     picker.close();
     const decision = decideLine(text);
     if (decision.kind === LineKind.Run && council.available && (sessionId !== null || onFirstCouncil !== undefined)
-      && (decision.line.name === COUNCIL_ID || decision.line.name === COUNCIL_RUN_COMMAND)) {
+      && decision.line.name === COUNCIL_ID) {
       runner.clearFeedback();
       council.open();
       if (!keepDraft) {

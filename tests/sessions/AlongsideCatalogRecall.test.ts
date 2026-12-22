@@ -51,7 +51,7 @@ async function messagesOf(graph: AiGraph): Promise<unknown> {
     skills: [pdf],
     graph,
   });
-  const response = await agent.request("fill the form", { recall: { candidates } });
+  const response = await agent.request("fill the form", { recall: { candidates, error: null } });
   const volatile = /^(id|.*Id|.*At|usage|elapsed.*)$/;
   return JSON.parse(JSON.stringify(response.context?.messages ?? null, (key, value) => (volatile.test(key) ? undefined : value)));
 }

@@ -1063,8 +1063,14 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     "sessions.transcript": (params) => {
       const session = sessionOf(params.sessionId);
       const timelineId = params.timelineId ?? session.activeTimelineId;
+      const limit = params.limit ?? 20;
+      if (params.order === "desc") {
+        const below = timelineTurns(session.id, timelineId).filter((turn) => params.cursor === undefined || turn.depth < Number(params.cursor));
+        const newest = below.slice(Math.max(0, below.length - limit));
+        return { timeline: timelineView(session, timelineId), items: newest.map(transcriptTurn), nextCursor: below.length > newest.length ? String(newest[0]!.depth) : null };
+      }
       const ahead = timelineTurns(session.id, timelineId).filter((turn) => turn.depth > Number(params.cursor ?? 0));
-      const page = ahead.slice(0, params.limit ?? 20);
+      const page = ahead.slice(0, limit);
       return { timeline: timelineView(session, timelineId), items: page.map(transcriptTurn), nextCursor: ahead.length > page.length ? String(page[page.length - 1]!.depth) : null };
     },
     "sessions.regenerate": (params) => regenerate(params.sessionId, params.turnId, null, params.timelineId, params.settings, { timelineId: params.newTimelineId, externalRef: params.externalRef }),

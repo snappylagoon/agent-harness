@@ -24,6 +24,7 @@ import { viewOfLive } from "../../feed/TurnView";
 import type { TurnView } from "../../feed/TurnView";
 import { actionsOff, modeOf, mutationOf } from "./ChatMode";
 import { TRANSCRIPT_WINDOW, hiddenTurns, readTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
+import { useOlderTurns } from "../../features/chat/useOlderTurns";
 import type { Transcript } from "../../features/chat/Transcript";
 import { Overlay, OverlayEventType, reduceOverlay } from "./Overlay";
 import { ChatAside } from "./ChatAside";
@@ -404,6 +405,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const [widened, setWidened] = useState<{ readonly sessionId: string; readonly size: number }>({ sessionId, size: TRANSCRIPT_WINDOW });
   const windowSize = widened.sessionId === sessionId ? widened.size : TRANSCRIPT_WINDOW;
   const hidden = hiddenTurns(views.length, windowSize);
+  const older = useOlderTurns(client, sessionId, timelineId, threadKey, transcript.data, hidden);
   useLayoutEffect(() => {
     if (pendingScrolls.length === 0) return;
     const rendered = views.slice(hidden).map((view) => liveView?.turnId === view.turnId ? liveView : view);
@@ -533,12 +535,12 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />
                 {views.length === 0 && isLoaded(transcriptState) ? <Suggestions disabled={send.isPending} onPick={(text) => send.mutate({ text, files: [] })} /> : null}
                 {views.length === 0 && isLoaded(transcriptState) ? <Slot slot={UiSlot.ChatThreadEmpty} ctx={slotContext} /> : null}
-                {hidden === 0 ? null : (
-                  <Button type="button" variant="ghost" size="sm" className="self-center" data-slot="show-earlier-turns" onClick={() => setWidened({ sessionId, size: widenedWindow(windowSize) })}>
-                    {`Show earlier turns (${hidden})`}
+                {hidden === 0 && !older.more ? null : (
+                  <Button type="button" variant="ghost" size="sm" className="self-center" data-slot="show-earlier-turns" disabled={hidden === 0 && older.loading} onClick={() => setWidened({ sessionId, size: widenedWindow(windowSize) })}>
+                    {hidden === 0 && older.loading ? "Loading earlier turns…" : `Show earlier turns (${hidden}${older.more ? "+" : ""})`}
                   </Button>
                 )}
-                {hidden === 0 ? <CouncilTranscriptRows rows={councilRows.get(null)} sessionId={sessionId} /> : null}
+                {hidden === 0 && !older.more ? <CouncilTranscriptRows rows={councilRows.get(null)} sessionId={sessionId} /> : null}
                 {views.slice(hidden).map((storedView, offset) => {
                   const view = presented(storedView);
                   const index = hidden + offset;

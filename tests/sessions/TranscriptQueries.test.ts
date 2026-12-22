@@ -74,6 +74,37 @@ describe("sessions.transcript", () => {
   });
 });
 
+describe("sessions.transcript newest first", () => {
+  test("the first page is the newest turns, oldest first inside it, for the same few reads", async () => {
+    const w = await world();
+    const { value, ops } = await counted(() => getTranscript(w.env, { caller: ann, sessionId: w.session.id, newestFirst: true, limit: 10 }));
+    expect(value.items.map((item) => item.turn.id)).toEqual(w.ids.slice(-10));
+    expect(value.nextBeforeDepth).toBe(value.items[0]!.turn.depth);
+    expect(value.nextAfterDepth).toBeNull();
+    expect(ops).toBeLessThanOrEqual(7);
+  });
+
+  test.each([1, 7, 25, 100])("pages of %i turns walked back are the whole thread, in order", async (limit) => {
+    const w = await world();
+    const pages: string[][] = [];
+    let beforeDepth: number | null = null;
+    for (;;) {
+      const page: Awaited<ReturnType<typeof getTranscript>> = await getTranscript(w.env, { caller: ann, sessionId: w.session.id, newestFirst: true, beforeDepth, limit });
+      pages.unshift(page.items.map((item) => item.turn.id));
+      if (page.nextBeforeDepth === null) break;
+      beforeDepth = page.nextBeforeDepth;
+    }
+    expect(pages.flat()).toEqual(w.ids);
+  });
+
+  test("a page below the first turn is empty and says there is no more", async () => {
+    const w = await world();
+    const page = await getTranscript(w.env, { caller: ann, sessionId: w.session.id, newestFirst: true, beforeDepth: 1 });
+    expect(page.items).toEqual([]);
+    expect(page.nextBeforeDepth).toBeNull();
+  });
+});
+
 describe("sessions.context.measure", () => {
   test("reads the last turns, not every turn, and reports the last request", async () => {
     const w = await world();

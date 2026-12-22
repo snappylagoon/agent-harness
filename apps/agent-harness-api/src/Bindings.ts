@@ -308,8 +308,11 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.children": async (c, p) => pageOf(await c.host.listSubAgentSessions({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
   "sessions.timelines": (c, p) => c.host.listTimelines({ caller: who(c), sessionId: p.sessionId }),
   "sessions.transcript": async (c, p) => {
-    const out = await c.host.getTranscript({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId, afterDepth: afterDepthOf(p.cursor), limit: p.limit });
-    return { timeline: out.timeline, items: out.items.map(transcriptTurnView), nextCursor: out.nextAfterDepth === null ? null : String(out.nextAfterDepth) };
+    const depth = afterDepthOf(p.cursor);
+    const newest = p.order === "desc";
+    const out = await c.host.getTranscript({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId, ...(newest ? { newestFirst: true, beforeDepth: depth ?? null } : { afterDepth: depth }), limit: p.limit });
+    const next = newest ? out.nextBeforeDepth : out.nextAfterDepth;
+    return { timeline: out.timeline, items: out.items.map((item) => transcriptTurnView(item, { lean: p.lean === true })), nextCursor: next === null ? null : String(next) };
   },
   "sessions.summaries.list": (c, p) => c.host.listSummaries({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId }),
   "sessions.workspace.get": (c, p) => c.host.sessionWorkspace({ caller: who(c), sessionId: p.sessionId }),

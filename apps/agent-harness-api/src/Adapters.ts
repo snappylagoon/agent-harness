@@ -101,7 +101,26 @@ export function pendingView(record: Extract<DomainChange, { kind: "approval" }>[
 
 type TranscriptTurnOf = Awaited<ReturnType<IHost["getTurn"]>>;
 
-export function transcriptTurnView(turn: TranscriptTurnOf): TranscriptTurnOf {
+type ToolResultPart = { readonly kind: string; readonly toolUseId?: unknown; readonly output?: unknown; readonly isError?: unknown };
+
+/**
+ * A stored tool call carries its result, and the tool message carries the same result again, so a long turn sent both
+ * (half of its bytes). With `lean`, a call whose result its tool message repeats exactly sends no copy: the reader takes
+ * it from the message. A call whose result differs, or that has an error, keeps its own.
+ */
+function withoutRepeatedResults(turn: TranscriptTurnOf, messages: readonly { readonly message: { readonly content: readonly ToolResultPart[] } }[]): TranscriptTurnOf["toolCalls"] {
+  const held = new Map<string, ToolResultPart>();
+  for (const entry of messages) for (const part of entry.message.content) if (part.kind === "tool_result" && typeof part.toolUseId === "string") held.set(part.toolUseId, part);
+  return turn.toolCalls.map((stored) => {
+    const result = stored.call.result as { readonly output?: unknown; readonly isError?: unknown } | null | undefined;
+    const error = stored.call.error as Readonly<Record<string, unknown>> | null | undefined;
+    const message = held.get(stored.toolUseId);
+    const same = result != null && message !== undefined && (error == null || Object.keys(error).length === 0) && result.output === message.output && (result.isError === true) === (message.isError === true);
+    return same ? { ...stored, call: { ...stored.call, result: null } } : stored;
+  });
+}
+
+export function transcriptTurnView(turn: TranscriptTurnOf, options: { readonly lean?: boolean } = {}): TranscriptTurnOf {
   const shown = new Set(["text", "reasoning", "tool_use", "tool_result", "file"]);
   const nonRetryableCalls = new Set(
     turn.toolCalls
@@ -126,12 +145,14 @@ export function transcriptTurnView(turn: TranscriptTurnOf): TranscriptTurnOf {
       }
     }
   }
+  const messages = turn.messages
+    .filter((entry) => entry.message.role.sent && !hidden.has(entry.id) && (entry.message.id === null || !hidden.has(entry.message.id)))
+    .map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.filter((part) => shown.has(part.kind)) } }))
+    .filter((entry) => entry.message.content.length > 0);
   return {
     ...turn,
-    messages: turn.messages
-      .filter((entry) => entry.message.role.sent && !hidden.has(entry.id) && (entry.message.id === null || !hidden.has(entry.message.id)))
-      .map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.filter((part) => shown.has(part.kind)) } }))
-      .filter((entry) => entry.message.content.length > 0) as never,
+    messages: messages as never,
+    ...(options.lean === true ? { toolCalls: withoutRepeatedResults(turn, messages as never) } : {}),
   };
 }
 

@@ -127,3 +127,30 @@ describe("a stored turn shows each kind of compaction record", () => {
     expect(compactionLabel(compaction as never, (address) => address)).toBe(label);
   });
 });
+
+describe("a settled turn keeps the work sections between its compactions", () => {
+  const during = (tokensBefore: number, tokensAfter: number) => ({ kind: "compacted", summaryId: null, summaryMessageId: null, revision: null, turnsCovered: 0, tokensBefore, tokensAfter, trigger: "tokens", placement: "during" });
+  const squeezed = (id: string, tokensBefore: number, tokensAfter: number, at: string) => ({ id, sequence: 0, createdAt: at, message: { role: "step", content: [{ kind: "extension", type: "context_compacted", node: "compaction", activeSummaryId: null, covers: [], tokensBefore, tokensAfter, shrunkToolUseIds: [] }] } });
+  const said = (id: string, text: string, at: string) => ({ id, sequence: 0, createdAt: at, message: message(text) });
+  const stored = (state: string, messages: unknown[], separators: unknown[]): TranscriptTurn =>
+    ({ turn: { id: "t1", state, startedAt: "2026-01-01T00:00:00Z", endedAt: "2026-01-01T06:00:00Z" }, messages: [{ id: "u", sequence: 0, createdAt: "2026-01-01T00:00:00Z", message: { role: "user", content: [{ kind: "text", text: "go" }] } }, ...messages], toolCalls: [], separators }) as unknown as TranscriptTurn;
+
+  test.each([["final_answer"], ["canceled"], ["failed"], ["timed_out"], ["exhausted"]])("%s: work, compaction, work, compaction, work stay in that order", (state) => {
+    const view = viewOfTranscript(stored(state, [
+      said("a1", "one", "2026-01-01T01:00:00Z"),
+      squeezed("s1", 120_000, 20_000, "2026-01-01T02:00:00Z"),
+      said("a2", "two", "2026-01-01T03:00:00Z"),
+      squeezed("s2", 121_000, 19_000, "2026-01-01T04:00:00Z"),
+      said("a3", "three", "2026-01-01T05:00:00Z"),
+    ], [during(121_000, 19_000), during(120_000, 20_000)]));
+    expect(view.parts.map((part) => part.kind)).toEqual(["text", "compaction", "text", "compaction", "text"]);
+    expect(view.parts.flatMap((part) => (part.kind === "compaction" ? [part.separator?.kind === "compacted" ? part.separator.tokensBefore : null] : []))).toEqual([120_000, 121_000]);
+    expect(view.partTimes).toEqual([Date.parse("2026-01-01T01:00:00Z"), Date.parse("2026-01-01T02:00:00Z"), Date.parse("2026-01-01T03:00:00Z"), Date.parse("2026-01-01T04:00:00Z"), Date.parse("2026-01-01T05:00:00Z")]);
+  });
+
+  test("a compaction record with no matching separator adds no row, and an unmatched separator still lands before the final text", () => {
+    const view = viewOfTranscript(stored("canceled", [said("a1", "one", "2026-01-01T01:00:00Z")], [during(7, 3)]));
+    expect(view.parts.map((part) => part.kind)).toEqual(["compaction", "text"]);
+    expect(view.partTimes).toEqual([null, Date.parse("2026-01-01T01:00:00Z")]);
+  });
+});

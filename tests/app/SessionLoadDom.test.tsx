@@ -63,7 +63,12 @@ test(`opening a session of ${TURNS} turns`, async () => {
   const calls: Call[] = [];
   const client = logged(demo.client, calls, () => origin, {
     "sessions.transcript": (params) => {
-      const { limit = 20, cursor } = params as { limit?: number; cursor?: string };
+      const { limit = 20, cursor, order } = params as { limit?: number; cursor?: string; order?: string };
+      if (order === "desc") {
+        const below = items.filter((item) => cursor === undefined || item.turn.depth < Number(cursor));
+        const newest = below.slice(Math.max(0, below.length - limit));
+        return { ...pageTemplate, items: newest, nextCursor: below.length > newest.length ? String(newest[0]!.turn.depth) : null };
+      }
       const rest = items.filter((item) => item.turn.depth > Number(cursor ?? 0));
       const page = rest.slice(0, limit);
       return { ...pageTemplate, items: page, nextCursor: rest.length > page.length ? String(page[page.length - 1]!.turn.depth) : null };

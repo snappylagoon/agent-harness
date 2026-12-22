@@ -579,6 +579,17 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     return { turns: rows.slice(0, options.limit).map((turn) => this.seen(turn)), more: rows.length > options.limit };
   }
 
+  async onTimelineBefore(timelineId: string, options: { readonly beforeDepth: number | null; readonly limit: number }): Promise<{ readonly turns: readonly SessionTurn[]; readonly more: boolean }> {
+    const below = options.beforeDepth === null ? "" : " and m.depth < ?";
+    const rows = await this.unit.selectRows<SessionTurn>(
+      SessionTurnEntity,
+      `select t.* from session_timeline_turns m join session_turns t on t.id = m.turn_id
+        where m.timeline_id = ?${below} order by m.depth desc limit ?`,
+      options.beforeDepth === null ? [timelineId, options.limit + 1] : [timelineId, options.beforeDepth, options.limit + 1],
+    );
+    return { turns: rows.slice(0, options.limit).reverse().map((turn) => this.seen(turn)), more: rows.length > options.limit };
+  }
+
   async tailOfTimeline(timelineId: string, limit: number): Promise<readonly SessionTurn[]> {
     const turns = await this.unit.selectRows<SessionTurn>(
       SessionTurnEntity,

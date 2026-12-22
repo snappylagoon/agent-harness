@@ -64,6 +64,9 @@ export type GetTranscriptInput = {
   readonly sessionId: string;
   readonly timelineId?: string | null;
   readonly afterDepth?: number;
+  /** Read the newest turns first: the page is the `limit` turns below `beforeDepth` (the newest when null), still oldest first inside the page. */
+  readonly newestFirst?: boolean;
+  readonly beforeDepth?: number | null;
   readonly limit?: number;
 };
 
@@ -71,6 +74,8 @@ export type GetTranscriptOutput = {
   readonly timeline: SessionTimeline;
   readonly items: readonly TranscriptTurn[];
   readonly nextAfterDepth: number | null;
+  /** With `newestFirst`: the depth of the oldest turn of this page when an older one is left, else null. */
+  readonly nextBeforeDepth: number | null;
 };
 
 export async function getTranscript(env: SessionEnv, input: GetTranscriptInput): Promise<GetTranscriptOutput> {
@@ -78,9 +83,14 @@ export async function getTranscript(env: SessionEnv, input: GetTranscriptInput):
   const limit = input.limit ?? 20;
   requireIntRange("afterDepth", afterDepth, 0);
   requireIntRange("limit", limit, 1, 200);
+  const beforeDepth = input.beforeDepth ?? null;
+  if (beforeDepth !== null) requireIntRange("beforeDepth", beforeDepth, 0);
   const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
   const timeline = await timelineOf(env, session, input.timelineId);
-  const { turns: page, more } = await env.uow.turns.onTimelinePage(timeline.id, { afterDepth, limit });
+  const newestFirst = input.newestFirst === true;
+  const { turns: page, more } = newestFirst
+    ? await env.uow.turns.onTimelineBefore(timeline.id, { beforeDepth, limit })
+    : await env.uow.turns.onTimelinePage(timeline.id, { afterDepth, limit });
   const ids = page.map((turn) => turn.id);
   const messagesOf = new Map<string, SessionMessage[]>(ids.map((id) => [id, []]));
   for (const stored of await env.uow.messages.ofTurns(ids)) {
@@ -92,5 +102,11 @@ export async function getTranscript(env: SessionEnv, input: GetTranscriptInput):
   }
   const items = page.map((turn) => transcriptTurn(turn, messagesOf.get(turn.id) ?? [], callsOf.get(turn.id) ?? []));
   const last = page[page.length - 1];
-  return { timeline, items, nextAfterDepth: more && last !== undefined ? last.depth : null };
+  const first = page[0];
+  return {
+    timeline,
+    items,
+    nextAfterDepth: !newestFirst && more && last !== undefined ? last.depth : null,
+    nextBeforeDepth: newestFirst && more && first !== undefined ? first.depth : null,
+  };
 }

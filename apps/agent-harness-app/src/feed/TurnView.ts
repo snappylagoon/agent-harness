@@ -136,12 +136,33 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     const anchor = separator.summaryMessageId;
     if (anchor != null && messages.some((one) => one.id === anchor)) placed.set(anchor, separator);
   }
+  // A stage 1 or 2 compaction has no summary message to anchor it, but its record sits in a step message at the point it happened: the separator that matches the record's token counts is placed there, so the sections between compactions survive a reload.
+  const unanchored = turnSeparators.filter((separator): separator is Extract<TurnSeparator, { readonly kind: "compacted" }> => separator.kind === "compacted" && separator.placement === "during" && separator.summaryMessageId == null);
+  const anchored = new Set<TurnSeparator>();
+  const partTimes: (number | null)[] = [];
+  const stamp = (at: number | null): void => {
+    while (partTimes.length < parts.length) partTimes.push(at);
+  };
+  let when: number | null = null;
   for (const stored of messages) {
+    stamp(when);
+    when = timeOf(stored.createdAt);
     const message = stored.message as unknown as Dict;
     const role = message["role"];
     if ((role as string) === "step") {
-      if (asArray(message["content"]).some((raw) => asDict(raw)["type"] === SUMMARY_FAILED_EXTENSION)) {
-        parts.push({ kind: "compaction", node: null, status: CompactionStatus.Failed, separator: null });
+      for (const raw of asArray(message["content"])) {
+        const record = asDict(raw);
+        if (record["type"] === SUMMARY_FAILED_EXTENSION) {
+          parts.push({ kind: "compaction", node: null, status: CompactionStatus.Failed, separator: null });
+        } else if (record["kind"] === "extension" && record["type"] === CONTEXT_COMPACTED_EXTENSION) {
+          const before = pick(record, "tokensBefore", "tokens_before");
+          const after = pick(record, "tokensAfter", "tokens_after");
+          const match = unanchored.find((one) => !anchored.has(one) && before != null && (one.tokensBefore ?? null) === before && (one.tokensAfter ?? null) === (after ?? null));
+          if (match !== undefined) {
+            anchored.add(match);
+            parts.push({ kind: "compaction", node: null, status: CompactionStatus.Done, separator: match });
+          }
+        }
       }
       continue;
     }
@@ -206,16 +227,18 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
       }
     }
   }
+  stamp(when);
   const last = parts[parts.length - 1];
   const state = stageOf(item.turn.state);
   const duringCompactions = turnSeparators.filter(
     (separator): separator is Extract<TurnSeparator, { readonly kind: "compacted" }> =>
-      separator.kind === "compacted" && separator.placement === "during" && !(separator.summaryMessageId != null && placed.get(separator.summaryMessageId) === separator),
+      separator.kind === "compacted" && separator.placement === "during" && !anchored.has(separator) && !(separator.summaryMessageId != null && placed.get(separator.summaryMessageId) === separator),
   );
   if (duringCompactions.length > 0) {
     // Place mid-turn compactions before the final answer text (or at the end of work if no final text yet).
     const insertAt = last?.kind === "text" ? parts.length - 1 : parts.length;
     parts.splice(insertAt, 0, ...duringCompactions.map((separator): Part => ({ kind: "compaction", node: null, status: CompactionStatus.Done, separator })));
+    partTimes.splice(insertAt, 0, ...duringCompactions.map(() => null));
   }
   return {
     turnId: item.turn.id,
@@ -228,6 +251,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     jobId: item.turn.jobId ?? null,
     delegateResults,
     parts,
+    partTimes,
     tools,
     streaming: "",
     reasoning: "",

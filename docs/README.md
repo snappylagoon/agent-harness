@@ -14,7 +14,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [BROWSER.md](BROWSER.md) | Windows native Browser navigation, workspace profiles, typed agent control with real DeepSeek debug acceptance, file/permission decisions and verified activation/isolation limits |
 | [COMPUTER.md](COMPUTER.md) | Computer use (slices c0 to c8): activation, the eight `computer_*` tools, consent, the gate, the host port, the native Windows engine, the stop control, application profiles, the skill, agent and tool group, where the code lives, how to prove it and what a person must still do |
 | [GETTING_STARTED.md](GETTING_STARTED.md) | Build a program on the host only: the shortest path from nothing to a running agent |
-| [CONFIGURATION.md](CONFIGURATION.md) | Where a setting comes from: the four layers, `explain` and `doctor`; the one `operations.<aspect>` shape (six aspects, ten operations) |
+| [CONFIGURATION.md](CONFIGURATION.md) | Where a setting comes from: the four layers, `explain` and `doctor`; the one `operations.<aspect>` shape (six aspects, eleven operations) |
 | [DECISION_MODELS.md](DECISION_MODELS.md) | Decision, rerank and extractions kinds: the wire, the backends, the executor chain and cascade rules (shadow mode, never an allow on failure), the operation mappings, recorded features, agreement and calibration, the evaluation script, promoting a shadow entry |
 | [PUBLIC_API.md](PUBLIC_API.md) | The public entry of each package, how to add one, how a consumer reads the changelog |
 | [PACKAGES.md](PACKAGES.md) | The packages, what a consumer imports, the exports convention |

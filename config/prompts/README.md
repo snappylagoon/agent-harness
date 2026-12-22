@@ -32,7 +32,7 @@ You write titles. Give a title of at most $max_words words.$guidance
   parameters (`op_title_generate`, `op_summaries_session`, `op_summaries_turn`, `op_memory_extract`, `op_decisions_classify`) such a file is **refused** when its
   body uses none of the operation's placeholders, because forgetting `parameters:` would silently drop the values the operation
   fills in (`$target_tokens`, say). Write `plain: true` in the front matter if the text really is meant to have none. An operation
-  whose parameters are all optional (`op_memory_recall`, `op_memory_resolve`, `op_decisions_decide`, `op_decide`, `op_catalogue_select`, `op_summaries_session_update`) accepts plain text.
+  whose parameters are all optional (`op_memory_recall`, `op_memory_resolve`, `op_decisions_decide`, `op_decide`, `op_catalogue_select`, `op_summaries_session_update`, `op_summaries_commit`) accepts plain text.
 
 Operations the session side runs outside the model loop (`memory.resolve`, the title, facts and turn summary of a turn on
 a harness with no graph, the permission check of `auto` mode, which is `permission.check` and reads `op_decide`) read the same folder through the host.
@@ -52,6 +52,7 @@ built-in prompts, as they are now (`examples/<prompt id>.md` is always the curre
 | `op_summaries_session` | `target_tokens`*, `update_rule`, `keep_rule` |
 | `op_summaries_session_update` | none: plain text, the value of `update_rule` in `op_summaries_session`, used only when a previous summary exists |
 | `op_summaries_turn` | `target_tokens`*, `guidance` |
+| `op_summaries_commit` | `guidance` (the git panel's commit message, `git.commit_message`; the text between `<diff>` tags is the change) |
 | `op_memory_extract` | `kinds`*, `known`, `guidance` |
 | `op_memory_recall` | `guidance` |
 | `op_memory_resolve` | `guidance` |

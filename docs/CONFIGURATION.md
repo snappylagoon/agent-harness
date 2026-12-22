@@ -84,6 +84,7 @@ that spells them; every other file imports it.
 | `permission` | `permission.check` | `op_decide` (named by the table: the same prompt as `decisions.decide`) | decision, chat | yes (it runs only under `auto` approvals) | `maxOutputTokens` 512, `temperature` 0.1 |
 | `summaries` | `summaries.session` | `op_summaries_session` (and `op_summaries_session_update`, the update rule) | chat | no | none: the output cap follows the summary's budget |
 | | `summaries.turn` | `op_summaries_turn` | chat | no | none |
+| | `summaries.commit` | `op_summaries_commit` | chat | yes | `maxOutputTokens` 512, `temperature` 0.1 |
 | `catalogue` | `catalogue.select` | `op_catalogue_select` | rerank, decision, chat | yes | `maxOutputTokens` 512, `temperature` 0.1 |
 
 **The kinds table is the home of the endpoint ids.** An executor's `endpoint` is the id of a row of `KINDS` in `packages/core/src/ai/Kinds.ts` (the table of model-call kinds
@@ -152,7 +153,7 @@ operations:
 ```
 
 An aspect's `options` also reach its operations unless the table marks them as their own (`memory.recall` and `memory.resolve` take only
-`operations.memory.operations.<operation>.options`; `summaries.turn` has none). `maxOperationTokens` of the agent's limits still caps the side calls.
+`operations.memory.operations.<operation>.options`; `summaries.turn` and `summaries.commit` have none). `maxOperationTokens` of the agent's limits still caps the side calls.
 
 `operationRetention` (host setting of the sessions environment, `SessionEnv.operationRetention`) is the number of days an operation attempt keeps its `features` (the redacted input kept for replay); the default is 30 and `0` stores none. Old features are set to null by `purgeOperationFeatures`; the attempt rows stay.
 

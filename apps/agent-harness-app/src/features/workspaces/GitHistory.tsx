@@ -4,18 +4,29 @@ import { GitBranchIcon, GitCommitHorizontalIcon, RefreshCwIcon } from "lucide-re
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useClient } from "../../client/ClientProvider";
+import { projectGitHistoryQuery } from "../../client/GitBranches";
+import type { GitHistory as GitHistoryData } from "../../client/GitBranches";
 import { keys } from "../../client/Query";
 import { useDisplayFormat } from "../localization/DisplayFormat";
 import { pathLabel } from "./ProjectCheckouts";
 
-export function GitHistory({ sessionId, title }: { readonly sessionId: string; readonly title?: string }) {
+export type GitHistoryProps =
+  | { readonly sessionId: string; readonly projectId?: never; readonly workspace?: never; readonly title?: string }
+  | { readonly projectId: string; readonly workspace?: string | null; readonly sessionId?: never; readonly title?: string };
+
+export function GitHistory({ title, ...target }: GitHistoryProps) {
   const client = useClient();
   const display = useDisplayFormat();
-  const history = useQuery({
-    queryKey: keys.sessions.gitHistory(sessionId),
-    queryFn: ({ signal }) => client.sessions.branches.history({ sessionId }, { signal }),
-    retry: false,
-  });
+  const sessionId = target.sessionId;
+  const history = useQuery<GitHistoryData>(
+    sessionId === undefined
+      ? projectGitHistoryQuery(client, target.projectId!, target.workspace ?? null)
+      : {
+          queryKey: keys.sessions.gitHistory(sessionId),
+          queryFn: ({ signal }) => client.sessions.branches.history({ sessionId }, { signal }),
+          retry: false,
+        },
+  );
   return (
     <div className="space-y-4 p-3">
       <header className="flex items-center justify-between gap-2">
@@ -26,7 +37,7 @@ export function GitHistory({ sessionId, title }: { readonly sessionId: string; r
       </header>
       {history.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading Git history…</p> : null}
       {history.isError ? <p role="alert" className="text-sm text-destructive">Could not read Git history.</p> : null}
-      {history.data?.repos.length === 0 ? <p className="text-sm text-muted-foreground">This session has no Git checkout.</p> : null}
+      {history.data?.repos.length === 0 ? <p className="text-sm text-muted-foreground">{sessionId === undefined ? "This project has no Git checkout." : "This session has no Git checkout."}</p> : null}
       {history.data?.repos.map((repo) => (
         <section key={repo.path} aria-label={pathLabel(repo.path)} className="min-w-0 space-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2" title={repo.path}>

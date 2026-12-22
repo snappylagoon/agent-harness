@@ -28,8 +28,8 @@ const pdf = AiSkillSchema.parse({
 });
 
 const candidates = [
-  { id: "f1", kind: "fact", statement: "Billing deploys on Fridays." },
-  { id: "f2", kind: "fact", statement: "Billing runs on Fly." },
+  { id: "f1", kind: "fact", statement: "Billing deploys on Fridays.", relevance: null },
+  { id: "f2", kind: "fact", statement: "Billing runs on Fly.", relevance: null },
 ];
 
 const catalogue = () => new CatalogCheck();

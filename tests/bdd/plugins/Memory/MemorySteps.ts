@@ -156,7 +156,7 @@ export class MemoryWorld extends FullLoopWorld {
   typeOperations(summaries = false): Record<string, unknown> {
     // These scenarios read the facts when the turn returns: they keep the facts inside the turn (no host runs the post-turn job here).
     const given = this.memory ?? {};
-    const memory = { ...given, options: { timing: "in_turn", ...(given["options"] as object | undefined) } };
+    const memory: Record<string, unknown> = { ...given, options: { timing: "in_turn", ...(given["options"] as object | undefined) } };
     const operations = (memory["operations"] ?? {}) as Record<string, Record<string, unknown>>;
     const judged =
       this.resolver === null ? memory : { ...memory, operations: { ...operations, resolve: { ...operations["resolve"], executors: [{ endpoint: "chat", model: this.resolver }] } } };

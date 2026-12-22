@@ -182,6 +182,8 @@ export {
   executorModelFor,
   operationSettings,
   operationSettingsOf,
+  operationModelDefault,
+  operationsWithModelDefaults,
 } from "./records/Settings";
 export type {
   AiContextSettings,

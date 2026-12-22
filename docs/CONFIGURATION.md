@@ -86,7 +86,7 @@ that spells them; every other file imports it.
 | `compaction` | `compaction.context` | none of its own: it uses `op_summaries_session` through `summaries.session` | none (it makes no model call) | no | none |
 | `summaries` | `summaries.turn` | `op_summaries_turn` | chat | no | none |
 | | `summaries.commit` | `op_summaries_commit` | chat | yes | `maxOutputTokens` 512, `temperature` 0.1 |
-| `catalogue` | `catalogue.select` | `op_catalogue_select` | rerank, decision, chat | yes | `maxOutputTokens` 512, `temperature` 0.1 |
+| `catalogue` | `catalogue.select` | `op_catalogue_select` | rerank, decision, chat | yes | `maxOutputTokens` 512, `temperature` 0.1; option `skip_when_at_most` (0 = off) |
 
 **The kinds table is the home of the endpoint ids.** An executor's `endpoint` is the id of a row of `KINDS` in `packages/core/src/ai/Kinds.ts` (the table of model-call kinds
 served under `/api/v1/ai`): `chat`, `decision`, `extraction`, `embedding`, `rerank`. `ENDPOINT_KINDS`, `ENDPOINT_KIND_LIST` and `IMPLEMENTED_ENDPOINTS` of `Names.ts` read their values
@@ -96,7 +96,7 @@ keeps its spellings. Settings stored with the old endpoint values (`systemone`, 
 
 Option defaults in the table: `memory` `kinds` (fact, preference, decision, procedure), `visibility` session, `labels.mode` create; `memory.recall` `judge` true, `sources` session,
 `candidates` 20, `max_items` 8, `max_tokens` 1500; `memory.resolve` `same_above` 0.96, `ask_above` 0.5, `candidates` 5; `compaction.context` `over_ratio` 0.7,
-`keep_recent_turns` 2, `keep_recent_batches` 3, `apply_checkpoints` `on_threshold` (or `on_cadence`: bind a ready checkpoint at turn start after at least 6 more turns, one cold turn per step). Set `summarize_over_tokens` to apply an additional fixed cap to summarized chat history. `catalogue.select` defaults are `recent` 6, `recent_chars` 500, `max_picks` 5 (the most a reranker loads in a turn; a rerank entry's own `max_picks` wins).
+`keep_recent_turns` 2, `keep_recent_batches` 3, `apply_checkpoints` `on_threshold` (or `on_cadence`: bind a ready checkpoint at turn start after at least 6 more turns, one cold turn per step). Set `summarize_over_tokens` to apply an additional fixed cap to summarized chat history. `catalogue.select` defaults are `recent` 6, `recent_chars` 500, `skip_when_at_most` 0 (off; a number N above 0 makes no model call when at most N tools plus on-demand skills are unloaded: all are loaded or shown, and the `catalog_selected` record carries `skipped: few_entries`; a pick that ran records its duration in `durationMs`), `max_picks` 5 (the most a reranker loads in a turn; a rerank entry's own `max_picks` wins).
 
 The default chain is one `chat` entry, on the session's
 model. `memory.resolve` used to be configured in the embedding plugin row (`embedding.judge`); its home is now here. The permission check keeps its behaviour:
@@ -151,7 +151,7 @@ operations:
     options: { over_ratio: 0.7, keep_recent_turns: 2, strategy: summarize }
   catalogue:
     enabled: true                       # false leaves loading to the model
-    options: { recent: 6, recent_chars: 500, max_picks: 5 }
+    options: { recent: 6, recent_chars: 500, max_picks: 5, skip_when_at_most: 0 }
 ```
 
 `operations.memory.options.timing` sets when facts are extracted. `after_turn` (the default): the extraction runs after the turn is `final_answer` and saved, so the turn duration stops at the answer. A failure never fails the turn. Deleting the session or stopping the host abandons the extraction silently. A new turn does not wait for it, so recall may miss those facts for a moment. `in_turn`: today's order; the extraction runs before the turn ends and the turn waits for it.

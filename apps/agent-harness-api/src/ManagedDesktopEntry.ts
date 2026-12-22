@@ -1,6 +1,6 @@
 import { desktopArguments, desktopRows } from "./DesktopProfile";
 import { bundledOptions } from "./Modules";
-import { serve } from "./Serve";
+import { parseOperationModels, serve } from "./Serve";
 import { join } from "node:path";
 
 declare const __DEV_AWS__: string | undefined;
@@ -12,6 +12,8 @@ if (typeof __DEV_AWS__ === "string" && __DEV_AWS__ !== "") {
 
 declare const __DEFAULT_AGENT_MODEL__: string | undefined;
 const defaultAgentModel = typeof __DEFAULT_AGENT_MODEL__ === "string" && __DEFAULT_AGENT_MODEL__ !== "" ? __DEFAULT_AGENT_MODEL__ : "deepseek:deepseek-flash";
+declare const __OPERATION_MODELS__: string | undefined;
+const operationModels = typeof __OPERATION_MODELS__ === "string" && __OPERATION_MODELS__ !== "" ? parseOperationModels(__OPERATION_MODELS__) : undefined;
 
 try {
   const input = desktopArguments(process.argv.slice(2), import.meta.dir);
@@ -19,6 +21,7 @@ try {
     ...bundledOptions(),
     defaultPlugins: () => desktopRows(input.data, import.meta.dir) as never,
     defaultAgentModel,
+    ...(operationModels === undefined ? {} : { operationModels }),
     sessionHookScripts: join(input.data, "session-hook-scripts.json"),
   });
   if (running) {

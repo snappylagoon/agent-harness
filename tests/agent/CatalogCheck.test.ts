@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { z } from "zod";
 
+import { aiMessageExtensions } from "@agent-harness/core/Messages";
+import { AiCatalogSelectedExtension, CatalogSkipped } from "@agent-harness/agent/records/Catalog";
 import { AiAgent } from "@agent-harness/agent/Agent";
 import type { CatalogServer } from "@agent-harness/agent/Catalog";
 import { defaultGraph } from "@agent-harness/agent/default/graphs/index";
@@ -52,7 +54,7 @@ const servers = (loading: CatalogServer["loading"]): CatalogServer[] => [
 
 type Rerank = { readonly scores: readonly number[]; readonly entry?: Record<string, unknown>; readonly options?: Record<string, unknown> };
 
-type Options = { mode?: CatalogCheckMode; docs?: CatalogServer["loading"]; skills?: boolean; rerank?: Rerank };
+type Options = { mode?: CatalogCheckMode; docs?: CatalogServer["loading"]; skills?: boolean; rerank?: Rerank; select?: Record<string, unknown> };
 
 function world(script: ConstructorParameters<typeof ScriptedGenerator>, options: Options = {}) {
   const generator = new ScriptedGenerator(...script);
@@ -76,7 +78,9 @@ function world(script: ConstructorParameters<typeof ScriptedGenerator>, options:
     ]),
     catalog: { servers: () => servers(options.docs ?? MCP_LOADING.OnDemand) },
     skills: options.skills === false ? [] : [pdf],
-    ...(rerank === undefined
+    ...(rerank === undefined && options.select !== undefined
+      ? { settings: { operations: { catalogue: { options: options.select } } } }
+      : rerank === undefined
       ? {}
       : {
           settings: {
@@ -215,5 +219,44 @@ describe("CatalogCheck: a reranker in front of the LLM", () => {
     const w = world([answer("one"), answer("two")], { rerank: { scores: [0.95, 0.05, 0.05] } });
     await ask(w, "go", await ask(w));
     expect(docs(w.generator.requests[1] as ChatRequest)).toContain("docs___read");
+  });
+});
+
+describe("CatalogCheck: skip_when_at_most (3 unloaded entries: docs read, docs write, skill pdf)", () => {
+  const selected = (response: AiAgentResponse) => response.context!.messages.flatMap((m) => aiMessageExtensions(m, AiCatalogSelectedExtension));
+
+  test.each([
+    { name: "0 never skips", limit: 0, skips: false },
+    { name: "below the entry count picks with the model", limit: 2, skips: false },
+    { name: "at the entry count skips", limit: 3, skips: true },
+    { name: "over the entry count skips", limit: 10, skips: true },
+  ])("$name", async ({ limit, skips }) => {
+    const w = world(skips ? [answer("ok")] : [pick({ skills: ["pdf"] }), answer("ok")], { select: { skip_when_at_most: limit } });
+    const [record] = selected(await ask(w));
+    expect(w.generator.calls).toBe(skips ? 1 : 2);
+    expect(record?.skipped).toBe(skips ? CatalogSkipped.FewEntries : undefined);
+  });
+
+  test("a skip loads every tool and notes every skill, with no model call", async () => {
+    const w = world([answer("ok")], { select: { skip_when_at_most: 3 } });
+    await ask(w);
+    expect(toolNames(w.generator.requests[0] as ChatRequest).filter((name) => name.startsWith("docs___")).sort()).toEqual(["docs___read", "docs___write"]);
+    expect(notes(w.generator.requests[0] as ChatRequest)[0]).toContain("- pdf: Read and fill PDF forms");
+  });
+
+  test("a skip with nothing unloaded writes no record", async () => {
+    const w = world([answer("ok")], { select: { skip_when_at_most: 3 }, docs: MCP_LOADING.Always, skills: false });
+    expect(selected(await ask(w))).toEqual([]);
+  });
+});
+
+describe("CatalogCheck: pick duration", () => {
+  test("is set when the model ran, and absent when skipped", async () => {
+    const ran = world([pick({}), answer("ok")]);
+    const [picked] = (await ask(ran)).context!.messages.flatMap((m) => aiMessageExtensions(m, AiCatalogSelectedExtension));
+    expect(picked?.durationMs).toBeGreaterThanOrEqual(0);
+    const skipped = world([answer("ok")], { select: { skip_when_at_most: 3 } });
+    const [record] = (await ask(skipped)).context!.messages.flatMap((m) => aiMessageExtensions(m, AiCatalogSelectedExtension));
+    expect(record?.durationMs).toBeUndefined();
   });
 });

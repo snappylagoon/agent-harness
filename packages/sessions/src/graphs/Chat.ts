@@ -4,7 +4,7 @@ import { type AiGraph, operationSettings } from "@agent-harness/agent";
 import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "@agent-harness/agent/default/Defaults";
 import { MEMORY_TIMING, memoryTimingOf, OPERATIONS } from "@agent-harness/core";
 import type { SessionConfig } from "../records/Settings";
-import { checkingCatalog, compacted, recalling, compactionOf, summarisesHistory } from "./Compaction";
+import { beforeTheModel, compacted, compactionOf, summarisesHistory } from "./Compaction";
 
 export function chatGraph(config: SessionConfig): AiGraph {
   const summarize = summarisesHistory(config);
@@ -27,6 +27,5 @@ export function chatGraph(config: SessionConfig): AiGraph {
     turnSummary: turnSummary.enabled,
   };
   const graph = conversationGraph(options);
-  const recalled = recalling(summarize ? graph : compacted(graph, config), config);
-  return checkingCatalog(recalled, config);
+  return beforeTheModel(summarize ? graph : compacted(graph, config), config);
 }

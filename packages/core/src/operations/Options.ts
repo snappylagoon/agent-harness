@@ -100,4 +100,5 @@ export const CatalogueOptionsSchema = sparseObject({
   recent: z.number().int().min(0).optional(),
   recent_chars: z.number().int().min(1).optional(),
   max_picks: z.number().int().min(1).optional(),
+  skip_when_at_most: z.number().int().min(0).describe("Make no model call when the unloaded tools plus on-demand skills number at most this many: all of them are loaded or shown. 0 (default): always pick.").optional(),
 }).readonly();

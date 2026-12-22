@@ -8,11 +8,11 @@ Use **Presets** in the Council header to save the members and chair together und
 
 A Council chat uses the selected chair as its lead agent. Each message starts one child session per member with the question, recent Council messages, and the selected skills and workspace references. After the members settle, the chair synthesizes their reports in the same chat turn. The chair?s answer is visible in the transcript. Expand **Message from Council** to see individual replies. Use **Council members** and **Save members** to edit the configuration for subsequent turns. Changing the defaults only affects new Councils. You can stop the current turn or queue a follow-up while Council works.
 
-Members using the built-in harness and a saved agent such as Assistant can use `skills` to discover and load that agent's available skills. In a project chat with Task Board enabled, they can use `issue_read` to inspect the board alongside their workspace file tools. These members return findings in their reports. Task Board mutations and review submissions stay in the regular Task Board workflow.
+Members are as generic as the Assistant agent. They use the Assistant tools, can change files and ask the council session for approval when a tool needs it. Set `readOnly` (default false, on the roster or on one member) to restrict members to the read tools `file_read`, `glob`, `grep`, `skills` and `issue_read`. Old rosters and presets without `readOnly` now mean writable. Task Board mutations and review submissions stay in the regular Task Board workflow.
 
 When automatic naming is enabled, Council chats use the first message to set an initial title before members respond. This title is saved even if the run fails. Council children inherit the regular sub-agent step budget, which is unlimited by default.
 
-Members using the internal harness can read, glob, and search their workspace and registered project repositories when those tools are configured. Use an absolute path for repositories outside the workspace. These tools provide read-only access. Installed harnesses run their selected agents with their own tool and approval settings.
+Members using the internal harness can read, glob, and search their workspace and registered project repositories. Use an absolute path for repositories outside the workspace. Installed (native) harnesses run their selected agents with their own tool and approval settings, so `readOnly` cannot restrict them; the settings say so when such a member is selected.
 
 Members using the internal harness can ask for clarification with the standard question tool. **Question from Council** shows the asking model when available. Choose an option or enter an answer in the question panel above the composer, then select **Send answers**. If several members ask, the panel shows the oldest pending question first.
 
@@ -34,8 +34,8 @@ The submitted message appears in a regular user bubble, followed by the expandab
 | --- | --- | --- |
 | Ask | Assistants with distinct personalities | Direct answer and dissent |
 | Plan | Members with planning personalities | Plan, tradeoffs, and open risks |
-| Code Plan | Read-only agents | Implementation plan with file references |
-| Code Review | Read-only agents | Deduplicated findings ranked by severity |
+| Code Plan | Agents with `readOnly` set | Implementation plan with file references |
+| Code Review | Agents with `readOnly` set | Deduplicated findings ranked by severity |
 
 In **Settings → AI → Council**, use the same scrollable member cards as the composer to configure preset defaults. Drag the handle on each card to reorder members, or focus the handle and use the Left and Right arrow keys. While you drag, a preview follows the pointer and a line marks the drop position. Choose the default count, chair model, chair prompt, and chair skills, then select **Save defaults**. Edits in the composer apply to the current run. Each run saves its question, resolved context, and member configuration.
 

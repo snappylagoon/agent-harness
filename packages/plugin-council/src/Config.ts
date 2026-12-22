@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
+import { ISSUE_READ } from "@agent-harness/core/Issues";
 import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { DEFAULT_PROJECT_AGENT, canonicalAgentId } from "@agent-harness/protocol/wire";
@@ -28,7 +30,8 @@ export const DEFAULT_WRAP_UP_SECONDS = 300;
 export const WRAP_UP_SECONDS_RANGE = { min: 10, max: 3600 } as const;
 export const COUNCIL_BOARD_MAX_MEMBERS = 6;
 export const COUNCIL_SKILL_LIMIT = 16;
-export const COUNCIL_READ_TOOLS = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep] as const;
+/** The tools a read-only member keeps. A writable member has the full Assistant tool set. */
+export const COUNCIL_READ_TOOLS = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep, SKILLS_TOOL, ISSUE_READ] as const;
 
 export const MemberKind = { Model: "model", Agent: "agent" } as const;
 
@@ -44,7 +47,10 @@ const configuration = {
   reasoning: AiReasoningEffortSchema.optional(),
   systemPrompt,
   skills,
-  tools: z.array(z.enum(COUNCIL_READ_TOOLS)).max(COUNCIL_READ_TOOLS.length).optional(),
+  /** Legacy: old stored members may carry it. It is read and ignored. */
+  tools: z.array(z.string().max(80)).max(16).optional(),
+  /** Overrides the roster-level readOnly for this member. */
+  readOnly: z.boolean().optional(),
 };
 const agentOf = (model: z.ZodString) => z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address.transform(canonicalAgentId), model: model.optional(), ...configuration });
 const memberOf = (model: z.ZodString) => z.discriminatedUnion("kind", [
@@ -54,6 +60,8 @@ const memberOf = (model: z.ZodString) => z.discriminatedUnion("kind", [
 const boardMemberSchema = memberOf(z.string().trim().max(240));
 
 const councilOptions = {
+  /** Default false: members can change files. True restricts them to the read tools. */
+  readOnly: z.boolean().optional(),
   sharedInstructions: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
   synthesisInstructions: z.string().trim().max(2000).optional(),
   minimumReplies: z.number().int().min(1).max(MAX_MEMBERS).optional(),
@@ -94,6 +102,7 @@ export const presetSchema = z.strictObject({
   chairSkills: skills,
   chairSystemPrompt: systemPrompt,
   sharedInstructions: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
+  readOnly: z.boolean().optional(),
   chairReasoning: AiReasoningEffortSchema.optional(),
   instructions: z.string().trim().max(2000),
   minimumReplies: z.number().int().min(1).max(MAX_MEMBERS),
@@ -109,12 +118,28 @@ export type Member = z.infer<typeof boardMemberSchema> & { readonly personalityS
 export type CouncilRoster = z.infer<typeof rosterSchema>;
 export type CouncilReference = z.infer<typeof referenceSchema>;
 
-export function memberTools(member: Member): readonly (typeof COUNCIL_READ_TOOLS)[number][] {
-  return member.tools ?? (member.kind === MemberKind.Agent ? COUNCIL_READ_TOOLS : []);
+export function memberReadOnly(member: { readonly readOnly?: boolean }, rosterReadOnly?: boolean): boolean {
+  return member.readOnly ?? rosterReadOnly ?? false;
 }
 
-export function usesDelegate(member: Member): boolean {
-  return member.kind === MemberKind.Agent || usesNativeHarness(member) || memberTools(member).length > 0;
+/** The tool set of a member: the read tools when read only, otherwise null (the full Assistant tool set). */
+export function councilMemberTools(readOnly: boolean): readonly (typeof COUNCIL_READ_TOOLS)[number][] | null {
+  return readOnly ? COUNCIL_READ_TOOLS : null;
+}
+
+/** Kept for the host until it reads councilMemberTools. */
+export function memberTools(member: Member, rosterReadOnly?: boolean): readonly (typeof COUNCIL_READ_TOOLS)[number][] {
+  return councilMemberTools(memberReadOnly(member, rosterReadOnly)) ?? [];
+}
+
+/** Every member runs as a child session. */
+export function usesDelegate(_member: Member): boolean {
+  return true;
+}
+
+/** A native harness runs its own tools, so Read only cannot restrict it. */
+export function readOnlyUnenforced(member: Member): boolean {
+  return usesNativeHarness(member);
 }
 
 export function usesNativeHarness(member: Member): boolean {
@@ -138,13 +163,13 @@ export function builtInPreset(id: string, model: string): Preset | undefined {
       };
     case "code-plan":
       return {
-        ...common, name: "Code Plan", instructions: "Give an implementation plan with file references and verification steps.",
+        ...common, readOnly: true, name: "Code Plan", instructions: "Give an implementation plan with file references and verification steps.",
         members: [["Architecture", "analyst"], ["Implementation", "pragmatist"], ["Verification", "reviewer"]]
           .map(([role, personality]) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role, personality })),
       };
     case "code-review":
       return {
-        ...common, name: "Code Review", instructions: "Deduplicate findings and rank them by severity. Include file references.",
+        ...common, readOnly: true, name: "Code Review", instructions: "Deduplicate findings and rank them by severity. Include file references.",
         members: [["Correctness", "reviewer"], ["Reliability", "skeptic"], ["Coverage", "analyst"]]
           .map(([role, personality]) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role, personality })),
       };

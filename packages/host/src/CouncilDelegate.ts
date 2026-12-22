@@ -1,8 +1,8 @@
-import { ASK_USER_QUESTION, AiAgent, AiAskInputInvalid, AiToolAccess, AiToolUnion, AiTurnOutcome, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, askUserQuestion, askUserQuestionSpec, builtinTools } from "@agent-harness/agent";
+import { ASK_USER_QUESTION, AiAgent, AiAskInputInvalid, AiToolAccess, AiToolUnion, AiTurnOutcome, BuiltinTool, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, askUserQuestion, askUserQuestionSpec, builtinTools } from "@agent-harness/agent";
 import { usageTotal } from "@agent-harness/agent/records/Usage";
-import { HARNESS_IDS, HARNESS_NAME, ISSUE_READ, canonicalAgentId, sessionIdOfConversation } from "@agent-harness/core";
+import { DEFAULT_PROJECT_AGENT, HARNESS_IDS, HARNESS_NAME, ISSUE_READ, canonicalAgentId, sessionIdOfConversation } from "@agent-harness/core";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
-import { isCouncilConversation, CouncilRunMode, MemberKind, memberTools, usesDelegate, type CouncilInvocation, type CouncilOrigin, type Reply } from "@agent-harness/plugin-council";
+import { isCouncilConversation, CouncilRunMode, MemberKind, councilMemberTools, type CouncilInvocation, type CouncilOrigin, type Reply } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { SessionAction, SessionDelegateRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
 
@@ -14,7 +14,6 @@ export async function invokeCouncilDelegate(
   input: CouncilInvocation,
   prepare?: (parent: CouncilOrigin) => Promise<string>,
 ): Promise<Reply> {
-  if (prepare === undefined && input.callId === undefined && !usesDelegate(input.member)) throw new Error("Council delegate requires an agent or workspace tools");
   input.signal.throwIfAborted();
   const member = input.member;
   const origin = input.parent ?? input.origin;
@@ -26,7 +25,12 @@ export async function invokeCouncilDelegate(
       throw new Error("The selected Council harness is unavailable.");
     }
   }
-  const requestedTools = native ? [] : memberTools(member);
+  // A member is a generic sub-agent run: the Assistant toolset, skills and permission layer, unless it is read only.
+  // The chair and read only members run inside a confined tool boundary; native harnesses run their own tools.
+  const chair = prepare !== undefined;
+  const readOnly = chair || (input.readOnly ?? false);
+  const confined = !native && readOnly;
+  const requestedTools = !confined || (chair && member.kind === MemberKind.Model) ? [] : councilMemberTools(true) ?? [];
   const workspace = requestedTools.length === 0 ? null : await host.sessionWorkspace({ caller: input.origin.caller, sessionId: origin.sessionId });
   const path = workspace?.exists ? workspace.path : null;
   if (workspace !== null && path === null && !conversation) throw new Error("Council workspace tools require an existing authorized workspace");
@@ -39,8 +43,8 @@ export async function invokeCouncilDelegate(
       { path, access }, ...(worktree == null ? [] : [{ path: worktree, access }]),
     ]) ?? [];
   }, "council.workspace");
-  const files = path === null ? new AiToolUnion([]) : builtinTools(path, { tools, folders: () => folders });
-  const catalogId = member.kind === MemberKind.Agent ? canonicalAgentId(member.agentId) : null;
+  const files = path === null ? new AiToolUnion([]) : builtinTools(path, { tools: [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep].filter((tool) => tools.some((name) => name === tool)), folders: () => folders });
+  const catalogId = member.kind === MemberKind.Agent ? canonicalAgentId(member.agentId) : (native || confined ? null : DEFAULT_PROJECT_AGENT);
   const name = catalogId ?? (prepare === undefined ? "council-member" : "council-chair");
   const ask = native ? undefined : input.ask;
   const runtime = ask === undefined ? files : new AiToolUnion([files, new HostedTool({ ...askUserQuestionSpec(), location: "local" }, async (args, _caller, { callId, conversationId, signal }) => {
@@ -92,7 +96,7 @@ export async function invokeCouncilDelegate(
       if (((native || catalogId !== null) && env.agents === null) || (catalogId !== null && env.agentCatalog == null)) throw new Error("Council agents require the host session runtime");
       const parent = await loadSession(env, origin.sessionId, origin.caller, { action: SessionAction.Run });
       const config = await sessionConfigOf(env, parent);
-      const board = !native && catalogId !== null && await env.uow.sessionProjects.get(parent.id) !== null
+      const board = confined && catalogId !== null && await env.uow.sessionProjects.get(parent.id) !== null
         ? new RegistryToolRuntime(host.kernel.root, [ISSUE_READ], AiToolAccess.Read)
         : null;
       const callId = input.callId ?? input.runId;
@@ -113,7 +117,7 @@ export async function invokeCouncilDelegate(
           };
         },
       };
-      const runner = new SessionDelegateRunner(delegateEnv, { startTurn, executeTurn }, parent.id, origin.turnId, null, config.agent?.permissions ?? {}, undefined, native ? undefined : {
+      const runner = new SessionDelegateRunner(delegateEnv, { startTurn, executeTurn }, parent.id, origin.turnId, null, config.agent?.permissions ?? {}, undefined, !confined ? undefined : {
         runtime: board === null ? runtime : new AiToolUnion([runtime, board]),
         tools: [...tools, ...(board === null ? [] : [ISSUE_READ]), ...(ask === undefined ? [] : [ASK_USER_QUESTION])],
         skills: catalogId !== null,

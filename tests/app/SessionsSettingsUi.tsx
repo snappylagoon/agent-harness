@@ -5,6 +5,7 @@ import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
+import { replaceEditorText } from "./EditorDom";
 
 
 const COMPACTION_VIEW = "#/settings?tab=types&view=compaction";
@@ -104,11 +105,11 @@ export function sessionsSettingsTests(): void {
       const { view } = open("#/settings?tab=types");
       await waitFor(() => view.getByRole("button", { name: "Save settings" }));
       fireEvent.click(within(header(view.container)).getByRole("button", { name: "YAML" }));
-      const editor = await waitFor(() => view.getByLabelText("Settings (YAML)")) as HTMLTextAreaElement;
+      const box = await waitFor(() => view.getByLabelText("Settings (YAML)"));
       expect(view.queryByRole("region", { name: "Limits" })).toBeNull();
-      fireEvent.change(editor, { target: { value: "limits: [unclosed" } });
+      replaceEditorText(box, "limits: [unclosed");
       await waitFor(() => expect(view.getByRole("button", { name: "Save settings" }).hasAttribute("disabled")).toBe(true));
-      fireEvent.change(editor, { target: { value: "limits:\n  max_steps: 7\n" } });
+      replaceEditorText(box, "limits:\n  max_steps: 7\n");
       await waitFor(() => expect(view.getByRole("button", { name: "Save settings" }).hasAttribute("disabled")).toBe(false));
       fireEvent.click(within(header(view.container)).getByRole("button", { name: "YAML" }));
       await waitFor(() => view.getByRole("region", { name: "Limits" }));

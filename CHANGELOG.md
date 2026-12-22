@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the YAML box of Settings → Sessions (app): it is now a CodeMirror 6 editor (YAML highlighting, line numbers, undo) and no longer a plain text area. New `yamlProfile` and `ProfileId.Yaml` in `features/editor/Profiles.ts`, `pageTheme` in `features/editor/Extensions.ts`, and the lazy `features/settings/YamlCodeMirror.tsx`. The parse, the error line and the disabled Save are unchanged. docs/APP.md, "The YAML box of the session settings".
 - Changed the chat of the app: the row of a turn reads **Interrupted after 1m 16s** when the turn was canceled and **Failed after 1m 16s** when it failed, timed out or ran out of budget (it read "Worked for" in every case); a stop in flight reads **Stopping** and a model retry shows its reason; a running turn with no known start shows no length instead of restarting at 0s after a reload. All wording comes from the new pure module `feed/TurnStatus.ts`. `TurnView` has the optional `cancelling`. No wire change. docs/APP.md, "How the row reads".
 - Simplified the composer's model button to the model and reasoning level; the harness name and default badge appear only inside its selector popover.
 - Reduced chat update work: streaming keeps the stored-history structure and rail marks stable, hidden dock chats render lifecycle changes instead of token progress, and turn events refresh the named session's detail queries while preserving shared refreshes and broad recovery.

@@ -1,13 +1,15 @@
 import { dump, load } from "js-yaml";
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 
 import { Field, FieldError } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
+
 
 import { parseSettings } from "./Settings";
 import type { SettingsForm } from "./SettingsSections";
 import type { Dict } from "./TypeSettings";
 
+
+const YamlCodeMirror = lazy(() => import("./YamlCodeMirror"));
 
 export const toYaml = (value: Dict): string => dump(value, { indent: 2, lineWidth: -1, noRefs: true });
 
@@ -28,27 +30,29 @@ export function YamlEditor({ form }: { form: SettingsForm }) {
   const [text, setText] = useState(() => toYaml(form.draft));
   const { setAdvancedError } = form;
   useEffect(() => () => setAdvancedError(null), [setAdvancedError]);
+  const invalid = form.advancedError !== null;
+  const edit = (next: string): void => {
+    setText(next);
+    const parsed = parseYaml(next);
+    if (parsed.ok) {
+      form.setDraft(parsed.value);
+      form.setAdvanced(JSON.stringify(parsed.value, null, 2));
+      form.setAdvancedError(null);
+    } else {
+      form.setAdvancedError(parsed.error);
+    }
+  };
   return (
-    <Field data-invalid={form.advancedError !== null} data-slot="yaml-editor">
-      <Textarea
-        aria-label="Settings (YAML)"
-        className="min-h-[60vh] font-mono"
-        spellCheck={false}
-        aria-invalid={form.advancedError !== null}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-          const parsed = parseYaml(event.target.value);
-          if (parsed.ok) {
-            form.setDraft(parsed.value);
-            form.setAdvanced(JSON.stringify(parsed.value, null, 2));
-            form.setAdvancedError(null);
-          } else {
-            form.setAdvancedError(parsed.error);
-          }
-        }}
-      />
-      {form.advancedError === null ? null : <FieldError>{form.advancedError}</FieldError>}
+    <Field data-invalid={invalid} data-slot="yaml-editor">
+      <div
+        data-invalid={invalid}
+        className="w-full overflow-hidden rounded-lg border border-input text-base transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-[invalid=true]:border-destructive data-[invalid=true]:ring-3 data-[invalid=true]:ring-destructive/20 md:text-sm dark:bg-input/30"
+      >
+        <Suspense fallback={<div className="min-h-[60vh]" aria-busy="true" />}>
+          <YamlCodeMirror value={text} onChange={edit} invalid={invalid} />
+        </Suspense>
+      </div>
+      {invalid ? <FieldError>{form.advancedError}</FieldError> : null}
     </Field>
   );
 }

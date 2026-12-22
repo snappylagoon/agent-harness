@@ -49,3 +49,13 @@ export const autosizeTheme = ({ minHeight, maxHeight }: Autosize): Extension =>
     ".cm-line": { padding: "0" },
     ".cm-placeholder": { color: "var(--muted-foreground)" },
   });
+
+/** A page-high box for a long text such as YAML: monospace, a quiet gutter, and no outline of its own (the host draws the border). */
+export const pageTheme = (): Extension =>
+  EditorView.theme({
+    "&": { minHeight: "60vh", backgroundColor: "transparent" },
+    "&.cm-focused": { outline: "none" },
+    ".cm-scroller": { fontFamily: "var(--font-mono, ui-monospace, Consolas, monospace)", fontSize: "0.875rem", lineHeight: "1.5" },
+    ".cm-content": { padding: "8px 0", caretColor: "var(--foreground)" },
+    ".cm-gutters": { backgroundColor: "transparent", border: "none", color: "var(--muted-foreground)" },
+  });

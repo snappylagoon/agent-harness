@@ -7,7 +7,7 @@ import { historyKeys, submitKeys } from "./Extensions";
 import type { Autosize, EditorCommands } from "./Extensions";
 import { attachmentPills, referencePills } from "./Pills";
 
-export const ProfileId = { Composer: "composer", Markdown: "markdown" } as const;
+export const ProfileId = { Composer: "composer", Markdown: "markdown", Yaml: "yaml" } as const;
 export type ProfileId = (typeof ProfileId)[keyof typeof ProfileId];
 
 export type EditorProfile = {
@@ -47,6 +47,22 @@ export function markdownProfile({ placeholder = null, readOnly = false, lineNumb
     wrap: true,
     lineNumbers,
     placeholder,
+    readOnly,
+    undoHistory: true,
+    autosize: null,
+    keymap: () => [...historyKeys(), ...defaultKeymap],
+    extensions: [],
+  };
+}
+
+/** A page-sized YAML box: line numbers, undo, no wrapping (a long value scrolls, so the lines keep their indentation), and a height left to the host. */
+export function yamlProfile({ readOnly = false }: Pick<ProfileOptions, "readOnly"> = {}): EditorProfile {
+  return {
+    id: ProfileId.Yaml,
+    language: LanguageId.Yaml,
+    wrap: false,
+    lineNumbers: true,
+    placeholder: null,
     readOnly,
     undoHistory: true,
     autosize: null,

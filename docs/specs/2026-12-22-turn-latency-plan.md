@@ -1,6 +1,6 @@
 # Turn latency: file tools up front, work moved off the critical path
 
-Status: Plan, not built. Step 0 is built: progressive turns load the file and search tools up front (`701674a2d`). Steps t1 to t6 are the swarm; step m1 is done by hand after the merge (it needs the live gateway, which a swarm worktree cannot reach).
+Status: Built, except step m1. Step 0 (progressive turns load the file and search tools up front, `701674a2d`) and steps t1 to t5 are built, and step t6 (docs and changelog) is done; the how-it-works text is in docs/MEMORY.md, docs/AGENT_LOOP.md, docs/CONFIGURATION.md, docs/MODELS.md, docs/PLUGINS.md and docs/HOOKS.md. Step m1 is still pending, by hand (it needs the live gateway): edit the `agha-shell-files` skill and the Agha index row, write the benchmark report, add the evidence-gate rows.
 
 ## Why
 

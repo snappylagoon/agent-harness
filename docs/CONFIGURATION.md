@@ -154,7 +154,9 @@ operations:
     options: { recent: 6, recent_chars: 500, max_picks: 5, skip_when_at_most: 0 }
 ```
 
-`operations.memory.options.timing` sets when facts are extracted. `after_turn` (the default): the extraction runs after the turn is `final_answer` and saved, so the turn duration stops at the answer. A failure never fails the turn. Deleting the session or stopping the host abandons the extraction silently. A new turn does not wait for it, so recall may miss those facts for a moment. `in_turn`: today's order; the extraction runs before the turn ends and the turn waits for it.
+`operations.memory.options.timing` sets when facts are extracted. `after_turn` (the default): the extraction runs after the turn is `final_answer` and saved, so the turn duration stops at the answer. A failure never fails the turn. Deleting the session or stopping the host abandons the extraction silently. A new turn does not wait for it, so recall may miss those facts for a moment. `in_turn`: today's order; the extraction runs before the turn ends and the turn waits for it. The state table of the job is in docs/MEMORY.md.
+
+Three more names of the turn-latency work: the profile key `operation_models` (operation id to model address; docs/MODELS.md) reaches the engine in the environment variable `AGENT_HARNESS_OPERATION_MODELS` (a JSON map) and the host option `operationModels`; the skill field `hidden_when_tools_loaded` (a list of tool names; `config/skills/README.md`) leaves a skill out of the on-demand listing while all those tools are loaded; and `grep` and `glob` drop foreign argument names with an `ignored input:` notice (docs/PLUGINS.md). The shell options (`shell`, `AGENT_HARNESS_SHELL`) are in the `tools-builtin` row below.
 
 An aspect's `options` also reach its operations unless the table marks them as their own (`memory.recall` and `memory.resolve` take only
 `operations.memory.operations.<operation>.options`; `summaries.turn` and `summaries.commit` have none). `maxOperationTokens` of the agent's limits still caps the side calls.

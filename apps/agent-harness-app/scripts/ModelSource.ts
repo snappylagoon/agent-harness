@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { readModelFiles } from "../../../packages/core/src/models/File";
 
 export const MODEL_PROFILE_ENV = "AGENT_HARNESS_MODEL_PROFILE";
+export const LOCAL_MODULE_PREFIX = "@local/";
 const FILE_ENV = { "model_labs.yaml": "AGENT_HARNESS_MODEL_LABS", "model_providers.yaml": "AGENT_HARNESS_MODEL_PROVIDERS" } as const;
 export const DEV_AWS_ENV = "AGENT_HARNESS_DEV_AWS_PROFILE";
 export const DEFAULT_AGENT_MODEL_ENV = "AGENT_HARNESS_DEFAULT_AGENT_MODEL";
@@ -15,6 +16,14 @@ function profileName(env: Readonly<Record<string, string | undefined>>): string 
   return profile;
 }
 
+/** `local/profiles/<profile>` when it exists, else `config/profiles/<profile>` when it exists, else null. */
+function profileDir(root: string, profile: string): string | null {
+  const local = join(root, "local", "profiles", profile);
+  if (existsSync(local)) return local;
+  const shipped = join(root, "config", "profiles", profile);
+  return existsSync(shipped) ? shipped : null;
+}
+
 export function modelSource(root: string, name: keyof typeof FILE_ENV, env: Readonly<Record<string, string | undefined>>): string {
   const chosen = env[FILE_ENV[name]];
   if (chosen !== undefined && chosen !== "") {
@@ -23,11 +32,37 @@ export function modelSource(root: string, name: keyof typeof FILE_ENV, env: Read
   }
   const profile = profileName(env);
   if (profile !== null) {
-    const file = join(root, "config", "profiles", profile, name);
+    const file = join(profileDir(root, profile) ?? join(root, "config", "profiles", profile), name);
     if (!existsSync(file)) throw new Error(`model profile file not found: ${file}`);
     return file;
   }
   return join(root, "config", name);
+}
+
+/**
+ * The profile's `plugins.yaml` (rows added to the desktop plugin list), or null.
+ * A local profile row `@local/<name>/<File>` needs `local/profiles/<name>/modules/<File>.ts`.
+ */
+export function profilePluginsSource(root: string, env: Readonly<Record<string, string | undefined>>): string | null {
+  const profile = profileName(env);
+  if (profile === null) return null;
+  const dir = profileDir(root, profile);
+  if (dir === null) return null;
+  const file = join(dir, "plugins.yaml");
+  if (!existsSync(file)) return null;
+  if (dir !== join(root, "local", "profiles", profile)) return file;
+  const parsed = Bun.YAML.parse(readFileSync(file, "utf8")) as { plugins?: unknown } | null;
+  const rows = Array.isArray(parsed?.plugins) ? (parsed.plugins as unknown[]) : [];
+  for (const row of rows) {
+    const module = typeof row === "string" ? row : (row as { module?: unknown } | null)?.module;
+    if (typeof module !== "string" || !module.startsWith(LOCAL_MODULE_PREFIX)) continue;
+    const [name, ...rest] = module.slice(LOCAL_MODULE_PREFIX.length).split("/");
+    const fileName = rest.join("/");
+    if (name === undefined || fileName === "" || !existsSync(join(root, "local", "profiles", name, "modules", `${fileName}.ts`))) {
+      throw new Error(`local module not found: ${fileName}`);
+    }
+  }
+  return file;
 }
 
 /** Optional per-profile default agent model from `config/profiles/<name>/profile.yaml`, verified against the profile's offerings. */
@@ -35,7 +70,9 @@ export function profileDefaultModel(root: string, env: Readonly<Record<string, s
   if ((env[FILE_ENV["model_providers.yaml"]] ?? "") !== "" || (env[FILE_ENV["model_labs.yaml"]] ?? "") !== "") return null;
   const profile = profileName(env);
   if (profile === null) return null;
-  const metaPath = join(root, "config", "profiles", profile, "profile.yaml");
+  const dir = profileDir(root, profile);
+  if (dir === null) return null;
+  const metaPath = join(dir, "profile.yaml");
   if (!existsSync(metaPath)) return null;
   const parsed = Bun.YAML.parse(readFileSync(metaPath, "utf8")) as Record<string, unknown> | null;
   const model = parsed?.["default_model"];

@@ -28,6 +28,10 @@ Write your question in the chat composer. Text following `/council` stays in the
 
 The submitted message appears in a regular user bubble, followed by the expandable **Starting Council** tool row with the live member sessions. A member can ask a question through the composer while the main chat stays available. The chair’s answer stays visible. Expand **Message from Council** to scroll across the individual replies, each in its own scrollable column. The split-pane button opens the available member sessions beside the chat. **View run** shows the full run details.
 
+## Isolation
+
+A writable member (not read only) works in its own git worktree by default, so members do not overwrite each other. The roster option `isolation` is `worktree` (default) or `shared`. A member can override the roster value. A member in `shared` mode, or a member of a session without a git project, uses the session workspace, and its reply carries a warning. A member reply lists the `changedFiles` of its worktree. The chair sees them as `changed_files` in each report and merges the changes it wants during its turn. Council removes the member worktrees after the chair turn ends, also when the run is canceled or fails. Runs and rosters stored before this option read as `worktree`.
+
 ## Presets
 
 | Preset | Members | Answer |

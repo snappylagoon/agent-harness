@@ -1,7 +1,7 @@
 import type { AiCaller } from "@agent-harness/core";
 import type { AiQuestionAsk } from "@agent-harness/core/ask/index";
 
-import type { CouncilReference, Member } from "./Config";
+import type { CouncilReference, Member, MemberIsolation } from "./Config";
 import type { Reply } from "./Run";
 
 export interface CouncilOrigin {
@@ -30,6 +30,8 @@ export interface CouncilInvocation {
   readonly wrapUpSeconds?: number;
   /** The resolved read only flag (memberReadOnly of the member and the roster); false runs the member with the full Assistant toolset. */
   readonly readOnly?: boolean;
+  /** The resolved isolation (memberIsolation of the member and the roster). */
+  readonly isolation?: MemberIsolation;
   readonly callId?: string;
   readonly onSession?: (childSessionId: string) => void;
   readonly ask?: (form: AiQuestionAsk, model: string | null, afterTurnId: string | null, signal: AbortSignal) => Promise<string>;
@@ -39,4 +41,6 @@ export interface CouncilPort {
   snapshotMember?(member: Member, userId: string): Promise<Member>;
   prepare(input: { readonly sessionId: string; readonly caller: AiCaller; readonly context?: string; readonly references?: readonly CouncilReference[]; readonly focus?: string; readonly turnId?: string }): Promise<CouncilBrief>;
   invoke(input: CouncilInvocation): Promise<Reply>;
+  /** Idempotent cleanup of everything the port created for a run (member worktrees). */
+  release?(input: { readonly runId: string }): Promise<void>;
 }

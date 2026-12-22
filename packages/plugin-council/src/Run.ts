@@ -26,6 +26,10 @@ export interface Reply {
   readonly totalTokens?: number;
   readonly elapsedMs?: number;
   readonly endedAt?: string;
+  /** Files the member changed in its worktree (paths), for the chair to merge. */
+  readonly changedFiles?: readonly string[];
+  /** A note for the reader, for example that the member shared the workspace. */
+  readonly warning?: string;
 }
 
 export type Settled =

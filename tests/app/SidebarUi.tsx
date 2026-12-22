@@ -480,15 +480,23 @@ export function sidebarTests(): void {
     const rowOf = (title: string): HTMLElement => within(sidebar()).getByText(title).closest("li")!;
     const menuItems = async (): Promise<string[]> => (await waitFor(() => within(document.body).getAllByRole("menuitem"))).map((item) => item.textContent ?? "");
 
-    test("a row is its title, then the model icon and the time: no avatar or full model name", async () => {
+    test("a row is its title, then the model icon (with tooltip) and the time: no avatar or full model name", async () => {
       const { connection } = await seed();
       open("#/models", connection);
       const link = await waitFor(() => within(sidebar()).getByText("Alpha").closest("a")!);
       const item = link.parentElement!;
       expect(item.children).toHaveLength(2);
-      expect(item.children[1]!.querySelector('[title="demo:fast"] [data-ai-mark]')).not.toBeNull();
+      const markTrigger = item.children[1]!.querySelector<HTMLElement>('[title="demo:fast"]')!;
+      expect(markTrigger).not.toBeNull();
+      expect(markTrigger.getAttribute("data-slot")).toBe("tooltip-trigger");
+      expect(markTrigger.querySelector("[data-ai-mark]")).not.toBeNull();
       expect(item.children[1]!.textContent).not.toContain("demo:fast");
       expect(item.querySelector("time")).not.toBeNull();
+      fireEvent.pointerEnter(markTrigger, { pointerType: "mouse" });
+      fireEvent.mouseEnter(markTrigger);
+      fireEvent.pointerMove(markTrigger, { pointerType: "mouse" });
+      fireEvent.mouseMove(markTrigger);
+      await waitFor(() => expect(within(document.body).getAllByText("demo:fast", { selector: "[data-slot=tooltip-content]" })).toHaveLength(1));
     });
 
     test("the right button on a chat row opens the chat options at the pointer, and Open follows the chat", async () => {

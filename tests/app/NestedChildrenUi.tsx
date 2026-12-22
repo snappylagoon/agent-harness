@@ -83,7 +83,10 @@ export function nestedChildrenTests(): void {
           <QueryClientProvider client={queries}><Disclosure rootId={session.id} currentId={session.id} title="Lead" /></QueryClientProvider>
         </ClientProvider>);
         const list = await view.findByRole("list", { name: "Sub-agents" });
-        expect(list.querySelector(`[title="${model}"] [data-ai-mark]`)).not.toBeNull();
+        const markTrigger = list.querySelector<HTMLElement>(`[title="${model}"]`)!;
+        expect(markTrigger).not.toBeNull();
+        expect(markTrigger.getAttribute("data-slot")).toBe("tooltip-trigger");
+        expect(markTrigger.querySelector("[data-ai-mark]")).not.toBeNull();
         expect(within(list).queryByText(model)).toBeNull();
       } finally {
         cleanup();

@@ -15,9 +15,20 @@ import type { Checkout } from "../workspaces/ProjectCheckouts";
 import { RowIndicator, ownerLabel, rowTierLabel, sessionTitle } from "./Grouping";
 import type { AttentionItem, SessionRow } from "./Grouping";
 import { SessionRowCheckout, SessionRowTime } from "./SessionRowTail";
+import { Tip } from "./Tip";
 import { useWhoami } from "./Whoami";
 
 export const ROW_MODEL_MARK_TONE = "opacity-60 grayscale transition-[opacity,filter] group-hover/session-row:opacity-100 group-hover/session-row:grayscale-0";
+
+export function RowModelMark({ model }: { readonly model: string }) {
+  return (
+    <Tip label={model}>
+      <span title={model} className={`relative z-10 shrink-0 ${ROW_MODEL_MARK_TONE}`}>
+        <AiMark name={model} modelId={model} scope={AiIconScope.Lab} size={AiMarkSize.Sm} />
+      </span>
+    </Tip>
+  );
+}
 
 function RowDot({ blocked }: { blocked: boolean }) {
   const dock = useFlag("dockEnabled");
@@ -47,11 +58,7 @@ export function SessionRowDetails({ row, approval = false, indicator = RowIndica
     <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
       {owner === null ? null : <span data-owner-label className="max-w-[25%] truncate text-xs opacity-70">{owner}</span>}
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-        {model === null ? null : (
-          <span title={model} className={`shrink-0 ${ROW_MODEL_MARK_TONE}`}>
-            <AiMark name={model} modelId={model} scope={AiIconScope.Lab} size={AiMarkSize.Sm} />
-          </span>
-        )}
+        {model === null ? null : <RowModelMark model={model} />}
         <SessionRowCheckout checkout={checkout} onHistory={onHistory} />
         {approval ? <RowDot blocked /> : null}
         <RowStatus indicator={indicator} />

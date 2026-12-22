@@ -6,8 +6,6 @@ import { AttentionState } from "../attention/Attention";
 import { useFocusedWorkspaceSession } from "../navigation/WorkspaceNavigation";
 import { StateDot } from "../attention/StateDot";
 import { agentIconOf } from "../layout/TabIcons";
-import { AiMark, AiMarkSize } from "../models/AiIcon";
-import { AiIconScope } from "../models/AiIcons";
 import { StateBadge } from "../subagents/StateBadge";
 import { countLabel } from "../subagents/States";
 import { useDelegates } from "../subagents/useDelegates";
@@ -17,7 +15,7 @@ import { rowView, stripDot, stripOf } from "./Agents";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
 import { RowAction, RowKind, rowActions } from "./RowMenu";
-import { ROW_MODEL_MARK_TONE } from "./SessionRow";
+import { RowModelMark } from "./SessionRow";
 import { Tip } from "./Tip";
 import type { AgentRowView } from "./Agents";
 import { SessionRowCheckout, SessionRowTime } from "./SessionRowTail";
@@ -142,11 +140,7 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
                 <span className="truncate">{child.name}</span>
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
-                    {child.model === null || child.model === "" ? null : (
-                      <span title={child.model} className={`shrink-0 ${ROW_MODEL_MARK_TONE}`}>
-                        <AiMark name={child.model} modelId={child.model} scope={AiIconScope.Lab} size={AiMarkSize.Sm} />
-                      </span>
-                    )}
+                    {child.model === null || child.model === "" ? null : <RowModelMark model={child.model} />}
                     <SessionRowCheckout checkout={checkoutOf?.(child.id)} />
                   </span>
                   <SessionRowTime updatedAt={child.updatedAt} />

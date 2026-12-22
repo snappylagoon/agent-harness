@@ -19,6 +19,7 @@ export const isPluginDataWake = (type: string): boolean => type.startsWith(PLUGI
 const PUBLIC_METADATA = new Set<string>([
   EventType.UiPluginInstalled, EventType.UiPluginRemoved, EventType.UiPluginChanged,
   EventType.PluginEnabled, EventType.PluginDisabled,
+  EventType.EmbeddingChanged,
   EventType.ToolGroupsChanged,
   EventType.ScriptToolsChanged,
   EventType.BrowserProfilesChanged,

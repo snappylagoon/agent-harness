@@ -41,7 +41,7 @@ mounted by the plugins file (a row of `plugin-seams`) or by the host option of t
 
 | Seam | Row (`@agent-harness/plugin-seams/...`) / host option | Default |
 |---|---|---|
-| `embedding` | `Embedding`: `{ model, dimensions?, batch?, maxAttempts? }` / `embedding` | `none`: search by words, grep, glob. The ONE home of the model: tools, recall, the journal's queue and the drain read it. |
+| `embedding` | `Embedding`: `{ model, dimensions?, batch?, maxAttempts? }` / `embedding` | `none`: search by words, grep, glob. The ONE home of the model: tools, recall, the journal's queue and the drain read it. A person's choice (`embedding.set`, kept on the host) lies over this default (docs/MEMORY.md, "Choosing the embedding model"). |
 | `access` | `Access` (code: a policy) / `access` | owner-only |
 | `screen` | `Screen` (code: a function) / `screen` | none: free text in a cause's detail is dropped; stored titles and turn summaries are kept whole, the tool results a feed shows are unchanged |
 | `localTranscriber` | `LocalTranscriber`: `{ transcriber }` (code: a `LocalTranscriber`) / `localTranscriber` | none: the `local` provider answers `speech_not_available`. The seam is the port the provider reads; the host disposes the transcriber (its `dispose()`, when it has one) so the engine child exits. `createLocalSpeech({ dataDir, engineDir? })` (from `@agent-harness/host`) builds the real one: the bundled engine in a child process (folder from `engineDir`, else `AGENT_HARNESS_ENGINE_DIR`, else node_modules) and a `ModelManager` on `<dataDir>/speech`; the API server gives it to the host. |

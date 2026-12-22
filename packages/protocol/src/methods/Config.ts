@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { defineMethod, methodsOf } from "../Method";
+import { EMBEDDING_CHANGE_STATES, EMBEDDING_SET_STATUSES } from "../EmbeddingChange";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Explained, HostDescription, HostReport, SessionType, SettingsObject, TypeSettings, VersionDiff } from "../wire/Views";
@@ -8,6 +9,21 @@ import { verbatim } from "../wire/Verbatim";
 
 const str = z.string();
 const none = z.strictObject({});
+
+const Count = z.number().int().min(0);
+const EmbeddingView = z.object({
+  model: str.meta({ description: "`none` (search by words only) or the address of the embedding model, `<provider>:<model>`" }),
+  dimensions: z.number().int().positive().nullable().meta({ description: "The size of one vector; null for `none` or when the plugins file gives none" }),
+  chosen: z.boolean().meta({ description: "True when a person set it with `embedding.set` (kept on the host); false while the plugins file's value is in force" }),
+  max_dimensions: z.number().int().positive(),
+  change: z.object({ state: z.enum(EMBEDDING_CHANGE_STATES), reason: str.nullable() }),
+  progress: z.object({ pending: Count, given_up: Count, embedded: Count, total: Count }).nullable().meta({ description: "Re-embedding for the current model, over memory facts, edges, turn summaries and file units; null for `none`" }),
+});
+const EmbeddingSetParams = z.strictObject({
+  model: str.min(1).meta({ description: "`none`, or a model address of the embeddings catalogue (`ai.embeddings.models`)" }),
+  dimensions: z.number().int().positive().optional().meta({ description: "One vector's size; one short text is embedded to learn it when absent" }),
+  confirm: z.boolean().default(false).meta({ description: "True when the person agreed to re-embed. A change to a model without it stores nothing and answers `needs_confirm`" }),
+});
 
 const typeCode = str.min(1);
 
@@ -56,6 +72,32 @@ export const config = methodsOf([
     scope: Scope.ConfigAdmin,
     host: "doctor",
     hostStatus: "EXISTS",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "embedding.get",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/config/embedding`, status: 200 },
+    summary: "The one embedding model of the host (or `none`), its dimensions, how far re-embedding has come and the state of the last change",
+    params: none,
+    result: EmbeddingView,
+    errors: [],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "embedding.set",
+    transport: "rest",
+    rest: { verb: "PUT", route: `${HARNESS_PREFIX}/config/embedding`, status: 200 },
+    summary: "Choose the one embedding model of the host and keep the choice (it overrides the plugins file and applies at once). A change to a model needs `confirm`: it then queues every owner for re-embedding, and search by meaning is words-only until that ends. `none` re-embeds nothing",
+    params: EmbeddingSetParams,
+    result: z.object({ status: z.enum(EMBEDDING_SET_STATUSES), queued: Count, embedding: EmbeddingView }),
+    errors: ["invalid_input", "unknown_embedding_model", "embedding_dimensions_too_large", "embedding_probe_failed"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
     idempotent: true,
   }),
   defineMethod({

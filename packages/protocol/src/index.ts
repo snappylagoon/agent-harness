@@ -23,6 +23,7 @@ export { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT } from "./wire/Projects";
 export * from "./Lineage";
 export * from "./StatusFreshness";
 export * from "./TaskFolderPhase";
+export * from "./EmbeddingChange";
 export * from "./TextSourceKind";
 export * from "./TaskFolderErrorReason";
 export * from "./AccountUsage";

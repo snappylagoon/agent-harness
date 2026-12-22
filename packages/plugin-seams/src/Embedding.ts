@@ -11,16 +11,23 @@ export const EmbeddingOptionsSchema = z.strictObject({
   dimensions: z.number().int().positive().optional(),
   batch: z.number().int().min(1).max(256).optional(),
   maxAttempts: z.number().int().min(1).optional(),
+  /** Set by the host when a person chose the model (`embedding.set`): plugin collections then follow it, even `none`. */
+  chosen: z.boolean().optional(),
 });
 export type EmbeddingOptions = z.input<typeof EmbeddingOptionsSchema>;
 
 export class EmbeddingService extends Service implements IEmbeddingService {
   readonly embedding: MemoryEmbedding | null;
+  /** What the row gave, parsed. The host keeps `batch` and `maxAttempts` from it when a person changes the model. */
+  readonly given: z.output<typeof EmbeddingOptionsSchema>;
+  readonly chosen: boolean;
 
   constructor(ctx: Context, options: EmbeddingOptions = {}) {
     super(ctx, "embedding");
     const given = EmbeddingOptionsSchema.parse(options);
-    const { model, ...rest } = given;
+    this.given = given;
+    const { model, chosen, ...rest } = given;
+    this.chosen = chosen === true;
     this.embedding = model === "none" ? null : MemoryEmbeddingSchema.parse({ model, ...rest });
   }
 
@@ -29,6 +36,9 @@ export class EmbeddingService extends Service implements IEmbeddingService {
   }
 
   embeddingFor(model?: string, dimensions?: number): MemoryEmbedding | null {
+    if (this.chosen) {
+      return this.embedding;
+    }
     if (model === undefined || model === "none" || model === this.embedding?.model) {
       return this.embedding;
     }

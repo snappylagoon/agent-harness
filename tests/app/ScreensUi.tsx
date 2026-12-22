@@ -491,7 +491,7 @@ export function screenTests(): void {
       test("operator settings include both plugin pages and plugin contributions", async () => {
         const ui = open("#/settings");
         await waitFor(() => ui.view.getByRole("tab", { name: "Skills" }));
-        await waitFor(() => expect(ui.view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Skills", "Prompts", "Tools", "Browser profiles", "MCP servers", "Agents", "Projects", "Core Plugins", "Community Plugins", "Folders", "Files and embedding", "Webhooks", "Harnesses", "Voice", "Computer", "Experimental", "Demo plugin"]));
+        await waitFor(() => expect(ui.view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Skills", "Prompts", "Tools", "Browser profiles", "MCP servers", "Agents", "Projects", "Core Plugins", "Community Plugins", "Folders", "Files and embedding", "Webhooks", "Harnesses", "Voice", "Embeddings", "Computer", "Experimental", "Demo plugin"]));
       });
 
       test("without operator rights the operator sections are not there at all", async () => {
@@ -558,7 +558,7 @@ export function screenTests(): void {
         const ui = open("#/settings?tab=tools");
         const list = await waitFor(() => ui.view.getByRole("tablist", { name: "Settings" }));
         await waitFor(() => within(list).getByRole("tab", { name: "Folders" }));
-        expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Skills", "Prompts", "Tools", "Browser profiles", "MCP servers", "Agents", "Projects", "Core Plugins", "Community Plugins", "Folders", "Files and embedding", "Webhooks", "Harnesses", "Voice", "Computer", "Experimental", "Demo plugin"]);
+        expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Skills", "Prompts", "Tools", "Browser profiles", "MCP servers", "Agents", "Projects", "Core Plugins", "Community Plugins", "Folders", "Files and embedding", "Webhooks", "Harnesses", "Voice", "Embeddings", "Computer", "Experimental", "Demo plugin"]);
         expect(["General", "Capabilities", "Plugins", "Data", "This app", "Extensions"].every((group) => list.textContent!.includes(group))).toBe(true);
         expect(ui.view.queryByLabelText("Search session list")).toBeNull();
         expect(within(list).getByRole("tab", { name: "Tools" }).getAttribute("aria-selected")).toBe("true");

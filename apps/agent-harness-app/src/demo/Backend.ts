@@ -13,7 +13,7 @@ import { FeedKind } from "../feed/Kinds";
 import { createDemoBus, dropped } from "./Bus";
 import { createAutomation } from "./Automation";
 import type { DemoBus } from "./Bus";
-import { createAdmin, DEMO_PRICES } from "./Admin";
+import { createAdmin, DEMO_EMBEDDING_ADDRESS, DEMO_PRICES } from "./Admin";
 import { createAgents } from "./Agents";
 import { createSessionAgents } from "./SessionAgents";
 import { demoCache } from "./Composition";
@@ -119,7 +119,7 @@ export type DemoTurn = {
 export type DemoSession = { id: string; title: string | null; agentRef: string; sessionType?: string; labels: Record<string, string>; state: "active" | "closed"; timelines: string[]; activeTimelineId: string; parentSessionId: string | null; forkedFromSessionId: string | null; forkedFromTurnId: string | null; createdAt: string; updatedAt: string; activity: number;  members?: Record<string, string[]>; branches?: Record<string, { parent: string; from: string | null; reason: "regenerate" | "edit" }> };
 
 type DemoReasoning = { readonly efforts: readonly string[]; readonly mandatory: boolean; readonly defaultEffort?: string };
-type DemoModel = { readonly address: string; readonly providerId: string; readonly modelId: string; readonly name: string; readonly enabled: boolean; readonly lab?: { readonly id: string; readonly name: string }; readonly reasoning?: DemoReasoning };
+type DemoModel = { readonly address: string; readonly providerId: string; readonly modelId: string; readonly name: string; readonly enabled: boolean; readonly lab?: { readonly id: string; readonly name: string }; readonly reasoning?: DemoReasoning; readonly outputModalities?: readonly string[] };
 
 const CLAUDE = { id: "anthropic", name: "Anthropic" };
 const ADAPTIVE = ["low", "medium", "high", "xhigh", "max"];
@@ -962,7 +962,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     },
     "meta.whoami": { caller: { id: "demo-user", name: "Demo user", kind: "user" }, tenant: "demo" },
     "models.list": () => ({
-      items: MODELS.map(({ lab, reasoning, ...model }) => ({
+      items: [...MODELS, { address: DEMO_EMBEDDING_ADDRESS, providerId: "demo", modelId: "embed", name: "Demo Embed", enabled: true, outputModalities: ["embeddings"] } satisfies DemoModel].map(({ lab, reasoning, outputModalities, ...model }) => ({
         ...model,
         key: null,
         lab: lab ?? null,
@@ -970,6 +970,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
         capabilities: {
           tools: true,
           files: model.modelId === "careful",
+          ...(outputModalities === undefined ? {} : { output: { modalities: outputModalities } }),
           input: {
             maxTokens: 200_000,
             reasoning: { mandatory: reasoning?.mandatory ?? false, defaultEnabled: reasoning?.defaultEffort !== undefined && reasoning.defaultEffort !== "off", supportedEfforts: reasoning?.efforts ?? [], ...(reasoning?.defaultEffort === undefined ? {} : { defaultEffort: reasoning.defaultEffort }) },
@@ -1300,6 +1301,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const fake = createFakeLocal(script, streams, { validate: options.validate === true });
   createGitBranches(context).attach(fake.client);
-  const ai = createDemoAi([...MODELS.map((model) => ({ id: model.address, name: model.name, outputModalities: ["text"] })), { id: "demo:embed", name: "Demo Embed", outputModalities: ["embeddings"] }]);
+  const ai = createDemoAi([...MODELS.map((model) => ({ id: model.address, name: model.name, outputModalities: ["text"] })), { id: DEMO_EMBEDDING_ADDRESS, name: "Demo Embed", outputModalities: ["embeddings"] }]);
   return Object.assign(fake, { ai, setUi: ui.setUi, setPlugins: ui.setPlugins, bus: demoBus.bus, faults: demoBus.faults, linkIssue: issuesDemo.link, notifications: { publish: notifications.publish, raise: notifications.raise } });
 }

@@ -62,7 +62,10 @@ Rules that cut across the layers:
   Who is calling is the `auth` seam: the host option `auth` (an `IAuth`, or `{ database?, static?, launch?, pepperRef?, lockout? }`) or a `plugin-auth/Auth` row, never both (docs/AUTH.md). The pepper of the token hashes is a reference (`pepperRef`, default `secret:env:AGENT_HARNESS_TOKEN_PEPPER`), never a value in the file, and a static row holds a hash, never a token.
   The extractors that read documents are the `extractors` seam: the host option `extractors` (`true`, or a `FileExtractors`) or a `plugin-seams/Extractors` row (`{ defaults: true, limits }`), never both (docs/EXTRACTION.md).
 - **The embedding model has one home**: the `embedding` seam. Set it with the host option `embedding` or a `plugin-seams/Embedding` row, never both
-  (the host refuses). Tools, recall, the journal's queue and the drain all read the seam.
+  (the host refuses). Tools, recall, the journal's queue and the drain all read the seam. That is the **default**: a person can change it at run time
+  (Settings, Embeddings; `embedding.set`, scope `config:admin`) and the host keeps the choice in `embedding-choice.json` beside the plugin overrides
+  file (the data folder). At start the kept choice lies over the plugins file or the host option, and `config.doctor` and `config.explain` show the
+  model in force. The shipped file is never edited. See "Choosing the embedding model" in docs/MEMORY.md.
 
 ## Operations: the model calls around the conversation
 

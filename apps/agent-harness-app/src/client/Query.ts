@@ -136,6 +136,7 @@ export const keys = {
     all: ["config"] as const,
     describe: ["config", "describe"] as const,
     doctor: ["config", "doctor"] as const,
+    embedding: ["config", "embedding"] as const,
     keys: ["config", "keys"] as const,
     explain: (key: string, sessionType: string) => ["config", "explain", key, sessionType] as const,
     types: ["config", "types"] as const,

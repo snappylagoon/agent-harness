@@ -9,6 +9,7 @@ import { SkillsTab } from "../../screens/settings/SkillsTab";
 import { ModelsTab } from "../models/ModelsTab";
 import { AgentsTab } from "./AgentsTab";
 import { BrowserProfilesTab } from "./BrowserProfilesTab";
+import { EmbeddingsTab } from "./EmbeddingsTab";
 import { ExtensionsTab, PluginPageKind } from "./ExtensionsTab";
 import { FoldersSections } from "./FoldersTab";
 import { Experimental, FilesAndEmbedding, Host, SessionTypes } from "./HostTabs";
@@ -54,6 +55,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   files: (ctx) => (ctx.report === null ? null : <FilesAndEmbedding report={ctx.report} />),
   harnesses: () => <HarnessesTab />,
   voice: () => <VoiceTab />,
+  embeddings: () => <EmbeddingsTab />,
   computer: () => <ComputerTab />,
   experimental: (ctx) => <Experimental warnings={ctx.report === null ? null : splitWarnings(ctx.report.warnings).experimental} />,
 };

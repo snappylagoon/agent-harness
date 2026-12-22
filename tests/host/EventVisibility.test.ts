@@ -11,6 +11,8 @@ const event = (type: string, data: Record<string, unknown>): BusEvent => ({ seq:
 test.each([
   [EventType.UiPluginChanged, {}, true],
   [EventType.PluginEnabled, {}, true],
+  [EventType.EmbeddingChanged, { model: "none", dimensions: null, state: "applied" }, true],
+  [EventType.EmbeddingChanged, { model: "none", tenant: "foreign" }, false],
   [EventType.ToolGroupsChanged, { group_id: "web" }, true],
   [EventType.ToolGroupsChanged, { group_id: "web", tenant: "foreign" }, false],
   [EventType.ScriptToolsChanged, { name: "x", scope: "user", op: "create" }, true],

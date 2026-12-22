@@ -109,6 +109,8 @@ import type { FilesViewInput, FilesViewOutput } from "./methods/FilesView";
 import type { FilesFindInput, FilesFindOutput } from "./methods/FilesFind";
 import { PLUGIN_OVERRIDES_ENV, PluginOverrides, readPluginOverrides, rowsWithPluginOverrides } from "./methods/PluginOverrides";
 import { resetPlugin, setPluginEnabled } from "./methods/PluginsManage";
+import { EmbeddingChoiceRuntime, embeddingChoicePath, embeddingOptionsWith, getEmbedding, readEmbeddingChoice, rowsWithEmbeddingChoice, setEmbedding } from "./methods/EmbeddingChoice";
+import type { EmbeddingState, SetEmbeddingInput, SetEmbeddingOutput } from "./methods/EmbeddingChoice";
 import { PluginGrants } from "./PluginGrants";
 import { PluginAudit } from "./PluginAudit";
 import { listPluginAudit } from "./methods/PluginAuditList";
@@ -659,6 +661,10 @@ export interface IHost {
   searchMemory(input: HostMemorySearch): Promise<MemorySearched>;
   readHistory(input: Omit<ReadSessionHistoryInput, "tenant">): Promise<ReadSessionHistoryResult>;
   embedding(): MemoryEmbedding | null;
+  /** The host-wide embedding model with its progress; see `embedding.get`. */
+  embeddingState(): Promise<EmbeddingState>;
+  /** Choose the host-wide embedding model and keep the choice; see `embedding.set`. */
+  setEmbedding(input: SetEmbeddingInput): Promise<SetEmbeddingOutput>;
   drain(): Promise<BackgroundDrain | null>;
   setSecret(input: HostSetSecretInput): Promise<SecretListing>;
   deleteSecret(input: HostDeleteSecretInput): Promise<void>;
@@ -1265,7 +1271,7 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   const communityRows = marketplaceRows(shippedRows, community.gate, safeMode);
   const kernel =
     options.kernel ??
-    (await bootHarness({ grants: pluginGrants, onCapabilityDenied: pluginAudit.denied, allow, safeMode, plugins: [...rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), ...communityRows], ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
+    (await bootHarness({ grants: pluginGrants, onCapabilityDenied: pluginAudit.denied, allow, safeMode, plugins: [...rowsWithEmbeddingChoice(rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), readEmbeddingChoice(embeddingChoicePath(overridesPath))), ...communityRows], ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
   kernelRef = kernel;
   const host = new Host(kernel, owned, options, bindings, pluginOverrides, pluginGrants, pluginAudit, community);
   hostRef = host;
@@ -1406,6 +1412,10 @@ class Host implements IHost {
 
   private readonly running: HostLoop[] = [];
 
+  private readonly drains = new Set<Promise<unknown>>();
+
+  readonly embeddingChoice: EmbeddingChoiceRuntime;
+
   private readonly hooks: HookDispatcher | null;
 
   private readonly stopConfigHooks: () => void;
@@ -1450,6 +1460,7 @@ class Host implements IHost {
       () => (this.workspaceFoldersFile === null ? [] : workspaceFolderStore(this.workspaceFoldersFile).list()),
       async (work) => await this.withEnv(async (env) => await work(env.uow)),
     );
+    this.embeddingChoice = new EmbeddingChoiceRuntime(embeddingChoicePath(pluginOverrides.path));
     this.worker = options.worker ?? `${hostname()}-${process.pid}`;
     this.preferences = filePreferences(options.notificationPreferences ?? process.env[NOTIFICATION_PREFERENCES_ENV]);
     setHostEnv((uow) => liveSessionEnv(this.kernel.root, uow, this.fixed()));
@@ -1488,7 +1499,7 @@ class Host implements IHost {
 
   async open(): Promise<void> {
     const given = this.options;
-    const embedding = given.embedding === undefined ? {} : given.embedding === "none" ? { model: "none" } : given.embedding;
+    const embedding = embeddingOptionsWith(given.embedding === undefined ? {} : given.embedding === "none" ? { model: "none" } : given.embedding, this.embeddingChoice.current());
     await this.seam("embedding", "Embedding", embedding, given.embedding !== undefined, true);
     await this.seam("tenant", "Tenant", { tenant: given.tenant ?? "default" }, given.tenant !== undefined, true);
     await this.seam("files", "Files", filesRow(given.files), given.files !== undefined, given.files !== undefined);
@@ -1924,7 +1935,37 @@ class Host implements IHost {
 
   async drain(): Promise<BackgroundDrain | null> {
     const model = this.embedding();
-    return model === null && liveExtractors(this.kernel.root) === null ? null : await this.withEnv((env) => drainBackground(env, model));
+    if (model === null && liveExtractors(this.kernel.root) === null) {
+      return null;
+    }
+    const pass = this.withEnv((env) => drainBackground(env, model));
+    this.drains.add(pass);
+    try {
+      return await pass;
+    } finally {
+      this.drains.delete(pass);
+    }
+  }
+
+  embeddingState = (): Promise<EmbeddingState> => getEmbedding(this);
+  setEmbedding = (input: SetEmbeddingInput): Promise<SetEmbeddingOutput> => setEmbedding(this, input);
+
+  async settleDrains(): Promise<void> {
+    await Promise.allSettled([...this.drains]);
+  }
+
+  wakeEmbeddingLoop(): void {
+    this.startEmbeddingLoop();
+    this.runner.nudge(HostLoop.Embedding);
+  }
+
+  private startEmbeddingLoop(): void {
+    const loops = this.options.loops ?? {};
+    if ((this.phase !== "starting" && this.phase !== "started") || this.runner.has(HostLoop.Embedding) || loops.embedding === false || (this.embedding() === null && liveExtractors(this.kernel.root) === null)) {
+      return;
+    }
+    this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, tick: () => this.drain() });
+    this.running.push(HostLoop.Embedding);
   }
 
   async start(): Promise<void> {
@@ -1949,10 +1990,7 @@ class Host implements IHost {
     this.advance("start");
     await this.openAutomation();
     await this.openCouncilMembers();
-    if (loops.embedding !== false && (this.embedding() !== null || liveExtractors(this.kernel.root) !== null)) {
-      this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, tick: () => this.drain() });
-      this.running.push(HostLoop.Embedding);
-    }
+    this.startEmbeddingLoop();
     if (loops.files !== false && liveFiles(this.kernel.root) !== null) {
       const batch = loops.files?.batch ?? DEFAULT_FILES_BATCH;
       this.runner.start({ name: HostLoop.Files, everySeconds: loops.files?.everySeconds ?? DEFAULT_FILES_SECONDS, tick: () => this.collectFiles(batch) });

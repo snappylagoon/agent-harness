@@ -384,6 +384,8 @@ The composer's footer shows what the session would send next against the window 
 
 ### The model selector
 
+Choose the embedding model in **Settings > Embeddings** (group "This app", operator only; `features/settings/EmbeddingsTab.tsx`, pure state in `features/settings/EmbeddingsModel.ts`). The picker lists embedding offerings and "None (search by words only)". It shows the model in force, its dimensions and the re-embedding progress (polled every 5 seconds only while work is pending). A change to a model opens a confirm dialog first; the host re-embeds only after the confirmed call. The event `embedding.changed` refreshes the page and the doctor view. See `docs/MEMORY.md`, "Choosing the embedding model".
+
 Choose speech-to-text models in **Settings > Voice**. The chat composer excludes transcription-only offerings and keeps models that accept both audio and text.
 
 The composer's footer opens `ModelSelector` and the shared `ModelPicker` list: search, provider chips, model rows, favourites and a reasoning slider. Groups and marks identify the **serving provider**, using `providerId`, independently of the creator in `lab`. The shipped Luna offering belongs to **OpenRouter**, while its creator remains **OpenAI**. Direct offerings belong to **DeepSeek**. `core/models/ProviderDisplay.ts` owns friendly provider names; unknown/custom IDs display as their IDs. Addresses and catalogue keys are unchanged.

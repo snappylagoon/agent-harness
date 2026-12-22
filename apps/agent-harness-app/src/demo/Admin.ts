@@ -2,6 +2,8 @@ import { WireErrorCode, attentionTier, delegateState, diffDocuments } from "@age
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import type { WireTurnState } from "@agent-harness/client-sdk";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { EMBEDDING_MAX_DIMENSIONS, EmbeddingSetStatus } from "@agent-harness/protocol/EmbeddingChange";
 
 import type { DemoTurn } from "./Backend";
 import { DEMO_CACHED_TOKENS, DEMO_CALL_COST, DEMO_INPUT_TOKENS, DEMO_OUTPUT_TOKENS, demoCache, demoComposition, demoInputCost, demoOutputCost } from "./Composition";
@@ -12,6 +14,9 @@ import { DEMO_MAX_FILE_BYTES } from "./Files";
 import type { DemoOperations } from "./Operations";
 import { DEMO_PROMPT_ID } from "../lib/Wire";
 
+
+/** The one embedding model of the demo: `models.list` offers it with the `embeddings` output. */
+export const DEMO_EMBEDDING_ADDRESS = "demo:embed";
 
 type Dict = Record<string, unknown>;
 
@@ -114,6 +119,15 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       throw fail("token_scope_forbidden", "This needs the config:admin scope");
     }
   };
+  let embedding: { model: string; dimensions: number | null; chosen: boolean; reembedding: number } = { model: "none", dimensions: null, chosen: false, reembedding: 0 };
+  const embeddingView = (): Dict => ({
+    model: embedding.model,
+    dimensions: embedding.dimensions,
+    chosen: embedding.chosen,
+    maxDimensions: EMBEDDING_MAX_DIMENSIONS,
+    change: { state: embedding.chosen ? "applied" : "idle", reason: null },
+    progress: embedding.model === "none" ? null : { pending: embedding.reembedding, givenUp: 0, embedded: 12 - embedding.reembedding, total: 12 },
+  });
   const ownSettings = new Map<string, { sessionId: string; version: number; config: Dict; createdAt: string; createdBy: string | null }[]>();
   const typeLayer = (): Dict => settings.get("chat")?.at(-1)?.config ?? {};
   const ownVersion = (sessionId: string, version: number | undefined) => {
@@ -470,6 +484,27 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       winner.applied = true;
       return { key, value: winner.value, layer: winner.layer, origin: winner.origin, offered };
     },
+    "embedding.get": () => {
+      operatorOnly();
+      return embeddingView();
+    },
+    "embedding.set": (params) => {
+      operatorOnly();
+      if (params.model !== "none" && params.model !== DEMO_EMBEDDING_ADDRESS) {
+        throw fail(AiErrorCode.UnknownEmbeddingModel, `"${params.model}" is not an embedding model of the catalogue`);
+      }
+      if ((params.dimensions ?? 0) > EMBEDDING_MAX_DIMENSIONS) {
+        throw fail(AiErrorCode.EmbeddingDimensionsTooLarge, `vectors of ${params.dimensions} dimensions are too large`);
+      }
+      if (params.model === embedding.model) {
+        return { status: EmbeddingSetStatus.Unchanged, queued: 0, embedding: embeddingView() };
+      }
+      if (params.model !== "none" && !params.confirm) {
+        return { status: EmbeddingSetStatus.NeedsConfirm, queued: 0, embedding: embeddingView() };
+      }
+      embedding = { model: params.model, dimensions: params.model === "none" ? null : (params.dimensions ?? 1024), chosen: true, reembedding: params.model === "none" ? 0 : 12 };
+      return { status: EmbeddingSetStatus.Applied, queued: embedding.reembedding, embedding: embeddingView() };
+    },
     "config.doctor": () => {
       operatorOnly();
       const byState = files.states();
@@ -479,7 +514,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
           { key: "files", provider: "memory", required: false },
         ],
         missing: [],
-        embedding: { mode: "none", model: null, dimensions: null, judge: null },
+        embedding: { mode: embedding.model === "none" ? "none" : "model", model: embedding.model === "none" ? null : embedding.model, dimensions: embedding.dimensions, judge: null },
         storage: { kind: "memory", concurrentUnits: true },
         files: { kind: "memory", limits: { maxBytes: DEMO_MAX_FILE_BYTES, maxPerSession: 20 }, ingest: { extractors: "default", byState, failures: [] }, collectorEverySeconds: null },
         models: { count: 2, unpriced: 0 },

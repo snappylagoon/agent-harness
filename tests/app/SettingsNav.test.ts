@@ -17,7 +17,7 @@ describe("the options", () => {
       ["models", "prompts", "tools", "skills", "mcp", "agents", "council"],
       ["core-plugins", "community-plugins"],
       ["folders", "labels", "files", "webhooks"],
-      ["harnesses", "voice", "browser-profiles", "computer", "experimental"],
+      ["harnesses", "voice", "embeddings", "browser-profiles", "computer", "experimental"],
     ]);
   });
 

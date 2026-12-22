@@ -299,6 +299,35 @@ a search finds that person's `owner` facts and the tenant's `tenant` ones. The p
 owner-only while none is mounted). The tools reach CLI harnesses over the local MCP endpoint like any other tool
 (`agent/tools/Serve.ts`). It reads the `storage` seam for each call.
 
+### Choosing the embedding model
+
+One model serves all embedding work: memory facts, history search, turn summaries, file units and the vectors of plugin data (the `notes-data` collection). The plugins file (or the host option) gives the default. A person with the `config:admin` scope can change it while the host runs: Settings, Embeddings in the app, or `embedding.get` and `embedding.set` (REST `GET` and `PUT /api/v1/harness/config/embedding`). The choice is host-wide. It is kept in `embedding-choice.json` beside the plugin overrides file, and at start it lies over the plugins file. The shipped file is never edited. `none` is a choice (search by words only). With no data folder the choice lives in memory only.
+
+`embedding.set { model, dimensions?, confirm }`:
+
+- The model is `none` or an address that the embeddings catalogue offers. Any other address is `unknown_embedding_model`.
+- Without `dimensions`, the host embeds one short text to learn the size. A model that does not answer gives `embedding_probe_failed`.
+- A size above 2000 (the pgvector index limit) gives `embedding_dimensions_too_large`.
+- Ask first: a change to a model without `confirm: true` stores nothing and answers `needs_confirm`. The app shows a dialog (search by meaning is words-only until re-embedding ends, and it costs model tokens) and calls again with `confirm: true`. `none` and the model already in force need no confirmation and queue no re-embedding.
+
+One change is one run of a state machine (`packages/host/src/methods/EmbeddingChange.ts`, `stepEmbeddingChange`):
+
+| State | Event | Next state |
+|---|---|---|
+| idle, applied, failed | submit (new run) | probing |
+| probing | resolved | switching |
+| switching | switched | requeueing |
+| requeueing | requeued | applied |
+| probing, switching, requeueing | failed | failed |
+
+Each event carries its run number. Stale, repeated and unexpected events are ignored.
+
+Order of a confirmed run: (1) write the choice; (2) replace the seam row with the new options, so the next `liveEmbedding` call reads the new model, and re-declare `notes-data` with the same model; (3) wait for the drain passes that started before the switch, so no old-model vector is written after the requeue; (4) `requeueEmbeddings` for all four owner kinds; (5) start or wake the drain loop. The host then publishes `embedding.changed` (`model`, `dimensions`, `state`). A failure before the switch restores the old choice. `embedding.get` returns the model, dimensions, `chosen`, the state of the last change and the progress (`pending`, `given_up`, `embedded`, `total`).
+
+Plugin collections follow the chosen model, `none` too (`EmbeddingService.embeddingFor`). With no choice kept, `notes-data` keeps its own `model` and `dimension`.
+
+Limit: a change of `dimensions` alone for the same model name is not requeued, because the requeue keys on the model name.
+
 ### Without an embedder
 
 With `embedding: none` (no `SessionEnv.searchEmbedding`, no `memory.embedding`) the end of each turn calls

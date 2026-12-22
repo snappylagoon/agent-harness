@@ -59,6 +59,7 @@ export const EventType = {
   PluginEnabled: "plugin.enabled",
   PluginDisabled: "plugin.disabled",
   PluginAudit: "plugin.audit",
+  EmbeddingChanged: "embedding.changed",
   NotificationCreated: "notification.created",
   NotificationSeen: "notification.seen",
   WebhookDeliveryFailed: "webhook.delivery_failed",

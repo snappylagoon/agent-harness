@@ -298,6 +298,8 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "config.describe": "*",
   "config.explain": "*",
   "config.doctor": "config:admin",
+  "embedding.get": "config:admin",
+  "embedding.set": "config:admin",
   "config.keys": "*",
   "session_types.list": "*",
   "session_types.get": "*",

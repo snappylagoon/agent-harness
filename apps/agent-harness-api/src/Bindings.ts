@@ -530,6 +530,8 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "config.describe": (c) => descriptionView(c.host.describe(), scopeAllows(c.caller.scopes, Scope.ConfigAdmin)),
   "config.explain": (c, p) => c.host.explain(p.key, { sessionType: p.sessionType, call: p.call, ...(p.sessionId === undefined ? {} : { sessionId: p.sessionId, caller: who(c) }) }),
   "config.doctor": async (c) => doctorView(await c.host.doctor()),
+  "embedding.get": (c) => c.host.embeddingState(),
+  "embedding.set": (c, p) => c.host.setEmbedding({ model: p.model, ...(p.dimensions === undefined ? {} : { dimensions: p.dimensions }), confirm: p.confirm }),
   "config.keys": (c) => c.host.settingKeys(),
   "session_types.list": (c, p) => c.host.listSessionTypes({ caller: who(c), activeOnly: p.activeOnly }),
   "session_types.get": (c, p) => c.host.getSessionType({ caller: who(c), code: p.code }),

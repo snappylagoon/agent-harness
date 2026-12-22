@@ -214,7 +214,7 @@ export function FilesAndEmbedding({ report }: { report: MethodResult<"config.doc
   return (
     <SettingsCategory title="Files and embedding" description="How attached files are read and how the engine searches by meaning.">
       <SettingsGroup>
-        <SettingsFact label="Embedding">{report.embedding.mode === "none" ? "none: search by words only" : `${report.embedding.model ?? "a model"}${report.embedding.dimensions === null ? "" : `, ${report.embedding.dimensions} dimensions`}`}</SettingsFact>
+        <SettingsFact label="Embedding">{report.embedding.mode === "none" ? "none: search by words only" : `${report.embedding.model ?? "a model"}${report.embedding.dimensions === null ? "" : `, ${report.embedding.dimensions} dimensions`}`} (change it in Settings, Embeddings)</SettingsFact>
         <SettingsFact label="Files">{report.files.kind}</SettingsFact>
         <SettingsFact label="Limits">{Object.entries(report.files.limits).map(([name, value]) => `${name} ${name.toLowerCase().includes("bytes") && typeof value === "number" ? formatBytes(value) : show(value)}`).join(", ") || "none set"}</SettingsFact>
         <SettingsFact label="Being read">{Object.entries(report.files.ingest.byState).map(([state, count]) => `${state} ${show(count)}`).join(", ") || "no files"}</SettingsFact>

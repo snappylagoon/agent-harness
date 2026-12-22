@@ -71,6 +71,9 @@
       "name": "config"
     },
     {
+      "name": "embedding"
+    },
+    {
       "name": "session_types"
     },
     {
@@ -37621,6 +37624,474 @@
             },
             "x-error-codes": [
               "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/config/embedding": {
+      "get": {
+        "operationId": "embedding_get",
+        "summary": "The one embedding model of the host (or `none`), its dimensions, how far re-embedding has come and the state of the last change",
+        "tags": [
+          "embedding"
+        ],
+        "x-method": "embedding.get",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "model": {
+                          "type": "string",
+                          "description": "`none` (search by words only) or the address of the embedding model, `<provider>:<model>`"
+                        },
+                        "dimensions": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The size of one vector; null for `none` or when the plugins file gives none"
+                        },
+                        "chosen": {
+                          "type": "boolean",
+                          "description": "True when a person set it with `embedding.set` (kept on the host); false while the plugins file's value is in force"
+                        },
+                        "max_dimensions": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0
+                        },
+                        "change": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "idle",
+                                "probing",
+                                "switching",
+                                "requeueing",
+                                "applied",
+                                "failed"
+                              ]
+                            },
+                            "reason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "progress": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "pending": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "given_up": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "embedded": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "pending",
+                                "given_up",
+                                "embedded",
+                                "total"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Re-embedding for the current model, over memory facts, edges, turn summaries and file units; null for `none`"
+                        }
+                      },
+                      "required": [
+                        "model",
+                        "dimensions",
+                        "chosen",
+                        "max_dimensions",
+                        "change",
+                        "progress"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "put": {
+        "operationId": "embedding_set",
+        "summary": "Choose the one embedding model of the host and keep the choice (it overrides the plugins file and applies at once). A change to a model needs `confirm`: it then queues every owner for re-embedding, and search by meaning is words-only until that ends. `none` re-embeds nothing",
+        "tags": [
+          "embedding"
+        ],
+        "x-method": "embedding.set",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "`none`, or a model address of the embeddings catalogue (`ai.embeddings.models`)"
+                  },
+                  "dimensions": {
+                    "description": "One vector's size; one short text is embedded to learn it when absent",
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "confirm": {
+                    "default": false,
+                    "description": "True when the person agreed to re-embed. A change to a model without it stores nothing and answers `needs_confirm`",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "unchanged",
+                            "needs_confirm",
+                            "applied"
+                          ]
+                        },
+                        "queued": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "embedding": {
+                          "type": "object",
+                          "properties": {
+                            "model": {
+                              "type": "string",
+                              "description": "`none` (search by words only) or the address of the embedding model, `<provider>:<model>`"
+                            },
+                            "dimensions": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The size of one vector; null for `none` or when the plugins file gives none"
+                            },
+                            "chosen": {
+                              "type": "boolean",
+                              "description": "True when a person set it with `embedding.set` (kept on the host); false while the plugins file's value is in force"
+                            },
+                            "max_dimensions": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            },
+                            "change": {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "idle",
+                                    "probing",
+                                    "switching",
+                                    "requeueing",
+                                    "applied",
+                                    "failed"
+                                  ]
+                                },
+                                "reason": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "reason"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "progress": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "pending": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "given_up": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "embedded": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "total": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    }
+                                  },
+                                  "required": [
+                                    "pending",
+                                    "given_up",
+                                    "embedded",
+                                    "total"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Re-embedding for the current model, over memory facts, edges, turn summaries and file units; null for `none`"
+                            }
+                          },
+                          "required": [
+                            "model",
+                            "dimensions",
+                            "chosen",
+                            "max_dimensions",
+                            "change",
+                            "progress"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "queued",
+                        "embedding"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: embedding_dimensions_too_large, invalid_input, unknown_embedding_model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "embedding_dimensions_too_large",
+              "invalid_input",
+              "unknown_embedding_model"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "502": {
+            "description": "Error: embedding_probe_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "embedding_probe_failed"
             ]
           }
         }
@@ -81778,6 +82249,8 @@
           "computer_profile_name_taken",
           "computer_profile_not_found",
           "conflicting_resolutions",
+          "embedding_dimensions_too_large",
+          "embedding_probe_failed",
           "empty_user_message",
           "escalation_unbound",
           "external_ref_taken",
@@ -81997,6 +82470,7 @@
           "turn_running",
           "type_settings_forbidden",
           "unauthenticated",
+          "unknown_embedding_model",
           "unknown_harness",
           "unknown_lab_model",
           "unknown_model",

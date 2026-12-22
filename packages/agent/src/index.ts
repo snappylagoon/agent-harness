@@ -292,7 +292,7 @@ export { BASH_INSIDE_FOLDER, writesInsideFolder } from "./tools/ShellWrites";
 export type { TaskCheckout } from "./tools/Bash";
 export { classifyCommand, namesSecretPath } from "./tools/ShellRisk";
 export type { ShellRisk, ShellVerdict } from "./tools/ShellRisk";
-export { chooseShell, describeShell, killTree, scrubbedEnvironment } from "./tools/Shell";
+export { SHELL_ENV, ShellKind, chooseShell, describeShell, isShellKind, killTree, resetShellCache, scrubbedEnvironment } from "./tools/Shell";
 export { SECRET_ENV_NAMES } from "./tools/ShellRules";
 export { processWindowsEnvironment } from "./tools/WindowsEnvironment";
 export type { ShellSpec } from "./tools/Shell";

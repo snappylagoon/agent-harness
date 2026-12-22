@@ -2,7 +2,7 @@ import { join, resolve } from "node:path";
 
 import { definePlugin, liveClock, PluginCapability } from "@agent-harness/kernel";
 
-import { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS, WORKSPACES_ENV, bashUnasked, terminalRunUnasked, terminalSendUnasked, builtinTools, chooseShell, describeShell, inFullFolder, sessionReach, sessionWorkspaces, toolCallContext } from "@agent-harness/agent";
+import { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS, WORKSPACES_ENV, bashUnasked, terminalRunUnasked, terminalSendUnasked, builtinTools, chooseShell, describeShell, inFullFolder, isShellKind, ShellKind, sessionReach, sessionWorkspaces, toolCallContext } from "@agent-harness/agent";
 import type { AgentTerminalPort, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 
@@ -20,6 +20,8 @@ export interface IBuiltinToolsOptions {
   readonly tools?: readonly BuiltinTool[];
   readonly hosts?: readonly string[];
   readonly maxChars?: number;
+  /** The shell `bash` runs on Windows: a `ShellKind` value (`git_bash`, `pwsh`, `powershell`, `cmd`). Default: Git Bash when installed, then pwsh, powershell, cmd; the environment variable `AGENT_HARNESS_SHELL` is read when this is unset. */
+  readonly shell?: string;
   readonly prefix?: string;
 }
 
@@ -39,7 +41,10 @@ export default definePlugin<IBuiltinToolsOptions>({
     };
     const withFolders = options.sessionFolders !== undefined;
     const serving = options.tools ?? DEFAULT_BUILTIN_TOOLS;
-    const shell = serving.includes(BuiltinTool.Bash) ? chooseShell() : null;
+    if (options.shell !== undefined && !isShellKind(options.shell)) {
+      throw new Error(`tools-builtin: shell "${options.shell}" is not one of ${Object.values(ShellKind).join(", ")}`);
+    }
+    const shell = serving.includes(BuiltinTool.Bash) ? chooseShell(undefined, options.shell) : null;
     const runtime = builtinTools(options.root ?? resolver, {
       clock: liveClock(ctx),
       ...(withFolders ? { folders: foldersOf } : {}),

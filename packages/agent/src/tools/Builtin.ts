@@ -92,6 +92,8 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
   const maxChars = options.maxChars ?? 20_000;
   const doFetch = options.fetch ?? fetch;
   const serving = new Set<BuiltinTool>(options.tools ?? DEFAULT_BUILTIN_TOOLS);
+  let found: ShellSpec | undefined;
+  const shellOf = (): ShellSpec => options.shell ?? (found ??= chooseShell());
   const fixed = typeof root === "string" ? new Workspace(root, false) : null;
   const added = (call: ToolCallContext): readonly string[] => (options.folders?.(call) ?? []).map((folder) => folder.path);
   const workspaceOf = (context: AiToolContext): Workspace => {
@@ -108,7 +110,7 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
   };
 
   if (serving.has(BuiltinTool.Bash)) {
-    registerBash(runtime, workspaceOf, BuiltinTool.Bash, { shell: options.shell ?? chooseShell(), gate, ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }), ...(options.spillDir === undefined ? {} : { spillDir: options.spillDir }) });
+    registerBash(runtime, workspaceOf, BuiltinTool.Bash, { shell: shellOf(), gate, ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }), ...(options.spillDir === undefined ? {} : { spillDir: options.spillDir }) });
   }
 
   serve({
@@ -137,10 +139,10 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
     registerMoveFile(runtime, workspaceOf, gate);
   }
   if (PROCESS_TOOLS.some((name) => name !== BuiltinTool.LogRead && serving.has(name))) {
-    registerProcessTools(runtime, workspaceOf, runtime.processes, { shell: options.shell ?? chooseShell(), gate, ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }) }, serving);
+    registerProcessTools(runtime, workspaceOf, runtime.processes, { shell: shellOf(), gate, ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }) }, serving);
   }
   if (CANDIDATE_TOOLS.some((name) => serving.has(name))) {
-    registerCandidateTools(runtime, workspaceOf, runtime.candidates, { shell: options.shell ?? chooseShell(), ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }), ...(options.candidateView === undefined ? {} : { view: options.candidateView }) }, serving);
+    registerCandidateTools(runtime, workspaceOf, runtime.candidates, { shell: shellOf(), ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }), ...(options.candidateView === undefined ? {} : { view: options.candidateView }) }, serving);
   }
   const terminals = options.terminals;
   if (terminals !== undefined && TERMINAL_TOOLS.some((name) => serving.has(name))) {

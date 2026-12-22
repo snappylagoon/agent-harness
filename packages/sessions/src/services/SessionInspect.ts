@@ -1,0 +1,247 @@
+import { AiErrorCode, sumUsd } from "@agent-harness/core";
+import type { AiCaller, AiMessage } from "@agent-harness/core";
+import { SessionAction } from "../Access";
+import { SessionNotFound } from "../Errors";
+import type { SessionContextComponent, SessionMessage, SessionMessageContext, SessionMessageUsage, SessionPromptSnapshot, SessionTurn } from "../records";
+import { loadSession, timelineOf } from "./Support";
+import type { SessionEnv } from "./Support";
+
+export const InspectCallOutcome = { Ok: "ok", Error: "error", NoResult: "no_result" } as const;
+export type InspectCallOutcome = (typeof InspectCallOutcome)[keyof typeof InspectCallOutcome];
+
+export type InspectCall = {
+  readonly toolName: string;
+  readonly startedAt: Date | null;
+  readonly endedAt: Date | null;
+  readonly outcome: InspectCallOutcome;
+  readonly argumentBytes: number;
+};
+
+export type InspectStep = {
+  readonly step: number;
+  readonly messageId: string;
+  readonly purpose: string;
+  readonly model: string;
+  readonly provider: string | null;
+  readonly stopReason: string | null;
+  readonly latencyMs: number | null;
+  readonly inputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheWriteTokens: number;
+  readonly outputTokens: number;
+  readonly costUsd: string | null;
+  readonly components: readonly SessionContextComponent[];
+  readonly promptDigest: string | null;
+  readonly calls: readonly InspectCall[];
+};
+
+export type InspectTurn = {
+  readonly id: string;
+  readonly state: string;
+  readonly model: string | null;
+  readonly startedAt: Date | null;
+  readonly endedAt: Date | null;
+  readonly durationMs: number;
+  readonly tokens: number;
+  readonly costUsd: string | null;
+  readonly steps: readonly InspectStep[];
+};
+
+export type InspectModelTotal = {
+  readonly model: string;
+  readonly steps: number;
+  readonly inputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheWriteTokens: number;
+  readonly outputTokens: number;
+  readonly costUsd: string;
+  readonly unpricedSteps: number;
+};
+
+export type InspectToolTotal = {
+  readonly toolName: string;
+  readonly calls: number;
+  readonly errors: number;
+  readonly argumentBytes: number;
+};
+
+export type InspectSessionInput = {
+  readonly caller: AiCaller;
+  readonly sessionId: string;
+  readonly timelineId?: string | null;
+};
+
+export type InspectSessionOutput = {
+  readonly session: {
+    readonly id: string;
+    readonly title: string | null;
+    readonly agent: string;
+    readonly sessionType: string;
+    readonly createdAt: Date | null;
+    readonly model: string | null;
+  };
+  readonly timelineId: string;
+  readonly turns: readonly InspectTurn[];
+  readonly totals: { readonly byModel: readonly InspectModelTotal[]; readonly byTool: readonly InspectToolTotal[] };
+};
+
+const byTime = (a: SessionMessageUsage, b: SessionMessageUsage): number => a.at.getTime() - b.at.getTime() || a.step - b.step;
+
+/**
+ * The calls of one step, read from the stored messages: the `tool_use` parts of the step's assistant message,
+ * each matched to its `tool_result` by id. Times are the message times (null when the row has none).
+ */
+function callsOfStep(message: AiMessage | undefined, startedAt: Date | null, results: ReadonlyMap<string, { readonly isError: boolean; readonly at: Date | null }>): InspectCall[] {
+  const calls: InspectCall[] = [];
+  for (const part of message?.content ?? []) {
+    if (part.kind !== "tool_use") {
+      continue;
+    }
+    const result = results.get(part.toolUseId);
+    calls.push({
+      toolName: part.name,
+      startedAt,
+      endedAt: result?.at ?? null,
+      outcome: result === undefined ? InspectCallOutcome.NoResult : result.isError ? InspectCallOutcome.Error : InspectCallOutcome.Ok,
+      argumentBytes: Buffer.byteLength(JSON.stringify(part.input)),
+    });
+  }
+  return calls;
+}
+
+function resultsOf(rows: readonly SessionMessage[]): Map<string, { readonly isError: boolean; readonly at: Date | null }> {
+  const results = new Map<string, { readonly isError: boolean; readonly at: Date | null }>();
+  for (const row of rows) {
+    for (const part of row.message.content) {
+      if (part.kind === "tool_result") {
+        results.set(part.toolUseId, { isError: part.isError, at: row.createdAt });
+      }
+    }
+  }
+  return results;
+}
+
+function costOf(values: readonly (string | null)[]): string | null {
+  return values.some((value) => value === null) ? null : sumUsd(values as string[]);
+}
+
+function totalsOf(turns: readonly InspectTurn[]): InspectSessionOutput["totals"] {
+  const models = new Map<string, { steps: number; input: number; read: number; write: number; output: number; costs: string[]; unpriced: number }>();
+  const tools = new Map<string, { calls: number; errors: number; bytes: number }>();
+  for (const step of turns.flatMap((turn) => turn.steps)) {
+    const row = models.get(step.model) ?? { steps: 0, input: 0, read: 0, write: 0, output: 0, costs: [], unpriced: 0 };
+    row.steps += 1;
+    row.input += step.inputTokens;
+    row.read += step.cacheReadTokens;
+    row.write += step.cacheWriteTokens;
+    row.output += step.outputTokens;
+    if (step.costUsd === null) {
+      row.unpriced += 1;
+    } else {
+      row.costs.push(step.costUsd);
+    }
+    models.set(step.model, row);
+    for (const call of step.calls) {
+      const tool = tools.get(call.toolName) ?? { calls: 0, errors: 0, bytes: 0 };
+      tool.calls += 1;
+      tool.errors += call.outcome === InspectCallOutcome.Error ? 1 : 0;
+      tool.bytes += call.argumentBytes;
+      tools.set(call.toolName, tool);
+    }
+  }
+  return {
+    byModel: [...models.entries()]
+      .map(([model, row]) => ({
+        model,
+        steps: row.steps,
+        inputTokens: row.input,
+        cacheReadTokens: row.read,
+        cacheWriteTokens: row.write,
+        outputTokens: row.output,
+        costUsd: sumUsd(row.costs),
+        unpricedSteps: row.unpriced,
+      }))
+      .sort((a, b) => b.steps - a.steps || a.model.localeCompare(b.model)),
+    byTool: [...tools.entries()]
+      .map(([toolName, row]) => ({ toolName, calls: row.calls, errors: row.errors, argumentBytes: row.bytes }))
+      .sort((a, b) => b.calls - a.calls || a.toolName.localeCompare(b.toolName)),
+  };
+}
+
+export async function inspectSession(env: SessionEnv, input: InspectSessionInput): Promise<InspectSessionOutput> {
+  const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
+  const timeline = await timelineOf(env, session, input.timelineId);
+  const turns: readonly SessionTurn[] = await env.uow.turns.onTimeline(timeline.id);
+  const ids = turns.map((turn) => turn.id);
+  const contexts = new Map<string, SessionMessageContext>((await env.uow.usage.contextsOfTurns(ids)).map((row) => [row.messageId, row]));
+  const calls = await env.uow.usage.callsOfTurns(ids);
+  const messages = await env.uow.messages.ofTurns(ids);
+  const messagesOf = new Map<string, SessionMessage[]>();
+  for (const row of messages) {
+    messagesOf.set(row.turnId, [...(messagesOf.get(row.turnId) ?? []), row]);
+  }
+  const inspected: InspectTurn[] = turns.map((turn) => {
+    const rows = messagesOf.get(turn.id) ?? [];
+    const results = resultsOf(rows);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const steps = calls
+      .filter((usage) => usage.turnId === turn.id)
+      .sort(byTime)
+      .map((usage): InspectStep => {
+        const context = contexts.get(usage.messageId);
+        const stored = byId.get(usage.messageId);
+        return {
+          step: usage.step,
+          messageId: usage.messageId,
+          purpose: usage.purpose,
+          model: usage.model,
+          provider: usage.provider,
+          stopReason: usage.stopReason,
+          latencyMs: usage.latencyMs,
+          inputTokens: usage.inputTokens,
+          cacheReadTokens: usage.cacheReadTokens,
+          cacheWriteTokens: usage.cacheWriteTokens,
+          outputTokens: usage.outputTokens,
+          costUsd: usage.costUsd,
+          components: context?.components ?? [],
+          promptDigest: context?.promptDigest ?? null,
+          calls: callsOfStep(stored?.message, stored?.createdAt ?? null, results),
+        };
+      });
+    return {
+      id: turn.id,
+      state: turn.state,
+      model: steps.length === 0 ? null : (steps[steps.length - 1] as InspectStep).model,
+      startedAt: turn.startedAt,
+      endedAt: turn.endedAt,
+      durationMs: turn.durationMs,
+      tokens: turn.inputTokens + turn.outputTokens + turn.cacheReadTokens + turn.cacheWriteTokens,
+      costUsd: turn.costUsd,
+      steps,
+    };
+  });
+  const lastModel = [...inspected].reverse().find((turn) => turn.model !== null)?.model ?? null;
+  return {
+    session: { id: session.id, title: session.title, agent: session.agentRef, sessionType: session.sessionType, createdAt: session.createdAt, model: lastModel },
+    timelineId: timeline.id,
+    turns: inspected,
+    totals: totalsOf(inspected),
+  };
+}
+
+export type GetPromptSnapshotInput = {
+  readonly caller: AiCaller;
+  readonly sessionId: string;
+  readonly digest: string;
+};
+
+export type GetPromptSnapshotOutput = Pick<SessionPromptSnapshot, "digest" | "systemParts" | "tools" | "createdAt">;
+
+export async function getPromptSnapshot(env: SessionEnv, input: GetPromptSnapshotInput): Promise<GetPromptSnapshotOutput> {
+  const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
+  const snapshot = await env.uow.usage.promptSnapshot(session.tenant, input.digest);
+  if (snapshot === null) {
+    throw new SessionNotFound(AiErrorCode.PromptSnapshotNotFound, `no prompt snapshot ${input.digest}`);
+  }
+  return { digest: snapshot.digest, systemParts: snapshot.systemParts, tools: snapshot.tools, createdAt: snapshot.createdAt };
+}

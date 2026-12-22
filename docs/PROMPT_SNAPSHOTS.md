@@ -44,8 +44,15 @@ The record is `SessionPromptSnapshot` (`tenant`, `digest`, `systemParts`, `tools
 Deleting a session deletes its `session_message_context` rows. Then it deletes the snapshots of that tenant that no remaining context row names.
 A snapshot that another session still uses stays. The usage ledger tables keep their rows, as before (docs/STORAGE.md).
 
+## Read
+
+- `getPromptSnapshot({ caller, sessionId, digest })` returns `{ digest, systemParts, tools, createdAt }` of the snapshot of the session's tenant. A digest with no snapshot gives `prompt_snapshot_not_found` (`AiErrorCode.PromptSnapshotNotFound`).
+- `inspectSession({ caller, sessionId, timelineId? })` returns the session, its turns (oldest first) and, per turn, the steps in order: usage, cost, `components`, `promptDigest` (null for a step recorded before snapshots) and `calls`. Totals are given by model and by tool.
+- `calls` come from the stored messages, not from the trace blob, so they exist when no trace store is configured. Each call is a `tool_use` part of the step's assistant message, matched by id to its `tool_result`: `toolName`, `argumentBytes` (the size of the JSON arguments), `outcome` (`ok`, `error` or `no_result`) and the message times (`startedAt` is the assistant message time, `endedAt` the result message time; null when the row has none).
+- Both read through `withReadEnv`.
+
 ## Privacy
 
 - The text is stored as it was sent. The prompt rules forbid secrets in a prompt, so a snapshot holds none by design. The store does not redact it.
-- A snapshot is private to its session. Once the read API of step i2 exists, it needs the same permission as the context measure.
+- A snapshot is private to its session. The read methods `inspectSession` and `getPromptSnapshot` need the same permission as the context measure (`view`; a caller who may not view gets `session_not_found`).
 - A person who can read the database file can read the snapshots. Treat the file as you treat the messages.

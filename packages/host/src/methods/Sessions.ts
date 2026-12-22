@@ -14,6 +14,8 @@ import {
   markSeen,
   listTimelines,
   measureSessionContext,
+  inspectSession,
+  getPromptSnapshot,
   startAnswerAgain,
   updateSession,
 } from "@agent-harness/sessions/services";
@@ -35,6 +37,10 @@ import type {
   MarkSeenOutput,
   ListSubAgentSessionsInput,
   MeasureSessionContextInput,
+  InspectSessionInput,
+  InspectSessionOutput,
+  GetPromptSnapshotInput,
+  GetPromptSnapshotOutput,
   MeasureSessionContextOutput,
   ListTimelinesInput,
   ListTimelinesOutput,
@@ -117,4 +123,12 @@ export async function startRegenerateOf(ctx: MethodsContext, input: HostStartReg
 
 export async function startEditOf(ctx: MethodsContext, input: HostStartEditInput): Promise<HostStartAnswerAgainOutput> {
   return await startAgain(ctx, input);
+}
+
+export async function inspectSessionOf(ctx: MethodsContext, input: InspectSessionInput): Promise<InspectSessionOutput> {
+  return await ctx.withReadEnv((env) => inspectSession(env, input));
+}
+
+export async function getPromptSnapshotOf(ctx: MethodsContext, input: GetPromptSnapshotInput): Promise<GetPromptSnapshotOutput> {
+  return await ctx.withReadEnv((env) => getPromptSnapshot(env, input));
 }

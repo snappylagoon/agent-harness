@@ -18,6 +18,7 @@ export * from "./SessionCheckpoints";
 export * from "./SessionFactsJob";
 export * from "./SessionUsage";
 export * from "./SessionContext";
+export * from "./SessionInspect";
 export * from "./SessionResolution";
 export * from "./SessionSeed";
 export * from "./SessionTeams";

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { skillHidden, visibleSkills } from "@agent-harness/agent/SkillsTool";
 import { AiSkillSchema } from "@agent-harness/agent/skills/Skill";
 
-const skill = (hiddenWhenToolsLoaded?: string[]) =>
+const skill = (hiddenWhenToolsLoaded?: readonly string[]) =>
   AiSkillSchema.parse({ name: "files", description: "d", template: "t", directory: "/s/files", loading: "on_demand", ...(hiddenWhenToolsLoaded === undefined ? {} : { hiddenWhenToolsLoaded }) });
 
 describe("skillHidden", () => {

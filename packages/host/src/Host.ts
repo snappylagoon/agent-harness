@@ -1207,7 +1207,7 @@ export function registryAgentSource(
 
 function withOperationModels(agent: HostAgent, models: HostOptions["operationModels"]): HostAgent {
   if (models === undefined || Object.keys(models).length === 0) return agent;
-  const operations = operationsWithModelDefaults(agent.settings?.operations as OperationsSettings | undefined, models);
+  const operations = operationsWithModelDefaults((agent.settings as { readonly operations?: OperationsSettings } | undefined)?.operations, models);
   return { ...agent, settings: { ...agent.settings, operations } as AiAgentConfigInput };
 }
 

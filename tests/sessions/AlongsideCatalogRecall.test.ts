@@ -28,8 +28,8 @@ const pdf = AiSkillSchema.parse({
 });
 
 const candidates = [
-  { id: "f1", kind: "fact", statement: "Billing deploys on Fridays." },
-  { id: "f2", kind: "fact", statement: "Billing runs on Fly." },
+  { id: "f1", kind: "fact", statement: "Billing deploys on Fridays.", relevance: null },
+  { id: "f2", kind: "fact", statement: "Billing runs on Fly.", relevance: null },
 ];
 
 const catalogue = () => new CatalogCheck();
@@ -51,7 +51,7 @@ async function messagesOf(graph: AiGraph): Promise<unknown> {
     skills: [pdf],
     graph,
   });
-  const response = await agent.request("fill the form", { recall: { candidates } });
+  const response = await agent.request("fill the form", { recall: { candidates, error: null } });
   const volatile = /^(id|.*Id|.*At|usage|elapsed.*)$/;
   return JSON.parse(JSON.stringify(response.context?.messages ?? null, (key, value) => (volatile.test(key) ? undefined : value)));
 }

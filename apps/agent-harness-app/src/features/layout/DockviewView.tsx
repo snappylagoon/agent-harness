@@ -25,6 +25,7 @@ import { isProjectTasksPane } from "./ProjectTasksIdentity";
 import { followSize } from "./SyncResize";
 import { RenameTabDialog, TabContextMenu } from "./TabContextMenu";
 import type { TabMenuPoint } from "./TabContextMenu";
+import { isCouncilConversation } from "@agent-harness/plugin-council/Ui";
 import { tabIconOf } from "./TabIcons";
 import { FadeText } from "@/components/ui/fade-text";
 import { TabDragContext, TabDragPhase, TabPreview } from "./TabPreview";
@@ -98,7 +99,9 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
   const client = useClient();
   const chatSessionId = ref?.kind === PaneKind.Chat ? ref.sessionId : undefined;
   const bound = useQuery({ queryKey: keys.sessions.agent(chatSessionId ?? ""), queryFn: () => client.sessions.agent.get({ sessionId: chatSessionId as string }), enabled: chatSessionId !== undefined, retry: false });
-  const TabIcon = ref === undefined ? null : tabIconOf(ref.kind, bound.data?.binding?.agentId);
+  const detail = useQuery({ queryKey: keys.sessions.get(chatSessionId ?? ""), queryFn: () => client.sessions.get({ sessionId: chatSessionId as string }), enabled: chatSessionId !== undefined, retry: false });
+  const council = detail.data !== undefined && isCouncilConversation(detail.data.session);
+  const TabIcon = ref === undefined ? null : tabIconOf(ref.kind, bound.data?.binding?.agentId, council);
   const [title, setTitle] = useState(api.title);
   useEffect(() => {
     setTitle(api.title);

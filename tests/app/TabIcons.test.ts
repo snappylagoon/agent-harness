@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { PaneKind } from "@agent-harness/app/features/layout/Constants";
-import { AgentRole, PANE_ICON, tabIconOf } from "@agent-harness/app/features/layout/TabIcons";
+import { AgentRole, COUNCIL_ICON, PANE_ICON, tabIconOf } from "@agent-harness/app/features/layout/TabIcons";
 
 describe("dock tab icons", () => {
   test.each(Object.values(PaneKind))("pane kind %s has an icon", (kind) => {
@@ -19,5 +19,9 @@ describe("dock tab icons", () => {
 
   test("an agent role only changes a chat tab", () => {
     expect(tabIconOf(PaneKind.File, AgentRole.Builder)).toBe(PANE_ICON[PaneKind.File]);
+  });
+
+  test.each([[PaneKind.Chat, COUNCIL_ICON], [PaneKind.File, PANE_ICON[PaneKind.File]]])("a council session on a %s pane shows %p", (kind, icon) => {
+    expect(tabIconOf(kind, AgentRole.Builder, true)).toBe(icon);
   });
 });

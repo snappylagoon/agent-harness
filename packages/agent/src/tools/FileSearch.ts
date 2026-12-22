@@ -98,6 +98,18 @@ async function textOf(file: string): Promise<string | null> {
   }
 }
 
+/** Argument names of other search tools that grep and glob drop, with a notice, instead of refusing (name -> reason). */
+export const SEARCH_FOREIGN_INPUT = {
+  recursive: "the search is always recursive",
+  r: "the search is always recursive",
+  include: "use glob",
+  exclude: "use glob",
+  type: "use glob",
+  n: "line numbers are always shown",
+  i: "use ignore_case",
+  files_with_matches: 'use output "files"',
+} as const;
+
 export function registerFileSearch(
   runtime: LocalRuntime,
   workspaceOf: (context: AiToolContext) => Workspace,
@@ -116,6 +128,7 @@ export function registerFileSearch(
         "paths relative to the working folder, sorted by name. node_modules, .git, bin, obj and dist are skipped.",
       input: z.object({ pattern: z.string(), path: z.string().default(".") }),
       access: AiToolAccess.Read,
+      tolerated: SEARCH_FOREIGN_INPUT,
       run: async ({ pattern, path }, context) => {
         const workspace = workspaceOf(context);
         const start = workspace.inside(path);
@@ -174,6 +187,7 @@ export function registerFileSearch(
         output: z.enum(["content", "files", "count"]).default("content"),
       }),
       access: AiToolAccess.Read,
+      tolerated: SEARCH_FOREIGN_INPUT,
       run: async ({ pattern, path, glob, ignore_case: ignoreCase, context_lines: contextLines, max_results: wanted, output }, context) => {
         const workspace = workspaceOf(context);
         const start = workspace.inside(path);

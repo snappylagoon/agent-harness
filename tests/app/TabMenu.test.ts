@@ -77,7 +77,7 @@ describe("tab strip feather", () => {
     const APP = ["agent", "harness", "app"].join("-");
     const css = readFileSync(new URL(`../../apps/${APP}/src/features/layout/dock-theme.css`, import.meta.url), "utf8");
     expect(css).toContain("animation-timeline: scroll(self inline)");
-    expect(css).toMatch(/\.dock-theme \.dv-tabs-container \{[^}]*mask-image/);
+    expect(css).toMatch(/\.dock-theme \.dv-tabs-container,[^{]*\{[^}]*mask-image/);
   });
 });
 

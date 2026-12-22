@@ -13,6 +13,7 @@ import {
   followTurn,
   getFeedback,
   getTurn,
+  getToolResults,
   listQueue,
   listTurns,
   rateMessage,
@@ -62,6 +63,8 @@ import type {
   SteerInput,
   TranscriptTurn,
   GetTurnInput,
+  GetToolResultsInput,
+  ToolResultItem,
   WithdrawRequestInput,
   WithdrawRequestOutput,
 } from "@agent-harness/sessions/services";
@@ -182,6 +185,10 @@ export async function answer(host: TurnMethodsHost, input: HostAnswerTurnInput):
 
 export async function turns(host: TurnMethodsHost, input: ListTurnsInput): Promise<ListTurnsOutput> {
   return await guarded(() => host.withEnv((env) => listTurns(env, input)));
+}
+
+export async function toolResults(host: TurnMethodsHost, input: GetToolResultsInput): Promise<readonly ToolResultItem[]> {
+  return await guarded(() => host.withEnv((env) => getToolResults(env, input)));
 }
 
 export async function turn(host: TurnMethodsHost, input: GetTurnInput): Promise<TranscriptTurn> {

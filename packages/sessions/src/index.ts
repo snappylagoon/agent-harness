@@ -28,7 +28,7 @@ export {
   worktreeTools,
 } from "./WorktreeTools";
 export { type DelegateTalkToolsInit, delegateTalkToolSpecs, delegateTalkTools, setHostEnv } from "./DelegateTalkTools";
-export { runningChildren } from "./RunningChildren";
+export { runningChildren, listRunningChildren, childListText } from "./RunningChildren";
 export { AgentSessionState, agentSessionStateOf } from "./AgentSessionState";
 export type { AgentSessionStateInput } from "./AgentSessionState";
 export { AGENT_SESSION_LEAD_ROLE, AGENT_SESSION_NOTICE, renderAgentSession } from "./AgentSessionRender";

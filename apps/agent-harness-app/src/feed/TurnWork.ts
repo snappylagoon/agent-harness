@@ -1,6 +1,7 @@
 import { BASH_TOOL, bashTitle } from "../features/chat/Adapter";
 import { agentToolLabel, delegationsOf, isAgentTool } from "../features/subagents/Rows";
 import { AGENT_SESSION } from "../../../../packages/core/src/DelegateTalk";
+import { BuiltinTool } from "../../../../packages/agent/src/tools/BuiltinNames";
 import type { ToolView } from "./Reducer";
 import { TurnStage } from "./TurnStage";
 import { TURN_STATUS_COPY, describeActiveTurnLabel, elapsedOf, formatActiveTurnLabel, formatElapsed } from "./TurnStatus";
@@ -52,6 +53,34 @@ export function workOf(view: TurnView): TurnWork {
   }
   const steps = placements.filter((one) => one === Placement.Drawer).length + (view.reasoning === "" ? 0 : 1);
   return { placements, final, steps, phase: phaseOf(view, steps) };
+}
+
+/** A part is folded into a work drawer: placed in the drawer, or (while the turn works) the answer still being written. */
+export const foldedAt = (work: TurnWork, index: number): boolean => work.placements[index] === Placement.Drawer || (work.phase === WorkPhase.Working && work.placements[index] === Placement.Final);
+
+/** One work drawer: the run of folded parts that starts at part `at`. Its drawer id is `<turn id>:<at>`. */
+export type FoldedGroup = { readonly at: number; readonly length: number };
+
+/** The work drawers of a turn, in order: each is a maximal run of contiguous folded parts. */
+export function foldedGroups(work: TurnWork): readonly FoldedGroup[] {
+  const groups: { at: number; length: number }[] = [];
+  work.placements.forEach((_, index) => {
+    if (!foldedAt(work, index)) return;
+    const last = groups[groups.length - 1];
+    if (last !== undefined && last.at + last.length === index) last.length += 1;
+    else groups.push({ at: index, length: 1 });
+  });
+  return groups;
+}
+
+/** The tool use ids of the clipped tool results inside one group: what its drawer must load when it opens. */
+export function clippedIdsOf(view: TurnView, group: FoldedGroup): readonly string[] {
+  const ids: string[] = [];
+  for (const part of view.parts.slice(group.at, group.at + group.length)) {
+    const tool = part.kind === "tool" ? view.tools[part.callId] : undefined;
+    if (tool?.outputBytes !== undefined) ids.push(tool.toolUseId);
+  }
+  return ids;
 }
 
 function phaseOf(view: TurnView, steps: number): WorkPhase {
@@ -111,9 +140,9 @@ function activityLabel(tool: ToolView, recipient?: string): string {
       const path = fieldOf(input, "from");
       return path === "" ? "Moving a file" : `Moving ${baseName(path)}`;
     }
-    case "grep":
-    case "glob": {
-      const verb = tool.name === "grep" ? "Searching" : "Finding";
+    case BuiltinTool.Grep:
+    case BuiltinTool.Glob: {
+      const verb = tool.name === BuiltinTool.Grep ? "Searching" : "Finding";
       const pattern = fieldOf(input, "pattern");
       return pattern === "" ? verb : `${verb} ${pattern}`;
     }

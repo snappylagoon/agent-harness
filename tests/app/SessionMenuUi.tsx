@@ -210,7 +210,8 @@ export function sessionMenuTests(): void {
       const widest = await waitFor(() => body().getByRole("option", { name: "Run every tool without asking" }));
       expect(widest.getAttribute("aria-disabled")).toBe("true");
       fireEvent.keyDown(widest, { key: "Escape" });
-      fireEvent.change(plain.dialog.getByRole("textbox", { name: "Settings" }), { target: { value: '{"agent":{"approvals":{"autoApprove":"delete"}}}' } });
+      fireEvent.click(plain.dialog.getByRole("button", { name: /Advanced \(JSON\)/ }));
+      fireEvent.change(await waitFor(() => plain.dialog.getByRole("textbox", { name: "Settings" })), { target: { value: '{"agent":{"approvals":{"autoApprove":"delete"}}}' } });
       fireEvent.click(plain.dialog.getByRole("button", { name: "Save" }));
       await waitFor(() => plain.dialog.getByText(/more permissive than its type/));
       expect((await plain.connection.client.sessions.settings.get({ sessionId: plain.ids["Alpha"]! })).settings.version).toBe(0);

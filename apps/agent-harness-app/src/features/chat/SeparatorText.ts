@@ -1,4 +1,5 @@
-import { CompactionStatus, WorkspaceSeparatorKind } from "../../feed/Reducer";
+import { PartStatus, WorkspaceSeparatorKind } from "../../feed/Reducer";
+import type { CompactionPart } from "../../feed/Reducer";
 import type { TurnSeparator } from "../../feed/Reducer";
 import { effortLabel } from "./Models";
 
@@ -27,14 +28,15 @@ function formatCompactedTokens(tokens: number): string {
   return `${Number(scaled[0].toFixed(1))}${scaled[1]}`;
 }
 
-export function compactionLabel(part: { readonly status: string; readonly separator: TurnSeparator | null }, modelName: (address: string) => string): string {
-  if (part.separator !== null) {
-    return separatorLabel(part.separator, modelName);
+export function compactionLabel(part: CompactionPart, modelName: (address: string) => string): string {
+  switch (part.status) {
+    case PartStatus.Running:
+      return "Compacting context";
+    case PartStatus.Failed:
+      return "Context compaction did not finish";
+    case PartStatus.Done:
+      return part.separator === null ? "Context compacted" : separatorLabel(part.separator, modelName);
   }
-  if (part.status === CompactionStatus.Running) {
-    return "Compacting context";
-  }
-  return part.status === CompactionStatus.Failed ? "Context compaction did not finish" : "Context compacted";
 }
 
 export function separatorLabel(separator: TurnSeparator, modelName: (address: string) => string): string {

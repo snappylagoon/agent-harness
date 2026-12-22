@@ -185,6 +185,8 @@ export function decisionChoices(offerings: readonly DecisionOffering[]): Decisio
     });
 }
 
+export const decisionOfferings = <T extends DecisionOffering>(offerings: readonly T[]): T[] => offerings.filter(listed);
+
 export const hiddenDecisionCount = (offerings: readonly DecisionOffering[]): number => offerings.filter((one) => !listed(one)).length;
 
 export const decisionPriceLabel = (choice: DecisionChoice): string =>
@@ -192,7 +194,7 @@ export const decisionPriceLabel = (choice: DecisionChoice): string =>
     ? "price unknown"
     : `$${choice.pricePerMillion.input} in / $${choice.pricePerMillion.output} out per 1M tokens`;
 
-export const DECISION_PRESET_LABEL = "Cheap decision model first, chat as fallback";
+export const DECISION_PRESET_LABEL = "Cheap model first, then chat";
 export const DECISION_PRESET_CONFIDENCE = 0.85;
 export const decisionPresetChain = (model: string): Executor[] => [
   { endpoint: ENDPOINT_KINDS.Decision, model, min_confidence: DECISION_PRESET_CONFIDENCE, shadow: true },

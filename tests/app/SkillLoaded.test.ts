@@ -95,6 +95,6 @@ describe("the skill part in the turn", () => {
     let seq = 0;
     const state = [text("before"), checkLine({ skill: "a", loaded: ["x"], unavailable: [] })].reduce((turn, line) => reduceFeed(turn, { ...line, e: { ...line.e, seq: ++seq } }), emptyLiveTurn("hi", "t1"));
     expect(state.parts.map((part) => part.kind)).toEqual(["text", "skill"]);
-    expect(state.parts[1]).toEqual({ kind: "skill", load: null, checks: [{ skill: "a", loaded: ["x"], unavailable: [] }] });
+    expect(state.parts[1]).toEqual({ kind: "skill", status: "done", load: null, checks: [{ skill: "a", loaded: ["x"], unavailable: [] }] });
   });
 });

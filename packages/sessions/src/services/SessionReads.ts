@@ -59,11 +59,34 @@ export async function getTurn(env: SessionEnv, input: GetTurnInput): Promise<Tra
   return transcriptTurn(turn, await env.uow.messages.ofTurns([turn.id]), await env.uow.toolCalls.ofTurn(turn.id));
 }
 
+export type GetToolResultsInput = GetTurnInput & { readonly toolUseIds: readonly string[] };
+
+export type ToolResultItem = { readonly toolUseId: string; readonly output: string; readonly isError: boolean };
+
+/** The whole results of some tool calls of a turn: what a lean transcript read clipped. Reads the call rows only. */
+export async function getToolResults(env: SessionEnv, input: GetToolResultsInput): Promise<readonly ToolResultItem[]> {
+  const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
+  const turn = await env.uow.turns.get(input.turnId);
+  if (turn === null || turn.sessionId !== session.id) {
+    throw new SessionNotFound("turn_not_found", `no turn ${input.turnId} in this session`);
+  }
+  const items: ToolResultItem[] = [];
+  for (const stored of await env.uow.toolCalls.byToolUseIds(turn.id, input.toolUseIds)) {
+    const result = stored.call.result as { readonly output?: unknown; readonly isError?: unknown } | null | undefined;
+    if (result === null || result === undefined) continue;
+    items.push({ toolUseId: stored.toolUseId, output: typeof result.output === "string" ? result.output : JSON.stringify(result.output ?? null), isError: result.isError === true });
+  }
+  return items;
+}
+
 export type GetTranscriptInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;
   readonly timelineId?: string | null;
   readonly afterDepth?: number;
+  /** Read the newest turns first: the page is the `limit` turns below `beforeDepth` (the newest when null), still oldest first inside the page. */
+  readonly newestFirst?: boolean;
+  readonly beforeDepth?: number | null;
   readonly limit?: number;
 };
 
@@ -71,6 +94,8 @@ export type GetTranscriptOutput = {
   readonly timeline: SessionTimeline;
   readonly items: readonly TranscriptTurn[];
   readonly nextAfterDepth: number | null;
+  /** With `newestFirst`: the depth of the oldest turn of this page when an older one is left, else null. */
+  readonly nextBeforeDepth: number | null;
 };
 
 export async function getTranscript(env: SessionEnv, input: GetTranscriptInput): Promise<GetTranscriptOutput> {
@@ -78,9 +103,14 @@ export async function getTranscript(env: SessionEnv, input: GetTranscriptInput):
   const limit = input.limit ?? 20;
   requireIntRange("afterDepth", afterDepth, 0);
   requireIntRange("limit", limit, 1, 200);
+  const beforeDepth = input.beforeDepth ?? null;
+  if (beforeDepth !== null) requireIntRange("beforeDepth", beforeDepth, 0);
   const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
   const timeline = await timelineOf(env, session, input.timelineId);
-  const { turns: page, more } = await env.uow.turns.onTimelinePage(timeline.id, { afterDepth, limit });
+  const newestFirst = input.newestFirst === true;
+  const { turns: page, more } = newestFirst
+    ? await env.uow.turns.onTimelineBefore(timeline.id, { beforeDepth, limit })
+    : await env.uow.turns.onTimelinePage(timeline.id, { afterDepth, limit });
   const ids = page.map((turn) => turn.id);
   const messagesOf = new Map<string, SessionMessage[]>(ids.map((id) => [id, []]));
   for (const stored of await env.uow.messages.ofTurns(ids)) {
@@ -92,5 +122,11 @@ export async function getTranscript(env: SessionEnv, input: GetTranscriptInput):
   }
   const items = page.map((turn) => transcriptTurn(turn, messagesOf.get(turn.id) ?? [], callsOf.get(turn.id) ?? []));
   const last = page[page.length - 1];
-  return { timeline, items, nextAfterDepth: more && last !== undefined ? last.depth : null };
+  const first = page[0];
+  return {
+    timeline,
+    items,
+    nextAfterDepth: !newestFirst && more && last !== undefined ? last.depth : null,
+    nextBeforeDepth: newestFirst && more && first !== undefined ? first.depth : null,
+  };
 }

@@ -72,7 +72,7 @@ describe("promote: a queued message becomes a steer in one step", () => {
       "not_steerable",
       async (w) => {
         const turn = (await w.uow.turns.get(w.turnId))!;
-        turn.request = { ...turn.request, agent: { codeSandbox: {}, harness: "claude_code" } };
+        turn.harness = "claude_code";
         await w.uow.turns.save(turn);
         return await promoteRequest(w.env, { ...w.of, requestId: w.ids[0]! });
       },

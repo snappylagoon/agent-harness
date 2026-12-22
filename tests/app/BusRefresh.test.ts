@@ -10,6 +10,7 @@ import { createSwapChannel } from "@agent-harness/app/connection/Swap";
 import { NO_UI_EFFECT } from "@agent-harness/app/features/events/invalidation";
 import { INVALIDATES, PLUGIN_CHANGED_INVALIDATES, PLUGIN_FAMILY_INVALIDATES, TYPES, invalidatesOf, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { keys } from "@agent-harness/app/client/Query";
+import { labelKeys } from "@agent-harness/app/features/labels/Model";
 
 import { sleep, until } from "./CountingClient";
 
@@ -57,7 +58,7 @@ test.each([
   expect(invalidatesOf(type)).toEqual(expected);
   expect(TYPES).toContain("plugin.**");
 });
-const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all, keys.notifications.hookScripts]);
+const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all, keys.notifications.hookScripts, labelKeys.all]);
 
 test.each([
   [EventType.TurnStarted, true], [EventType.TurnEnded, true], [EventType.TurnFailed, true], [EventType.TurnCancelled, true],
@@ -168,6 +169,7 @@ describe("what an event invalidates", () => {
     [EventType.BrowserProfilesChanged, [keys.commands.browserProfiles]],
     [EventType.HarnessAvailabilityChanged, [keys.harnesses.status, keys.harnesses.models]],
     [EventType.EmbeddingChanged, [keys.config.embedding, keys.config.doctor]],
+    [EventType.SystemPromptChanged, [keys.systemPrompt]],
   ] as const)("%s refreshes its owned snapshots", async (type, wanted) => {
     const { calls, put, start } = await world();
     await start();
@@ -430,7 +432,7 @@ describe("the subscribed types follow the host's event_types", () => {
 test("the bus owner starts the native halves at open with no action pending, and again after the stream is lost (guard of the native half plan)", async () => {
   const demo = createDemoBackend({ validate: true });
   const calls: string[] = [];
-  const halves = { start: () => calls.push("start"), lost: () => calls.push("lost"), stop: () => calls.push("stop"), state: () => ({ phase: "unbound" as const }) };
+  const halves = { start: () => calls.push("start"), lost: () => calls.push("lost"), stop: async () => { calls.push("stop"); }, state: () => ({ phase: "unbound" as const }) };
   const stop = startBusInvalidation(demo.client, () => undefined, { halves });
   try {
     await until(() => calls.includes("start"), "halves started at open");

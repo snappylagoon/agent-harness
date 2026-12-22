@@ -145,7 +145,7 @@ describe("a repo read from its .git files", () => {
 });
 
 describe("demo session.folders", () => {
-  const LIB = String.raw`C:\Demo\Projects\agent-harness`;
+  const LIB = String.raw`C:\Demo\Projects\library`;
   const NEW = String.raw`C:\Work\notes`;
   const start = async () => {
     const client = setup();

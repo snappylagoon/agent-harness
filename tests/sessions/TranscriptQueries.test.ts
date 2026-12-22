@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { MikroUnit } from "@agent-harness/storage/orm/mikro/Unit";
 import { measureSessionContext } from "@agent-harness/sessions/services/SessionContext";
-import { getTranscript } from "@agent-harness/sessions/services/SessionReads";
+import { getToolResults, getTranscript } from "@agent-harness/sessions/services/SessionReads";
 import { seedLongSession } from "../support/LongSession";
 import { ScriptedGenerator, answer } from "./SubAgentSupport";
 import { ann, freshEnv } from "./ServicesCSupport";
@@ -74,6 +74,37 @@ describe("sessions.transcript", () => {
   });
 });
 
+describe("sessions.transcript newest first", () => {
+  test("the first page is the newest turns, oldest first inside it, for the same few reads", async () => {
+    const w = await world();
+    const { value, ops } = await counted(() => getTranscript(w.env, { caller: ann, sessionId: w.session.id, newestFirst: true, limit: 10 }));
+    expect(value.items.map((item) => item.turn.id)).toEqual(w.ids.slice(-10));
+    expect(value.nextBeforeDepth).toBe(value.items[0]!.turn.depth);
+    expect(value.nextAfterDepth).toBeNull();
+    expect(ops).toBeLessThanOrEqual(7);
+  });
+
+  test.each([1, 7, 25, 100])("pages of %i turns walked back are the whole thread, in order", async (limit) => {
+    const w = await world();
+    const pages: string[][] = [];
+    let beforeDepth: number | null = null;
+    for (;;) {
+      const page: Awaited<ReturnType<typeof getTranscript>> = await getTranscript(w.env, { caller: ann, sessionId: w.session.id, newestFirst: true, beforeDepth, limit });
+      pages.unshift(page.items.map((item) => item.turn.id));
+      if (page.nextBeforeDepth === null) break;
+      beforeDepth = page.nextBeforeDepth;
+    }
+    expect(pages.flat()).toEqual(w.ids);
+  });
+
+  test("a page below the first turn is empty and says there is no more", async () => {
+    const w = await world();
+    const page = await getTranscript(w.env, { caller: ann, sessionId: w.session.id, newestFirst: true, beforeDepth: 1 });
+    expect(page.items).toEqual([]);
+    expect(page.nextBeforeDepth).toBeNull();
+  });
+});
+
 describe("sessions.context.measure", () => {
   test("reads the last turns, not every turn, and reports the last request", async () => {
     const w = await world();
@@ -101,5 +132,23 @@ describe("the turn repository's pages", () => {
     const w = await world();
     expect((await w.uow.turns.tailOfTimeline(w.timeline.id, 3)).map((turn) => turn.id)).toEqual(w.ids.slice(-3));
     expect(await w.uow.turns.tailOfTimeline(w.timeline.id, 100)).toHaveLength(TURNS);
+  });
+});
+
+describe("sessions getToolResults", () => {
+  test("gives the whole result of the asked tool use ids of the turn, and ignores the others", async () => {
+    const w = await world();
+    const [first, second] = w.ids;
+    const items = await getToolResults(w.env, { caller: ann, sessionId: w.session.id, turnId: first!, toolUseIds: ["use-0-1", "use-0-0", "use-1-0", "nope"] });
+    expect(items).toEqual([
+      { toolUseId: "use-0-0", output: "x".repeat(50), isError: false },
+      { toolUseId: "use-0-1", output: "x".repeat(50), isError: false },
+    ]);
+    expect(await getToolResults(w.env, { caller: ann, sessionId: w.session.id, turnId: second!, toolUseIds: ["use-0-0"] })).toEqual([]);
+  });
+
+  test("a turn that is not of the session is not found", async () => {
+    const w = await world();
+    await expect(getToolResults(w.env, { caller: ann, sessionId: w.session.id, turnId: "no-such-turn", toolUseIds: ["use-1-0"] })).rejects.toMatchObject({ code: "turn_not_found" });
   });
 });

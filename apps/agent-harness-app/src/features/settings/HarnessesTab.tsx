@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Spinner } from "@/components/ui/spinner";
-import { CheckIcon, CopyIcon, RefreshCwIcon } from "lucide-react";
+import { BoxesIcon, CheckIcon, CopyIcon, RefreshCwIcon } from "lucide-react";
+import { Disclosure } from "@/components/ui/disclosure";
 import { useEffect, useReducer } from "react";
 
 import { HarnessAvailability } from "@agent-harness/core/Harnesses";
@@ -192,8 +193,7 @@ export function HarnessesTab() {
               const offered = models.data?.harnesses.find((one) => one.harnessId === row.harnessId)?.models ?? [];
               return <div key={row.harnessId}>
                 <Row row={row} />
-                <details className="px-3 pb-2" data-harness-models={row.harnessId}>
-                  <summary className="cursor-pointer text-xs text-muted-foreground">Models ({offered.length})</summary>
+                <Disclosure className="px-3 pb-2" icon={BoxesIcon} title="Models" hint={offered.length} data-harness-models={row.harnessId}>
                   {models.isPending ? <p className="py-2 text-xs text-muted-foreground">Loading models...</p> : null}
                   {models.isError ? <p role="alert" className="py-2 text-xs text-destructive">Could not load models.</p> : null}
                   {models.isSuccess && offered.length === 0 ? <p className="py-2 text-xs text-muted-foreground">No models advertised.</p> : null}
@@ -204,7 +204,7 @@ export function HarnessesTab() {
                       <LimitsView limits={harnessLimits(model.id, model.limits)} />
                     </CollectionCard>)}
                   </CollectionGrid>}
-                </details>
+                </Disclosure>
               </div>;
             })}
           </SettingsGroup>

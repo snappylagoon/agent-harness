@@ -1,4 +1,4 @@
-import { DEFAULT_PROJECT_AGENT, canonicalAgentId } from "@agent-harness/client-sdk";
+import { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, canonicalAgentId } from "@agent-harness/client-sdk";
 import { BotIcon, CompassIcon, FileDiffIcon, FileIcon, GlobeIcon, HammerIcon, KanbanIcon, MessageCircle, PlugIcon, RobotArmIcon, ScanSearchIcon, SquareTerminalIcon, UsersIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -27,16 +27,21 @@ export const ROLE_ICON: Readonly<Record<AgentRole, LucideIcon>> = {
   [AgentRole.Reviewer]: ScanSearchIcon,
 };
 
+const roleOf = (agentRef: string): string => {
+  const id = canonicalAgentId(agentRef);
+  return id === LEGACY_PROJECT_AGENT ? DEFAULT_PROJECT_AGENT : id;
+};
+
 const roles: readonly string[] = Object.values(AgentRole);
 const isAgentRole = (value: string): value is AgentRole => roles.includes(value);
 
 export function tabIconOf(kind: PaneKind, agentRef?: string, council = false): LucideIcon {
   if (kind === PaneKind.Chat && council) return COUNCIL_ICON;
-  const role = agentRef === undefined ? undefined : canonicalAgentId(agentRef);
+  const role = agentRef === undefined ? undefined : roleOf(agentRef);
   return kind === PaneKind.Chat && role !== undefined && isAgentRole(role) ? ROLE_ICON[role] : PANE_ICON[kind];
 }
 
 export function agentIconOf(agentRef: string | null | undefined): LucideIcon {
-  const role = agentRef == null ? undefined : canonicalAgentId(agentRef.replace(/^agent_/, ""));
+  const role = agentRef == null ? undefined : roleOf(agentRef.replace(/^agent_/, ""));
   return role !== undefined && isAgentRole(role) ? ROLE_ICON[role] : BotIcon;
 }

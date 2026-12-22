@@ -28,8 +28,8 @@ export * from "./agents/index";
 export * from "./plugin-data/index";
 export * from "./versions/index";
 export { CATALOG_CHECK, CATALOG_TOOLS, MCP_LOADING, SKILL_RESOURCE_KINDS, type CatalogCheckMode, type CatalogToolName, type McpLoading, type SkillResourceKind } from "./CatalogNames";
-export { AiApprovalDuration, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped } from "./ask/index";
-export type { AiAnswer, AiHeld } from "./ask/index";
+export { AiAnswerSchema, checkAnswer, AiApprovalDuration, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped } from "./ask/index";
+export type { AiAnswer, AiHeld, AiQuestionAsk } from "./ask/index";
 export type { ChatCallOptions, ChatRoute, EmbedRequest, IAiBinding, IAiDecider, IAiGenerator, IAiMedia, MediaRequest, MediaWireKind } from "./Execution";
 export { checkChat, chatOpenToolCallIds, unsupportedDecision, unsupportedEmbedding, unsupportedExtractions, unsupportedRerank, unsupportedWireMedia } from "./Execution";
 export type { MediaAnswer, MediaBytes, TranscribeRequest, TranscribeUpload } from "./MediaKinds";
@@ -69,10 +69,11 @@ export { McpErrorCode } from "./McpServers";
 export { WorkspaceFolderErrorCode } from "./WorkspaceFolders";
 export { FolderOrigin, FolderScope, SessionFolderMethod } from "./SessionFolders";
 export { ModelCatalogueErrorCode } from "./ModelCatalogueErrors";
-export { PromptErrorCode } from "./PromptErrors";
+export { PromptErrorCode, SYSTEM_PROMPT_BUILTIN_VERSION, SYSTEM_PROMPT_HISTORY_LIMIT, SYSTEM_PROMPT_MAX_BYTES, SystemPromptErrorCode, SystemPromptVersionSource } from "./PromptErrors";
 export { CommandFileErrorCode } from "./CommandFileErrors";
 export { InspectErrorCode } from "./Inspect";
 export { jsonCopy } from "./JsonCopy";
+export { yamlScalar, yamlText } from "./Yaml";
 export { BrowserActionKind, BrowserActionPhase, BrowserActionOutcome, BrowserReceiptKind, BrowserRefusalCode, BrowserUncertainCode, BrowserNavigationAuthorityKind, BrowserEngineKind, BrowserProfileMode, browserRestrictionVerdict, BrowserRestrictionRule, browserAllowedDomains, domainAllows, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches, browserNavigationAuthority, navigationAllows, browserControllerReference } from "@agent-harness/protocol/BrowserAutomation";
 export type { BrowserController, BrowserControllerIdentity, BrowserControllerRequest, BrowserAction, BrowserActionReceipt, BrowserSnapshotNode, BrowserCapture, BrowserCaptureRelease, BrowserControllerBootstrap, BrowserControllerReference, BrowserNavigationAuthority, BrowserCurrentPage, BrowserControllerRelay, BrowserControllerOperation } from "@agent-harness/protocol/BrowserAutomation";
 export { BrowserPageReleaseKind, browserPageRelease } from "@agent-harness/protocol/BrowserAutomation";
@@ -118,7 +119,7 @@ export { bedrockRuntimeClient } from "./bindings/bedrock/Binding";
 export { AiResolvedTextSettingsSchema, AiReasoningEffort } from "./generation/Settings";
 export { aiReasoningEffortFromStandard, aiReasoningEffortToStandard } from "./generation/Settings";
 export type { AiResolvedTextSettings, AiResolvedDecisionSettings, AiResolvedExtractionsSettings, AiResolvedRerankSettings } from "./generation/Settings";
-export { type AiTurn, AiTurnSchema, AiStopReason, AiUsageSchema } from "./generation";
+export { type AiTurn, type AiUsage, AiTurnSchema, AiStopReason, AiUsageSchema } from "./generation";
 export { textInTextOut } from "./models/Capabilities";
 export { isResolvedModel, parseProviderModel, providerModelAddress, resolvedAddress } from "./models/Catalogue";
 export { resolveAddress } from "./models/Lookup";
@@ -169,6 +170,8 @@ export {
   GuidanceOptionsSchema,
   HISTORY_STRATEGY,
   HistoryStrategySchema,
+  APPLY_CHECKPOINTS,
+  ApplyCheckpointsSchema,
   MEMORY_VISIBILITY,
   MemoryExtractOptionsSchema,
   MemoryRecallOptionsSchema,
@@ -176,11 +179,12 @@ export {
   MemoryVisibilitySchema,
   RECALL_SOURCES,
   RecallSourcesSchema,
+  CompactionOptionsSchema,
   SessionSummaryOptionsSchema,
   TitleOptionsSchema,
   TurnSummaryOptionsSchema,
 } from "./operations/Options";
-export type { HistoryStrategy, MemoryVisibility, RecallSources } from "./operations/Options";
+export type { ApplyCheckpoints, HistoryStrategy, MemoryVisibility, RecallSources } from "./operations/Options";
 export { DEFAULT_DELEGATION_REVIEW, DelegationReviewMode } from "./DelegationReview";
 export { FactLabelsSchema, MemoryLabelsMode, MemoryLabelsModeSchema } from "./MemoryLabels";
 export type { FactLabels } from "./MemoryLabels";

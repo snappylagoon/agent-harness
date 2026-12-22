@@ -4,7 +4,7 @@ import { OPERATIONS } from "@agent-harness/core/operations/Names";
 import { textInTextOut } from "@agent-harness/core/models/Capabilities";
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
-import { Summarize } from "@agent-harness/agent/default/nodes/Operations";
+import { Compact, Summarize } from "@agent-harness/agent/default/nodes/Operations";
 import { INVALID_OUTPUT_RETRIES } from "@agent-harness/agent/default/nodes/Summarize";
 import { conversationGraph } from "@agent-harness/agent/default/graphs/index";
 import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "@agent-harness/agent/default/Defaults";
@@ -298,8 +298,8 @@ describe("the compaction defaults are one set", () => {
 
   test("the conversation graph, a session type's graph and the registry agent keep the same recent turns and batches", () => {
     const conversation = nodeOf(conversationGraph(), OPERATIONS["summaries.session"].id);
-    const session = compactionNode({ operations: { summaries: { enabled: true } } }) as Summarize;
-    const registry = nodeOf(compactedLoop(), "compaction");
+    const session = (compactionNode({ operations: { summaries: { enabled: true } } }) as Compact).summarizer;
+    const registry = (compactedLoop().nodes.get("compaction") as Compact).summarizer;
     for (const node of [session, registry]) {
       expect([node.keepRecentTurns, node.keepRecentBatches]).toEqual([conversation.keepRecentTurns, conversation.keepRecentBatches]);
     }

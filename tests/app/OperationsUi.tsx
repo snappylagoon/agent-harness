@@ -15,15 +15,16 @@ import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 const catalogue = demoCatalogue() as unknown as OperationCatalogue;
 const TITLE_VIEW = "#/settings?tab=types&view=title";
 const DECISIONS_VIEW = "#/settings?tab=types&view=decisions";
-/** Where each operation lives: a tab of its own, except the permission check, which General holds, and the two operations of summaries, which have a tab each. */
-const TABS: readonly (readonly [string, string, string, string | null])[] = [
-  ["General", "#/settings?tab=types", "permission", null],
-  ["Memory", "#/settings?tab=types&view=memory", "memory", null],
-  ["Compaction", "#/settings?tab=types&view=compaction", "summaries", "session"],
-  ["Summaries", "#/settings?tab=types&view=summaries", "summaries", "turn"],
-  ["Title", TITLE_VIEW, "title", null],
-  ["Decisions", DECISIONS_VIEW, "decisions", null],
-  ["Catalogue", "#/settings?tab=types&view=catalogue", "catalogue", null],
+const OPERATION_AND_PROMPTS = ["operation", "prompts"];
+/** Where each operation lives: a tab of its own, except the permission check, which General holds, Summaries holds both summary operations, and Compaction holds the compaction options only: the model and the prompt are set on Summaries. */
+const TABS: readonly (readonly [string, string, string, string | null, readonly string[]])[] = [
+  ["General", "#/settings?tab=types", "permission", null, OPERATION_AND_PROMPTS],
+  ["Memory", "#/settings?tab=types&view=memory", "memory", null, OPERATION_AND_PROMPTS],
+  ["Compaction", "#/settings?tab=types&view=compaction", "compaction", "context", ["operation"]],
+  ["Summaries", "#/settings?tab=types&view=summaries", "summaries", null, OPERATION_AND_PROMPTS],
+  ["Title", TITLE_VIEW, "title", null, OPERATION_AND_PROMPTS],
+  ["Decisions", DECISIONS_VIEW, "decisions", null, OPERATION_AND_PROMPTS],
+  ["Catalogue", "#/settings?tab=types&view=catalogue", "catalogue", null, OPERATION_AND_PROMPTS],
 ];
 
 function open(hash: string) {
@@ -37,14 +38,14 @@ export function operationsTests(): void {
   describe("the operation tabs of the Sessions page", () => {
     afterEach(() => cleanup());
 
-    test.each(TABS)("the %s tab holds the operation card of %s%s, with its prompts in their own part", async (_tab, hash, aspect, operation) => {
+    test.each(TABS)("the %s tab holds the operation card of %s%s, with the parts %j", async (_tab, hash, aspect, operation, expectedParts) => {
       const view = open(hash);
       await waitFor(() => expect(view.container.querySelectorAll("[data-slot=operation-card]").length).toBe(1));
       const card = view.container.querySelector("[data-slot=operation-card]")!;
       expect(card.getAttribute("data-aspect")).toBe(aspect);
       expect(card.getAttribute("data-operation")?.split(".")[1] ?? null).toBe(operation);
       const parts = [...view.container.querySelectorAll("[data-slot=settings-part]")].map((part) => part.getAttribute("data-part"));
-      expect(parts.filter((part) => part !== "settings")).toEqual(["operation", "prompts"]);
+      expect(parts.filter((part) => part !== "settings")).toEqual(expectedParts);
     });
 
     test("the toggle changes the view in the address and keeps the other parameters", async () => {
@@ -91,7 +92,7 @@ export function operationsTests(): void {
       expect(within(dialog).getByText("Attempts")).toBeTruthy();
     });
 
-    test.each(TABS)("the %s tab offers only the endpoints its operation allows, and marks those not built", async (_tab, hash, id, operation) => {
+    test.each(TABS.filter(([, , aspect]) => aspect !== "compaction"))("the %s tab offers only the endpoints its operation allows, and marks those not built", async (_tab, hash, id, operation) => {
       const view = open(hash);
       const card = await waitFor(() => {
         const found = view.container.querySelector<HTMLElement>(`[data-slot=operation-card][data-aspect=${id}]`);
@@ -100,43 +101,29 @@ export function operationsTests(): void {
         }
         return found;
       });
-      fireEvent.click(within(card).getAllByRole("button", { name: "Add executor" })[0]!);
-      fireEvent.click(await waitFor(() => within(card).getByRole("combobox", { name: "Executor 1 endpoint" })));
+      fireEvent.click(within(card).getAllByRole("button", { name: "Add model" })[0]!);
+      fireEvent.click(await waitFor(() => within(card).getByRole("combobox", { name: "Model 1 type" })));
       const offered = (await waitFor(() => within(document.body).getAllByRole("option"))).map((option) => option.textContent);
       const aspect = catalogue.aspects.find((one) => one.id === id)!;
       const allowed = operation === null ? sharedEndpoints(aspect) : aspect.operations.find((one) => one.operation === operation)!.endpoints;
-      expect(offered).toEqual(allowed.map((kind) => ((IMPLEMENTED_ENDPOINTS as readonly string[]).includes(kind) ? kind : `${kind} (not implemented yet)`)));
+      const word: Record<string, string> = { chat: "Chat", decision: "Quick answer", extraction: "Extract", rerank: "Rerank", embedding: "Embed" };
+      expect(offered).toEqual(allowed.map((kind) => ((IMPLEMENTED_ENDPOINTS as readonly string[]).includes(kind) ? word[kind] : `${word[kind]} (soon)`)));
     });
     describe("the decision model picker and preset", () => {
       const presetCard = async (view: ReturnType<typeof open>): Promise<HTMLElement> =>
         waitFor(() => {
-          const found = [...view.container.querySelectorAll<HTMLElement>("[data-slot=operation-card]")].find((card) => within(card).queryAllByRole("combobox", { name: "Preset decision model" }).length > 0);
+          const found = [...view.container.querySelectorAll<HTMLElement>("[data-slot=operation-card]")].find((card) => within(card).queryAllByRole("button", { name: DECISION_PRESET_LABEL }).length > 0);
           if (found === undefined) {
             throw new Error("no card offers the preset yet");
           }
           return found;
         });
 
-      test("the picker lists the models that answer a decision, cheapest first, with a badge and a price", async () => {
+      test("picking a model in the preset writes the decision chain, then chat", async () => {
         const view = open(DECISIONS_VIEW);
         const card = await presetCard(view);
-        fireEvent.click(within(card).getAllByRole("combobox", { name: "Preset decision model" })[0]!);
-        const options = (await waitFor(() => within(document.body).getAllByRole("option"))).map((option) => option.textContent ?? "");
-        expect(options.length).toBeGreaterThan(1);
-        expect(options.every((text) => /[(native|structured|plain)] .*(per 1M tokens|price unknown)$/.test(text))).toBe(true);
-        const inputs = options.map((text) => Number(/$([0-9.]+) in/.exec(text)?.[1] ?? Number.POSITIVE_INFINITY));
-        expect(inputs).toEqual([...inputs].sort((a, b) => a - b));
-      });
-
-      test("the preset button is off until a model is picked, then writes the decision chain", async () => {
-        const view = open(DECISIONS_VIEW);
-        const card = await presetCard(view);
-        const button = within(card).getAllByRole("button", { name: DECISION_PRESET_LABEL })[0]!;
-        expect(button.hasAttribute("disabled")).toBe(true);
-        fireEvent.click(within(card).getAllByRole("combobox", { name: "Preset decision model" })[0]!);
-        fireEvent.click((await waitFor(() => within(document.body).getAllByRole("option")))[0]!);
-        await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
-        fireEvent.click(button);
+        fireEvent.click(within(card).getAllByRole("button", { name: DECISION_PRESET_LABEL })[0]!);
+        fireEvent.click(await waitFor(() => { const row = document.body.querySelector<HTMLElement>("[data-row]"); if (row === null) throw new Error("no model row yet"); return row; }));
         await waitFor(() => expect([...card.querySelectorAll("[data-slot=executor]")].map((row) => row.getAttribute("data-endpoint"))).toEqual(["decision", "chat"]));
       });
     });

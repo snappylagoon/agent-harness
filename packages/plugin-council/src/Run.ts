@@ -1,4 +1,4 @@
-import type { AiQuestionAsk } from "@agent-harness/core/ask/index";
+import type { AiQuestionAsk } from "@agent-harness/core";
 import { DEFAULT_WRAP_UP_SECONDS } from "./Config";
 import type { Member, Preset } from "./Config";
 

@@ -30,7 +30,6 @@ import * as providersOpenrouter from "@agent-harness/plugin-providers/Openrouter
 import * as promptsDirectory from "@agent-harness/plugin-prompts/Directory";
 import * as promptsTools from "@agent-harness/plugin-prompts/Tools";
 import * as secretsDb from "@agent-harness/plugin-secrets/Db";
-import * as secretsGateway from "@agent-harness/plugin-secrets/Gateway";
 import * as secrets from "@agent-harness/plugin-secrets";
 import * as seamAccess from "@agent-harness/plugin-seams/Access";
 import * as seamEmbedding from "@agent-harness/plugin-seams/Embedding";
@@ -77,6 +76,7 @@ import * as traceArchive from "@agent-harness/plugin-trace/Archive";
 import { WorkerId, findWorker } from "@agent-harness/core/Workers";
 import type { HostExtractorsRow } from "@agent-harness/host";
 import * as libsql from "storage-mikro-libsql";
+import { LOCAL_MODULES } from "./LocalModules";
 
 export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-auth/Auth": auth,
@@ -111,7 +111,6 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-prompts/Directory": promptsDirectory,
   "@agent-harness/plugin-prompts/Tools": promptsTools,
   "@agent-harness/plugin-secrets/Db": secretsDb,
-  "@agent-harness/plugin-secrets/Gateway": secretsGateway,
   "@agent-harness/plugin-secrets": secrets,
   "@agent-harness/plugin-seams/Access": seamAccess,
   "@agent-harness/plugin-seams/Embedding": seamEmbedding,
@@ -156,6 +155,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-tools/Runtime": toolsRuntime,
   "@agent-harness/plugin-trace/Archive": traceArchive,
   "storage-mikro-libsql": libsql,
+  ...LOCAL_MODULES,
 };
 
 export function isCompiled(url: string = import.meta.url): boolean {

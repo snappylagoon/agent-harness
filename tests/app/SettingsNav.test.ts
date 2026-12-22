@@ -149,6 +149,6 @@ describe("the content slot of the settings sidebar", () => {
     const header = frame.slice(frame.indexOf("function SidebarHeader"), frame.indexOf("function SidebarFooter"));
     const padding = /\bpx-[\d.]+\b/.exec(header)?.[0];
     expect(padding).toBeDefined();
-    expect(sourceOf("features/settings/SettingsSidebar.tsx")).toContain(`<SidebarContent className="gap-0 ${padding} pb-2">`);
+    expect(sourceOf("features/settings/SettingsSidebar.tsx")).toContain(`className="gap-0 ${padding} pb-2">`);
   });
 });

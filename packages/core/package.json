@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./operations/Options": "./src/operations/Options.ts",
     "./Commands": "./src/Commands.ts",
     "./Async": "./src/Async.ts",
     "./BrowserProfileRevision": "./src/BrowserProfileRevision.ts",
@@ -14,6 +15,7 @@
     "./BrowserInput": "./src/BrowserInput.ts",
     "./SkillOrigin": "./src/SkillOrigin.ts",
     "./ErrorCodes": "./src/ErrorCodes.ts",
+    "./PromptErrors": "./src/PromptErrors.ts",
     "./SessionFolders": "./src/SessionFolders.ts",
     "./Issues": "./src/Issues.ts",
     "./ContextReferenceKind": "./src/ContextReferenceKind.ts",

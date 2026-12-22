@@ -177,9 +177,93 @@ function aspectSchema(aspect: AspectId): z.ZodType {
   }).readonly();
 }
 
+export const COMPACTION_OPTION_FIELDS = [
+  "strategy",
+  "window_tokens",
+  "summarize_over_tokens",
+  "keep_recent_turns",
+  "over_ratio",
+  "keep_recent_batches",
+] as const;
+
+type Loose = Record<string, unknown>;
+
+function isLoose(value: unknown): value is Loose {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Moves the compaction fields from an old options object to the new one: the new value wins. Returns [oldRest, newOptions]. */
+function moveCompactionFields(from: unknown, to: unknown): [unknown, unknown] {
+  if (!isLoose(from)) {
+    return [from, to];
+  }
+  const rest: Loose = { ...from };
+  const target: Loose = isLoose(to) ? { ...to } : {};
+  let moved = false;
+  for (const field of COMPACTION_OPTION_FIELDS) {
+    if (field in rest) {
+      if (!(field in target) && rest[field] !== null && rest[field] !== undefined) {
+        target[field] = rest[field];
+      }
+      delete rest[field];
+      moved = true;
+    }
+  }
+  if (!moved) {
+    return [from, to];
+  }
+  return [Object.keys(rest).length === 0 ? undefined : rest, target];
+}
+
+function withOptions(holder: Loose, options: unknown): Loose {
+  const { options: _old, ...others } = holder;
+  return options === undefined ? others : { ...others, options };
+}
+
+/**
+ * Read fallback: older stored settings kept the compaction fields under `summaries`.
+ * Returns a copy where they sit under `compaction` (aspect to aspect, session to context). The new key wins. The input stays unchanged.
+ */
+export function compactionFromLegacy(operations: unknown): unknown {
+  if (!isLoose(operations) || !isLoose(operations.summaries)) {
+    return operations;
+  }
+  const summaries = operations.summaries;
+  const sessionOld = isLoose(summaries.operations) ? summaries.operations.session : undefined;
+  const hasAspectOld = isLoose(summaries.options) && COMPACTION_OPTION_FIELDS.some((f) => f in (summaries.options as Loose));
+  const hasSessionOld = isLoose(sessionOld) && isLoose(sessionOld.options) && COMPACTION_OPTION_FIELDS.some((f) => f in (sessionOld.options as Loose));
+  if (!hasAspectOld && !hasSessionOld) {
+    return operations;
+  }
+  const compaction: Loose = isLoose(operations.compaction) ? { ...operations.compaction } : {};
+  let newSummaries: Loose = { ...summaries };
+  if (hasAspectOld) {
+    const [rest, target] = moveCompactionFields(summaries.options, compaction.options);
+    newSummaries = withOptions(newSummaries, rest);
+    compaction.options = target;
+  }
+  if (hasSessionOld) {
+    const session = sessionOld as Loose;
+    const compactionOps: Loose = isLoose(compaction.operations) ? { ...compaction.operations } : {};
+    const context: Loose = isLoose(compactionOps.context) ? { ...compactionOps.context } : {};
+    const [rest, target] = moveCompactionFields(session.options, context.options);
+    context.options = target;
+    compactionOps.context = context;
+    compaction.operations = compactionOps;
+    const newSession = withOptions(session, rest);
+    const ops = { ...(summaries.operations as Loose), session: newSession };
+    newSummaries = { ...newSummaries, operations: ops };
+  }
+  return { ...operations, summaries: newSummaries, compaction };
+}
+
+function operationsPreprocess(value: unknown): unknown {
+  return compactionFromLegacy(dropNulls(value));
+}
+
 export const OperationsSettingsSchema = z
   .preprocess(
-    dropNulls,
+    operationsPreprocess,
     z.strictObject({
       model: z.string().min(1).optional(),
       ...Object.fromEntries(ASPECT_IDS.map((aspect) => [aspect, aspectSchema(aspect).optional()])),
@@ -210,7 +294,8 @@ type LooseCommon = CommonOperationSettings<Record<string, unknown>>;
 
 export function operationSettings<I extends OperationId>(settings: OperationsSettings | undefined, id: I): EffectiveOperation<I> {
   const entry = OPERATIONS[id];
-  const aspect = (settings?.[entry.aspect as AspectId] ?? {}) as LooseCommon & { readonly operations?: Readonly<Record<string, LooseCommon>> };
+  const source = id === OPERATIONS["compaction.context"].id ? (compactionFromLegacy(settings) as OperationsSettings | undefined) : settings;
+  const aspect = (source?.[entry.aspect as AspectId] ?? {}) as LooseCommon & { readonly operations?: Readonly<Record<string, LooseCommon>> };
   const own = aspect.operations?.[entry.operation] ?? {};
   const enabled = aspect.enabled === false ? false : (own.enabled ?? (entry.inherits ? aspect.enabled : undefined) ?? entry.enabled);
   return {

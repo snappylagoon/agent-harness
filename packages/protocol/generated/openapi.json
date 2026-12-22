@@ -83,6 +83,9 @@
       "name": "prompts"
     },
     {
+      "name": "system_prompt"
+    },
+    {
       "name": "commands"
     },
     {
@@ -20099,8 +20102,30 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "The last depth read, as a string",
+              "description": "The last depth read, as a string: with order asc the page starts after it, with order desc the page ends before it",
               "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "asc (the default) reads from the oldest turn; desc reads the newest turns first, one page at a time, and the items of a page are still oldest first",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "lean",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "true: a tool call whose result its tool message repeats exactly has `call.result` null (the reader takes it from the message), and a tool result longer than 1024 characters is clipped to them with `output_bytes` set to its full size; turns.get has every result whole. Most of the bytes of a tool-heavy turn",
+              "type": "boolean"
             }
           },
           {
@@ -24704,6 +24729,187 @@
                     },
                     "data": {
                       "$ref": "#/components/schemas/TranscriptTurn"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: turn_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "turn_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/sessions/{session_id}/turns/{turn_id}/tool-results": {
+      "post": {
+        "operationId": "turns_tool_results",
+        "summary": "The whole results of some tool calls of a turn, by tool use id: what a lean transcript read clipped",
+        "tags": [
+          "turns"
+        ],
+        "x-method": "turns.tool_results",
+        "x-transport": "rest",
+        "x-scope": "sessions:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "turn_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tool_use_ids": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "tool_use_ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "tool_use_id": {
+                                "type": "string"
+                              },
+                              "output": {
+                                "type": "string"
+                              },
+                              "is_error": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "tool_use_id",
+                              "output",
+                              "is_error"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -46089,6 +46295,643 @@
             },
             "x-error-codes": [
               "version_record_failed"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/system_prompt": {
+      "get": {
+        "operationId": "system_prompt_get",
+        "summary": "The system prompt in force: the built-in text, the replacement file, the addition file and the text the model gets",
+        "tags": [
+          "system_prompt"
+        ],
+        "x-method": "system_prompt.get",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "builtin": {
+                          "type": "string",
+                          "description": "The prompt the program ships (`config/system_prompt.md`); empty when the host has none"
+                        },
+                        "replacement": {
+                          "description": "The text of `system_prompt.md` in the host's system prompt folder, which replaces the built-in one; null when there is no such file",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "addition": {
+                          "description": "The text of `system_prompt.append.md`, which is added after the prompt; null when there is no such file",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "effective": {
+                          "type": "string",
+                          "description": "The text the model gets as its system prompt: the replacement or else the built-in text, then the addition"
+                        },
+                        "writable": {
+                          "type": "boolean",
+                          "description": "True when the host has a system prompt folder, so `system_prompt.set` and `system_prompt.reset` can write"
+                        },
+                        "revision": {
+                          "type": "string",
+                          "description": "A hash of the two files as they are; pass it as `expected_revision` to refuse a write over a change made meanwhile"
+                        },
+                        "versions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "description": "The number of the version: counts up with every save that changed a text, and a number is never used twice"
+                              },
+                              "at": {
+                                "type": "string",
+                                "description": "When the version was saved (ISO 8601)"
+                              },
+                              "source": {
+                                "type": "string",
+                                "description": "What saved it: `app`"
+                              },
+                              "replacement": {
+                                "description": "The replacement text at that version; null when there was no replacement file",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "addition": {
+                                "description": "The addition text at that version; null when there was no addition file",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "at",
+                              "source",
+                              "replacement",
+                              "addition"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The last 8 versions of the two texts, newest first. Every save that changes a text adds one; the ninth drops the oldest. Built-in (both texts null) is not listed: it is always there. Restore one by passing its two texts to `system_prompt.set`"
+                        }
+                      },
+                      "required": [
+                        "builtin",
+                        "replacement",
+                        "addition",
+                        "effective",
+                        "writable",
+                        "revision",
+                        "versions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "put": {
+        "operationId": "system_prompt_set",
+        "summary": "Write the replacement file and/or the addition file of the system prompt. A key left out stays as it is; null or blank text removes that file. A save that changes a text adds a version to `versions`. The next message of every session reads it",
+        "tags": [
+          "system_prompt"
+        ],
+        "x-method": "system_prompt.set",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "replacement": {
+                    "description": "The whole prompt, in place of the built-in text",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "addition": {
+                    "description": "Text added after the prompt (the common case)",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "expected_revision": {
+                    "description": "The `revision` the caller read: when the files now differ, the write is `version_conflict`. Left out, the last write wins",
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "builtin": {
+                          "type": "string",
+                          "description": "The prompt the program ships (`config/system_prompt.md`); empty when the host has none"
+                        },
+                        "replacement": {
+                          "description": "The text of `system_prompt.md` in the host's system prompt folder, which replaces the built-in one; null when there is no such file",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "addition": {
+                          "description": "The text of `system_prompt.append.md`, which is added after the prompt; null when there is no such file",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "effective": {
+                          "type": "string",
+                          "description": "The text the model gets as its system prompt: the replacement or else the built-in text, then the addition"
+                        },
+                        "writable": {
+                          "type": "boolean",
+                          "description": "True when the host has a system prompt folder, so `system_prompt.set` and `system_prompt.reset` can write"
+                        },
+                        "revision": {
+                          "type": "string",
+                          "description": "A hash of the two files as they are; pass it as `expected_revision` to refuse a write over a change made meanwhile"
+                        },
+                        "versions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "description": "The number of the version: counts up with every save that changed a text, and a number is never used twice"
+                              },
+                              "at": {
+                                "type": "string",
+                                "description": "When the version was saved (ISO 8601)"
+                              },
+                              "source": {
+                                "type": "string",
+                                "description": "What saved it: `app`"
+                              },
+                              "replacement": {
+                                "description": "The replacement text at that version; null when there was no replacement file",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "addition": {
+                                "description": "The addition text at that version; null when there was no addition file",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "at",
+                              "source",
+                              "replacement",
+                              "addition"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The last 8 versions of the two texts, newest first. Every save that changes a text adds one; the ninth drops the oldest. Built-in (both texts null) is not listed: it is always there. Restore one by passing its two texts to `system_prompt.set`"
+                        }
+                      },
+                      "required": [
+                        "builtin",
+                        "replacement",
+                        "addition",
+                        "effective",
+                        "writable",
+                        "revision",
+                        "versions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "409": {
+            "description": "Error: version_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "version_conflict"
+            ]
+          },
+          "422": {
+            "description": "Error: system_prompt_invalid, system_prompt_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "system_prompt_invalid",
+              "system_prompt_too_large"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: system_prompt_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "system_prompt_not_configured"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "operationId": "system_prompt_reset",
+        "summary": "Remove the replacement file, so the built-in prompt is used again (the addition file stays; no file is no error)",
+        "tags": [
+          "system_prompt"
+        ],
+        "x-method": "system_prompt.reset",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "builtin": {
+                          "type": "string",
+                          "description": "The prompt the program ships (`config/system_prompt.md`); empty when the host has none"
+                        },
+                        "replacement": {
+                          "description": "The text of `system_prompt.md` in the host's system prompt folder, which replaces the built-in one; null when there is no such file",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "addition": {
+                          "description": "The text of `system_prompt.append.md`, which is added after the prompt; null when there is no such file",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "effective": {
+                          "type": "string",
+                          "description": "The text the model gets as its system prompt: the replacement or else the built-in text, then the addition"
+                        },
+                        "writable": {
+                          "type": "boolean",
+                          "description": "True when the host has a system prompt folder, so `system_prompt.set` and `system_prompt.reset` can write"
+                        },
+                        "revision": {
+                          "type": "string",
+                          "description": "A hash of the two files as they are; pass it as `expected_revision` to refuse a write over a change made meanwhile"
+                        },
+                        "versions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "description": "The number of the version: counts up with every save that changed a text, and a number is never used twice"
+                              },
+                              "at": {
+                                "type": "string",
+                                "description": "When the version was saved (ISO 8601)"
+                              },
+                              "source": {
+                                "type": "string",
+                                "description": "What saved it: `app`"
+                              },
+                              "replacement": {
+                                "description": "The replacement text at that version; null when there was no replacement file",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "addition": {
+                                "description": "The addition text at that version; null when there was no addition file",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "at",
+                              "source",
+                              "replacement",
+                              "addition"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The last 8 versions of the two texts, newest first. Every save that changes a text adds one; the ninth drops the oldest. Built-in (both texts null) is not listed: it is always there. Restore one by passing its two texts to `system_prompt.set`"
+                        }
+                      },
+                      "required": [
+                        "builtin",
+                        "replacement",
+                        "addition",
+                        "effective",
+                        "writable",
+                        "revision",
+                        "versions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: system_prompt_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "system_prompt_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: system_prompt_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "system_prompt_not_configured"
             ]
           }
         }
@@ -88207,6 +89050,9 @@
           "speech_session_not_found",
           "state_not_settable",
           "switch_busy",
+          "system_prompt_invalid",
+          "system_prompt_not_configured",
+          "system_prompt_too_large",
           "task_folder_missing",
           "task_folder_required",
           "tenant_required",
@@ -89582,6 +90428,11 @@
               },
               "is_error": {
                 "type": "boolean"
+              },
+              "output_bytes": {
+                "description": "Set only when `output` was clipped (a lean transcript read): the size of the whole output in bytes. turns.get has it whole.",
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": [
@@ -90222,6 +91073,40 @@
               "path",
               "from",
               "to"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "compaction_failed"
+              },
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "before_message_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The compaction failed just before this message; null when nothing was sent after it."
+              }
+            },
+            "required": [
+              "kind",
+              "code",
+              "message",
+              "before_message_id"
             ],
             "additionalProperties": false
           },

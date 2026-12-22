@@ -13,7 +13,7 @@ import {
 import { AiStopReasonSchema } from "@agent-harness/core/generation/index";
 import type { AiUsage } from "@agent-harness/core/generation/index";
 import type { AiContent } from "@agent-harness/core/Messages";
-import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 import { AiToolErrorSchema } from "../tools/Contract";
 import { AiDecimalSchema } from "./Money";
 import { AiCatalogSelectedExtension } from "./Catalog";
@@ -244,6 +244,24 @@ export const AiSummarizedExtension = defineExtension(SUMMARIZED_EXTENSION, {
 export const AiSummarizedSchema = AiSummarizedExtension.schema;
 export type AiSummarized = z.infer<typeof AiSummarizedSchema>;
 
+/**
+ * A fact: the context now shows a stored summary in place of the messages it names. `activeSummaryId` is a
+ * checkpoint id (the sessions summary table) or the id of an in-transcript AiSummarized summary message; it is null for
+ * a record that only shrinks tool results. `shrunkToolUseIds` are the tool results cut to fit.
+ */
+export const AiContextCompactedExtension = defineExtension(CONTEXT_COMPACTED_EXTENSION, {
+  node: z.string().min(1),
+  activeSummaryId: z.string().min(1).nullable().default(null),
+  covers: z.array(z.string()).readonly().default(() => []),
+  tokensBefore: z.number().int().min(0),
+  tokensAfter: z.number().int().min(0),
+  shrunkToolUseIds: z.array(z.string()).readonly().default(() => []),
+  dedupedSkills: z.boolean().default(false),
+  address: z.string().min(1).optional(),
+});
+export const AiContextCompactedSchema = AiContextCompactedExtension.schema;
+export type AiContextCompacted = z.infer<typeof AiContextCompactedSchema>;
+
 export const AiSummaryFailedExtension = defineExtension(SUMMARY_FAILED_EXTENSION, {
   node: z.string().min(1),
   code: z.string(),
@@ -331,6 +349,9 @@ export function hiddenIds(messages: Iterable<AiMessage>): ReadonlySet<string> {
       for (const summary of aiMessageExtensions(message, AiSummarizedExtension)) {
         summary.covers.forEach((id) => found.add(id));
       }
+      for (const compacted of aiMessageExtensions(message, AiContextCompactedExtension)) {
+        compacted.covers.forEach((id) => found.add(id));
+      }
     }
   }
   return found;
@@ -346,6 +367,22 @@ export function summariesOf(messages: Iterable<AiMessage>): Map<string, AiSummar
     }
   }
   return found;
+}
+
+/** The compactions of a transcript, oldest first. */
+export function compactionsOf(messages: Iterable<AiMessage>): AiContextCompacted[] {
+  const found: AiContextCompacted[] = [];
+  for (const message of messages) {
+    if (message.role === STEP) {
+      found.push(...aiMessageExtensions(message, AiContextCompactedExtension));
+    }
+  }
+  return found;
+}
+
+/** The tool results the compactions cut, by tool use id. */
+export function shrunkToolUseIdsOf(messages: Iterable<AiMessage>): ReadonlySet<string> {
+  return new Set(compactionsOf(messages).flatMap((one) => one.shrunkToolUseIds));
 }
 
 export function requestAnsweredBy(messages: readonly AiMessage[], assistantId: string): AiRepairRequested | null {

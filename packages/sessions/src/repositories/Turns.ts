@@ -134,5 +134,8 @@ export interface ISessionTurnRepository {
 
   onTimelinePage(timelineId: string, options: { readonly afterDepth: number; readonly limit: number }): Promise<{ readonly turns: readonly SessionTurn[]; readonly more: boolean }>;
 
+  /** The newest `limit` turns whose depth is below `beforeDepth` (all of them when null), oldest first; `more` says an older turn is left. */
+  onTimelineBefore(timelineId: string, options: { readonly beforeDepth: number | null; readonly limit: number }): Promise<{ readonly turns: readonly SessionTurn[]; readonly more: boolean }>;
+
   tailOfTimeline(timelineId: string, limit: number): Promise<readonly SessionTurn[]>;
 }

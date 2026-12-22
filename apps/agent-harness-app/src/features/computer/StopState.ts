@@ -28,7 +28,7 @@ const grantOf = (status: StopStatus | null): StopGrant | null => {
   return g && g.state === ComputerConsentState.Approved ? { id: g.id, sessionId: g.sessionId, revision: g.revision, mode: g.mode } : null;
 };
 
-const shown = (status: StopStatus, grant: StopGrant): ComputerStopState =>
+const observedState = (status: StopStatus, grant: StopGrant): ComputerStopState =>
   status.target?.phase === ComputerTargetPhase.AwaitingPerson
     ? { phase: ComputerStopPhase.AwaitingPerson, grant, targetId: status.target.id, reason: status.target.reason ?? ComputerTargetReason.UserTakeover }
     : { phase: ComputerStopPhase.Active, grant };
@@ -39,7 +39,7 @@ export function nextComputerStopState(state: ComputerStopState, event: ComputerS
       const grant = grantOf(event.status);
       if (grant === null) return IDLE_STOP_STATE;
       if (state.phase === ComputerStopPhase.Revoking) return { phase: ComputerStopPhase.Revoking, grant };
-      return shown(event.status!, grant);
+      return observedState(event.status!, grant);
     }
     case ComputerStopEventKind.StopRequested:
       return state.phase === ComputerStopPhase.Active || state.phase === ComputerStopPhase.AwaitingPerson || state.phase === ComputerStopPhase.RevokeFailed

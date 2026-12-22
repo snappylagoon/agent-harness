@@ -10,7 +10,7 @@ import { TraceCollapsible, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceT
 import { TurnStage } from "../../feed/TurnStage";
 import type { ToolView } from "../../feed/Reducer";
 import { ActiveSource, describeActiveTurnLabel, describeTurnStatus, formatActiveTurnLabel, formatTurnStatus } from "../../feed/TurnStatus";
-import { Placement, WorkPhase, activityOf, activityText, sectionSpanOf, turnSpinnerStatus } from "../../feed/TurnWork";
+import { WorkPhase, activityOf, foldedAt, activityText, sectionSpanOf, turnSpinnerStatus } from "../../feed/TurnWork";
 import type { WorkSpan } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
@@ -189,13 +189,10 @@ export function WorkLayout({
     );
   }
   const working = work.phase === WorkPhase.Working;
-  const foldedAt = (index: number): boolean => {
-    const placement = work.placements[index];
-    return placement === Placement.Drawer || (working && placement === Placement.Final);
-  };
+  const isFolded = (index: number): boolean => foldedAt(work, index);
   const chunks: { readonly at: number; readonly nodes: ReactNode[] }[] = [];
   nodes.forEach((node, index) => {
-    if (!foldedAt(index)) return;
+    if (!isFolded(index)) return;
     const last = chunks[chunks.length - 1];
     const step = <Fragment key={index}>{node}</Fragment>;
     if (last !== undefined && last.at + last.nodes.length === index) last.nodes.push(step);
@@ -225,7 +222,7 @@ export function WorkLayout({
   return (
     <>
       {nodes.map((node, index) =>
-        foldedAt(index) ? (
+        isFolded(index) ? (
           drawerAt.get(index) ?? null
         ) : (
           <Fragment key={`outside-${index}`}>{node}</Fragment>

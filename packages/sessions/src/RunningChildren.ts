@@ -1,3 +1,5 @@
+import { agentSessionStateOf } from "./AgentSessionState";
+import type { AgentSessionState } from "./AgentSessionState";
 import { SessionState, sessionTurnStateTerminal } from "./records";
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
@@ -11,4 +13,46 @@ export async function runningChildren(uow: ISessionUnitOfWork, parentId: string)
     running.push({ session_id: child.id, agent: child.agentRef, turn_id: turn.id, state: turn.state });
   }
   return running;
+}
+
+export type ChildLine = {
+  readonly sessionId: string;
+  readonly agent: string;
+  readonly state: AgentSessionState;
+  readonly startedAt: Date | null;
+  readonly jobId: string | null;
+};
+
+export async function listRunningChildren(uow: ISessionUnitOfWork, parentId: string): Promise<readonly ChildLine[]> {
+  const jobs = await uow.jobs.listBySession(parentId);
+  const lines: ChildLine[] = [];
+  for (const child of await uow.sessions.childrenOf(parentId)) {
+    if (child.state !== SessionState.Active && child.state !== SessionState.Suspended) continue;
+    const turn = await uow.turns.current(child.id);
+    if (turn === null || sessionTurnStateTerminal(turn.state)) continue;
+    lines.push({
+      sessionId: child.id,
+      agent: child.agentRef,
+      state: agentSessionStateOf({ currentTurn: turn, lastTurn: null, job: null }),
+      startedAt: turn.startedAt ?? child.createdAt,
+      jobId: jobs.find((job) => job.childSessionId === child.id)?.id ?? null,
+    });
+  }
+  return lines;
+}
+
+export function agoText(from: Date | null, now: Date): string {
+  if (from === null) return "start time unknown";
+  const seconds = Math.max(0, Math.floor((now.getTime() - from.getTime()) / 1000));
+  if (seconds < 60) return "started just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `started ${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `started ${hours}h ago` : `started ${Math.floor(hours / 24)}d ago`;
+}
+
+export function childListText(lines: readonly ChildLine[], now: Date): string {
+  if (lines.length === 0) return "Sub-agents (0): none is running.";
+  const rows = lines.map((line) => `  ${line.sessionId}  ·  ${line.agent}  ·  ${line.state}  ·  ${agoText(line.startedAt, now)}${line.jobId === null ? "" : `  ·  job ${line.jobId}`}`);
+  return [`Sub-agents (${lines.length}):`, ...rows].join("\n");
 }

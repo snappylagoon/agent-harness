@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen, Play } from "lucide-react";
+import { FolderOpen, Play, TerminalIcon } from "lucide-react";
 import type { MethodResult } from "@agent-harness/client-sdk";
 import { hasDefaultSound, HOOK_SOUND_CHANNELS, HookSound, NotificationKind, playsSoundWhenFocused, selectedHookSound, SESSION_HOOK_NOTICES, SOUND_WHEN_FOCUSED_CHANNEL, type SessionHookNotice } from "@agent-harness/protocol/NotificationKinds";
 
 import { Button } from "@/components/ui/button";
 import { ChoiceSelect } from "@/components/ui/choice-select";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -100,11 +101,7 @@ function ScriptEditor({ row }: { row: ScriptRow }) {
     onSuccess: (next) => cache.setQueryData(keys.notifications.hookScripts, next),
   });
   return (
-    <details className="text-sm">
-      <summary className="w-fit cursor-pointer text-muted-foreground">
-        {row.script === null ? "Add script" : "Script settings"}
-        {row.lastRun === null ? "" : ` · ${RUN_LABEL[row.lastRun.status]}`}
-      </summary>
+    <Disclosure icon={TerminalIcon} title={row.script === null ? "Add script" : "Script"} hint={row.lastRun === null ? undefined : RUN_LABEL[row.lastRun.status]}>
       <form className="mt-2 grid gap-2" onSubmit={(event) => {
         event.preventDefault();
         save.mutate({ executable: executable.trim(), args: args === "" ? [] : args.split(/\r?\n/) });
@@ -123,7 +120,7 @@ function ScriptEditor({ row }: { row: ScriptRow }) {
         </div>
         {save.error ? <p role="alert" className="text-destructive">{save.error.message}</p> : null}
       </form>
-    </details>
+    </Disclosure>
   );
 }
 

@@ -14,7 +14,7 @@ export type OperationsSettings = Partial<Record<AspectId, AspectSettings>>;
 
 export const SMALL_SUMMARIZE_OVER_TOKENS = 2_000;
 
-const ALL_ASPECTS: readonly AspectId[] = ["title", "memory", "decisions", "permission", "summaries", "catalogue"];
+const ALL_ASPECTS: readonly AspectId[] = ["title", "memory", "decisions", "permission", "summaries", "compaction", "catalogue"];
 
 const decisionChain = (): readonly Record<string, unknown>[] => [{ endpoint: Decision, model: BEDROCK_MODELS.Haiku55 }, { endpoint: Chat }];
 
@@ -26,7 +26,8 @@ export const aspect: Record<AspectId, () => AspectSettings> = {
   }),
   decisions: () => ({ enabled: true, executors: decisionChain() }),
   permission: () => ({ enabled: true, executors: decisionChain() }),
-  summaries: () => ({ enabled: true, options: { summarize_over_tokens: SMALL_SUMMARIZE_OVER_TOKENS } }),
+  summaries: () => ({ enabled: true }),
+  compaction: () => ({ options: { summarize_over_tokens: SMALL_SUMMARIZE_OVER_TOKENS } }),
   catalogue: () => ({ enabled: true, executors: decisionChain() }),
 };
 

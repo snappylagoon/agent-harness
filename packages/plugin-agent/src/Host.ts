@@ -20,11 +20,11 @@ import type { AiAgentConfigInput } from "@agent-harness/agent/Agent";
 import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
 import { defaultGraph } from "@agent-harness/agent/default/graphs/index";
 import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO } from "@agent-harness/agent/default/Defaults";
-import { GENERATE, Summarize } from "@agent-harness/agent/default/nodes/index";
+import { Compact, GENERATE } from "@agent-harness/agent/default/nodes/index";
 import type { AiTokenCounter } from "@agent-harness/core/Tokens";
 import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/harness/Internal";
-import { OPERATIONS } from "@agent-harness/core";
-import type { McpLoading } from "@agent-harness/core";
+import { APPLY_CHECKPOINTS, OPERATIONS } from "@agent-harness/core";
+import type { ApplyCheckpoints, McpLoading } from "@agent-harness/core";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { AiPromptSchema } from "@agent-harness/core/Prompt";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
@@ -118,18 +118,22 @@ export interface IRegistryCompaction {
   readonly keepRecentTurns?: number;
   readonly keepRecentBatches?: number | null;
   readonly counter?: AiTokenCounter | null;
+  readonly pruneToolOutputs?: boolean;
+  readonly applyCheckpoints?: ApplyCheckpoints;
 }
 
 export function compactedLoop(compaction: IRegistryCompaction = {}): AiGraph {
   return defaultGraph()
     .before(
       GENERATE,
-      new Summarize({
+      new Compact({
         overRatio: compaction.overRatio ?? OVER_RATIO,
         over: compaction.over ?? null,
         keepRecentTurns: compaction.keepRecentTurns ?? KEEP_RECENT_TURNS,
         keepRecentBatches: compaction.keepRecentBatches === undefined ? KEEP_RECENT_BATCHES : compaction.keepRecentBatches,
         counter: compaction.counter ?? null,
+        pruneToolOutputs: compaction.pruneToolOutputs ?? false,
+        applyCheckpoints: compaction.applyCheckpoints ?? APPLY_CHECKPOINTS.OnThreshold,
         name: "compaction",
       }),
     )

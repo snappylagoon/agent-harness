@@ -309,8 +309,11 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.children": async (c, p) => pageOf(await c.host.listSubAgentSessions({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
   "sessions.timelines": (c, p) => c.host.listTimelines({ caller: who(c), sessionId: p.sessionId }),
   "sessions.transcript": async (c, p) => {
-    const out = await c.host.getTranscript({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId, afterDepth: afterDepthOf(p.cursor), limit: p.limit });
-    return { timeline: out.timeline, items: out.items.map(transcriptTurnView), nextCursor: out.nextAfterDepth === null ? null : String(out.nextAfterDepth) };
+    const depth = afterDepthOf(p.cursor);
+    const newest = p.order === "desc";
+    const out = await c.host.getTranscript({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId, ...(newest ? { newestFirst: true, beforeDepth: depth ?? null } : { afterDepth: depth }), limit: p.limit });
+    const next = newest ? out.nextBeforeDepth : out.nextAfterDepth;
+    return { timeline: out.timeline, items: out.items.map((item) => transcriptTurnView(item, { lean: p.lean === true })), nextCursor: next === null ? null : String(next) };
   },
   "sessions.summaries.list": (c, p) => c.host.listSummaries({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId }),
   "sessions.workspace.get": (c, p) => c.host.sessionWorkspace({ caller: who(c), sessionId: p.sessionId }),
@@ -471,6 +474,9 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "prompts.get": (c, p) => c.host.getPrompt(p.id),
   "prompts.set": (c, p) => c.host.setPrompt({ id: p.id, text: p.text, ...(p.expectedRevision === undefined ? {} : { expectedRevision: p.expectedRevision }), ...(p.note === undefined ? {} : { note: p.note }), caller: who(c) }),
   "prompts.reset": (c, p) => c.host.resetPrompt(p.id, who(c)),
+  "system_prompt.get": (c) => c.host.getSystemPrompt(),
+  "system_prompt.set": (c, p) => c.host.setSystemPrompt({ ...(p.replacement === undefined ? {} : { replacement: p.replacement }), ...(p.addition === undefined ? {} : { addition: p.addition }), ...(p.expectedRevision === undefined ? {} : { expectedRevision: p.expectedRevision }) }),
+  "system_prompt.reset": (c) => c.host.resetSystemPrompt(),
   "marketplace.list": (c) => c.host.marketplaceList(),
   "marketplace.inspect": (c, p) => c.host.marketplaceInspect({ kind: p.kind, ref: p.ref }),
   "marketplace.add": (c, p) => c.host.marketplaceAdd({ kind: p.kind, ref: p.ref, scope: p.scope, trusted: p.trusted }),
@@ -478,6 +484,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "marketplace.remove": (c, p) => c.host.marketplaceRemove({ kind: p.kind, ref: p.ref, scope: p.scope }),
   "marketplace.upload": async (c, p) => c.host.marketplaceUpload({ name: p.name, data: await bodyBytes(c.body, ZIP_LIMITS.zipBytes) }),
   "marketplace.set_enabled": (c, p) => c.host.marketplaceSetEnabled({ ref: p.ref, enabled: p.enabled, scope: p.scope }),
+  "turns.tool_results": async (c, p) => ({ items: await c.host.getToolResults({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, toolUseIds: p.toolUseIds }) }),
   "turns.get": async (c, p) => transcriptTurnView(await c.host.getTurn({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
   "turns.calls": async (c, p) => turnCallsView(await c.host.turnCalls({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
   "turns.list": async (c, p) => ({ ...(await c.host.listTurns({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId })), nextCursor: null }),
@@ -566,11 +573,11 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "traces.session.build": async (c, p) => sessionTraceView(await c.host.buildSessionTrace({ caller: who(c), sessionId: p.sessionId })),
 
   "labels.list": (c, p) => c.host.listLabels({ caller: labelCaller(c), projectId: p.projectId }),
-  "labels.create": (c, p) => c.host.createLabel({ caller: labelCaller(c), ...p }),
-  "labels.update": (c, p) => c.host.updateLabel({ caller: labelCaller(c), ...p }),
-  "labels.categories.create": (c, p) => c.host.createLabelCategory({ caller: labelCaller(c), ...p }),
-  "labels.categories.rename": (c, p) => c.host.renameLabelCategory({ caller: labelCaller(c), ...p }),
-  "labels.categories.delete": (c, p) => c.host.deleteLabelCategory({ caller: labelCaller(c), ...p }),
+  "labels.create": (c, p) => c.host.createLabel({ ...p, caller: labelCaller(c) } as never),
+  "labels.update": (c, p) => c.host.updateLabel({ ...p, caller: labelCaller(c) } as never),
+  "labels.categories.create": (c, p) => c.host.createLabelCategory({ ...p, caller: labelCaller(c) } as never),
+  "labels.categories.rename": (c, p) => c.host.renameLabelCategory({ ...p, caller: labelCaller(c) } as never),
+  "labels.categories.delete": (c, p) => c.host.deleteLabelCategory({ ...p, caller: labelCaller(c) } as never),
   "labels.delete": (c, p) => c.host.deleteLabel({ caller: labelCaller(c), projectId: p.projectId, labelId: p.labelId }),
   "labels.assignments.list": (c, p) => c.host.listLabelAssignments({ caller: labelCaller(c), projectId: p.projectId, targetKind: p.targetKind }),
   "labels.assignments.set": (c, p) => c.host.setLabelAssignments({ caller: labelCaller(c), projectId: p.projectId, targetKind: p.targetKind, targetId: p.targetId, labelIds: p.labelIds }),

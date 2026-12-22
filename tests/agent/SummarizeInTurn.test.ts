@@ -16,7 +16,7 @@ const SUMMARY = answer('{"summary": "what was done so far", "left_out": ""}');
 function batch(at: number): AiMessage[] {
   const id = `tu-${at}`;
   return [
-    { id: `a${at}`, role: AiRole.ASSISTANT, content: [{ kind: "tool_use", toolUseId: id, name: "read", input: {} }] } as AiMessage,
+    { id: `a${at}`, role: AiRole.ASSISTANT, content: [{ kind: "tool_use", toolUseId: id, name: "read", input: {} }], caller: null } as AiMessage,
     { id: `r${at}`, role: AiRole.TOOL, content: [{ kind: "tool_result", toolUseId: id, output: long }] } as unknown as AiMessage,
   ];
 }

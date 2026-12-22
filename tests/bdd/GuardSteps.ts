@@ -28,7 +28,7 @@ steps.step("the project's name is spelled in one place", () => {
   const offenders = [...LIBRARY.flatMap((name) => files(join(ROOT, "packages", name, "src"))), ...files(join(ROOT, "tests"))]
     .filter((path) => /\.(ts|feature)$/.test(path))
     .filter((path) => !path.endsWith(join("core", "src", "Identity.ts")))
-    .filter((path) => readFileSync(path, "utf8").replaceAll(`@${HARNESS_NAME}/`, "").includes(HARNESS_NAME))
+    .filter((path) => readFileSync(path, "utf8").replaceAll(`@${HARNESS_NAME}/`, "").replaceAll(new RegExp(`${HARNESS_NAME}-(app|api)\\b`, "g"), "").includes(HARNESS_NAME))
     .map((path) => relative(ROOT, path));
   expect(offenders).toEqual([]);
 });

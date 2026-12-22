@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { HistoryIcon, PlugIcon, PlugZapIcon, Trash2Icon } from "lucide-react";
+import { HistoryIcon, PlugIcon, PlugZapIcon, Trash2Icon, WrenchIcon } from "lucide-react";
 import { useState } from "react";
 
 import { isAgentError } from "@agent-harness/client-sdk";
@@ -9,6 +9,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -63,10 +64,7 @@ function Tools({ server }: { server: McpServer }) {
     return <span className="text-sm text-muted-foreground">No tools</span>;
   }
   return (
-    <details className="text-sm">
-      <summary className="cursor-pointer">
-        {server.tools.length} {server.tools.length === 1 ? "tool" : "tools"} ({readOnlyTools(server)} read-only)
-      </summary>
+    <Disclosure icon={WrenchIcon} title={`${server.tools.length} ${server.tools.length === 1 ? "tool" : "tools"}`} hint={`${readOnlyTools(server)} read-only`}>
       <ul className="mt-2 flex flex-col gap-1" aria-label={`Tools of ${server.id}`}>
         {server.tools.map((tool) => (
           <li key={tool.name} className="flex flex-wrap items-baseline gap-2">
@@ -76,7 +74,7 @@ function Tools({ server }: { server: McpServer }) {
           </li>
         ))}
       </ul>
-    </details>
+    </Disclosure>
   );
 }
 

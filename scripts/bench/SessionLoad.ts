@@ -38,6 +38,8 @@ await measure("listTimelines", () => listTimelines(world.env, { caller: ann, ses
 await measure("transcript first page (limit 20)", () => getTranscript(world.env, { caller: ann, sessionId: world.session.id }));
 await measure("transcript page (limit 200)", () => getTranscript(world.env, { caller: ann, sessionId: world.session.id, limit: 200 }));
 await measure("transcript tail (afterDepth)", () => getTranscript(world.env, { caller: ann, sessionId: world.session.id, afterDepth: turns - 20, limit: 20 }));
+await measure("transcript newest 30 (opening)", () => getTranscript(world.env, { caller: ann, sessionId: world.session.id, newestFirst: true, limit: 30 }));
+await measure("transcript all (was: opening)", async () => [await getTranscript(world.env, { caller: ann, sessionId: world.session.id, limit: 200 }), await getTranscript(world.env, { caller: ann, sessionId: world.session.id, afterDepth: 200, limit: 200 })]);
 await measure("context.measure", () => measureSessionContext(world.env, { caller: ann, sessionId: world.session.id }));
 await measure("delegates", () => listDelegates(world.env, { caller: ann, sessionId: world.session.id }));
 process.exit(0);

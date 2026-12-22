@@ -74,6 +74,7 @@ export const keys = {
     branchHistoryAll: ["sessions", "git_history"] as const,
     transcript: (sessionId: string, timelineId: string | null) => ["sessions", "transcript", sessionId, timelineId] as const,
     reportTurn: (sessionId: string | null, reportId: string) => ["sessions", "transcript", sessionId, "report", reportId] as const,
+    toolResults: (sessionId: string, turnId: string, group: string) => ["sessions", "tool_results", sessionId, turnId, group] as const,
     thread: (sessionId: string, timelineId: string | null) => ["sessions", "thread", sessionId, timelineId] as const,
     turns: (sessionId: string, timelineId: string) => ["sessions", "turns", sessionId, timelineId] as const,
     queue: (sessionId: string) => ["sessions", "queue", sessionId] as const,
@@ -165,6 +166,7 @@ export const keys = {
     list: ["prompts", "list"] as const,
     get: (id: string) => ["prompts", "get", id] as const,
   },
+  systemPrompt: ["systemPrompt"] as const,
   versions: {
     all: ["versions"] as const,
     keys: (kind: string) => ["versions", kind, "keys"] as const,

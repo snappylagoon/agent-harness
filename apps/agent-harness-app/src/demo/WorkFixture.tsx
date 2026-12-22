@@ -92,7 +92,7 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
       live: true,
       startedAt: NOW - 30_000,
       endedAt: null,
-      parts: [...rows.map((row) => ({ kind: "tool" as const, callId: row.callId })), { kind: "report" as const, results: [{ job_id: "j9", session_id: "s9", status: "done", text: longText(40, "Report") } as never] }],
+      parts: [...rows.map((row) => ({ kind: "tool" as const, callId: row.callId })), { kind: "report" as const, status: "done" as const, results: [{ job_id: "j9", session_id: "s9", status: "done", text: longText(40, "Report") } as never] }],
       tools: Object.fromEntries(rows.map((row) => [row.callId, row])),
     });
   },

@@ -59,7 +59,7 @@ describe("the live feed keeps the separators it knows", () => {
   test("operation.started for summaries.session adds a running compaction, and the separator completes it in place", () => {
     let state = emptyLiveTurn("hi", "t1");
     state = reduceFeed(state, { e: { seq: 1, kind: "operation.started", operation: "summaries.session", node: "compaction", runId: "run_1", trigger: "turn" } });
-    expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "running", separator: null }]);
+    expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "running" }]);
     const separator = { kind: "compacted", summaryId: "sum_2", revision: 2, turnsCovered: 1, tokensBefore: 120_000, tokensAfter: 18_500, trigger: "tokens", placement: "during" };
     state = reduceFeed(state, { e: { seq: 2, kind: "turn.separator", separator } });
     expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "done", separator }]);
@@ -69,6 +69,6 @@ describe("the live feed keeps the separators it knows", () => {
     let state = emptyLiveTurn("hi", "t1");
     state = reduceFeed(state, { e: { seq: 1, kind: "operation.started", operation: "summaries.session", node: "compaction", runId: "run_1", trigger: "turn" } });
     state = reduceFeed(state, { e: { seq: 2, kind: "operation.failed", run: { operation: "summaries.session" } } });
-    expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "failed", separator: null }]);
+    expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "failed", error: null }]);
   });
 });

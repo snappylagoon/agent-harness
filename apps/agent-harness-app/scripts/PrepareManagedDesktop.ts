@@ -2,12 +2,13 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameS
 import { join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { defaultAgentModelEnv, devAwsEnv, devPortEnv, modelSource } from "./ModelSource";
+import { defaultAgentModelEnv, devAwsEnv, devPortEnv, modelSource, profilePluginsSource } from "./ModelSource";
 import { stageActiveManagedGeneration } from "./ManagedActiveResources";
 import { ManagedPreparationCache, buildKey, fileDigest, treeDigest } from "./ManagedPreparationCache";
 import { gitBuildId } from "../../agent-harness-api/src/Version";
 import { ENGINE_WORKER_ENTRY, packageEngine, planEngine } from "../../../scripts/PackageEngine";
 import { antigravityBuildEnvironment } from "../../../packages/harnesses/src/acp/AntigravityRuntime";
+import { localDigest } from "../../../scripts/LocalModules";
 import { codexBuildEnvironment } from "../../../packages/harnesses/src/codex/Runtime";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
@@ -44,7 +45,7 @@ const workspaceKey = buildKey([inventory, resolverFiles.map(path => {
 })]);
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
   const extraEnv = role === "engine" ? { ...devAwsEnv(process.env), ...devPortEnv(process.env), ...defaultAgentModelEnv(root, process.env), ...codexBuildEnvironment(process.env), ...antigravityBuildEnvironment(process.env) } : {};
-  await cacheStep(role, [buildId, workspaceKey, process.execPath, runtimeDigest, entry, extraEnv], async output => {
+  await cacheStep(role, [buildId, workspaceKey, process.execPath, runtimeDigest, entry, extraEnv, role === "engine" ? localDigest(root, process.env) : null], async output => {
     mkdirSync(join(output, role));
     await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(output, role, `${role}.js`), "--script", "--minify", "--record-inputs", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, extraEnv);
     const report = join(output, role, ".build-inputs.json");
@@ -54,6 +55,8 @@ for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry
   });
 }
 for (const name of ["model_labs.yaml", "model_providers.yaml"] as const) copyFileSync(modelSource(root, name, process.env), join(stage, "engine", name));
+const profilePlugins = profilePluginsSource(root, process.env);
+if (profilePlugins !== null) copyFileSync(profilePlugins, join(stage, "engine", "profile_plugins.yaml"));
 copyFileSync(join(root, "config", "system_prompt.md"), join(stage, "engine", "system_prompt.md"));
 progress("copy measured Bun runtime");
 mkdirSync(join(stage, "runtime")); copyFileSync(process.execPath, join(stage, "runtime/bun.exe"));
@@ -81,7 +84,7 @@ await cacheStep("native-owner", nativeInputs, async output => {
 const closure = (role: "driver" | "engine") => {
   const value = JSON.parse(readFileSync(join(stage, role, `${role}.js.manifest.json`), "utf8"));
   if (value.version !== 1 || value.tier !== "trusted_bun_script" || value.runtime.digest !== runtimeDigest) throw new Error("managed_closure_refused");
-  const assets = [...value.assets, ...(role === "engine" ? ["model_labs.yaml", "model_providers.yaml", "system_prompt.md"].map(name => ({ ...asset(`engine/${name}`), path: name })) : [])];
+  const assets = [...value.assets, ...(role === "engine" ? ["model_labs.yaml", "model_providers.yaml", "system_prompt.md", ...(existsSync(join(stage, "engine", "profile_plugins.yaml")) ? ["profile_plugins.yaml"] : [])].map(name => ({ ...asset(`engine/${name}`), path: name })) : [])];
   return { buildId: value.buildId as string, entry: asset(`${role}/${role}.js`), assets };
 };
 const driver = closure("driver"), engine = closure("engine");

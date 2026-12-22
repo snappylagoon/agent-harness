@@ -93,10 +93,10 @@ describe("the task folder chip", () => {
     expect(create.mock.calls[0]![0]).toMatchObject({ project: projectId, workspace: "fix-1" });
   }, 20000);
 
-  test("the label is always shown (truncated, never hidden) and the full text is in the accessible name", async () => {
+  test("the label is always shown (faded, never hidden) and the full text is in the accessible name", async () => {
     const { view } = await open((id) => `#/projects/${id}/new`);
     const chip = await waitChip(view.container);
-    expect(chip.querySelector("span")!.className).toContain("truncate");
+    expect(chip.querySelector("span")!.className).toContain("fade-text");
     expect(chip.querySelector("span")!.className).not.toContain("hidden");
     expect(chip.closest("[data-slot=composer-status-row]")).not.toBeNull();
     expect(chip.getAttribute("aria-label")).toContain("Shop project root");

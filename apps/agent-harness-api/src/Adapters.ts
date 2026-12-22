@@ -1,6 +1,7 @@
 import { AiMessageSchema, assertNever } from "@agent-harness/core";
 import { WireErrorCode } from "@agent-harness/protocol";
-import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { COMPACTION_FAILED_SEPARATOR, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION, claimCompactions } from "@agent-harness/protocol/TranscriptMessages";
+import type { CompactionRecord } from "@agent-harness/protocol/TranscriptMessages";
 
 import { ApiError } from "./Errors";
 import type { AiMessage } from "@agent-harness/core";
@@ -101,7 +102,77 @@ export function pendingView(record: Extract<DomainChange, { kind: "approval" }>[
 
 type TranscriptTurnOf = Awaited<ReturnType<IHost["getTurn"]>>;
 
-export function transcriptTurnView(turn: TranscriptTurnOf): TranscriptTurnOf {
+type ToolResultPart = { readonly kind: string; readonly toolUseId?: unknown; readonly output?: unknown; readonly isError?: unknown };
+
+/**
+ * A stored tool call carries its result, and the tool message carries the same result again, so a long turn sent both
+ * (half of its bytes). With `lean`, a call whose result its tool message repeats exactly sends no copy: the reader takes
+ * it from the message. A call whose result differs, or that has an error, keeps its own.
+ */
+function withoutRepeatedResults(turn: TranscriptTurnOf, messages: readonly { readonly message: { readonly content: readonly ToolResultPart[] } }[]): TranscriptTurnOf["toolCalls"] {
+  const held = new Map<string, ToolResultPart>();
+  for (const entry of messages) for (const part of entry.message.content) if (part.kind === "tool_result" && typeof part.toolUseId === "string") held.set(part.toolUseId, part);
+  return turn.toolCalls.map((stored) => {
+    const result = stored.call.result as { readonly output?: unknown; readonly isError?: unknown } | null | undefined;
+    const error = stored.call.error as Readonly<Record<string, unknown>> | null | undefined;
+    const message = held.get(stored.toolUseId);
+    const same = result != null && message !== undefined && (error == null || Object.keys(error).length === 0) && result.output === message.output && (result.isError === true) === (message.isError === true);
+    return same ? { ...stored, call: { ...stored.call, result: null } } : stored;
+  });
+}
+
+/** A lean read sends no more than this much of a tool result; the rest comes from `turns.get`. */
+export const LEAN_OUTPUT_CHARS = 1024;
+
+function clipped<T extends { readonly kind: string }>(part: T): T {
+  const result = part as unknown as { readonly kind: string; readonly output?: unknown };
+  if (result.kind !== "tool_result" || typeof result.output !== "string" || result.output.length <= LEAN_OUTPUT_CHARS) return part;
+  const cut = result.output.charCodeAt(LEAN_OUTPUT_CHARS - 1) >= 0xd800 && result.output.charCodeAt(LEAN_OUTPUT_CHARS - 1) <= 0xdbff ? LEAN_OUTPUT_CHARS - 1 : LEAN_OUTPUT_CHARS;
+  return { ...part, output: result.output.slice(0, cut), outputBytes: Buffer.byteLength(result.output) };
+}
+
+type SeparatorOf = TranscriptTurnOf["separators"][number];
+
+/**
+ * The reader draws a compaction line just before the message its separator names (`summaryMessageId`). The summary message
+ * is hidden from the wire, and a stage 1 or 2 compaction, or a summarising one that kept no id, names nothing, so the line
+ * would fall to the end of the turn and the work before it would be one long section. Here each compaction is pointed at the
+ * first message that is sent after the point where it happened: where its summary message was, or where its step record sits.
+ * A compaction after the last message stays unplaced.
+ */
+function anchoredSeparators(turn: TranscriptTurnOf, visible: readonly { readonly id: string; readonly sequence: number }[]): TranscriptTurnOf["separators"] {
+  const nextAfter = (sequence: number): string | null => visible.find((entry) => entry.sequence > sequence)?.id ?? null;
+  const bySequence = new Map(turn.messages.map((entry) => [entry.id, entry.sequence] as const));
+  const compacted = turn.separators.filter((separator): separator is SeparatorOf & { readonly kind: "compacted" } => separator.kind === "compacted" && separator.placement !== "after");
+  const records: CompactionRecord<object>[] = [];
+  const at = new Map<object, number>();
+  for (const entry of [...turn.messages].sort((a, b) => a.sequence - b.sequence)) {
+    if (entry.message.role.sent) continue;
+    for (const part of entry.message.content) {
+      if (part.kind !== "extension") continue;
+      const ext = part as unknown as Readonly<Record<string, unknown>>;
+      records.push({ key: part, type: String(ext["type"] ?? ""), tokensBefore: ext["tokensBefore"], tokensAfter: ext["tokensAfter"], summaryMessageId: typeof ext["summaryMessageId"] === "string" ? ext["summaryMessageId"] : "" });
+      at.set(part, entry.sequence);
+    }
+  }
+  const named = new Set(compacted.flatMap((separator) => (separator.summaryMessageId == null ? [] : [separator.summaryMessageId])));
+  const claimed = claimCompactions(records, compacted.filter((separator) => separator.summaryMessageId == null), (id) => named.has(id));
+  const anchorOf = new Map<SeparatorOf, string | null>();
+  for (const [part, separator] of claimed) anchorOf.set(separator, nextAfter(at.get(part)!));
+  for (const separator of compacted) {
+    const named = separator.summaryMessageId;
+    const sequence = named == null ? undefined : bySequence.get(named);
+    if (sequence !== undefined && !visible.some((entry) => entry.id === named)) anchorOf.set(separator, nextAfter(sequence));
+  }
+  const failed = records.flatMap((one) => {
+    if (one.type !== SUMMARY_FAILED_EXTENSION) return [];
+    const ext = one.key as unknown as Readonly<Record<string, unknown>>;
+    return [{ kind: COMPACTION_FAILED_SEPARATOR, code: String(ext["code"] ?? ""), message: String(ext["message"] ?? ""), beforeMessageId: nextAfter(at.get(one.key)!) } as unknown as SeparatorOf];
+  });
+  return [...turn.separators.map((separator) => (anchorOf.has(separator) ? ({ ...separator, summaryMessageId: anchorOf.get(separator) ?? null } as SeparatorOf) : separator)), ...failed];
+}
+
+export function transcriptTurnView(turn: TranscriptTurnOf, options: { readonly lean?: boolean } = {}): TranscriptTurnOf {
   const shown = new Set(["text", "reasoning", "tool_use", "tool_result", "file"]);
   const nonRetryableCalls = new Set(
     turn.toolCalls
@@ -126,12 +197,17 @@ export function transcriptTurnView(turn: TranscriptTurnOf): TranscriptTurnOf {
       }
     }
   }
+  const messages = turn.messages
+    .filter((entry) => entry.message.role.sent && !hidden.has(entry.id) && (entry.message.id === null || !hidden.has(entry.message.id)))
+    .map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.filter((part) => shown.has(part.kind)) } }))
+    .filter((entry) => entry.message.content.length > 0);
+  const separators = anchoredSeparators(turn, messages);
+  if (options.lean !== true) return { ...turn, messages: messages as never, separators };
   return {
     ...turn,
-    messages: turn.messages
-      .filter((entry) => entry.message.role.sent && !hidden.has(entry.id) && (entry.message.id === null || !hidden.has(entry.message.id)))
-      .map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.filter((part) => shown.has(part.kind)) } }))
-      .filter((entry) => entry.message.content.length > 0) as never,
+    separators,
+    messages: messages.map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.map(clipped) } })) as never,
+    toolCalls: withoutRepeatedResults(turn, messages as never),
   };
 }
 

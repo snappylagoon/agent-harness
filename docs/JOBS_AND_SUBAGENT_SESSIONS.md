@@ -123,7 +123,16 @@ Three tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agent
 ### Looking at a session: `agent_session`
 
 Call `agent_session` without a target to read the current list of direct children with
-outstanding turns, including pending and suspended work. Orchestrators receive
+outstanding turns, including pending and suspended work. The tool answers with text, one line for each child, under a count header:
+
+```
+Sub-agents (2):
+  s_9k2  ·  builder  ·  working  ·  started 26m ago  ·  job j_41
+  s_4ab  ·  reviewer  ·  working  ·  started 13m ago
+```
+
+With no child it answers `Sub-agents (0): none is running.` (`listRunningChildren` and `childListText`, `packages/sessions/src/RunningChildren.ts`). The start time is the start of the current turn.
+Orchestrators receive
 the same list under `running_subagents` in the YAML `system_reminder` note.
 The note attaches to each new user message and includes the session ID and
 time, plus the task folder and repositories when available. An empty list clears

@@ -190,7 +190,7 @@ const response = (status: AiTurnOutcome, at: Date): AiAgentResponse =>
     cause: null,
     endedAt: at,
     suspension: null,
-    spend: { usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }, steps: 1, toolCalls: 0, elapsedMs: 1, heldMs: 0, costUsd: null },
+    spend: { usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }, operations: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, steps: 1, toolCalls: 0, elapsedMs: 1, heldMs: 0, costUsd: null },
   }) as unknown as AiAgentResponse;
 
 const quietEvents = { persisted: async () => undefined, flush: async () => undefined, stateChanged: async () => undefined, seq: 0 } as unknown as TurnEvents;

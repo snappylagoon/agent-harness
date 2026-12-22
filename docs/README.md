@@ -23,9 +23,10 @@ Plans, decision records, investigations and dated reports are not here: they liv
 
 | Page | What it covers |
 |---|---|
+| [LOCAL_EXTENSIONS.md](LOCAL_EXTENSIONS.md) | The ignored `local/` folder: profiles, plugin code and scripts for a few PCs only; `bun run local`; the build-time profile rule |
 | [LOCALIZATION.md](LOCALIZATION.md) | Shared Lingui engine, typed ICU catalogs, language preferences, formatting and migration boundaries |
 | [AGENT_LOOP.md](AGENT_LOOP.md) | How one turn runs: graph, nodes, tools, approvals |
-| [COMPACTION.md](COMPACTION.md) | The summarize node: what is kept, what is summarised |
+| [COMPACTION.md](COMPACTION.md) | Compaction: the `Compact` node stages, checkpoints (`summaries.session`) and `compaction.context` (when and how to shrink), the `Summarize` rules |
 | [HARNESSES.md](HARNESSES.md) | Who runs the loop: the own loop and the five CLI and ACP harnesses (`claude_code`, `pi`, `codex`, `grok`, `antigravity`), the probe, how to add one |
 | [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md) | The four subscription harnesses on the person's own login: ids, login commands, Sign in from Settings, the policy rules, picking a harness, models, troubleshooting, pending live gates |
 | [ACP.md](ACP.md) | Agent Client Protocol: the verified method table, how `agha acp` works, editor settings for Zed and JetBrains, test with the fake peer |
@@ -39,7 +40,6 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [BROWSER_PROFILES.md](BROWSER_PROFILES.md) | Browser access profiles: a named allow list or deny list of domain patterns, host-wide, versioned; attached to a session type, an agent or a session; enforced at open, navigate and redirect; `browser_profiles.*`, `agha browser-profiles`, the `browser_profiles` table, the Settings editor |
 | [TOOL_GROUPS.md](TOOL_GROUPS.md) | Tool groups: a name and members (tool names or patterns) resolved against the live registry; derived groups per plugin, MCP server and access, custom groups host-wide; `tool_groups.*`, `agha tool-groups`, the `tool_groups` table |
 | [MODELS.md](MODELS.md) | Cards, offerings and providers; adding, removing or overriding a model; pricing |
-| [GATEWAY.md](GATEWAY.md) | OutSystems LLM Gateway (`os-llm-gateway` profile, `bun run gateway:login`, `secret:gateway:`, Anthropic Bearer auth) |
 | [PRICING.md](PRICING.md) | What a call cost: price lists and usage |
 | [MODEL_GATEWAY.md](MODEL_GATEWAY.md) | The gateway and its codecs (experimental) |
 | [COMMANDS.md](COMMANDS.md) | Commands (`/name`): the `commands` registry and its entry, the resolver as a state machine, command files and the directory plugin, the built-in domains, the working folder's commands, `commands.list` and `commands.run`, the message gate (`expand_commands`) and how a prompt command is stored, the settings and the widening rule, the demo backend |

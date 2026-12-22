@@ -1,4 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
+import { PluginCapability } from "../../../../../packages/kernel/src/Capabilities";
 import { matchesSearch } from "./Collection";
 
 
@@ -168,31 +169,31 @@ export const coreSwitch = (plugin: CorePlugin): CoreSwitch => (!plugin.canDisabl
 export const isChanged = (plugin: CorePlugin): boolean => plugin.changed;
 
 const CAPABILITY_WORDS: Record<string, string> = {
-  contribute_tools: "Add tools the agent can use.",
-  contribute_skills: "Add skills.",
-  contribute_agents: "Add agents.",
-  contribute_commands: "Add commands.",
-  contribute_ui: "Add screens and panels to this app.",
-  contribute_prompts: "Add prompts.",
-  hooks_observe: "Watch what happens in your sessions.",
-  hooks_gate: "Allow or stop actions in your sessions.",
-  turn_tools: "Add tools to single turns.",
-  delegate_options: "Change how work is handed to other agents.",
+  [PluginCapability.ContributeTools]: "Add tools the agent can use.",
+  [PluginCapability.ContributeSkills]: "Add skills.",
+  [PluginCapability.ContributeAgents]: "Add agents.",
+  [PluginCapability.ContributeCommands]: "Add commands.",
+  [PluginCapability.ContributeUi]: "Add screens and panels to this app.",
+  [PluginCapability.ContributePrompts]: "Add prompts.",
+  [PluginCapability.HooksObserve]: "Watch what happens in your sessions.",
+  [PluginCapability.HooksGate]: "Allow or stop actions in your sessions.",
+  [PluginCapability.TurnTools]: "Add tools to single turns.",
+  [PluginCapability.DelegateOptions]: "Change how work is handed to other agents.",
   data: "Keep its own data.",
   files: "Keep files.",
   vectors: "Keep search indexes.",
-  events_publish: "Send its own events.",
-  events_subscribe: "Listen to events.",
+  [PluginCapability.EventsPublish]: "Send its own events.",
+  [PluginCapability.EventsSubscribe]: "Listen to events.",
   native: "Run native code on your computer.",
   network: "Connect to the network.",
   fs: "Use files and folders on your computer.",
   secrets: "Read stored secrets.",
-  browser_automation: "Control a web browser.",
-  computer_automation: "Control your computer.",
+  [PluginCapability.BrowserAutomation]: "Control a web browser.",
+  [PluginCapability.ComputerAutomation]: "Control your computer.",
   dictation: "Listen to dictation phrases.",
-  mcp_servers: "Start MCP servers.",
-  replace_prompt: "Replace the system prompt.",
-  replace_seam: "Replace a core part of the host.",
+  [PluginCapability.McpServers]: "Start MCP servers.",
+  [PluginCapability.ReplacePrompt]: "Replace the system prompt.",
+  [PluginCapability.ReplaceSeam]: "Replace a core part of the host.",
 };
 
 const UNKNOWN_CAPABILITY = "Asks for a permission this app does not know.";
@@ -213,13 +214,13 @@ export function capabilityWords(capability: string): string {
       return args[0] === undefined ? base : `Keep its own data in "${args[0]}".`;
     case "network":
       return args[0] === undefined ? base : `Connect to ${args[0]}.`;
-    case "events_subscribe":
+    case PluginCapability.EventsSubscribe:
       return args[0] === undefined ? base : `Listen to events: ${args[0]}.`;
     case "native":
       return args[0] === undefined ? base : `Run native code: ${args[0]}.`;
     case "secrets":
       return args[0] === undefined ? base : `Read the secret "${args[0]}".`;
-    case "replace_seam":
+    case PluginCapability.ReplaceSeam:
       return args[0] === undefined ? base : `Replace a core part of the host: ${args[0]}.`;
     default:
       return base;

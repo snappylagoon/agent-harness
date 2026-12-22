@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { HARNESS_PREFIX } from "@agent-harness/protocol";
+import { UI_CONTRACT } from "@agent-harness/protocol/wire";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,7 +38,7 @@ beforeAll(async () => {
       entries: {
         pin: pin("Pin"),
         runs: pin("Runs only", { requires: { scope: ["turns:run"] } }),
-        later: pin("From the future", { requires: { contract: 9 } }),
+        later: pin("From the future", { requires: { contract: UI_CONTRACT + 1 } }),
       },
     },
   } as never);
@@ -50,7 +51,7 @@ const labels = (data: { items: { entry: { label: string } }[] }): string[] => da
 describe("ui.contributions.list", () => {
   test("serves what a plugin registered, keys as the manifest spelled them, and the contract", async () => {
     const data = await list();
-    expect(data.contract).toBe(8);
+    expect(data.contract).toBe(UI_CONTRACT);
     expect(Number.isInteger(data.revision)).toBe(true);
     const item = data.items.find((one: { id: string }) => one.id === "acme/pin");
     expect(item).toMatchObject({ id: "acme/pin", owner: "acme", entry: { slot: "chat.turn.assistant.actions", when: { session_type: "chat" }, action: { type: "command", name: "pin", args: { turn: "${turn.id}" } } } });
@@ -108,7 +109,7 @@ describe("ui.contributions.list", () => {
 
   test("ui.slots.list serves the catalogue over REST and the SDK", async () => {
     const rest = (await call(running, "GET", `${HARNESS_PREFIX}/ui/slots`)).json.data;
-    expect(rest.contract).toBe(8);
+    expect(rest.contract).toBe(UI_CONTRACT);
     expect(rest.slots.find((slot: { id: string }) => slot.id === "settings.tab")).toMatchObject({ since: 1, kinds: ["panel", "screen", "module"], cardinality: "many", scope: "settings", replaceable: true });
     const client = createClient({ baseUrl: running.url, token: "agha_ann_secret" });
     const viaSdk = await (client as unknown as { ui: { slots: { list(params: object): Promise<{ slots: { id: string }[] }> } } }).ui.slots.list({});
@@ -172,7 +173,7 @@ describe("ui plugins", () => {
   });
 
   test.each<[string, Record<string, unknown>]>([
-    ["a contract above the host", { contract: 9 }],
+    ["a contract above the host", { contract: UI_CONTRACT + 1 }],
     ["an engines range that excludes the host", { engines: { harness: ">=99.0.0" } }],
   ])("an incompatible install (%s) returns the refusal and writes nothing", async (_name, extra) => {
     const result = await install(source("1.0.0", extra, "later"), "active");

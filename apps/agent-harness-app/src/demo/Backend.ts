@@ -42,6 +42,7 @@ import { createGit } from "./Git";
 import { createPullRequests } from "./PullRequests";
 import { createProjects } from "./Projects";
 import { createPrompts } from "./Prompts";
+import { createSystemPrompt } from "./SystemPrompt";
 import { createVersions } from "./Versions";
 import { createDemoAi } from "./Ai";
 import { createMemory } from "./Memory";
@@ -939,6 +940,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...createWebhooks(context),
     ...createHarnesses({ openTerminal: () => (terminals.script["terminals.create"] as (p: unknown) => { id: string })({ cols: 80, rows: 24, title: "sign in" }), publish }),
     ...createPrompts(versions),
+    ...createSystemPrompt(),
     ...createTraces(context),
     ...Object.fromEntries(
       Object.entries(queue.script).map(([name, handler]) => [
@@ -1067,8 +1069,14 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     "sessions.transcript": (params) => {
       const session = sessionOf(params.sessionId);
       const timelineId = params.timelineId ?? session.activeTimelineId;
+      const limit = params.limit ?? 20;
+      if (params.order === "desc") {
+        const below = timelineTurns(session.id, timelineId).filter((turn) => params.cursor === undefined || turn.depth < Number(params.cursor));
+        const newest = below.slice(Math.max(0, below.length - limit));
+        return { timeline: timelineView(session, timelineId), items: newest.map(transcriptTurn), nextCursor: below.length > newest.length ? String(newest[0]!.depth) : null };
+      }
       const ahead = timelineTurns(session.id, timelineId).filter((turn) => turn.depth > Number(params.cursor ?? 0));
-      const page = ahead.slice(0, params.limit ?? 20);
+      const page = ahead.slice(0, limit);
       return { timeline: timelineView(session, timelineId), items: page.map(transcriptTurn), nextCursor: ahead.length > page.length ? String(page[page.length - 1]!.depth) : null };
     },
     "sessions.regenerate": (params) => regenerate(params.sessionId, params.turnId, null, params.timelineId, params.settings, { timelineId: params.newTimelineId, externalRef: params.externalRef }),
@@ -1152,6 +1160,11 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       return { feedback: feedbackView(entry), changed: true, tally: tally() };
     },
     "turns.feedback.remove": (params) => ({ removed: ratings.delete(ratingKey(params.turnId, params.messageId)), tally: tally() }),
+    "turns.tool_results": (params) => {
+      const turn = turnOf(params.sessionId, params.turnId);
+      const wanted = new Set(params.toolUseIds);
+      return { items: toolCallView(turn).filter((entry) => wanted.has(entry.toolUseId) && entry.call.result !== null).map((entry) => ({ toolUseId: entry.toolUseId, output: entry.call.result!.output, isError: entry.call.result!.isError })) };
+    },
     "turns.get": (params) => transcriptTurn(turnOf(params.sessionId, params.turnId)),
     "turns.cancel": (params) => {
       const session = sessionOf(params.sessionId);

@@ -19,6 +19,13 @@ export const HISTORY_STRATEGY = {
 export type HistoryStrategy = (typeof HISTORY_STRATEGY)[keyof typeof HISTORY_STRATEGY];
 export const HistoryStrategySchema = z.enum(HISTORY_STRATEGY);
 
+export const APPLY_CHECKPOINTS = {
+  OnThreshold: "on_threshold",
+  OnCadence: "on_cadence",
+} as const;
+export type ApplyCheckpoints = (typeof APPLY_CHECKPOINTS)[keyof typeof APPLY_CHECKPOINTS];
+export const ApplyCheckpointsSchema = z.enum(APPLY_CHECKPOINTS);
+
 const RegistryLabelSchema = z.strictObject({ name: z.string().min(1), description: z.string() }).readonly();
 
 export const DEFAULT_MEMORY_KINDS: readonly string[] = ["fact", "preference", "decision", "procedure"];
@@ -60,13 +67,21 @@ export const GuidanceOptionsSchema = sparseObject({
   guidance: z.string().max(GUIDANCE_CHARS).optional(),
 }).readonly();
 
-export const SessionSummaryOptionsSchema = sparseObject({
+export const CompactionOptionsSchema = sparseObject({
   strategy: HistoryStrategySchema.describe("How earlier conversation history is trimmed: summarize compacts older turns into a summary; window drops turns outside a token window.").optional(),
   window_tokens: z.number().int().min(1).describe("Maximum history tokens kept when strategy is window.").optional(),
   summarize_over_tokens: z.number().int().min(1).describe("Optional fixed token cap in addition to the active model's context window ratio. Blank follows the model's context window.").optional(),
   keep_recent_turns: z.number().int().min(1).describe("Recent turns kept verbatim during compaction (falls back to 1 when the kept turns alone exceed the active model's window).").optional(),
   over_ratio: z.number().min(0.3).max(0.95).describe("Share of the active model's context window at which automatic compaction triggers (0.3 to 0.95).").optional(),
   keep_recent_batches: z.number().int().min(1).describe("Recent tool-call batches kept verbatim when compacting inside a single long turn.").optional(),
+  apply_checkpoints: ApplyCheckpointsSchema.describe("When a stored checkpoint replaces the turns it covers: on_threshold only once the history is over the size threshold; on_cadence as soon as a checkpoint is ready, at the next turn start. Default on_threshold.").optional(),
+  prune_tool_outputs: z.boolean().describe("Cut tool results older than the recent batches, and drop repeated skill payloads, before a summary is made. Default off.").optional(),
+}).readonly();
+
+export const SessionSummaryOptionsSchema = sparseObject({
+  every_turns: z.number().int().min(1).describe("Store a background checkpoint summary once this many turns are not yet covered by one. Blank: not by turn count.").optional(),
+  every_messages: z.number().int().min(1).describe("Store a background checkpoint summary once this many messages are not yet covered by one. Blank: not by message count.").optional(),
+  every_tokens: z.number().int().min(1).describe("Store a background checkpoint summary once the uncovered turns hold about this many tokens. Blank: not by token count.").optional(),
 }).readonly();
 
 export const TurnSummaryOptionsSchema = sparseObject({}).readonly();

@@ -19,7 +19,7 @@ import { decideAction, type ComputerDeciderConfig } from "./computer/Decider";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
-import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
+import { ensureProjectOrchestrator, runCheckpointJob } from "@agent-harness/sessions/services";
 import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/services";
 
 import { HookDispatcher } from "@agent-harness/agent";
@@ -66,6 +66,8 @@ import type { PluggedTools } from "./PluginTurnTools";
 import { SpeechError, SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
 import type { ModelStatus, SpeechOptions, SpeechSessionOptions, SpeechStatusView, SpeechStreamItem } from "./methods/Speech";
 import { getPrompt, listPrompts, promptsApplier, resetPrompt, setPrompt } from "./methods/Prompts";
+import { getSystemPrompt, resetSystemPrompt, setSystemPrompt } from "./methods/SystemPrompt";
+import type { SetSystemPromptInput, SystemPromptView } from "./methods/SystemPrompt";
 import type { PromptDetailed, PromptListed, PromptWrittenView } from "./methods/Prompts";
 import { countTokens } from "./methods/Tokens";
 import type { TokensCounted } from "./methods/Tokens";
@@ -133,7 +135,7 @@ import { createGitReader } from "./GitReader";
 import { workspaceProbe } from "./WorkspaceProbe";
 import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
-import { runningChildren } from "@agent-harness/sessions/RunningChildren";
+import { runningChildren } from "@agent-harness/sessions";
 import { ProjectBindings, loadBinding, projectHarnessCwd, repoPathOf } from "./ProjectBinding";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue, hostCreateMilestone, hostListMilestones, hostUpdateMilestone } from "./methods/Issues";
 import * as pluginData from "./methods/PluginData";
@@ -313,6 +315,8 @@ import {
   type FeedLine,
   type GetFeedbackInput,
   type GetTurnInput,
+  type GetToolResultsInput,
+  type ToolResultItem,
   type ListPendingApprovalsInput,
   type ListQueueInput,
   type ListQueueOutput,
@@ -402,7 +406,7 @@ import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelIn
 import { exportMemoriesOf, liftTombstone, listTombstones, memoryEmbeddingStatusOf, tagMemories } from "./methods/MemoryAdmin";
 import type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";
 import { lazyUnit } from "@agent-harness/storage/LazyUnit";
-import { NestedLeaseError } from "@agent-harness/storage/orm/mikro/Unit";
+import { NestedLeaseError } from "@agent-harness/storage";
 import type { ReadingSink } from "@agent-harness/sessions";
 import { createDbSecretProvider, defaultMasterKey, deleteSecret, listSecrets, rotateDataKey, rotateMasterKey, setSecret } from "@agent-harness/plugin-secrets/Db";
 import type { DeleteSecretInput, ListSecretsInput, MasterKeyFn, RotateDataKeyOutput, RotateMasterKeyInput, RotateMasterKeyOutput, SecretListing, SetSecretInput } from "@agent-harness/plugin-secrets/Db";
@@ -757,6 +761,12 @@ export interface IHost {
   getPrompt(id: string): PromptDetailed;
   setPrompt(input: { readonly id: string; readonly text: string; readonly expectedRevision?: string; readonly note?: string; readonly caller?: { readonly id: string } }): Promise<PromptWrittenView>;
   resetPrompt(id: string, caller?: { readonly id: string }): Promise<PromptWrittenView>;
+  /** The system prompt in force and the two files of the system prompt folder; see `system_prompt.get`. */
+  getSystemPrompt(): SystemPromptView;
+  /** Write or remove the replacement and the addition file; see `system_prompt.set`. */
+  setSystemPrompt(input: SetSystemPromptInput): Promise<SystemPromptView>;
+  /** Remove the replacement file; see `system_prompt.reset`. */
+  resetSystemPrompt(): Promise<SystemPromptView>;
   readonly commandsDir: string | null;
   getCommand(input: CommandCallerInput & { readonly commandId: string }): Promise<CommandDetailed>;
   saveCommand(input: SaveCommandInput): Promise<CommandDetailed>;
@@ -912,6 +922,7 @@ export interface IHost {
   followTurn(input: turns.HostFollowTurnInput): AsyncIterable<FeedLine>;
   listTurns(input: ListTurnsInput): Promise<ListTurnsOutput>;
   getTurn(input: GetTurnInput): Promise<TranscriptTurn>;
+  getToolResults(input: GetToolResultsInput): Promise<readonly ToolResultItem[]>;
   listQueue(input: ListQueueInput): Promise<ListQueueOutput>;
   withdrawRequest(input: WithdrawRequestInput): Promise<WithdrawRequestOutput>;
   promoteRequest(input: PromoteRequestInput): Promise<PromoteRequestOutput>;
@@ -1682,6 +1693,7 @@ class Host implements IHost {
       onRequestExpired: options.onRequestExpired ?? null,
       onQueueEvent: options.onQueueEvent ?? null,
       onTurnPending: (turnId) => this.runDetached(turnId),
+      startCheckpoint: (input) => this.startCheckpoint(input),
       commands: commandGate(this),
       hooks: this.hooks,
       workspaceProbe: workspaceProbe((id, uow) => this.sessionGitFolders(id, uow)),
@@ -1693,6 +1705,16 @@ class Host implements IHost {
       client: this.client,
       openUnitNow: () => (storage().capabilities.concurrentUnits ? () => lazyUnit(storage().unitOfWork()) : null),
     };
+  }
+
+  /** Starts a checkpoint job apart from the caller: later (after the unit that closed the turn has ended), with no unit held while the model runs. It never throws. */
+  private startCheckpoint(input: { readonly caller: AiCaller; readonly sessionId: string }): void {
+    setTimeout(() => {
+      if (!hostAllows(this.phase, "work")) {
+        return;
+      }
+      void runCheckpointJob((work) => this.withEnv(work, {}, "host.checkpoint"), input);
+    }, 0);
   }
 
   async env(overrides: Partial<SessionEnv> = {}): Promise<SessionEnv> {
@@ -2478,6 +2500,22 @@ class Host implements IHost {
     const { session } = await this.getSession({ caller: input.caller, sessionId: input.sessionId });
     await this.bindings.refresh(session);
     return out;
+  }
+
+  get systemPromptSource(): SystemPromptSource | undefined {
+    return this.options.systemPrompt;
+  }
+
+  getSystemPrompt(): SystemPromptView {
+    return getSystemPrompt(this);
+  }
+
+  setSystemPrompt(input: SetSystemPromptInput): Promise<SystemPromptView> {
+    return setSystemPrompt(this, input);
+  }
+
+  resetSystemPrompt(): Promise<SystemPromptView> {
+    return resetSystemPrompt(this);
   }
 
   get promptsDir(): string | null {
@@ -3339,6 +3377,10 @@ class Host implements IHost {
 
   async getTurn(input: GetTurnInput): Promise<TranscriptTurn> {
     return await turns.turn(this.turnHost, input);
+  }
+
+  async getToolResults(input: GetToolResultsInput): Promise<readonly ToolResultItem[]> {
+    return await turns.toolResults(this.turnHost, input);
   }
 
   async listQueue(input: ListQueueInput): Promise<ListQueueOutput> {

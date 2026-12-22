@@ -1,16 +1,11 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { yamlScalar } from "@agent-harness/core";
 import type { AiTurnNote } from "@agent-harness/agent";
 
 import { NoteName } from "./NoteName";
 import type { SessionNoteContext } from "./Notes";
-
-const NEEDS_QUOTE = /[:#\n\r"'`{}[\],&*?|<>=!%@\\]|^\s|\s$/;
-
-function yamlScalar(value: string): string {
-  return value === "" || NEEDS_QUOTE.test(value) ? JSON.stringify(value) : value;
-}
 
 export async function systemReminderNote(context: SessionNoteContext): Promise<AiTurnNote> {
   const lines: string[] = [];

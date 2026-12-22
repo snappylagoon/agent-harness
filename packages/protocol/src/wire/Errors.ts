@@ -61,7 +61,7 @@ const CONFLICT = [
 
 const REFUSED = [
   "no_model_configured",
-  "self_edit_invalid",
+  "self_edit_invalid", "system_prompt_too_large", "system_prompt_invalid",
   "invalid_input", "invalid_cursor", "bad_cursor", "invalid_limit", "approval_needs_answer", "invalid_answer", "cancel_is_not_a_resolution",
   "conflicting_resolutions", "redirect_is_a_steer", "resolution_not_outstanding", "not_due", "not_a_steer", "not_a_user_message",
   "binary_file", "not_running", "not_steerable", "nothing_to_steer", "not_editable", "empty_user_message", "escalation_unbound", "feedback_not_collected", "message_not_rateable",
@@ -87,7 +87,7 @@ const OVERRIDES: readonly (readonly [number, readonly string[]])[] = [
   [413, ["file_too_large", "terminal_input_too_large"]],
   [415, ["file_unsupported", "unsupported_audio_format"]],
   [429, ["queue_full", "plugin_data_quota", "limit_reached", "terminal_limit_reached", "speech_backpressure"]],
-  [501, ["files_not_configured", "trace_not_configured", "marketplace_not_configured", "mcp_not_configured", "workspace_folders_not_configured", "agents_not_configured", "prompts_not_configured", "models_not_configured", "commands_not_configured", "kind_not_implemented"]],
+  [501, ["files_not_configured", "trace_not_configured", "marketplace_not_configured", "mcp_not_configured", "workspace_folders_not_configured", "agents_not_configured", "prompts_not_configured", "system_prompt_not_configured", "models_not_configured", "commands_not_configured", "kind_not_implemented"]],
   [502, ["marketplace_release_failed", "mcp_connect_failed", "speech_engine_failed", "speech_download_failed", "embedding_probe_failed"]],
   [503, ["no_agent_source", "versions_not_configured", "version_record_failed", "terminals_not_configured", "speech_not_available"]],
 ];

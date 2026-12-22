@@ -402,7 +402,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                 return thought(part.text, false, `p${index}`);
               case "user":
                 return (
-                  <div key={`p${index}`} className="flex w-full flex-col items-end gap-2">
+                  <div key={`p${index}`} data-event="user" data-status={part.status} className="flex w-full flex-col items-end gap-2">
                     {userRow(part.message, 1)}
                   </div>
                 );
@@ -411,7 +411,11 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
               case "skill":
                 return <SkillRows key={`p${index}`} part={part} />;
               case "report":
-                return <SubAgentGroup key={`p${index}`} kind={GroupKind.Reported} entries={entriesOfResults(part.results)} sessionId={sessionId ?? ""} />;
+                return (
+                  <div key={`p${index}`} data-event="report" data-status={part.status} className="contents">
+                    <SubAgentGroup kind={GroupKind.Reported} entries={entriesOfResults(part.results)} sessionId={sessionId ?? ""} />
+                  </div>
+                );
               case "tool": {
                 const group = delegationGroups.get(index);
                 if (group !== undefined) {

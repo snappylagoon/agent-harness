@@ -28,7 +28,7 @@ function assertFolderPath(path: string): void {
 }
 
 export function createFolders(context: DemoContext): Script {
-  const folders: Folder[] = [{ path: String.raw`C:\Demo\Projects\agent-harness`, access: "ask" }];
+  const folders: Folder[] = [{ path: String.raw`C:\Demo\Projects\library`, access: "ask" }];
   const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
   const full = (wanted: Access, held: Access | undefined): void => {
     if (wanted === "full" && held !== "full" && !context.operator) {

@@ -3,7 +3,7 @@
  * what sessions have used. Functions over the host's `withEnv` and kernel; `Host.ts` delegates in one line each.
  */
 
-import { AiReasoningEffort, decisionEligibility, isResolvedModel, parseProviderModel, resolveModelMetadata } from "@agent-harness/core";
+import { AiErrorCode, AiReasoningEffort, decisionEligibility, isResolvedModel, parseProviderModel, resolveModelMetadata } from "@agent-harness/core";
 import type { AiLabModel, DecisionEligibilityKind, ResolvedModelMetadata, MetadataState } from "@agent-harness/core";
 import type { IModelCatalogueEntry } from "@agent-harness/plugin-models/Entry";
 import { SessionConflict, SessionNotFound, SessionRefused, countActiveTurns, getSessionUsage, listTurnCalls, usageReport } from "@agent-harness/sessions/services";
@@ -133,7 +133,7 @@ export async function getModel(host: IHost, input: { readonly address: string })
   const address = byKey === undefined ? input.address : `${byKey.entry.providerModel.providerId}:${byKey.entry.providerModel.id}`;
   const resolved = await host.client.resolve(address);
   if (!isResolvedModel(resolved)) {
-    if (resolved.code === "unresolvable_settings") {
+    if (resolved.code === AiErrorCode.UnresolvableSettings) {
       const wanted = parseProviderModel(address);
       const catalogue = host.client.catalogue;
       const provider = await catalogue.provider(wanted.providerId);

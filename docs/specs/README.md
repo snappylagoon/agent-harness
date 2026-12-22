@@ -201,6 +201,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [2026-12-13-localization-plan.md](2026-12-13-localization-plan.md) | Shared Lingui translation foundation and app pilot ownership |
 | [reports/2026-12-13-localization-ui-baseline.md](reports/2026-12-13-localization-ui-baseline.md) | Exact isolated pre-localization baseline comparison of eleven inherited UI failures |
 | [Agha research and code review](reports/2026-12-20-agha-research-review-skills.md) | Skill indexes and references, agent catalogue, and harness checks |
+| [Tool set and turn latency](reports/2026-12-22-tool-set-latency.md) | Measured: the Assistant takes 27 to 30 s on a small file task that Pi does in 10 to 12 s; file tools up front, facts after the turn and a hidden shell skill bring it to 16 s; the rest is noise at 3 runs |
 | [Progressive Codex workspace writes](reports/2026-12-21-codex-progressive-workspace-writes.md) | Session diagnosis and scratch checks for native sandbox and host Bash permissions |
 - [Agha as the only bundled agent](reports/2026-12-20-agha-only-agent.md)
 - [Assistant agent rename](reports/2026-12-20-assistant-agent-rename.md)

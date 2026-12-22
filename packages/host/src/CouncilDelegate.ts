@@ -7,6 +7,7 @@ import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { SessionAction, SessionDelegateRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
 
 import type { IHost } from "./Host";
+import { changedFilesOf, memberWorktreePlan, recordCouncilWorktree } from "./CouncilWorktrees";
 import { loadBinding } from "./ProjectBinding";
 
 export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocation): Promise<Reply> {
@@ -113,6 +114,8 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
         validateInUnit,
       }, harness);
       const modelOverride = member.model || undefined;
+      const plan = confined ? { kind: "shared" as const } : await memberWorktreePlan(host, input);
+      if (plan.kind === "worktree") recordCouncilWorktree(input.runId, origin.caller, plan.projectId, plan.folder);
       const result = await runner.run({
         delegate: {
           name,
@@ -123,6 +126,7 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
         },
         task: input.prompt,
         callId,
+        ...(plan.kind === "worktree" ? { taskFolder: plan.folder } : {}),
         ...(input.onSession === undefined ? {} : { onSession: input.onSession }),
         caller: input.origin.caller,
         approver: null,
@@ -137,6 +141,8 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
       if (result.childSessionId == null) throw new Error("Council agent returned no child session");
       const { response, childSessionId } = result;
       const cost = response.spend.costUsd;
+      const changedFiles = plan.kind === "worktree" ? await changedFilesOf(host, childSessionId) : undefined;
+      const warning = plan.kind === "shared" ? plan.warning : undefined;
       return {
         text: aiAgentResponseOutputText(response),
         childSessionId,
@@ -145,6 +151,8 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
         elapsedMs: response.endedAt.getTime() - response.createdAt.getTime(),
         endedAt: response.endedAt.toISOString(),
         ...(cost === null ? {} : { costUsd: Number(cost) }),
+        ...(changedFiles === undefined ? {} : { changedFiles }),
+        ...(warning === undefined ? {} : { warning }),
       };
     });
   } finally {

@@ -6,6 +6,7 @@ import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { loadSession, SessionAction } from "@agent-harness/sessions/services";
 
 import { invokeCouncilDelegate } from "./CouncilDelegate";
+import { releaseCouncilWorktrees } from "./CouncilWorktrees";
 import { councilFiles, councilSkills } from "./CouncilReferences";
 import type { IHost } from "./Host";
 import { snapshotCouncilMember } from "./Personalities";
@@ -56,5 +57,6 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
       const reply = await invokeCouncilDelegate(host, { ...input, prompt, instructions });
       return { ...reply, text: scrubPatterns(reply.text).text };
     },
+    release: ({ runId }) => releaseCouncilWorktrees(host, runId),
   };
 }

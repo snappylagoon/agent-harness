@@ -39,6 +39,10 @@ const address = z.string().trim().min(1).max(240);
 const role = label.optional();
 const skills = z.array(address).max(COUNCIL_SKILL_LIMIT).optional();
 const systemPrompt = z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional();
+/** Where a writable member works: its own git worktree (default) or the shared workspace. */
+export const MemberIsolation = { Worktree: "worktree", Shared: "shared" } as const;
+export type MemberIsolation = (typeof MemberIsolation)[keyof typeof MemberIsolation];
+const isolationSchema = z.enum([MemberIsolation.Worktree, MemberIsolation.Shared]);
 const configuration = {
   role,
   personality: address.nullable().optional(),
@@ -50,6 +54,8 @@ const configuration = {
   tools: z.array(z.string().max(80)).max(16).optional(),
   /** Overrides the roster-level readOnly for this member. */
   readOnly: z.boolean().optional(),
+  /** Overrides the roster-level isolation for this member. */
+  isolation: isolationSchema.optional(),
 };
 const agentOf = (model: z.ZodString) => z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address.transform(canonicalAgentId), model: model.optional(), ...configuration });
 const memberOf = (model: z.ZodString) => z.discriminatedUnion("kind", [
@@ -61,6 +67,8 @@ const boardMemberSchema = memberOf(z.string().trim().max(240));
 const councilOptions = {
   /** Default false: members can change files. True restricts them to the read tools. */
   readOnly: z.boolean().optional(),
+  /** Default "worktree": a writable member works in its own git worktree. "shared" uses the session workspace. */
+  isolation: isolationSchema.optional(),
   sharedInstructions: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
   synthesisInstructions: z.string().trim().max(2000).optional(),
   minimumReplies: z.number().int().min(1).max(MAX_MEMBERS).optional(),
@@ -102,6 +110,7 @@ export const presetSchema = z.strictObject({
   chairSystemPrompt: systemPrompt,
   sharedInstructions: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
   readOnly: z.boolean().optional(),
+  isolation: isolationSchema.optional(),
   chairReasoning: AiReasoningEffortSchema.optional(),
   instructions: z.string().trim().max(2000),
   minimumReplies: z.number().int().min(1).max(MAX_MEMBERS),
@@ -119,6 +128,11 @@ export type CouncilReference = z.infer<typeof referenceSchema>;
 
 export function memberReadOnly(member: { readonly readOnly?: boolean }, rosterReadOnly?: boolean): boolean {
   return member.readOnly ?? rosterReadOnly ?? false;
+}
+
+/** The resolved isolation: the member, then the roster, then a worktree. Stored data without the field reads as a worktree. */
+export function memberIsolation(member: { readonly isolation?: MemberIsolation }, rosterIsolation?: MemberIsolation): MemberIsolation {
+  return member.isolation ?? rosterIsolation ?? MemberIsolation.Worktree;
 }
 
 /** The tool set of a member: the read tools when read only, otherwise null (the full Assistant tool set). */

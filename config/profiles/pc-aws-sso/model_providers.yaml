@@ -9,7 +9,7 @@ providers:
     protocol: openai
     connection: { base_url: "https://api.deepseek.com", dialect: deepseek, max_tokens_field: max_tokens, attempts: 1, read_timeout: 60 }
     credential_ref: "secret:env:DEEPSEEK_API_KEY"
-    model_defaults: { overrides: { defaults: { max_output_tokens: 8192, reasoning: none } } }
+    model_defaults: { overrides: { defaults: { max_output_tokens: 32768, reasoning: none } } }
     models:
       - { id: deepseek-flash, lab_model: deepseek/deepseek-flash, key: deepseekFlash, context_length: 1048576, max_prompt_tokens: 1048576, max_completion_tokens: 393216 }
       - { id: deepseek-v4-pro, lab_model: deepseek/deepseek-v4-pro, key: deepseekPro, context_length: 1048576, max_prompt_tokens: 1048576, max_completion_tokens: 393216 }
@@ -17,7 +17,7 @@ providers:
     protocol: openrouter
     connection: { base_url: "https://openrouter.ai/api/v1", attempts: 1, read_timeout: 60 }
     credential_ref: "secret:env:OPENROUTER_API_KEY"
-    model_defaults: { overrides: { defaults: { max_output_tokens: 8192, reasoning: none } } }
+    model_defaults: { overrides: { defaults: { max_output_tokens: 32768, reasoning: none } } }
     models:
       - { id: openai/gpt-6-luna, lab_model: openai/gpt-6-luna, key: luna6, context_length: 1050000, max_prompt_tokens: 922000, max_completion_tokens: 128000 }
       - { id: "~google/gemini-helium-latest", lab_model: google/gemini-helium, key: helium, context_length: 1048576, max_prompt_tokens: 1048576, max_completion_tokens: 65536, overrides: { defaults: { reasoning: medium } } }
@@ -26,7 +26,7 @@ providers:
     protocol: bedrock_converse
     connection: { region: eu-west-1, profile: root-dev }
     # what a call asks for unless told otherwise
-    model_defaults: { overrides: { defaults: { max_output_tokens: 8192 } } }
+    model_defaults: { overrides: { defaults: { max_output_tokens: 32768 } } }
     models:
       # Claude: more room than the binding's floor
       # Haiku (Bedrock): verified 2026-12-14 against the AWS Price List API (AmazonBedrockFoundationModels, eu-west-1, effective 2026-11-01) read
@@ -102,7 +102,7 @@ providers:
   - id: bedrock-us
     protocol: bedrock_converse
     connection: { region: us-east-1, profile: root-dev }
-    model_defaults: { overrides: { defaults: { max_output_tokens: 8192 } } }
+    model_defaults: { overrides: { defaults: { max_output_tokens: 32768 } } }
     models:
       # Qwen3 Coder Next is served in no EU region: it is called in us-east-1.
       - { id: qwen.qwen3-coder-next, lab_model: qwen/qwen3-coder-next, key: qwen3coder, context_length: 256000, max_prompt_tokens: 256000, max_completion_tokens: 16000, pricing: { prompt: "0.0000005", completion: "0.0000012" } }
@@ -110,7 +110,7 @@ providers:
   - id: bedrock-eu-north
     protocol: bedrock_converse
     connection: { region: eu-north-1, profile: root-dev }
-    model_defaults: { overrides: { defaults: { max_output_tokens: 8192 } } }
+    model_defaults: { overrides: { defaults: { max_output_tokens: 32768 } } }
     models:
       - { id: zai.glm-5, lab_model: zai/glm-5, key: glm5, context_length: 200000, max_prompt_tokens: 200000, max_completion_tokens: 128000, pricing: { prompt: "0.0000012", completion: "0.00000384" } }
       # its card's ceiling of 8,000 output tokens is below the provider's default of 8,192

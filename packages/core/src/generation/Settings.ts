@@ -49,6 +49,8 @@ const StopSequencesSchema = z.array(z.string()).refine((sequences) => sequences.
 export const AiTextGenerationSettingsObject = z
   .object({
     maxOutputTokens: z.number().int().gt(0).optional(),
+    useModelMaxOutput: z.boolean().optional(),
+    maxOutputPercent: z.number().int().min(1).max(100).optional(),
     temperature: z.number().min(0).max(1).optional(),
     topP: z.number().min(0).max(1).optional(),
     stopSequences: StopSequencesSchema.optional(),
@@ -83,7 +85,7 @@ export const AiRouteSchema = z
   .readonly();
 export type AiRoute = z.infer<typeof AiRouteSchema>;
 
-export const AiResolvedTextSettingsSchema = AiTextGenerationSettingsObject.extend({
+export const AiResolvedTextSettingsSchema = AiTextGenerationSettingsObject.omit({ useModelMaxOutput: true, maxOutputPercent: true }).extend({
   kind: z.literal("text").default("text"),
   modelId: z.string().min(1),
   maxOutputTokens: z.number().int().gt(0),

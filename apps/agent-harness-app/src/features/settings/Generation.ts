@@ -8,6 +8,8 @@ import type { Dict } from "./TypeSettings";
  */
 export const GenerationKnob = {
   MaxOutputTokens: "maxOutputTokens",
+  UseModelMaxOutput: "useModelMaxOutput",
+  MaxOutputPercent: "maxOutputPercent",
   Temperature: "temperature",
   TopP: "topP",
   StopSequences: "stopSequences",
@@ -20,7 +22,7 @@ export const GENERATION_PREFIX = "agent.generation.text";
 export const generationPath = (knob: GenerationKnob): string => `${GENERATION_PREFIX}.${knob}`;
 
 /** What a knob holds: this decides how its text is read. */
-export const KnobShape = { Count: "count", Fraction: "fraction", WholeNumber: "whole_number", Lines: "lines" } as const;
+export const KnobShape = { Count: "count", Percent: "percent", Flag: "flag", Fraction: "fraction", WholeNumber: "whole_number", Lines: "lines" } as const;
 export type KnobShape = (typeof KnobShape)[keyof typeof KnobShape];
 
 export type GenerationField = {
@@ -33,6 +35,8 @@ export type GenerationField = {
 
 export const GENERATION_FIELDS: readonly GenerationField[] = [
   { knob: GenerationKnob.MaxOutputTokens, label: "Max output tokens", help: "The most tokens one reply may have. A reply that reaches it is cut off.", shape: KnobShape.Count, placeholder: "Model default" },
+  { knob: GenerationKnob.UseModelMaxOutput, label: "Use the model's own maximum", help: "Let every reply use as many tokens as the model allows. Wins over the two settings near it.", shape: KnobShape.Flag, placeholder: "Off" },
+  { knob: GenerationKnob.MaxOutputPercent, label: "Max output (% of the model's maximum)", help: "A share of what the model allows, from 1 to 100. Wins over Max output tokens.", shape: KnobShape.Percent, placeholder: "Not set" },
   { knob: GenerationKnob.Temperature, label: "Temperature", help: "Low is steady, high is varied. From 0 to 1.", shape: KnobShape.Fraction, placeholder: "Model default" },
   { knob: GenerationKnob.TopP, label: "Top P", help: "Only the likeliest words that add up to this share are considered. From 0 to 1.", shape: KnobShape.Fraction, placeholder: "Model default" },
   { knob: GenerationKnob.StopSequences, label: "Stop sequences", help: "The reply ends when it would write one of these. One per line.", shape: KnobShape.Lines, placeholder: "None" },
@@ -40,7 +44,7 @@ export const GENERATION_FIELDS: readonly GenerationField[] = [
   { knob: GenerationKnob.ReasoningBudget, label: "Reasoning budget (tokens)", help: "The most tokens the model may spend thinking. Needs a reasoning level other than off, and must be below the max output tokens.", shape: KnobShape.Count, placeholder: "Model default" },
 ];
 
-export type KnobValue = number | readonly string[];
+export type KnobValue = number | boolean | readonly string[];
 export type ParsedKnob = { readonly ok: true; readonly value: KnobValue | undefined } | { readonly ok: false; readonly error: string };
 
 const fine = (value: KnobValue | undefined): ParsedKnob => ({ ok: true, value });
@@ -53,6 +57,9 @@ export function parseKnob(field: GenerationField, text: string): ParsedKnob {
     return fine(lines.length === 0 ? undefined : lines);
   }
   const trimmed = text.trim();
+  if (field.shape === KnobShape.Flag) {
+    return trimmed === "" ? fine(undefined) : trimmed === "true" || trimmed === "false" ? fine(trimmed === "true") : refused(`${field.label} must be on or off.`);
+  }
   if (trimmed === "") {
     return fine(undefined);
   }
@@ -63,6 +70,8 @@ export function parseKnob(field: GenerationField, text: string): ParsedKnob {
   switch (field.shape) {
     case KnobShape.Count:
       return Number.isInteger(value) && value >= 1 ? fine(value) : refused(`${field.label} must be a whole number of at least 1.`);
+    case KnobShape.Percent:
+      return Number.isInteger(value) && value >= 1 && value <= 100 ? fine(value) : refused(`${field.label} must be a whole number from 1 to 100.`);
     case KnobShape.Fraction:
       return value >= 0 && value <= 1 ? fine(value) : refused(`${field.label} must be from 0 to 1.`);
     case KnobShape.WholeNumber:
@@ -74,7 +83,7 @@ export function knobText(value: unknown): string {
   if (Array.isArray(value)) {
     return value.map(String).join("\n");
   }
-  return typeof value === "number" ? String(value) : "";
+  return typeof value === "number" || typeof value === "boolean" ? String(value) : "";
 }
 
 export const knobValueOf = (config: Dict, knob: GenerationKnob): unknown => getIn(config, generationPath(knob));

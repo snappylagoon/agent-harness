@@ -12,7 +12,7 @@ const field = (knob: GenerationKnob) => GENERATION_FIELDS.find((one) => one.knob
 
 describe("the generation knobs are the keys the call settings accept", () => {
   test.each(GENERATION_FIELDS.map((one) => [one.knob, one] as const))("%s is a key of the schema and its sample passes", (knob, one) => {
-    const sample = parseKnob(one, one.shape === "lines" ? "END" : "1");
+    const sample = parseKnob(one, one.shape === "lines" ? "END" : one.shape === "flag" ? "true" : "1");
     expect(sample.ok).toBe(true);
     const value = sample.ok ? sample.value : undefined;
     expect(AiTextGenerationSettingsObject.safeParse({ [knob]: value }).success).toBe(true);

@@ -115,7 +115,7 @@ export function memoryResolve(config: SessionConfig): ResolvePolicy {
   };
 }
 
-export const DEFAULT_OUTPUT_TOKENS = 8_192;
+export const DEFAULT_OUTPUT_TOKENS = 32_768;
 
 export function cappedOutput(
   settings: AiAgentConfig,

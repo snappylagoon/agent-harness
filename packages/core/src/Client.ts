@@ -169,13 +169,19 @@ export class AiClient implements IAiGenerator, IAiDecider, IAiMedia {
     if (isAiCallError(resolved)) {
       return resolved;
     }
-    const given: Values = { ...values };
+    const { useModelMaxOutput, maxOutputPercent, ...given }: Values = { ...values };
+    const modelMax = resolved.capabilities.output.maxTokens;
+    if (useModelMaxOutput === true && modelMax !== undefined) {
+      given.maxOutputTokens = modelMax;
+    } else if (typeof maxOutputPercent === "number" && modelMax !== undefined) {
+      given.maxOutputTokens = Math.max(1, Math.floor((modelMax * maxOutputPercent) / 100));
+    }
     if (given.maxOutputTokens === undefined || given.maxOutputTokens === null) {
-      const ceiling = resolved.defaults.maxOutputTokens || resolved.capabilities.output.maxTokens;
+      const ceiling = resolved.defaults.maxOutputTokens || modelMax;
       if (ceiling === undefined) {
         return refused(`${address} declares no output ceiling; give max_output_tokens`);
       }
-      given.maxOutputTokens = ceiling;
+      given.maxOutputTokens = modelMax !== undefined ? Math.min(ceiling, modelMax) : ceiling;
     }
     return build("AiResolvedTextSettings", AiResolvedTextSettingsSchema, { modelId: address, ...given });
   }

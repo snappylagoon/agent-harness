@@ -5,6 +5,7 @@ import { DefaultMark } from "@/components/ui/default-mark";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
 import { GENERATION_FIELDS, GenerationKnob, KnobShape, budgetProblem, generationPath, knobText, knobValueOf, parseKnob, sameKnob } from "./Generation";
@@ -52,12 +53,14 @@ function KnobRow({ field, own, inherited, source, extraError, onChange, onError 
   };
   return (
     <SettingsRow label={field.label} htmlFor={id} description={problem === null ? field.help : undefined} source={source} invalid={problem !== null} below={problem === null ? undefined : <FieldError>{problem}</FieldError>}>
-      {lines ? (
+      {field.shape === KnobShape.Flag ? (
+        <Switch id={id} aria-label={field.label} checked={own === true} onCheckedChange={(checked) => onChange(checked ? true : undefined)} />
+      ) : lines ? (
         <Textarea id={id} aria-label={field.label} aria-invalid={problem !== null} className="min-h-16 w-64 max-w-full font-mono text-xs" rows={2} placeholder={placeholder} value={text} onChange={(event) => change(event.target.value)} />
       ) : (
         <Input id={id} inputMode="decimal" className="w-32" aria-label={field.label} aria-invalid={problem !== null} placeholder={placeholder} value={text} onChange={(event) => change(event.target.value)} />
       )}
-      {text === "" ? <DefaultMark /> : null}
+      {text === "" && field.shape !== KnobShape.Flag ? <DefaultMark /> : null}
     </SettingsRow>
   );
 }

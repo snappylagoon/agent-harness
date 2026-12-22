@@ -264,6 +264,35 @@ test("a Council session runs its saved agents on the first question and each fol
   }
 }, 20_000);
 
+test("regenerating a Council answer runs the roster saved after the first answer", async () => {
+  const host = await openCouncilHost();
+  try {
+    const port = host.councilPort;
+    registerCouncilAgents(host, ["reviewer", "auditor", "chair"]);
+    const invoke = spyOn(port, "invoke").mockResolvedValue({ text: "Member notes." });
+    Object.defineProperty(host, "councilPort", { value: port });
+    const { session } = await host.createSession({ caller, labels: { [COUNCIL_SESSION_LABEL]: "true" } });
+    const scope = { caller, sessionId: session.id };
+    const agent = (agentId: string) => ({ kind: MemberKind.Agent, agentId, harness: HARNESS_NAME }) as const;
+    const configure = async (member: string) => await host.runCommand({
+      ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: { roster: JSON.stringify({ members: [agent(member)], chair: agent("chair") }) },
+    });
+    expect(await configure("reviewer")).toMatchObject({ ok: true });
+    await host.startTurn({ ...scope, message: "Choose an approach" });
+    const first = await until(async () => (await host.getTranscript(scope)).items.find((turn) => sessionTurnStateTerminal(turn.turn.state)));
+
+    expect(await configure("auditor")).toMatchObject({ ok: true });
+    await host.startRegenerate({ ...scope, turnId: first.turn.id });
+    await until(async () => invoke.mock.calls.length > 1 ? true : undefined);
+
+    expect(invoke.mock.calls.map(([input]) => input.member)).toEqual([
+      { ...agent("reviewer"), personalitySnapshot: null }, { ...agent("auditor"), personalitySnapshot: null },
+    ]);
+  } finally {
+    await host.dispose();
+  }
+}, 20_000);
+
 test.each([true, false])("a Council saves its input before a failed run with automatic naming set to %s", async (enabled) => {
   const host = await openCouncilHost();
   const release = Promise.withResolvers<void>();

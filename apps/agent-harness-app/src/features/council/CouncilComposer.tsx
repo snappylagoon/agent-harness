@@ -69,6 +69,7 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
   };
   return {
     available, sessionRoster, chatModel: model, defaults: defaultsQuery, board, ready,
+    unsaved: current?.edited != null,
     setup: current === null ? null : { id: current.id, roster },
     reset: () => setDraft(null),
     open: () => {

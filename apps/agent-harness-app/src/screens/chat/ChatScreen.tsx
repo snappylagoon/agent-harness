@@ -128,6 +128,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const follower = useFollow(client, sessionId, visible);
   const regen = useRegenBranch();
   const regenNonce = useRef(0);
+  const councilFlush = useRef<(() => Promise<boolean>) | null>(null);
   const answer = useAnswer();
   const offerings = useOfferings();
   const dock = useDock();
@@ -274,7 +275,10 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     regen.send({ type: RegenEventKind.Requested, request });
     setTimelineId(request.timelineId);
     const base = { sessionId, turnId, newTimelineId: request.timelineId, externalRef: request.externalRef, ...(settings === undefined ? {} : { settings }) };
-    const call = text === null ? client.sessions.regenerate(base) : client.sessions.editAndRegenerate({ ...base, message: text });
+    const call = (async () => {
+      if (!(await (councilFlush.current?.() ?? true))) throw new Error("Save the Council members before regenerating.");
+      return text === null ? await client.sessions.regenerate(base) : await client.sessions.editAndRegenerate({ ...base, message: text });
+    })();
     call.then(
       (result) => {
         const next = regen.send({ type: RegenEventKind.Accepted, nonce: request.nonce, turnId: result.turn.id, timelineId: result.timeline.id });
@@ -581,7 +585,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         </TranscriptScroller>
         {archived ? null : (
         <ComposerDock dockRef={dock.ref}>
-          <StableComposerSlot onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open) ?? councilQuestion?.ask ?? null} onAnswer={respond} sessionType={session.data === undefined ? null : isCouncilConversation(session.data.session) ? COUNCIL_SESSION_TYPE : session.data.session.sessionType} onStarted={(started) => {
+          <StableComposerSlot councilFlush={councilFlush} onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open) ?? councilQuestion?.ask ?? null} onAnswer={respond} sessionType={session.data === undefined ? null : isCouncilConversation(session.data.session) ? COUNCIL_SESSION_TYPE : session.data.session.sessionType} onStarted={(started) => {
             scrollAfterSend(sendScope, started.turn?.id ?? null);
             settle(started, started.text);
           }} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />

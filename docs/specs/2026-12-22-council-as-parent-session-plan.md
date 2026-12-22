@@ -1,6 +1,6 @@
 # Council as a plain parent session with child sessions: plan
 
-Status: Plan (nothing built), 2026-12-22. Steps c0 to c7. Decisions below were made by the owner on 2026-12-22 (follow the recommendations; members are as capable as the Assistant agent, read-only is a flag).
+Status: Built on the branch feature/council-parent-session (steps c0 to c6 built; c7 is the docs and cleanup step, 2026-12-22). Deviations: the join record keeps `wrapUpSeconds` as a deadline that asks members to write up instead of stopping them; old stored runs and rosters are read-compatible and are not rewritten (legacy `mode` and `state` readers stay on purpose). Not verified live with real models: concurrent writes in member worktrees, approval fan-in with many members, native harness members (they cannot be restricted by `readOnly`), and cost. How it works now: [Council](../COUNCIL.md). Steps c0 to c7. Decisions below were made by the owner on 2026-12-22 (follow the recommendations; members are as capable as the Assistant agent, read-only is a flag).
 
 ## Goal
 

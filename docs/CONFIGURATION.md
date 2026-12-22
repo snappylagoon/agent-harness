@@ -83,7 +83,8 @@ that spells them; every other file imports it.
 | | `decisions.classify` | `op_decisions_classify` | decision, chat | yes | `maxOutputTokens` 512, `temperature` 0.1 |
 | `permission` | `permission.check` | `op_decide` (named by the table: the same prompt as `decisions.decide`) | decision, chat | yes (it runs only under `auto` approvals) | `maxOutputTokens` 512, `temperature` 0.1 |
 | `summaries` | `summaries.session` | `op_summaries_session` (and `op_summaries_session_update`, the update rule) | chat | no | none: the output cap follows the summary's budget |
-| | `summaries.turn` | `op_summaries_turn` | chat | no | none |
+| `compaction` | `compaction.context` | none of its own: it uses `op_summaries_session` through `summaries.session` | none (it makes no model call) | no | none |
+| `summaries` | `summaries.turn` | `op_summaries_turn` | chat | no | none |
 | `catalogue` | `catalogue.select` | `op_catalogue_select` | rerank, decision, chat | yes | `maxOutputTokens` 512, `temperature` 0.1 |
 
 **The kinds table is the home of the endpoint ids.** An executor's `endpoint` is the id of a row of `KINDS` in `packages/core/src/ai/Kinds.ts` (the table of model-call kinds
@@ -93,7 +94,7 @@ from it (`IMPLEMENTED_ENDPOINTS` are the rows that are implemented and that an e
 keeps its spellings. Settings stored with the old endpoint values (`systemone`, `extractions`, `embeddings`) are no longer read: write `decision`, `extraction`, `embedding`.
 
 Option defaults in the table: `memory` `kinds` (fact, preference, decision, procedure), `visibility` session, `labels.mode` create; `memory.recall` `judge` true, `sources` session,
-`candidates` 20, `max_items` 8, `max_tokens` 1500; `memory.resolve` `same_above` 0.96, `ask_above` 0.5, `candidates` 5; `summaries.session` `over_ratio` 0.7,
+`candidates` 20, `max_items` 8, `max_tokens` 1500; `memory.resolve` `same_above` 0.96, `ask_above` 0.5, `candidates` 5; `compaction.context` `over_ratio` 0.7,
 `keep_recent_turns` 2, `keep_recent_batches` 3. Set `summarize_over_tokens` to apply an additional fixed cap to summarized chat history. `catalogue.select` defaults are `recent` 6, `recent_chars` 500, `max_picks` 5 (the most a reranker loads in a turn; a rerank entry's own `max_picks` wins).
 
 The default chain is one `chat` entry, on the session's
@@ -144,7 +145,8 @@ operations:
       recall:  { enabled: true, options: { sources: session, candidates: 20, min_relevance: 0.3, max_items: 8, max_tokens: 1500, judge: true } }
       resolve: { options: { same_above: 0.96, ask_above: 0.5, candidates: 5 } }
   summaries:
-    enabled: true                       # the compaction switch
+    enabled: true                       # the compaction switch (the summarising call: model, prompt, budget)
+  compaction:                           # options only; no model, no prompt. Old fields under summaries are still read
     options: { over_ratio: 0.7, keep_recent_turns: 2, strategy: summarize }
   catalogue:
     enabled: true                       # false leaves loading to the model
@@ -218,7 +220,7 @@ where each operation prompt comes from (config folder or built-in, and which ses
 
 ```
 bun run doctor [plugins.yaml]                    # the report (default config/plugins.consumer.yaml)
-bun run doctor -- --explain operations.summaries.options.keep_recent_turns --type chat
+bun run doctor -- --explain operations.compaction.options.keep_recent_turns --type chat
 ```
 
 The CLI knows only the file; host options of your program (`agent`, `embedding`) are not in it, so it warns of no agent.

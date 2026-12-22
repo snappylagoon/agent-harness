@@ -108,7 +108,7 @@ liveDescribe(`${goldenLabel("G06a")}; ${goldenLabel("G06b")}`, () => {
       const nonce = `zq${randomBytes(4).toString("hex")}`;
       const dir = newDir(manifest.id);
       const first = await openOver(dir);
-      await configureSessionType(first, { summaries: aspect.summaries() });
+      await configureSessionType(first, { summaries: aspect.summaries(), compaction: aspect.compaction() });
       const { session } = await first.host.createSession({ caller: first.caller });
       const messages = [`My codeword is ${nonce}. Just say OK.`, "Name one colour in one word.", "Name one animal in one word."];
       for (const message of messages) {
@@ -144,7 +144,7 @@ liveDescribe(`${goldenLabel("G06a")}; ${goldenLabel("G06b")}`, () => {
     "G06b one longer turn: the turn summary is ok, or skipped as not needed",
     async () => {
       const golden = await openOver(newDir(manifestTurn.id));
-      await configureSessionType(golden, { summaries: { ...aspect.summaries(), operations: { turn: { enabled: true } } } });
+      await configureSessionType(golden, { summaries: { ...aspect.summaries(), operations: { turn: { enabled: true } } }, compaction: aspect.compaction() });
       const { session } = await golden.host.createSession({ caller: golden.caller });
       const turn = await ask(golden, session.id, "Explain in about three hundred words how a bicycle stays upright while it moves.");
       expect(turn.state).toBe(SessionTurnState.FinalAnswer);

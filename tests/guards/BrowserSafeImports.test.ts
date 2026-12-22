@@ -39,27 +39,27 @@ function resolveSpecifier(from: string, specifier: string): string | null {
   return null;
 }
 
-test("nothing the app imports reaches a node: or bun: module at run time", () => {
+type Reached = { readonly file: string; readonly specifier: string; readonly chain: string };
+
+/** Every value import reachable from the app's own files, with the import chain that reached it. */
+function reachedImports(): Reached[] {
   const parent = new Map<string, string | null>();
   const queue: string[] = [];
   for (const file of appFiles()) {
     parent.set(file, null);
     queue.push(file);
   }
-  const offenders: string[] = [];
+  const reached: Reached[] = [];
   while (queue.length > 0) {
     const file = queue.shift()!;
     const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(IMPORT)) {
       const specifier = match[1] ?? match[2]!;
-      if (/^(node|bun):/.test(specifier)) {
-        const chain: string[] = [];
-        for (let at: string | null | undefined = file; at !== null && at !== undefined; at = parent.get(at)) {
-          chain.unshift(at.slice(ROOT.length + 1).replaceAll("\\", "/"));
-        }
-        offenders.push(`${chain.join(" -> ")} imports ${specifier}`);
-        continue;
+      const chain: string[] = [];
+      for (let at: string | null | undefined = file; at !== null && at !== undefined; at = parent.get(at)) {
+        chain.unshift(at.slice(ROOT.length + 1).replaceAll("\\", "/"));
       }
+      reached.push({ file, specifier, chain: chain.join(" -> ") });
       const target = resolveSpecifier(file, specifier);
       if (target !== null && !parent.has(target)) {
         parent.set(target, file);
@@ -67,5 +67,63 @@ test("nothing the app imports reaches a node: or bun: module at run time", () =>
       }
     }
   }
+  return reached;
+}
+
+const reachedOnce = (() => { let cached: Reached[] | null = null; return () => (cached ??= reachedImports()); })();
+
+test("nothing the app imports reaches a node: or bun: module at run time", () => {
+  const offenders = reachedOnce().filter(({ specifier }) => /^(node|bun):/.test(specifier)).map(({ chain, specifier }) => `${chain} imports ${specifier}`);
   expect(offenders).toEqual([]);
 }, 90_000);
+
+const BROWSER_CONDITIONS = ["browser", "import", "default"];
+
+/** Bun and tsc resolve a package through the "repo" condition; Vite does not, so the browser may only use paths that resolve without it. */
+export function browserResolves(exports: Readonly<Record<string, unknown>> | undefined, subpath: string): boolean {
+  if (exports === undefined) {
+    return true;
+  }
+  const key = subpath === "" ? "." : `./${subpath}`;
+  const usable = (entry: unknown): boolean => typeof entry === "string" || (typeof entry === "object" && entry !== null && BROWSER_CONDITIONS.some((condition) => condition in entry));
+  if (key in exports) {
+    return usable(exports[key]);
+  }
+  return Object.entries(exports).some(([pattern, entry]) => {
+    const star = pattern.indexOf("*");
+    return star >= 0 && key.startsWith(pattern.slice(0, star)) && key.endsWith(pattern.slice(star + 1)) && usable(entry);
+  });
+}
+
+test("a package path the app reaches resolves in the browser build, not only through the repo condition", () => {
+  const manifests = new Map<string, Readonly<Record<string, unknown>> | undefined>();
+  const exportsOf = (pkg: string): Readonly<Record<string, unknown>> | undefined => {
+    if (!manifests.has(pkg)) {
+      const path = join(ROOT, "packages", pkg, "package.json");
+      manifests.set(pkg, existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { exports?: Record<string, unknown> }).exports : undefined);
+    }
+    return manifests.get(pkg);
+  };
+  const offenders = new Set<string>();
+  for (const { file, specifier, chain } of reachedOnce()) {
+    const match = PACKAGE_IMPORT.exec(specifier);
+    if (match !== null && !browserResolves(exportsOf(match[1]!), match[2] ?? "")) {
+      offenders.add(`${specifier} is not an export the browser build can use (add it to packages/${match[1]}/package.json exports): imported by ${file.slice(ROOT.length + 1).replaceAll("\\", "/")}; chain ${chain}`);
+    }
+  }
+  expect([...offenders].sort()).toEqual([]);
+}, 90_000);
+
+const exportsTable: readonly (readonly [string, Record<string, unknown>, string, boolean])[] = [
+  ["an explicit string entry", { "./Media": "./src/Media.ts" }, "Media", true],
+  ["a path only the repo condition reaches", { "./*": { repo: "./src/*.ts" } }, "models/Capabilities", false],
+  ["a wildcard with a default condition", { "./*": { default: "./src/*.ts" } }, "models/Capabilities", true],
+  ["an explicit entry that wins over the wildcard", { "./models/Capabilities": "./src/models/Capabilities.ts", "./*": { repo: "./src/*.ts" } }, "models/Capabilities", true],
+  ["an explicit entry with only the repo condition", { "./Media": { repo: "./src/Media.ts" } }, "Media", false],
+  ["the package root", { ".": "./src/index.ts" }, "", true],
+  ["a package without an exports field", undefined as never, "anything", true],
+];
+
+test.each(exportsTable)("browserResolves: %s", (_name, exports, subpath, expected) => {
+  expect(browserResolves(exports, subpath)).toBe(expected);
+});

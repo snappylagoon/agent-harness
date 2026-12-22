@@ -1,11 +1,9 @@
 import type { IProvenanceRecord } from "@agent-harness/kernel";
 
-import { AiContextCompactedExtension } from "@agent-harness/agent/records/Messages";
-import { AiMemoryRecalledExtension } from "@agent-harness/agent/records/Recall";
 import { type AiCaller, OPERATIONS, cacheHitRate, aiMessageExtensions } from "@agent-harness/core";
 import { SessionEventKind, describeSeparator, type TurnSeparator, type Session, type SessionTurn } from "@agent-harness/sessions";
 import { streamTurnTrace, loadSession, type SessionEnv } from "@agent-harness/sessions/services";
-import { AiAgentEventKind } from "@agent-harness/agent";
+import { AiAgentEventKind, AiContextCompactedExtension, AiMemoryRecalledExtension } from "@agent-harness/agent";
 
 export const TraceKind = {
   Session: "session",

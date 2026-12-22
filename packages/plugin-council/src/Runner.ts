@@ -1,7 +1,8 @@
 import type { AiCaller } from "@agent-harness/core";
-import { deferred, newId } from "@agent-harness/core";
+import { AiAnswerSchema, checkAnswer, deferred, newId } from "@agent-harness/core";
+import type { AiQuestionAsk } from "@agent-harness/core";
+import type { Deferred } from "@agent-harness/core/Async";
 import { answerResult } from "@agent-harness/agent";
-import { AiAnswerSchema, checkAnswer, type AiQuestionAsk } from "@agent-harness/core/ask/index";
 import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
 
 import { builtInPreset, COUNCIL_CONTEXT_LIMIT, DEFAULT_WRAP_UP_SECONDS, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, memberIsolation, memberReadOnly, sessionRosterSchema, usesNativeHarness } from "./Config";
@@ -20,7 +21,7 @@ interface ActiveRun {
   readonly scope: PluginScope;
   readonly controller: AbortController;
   transitions: Promise<unknown>;
-  readonly ended: PromiseWithResolvers<StoredRun>;
+  readonly ended: Deferred<StoredRun>;
   wrapUp: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -149,7 +150,7 @@ export class CouncilRunner {
       };
       const scope = sessionScope(input.sessionId);
       const row = await this.runs.create({ ...run }, { scope, id: run.id });
-      const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve(), ended: Promise.withResolvers<StoredRun>(), wrapUp: undefined };
+      const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve(), ended: deferred<StoredRun>(), wrapUp: undefined };
       this.launch(port, active, release, () => this.fanOut(port, active));
       return active;
     } catch (error) {

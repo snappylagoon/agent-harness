@@ -45,13 +45,13 @@ describe("resize CSS", () => {
     expect(read("index.css")).not.toMatch(/data-center|center-frozen/);
   });
 
-  test("a dock tab and its title stay on one line with an ellipsis", () => {
+  test("a dock tab and its title stay on one line and clip (the fade shows the cut)", () => {
     const css = read("components/ui/tab-look.css");
     expect(css).toMatch(/\.dock-theme \.dv-tab \{[^}]*white-space: nowrap/);
-    expect(css).toMatch(/\.dock-theme \.dv-default-tab-content \{[^}]*white-space: nowrap[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/\.dock-theme \.dv-default-tab-content \{[^}]*white-space: nowrap[^}]*text-overflow: clip/);
   });
 
-  test("the session title in the chat header is nowrap, min-w-0 and truncated", () => {
-    expect(read("features/sessions/SessionPicker.tsx")).toContain(`<span className="min-w-0 truncate whitespace-nowrap">{title}</span>`);
+  test("the session title in the chat header is nowrap and a shrinkable fade text", () => {
+    expect(read("features/sessions/SessionPicker.tsx")).toContain(`<FadeText className="min-w-0">{title}</FadeText>`);
   });
 });

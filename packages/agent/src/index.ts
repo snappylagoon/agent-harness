@@ -167,6 +167,9 @@ export type {
   AiToolsDeclared,
 } from "./records/Messages";
 export { AiTurnOutcome, AiTurnOutcomeSchema } from "./records/Outcome";
+export { AiContextCompactedExtension } from "./records/Messages";
+export { AiMemoryRecalledExtension } from "./records/Recall";
+export { usageTotal } from "./records/Usage";
 export { AiGraphRouting, AiOfferSchema, aiGraphRoutingLevel } from "./records/Routing";
 export type { AiOffer } from "./records/Routing";
 export {

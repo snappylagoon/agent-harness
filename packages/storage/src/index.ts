@@ -13,6 +13,7 @@ export {
   openStorage,
 } from "./Storage";
 export { SCHEMA_VERSION, SchemaTooNewError, preflightSchema, readSchemaVersion } from "./orm/mikro/SchemaVersion";
+export { NestedLeaseError } from "./orm/mikro/Unit";
 export type { SchemaChangePlan } from "./orm/mikro/SchemaVersion";
 export { eventChannel, eventsCommitted, onEventsCommitted } from "./EventWake";
 export { createStoredBus, StoredBus } from "./StoredBus";

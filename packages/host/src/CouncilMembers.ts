@@ -75,5 +75,5 @@ export async function reconcileMemberOf(host: IHost, event: BusEvent): Promise<v
     return turn === undefined ? null : { member, outcome: await outcomeOf(env, session, turn) };
   }, "council.member.outcome");
   if (found === null) return;
-  await runner.reconcileMember(host.councilPort, { sessionId: found.member.originSessionId, runId: found.member.runId, index: found.member.index, outcome: found.outcome });
+  await runner.reconcileMember({ sessionId: found.member.originSessionId, runId: found.member.runId, index: found.member.index, outcome: found.outcome });
 }

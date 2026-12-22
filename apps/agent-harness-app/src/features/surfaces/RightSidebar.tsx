@@ -1,4 +1,4 @@
-import { FolderTreeIcon, GitBranchIcon, UsersIcon } from "lucide-react";
+import { FolderTreeIcon, GitBranchIcon, ScanSearchIcon, UsersIcon } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useEffect, useMemo } from "react";
 
@@ -12,9 +12,10 @@ import { useFocusedWorkspaceSession } from "../navigation/WorkspaceNavigation";
 import { TooltipGroup } from "../sidebar/Tip";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { GitPanel } from "../git/GitPanel";
+import { InspectPanel } from "../inspect/InspectPanel";
 import { ChildSessionsTable } from "../workspaces/ChildSessionsTable";
 import { RIGHT_WIDTH_VARIABLE, KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
-import { GIT_TAB, NO_TAB, RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, getRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, useRightSidebar } from "./RightSidebarState";
+import { GIT_TAB, INSPECT_TAB, NO_TAB, RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, getRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, useRightSidebar } from "./RightSidebarState";
 import { WindowControlsSpace } from "../shell/WindowControls";
 import { dragRegionProps } from "../shell/WindowFrame";
 import { useWindowFrame } from "../shell/WindowFrameState";
@@ -27,6 +28,7 @@ import { useResizeDrag } from "../../lib/useResizeDrag";
 const FILES_TAB = "builtin:files";
 const CHILD_SESSIONS_TAB = "builtin:child-sessions";
 const GIT_TAB_LABEL = "Git branches & workspaces";
+const INSPECT_TAB_LABEL = "Inspect";
 
 export function RightSidebar() {
   const windowFrame = useWindowFrame();
@@ -105,9 +107,10 @@ export function RightSidebar() {
   const withChildren = withFiles && sessionId !== undefined;
   const found = entries.find((entry) => entry.id === tab);
   const gitActive = withFiles && tab === GIT_TAB;
+  const inspectActive = sessionId !== undefined && tab === INSPECT_TAB;
   const childrenActive = withChildren && tab === CHILD_SESSIONS_TAB;
-  const filesActive = withFiles && !gitActive && !childrenActive && (tab === FILES_TAB || found === undefined);
-  const active = filesActive || gitActive || childrenActive ? null : (found ?? entries[0]!);
+  const filesActive = withFiles && !gitActive && !inspectActive && !childrenActive && (tab === FILES_TAB || found === undefined);
+  const active = filesActive || gitActive || inspectActive || childrenActive ? null : (found ?? entries[0]!);
 
   const icons = "size-4";
   const tabs = [
@@ -115,6 +118,7 @@ export function RightSidebar() {
       { id: FILES_TAB, label: "Files", icon: <FolderTreeIcon aria-hidden className={icons} /> },
       { id: GIT_TAB, label: GIT_TAB_LABEL, icon: <GitBranchIcon aria-hidden className={icons} /> },
     ] : []),
+    ...(sessionId !== undefined ? [{ id: INSPECT_TAB, label: INSPECT_TAB_LABEL, icon: <ScanSearchIcon aria-hidden className={icons} /> }] : []),
     ...(withChildren ? [{ id: CHILD_SESSIONS_TAB, label: "Child sessions", icon: <UsersIcon aria-hidden className={icons} /> }] : []),
     ...entries.map((entry) => ({ id: entry.id, label: entry.label ?? entry.id })),
   ];
@@ -146,6 +150,10 @@ export function RightSidebar() {
           {gitActive ? (
             <div role="tabpanel" aria-label={GIT_TAB_LABEL} className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <GitPanel key={projectId} projectId={projectId!} sessionId={sessionId} />
+            </div>
+          ) : inspectActive ? (
+            <div role="tabpanel" aria-label={INSPECT_TAB_LABEL} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <InspectPanel key={sessionId} sessionId={sessionId!} />
             </div>
           ) : childrenActive ? (
             <div role="tabpanel" aria-label="Child sessions" className="min-h-0 flex-1 overflow-auto">

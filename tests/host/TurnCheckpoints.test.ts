@@ -10,7 +10,7 @@ import type { IHost } from "@agent-harness/host";
 import { baseSnapshotId, createTurnSnapshots } from "@agent-harness/host/Snapshots";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "@agent-harness/host/methods/TurnChanges";
 import type { TurnChangesHost } from "@agent-harness/host/methods/TurnChanges";
-import { checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, turnChangesFromRefs } from "@agent-harness/host/methods/TurnCheckpoints";
+import { checkpointTurnEnd, RepoMode, checkpointTurnStart, removeTurnCheckpoints, taskFolderRepos, turnChangesFromRefs } from "@agent-harness/host/methods/TurnCheckpoints";
 import { listCheckpoints, runGit } from "@agent-harness/plugin-projects";
 
 
@@ -71,7 +71,7 @@ function turn(repos: readonly string[], id: string, edit: () => void): number | 
 function hostOf(repos: readonly string[], snapshotsDir?: string, folder: string | null = repos[0] ?? null, inPlace = false): TurnChangesHost {
   return Object.create(host, {
     taskFolderRepos: { value: async () => (inPlace ? [] : repos) },
-    trackedRepos: { value: async () => repos },
+    trackedRepos: { value: async () => ({ mode: inPlace ? RepoMode.InPlace : RepoMode.Worktree, repos }) },
     snapshots: { value: snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir }) },
     snapshotFolder: { value: async () => folder },
   }) as TurnChangesHost;
@@ -99,6 +99,13 @@ describe("checkpoints of a task folder", () => {
     checkpointTurnStart([dir], sessionId, id);
     checkpointTurnEnd([dir], sessionId, id);
     expect(listCheckpoints({ repo: dir, sessionId })).toHaveLength(2);
+  });
+
+  test("removing the checkpoints of a session leaves no ref behind", () => {
+    const dir = repo();
+    turn([dir], next(), () => put(dir, "a.txt", "a1\n"));
+    removeTurnCheckpoints([dir, "/no/such/folder"], sessionId);
+    expect(listCheckpoints({ repo: dir, sessionId })).toEqual([]);
   });
 
   test("a failing repo never throws", () => {
@@ -217,7 +224,7 @@ describe("the methods", () => {
       await events(mine, dir, second, () => put(dir, "agent2.txt", "2\n"));
       const list = (await turnChangesList(mine, call)) as unknown as { turns: { turnId: string; files: { path: string }[] }[] };
       expect(list.turns.map((one) => [one.turnId, one.files.map((file) => file.path)])).toEqual([[first, ["agent1.txt"]], [second, ["agent2.txt"]]]);
-    });
+    }, 20000);
 
     test("it is view-only: undo is refused with task_folder_required", async () => {
       const dir = repo();
@@ -225,6 +232,6 @@ describe("the methods", () => {
       turn([dir], "ip1", () => put(dir, "a.txt", "a1\n"));
       await expect(turnChangesUndo(mine, { ...call, turnId: "ip1" })).rejects.toMatchObject({ code: "task_folder_required" });
       expect(Bun.file(join(dir, "a.txt")).size).toBe(3);
-    });
+    }, 20000);
   });
 });

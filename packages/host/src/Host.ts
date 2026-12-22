@@ -98,6 +98,8 @@ import { branchChangesDiff, branchChangesList } from "./methods/BranchChanges";
 import { branchesHistory, branchesList, branchesSwitch, projectBranchesList, projectBranchesSwitch } from "./methods/Branches";
 import type { BranchHistory, BranchesInput, BranchesListOutput, BranchesSwitchInput, ProjectBranchesInput, ProjectBranchesSwitchInput, RepoBranches } from "./methods/Branches";
 import type { BranchChangesDiffOutput, BranchChangesListOutput } from "./methods/BranchChanges";
+import { RepoMode, removeTurnCheckpoints } from "./methods/TurnCheckpoints";
+import type { TrackedRepos } from "./methods/TurnCheckpoints";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
 import type { TurnChangesDiffInput, TurnChangesDiffOutput, TurnChangesInput, TurnChangesListOutput, TurnChangesUndoInput, TurnChangesUndoOutput } from "./methods/TurnChanges";
 import { createTurnSnapshots } from "./Snapshots";
@@ -1818,6 +1820,7 @@ class Host implements IHost {
   async deleteSession(input: DeleteSessionInput): Promise<DeleteSessionOutput> {
     await this.closeAgentTerminals(input.sessionId);
     await this.kernel.root.get("mcp")?.detachSession(input.sessionId).catch(() => undefined);
+    const tracked = await this.trackedRepos(input.sessionId);
     const output = await this.withEnv((env) => deleteSession(env, input));
     this.bindings.chats.drop(input.sessionId);
     if (this.options.toolOutputDir !== undefined) {
@@ -1825,6 +1828,7 @@ class Host implements IHost {
     }
     await this.snapshots?.settled(input.sessionId);
     await this.snapshots?.remove(input.sessionId);
+    removeTurnCheckpoints(tracked.repos, input.sessionId);
     await this.withEnv((env) => releaseFileBlobs(env, output.fileBlobs));
     return output;
   }
@@ -3631,26 +3635,21 @@ class Host implements IHost {
     }
     return folder;
   }
-  /** The git repos whose changes a turn is diffed in: the task folder's worktrees, else, for a project session with no task folder, the linked git repos the agent edits in place. Undo and the branch view use `taskFolderRepos` only. */
-  async trackedRepos(sessionId: string): Promise<readonly string[]> {
-    const worktrees = await this.taskFolderRepos(sessionId);
-    if (worktrees.length > 0) {
-      return worktrees;
-    }
+  /** The git repos whose changes a turn is diffed in, and how the agent works in them: the task folder's worktrees, or, for a project session with no task folder, the linked git repos it edits in place (view only). Undo and the branch view use `taskFolderRepos` only. */
+  async trackedRepos(sessionId: string): Promise<TrackedRepos> {
     const session = await this.withEnv((env) => env.uow.sessions.get(sessionId));
     const bound = session === null ? null : await this.bindings.refresh(session);
-    if (bound === null || bound.workspace !== null) {
-      return [];
+    if (bound === null) {
+      return { mode: RepoMode.Worktree, repos: [] };
     }
-    return bound.repos.flatMap((repo) => (repo.kind === ProjectRepoKind.Git ? [repo.path] : []));
+    if (bound.workspace !== null) {
+      return { mode: RepoMode.Worktree, repos: bound.repos.flatMap((repo) => (repo.worktree !== null && repo.worktree !== undefined && repo.kind === ProjectRepoKind.Git ? [repo.worktree] : [])) };
+    }
+    return { mode: RepoMode.InPlace, repos: bound.repos.flatMap((repo) => (repo.kind === ProjectRepoKind.Git ? [repo.path] : [])) };
   }
   async taskFolderRepos(sessionId: string): Promise<readonly string[]> {
-    const session = await this.withEnv((env) => env.uow.sessions.get(sessionId));
-    const bound = session === null ? null : await this.bindings.refresh(session);
-    if (bound === null || bound.workspace === null) {
-      return [];
-    }
-    return bound.repos.flatMap((repo) => (repo.worktree !== null && repo.worktree !== undefined && repo.kind === ProjectRepoKind.Git ? [repo.worktree] : []));
+    const tracked = await this.trackedRepos(sessionId);
+    return tracked.mode === RepoMode.Worktree ? tracked.repos : [];
   }
 
   listUiSlots(): ReturnType<typeof listUiSlots> {

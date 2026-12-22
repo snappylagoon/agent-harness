@@ -37,7 +37,7 @@ const refWork = new Set<Promise<void>>();
 
 async function open(host: TurnChangesHost, caller: AiCaller, sessionId: string, action: SessionAction): Promise<{ readonly snapshots: TurnSnapshots; readonly turns: SnapshotTurn[] } | { readonly repos: readonly string[] } | SnapshotOffResult> {
   await host.withEnv(async (env) => await loadSession(env, sessionId, caller, { action }));
-  const repos = await trackedRepos(host, sessionId);
+  const { repos } = await trackedRepos(host, sessionId);
   if (repos.length > 0) {
     await Promise.allSettled([...refWork]);
     return { repos };
@@ -117,11 +117,10 @@ async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots | nul
   if (sessionId === "" || turnId === "") {
     return;
   }
-  const placed = await taskFolderRepos(host, sessionId);
-  const repos = placed.length > 0 ? placed : await trackedRepos(host, sessionId);
+  const { repos, mode } = await trackedRepos(host, sessionId);
   if (repos.length > 0) {
     if (event.type === EventType.TurnStarted) {
-      checkpointTurnStart(repos, sessionId, turnId, {}, placed.length === 0);
+      checkpointTurnStart(repos, sessionId, turnId, {}, mode);
       return;
     }
     const files = checkpointTurnEnd(repos, sessionId, turnId);

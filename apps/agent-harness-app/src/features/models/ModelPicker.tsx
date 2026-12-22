@@ -19,6 +19,7 @@ import { ModelKey, modelKeyOf } from "../chat/ModelKeys";
 import { AiMark, AiMarkSize } from "./AiIcon";
 import { ChipRow, FILTER_CHIP } from "./ChipRow";
 import type { ChipSpec } from "./ChipRow";
+import { ProviderRail } from "./ProviderRail";
 import { AiIconScope, iconOf } from "./AiIcons";
 import type { AiIconQuery } from "./AiIcons";
 import { useOfferings } from "./Offerings";
@@ -157,7 +158,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
   const defaultEntry = defaultAddress === undefined ? undefined : all.find((one) => one.address === defaultAddress);
   const [favorites, setFavorites] = useState(loadFavorites);
   const [chip, setChip] = useState(() => startChip(loadChip(storageKey), groups, favorites));
-  const activeChip = startChip(chip, groups, favorites);
+  const activeChip = chip === FAVORITES_CHIP ? FAVORITES_CHIP : startChip(chip, groups, favorites);
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
 
@@ -175,13 +176,14 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
     list.scrollTop = Math.max(0, at - (list.clientHeight - row.offsetHeight) / 2);
   }, []);
 
+  const rail = !field;
   const chips = useMemo(
     (): readonly ChipSpec[] => [
       { id: FAVORITES_CHIP, label: "Favorites", iconOnly: true, mark: <span className="flex size-4 shrink-0 items-center justify-center"><StarIcon aria-hidden className="size-3.5" /></span> },
-      { id: ALL_CHIP, label: "All", plain: true, mark: <ListIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> },
-      ...groups.map((one) => ({ id: one.id, label: one.name, mark: <AiMark name={one.name} size={AiMarkSize.Sm} provider={providerOfGroup(one)} scope={AiIconScope.Provider} /> })),
+      { id: ALL_CHIP, label: "All", plain: true, mark: <ListIcon aria-hidden className={cn("size-4 shrink-0", rail ? "text-current" : "text-muted-foreground")} /> },
+      ...groups.map((one) => ({ id: one.id, label: one.name, mark: <AiMark name={one.name} size={rail ? AiMarkSize.Md : AiMarkSize.Sm} provider={providerOfGroup(one)} scope={AiIconScope.Provider} className={rail ? "bg-transparent text-current" : undefined} /> })),
     ],
-    [groups],
+    [groups, rail],
   );
   const shown = useMemo(() => visibleGroups(entries, groups, activeChip, query, favorites), [entries, groups, activeChip, query, favorites]);
   const rows = useMemo(() => displayOrder(shown), [shown]);
@@ -215,8 +217,9 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
     const onRow = target.hasAttribute("data-row");
     const onStar = target.hasAttribute("data-star");
     const onChip = target.hasAttribute("data-chip");
+    const onRail = target.closest("[data-slot=provider-rail]") !== null;
     const buttons = [...(root.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])];
-    const action = modelKeyOf(event.key, { onRow, onStar, onChip, onSearch: target === input.current, hasRows: rows[0] !== undefined });
+    const action = modelKeyOf(event.key, { onRow, onStar, onChip, onRail, onSearch: target === input.current, hasRows: rows[0] !== undefined });
     switch (action) {
       case ModelKey.RowToStar:
         event.preventDefault();
@@ -232,6 +235,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
         return;
       case ModelKey.ChipToList:
         event.preventDefault();
+        event.stopPropagation();
         buttons[0]?.focus();
         return;
       case ModelKey.Walk: {
@@ -251,7 +255,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
   const headings = activeChip === FAVORITES_CHIP || activeChip === ALL_CHIP;
   let position = 0;
   return (
-    <div ref={root} className={cn("flex min-w-0 flex-col", field ? "h-80" : "h-[min(30rem,calc(100vh-6rem))] min-h-72")} onKeyDown={onKeyDown}>
+    <div ref={root} className={cn("flex min-w-0 flex-col", field ? "h-80" : "h-[min(30rem,calc(100vh-6rem))] min-h-72")} onKeyDownCapture={onKeyDown}>
       <div className="shrink-0 p-2 pb-1">
         <InputGroup>
           <InputGroupAddon>
@@ -261,8 +265,10 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
         </InputGroup>
       </div>
       {pinned}
-      <ChipRow chips={chips} value={activeChip} onSelect={choose} marks={!field} chipClassName={CHIP} />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto border-t px-2 pb-2">
+      {rail ? null : <ChipRow chips={chips} value={activeChip} onSelect={choose} marks={!field} chipClassName={CHIP} />}
+      <div className={cn("flex min-h-0 flex-1 border-t", rail ? "flex-row" : "flex-col")}>
+        {rail ? <ProviderRail chips={chips} value={activeChip} onSelect={choose} /> : null}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
         {unknown ? (
           <button
             type="button"
@@ -362,6 +368,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
             {value === "" ? <CheckIcon aria-hidden className="size-4" /> : null}
           </button>
         )}
+        </div>
       </div>
       {reasoning === undefined ? null : <ReasoningControl selected={reasoningModel} modelName={reasoningModel === undefined ? "" : shortName(reasoningModel, groups.find((one) => one.id === reasoningModel.groupId))} effort={effort} onChange={reasoning.onChange} onReset={reasoning.onReset} stable={pinned !== undefined} />}
     </div>

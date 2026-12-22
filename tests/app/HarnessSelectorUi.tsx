@@ -130,9 +130,9 @@ export function harnessSelectorTests(): void {
       fireEvent.click(provider);
       fireEvent.click(option(section, "claude_code"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBe("claude_code"));
-      await waitFor(() => expect(within(popover).getByRole("button", { name: "Opus" })).toBeTruthy());
-      expect(within(popover).getByRole("button", { name: "Sonnet" })).toBeTruthy();
-      expect(within(popover).getByRole("button", { name: "Haiku" })).toBeTruthy();
+      await waitFor(() => expect(within(popover).getByRole("button", { name: /^Opus(?:\s|Context|$)/ })).toBeTruthy());
+      expect(within(popover).getByRole("button", { name: /^Sonnet(?:\s|Context|$)/ })).toBeTruthy();
+      expect(within(popover).getByRole("button", { name: /^Haiku(?:\s|Context|$)/ })).toBeTruthy();
       expect(within(popover).queryByRole("button", { name: /Claude Sonnet 5\.5/ })).toBeNull();
     });
   });

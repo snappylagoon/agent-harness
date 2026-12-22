@@ -40,6 +40,8 @@ describe("model keys", () => {
     ["Enter", { ...none, onSearch: true, hasRows: false }, ModelKey.Pass],
     ["Enter", { ...none, onRow: true }, ModelKey.Pass],
     ["ArrowDown", { ...none, onChip: true }, ModelKey.ChipToList],
+    ["ArrowDown", { ...none, onChip: true, onRail: true }, ModelKey.Pass],
+    ["ArrowRight", { ...none, onChip: true, onRail: true }, ModelKey.ChipToList],
     ["ArrowDown", { ...none, onSearch: true }, ModelKey.Walk],
     ["ArrowDown", { ...none, onStar: true }, ModelKey.Walk],
     ["ArrowUp", { ...none, onRow: true }, ModelKey.Walk],

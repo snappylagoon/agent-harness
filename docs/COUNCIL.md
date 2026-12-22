@@ -12,7 +12,7 @@ Members are as generic as the Assistant agent. They use the Assistant tools, can
 
 When automatic naming is enabled, Council chats use the first message to set an initial title before members respond. This title is saved even if the run fails. Council children inherit the regular sub-agent step budget, which is unlimited by default.
 
-Members using the internal harness can read, glob, and search their workspace and registered project repositories. Use an absolute path for repositories outside the workspace. Installed (native) harnesses run their selected agents with their own tool and approval settings, so `readOnly` cannot restrict them; the settings say so when such a member is selected.
+Members using the internal harness can read, glob, and search their workspace and registered project repositories. Use an absolute path for repositories outside the workspace. Installed (native) harnesses run their selected agents with their own tool and approval settings, so `readOnly` cannot restrict them; the settings say so when such a member is selected. The roster editor (composer and preset settings) has a Council read only checkbox and a Council isolation selector, and each member card can override both (Council default, read only or can change files, worktree or shared). The per-member read only control is disabled for a member that uses an installed harness.
 
 Members using the internal harness can ask for clarification with the standard question tool. **Question from Council** shows the asking model when available. Choose an option or enter an answer in the question panel above the composer, then select **Send answers**. If several members ask, the panel shows the oldest pending question first.
 

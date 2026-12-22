@@ -73,6 +73,7 @@ export { PromptErrorCode, SYSTEM_PROMPT_BUILTIN_VERSION, SYSTEM_PROMPT_HISTORY_L
 export { CommandFileErrorCode } from "./CommandFileErrors";
 export { InspectErrorCode } from "./Inspect";
 export { jsonCopy } from "./JsonCopy";
+export { yamlScalar, yamlText } from "./Yaml";
 export { BrowserActionKind, BrowserActionPhase, BrowserActionOutcome, BrowserReceiptKind, BrowserRefusalCode, BrowserUncertainCode, BrowserNavigationAuthorityKind, BrowserEngineKind, BrowserProfileMode, browserRestrictionVerdict, BrowserRestrictionRule, browserAllowedDomains, domainAllows, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches, browserNavigationAuthority, navigationAllows, browserControllerReference } from "@agent-harness/protocol/BrowserAutomation";
 export type { BrowserController, BrowserControllerIdentity, BrowserControllerRequest, BrowserAction, BrowserActionReceipt, BrowserSnapshotNode, BrowserCapture, BrowserCaptureRelease, BrowserControllerBootstrap, BrowserControllerReference, BrowserNavigationAuthority, BrowserCurrentPage, BrowserControllerRelay, BrowserControllerOperation } from "@agent-harness/protocol/BrowserAutomation";
 export { BrowserPageReleaseKind, browserPageRelease } from "@agent-harness/protocol/BrowserAutomation";

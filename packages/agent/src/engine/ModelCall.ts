@@ -1,4 +1,5 @@
 
+import { requestShape } from "../records/RequestShape";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import {
   type AiCallError,
@@ -118,7 +119,7 @@ export async function callModel(
 
   if (isAiCallError(result)) {
     if (result.kind !== AiCallErrorKind.Canceled && !(retryWithout !== null && retryWithout(result))) {
-      await emitEvent(step, AiModelFailedEvent, { step: pass, purpose, node, error: result });
+      await emitEvent(step, AiModelFailedEvent, { step: pass, purpose, node, error: result, shape: requestShape(request) });
     }
     return result;
   }

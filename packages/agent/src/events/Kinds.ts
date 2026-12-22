@@ -1,3 +1,4 @@
+import { RequestShapeSchema } from "../records/RequestShape";
 import { z } from "zod";
 
 import { AiApprovalAskSchema, AiApprovalDurationSchema, AiAnswerSchema, AiQuestionAskSchema } from "@agent-harness/core/ask/index";
@@ -323,6 +324,7 @@ export const AiModelRetryingEvent = defineEvent(K.ModelRetrying, {
   maxOutputTokens: z.number().int().nullable().default(null),
   reasoning: AiReasoningEffortSchema.nullable().default(null),
   shrunk: z.record(z.string(), z.number().int()).default(() => ({})),
+  shape: RequestShapeSchema.nullable().default(null),
 });
 
 export const AiModelFailedEvent = defineEvent(K.ModelFailed, {
@@ -330,6 +332,8 @@ export const AiModelFailedEvent = defineEvent(K.ModelFailed, {
   purpose: AiModelPurposeSchema,
   node: nullableString,
   error: AiCallErrorSchema,
+  /** The outline of the refused request (counts and sizes, never content), when the failing call had one. */
+  shape: RequestShapeSchema.nullable().default(null),
 });
 
 export const AiModelCacheMissSuspectedEvent = defineEvent(K.ModelCacheMissSuspected, {

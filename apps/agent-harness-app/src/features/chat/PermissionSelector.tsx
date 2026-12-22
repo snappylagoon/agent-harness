@@ -9,7 +9,11 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { notifyError } from "../../lib/Toast";
 import { Tip, TooltipGroup } from "../sidebar/Tip";
-import { DEFAULT_PERMISSION, PERMISSION_MODES, PermissionChoice, choiceOfConfig, configOf, loadPermissionChoice, permissionModeOf, savePermissionChoice } from "./PermissionMode";
+import { PERMISSION_MODE_PATH, setIn } from "../settings/TypeSettings";
+import type { Dict } from "../settings/TypeSettings";
+import { useSessionTypeList } from "../pickers/Hooks";
+import { setPendingPermission, usePendingPermission } from "./PendingPermission";
+import { DEFAULT_PERMISSION, PERMISSION_MODES, PermissionChoice, choiceOfConfig, configOf, permissionModeOf, permissionsOf } from "./PermissionMode";
 
 
 const WARN = "text-amber-600 dark:text-amber-400";
@@ -19,30 +23,53 @@ export function PermissionSelector({ sessionId }: { sessionId: string | null }) 
   const describedBy = useId();
   const queries = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [remembered, setRemembered] = useState<PermissionChoice>(loadPermissionChoice);
+  const pending = usePendingPermission();
+  const types = useSessionTypeList();
+  const firstType = types.data?.[0]?.code ?? null;
+  const typeSettings = useQuery({
+    queryKey: keys.config.typeSettings(firstType ?? ""),
+    enabled: sessionId === null && firstType !== null,
+    queryFn: async () => (await client.sessionTypes.settings.get({ code: firstType! })).settings,
+    retry: false,
+  });
   const settings = useQuery({
     queryKey: keys.sessions.settings(sessionId ?? ""),
     enabled: sessionId !== null,
     queryFn: () => client.sessions.settings.get({ sessionId: sessionId as string }),
     retry: false,
   });
+  const typeCode = sessionId === null ? firstType : (settings.data?.settings.sessionType ?? firstType);
+  const saveAsTypeDefault = async (choice: PermissionChoice): Promise<void> => {
+    if (typeCode === null) return;
+    try {
+      const stored = (await client.sessionTypes.settings.get({ code: typeCode })).settings;
+      const config = setIn((stored?.config ?? {}) as Dict, PERMISSION_MODE_PATH, permissionsOf(choice).mode);
+      await client.sessionTypes.settings.update({ code: typeCode, config, replace: true, ...(stored?.runtime ? {} : { runtime: { graph: typeCode } }), expectedVersion: stored?.version ?? 0 } as never);
+    } catch {
+      return;
+    } finally {
+      await queries.invalidateQueries({ queryKey: keys.config.all });
+    }
+  };
   const choose = useMutation({
     mutationFn: async (choice: PermissionChoice) => {
-      if (sessionId !== null) {
+      if (sessionId === null) {
+        setPendingPermission(choice);
+      } else {
         await client.sessions.settings.update({ sessionId, config: configOf(choice) as never });
       }
+      await saveAsTypeDefault(choice);
       return choice;
     },
     onSuccess: async (choice) => {
-      savePermissionChoice(choice);
-      setRemembered(choice);
       if (sessionId !== null) {
         await queries.invalidateQueries({ queryKey: keys.sessions.settings(sessionId) });
       }
     },
     onError: (error) => void notifyError(error),
   });
-  const stored: PermissionChoice = sessionId !== null && settings.data !== undefined ? choiceOfConfig(settings.data.settings.effective) : remembered;
+  const typeDefault: PermissionChoice = typeSettings.data === undefined ? DEFAULT_PERMISSION : choiceOfConfig(typeSettings.data.config);
+  const stored: PermissionChoice = sessionId !== null ? (settings.data === undefined ? DEFAULT_PERMISSION : choiceOfConfig(settings.data.settings.effective)) : (pending ?? typeDefault);
   const shown = choose.isPending ? choose.variables : stored;
   const current = permissionModeOf(shown);
   const Icon = current.icon;

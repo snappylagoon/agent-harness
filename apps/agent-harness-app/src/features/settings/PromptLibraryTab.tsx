@@ -9,6 +9,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PillTabs } from "@/components/ui/pill-tabs";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DocumentView, DocumentViewSwitch } from "@/components/ui/document-view";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -584,10 +585,7 @@ function CommandPromptLibrary() {
 export function PromptLibraryTab() {
   const [kind, setKind] = useState<"commands" | "personality">("commands");
   return <div className="space-y-4">
-    <div role="group" aria-label="Prompt kind" className="flex flex-wrap gap-1">
-      <Button type="button" variant={kind === "commands" ? "default" : "outline"} aria-pressed={kind === "commands"} onClick={() => setKind("commands")}>Commands</Button>
-      <Button type="button" variant={kind === "personality" ? "default" : "outline"} aria-pressed={kind === "personality"} onClick={() => setKind("personality")}>Personalities</Button>
-    </div>
+    <PillTabs label="Prompt kind" value={kind} onValueChange={setKind} tabs={[{ value: "commands", label: "Commands" }, { value: "personality", label: "Personalities" }]} />
     {kind === "commands" ? <CommandPromptLibrary /> : <PersonalityLibrary />}
   </div>;
 }

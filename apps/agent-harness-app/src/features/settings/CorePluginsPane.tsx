@@ -91,7 +91,7 @@ export function CorePluginsPane({ plugins, settingsTabs, onShow, children }: { c
   const groups = coreCategories(plugins.filter((plugin) => labels.matches(plugin.id, search, plugin.title, plugin.id, plugin.description, plugin.category, plugin.module)), "");
   return (
     <LabelsProvider value={labels}><div className="flex min-h-0 flex-1 flex-col" aria-label="Core plugins">
-      <CollectionToolbar filters={<LabelFilter />} noun="core plugins" search={search} onSearch={setSearch} />
+      <CollectionToolbar filters={<LabelFilter />} filtersInline noun="core plugins" search={search} onSearch={setSearch} />
       <ScrollArea fade className="min-h-48 flex-1" viewportClassName="pr-3" viewportProps={{ "data-slot": "plugin-settings-scroll" }}>
       <div className="flex flex-col gap-6 pb-3">
       {plugins.length > 0 && groups.length === 0 ? <p className="text-sm text-muted-foreground">No core plugin matches “{search.trim()}”.</p> : null}

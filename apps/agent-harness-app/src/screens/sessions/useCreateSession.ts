@@ -4,7 +4,8 @@ import { useClient } from "../../client/ClientProvider";
 import { notifyError } from "../../lib/Toast";
 import { keys } from "../../client/Query";
 import { useSidebarProject } from "../../features/sidebar/CurrentProject";
-import { PermissionChoice, configOf, loadPermissionChoice } from "../../features/chat/PermissionMode";
+import { pendingPermission, setPendingPermission } from "../../features/chat/PendingPermission";
+import { configOf } from "../../features/chat/PermissionMode";
 import { recordModel } from "../../features/chat/SessionModel";
 import { labelsForModel } from "../../features/chat/Settings";
 
@@ -26,8 +27,9 @@ export function useCreateSession() {
       ...(sessionType === undefined ? {} : { sessionType }),
       labels: { ...labelsForModel(model, reasoning), ...labels },
     }, idempotencyKey === undefined ? undefined : { idempotencyKey });
-    const choice = loadPermissionChoice();
-    if (choice !== PermissionChoice.Ask) {
+    const choice = pendingPermission();
+    setPendingPermission(null);
+    if (choice !== null) {
       await client.sessions.settings.update({ sessionId: created.session.id, config: configOf(choice) as never }).catch((error: unknown) => void notifyError(error));
     }
     if (harness !== "") {

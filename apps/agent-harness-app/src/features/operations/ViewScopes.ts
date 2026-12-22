@@ -20,11 +20,11 @@ export const GENERAL_SCOPE: ViewScope = { aspect: OPERATIONS["permission.check"]
 /** The views that edit the settings of one session type: they share the type picker, the search, the YAML and the Save footer. */
 export const SETTINGS_VIEWS: readonly SessionsView[] = [
   SessionsView.General,
-  SessionsView.Memory,
-  SessionsView.Compaction,
-  SessionsView.Summaries,
   SessionsView.Title,
   SessionsView.Decisions,
+  SessionsView.Memory,
+  SessionsView.Summaries,
+  SessionsView.Compaction,
   SessionsView.Catalogue,
 ];
 

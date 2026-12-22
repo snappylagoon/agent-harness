@@ -63,10 +63,13 @@ import {
   mergeDicts,
   parseCount,
   parseLimit,
+  PERMISSION_MODE_CHOICES,
+  PERMISSION_MODE_PATH,
   reasoningChoicesOf,
   sameLimit,
   setIn,
   widensAutoApprove,
+  widensPermissionMode,
   withLimit,
 } from "./TypeSettings";
 import { DEFAULT_CHOICE } from "./TypeSettings";
@@ -340,6 +343,8 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const concurrent = getIn(view, MAX_CONCURRENT_PATH);
   const attempts = getIn(view, MAX_ATTEMPTS_PATH);
   const held = origin === null ? undefined : getIn(origin.inherited, AUTO_APPROVE_PATH);
+  const heldMode = origin === null ? undefined : getIn(origin.inherited, PERMISSION_MODE_PATH);
+  const modeChoices: readonly Choice[] = PERMISSION_MODE_CHOICES.map((choice) => ({ ...choice, disabled: origin !== null && !origin.canWiden && widensPermissionMode(heldMode, choice.value) }));
   const approveChoices: readonly Choice[] = AUTO_APPROVE_CHOICES.map((choice) => ({ ...choice, disabled: origin !== null && !origin.canWiden && widensAutoApprove(held, choice.value) }));
 
   return (
@@ -358,6 +363,14 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
       {shown("approvals") ? (
         <Section title="Approvals" help="Which tool calls run on their own and which wait for your answer.">
           <>
+            <Choose
+              label="Default approval mode"
+              help={origin !== null && !origin.canWiden ? `The mode a new session starts in. A session may ask for more care than ${origin.typeCode}, not less: only an operator can go further. The message box can still change the mode of one session.` : "The mode a new session of this type starts in. The permission button in the message box can still change the mode of one session."}
+              value={String(getIn(view, PERMISSION_MODE_PATH) ?? "manual")}
+              choices={modeChoices}
+              onChange={(value) => edit(setIn(draft, PERMISSION_MODE_PATH, value))}
+              source={source(PERMISSION_MODE_PATH)}
+            />
             <Choose
               label="Run without asking"
               help={origin !== null && !origin.canWiden ? `A tool above this level asks you first. A session may ask for more care than ${origin.typeCode}, not less: only an operator can go further.` : "A tool above this level asks you first."}

@@ -4,7 +4,7 @@ import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
-import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
+import { choosePopupOption, cleanup, fireEvent, render, waitFor, within } from "./Dom";
 import { replaceEditorText } from "./EditorDom";
 
 
@@ -99,6 +99,24 @@ export function sessionsSettingsTests(): void {
       expect(view.container.querySelector("[data-slot=settings-category][aria-label=\"Session type\"]")).toBeNull();
       fireEvent.click(within(bar).getByRole("button", { name: "History" }));
       await waitFor(() => within(document.body).getByRole("dialog"));
+    });
+
+    test("General has Default approval mode with the three modes, Always ask by default, and saves the pick for the type", async () => {
+      const { view, connection } = open("#/settings?tab=types");
+      const approvals = await waitFor(() => view.getByRole("region", { name: "Approvals" }));
+      const mode = within(approvals).getByRole("combobox", { name: "Default approval mode" });
+      expect(mode.textContent).toContain("Always ask");
+      fireEvent.click(mode);
+      const options = await waitFor(() => within(document.body).getAllByRole("option"));
+      expect(options.map((option) => option.textContent?.replace(/ \(default\)$/, ""))).toEqual(["Always ask", "Auto decide", "Full access"]);
+      await choosePopupOption(mode, "Full access");
+      await waitFor(() => expect(within(approvals).getByRole("combobox", { name: "Default approval mode" }).textContent).toContain("Full access"));
+      fireEvent.click(view.getByRole("button", { name: "Save settings" }));
+      await waitFor(async () => {
+        const code = (await connection.client.sessionTypes.list({})).items[0]!.code;
+        const config = (await connection.client.sessionTypes.settings.get({ code })).settings?.config as { agent?: { permissions?: { mode?: string } } } | undefined;
+        expect(config?.agent?.permissions?.mode).toBe("bypass_permissions");
+      });
     });
 
     test("YAML swaps the page for one editor of the type's settings, and a text that does not parse stops Save", async () => {

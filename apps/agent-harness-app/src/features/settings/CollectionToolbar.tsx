@@ -36,6 +36,7 @@ export function CollectionToolbar<V extends string = CollectionView>({
   onRefresh,
   refreshing = false,
   filters,
+  filtersInline = false,
   extra,
 }: {
   readonly noun: string;
@@ -51,6 +52,8 @@ export function CollectionToolbar<V extends string = CollectionView>({
   readonly onRefresh?: () => void;
   readonly refreshing?: boolean;
   readonly filters?: ReactNode;
+  /** Draw the filters in the row of the search, not in a row of their own. */
+  readonly filtersInline?: boolean;
   readonly extra?: ReactNode;
 }) {
   const choices = (views ?? COLLECTION_VIEWS) as readonly { readonly value: V; readonly label: string }[];
@@ -63,6 +66,7 @@ export function CollectionToolbar<V extends string = CollectionView>({
           </InputGroupAddon>
           <InputGroupInput className="h-(--chrome-control-height)" type="search" value={search} placeholder={`Search ${noun}`} aria-label={`Search ${noun}`} onChange={(event) => onSearch(event.target.value)} />
         </InputGroup>
+        {filters === undefined || !filtersInline ? null : <div className="flex shrink-0 items-center gap-2 [&>*]:shrink-0" role="group" aria-label={`Filters for the ${noun}`}>{filters}</div>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {view === undefined || onView === undefined ? null : (
             <ToggleGroup
@@ -99,7 +103,7 @@ export function CollectionToolbar<V extends string = CollectionView>({
           )}
         </div>
       </div>
-      {filters === undefined ? null : <div className="flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0 [&_button]:h-(--chrome-control-height)" role="group" aria-label={`Filters for the ${noun}`}>{filters}</div>}
+      {filters === undefined || filtersInline ? null : <div className="flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0 [&_button]:h-(--chrome-control-height)" role="group" aria-label={`Filters for the ${noun}`}>{filters}</div>}
     </div>
   );
 }

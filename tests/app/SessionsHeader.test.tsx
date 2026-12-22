@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import "./DomRegister";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { SessionsView } from "@agent-harness/app/features/operations/View";
+import { SESSIONS_VIEWS, SessionsView } from "@agent-harness/app/features/operations/View";
+import { SETTINGS_VIEWS } from "@agent-harness/app/features/operations/ViewScopes";
 import { SessionsHeader, searchable } from "@agent-harness/app/features/settings/SessionsHeader";
 
 const header = (view: SessionsView, query = "", operator = true, yaml = false) =>
@@ -18,9 +19,13 @@ describe("the header that stays at the top of the Sessions settings", () => {
     expect(/data-slot="sessions-header" class="([^"]*)"/.exec(html)?.[1]).not.toContain("border-b");
   });
 
+  test("a search shows the settings views in the order of the tabs", () => {
+    expect(SETTINGS_VIEWS).toEqual(SESSIONS_VIEWS.filter((view) => SETTINGS_VIEWS.includes(view)));
+  });
+
   test("lists a tab per operation after General, then Hooks and Archived", () => {
     const html = header(SessionsView.General);
-    const order = ["General", "Memory", "Compaction", "Summaries", "Title", "Decisions", "Catalogue", "Hooks", "Archived"].map((label) => html.indexOf(`aria-label="${label}"`));
+    const order = ["General", "Title", "Decisions", "Memory", "Summaries", "Compaction", "Catalogue", "Hooks", "Archived"].map((label) => html.indexOf(`aria-label="${label}"`));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });

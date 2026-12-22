@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { PillTabs } from "@/components/ui/pill-tabs";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Switch } from "@/components/ui/switch";
@@ -32,10 +32,7 @@ const yesNo = (value: boolean): string => (value ? "Yes" : "No");
 export function PluginManagerModal() {
   const [kind, setKind] = useState<PluginPageKind>(PluginPageKind.Core);
   return <div className="flex min-h-0 flex-1 flex-col gap-3">
-    <div role="group" aria-label="Plugin categories" className="flex h-(--chrome-height) shrink-0 items-center gap-1">
-      <Button variant={kind === PluginPageKind.Core ? "secondary" : "ghost"} aria-pressed={kind === PluginPageKind.Core} onClick={() => setKind(PluginPageKind.Core)}>Core Plugins</Button>
-      <Button variant={kind === PluginPageKind.Community ? "secondary" : "ghost"} aria-pressed={kind === PluginPageKind.Community} onClick={() => setKind(PluginPageKind.Community)}>Community Plugins</Button>
-    </div>
+    <PillTabs className="h-(--chrome-height) shrink-0 flex-nowrap items-center" label="Plugin categories" value={kind} onValueChange={setKind} tabs={[{ value: PluginPageKind.Core, label: "Core Plugins" }, { value: PluginPageKind.Community, label: "Community Plugins" }]} />
     <ExtensionsTab key={kind} kind={kind} />
   </div>;
 }

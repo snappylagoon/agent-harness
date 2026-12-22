@@ -25,7 +25,8 @@ import { notifySuccess } from "../../lib/Toast";
 import { native } from "../../native/Native";
 import { matchesSearch } from "./Collection";
 import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionToolbar";
-import { folderAccessFor, loadPermissionChoice } from "../chat/PermissionMode";
+import { PermissionChoice, folderAccessFor } from "../chat/PermissionMode";
+import { pendingPermission } from "../chat/PendingPermission";
 import { ACCESS_LABEL, ACCESS_LEGEND, ORIGIN_LABEL, type FolderAccess, type GivenFolder, type SessionFolder } from "./Folders";
 import { useSessionFolderMutations, useSessionFolders, useWorkspaceFolders } from "./FolderLists";
 import { CollectionCard, CollectionGrid } from "./CollectionGrid";
@@ -111,7 +112,7 @@ export function AddFolderForm({ onAdded, sessionId = null }: { onAdded: () => vo
   const queries = useQueryClient();
   const chatList = useSessionFolderMutations(sessionId ?? "");
   const [path, setPath] = useState("");
-  const [access, setAccess] = useState<FolderAccess>(() => folderAccessFor(loadPermissionChoice()));
+  const [access, setAccess] = useState<FolderAccess>(() => folderAccessFor(pendingPermission() ?? PermissionChoice.Ask));
   const [scope, setScope] = useState<FolderScope>(FolderScope.Chat);
   const add = useMutation({
     mutationFn: async () => (sessionId === null ? await client.workspace.folders.add({ path: path.trim(), access }) : await chatList.add(path.trim(), access, scope)),

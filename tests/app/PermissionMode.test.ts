@@ -1,11 +1,7 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
-import { HARNESS_NAME } from "@agent-harness/core/Identity";
-import { PERMISSION_MODES, PERMISSION_ORDER, PermissionChoice, choiceOfConfig, configOf, folderAccessFor, loadPermissionChoice, permissionsOf, savePermissionChoice } from "@agent-harness/app/features/chat/PermissionMode";
+import { PERMISSION_MODES, PERMISSION_ORDER, PermissionChoice, choiceOfConfig, configOf, folderAccessFor, permissionsOf } from "@agent-harness/app/features/chat/PermissionMode";
 
-
-const store = new Map<string, string>();
-const fake = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) };
 
 describe("permission choices", () => {
   test.each<[PermissionChoice, string, readonly string[]]>([
@@ -38,35 +34,5 @@ describe("permission choices", () => {
     ]);
     expect(PERMISSION_ORDER).toEqual(PERMISSION_MODES.map((mode) => mode.id));
     expect(PERMISSION_ORDER.map(folderAccessFor)).toEqual(["ask", "ask", "full"]);
-  });
-
-  describe("the remembered choice", () => {
-    beforeEach(() => store.clear());
-
-    test("is ask until one is made, then the last one", () => {
-      expect(loadPermissionChoice(fake)).toBe(PermissionChoice.Ask);
-      savePermissionChoice(PermissionChoice.AutoDecide, fake);
-      expect(loadPermissionChoice(fake)).toBe(PermissionChoice.AutoDecide);
-    });
-
-    test.each([
-      ["ask", PermissionChoice.Ask],
-      ["auto_decide", PermissionChoice.AutoDecide],
-      ["full_access", PermissionChoice.FullAccess],
-      ["accept_edits", PermissionChoice.Ask],
-      ["approve_for_me", PermissionChoice.AutoDecide],
-      ["everything", PermissionChoice.Ask],
-      ["", PermissionChoice.Ask],
-    ])("a stored %j is read as %s", (stored, choice) => {
-      store.set(`${HARNESS_NAME}.permission-mode`, stored);
-      expect(loadPermissionChoice(fake)).toBe(choice);
-    });
-
-    test("a store that is blocked (it throws when it is read or written) is ask, and nothing is raised", () => {
-      const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
-      expect(loadPermissionChoice(blocked)).toBe(PermissionChoice.Ask);
-      expect(() => savePermissionChoice(PermissionChoice.FullAccess, blocked)).not.toThrow();
-    });
-
   });
 });

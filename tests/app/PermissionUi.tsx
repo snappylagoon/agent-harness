@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { withDefaultText } from "@agent-harness/app/lib/Defaults";
+import { setPendingPermission } from "@agent-harness/app/features/chat/PendingPermission";
 import { PERMISSION_MODES, PermissionChoice, permissionModeOf } from "@agent-harness/app/features/chat/PermissionMode";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
@@ -12,7 +13,6 @@ import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Do
 
 const [ASK, AUTO, FULL] = PERMISSION_MODES;
 const labelOf = (choice: PermissionChoice): string => permissionModeOf(choice).label;
-const KEY = "agent-harness.permission-mode";
 const trigger = (form: ReturnType<typeof within>) => form.getByRole("button", { name: /^Permissions:/ });
 const shownChoice = (form: ReturnType<typeof within>): string => trigger(form).getAttribute("aria-label")!.replace("Permissions: ", "");
 const hasCheck = (item: HTMLElement): boolean => item.querySelector("[data-slot=dropdown-menu-radio-item-indicator] svg") !== null;
@@ -32,11 +32,11 @@ async function pick(form: ReturnType<typeof within>, label: string): Promise<voi
 export function permissionTests(): void {
   beforeEach(() => {
     window.location.hash = "";
-    window.localStorage.removeItem(KEY);
+    setPendingPermission(null);
   });
   afterEach(() => {
     cleanup();
-    window.localStorage.removeItem(KEY);
+    setPendingPermission(null);
   });
 
   describe("the permission selector", () => {
@@ -90,13 +90,12 @@ export function permissionTests(): void {
     test.each([
       [labelOf(PermissionChoice.AutoDecide), "auto_decide", "auto", []],
       [labelOf(PermissionChoice.FullAccess), "full_access", "bypass_permissions", []],
-    ])("choosing %s writes the session's permissions and the app remembers it", async (label, choice, mode, allow) => {
+    ])("choosing %s writes the session's permissions", async (label, choice, mode, allow) => {
       const ui = await chat(false);
       await pick(ui.form, label);
       await waitFor(() => expect(shownChoice(ui.form)).toBe(label));
       expect(permissionsIn((await settingsOf(ui.client, ui.sessionId)).config)).toEqual({ mode, allow });
       expect(trigger(ui.form).getAttribute("data-choice")).toBe(choice);
-      expect(window.localStorage.getItem(KEY)).toBe(choice);
     });
 
     test("going back to Always ask replaces the mode", async () => {
@@ -106,19 +105,6 @@ export function permissionTests(): void {
       await pick(ui.form, labelOf(PermissionChoice.Ask));
       await waitFor(() => expect(shownChoice(ui.form)).toBe(labelOf(PermissionChoice.Ask)));
       expect(permissionsIn((await settingsOf(ui.client, ui.sessionId)).config)).toEqual({ mode: "manual", allow: [] });
-    });
-
-    test.each([
-      ["accept_edits", PermissionChoice.Ask],
-      ["approve_for_me", PermissionChoice.AutoDecide],
-    ])("an old app's stored %s is migrated when the landing reads it", async (old, choice) => {
-      window.localStorage.setItem(KEY, old);
-      const demo = createDemoBackend({ validate: true });
-      const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
-      window.location.hash = "#/sessions";
-      const view = render(<App connection={connection} />);
-      const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement);
-      expect(shownChoice(within(box.closest("form")!))).toBe(labelOf(choice));
     });
 
     test("Full access reads as a warning", async () => {
@@ -137,14 +123,20 @@ export function permissionTests(): void {
       await waitFor(() => expect(shownChoice(within(box.closest("form")!))).toBe(labelOf(PermissionChoice.AutoDecide)));
     });
 
-    test("a new session starts with the last choice, and the landing shows it", async () => {
-      window.localStorage.setItem(KEY, "full_access");
+    const landing = async (): Promise<{ readonly connection: Connection; readonly box: HTMLTextAreaElement; readonly view: ReturnType<typeof render> }> => {
       const demo = createDemoBackend({ validate: true });
       const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
       window.location.hash = "#/sessions";
       const view = render(<App connection={connection} />);
       const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement);
-      expect(shownChoice(within(box.closest("form")!))).toBe(labelOf(PermissionChoice.FullAccess));
+      return { connection, box, view };
+    };
+
+    test("a mode picked on the landing is used by the session it makes and becomes the default of its type, so the next landing shows it", async () => {
+      const { connection, box, view } = await landing();
+      expect(shownChoice(within(box.closest("form")!))).toBe(labelOf(PermissionChoice.Ask));
+      await pick(within(box.closest("form")!), labelOf(PermissionChoice.FullAccess));
+      await waitFor(() => expect(shownChoice(within(box.closest("form")!))).toBe(labelOf(PermissionChoice.FullAccess)));
       type(box, "hello");
       press(box, {});
       const created = await waitFor(async () => {
@@ -152,25 +144,42 @@ export function permissionTests(): void {
         return items.length === 1 ? items[0]! : null;
       });
       await waitFor(async () => expect(permissionsIn((await settingsOf(connection.client, created!.id)).config)).toMatchObject({ mode: "bypass_permissions" }));
+      view.unmount();
+      window.location.hash = "#/sessions";
+      const next = render(<App connection={connection} />);
+      const again = await waitFor(() => next.getByLabelText("Message") as HTMLTextAreaElement);
+      await waitFor(() => expect(shownChoice(within(again.closest("form")!))).toBe(labelOf(PermissionChoice.FullAccess)));
     });
 
-    test("the folder form offers full access to someone who works in full access, ask otherwise", async () => {
+    test("a mode picked in a session is saved as the default of the type of that session, which the Sessions settings then show", async () => {
       const ui = await chat(false);
-      const offered = async (): Promise<string> => {
-        await waitFor(() => expect(window.location.hash).toStartWith("#/chats/"));
-        window.location.hash = "#/settings?tab=folders";
-        const add = await waitFor(() => body().getByRole("button", { name: "Add folder" }));
-        fireEvent.click(add);
-        const select = await waitFor(() => body().getByRole("combobox", { name: "What the model may do there" }));
-        return select.querySelector("[data-slot=select-value]")?.textContent ?? "";
-      };
-      expect(await offered()).toBe("Ask before writing");
+      await pick(ui.form, labelOf(PermissionChoice.AutoDecide));
+      const code = (await ui.client.sessionTypes.list({})).items[0]!.code;
+      await waitFor(async () => expect(permissionsIn((await ui.client.sessionTypes.settings.get({ code })).settings?.config)).toMatchObject({ mode: "auto" }));
       cleanup();
-      window.localStorage.setItem(KEY, "full_access");
-      window.location.hash = `#/sessions/${ui.sessionId}`;
-      const second = render(<App connection={connectionOf(ui.client)} />);
-      await waitFor(() => second.getByLabelText("Message"));
-      expect(await offered()).toBe("Full access");
+      window.location.hash = "#/settings?tab=types";
+      const view = render(<App connection={connectionOf(ui.client)} />);
+      const approvals = await waitFor(() => view.getByRole("region", { name: "Approvals" }));
+      await waitFor(() => expect(within(approvals).getByRole("combobox", { name: "Default approval mode" }).textContent).toContain("Auto decide"));
+    });
+
+    test("with nothing picked, the landing shows the mode its session type sets and a new session writes none of its own", async () => {
+      const demo = createDemoBackend({ validate: true });
+      const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
+      const [first] = (await connection.client.sessionTypes.list({})).items;
+      const stored = (await connection.client.sessionTypes.settings.get({ code: first!.code })).settings;
+      await connection.client.sessionTypes.settings.update({ code: first!.code, config: { ...(stored?.config ?? {}), agent: { permissions: { mode: "auto" } } } as never, replace: true, expectedVersion: stored?.version ?? 0 } as never);
+      window.location.hash = "#/sessions";
+      const view = render(<App connection={connection} />);
+      const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement);
+      await waitFor(() => expect(shownChoice(within(box.closest("form")!))).toBe(labelOf(PermissionChoice.AutoDecide)));
+      type(box, "hello");
+      press(box, {});
+      const created = await waitFor(async () => {
+        const items = (await connection.client.sessions.list({})).items;
+        return items.length === 1 ? items[0]! : null;
+      });
+      expect(permissionsIn((await settingsOf(connection.client, created!.id)).config)).toBeUndefined();
     });
   });
 }

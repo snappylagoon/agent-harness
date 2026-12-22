@@ -1,8 +1,9 @@
 import { hashParam } from "../../lib/Hash";
 
 
-export const SessionsView = { General: "general", Memory: "memory", Compaction: "compaction", Summaries: "summaries", Title: "title", Decisions: "decisions", Catalogue: "catalogue", Hooks: "hooks", Archived: "archived" } as const;
+export const SessionsView = { General: "general", Title: "title", Decisions: "decisions", Memory: "memory", Summaries: "summaries", Compaction: "compaction", Catalogue: "catalogue", Hooks: "hooks", Archived: "archived" } as const;
 export type SessionsView = (typeof SessionsView)[keyof typeof SessionsView];
+/** The tabs of Settings → Sessions, left to right: the order of the keys above. */
 export const SESSIONS_VIEWS: readonly SessionsView[] = Object.values(SessionsView);
 
 export const VIEW_PARAM = "view";

@@ -128,6 +128,7 @@ export const MODEL_PATH = "agent.generation.text.model";
 export const REASONING_PATH = "agent.generation.text.reasoning";
 export const AUTO_APPROVE_PATH = "agent.approvals.autoApprove";
 export const ON_DENY_PATH = "agent.approvals.onDeny";
+export const PERMISSION_MODE_PATH = "agent.permissions.mode";
 export const MAX_CONCURRENT_PATH = "agent.tools.maxConcurrent";
 export const BROWSER_PROFILE_PATH = "agent.browser.profile";
 export const MAX_ATTEMPTS_PATH = "agent.tools.maxAttempts";
@@ -139,6 +140,13 @@ export const AUTO_APPROVE_CHOICES: readonly ChoiceSpec[] = [
   { value: "read", label: "Run reading tools without asking" },
   { value: "write", label: "Run reading and writing tools without asking" },
   { value: "delete", label: "Run every tool without asking" },
+];
+
+/** The mode a session starts in, most careful first. Always ask is what a layer that sets nothing means. */
+export const PERMISSION_MODE_CHOICES: readonly ChoiceSpec[] = [
+  { value: "manual", label: "Always ask", isDefault: true },
+  { value: "auto", label: "Auto decide" },
+  { value: "bypass_permissions", label: "Full access" },
 ];
 
 export const ON_DENY_CHOICES: readonly ChoiceSpec[] = [
@@ -179,6 +187,13 @@ export const AUTO_APPROVE_ORDER: readonly string[] = AUTO_APPROVE_CHOICES.map((c
 export function widensAutoApprove(inherited: unknown, value: string): boolean {
   const held = AUTO_APPROVE_ORDER.indexOf(typeof inherited === "string" ? inherited : "");
   return AUTO_APPROVE_ORDER.indexOf(value) > Math.max(held, 0);
+}
+
+/** Whether a mode is less careful than the one a layer above holds: only an operator may go there. */
+export function widensPermissionMode(inherited: unknown, value: string): boolean {
+  const order = PERMISSION_MODE_CHOICES.map((choice) => choice.value);
+  const held = order.indexOf(typeof inherited === "string" ? inherited : "manual");
+  return order.indexOf(value) > Math.max(held, 0);
 }
 
 export function sameDoc(a: unknown, b: unknown): boolean {

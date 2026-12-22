@@ -5,9 +5,9 @@ import type { Dispatch, ReactNode } from "react";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PillTabs } from "@/components/ui/pill-tabs";
 import { Spinner } from "@/components/ui/spinner";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import { messageOf } from "../../lib/Errors";
 import { notifySuccess } from "../../lib/Toast";
@@ -35,24 +35,13 @@ import { LimitsView } from "./LimitsView";
 export function ModelsViewToggle({ address }: { address: string }) {
   const view = modelsViewFromAddress(address);
   return (
-    <ToggleGroup
-      className="h-(--chrome-height) max-w-full shrink-0 items-center overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0"
-      variant="outline"
-      aria-label="Models view"
-      value={[view]}
-      onValueChange={(next) => {
-        const [picked] = next;
-        if (picked !== undefined && picked !== view) {
-          navigate(withModelsView(address, picked as ModelsView));
-        }
-      }}
-    >
-      {MODELS_VIEWS.map((one) => (
-        <ToggleGroupItem key={one} value={one} aria-label={MODELS_VIEW_LABEL[one]}>
-          {MODELS_VIEW_LABEL[one]}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+    <PillTabs
+      className="h-(--chrome-height) max-w-full shrink-0 flex-nowrap items-center overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0"
+      label="Models view"
+      value={view}
+      onValueChange={(picked) => navigate(withModelsView(address, picked))}
+      tabs={MODELS_VIEWS.map((one) => ({ value: one, label: MODELS_VIEW_LABEL[one] }))}
+    />
   );
 }
 

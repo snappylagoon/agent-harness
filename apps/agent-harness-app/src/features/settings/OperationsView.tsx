@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { FadeScroll } from "@/components/ui/fade-scroll";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { PillTabs } from "@/components/ui/pill-tabs";
 
 import { navigate } from "../../router/Router";
 import { SESSIONS_VIEWS, SessionsView } from "../operations/View";
@@ -14,11 +14,11 @@ import { withView } from "./SessionsView";
 
 export const VIEW_LABEL: Readonly<Record<SessionsView, string>> = {
   [SessionsView.General]: "General",
-  [SessionsView.Memory]: "Memory",
-  [SessionsView.Compaction]: "Compaction",
-  [SessionsView.Summaries]: "Summaries",
   [SessionsView.Title]: "Title",
   [SessionsView.Decisions]: "Decisions",
+  [SessionsView.Memory]: "Memory",
+  [SessionsView.Summaries]: "Summaries",
+  [SessionsView.Compaction]: "Compaction",
   [SessionsView.Catalogue]: "Catalogue",
   [SessionsView.Hooks]: "Hooks",
   [SessionsView.Archived]: "Archived",
@@ -33,24 +33,13 @@ export function SessionsViewToggle({ address, view, operator }: { address: strin
   }, [view]);
   return (
     <FadeScroll ref={scroller} axis="x" gutter="auto" data-slot="sessions-tabs" className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
-    <ToggleGroup
-      className="h-(--chrome-height) w-max items-center [&_button]:h-(--chrome-control-height) [&_button]:shrink-0"
-      variant="outline"
-      aria-label="Sessions view"
-      value={[view]}
-      onValueChange={(next) => {
-        const [picked] = next;
-        if (picked !== undefined && picked !== view) {
-          navigate(withView(address, picked as SessionsView));
-        }
-      }}
-    >
-      {views.map((one) => (
-        <ToggleGroupItem key={one} value={one} aria-label={VIEW_LABEL[one]}>
-          {VIEW_LABEL[one]}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+    <PillTabs
+      className="h-(--chrome-height) w-max flex-nowrap items-center [&_button]:h-(--chrome-control-height) [&_button]:shrink-0"
+      label="Sessions view"
+      value={view}
+      onValueChange={(picked) => navigate(withView(address, picked))}
+      tabs={views.map((one) => ({ value: one, label: VIEW_LABEL[one] }))}
+    />
     </FadeScroll>
   );
 }

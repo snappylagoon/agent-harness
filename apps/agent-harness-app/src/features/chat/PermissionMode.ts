@@ -51,33 +51,4 @@ export function choiceOfConfig(effective: unknown): PermissionChoice {
 }
 
 
-const KEY = "agent-harness.permission-mode";
-const KNOWN: ReadonlySet<string> = new Set(PERMISSION_ORDER);
-
-export const LEGACY_CHOICE: Readonly<Record<string, PermissionChoice>> = { accept_edits: PermissionChoice.Ask, approve_for_me: PermissionChoice.AutoDecide };
-
-export const migrateChoice = (stored: string | null): PermissionChoice => {
-  if (stored === null) {
-    return PermissionChoice.Ask;
-  }
-  return KNOWN.has(stored) ? (stored as PermissionChoice) : (LEGACY_CHOICE[stored] ?? PermissionChoice.Ask);
-};
-
-export type ChoiceStore = Pick<Storage, "getItem" | "setItem">;
-
-export function loadPermissionChoice(store?: ChoiceStore): PermissionChoice {
-  try {
-    return migrateChoice((store ?? globalThis.localStorage).getItem(KEY));
-  } catch {
-    return PermissionChoice.Ask;
-  }
-}
-
-export function savePermissionChoice(choice: PermissionChoice, store?: ChoiceStore): void {
-  try {
-    (store ?? globalThis.localStorage).setItem(KEY, choice);
-  } catch {
-  }
-}
-
 export const folderAccessFor = (choice: PermissionChoice): "ask" | "full" => (choice === PermissionChoice.FullAccess ? "full" : "ask");

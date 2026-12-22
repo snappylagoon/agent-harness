@@ -74,7 +74,7 @@ test("a Council Assistant delegate discovers and loads the Task Board skill and 
     await host.createIssue({ caller, projectId: other.id, title: "Separate board task" });
     const reply = await invokeCouncilDelegate(host, {
       runId: newId(), origin: { caller, sessionId: session.id, timelineId: session.activeTimelineId!, turnId: null },
-      member: { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, tools: [] }, instructions: "", prompt: "Review project tasks.",
+      member: { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, tools: [] }, readOnly: true, instructions: "", prompt: "Review project tasks.",
       signal: AbortSignal.timeout(10_000),
     });
     const child = await host.getTranscript({ caller, sessionId: reply.childSessionId! });

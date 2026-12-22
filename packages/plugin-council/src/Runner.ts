@@ -5,7 +5,7 @@ import { AiAnswerSchema, checkAnswer, type AiQuestionAsk } from "@agent-harness/
 import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
 import { z } from "zod";
 
-import { builtInPreset, COUNCIL_CONTEXT_LIMIT, DEFAULT_WRAP_UP_SECONDS, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, presetSchema, sessionRosterSchema, usesNativeHarness } from "./Config";
+import { builtInPreset, COUNCIL_CONTEXT_LIMIT, DEFAULT_WRAP_UP_SECONDS, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, memberReadOnly, presetSchema, sessionRosterSchema, usesNativeHarness } from "./Config";
 import type { CouncilReference, CouncilRoster, CouncilSessionRoster, Member } from "./Config";
 import type { CouncilBrief, CouncilOrigin, CouncilPort } from "./Port";
 import { CouncilQuestionStatus, CouncilRunMode, DeliveryState, MemberStatus, RunEventKind, RunPhase, stepRun } from "./Run";
@@ -379,6 +379,7 @@ export class CouncilRunner {
       try {
         const reply = await withAbort(signal, () => port.invoke({
           runId: run.id, origin: brief.origin, member, signal, prompt,
+          readOnly: memberReadOnly(member, preset.readOnly),
           ...(preset.wrapUpSeconds === undefined ? {} : { wrapUpSeconds: preset.wrapUpSeconds }),
           ...(parent === undefined ? {} : { parent }),
           callId: `${run.id}:member:${index}`,

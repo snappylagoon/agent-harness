@@ -23,6 +23,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 
 | Page | What it covers |
 |---|---|
+| [LOCAL_EXTENSIONS.md](LOCAL_EXTENSIONS.md) | The ignored `local/` folder: profiles, plugin code and scripts for a few PCs only; `bun run local`; the build-time profile rule |
 | [LOCALIZATION.md](LOCALIZATION.md) | Shared Lingui engine, typed ICU catalogs, language preferences, formatting and migration boundaries |
 | [AGENT_LOOP.md](AGENT_LOOP.md) | How one turn runs: graph, nodes, tools, approvals |
 | [COMPACTION.md](COMPACTION.md) | Compaction: the `Compact` node stages, checkpoints (`summaries.session`) and `compaction.context` (when and how to shrink), the `Summarize` rules |

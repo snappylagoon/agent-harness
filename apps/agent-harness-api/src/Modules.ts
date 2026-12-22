@@ -76,6 +76,7 @@ import * as traceArchive from "@agent-harness/plugin-trace/Archive";
 import { WorkerId, findWorker } from "@agent-harness/core/Workers";
 import type { HostExtractorsRow } from "@agent-harness/host";
 import * as libsql from "storage-mikro-libsql";
+import { LOCAL_MODULES } from "./LocalModules";
 
 export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-auth/Auth": auth,
@@ -154,6 +155,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-tools/Runtime": toolsRuntime,
   "@agent-harness/plugin-trace/Archive": traceArchive,
   "storage-mikro-libsql": libsql,
+  ...LOCAL_MODULES,
 };
 
 export function isCompiled(url: string = import.meta.url): boolean {

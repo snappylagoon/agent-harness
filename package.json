@@ -34,6 +34,7 @@
     "lint:ui": "bun test tests/guards/SharedUiControls.test.ts",
     "icons:sync": "bun scripts/SyncAiIcons.ts",
     "docs:check": "bun scripts/CheckDocs.ts",
+    "local": "bun scripts/Local.ts",
     "protocol:generate": "bun scripts/GenerateProtocol.ts",
     "gen:ui-mirror": "bun scripts/GenerateUiMirror.ts",
     "openrouter:update": "bun packages/openrouter/scripts/UpdateSpec.ts",

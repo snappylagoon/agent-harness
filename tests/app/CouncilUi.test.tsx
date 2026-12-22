@@ -27,7 +27,6 @@ import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import { sessionsGridPath } from "@agent-harness/app/features/navigation/Routes";
-import { DeliveryState } from "@agent-harness/plugin-council/Ui";
 
 releaseDom();
 beforeEach(() => {
@@ -171,6 +170,8 @@ test("the composer sends its question and references with the edited Council boa
     create: save,
   }) as never);
   const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", ok: true, message: "Council running", effects: [] });
+  const create = spyOn(client.sessions, "create");
+  const turn = spyOn(client.turns, "start");
   try {
     const ui = await chat(false, [], { connection: { mode: "demo", client, label: "Council fixture", dispose: () => client.close() } });
     type(ui.box, "/council Review the migration");
@@ -227,14 +228,17 @@ test("the composer sends its question and references with the edited Council boa
     type(ui.box, 'Review "C:\\work" with $release-notes');
     expect(run).not.toHaveBeenCalled();
     fireEvent.click(ui.form.getByRole("button", { name: "Send to Council" }));
-    await waitFor(() => expect(run).toHaveBeenCalledOnce());
+    await waitFor(() => expect(turn).toHaveBeenCalledOnce());
+    const made = create.mock.calls.map(([input]) => input).find((input) => input?.labels?.[COUNCIL_SESSION_LABEL] === "true");
     const input = run.mock.calls[0]?.[0];
-    expect(input).toMatchObject({ sessionId: ui.sessionId, command: "council:run", confirmed: true });
+    const sessionId = made?.sessionId;
+    expect(sessionId).toBeDefined();
+    expect(sessionId).not.toBe(ui.sessionId);
+    expect(input).toMatchObject({ sessionId, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true });
+    expect(turn.mock.calls[0]?.[0]).toMatchObject({ sessionId, message: 'Review "C:\\work" with $release-notes', references: [expect.objectContaining({ kind: "skill", id: "release-notes" })] });
     const args = input?.arguments as Record<string, string>;
-    expect(args.focus).toBe('Review "C:\\work" with $release-notes');
-    expect(JSON.parse(args.references!)).toEqual([expect.objectContaining({ kind: "skill", id: "release-notes" })]);
     expect(JSON.parse(args.roster!)).toEqual(JSON.parse(JSON.stringify(rows[0]!.data.roster)));
-  } finally { cleanup(); list.mockRestore(); collection.mockRestore(); run.mockRestore(); await client.close(); }
+  } finally { cleanup(); list.mockRestore(); collection.mockRestore(); run.mockRestore(); create.mockRestore(); turn.mockRestore(); await client.close(); }
 }, 20000);
 
 test.each(["background", "legacy", "conversation"])("a %s Council result shows replies and opens member sessions beside the chat", async (mode) => {
@@ -248,7 +252,7 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
     synthesisStartedAt: Date.parse("2026-12-20T13:50:54Z"),
     memberSessions: { 0: "child-1" },
     state: {
-      phase: RunPhase.Completed, delivery: DeliveryState.Delivered, answer: { text: "The chair recommends staging.", model: "test:chair-model", totalTokens: 700, elapsedMs: 6_000, endedAt: "2026-12-20T13:51:00Z" },
+      phase: RunPhase.Completed, answer: { text: "The chair recommends staging.", model: "test:chair-model", totalTokens: 700, elapsedMs: 6_000, endedAt: "2026-12-20T13:51:00Z" },
       members: [
         { status: MemberStatus.Completed, reply: { text: "Run the rollout on staging.", childSessionId: "child-1", model: "test:review-model", totalTokens: 118_100, elapsedMs: 229_000, endedAt: "2026-12-20T13:51:00Z" } },
         { status: MemberStatus.Completed, reply: { text: "Keep rollback ready.", totalTokens: 1200 } },
@@ -384,6 +388,7 @@ test("the first Council submission creates its chat and reuses it on retry", asy
     expect(create).not.toHaveBeenCalled();
     fireEvent.click(submit);
     await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    expect(turn).not.toHaveBeenCalled();
     await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(submit);
 
@@ -391,12 +396,9 @@ test("the first Council submission creates its chat and reuses it on retry", asy
     expect(sessionId).toBeDefined();
     await waitFor(() => expect(window.location.hash).toContain(`/sessions/${sessionId}`));
     expect(create.mock.calls.map(([input]) => input?.sessionId)).toEqual([sessionId, sessionId]);
-    const request = run.mock.calls[0]?.[0];
-    expect(request).toMatchObject({ sessionId, command: "council:run", confirmed: true, arguments: { focus: `Explain the deployment @${file.path}`, request_id: sessionId } });
-    const args = request?.arguments as Record<string, string>;
-    expect(JSON.parse(args.references!)).toEqual([expect.objectContaining({ kind: "file", id: file.path })]);
-    expect(run.mock.calls[1]?.[0]).toEqual(request);
-    expect(turn).not.toHaveBeenCalled();
+    expect(run.mock.calls.map(([input]) => input?.command)).toEqual([COUNCIL_CONFIGURE_COMMAND, COUNCIL_CONFIGURE_COMMAND]);
+    expect(turn).toHaveBeenCalledOnce();
+    expect(turn.mock.calls[0]?.[0]).toMatchObject({ sessionId, message: `Explain the deployment @${file.path}`, references: [expect.objectContaining({ kind: "file", id: file.path })], externalRef: sessionId });
   } finally { cleanup(); list.mockRestore(); collection.mockRestore(); create.mockRestore(); turn.mockRestore(); find.mockRestore(); run.mockRestore(); await client.close(); }
 }, 20000);
 
@@ -508,7 +510,7 @@ test("a Council member’s question follows the starting input in the transcript
       if (scopeId === undefined) return;
       const { session } = await client.sessions.get({ sessionId: scopeId });
       const data: CouncilRun = {
-        id: "council-run", focus: "Check the deployment", preset: builtInPreset("code-plan", "test:model")!, startedAt: 1,
+        id: "council-run", focus: "Check the deployment", preset: builtInPreset("code-plan", "test:model")!, startedAt: 1, mode: "background",
         brief: { context: "", origin: { timelineId: session.activeTimelineId!, turnId: null } },
         state: { phase: RunPhase.Deliberating, members: [{ status: MemberStatus.Pending }] },
         questions: [{

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { COUNCIL_RUN_COMMAND, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 
 import { LoadNotice } from "@/components/LoadNotice";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -33,14 +33,14 @@ import { IDLE_SEND, runSend, startRequest } from "./SendSteps";
 import type { SendStore } from "./SendSteps";
 import { newId } from "@agent-harness/core/BrowserInput";
 import { optimisticSession, seedSession, startOptimistic } from "./OptimisticSend";
-import { recordModel } from "../../features/chat/SessionModel";
 import type { ContextReference } from "../../slots/Slots";
 import { dispatchTaskFolderPick, useTaskFolderPick } from "../../features/chat/TaskFolderChip";
 import { TaskFolderPickEventKind } from "../../features/chat/TaskFolderChipState";
 import { useCreateSession } from "./useCreateSession";
 import { useFadeScroll } from "../../lib/useFadeScroll";
 import type { CouncilAsk } from "../../features/council/Council";
-import { councilArguments, councilRosterCommand } from "../../features/council/Council";
+import { useStartCouncil } from "../../features/council/useStartCouncil";
+import { recordModel } from "../../features/chat/SessionModel";
 
 
 type Recent = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
@@ -94,24 +94,12 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
     navigate(paneId === null ? sessionPath : `${sessionPath}?${DRAFT_PANE_PARAM}=${encodeURIComponent(paneId)}`);
   };
 
+  const startCouncilSession = useStartCouncil();
   const startCouncil = async (ask: CouncilAsk): Promise<void> => {
-    const { id } = ask;
-    const continuous = sessionType === COUNCIL_SESSION_TYPE;
-    const { session } = await createSession({
-      ...choice, ...(continuous ? { labels: { [COUNCIL_SESSION_LABEL]: "true" } } : { harness }), workspace: pickedFolder, idempotencyKey: id, sessionId: id,
-    });
-    seedSession(queries, session, project);
-    const result = await client.commands.run(continuous ? councilRosterCommand(session.id, ask.roster)
-      : { sessionId: session.id, command: COUNCIL_RUN_COMMAND, arguments: councilArguments(ask), confirmed: true });
-    if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "Unable to start Council.");
-    if (continuous) {
-      await client.turns.start({ sessionId: session.id, message: ask.focus, references: [...ask.references], externalRef: id }, { idempotencyKey: id });
-    } else {
-      void recordModel(client, session).catch((error: unknown) => void notifyError(error));
-    }
+    const id = await startCouncilSession(ask, { ...choice, workspace: pickedFolder });
     if (active.current) {
       dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.Started });
-      openSession(session.id);
+      openSession(id);
     }
   };
 

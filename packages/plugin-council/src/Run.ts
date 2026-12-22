@@ -18,12 +18,6 @@ export const MemberStatus = {
   Canceled: "canceled",
 } as const;
 
-export const DeliveryState = { Pending: "pending", Delivered: "delivered", Failed: "failed", Inline: "inline" } as const;
-export type DeliveryState = (typeof DeliveryState)[keyof typeof DeliveryState];
-
-export const CouncilRunMode = { Background: "background", Conversation: "conversation" } as const;
-export type CouncilRunMode = (typeof CouncilRunMode)[keyof typeof CouncilRunMode];
-
 export interface Reply {
   readonly text: string;
   readonly costUsd?: number;
@@ -48,7 +42,7 @@ export type RunState =
   | { readonly phase: typeof RunPhase.Queued }
   | { readonly phase: typeof RunPhase.Deliberating; readonly members: readonly MemberState[] }
   | { readonly phase: typeof RunPhase.Synthesizing; readonly members: readonly Settled[]; readonly attempt: number }
-  | { readonly phase: typeof RunPhase.Completed; readonly members: readonly Settled[]; readonly answer: Reply; readonly delivery: DeliveryState }
+  | { readonly phase: typeof RunPhase.Completed; readonly members: readonly Settled[]; readonly answer: Reply }
   | { readonly phase: typeof RunPhase.Failed; readonly members: readonly Settled[]; readonly failure: { readonly kind: "chair"; readonly attempt: number } | { readonly kind: "quorum" | "worker_lost" } }
   | { readonly phase: typeof RunPhase.Canceled; readonly members: readonly Settled[] };
 
@@ -71,7 +65,8 @@ export interface CouncilRun {
   readonly id: string;
   readonly preset: Preset;
   readonly chair?: Member;
-  readonly mode?: CouncilRunMode;
+  /** Legacy field of stored runs ('background', 'conversation' or absent): read only, never written. */
+  readonly mode?: string;
   readonly focus: string;
   readonly brief: { readonly context: string; readonly origin?: { readonly timelineId: string; readonly turnId: string | null } };
   readonly contextSource?: "explicit";
@@ -88,8 +83,6 @@ export const RunEventKind = {
   MemberReopened: "member_reopened",
   ChairCompleted: "chair_completed",
   ChairFailed: "chair_failed",
-  ChairRetried: "chair_retried",
-  DeliveryFinished: "delivery_finished",
   Canceled: "canceled",
   WorkerLost: "worker_lost",
 } as const;
@@ -98,10 +91,9 @@ export type RunEvent =
   | { readonly kind: typeof RunEventKind.Started; readonly count: number }
   | { readonly kind: typeof RunEventKind.MemberSettled; readonly index: number; readonly result: Settled }
   | { readonly kind: typeof RunEventKind.MemberReopened; readonly index: number }
-  | { readonly kind: typeof RunEventKind.ChairRetried | typeof RunEventKind.Canceled | typeof RunEventKind.WorkerLost }
-  | { readonly kind: typeof RunEventKind.ChairCompleted; readonly attempt: number; readonly answer: Reply; readonly mode?: CouncilRunMode }
-  | { readonly kind: typeof RunEventKind.ChairFailed; readonly attempt: number }
-  | { readonly kind: typeof RunEventKind.DeliveryFinished; readonly delivery: typeof DeliveryState.Delivered | typeof DeliveryState.Failed };
+  | { readonly kind: typeof RunEventKind.Canceled | typeof RunEventKind.WorkerLost }
+  | { readonly kind: typeof RunEventKind.ChairCompleted; readonly attempt: number; readonly answer: Reply }
+  | { readonly kind: typeof RunEventKind.ChairFailed; readonly attempt: number };
 
 type PendingReplacement = Extract<Settled, { readonly status: typeof MemberStatus.TimedOut | typeof MemberStatus.Canceled }>;
 
@@ -144,19 +136,11 @@ export function stepRun(state: RunState, event: RunEvent, minimumReplies: number
     }
     case RunEventKind.ChairCompleted:
       return state.phase === RunPhase.Synthesizing && state.attempt === event.attempt
-        ? { phase: RunPhase.Completed, members: state.members, answer: event.answer, delivery: event.mode === CouncilRunMode.Conversation ? DeliveryState.Inline : DeliveryState.Pending }
+        ? { phase: RunPhase.Completed, members: state.members, answer: event.answer }
         : state;
     case RunEventKind.ChairFailed:
       return state.phase === RunPhase.Synthesizing && state.attempt === event.attempt
         ? { phase: RunPhase.Failed, members: state.members, failure: { kind: "chair", attempt: state.attempt } }
-        : state;
-    case RunEventKind.ChairRetried:
-      return state.phase === RunPhase.Failed && state.failure.kind === "chair"
-        ? { phase: RunPhase.Synthesizing, members: state.members, attempt: state.failure.attempt + 1 }
-        : state;
-    case RunEventKind.DeliveryFinished:
-      return state.phase === RunPhase.Completed && state.delivery !== DeliveryState.Delivered && state.delivery !== DeliveryState.Inline
-        ? { ...state, delivery: event.delivery }
         : state;
     case RunEventKind.Canceled:
     case RunEventKind.WorkerLost: {
@@ -171,4 +155,11 @@ export function stepRun(state: RunState, event: RunEvent, minimumReplies: number
       return unreachable;
     }
   }
+}
+
+const LEGACY_BACKGROUND_MODE = "background";
+
+/** A run stored by the removed background mode: it only renders, nothing can stop, retry or answer it. */
+export function isLegacyBackgroundRun(run: Pick<CouncilRun, "mode">): boolean {
+  return run.mode === LEGACY_BACKGROUND_MODE;
 }

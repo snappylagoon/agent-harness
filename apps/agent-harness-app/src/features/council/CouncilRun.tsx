@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { CouncilQuestionStatus, CouncilRunMode, DeliveryState, MemberKind, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
+import { CouncilQuestionStatus, MemberKind, isLegacyBackgroundRun, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
 import type { CouncilQuestion, CouncilRun, Reply } from "@agent-harness/plugin-council/Ui";
 import { UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -64,10 +64,7 @@ export function CouncilTotals({ run }: { readonly run: CouncilRun }) {
 function RunSummary({ run }: { readonly run: CouncilRun }) {
   const members = "members" in run.state ? run.state.members : [];
   const settled = members.filter((member) => member.status !== MemberStatus.Pending).length;
-  const label = run.mode !== CouncilRunMode.Conversation && run.state.phase === RunPhase.Completed && run.state.delivery !== DeliveryState.Delivered
-    ? run.state.delivery === DeliveryState.Failed ? "Answer delivery failed" : "Answer ready"
-    : PHASE_LABEL[run.state.phase];
-  return <span role="status">{label} · {settled}/{run.preset.count} members settled</span>;
+  return <span role="status">{PHASE_LABEL[run.state.phase]} · {settled}/{run.preset.count} members settled</span>;
 }
 
 function StopCouncil({ run, sessionId }: { readonly run: CouncilRun; readonly sessionId: string }) {
@@ -83,25 +80,12 @@ function StopCouncil({ run, sessionId }: { readonly run: CouncilRun; readonly se
   </>;
 }
 
-function RetryCouncil({ run, sessionId }: { readonly run: CouncilRun; readonly sessionId: string }) {
-  const client = useClient();
-  const retry = useMutation({ mutationFn: async () => {
-    const result = await client.commands.run({ sessionId, command: "council:retry", arguments: `run="${run.id.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"` });
-    if (result.kind === "action" && !result.ok) throw new Error(result.message);
-  } });
-  const label = run.mode === CouncilRunMode.Conversation ? null
-    : run.state.phase === RunPhase.Completed && run.state.delivery !== DeliveryState.Delivered ? "Send answer"
-    : run.contextSource === "explicit" && run.state.phase === RunPhase.Failed && run.state.failure.kind === "chair" ? "Retry chair" : null;
-  if (label === null) return null;
-  return <div><Button type="button" size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate()}>{retry.isPending ? "Retrying…" : label}</Button>{retry.isError ? <p role="alert">{messageOf(retry.error)}</p> : null}</div>;
-}
-
 function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessionId: string }) {
   const members = "members" in run.state ? run.state.members : [];
   const answer = run.state.phase === RunPhase.Completed ? run.state.answer : null;
   const chairSessionId = answer?.childSessionId;
   return <div className="space-y-4 text-sm">
-    <div className="flex flex-wrap items-center gap-3"><RunSummary run={run} /><StopCouncil run={run} sessionId={sessionId} /><RetryCouncil run={run} sessionId={sessionId} /></div>
+    <div className="flex flex-wrap items-center gap-3"><RunSummary run={run} />{isLegacyBackgroundRun(run) ? null : <StopCouncil run={run} sessionId={sessionId} />}<RetryCouncil run={run} sessionId={sessionId} /></div>
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       {run.chair === undefined ? <><dt>Preset</dt><dd>{run.preset.name}</dd></> : null}
       <dt>Question</dt><dd className="break-words">{run.focus || "Current discussion"}</dd>
@@ -178,7 +162,7 @@ export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; rea
           <RunSummary run={run} />
           <Button type="button" variant="ghost" size="sm" onClick={() => setDetails(true)}>View run</Button>
           <StopCouncil run={run} sessionId={sessionId} />
-          <RetryCouncil run={run} sessionId={sessionId} />
+         
         </div>
       </TraceCollapsibleContent>
     </TraceCollapsible>

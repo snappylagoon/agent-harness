@@ -9,10 +9,6 @@ export function councilRosterCommand(sessionId: string, roster: CouncilRoster) {
   return { sessionId, command: COUNCIL_CONFIGURE_COMMAND, arguments: { roster: JSON.stringify(sessionRosterSchema.parse(roster)) }, confirmed: true };
 }
 
-export function councilArguments({ id, focus, roster, references }: CouncilAsk) {
-  return { request_id: id, focus, roster: JSON.stringify(roster), ...(references.length === 0 ? {} : { references: JSON.stringify(references) }) };
-}
-
 export function activeCouncil(state: RunState): boolean {
   return state.phase === RunPhase.Queued || state.phase === RunPhase.Deliberating || state.phase === RunPhase.Synthesizing;
 }

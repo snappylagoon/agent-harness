@@ -46,7 +46,7 @@ import { CompactingDivider } from "../../features/chat/Separators";
 import { TurnCard } from "../../features/chat/TurnCard";
 import { CouncilTranscriptRows, pendingCouncilQuestion, useCouncilTranscript } from "../../features/council/CouncilTranscript";
 import { councilKeys } from "../../features/council/useCouncil";
-import { COUNCIL_REPLY_COMMAND, COUNCIL_SESSION_TYPE, CouncilRunMode, isCouncilConversation } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_REPLY_COMMAND, COUNCIL_SESSION_TYPE, isCouncilConversation, isLegacyBackgroundRun } from "@agent-harness/plugin-council/Ui";
 import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
 import { useHarnessModels } from "../../features/models/UseHarnessModels";
@@ -543,7 +543,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                   const view = presented(storedView);
                   const index = hidden + offset;
                   const councilActivity = councilRows.get(view.turnId);
-                  const inlineCouncil = councilActivity?.filter(({ run }) => run.mode === CouncilRunMode.Conversation);
+                  const inlineCouncil = councilActivity?.filter(({ run }) => !isLegacyBackgroundRun(run));
                   const councilRun = inlineCouncil?.find(({ kind }) => kind === "started")?.run;
                   return (
                   <Fragment key={slotKey(view.turnId)}>
@@ -574,7 +574,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       }}
                     />
                   </MessageScrollerItem>
-                  <CouncilTranscriptRows rows={councilActivity?.filter(({ run }) => run.mode !== CouncilRunMode.Conversation)} sessionId={sessionId} />
+                  <CouncilTranscriptRows rows={councilActivity?.filter(({ run }) => isLegacyBackgroundRun(run))} sessionId={sessionId} />
                   </Fragment>
                   );
                 })}

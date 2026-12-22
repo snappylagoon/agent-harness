@@ -176,6 +176,7 @@ export {
   MemoryVisibilitySchema,
   RECALL_SOURCES,
   RecallSourcesSchema,
+  CompactionOptionsSchema,
   SessionSummaryOptionsSchema,
   TitleOptionsSchema,
   TurnSummaryOptionsSchema,

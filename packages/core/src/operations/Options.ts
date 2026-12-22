@@ -60,7 +60,7 @@ export const GuidanceOptionsSchema = sparseObject({
   guidance: z.string().max(GUIDANCE_CHARS).optional(),
 }).readonly();
 
-export const SessionSummaryOptionsSchema = sparseObject({
+export const CompactionOptionsSchema = sparseObject({
   strategy: HistoryStrategySchema.describe("How earlier conversation history is trimmed: summarize compacts older turns into a summary; window drops turns outside a token window.").optional(),
   window_tokens: z.number().int().min(1).describe("Maximum history tokens kept when strategy is window.").optional(),
   summarize_over_tokens: z.number().int().min(1).describe("Optional fixed token cap in addition to the active model's context window ratio. Blank follows the model's context window.").optional(),
@@ -68,6 +68,8 @@ export const SessionSummaryOptionsSchema = sparseObject({
   over_ratio: z.number().min(0.3).max(0.95).describe("Share of the active model's context window at which automatic compaction triggers (0.3 to 0.95).").optional(),
   keep_recent_batches: z.number().int().min(1).describe("Recent tool-call batches kept verbatim when compacting inside a single long turn.").optional(),
 }).readonly();
+
+export const SessionSummaryOptionsSchema = sparseObject({}).readonly();
 
 export const TurnSummaryOptionsSchema = sparseObject({}).readonly();
 

@@ -117,6 +117,28 @@ export function axeTests(): void {
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
+    test.each(["Overview", "Context"])("the Inspect tab on its %s section has no violation", async (section) => {
+      const world = await seeded();
+      try {
+        const project = await world.connection.client.projects.create({ name: "Axe shop", repos: [String.raw`C:\Work\axe-git`] });
+        const { session } = await world.connection.client.sessions.create({ title: "Inspected", project: project.id });
+        const started = await world.connection.client.turns.start({ sessionId: session.id, message: "remember: the dog is called Rex" });
+        for await (const _event of world.connection.client.turns.follow({ sessionId: session.id, turnId: started.turn!.id })) void _event;
+        window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
+        window.location.hash = `#/projects/${project.id}/sessions/${session.id}`;
+        const view = render(<App connection={world.connection} />);
+        fireEvent.click(await view.findByRole("tab", { name: "Inspect" }, { timeout: 3000 }));
+        const panel = await view.findByRole("tabpanel", { name: "Inspect" }, { timeout: 3000 });
+        fireEvent.click(within(panel).getByRole("tab", { name: section }));
+        await within(panel).findByTestId(`inspect-${section.toLowerCase()}`, {}, { timeout: 3000 });
+        const results = await runAxe(document.body);
+        expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
+      } finally {
+        cleanup();
+        window.localStorage.clear();
+      }
+    });
+
     test("an agent's session with its Back button has no violation", async () => {
       const world = await seeded();
       const { session } = await world.connection.client.sessions.create({ title: "Lead chat" });

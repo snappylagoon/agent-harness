@@ -61,4 +61,5 @@ A snapshot that another session still uses stays. The usage ledger tables keep t
 
 - `sessions.inspect` (`GET /sessions/{session_id}/inspect`) gives the steps of a timeline with each step's `prompt_digest`. It does not carry the text.
 - `sessions.prompt_snapshot.get` (`GET /sessions/{session_id}/prompt-snapshots/{digest}`) gives the system parts and the tool declarations of one digest. An unknown digest is `prompt_snapshot_not_found` (404). Both methods need the scope `sessions:read` and the session `view` permission.
+- The Inspect tab (docs/APP.md) shows the Overview and Context sections from `sessions.inspect`; its Prompt section shows the snapshot of the chosen turn.
 - The demo world answers both from a fixed fixture (`apps/agent-harness-app/src/demo/Admin.ts`).

@@ -94,15 +94,16 @@ describe("PerfProbe numbers", () => {
   });
   test("digestHostLog counts only lines since the start", () => {
     const text = [
-      JSON.stringify({ t: "2026-12-17T10:00:00.000Z", kind: "loop_lag", lag_ms: 999 }),
-      JSON.stringify({ t: "2026-12-17T10:00:05.000Z", kind: "loop_lag", lag_ms: 300 }),
-      JSON.stringify({ t: "2026-12-17T10:00:06.000Z", kind: "loop_lag", ms: 500 }),
+      JSON.stringify({ t: "2026-12-17T10:00:00.000Z", kind: "loop_lag", driftMs: 999 }),
+      JSON.stringify({ t: "2026-12-17T10:00:05.000Z", kind: "loop_lag", driftMs: 300 }),
+      JSON.stringify({ t: "2026-12-17T10:00:06.000Z", kind: "loop_lag", driftMs: 500 }),
       JSON.stringify({ t: "2026-12-17T10:00:07.000Z", kind: "slow_request", ms: 700 }),
       "not json",
     ].join("\n");
     const digest = digestHostLog(text, Date.parse("2026-12-17T10:00:01.000Z"));
     expect(digest.lines).toBe(3);
     expect(digest.loopLag).toMatchObject({ count: 2, p50: 300, max: 500 });
+    expect(digest.loopLag.count).toBeGreaterThan(0);
     expect(digest.slowRequests.count).toBe(1);
   });
   test("parseProbeFlags validates", () => {

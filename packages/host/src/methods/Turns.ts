@@ -7,6 +7,7 @@ import {
   beginQueueEdit,
   cancelQueueEdit,
   commitQueueEdit,
+  moveQueued,
   promoteRequest,
   editMessageFeedback,
   editTurnFeedback,
@@ -34,6 +35,8 @@ import type {
   CancelQueueEditOutput,
   CommitQueueEditInput,
   CommitQueueEditOutput,
+  MoveQueuedInput,
+  MoveQueuedOutput,
   PromoteRequestInput,
   PromoteRequestOutput,
   EditMessageFeedbackInput,
@@ -145,6 +148,10 @@ export async function withdraw(host: TurnMethodsHost, input: WithdrawRequestInpu
 
 export async function promote(host: TurnMethodsHost, input: PromoteRequestInput): Promise<PromoteRequestOutput> {
   return await guarded(() => host.withEnv((env) => promoteRequest(env, input)));
+}
+
+export async function move(host: TurnMethodsHost, input: MoveQueuedInput): Promise<MoveQueuedOutput> {
+  return await guarded(() => host.withEnv((env) => moveQueued(env, input)));
 }
 
 export async function beginEdit(host: TurnMethodsHost, input: BeginQueueEditInput): Promise<BeginQueueEditOutput> {

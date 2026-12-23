@@ -42,7 +42,7 @@ export { startAnswerAgain, type AnswerAgainInput, type StartAnswerAgainOutput } 
 export type { RegenerateInput } from "./services/SessionRegeneration";
 export type { EditInput } from "./services/SessionEdit";
 export { sendMessage, steerMessage, listQueue, withdrawRequest } from "./services/SessionQueue";
-export { beginQueueEdit, cancelQueueEdit, commitQueueEdit, promoteRequest, releaseExpiredLeases } from "./services/SessionQueueEdit";
+export { beginQueueEdit, cancelQueueEdit, commitQueueEdit, moveQueued, promoteRequest, releaseExpiredLeases } from "./services/SessionQueueEdit";
 export type {
   BeginQueueEditInput,
   BeginQueueEditOutput,
@@ -50,6 +50,8 @@ export type {
   CancelQueueEditOutput,
   CommitQueueEditInput,
   CommitQueueEditOutput,
+  MoveQueuedInput,
+  MoveQueuedOutput,
   PromoteRequestInput,
   PromoteRequestOutput,
 } from "./services/SessionQueueEdit";

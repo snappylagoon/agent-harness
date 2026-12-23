@@ -93,6 +93,44 @@ export async function promoteRequest(env: SessionEnv, input: PromoteRequestInput
   return { request };
 }
 
+export type MoveQueuedInput = {
+  readonly caller: AiCaller;
+  readonly sessionId: string;
+  readonly requestId: string;
+  readonly beforeRequestId: string | null;
+};
+
+export type MoveQueuedOutput = {
+  readonly moved: boolean;
+};
+
+export async function moveQueued(env: SessionEnv, input: MoveQueuedInput): Promise<MoveQueuedOutput> {
+  const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
+  if (request.state !== SessionRequestState.Queued || request.kind !== SessionRequestKind.Message) {
+    throw new SessionConflict("request_not_queued", `request ${request.id} is not a queued message`);
+  }
+  if ((await leaseState(env, session.id)).kind === LeaseKind.Held) {
+    throw new SessionConflict("queue_locked", "a message is being edited: save or cancel the edit first");
+  }
+  if (input.beforeRequestId === request.id) {
+    return { moved: false };
+  }
+  const messages = (await env.uow.requests.queued(session.id)).filter((one) => one.kind === SessionRequestKind.Message);
+  const rest = messages.filter((one) => one.id !== request.id);
+  const at = input.beforeRequestId === null ? rest.length : rest.findIndex((one) => one.id === input.beforeRequestId);
+  if (at < 0) {
+    throw new SessionConflict("request_not_queued", `request ${input.beforeRequestId} is not a queued message`);
+  }
+  const order = [...rest.slice(0, at), request, ...rest.slice(at)];
+  if (order.every((one, index) => one.id === messages[index]?.id)) {
+    return { moved: false };
+  }
+  const seats = messages.map((one) => one.seq);
+  await env.uow.requests.resequence(request, order.map((one, index) => ({ id: one.id, seq: seats[index]! })));
+  await touch(env, session);
+  return { moved: true };
+}
+
 export type BeginQueueEditInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;

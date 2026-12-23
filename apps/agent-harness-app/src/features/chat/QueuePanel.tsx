@@ -1,8 +1,9 @@
-import { ArrowRightIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { ArrowRightIcon, GripVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import type { DragEvent, KeyboardEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tip } from "../sidebar/Tip";
-import { actionsOf } from "./QueueMachines";
+import { SortKind, actionsOf } from "./QueueMachines";
 import { textOfEntry } from "./useQueue";
 import type { QueueItem, UseQueue } from "./useQueue";
 
@@ -12,12 +13,86 @@ export type QueuePanelProps = {
   readonly onEdit: (requestId: string) => void;
 };
 
-function Row({ item, steerable, queue, onEdit }: { item: QueueItem; steerable: boolean; queue: UseQueue; onEdit: (requestId: string) => void }) {
+/** A custom type: the message box does not take a dragged row as text. */
+const DRAG_TYPE = "application/x-agent-harness-queued-message";
+
+type Place = { readonly index: number; readonly items: readonly QueueItem[] };
+
+function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steerable: boolean; queue: UseQueue; onEdit: (requestId: string) => void; place: Place }) {
   const id = item.entry.id;
   const off = actionsOf(item.ui) === "disabled";
+  const sortable = steerable && place.items.length >= 2;
+  const dragging = queue.sort.kind === SortKind.Dragging;
+  const next = place.items[place.index + 1]?.entry.id ?? null;
+  const over = queue.sort.kind === SortKind.Dragging ? queue.sort.over : null;
+  const drop = over === null ? undefined : over.before === id ? "before" : over.before === null && next === null && place.index === place.items.length - 1 ? "after" : undefined;
+
+  const beforeOf = (event: DragEvent<HTMLElement>): string | null => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return event.clientY < box.top + box.height / 2 ? id : next;
+  };
+  const accepts = (event: DragEvent<HTMLElement>): boolean => dragging && event.dataTransfer.types.includes(DRAG_TYPE);
+  const keyMove = (event: KeyboardEvent<HTMLElement>): void => {
+    if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) {
+      return;
+    }
+    event.preventDefault();
+    const before = event.key === "ArrowUp" ? place.items[place.index - 1]?.entry.id : (place.items[place.index + 2]?.entry.id ?? null);
+    if (before !== undefined) {
+      void queue.move(id, before);
+    }
+  };
+
   return (
-    <li data-slot="queue-item" data-request={id} data-state={item.ui.kind} aria-busy={item.ui.kind === "promoting" || item.ui.kind === "deleting" ? true : undefined} className="flex flex-col gap-1 py-2">
+    <li
+      data-slot="queue-item"
+      data-request={id}
+      data-state={item.ui.kind}
+      data-dragging={dragging && queue.sort.requestId === id ? "" : undefined}
+      data-drop={drop}
+      aria-busy={item.ui.kind === "promoting" || item.ui.kind === "deleting" ? true : undefined}
+      className="flex flex-col gap-1 py-2 data-[dragging]:opacity-50 data-[drop=after]:shadow-[inset_0_-2px_0_0_var(--primary)] data-[drop=before]:shadow-[inset_0_2px_0_0_var(--primary)]"
+      onDragOver={sortable ? (event) => {
+        if (accepts(event)) {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          queue.dragOver(beforeOf(event));
+        }
+      } : undefined}
+      onDrop={sortable ? (event) => {
+        if (accepts(event)) {
+          event.preventDefault();
+          void queue.drop(beforeOf(event));
+        }
+      } : undefined}
+    >
       <div className="flex items-start gap-2">
+        {sortable ? (
+          <Tip label="Move (drag, or Alt+Up and Alt+Down)">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Move message"
+              className="cursor-grab"
+              disabled={!queue.sortable}
+              draggable={queue.sortable}
+              onKeyDown={keyMove}
+              onDragStart={(event) => {
+                event.dataTransfer.setData(DRAG_TYPE, id);
+                event.dataTransfer.effectAllowed = "move";
+                const row = event.currentTarget.closest("li");
+                if (row !== null) {
+                  event.dataTransfer.setDragImage(row, 8, 8);
+                }
+                queue.dragStart(id);
+              }}
+              onDragEnd={queue.dragEnd}
+            >
+              <GripVerticalIcon />
+            </Button>
+          </Tip>
+        ) : null}
         <p className="line-clamp-2 min-w-0 flex-1 whitespace-pre-wrap break-words text-sm">{textOfEntry(item.entry)}</p>
         <div className="flex shrink-0 items-center gap-0.5">
           {steerable ? (
@@ -58,8 +133,8 @@ function Group({ title, items, steerable, queue, onEdit }: { title: string; item
     <section aria-label={title} className="flex flex-col">
       <h3 className={steerable && queue.steering.length === 0 ? "sr-only" : "text-xs font-medium text-muted-foreground"}>{title}</h3>
       <ul className="divide-y">
-        {items.map((item) => (
-          <Row key={item.entry.id} item={item} steerable={steerable} queue={queue} onEdit={onEdit} />
+        {items.map((item, index) => (
+          <Row key={item.entry.id} item={item} steerable={steerable} queue={queue} onEdit={onEdit} place={{ index, items }} />
         ))}
       </ul>
     </section>

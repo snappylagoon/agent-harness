@@ -242,6 +242,50 @@ export function composerTests(): void {
       expect(names(ui.form)).toEqual(["Stop"]);
     });
 
+    const waitingKinds = async (ui: Awaited<ReturnType<typeof chat>>) => (await ui.client.turns.queue.list({ sessionId: ui.sessionId })).items.map((item) => item.kind);
+
+    test.each([
+      ["Enter", {}, "message"],
+      ["Ctrl+Enter", { ctrlKey: true }, "steer"],
+      ["Cmd+Enter", { metaKey: true }, "steer"],
+    ])("%s while a turn runs is a %s (queue or steer)", async (_name, init, kind) => {
+      const ui = await chat(true);
+      type(ui.box, "now");
+      press(ui.box, init);
+      await waitFor(async () => expect(await waitingKinds(ui)).toEqual([kind]));
+      expect(ui.box.value).toBe("");
+    });
+
+    test("Ctrl+Enter while composing does not steer", async () => {
+      const ui = await chat(true);
+      type(ui.box, "draft");
+      press(ui.box, { ctrlKey: true, isComposing: true });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(ui.box.value).toBe("draft");
+      expect(await waitingKinds(ui)).toEqual([]);
+    });
+
+    test("Ctrl+Enter while editing a queued message saves it and does not steer", async () => {
+      const ui = await chat(true);
+      await ui.client.turns.start({ sessionId: ui.sessionId, message: "queued text" });
+      const chip = await waitFor(() => queueButton(ui, 1));
+      if (chip.getAttribute("aria-expanded") === "false") fireEvent.click(chip);
+      fireEvent.click(await waitFor(() => body().getByRole("button", { name: "Edit message" })));
+      await waitFor(() => ui.form.getByRole("button", { name: "Save edit" }));
+      type(ui.box, "edited text");
+      press(ui.box, { ctrlKey: true });
+      await waitUntilGone(() => ui.form.queryByRole("button", { name: "Save edit" }));
+      expect(await waitingKinds(ui)).toEqual(["message"]);
+    });
+
+    test("Ctrl+Enter when the turn takes no steer queues the message and says so", async () => {
+      const ui = await chat(true, [], { message: "approve it, no steer" });
+      type(ui.box, "now");
+      press(ui.box, { ctrlKey: true });
+      await waitFor(() => body().getByText("The running turn cannot take a message now. Your message is queued."));
+      expect(await waitingKinds(ui)).toEqual(["message"]);
+    });
+
     test("the Queue button queues as Enter does", async () => {
       const ui = await chat(true);
       type(ui.box, "later");
@@ -277,10 +321,10 @@ export function composerTests(): void {
 
     test("the placeholder follows the state", async () => {
       const idle = await chat(false);
-      expect(idle.box.placeholder).toBe("Message the model. Enter to send, Shift+Enter for a new line");
+      expect(idle.box.placeholder).toBe("Ask anything, @ to mention, / for actions");
       cleanup();
       const running = await chat(true);
-      expect(running.box.placeholder).toBe("Enter to queue behind the running turn");
+      expect(running.box.placeholder).toBe("Enter to queue, Ctrl+Enter to steer");
     });
   });
 

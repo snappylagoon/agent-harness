@@ -325,3 +325,103 @@ export function leaseLost(error: unknown): boolean {
   const code = isAgentError(error) ? error.code : "";
   return code === "queue_lease_lost" || code === "queue_lease_expired" || code === "request_not_queued" || code === "request_not_found";
 }
+
+
+export const SortKind = {
+  Idle: "idle",
+  Dragging: "dragging",
+  Saving: "saving",
+} as const;
+export type SortKind = (typeof SortKind)[keyof typeof SortKind];
+
+export type SortState =
+  | { readonly kind: typeof SortKind.Idle }
+  | { readonly kind: typeof SortKind.Dragging; readonly requestId: string; readonly over: { readonly before: string | null } | null }
+  | { readonly kind: typeof SortKind.Saving; readonly requestId: string; readonly order: readonly string[] };
+
+export const SortEventType = {
+  DragStart: "dragStart",
+  DragOver: "dragOver",
+  Drop: "drop",
+  DragEnd: "dragEnd",
+  Sync: "sync",
+  Saved: "saved",
+  Refused: "refused",
+} as const;
+export type SortEventType = (typeof SortEventType)[keyof typeof SortEventType];
+
+export type SortEvent =
+  | { readonly type: typeof SortEventType.DragStart; readonly requestId: string }
+  | { readonly type: typeof SortEventType.DragOver; readonly before: string | null }
+  | { readonly type: typeof SortEventType.Drop; readonly before: string | null; readonly ids: readonly string[] }
+  | { readonly type: typeof SortEventType.DragEnd }
+  | { readonly type: typeof SortEventType.Sync; readonly ids: readonly string[]; readonly editing: boolean }
+  | { readonly type: typeof SortEventType.Saved }
+  | { readonly type: typeof SortEventType.Refused };
+
+export const SORT_IDLE: SortState = { kind: SortKind.Idle };
+
+/** The ids with `requestId` placed before `before` (null: last). Null when nothing changes or an id is unknown. */
+export function reorder(ids: readonly string[], requestId: string, before: string | null): readonly string[] | null {
+  const rest = ids.filter((id) => id !== requestId);
+  const at = before === null ? rest.length : rest.indexOf(before);
+  if (!ids.includes(requestId) || at < 0 || before === requestId) {
+    return null;
+  }
+  const next = [...rest.slice(0, at), requestId, ...rest.slice(at)];
+  return next.every((id, index) => id === ids[index]) ? null : next;
+}
+
+export function sortTransition(state: SortState, event: SortEvent): SortState {
+  switch (state.kind) {
+    case SortKind.Idle:
+      return event.type === SortEventType.DragStart ? { kind: SortKind.Dragging, requestId: event.requestId, over: null } : state;
+    case SortKind.Dragging:
+      return fromDragging(state, event);
+    case SortKind.Saving:
+      return event.type === SortEventType.Saved || event.type === SortEventType.Refused ? SORT_IDLE : state;
+    default:
+      return assertNever(state, "queue sort state");
+  }
+}
+
+function fromDragging(state: Extract<SortState, { kind: typeof SortKind.Dragging }>, event: SortEvent): SortState {
+  switch (event.type) {
+    case SortEventType.DragOver:
+      return state.over?.before === event.before ? state : { ...state, over: { before: event.before } };
+    case SortEventType.Drop: {
+      const order = reorder(event.ids, state.requestId, event.before);
+      return order === null ? SORT_IDLE : { kind: SortKind.Saving, requestId: state.requestId, order };
+    }
+    case SortEventType.DragEnd:
+      return SORT_IDLE;
+    case SortEventType.Sync:
+      return event.editing || !event.ids.includes(state.requestId) ? SORT_IDLE : state;
+    case SortEventType.DragStart:
+    case SortEventType.Saved:
+    case SortEventType.Refused:
+      return state;
+    default:
+      return assertNever(event, "queue sort event");
+  }
+}
+
+export function sortableOf(state: SortState, facts: { readonly editing: boolean; readonly count: number }): boolean {
+  return state.kind !== SortKind.Saving && !facts.editing && facts.count >= 2;
+}
+
+export function moveFailure(error: unknown): { readonly text: string; readonly broken: boolean } {
+  const reason = reasonOf(error);
+  switch (reason) {
+    case FailReason.Locked:
+      return { text: "The queue is being edited. Try again when the edit is done.", broken: false };
+    case FailReason.Gone:
+      return { text: failureText(reason, ""), broken: false };
+    case FailReason.NotSteerable:
+    case FailReason.NothingToSteer:
+    case FailReason.Error:
+      return { text: messageOf(error), broken: true };
+    default:
+      return assertNever(reason, "queue failure reason");
+  }
+}

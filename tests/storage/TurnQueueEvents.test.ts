@@ -39,6 +39,7 @@ describe("a queue change emits its change", () => {
     { name: "promote", change: "promoted", run: async (w: Awaited<ReturnType<typeof world>>) => await w.uow.requests.move(w.request, RequestEventKind.Apply) },
     { name: "take", change: "taken", run: async (w: Awaited<ReturnType<typeof world>>) => await w.uow.requests.move({ ...w.request, appliedToTurnId: "t1" }, RequestEventKind.Apply) },
     { name: "drop", change: "dropped", run: async (w: Awaited<ReturnType<typeof world>>) => await w.uow.requests.move(w.request, RequestEventKind.Drop) },
+    { name: "move", change: "moved", run: async (w: Awaited<ReturnType<typeof world>>) => await w.uow.requests.resequence(w.request, [{ id: w.request.id, seq: 1 }]) },
     { name: "edit", change: "edited", run: async (w: Awaited<ReturnType<typeof world>>) => await w.uow.requests.saveWhileQueued({ ...w.request, content: aiMessageFromText(AiRole.USER, "edited", { id: "q" }) }) },
   ];
   test.each(rows)("$name", async (row) => {

@@ -149,6 +149,25 @@ export function queueTests(): void {
     });
   });
 
+  describe("sorting the queued messages", () => {
+    const textsIn = (menu: HTMLElement): string[] => [...menu.querySelectorAll("[data-slot=queue-item]")].map((row) => row.querySelector("p")?.textContent ?? "");
+
+    test("Alt+ArrowDown on a handle moves the message down, in the list and on the server", async () => {
+      const ui = await queued("first", "second", "third");
+      const menu = await openMenu(ui);
+      const handle = await waitFor(() => within(rowOf(menu, "first")).getByRole("button", { name: "Move message" }));
+      fireEvent.keyDown(handle, { key: "ArrowDown", altKey: true });
+      await waitFor(() => expect(textsIn(menu)).toEqual(["second", "first", "third"]));
+      await waitFor(async () => expect((await waitingTexts(ui)).map((item) => item.text)).toEqual(["second", "first", "third"]));
+    });
+
+    test("one queued message has no handle", async () => {
+      const ui = await queued("first");
+      const menu = await openMenu(ui);
+      expect(within(menu).queryByRole("button", { name: "Move message" })).toBeNull();
+    });
+  });
+
   describe("editing a queued message", () => {
     const startEdit = async (ui: Awaited<ReturnType<typeof queued>>, text: string) => {
       const menu = await openMenu(ui);

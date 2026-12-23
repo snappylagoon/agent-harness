@@ -332,7 +332,7 @@ export const messages: Messages = {
     "Queue message"
   ],
   "app.composer.queueHint": [
-    "Enter to queue behind the running turn"
+    "Enter to queue, Ctrl+Enter to steer"
   ],
   "app.composer.queueTip": [
     "Queue (Enter)"

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useState } from "react";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
 
@@ -7,9 +7,9 @@ import { textOf } from "../../feed/Reducer";
 import type { Dict } from "../../lib/Json";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
-import { notifyError } from "../../lib/Toast";
-import { FailReason, ItemEventType, ItemKind, failureText, itemStateIn, panelModeOf, reasonOf, transitions } from "./QueueMachines";
-import type { PanelMode, QueueItemEvent, QueueItemUi } from "./QueueMachines";
+import { notifyError, notifyInfo } from "../../lib/Toast";
+import { FailReason, ItemEventType, ItemKind, PanelKind, SORT_IDLE, SortEventType, SortKind, failureText, itemStateIn, moveFailure, panelModeOf, reasonOf, reorder, sortTransition, sortableOf, transitions } from "./QueueMachines";
+import type { PanelMode, QueueItemEvent, QueueItemUi, SortState } from "./QueueMachines";
 import { messageOf } from "../../lib/Errors";
 
 
@@ -46,6 +46,13 @@ export type UseQueue = {
   readonly queued: readonly QueueItem[];
   readonly depth: number;
   readonly mode: PanelMode;
+  readonly sort: SortState;
+  readonly sortable: boolean;
+  readonly dragStart: (requestId: string) => void;
+  readonly dragOver: (before: string | null) => void;
+  readonly dragEnd: () => void;
+  readonly drop: (before: string | null) => Promise<void>;
+  readonly move: (requestId: string, before: string | null) => Promise<void>;
   readonly steer: (requestId: string) => Promise<void>;
   readonly remove: (requestId: string) => Promise<void>;
   readonly beginEdit: (requestId: string) => Promise<EditStarted | null>;
@@ -59,6 +66,7 @@ export function useQueue(sessionId: string | null, options: { readonly editing: 
   const queries = useQueryClient();
   const [local, apply] = useReducer(reduceLocal, {});
   const [beginning, setBeginning] = useState<string | null>(null);
+  const [sort, dispatchSort] = useReducer(sortTransition, SORT_IDLE);
 
   const list = useQuery({
     queryKey: keys.sessions.queue(sessionId ?? ""),
@@ -84,7 +92,15 @@ export function useQueue(sessionId: string | null, options: { readonly editing: 
   };
   const waiting = items.filter((item) => item.state === "queued");
   const steering = waiting.filter((item) => item.kind === "steer").map(itemOf);
-  const queued = waiting.filter((item) => item.kind === "message").map(itemOf);
+  const serverQueued = waiting.filter((item) => item.kind === "message").map(itemOf);
+  const ids = serverQueued.map((item) => item.entry.id);
+  const queued = sort.kind === SortKind.Saving ? [...serverQueued].sort((a, b) => rank(sort.order, a.entry.id) - rank(sort.order, b.entry.id)) : serverQueued;
+  const editing = mode.kind !== PanelKind.Idle;
+  const sortable = sortableOf(sort, { editing, count: ids.length });
+  const idsKey = ids.join(",");
+  useEffect(() => {
+    dispatchSort({ type: SortEventType.Sync, ids: idsKey === "" ? [] : idsKey.split(","), editing });
+  }, [idsKey, editing]);
 
   const refused = (id: string, error: unknown): void => {
     apply({ id, event: { type: ItemEventType.Refused, reason: reasonOf(error) }, detail: messageOf(error) });
@@ -162,5 +178,56 @@ export function useQueue(sessionId: string | null, options: { readonly editing: 
     }
   };
 
-  return { steering, queued, depth: waiting.length, mode, steer, remove, beginEdit, renew, commit, cancel };
+  const place = async (requestId: string, before: string | null): Promise<void> => {
+    if (sessionId === null) {
+      return;
+    }
+    try {
+      await client.turns.queue.move({ sessionId, requestId, beforeRequestId: before });
+      await refreshAfter();
+      dispatchSort({ type: SortEventType.Saved });
+    } catch (error) {
+      const failure = moveFailure(error);
+      if (failure.broken) {
+        notifyError(error);
+      } else {
+        notifyInfo(failure.text);
+      }
+      await refreshAfter();
+      dispatchSort({ type: SortEventType.Refused });
+    }
+  };
+
+  const dragStart = (requestId: string): void => {
+    if (sortable && sort.kind === SortKind.Idle) {
+      dispatchSort({ type: SortEventType.DragStart, requestId });
+    }
+  };
+  const dragOver = (before: string | null): void => dispatchSort({ type: SortEventType.DragOver, before });
+  const dragEnd = (): void => dispatchSort({ type: SortEventType.DragEnd });
+  const drop = async (before: string | null): Promise<void> => {
+    if (sort.kind !== SortKind.Dragging) {
+      return;
+    }
+    const requestId = sort.requestId;
+    dispatchSort({ type: SortEventType.Drop, before, ids });
+    if (reorder(ids, requestId, before) !== null) {
+      await place(requestId, before);
+    }
+  };
+  const move = async (requestId: string, before: string | null): Promise<void> => {
+    if (!sortable || sort.kind !== SortKind.Idle || reorder(ids, requestId, before) === null) {
+      return;
+    }
+    dispatchSort({ type: SortEventType.DragStart, requestId });
+    dispatchSort({ type: SortEventType.Drop, before, ids });
+    await place(requestId, before);
+  };
+
+  return { steering, queued, depth: waiting.length, mode, sort, sortable, dragStart, dragOver, dragEnd, drop, move, steer, remove, beginEdit, renew, commit, cancel };
 }
+
+const rank = (order: readonly string[], id: string): number => {
+  const at = order.indexOf(id);
+  return at < 0 ? order.length : at;
+};

@@ -347,6 +347,8 @@ import {
   type CancelQueueEditOutput,
   type CommitQueueEditInput,
   type CommitQueueEditOutput,
+  type MoveQueuedInput,
+  type MoveQueuedOutput,
   type PromoteRequestInput,
   type PromoteRequestOutput,
   type WithdrawRequestInput,
@@ -943,6 +945,7 @@ export interface IHost {
   listQueue(input: ListQueueInput): Promise<ListQueueOutput>;
   withdrawRequest(input: WithdrawRequestInput): Promise<WithdrawRequestOutput>;
   promoteRequest(input: PromoteRequestInput): Promise<PromoteRequestOutput>;
+  moveQueued(input: MoveQueuedInput): Promise<MoveQueuedOutput>;
   beginQueueEdit(input: BeginQueueEditInput): Promise<BeginQueueEditOutput>;
   commitQueueEdit(input: CommitQueueEditInput): Promise<CommitQueueEditOutput>;
   cancelQueueEdit(input: CancelQueueEditInput): Promise<CancelQueueEditOutput>;
@@ -3466,6 +3469,10 @@ class Host implements IHost {
 
   async promoteRequest(input: PromoteRequestInput): Promise<PromoteRequestOutput> {
     return await turns.promote(this.turnHost, input);
+  }
+
+  async moveQueued(input: MoveQueuedInput): Promise<MoveQueuedOutput> {
+    return await turns.move(this.turnHost, input);
   }
 
   async beginQueueEdit(input: BeginQueueEditInput): Promise<BeginQueueEditOutput> {

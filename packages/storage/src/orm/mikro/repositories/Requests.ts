@@ -19,6 +19,7 @@ export const TurnQueueChange = {
   Withdrawn: "withdrawn",
   Promoted: "promoted",
   Edited: "edited",
+  Moved: "moved",
   Dropped: "dropped",
   Taken: "taken",
 } as const;
@@ -74,6 +75,18 @@ export class MikroSessionRequestRepository implements ISessionRequestRepository 
     if (won !== 1) return false;
     await this.emit(request, TurnQueueChange.Edited);
     return true;
+  }
+
+  async resequence(moved: SessionRequest, seats: readonly { readonly id: string; readonly seq: number }[]): Promise<void> {
+    const queued = { state: SessionRequestState.Queued };
+    for (const [index, seat] of seats.entries()) {
+      await this.unit.update(SessionRequestEntity, { id: seat.id, ...queued }, { seq: -(index + 1) });
+    }
+    for (const seat of seats) {
+      await this.unit.update(SessionRequestEntity, { id: seat.id, ...queued }, { seq: seat.seq });
+    }
+    moved.seq = seats.find((seat) => seat.id === moved.id)?.seq ?? moved.seq;
+    await this.emit(moved, TurnQueueChange.Moved);
   }
 
   async locked(requestId: string): Promise<SessionRequest | null> {

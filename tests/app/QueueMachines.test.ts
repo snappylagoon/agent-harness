@@ -7,16 +7,23 @@ import {
   ItemEventType,
   ItemKind,
   PanelKind,
+  SORT_IDLE,
+  SortEventType,
+  SortKind,
   actionsOf,
   failureText,
   itemStateIn,
   leaseLost,
   panelModeOf,
+  moveFailure,
   panelNote,
   reasonOf,
+  reorder,
+  sortTransition,
+  sortableOf,
   transitions,
 } from "@agent-harness/app/features/chat/QueueMachines";
-import type { PanelFacts, PanelMode, QueueItemEvent, QueueItemUi } from "@agent-harness/app/features/chat/QueueMachines";
+import type { PanelFacts, PanelMode, QueueItemEvent, QueueItemUi, SortEvent, SortState } from "@agent-harness/app/features/chat/QueueMachines";
 
 
 const Q: QueueItemUi = { kind: ItemKind.Queued };
@@ -150,5 +157,77 @@ describe("what the server said", () => {
     ["internal_error", false],
   ])("%s loses the lease: %p", (code, lost) => {
     expect(leaseLost(refusal(code))).toBe(lost);
+  });
+});
+
+describe("sorting the queued messages", () => {
+  const ids = ["a", "b", "c"];
+  const dragging = (over: { before: string | null } | null = null): SortState => ({ kind: SortKind.Dragging, requestId: "b", over });
+  const saving: SortState = { kind: SortKind.Saving, requestId: "b", order: ["b", "a", "c"] };
+  const start: SortEvent = { type: SortEventType.DragStart, requestId: "b" };
+  const over = (before: string | null): SortEvent => ({ type: SortEventType.DragOver, before });
+  const drop = (before: string | null): SortEvent => ({ type: SortEventType.Drop, before, ids });
+  const sync = (list: readonly string[], editing = false): SortEvent => ({ type: SortEventType.Sync, ids: list, editing });
+
+  test.each<[string, SortState, SortEvent, SortState]>([
+    ["idle: drag start", SORT_IDLE, start, dragging()],
+    ["dragging: over a new place", dragging(), over("c"), dragging({ before: "c" })],
+    ["dragging: drop in a new place", dragging(), drop("a"), saving],
+    ["dragging: drop at the end", dragging(), drop(null), { kind: SortKind.Saving, requestId: "b", order: ["a", "c", "b"] }],
+    ["dragging: drop in the same place", dragging(), drop("c"), SORT_IDLE],
+    ["dragging: drop on itself", dragging(), drop("b"), SORT_IDLE],
+    ["dragging: drop on an item that is gone", dragging(), drop("x"), SORT_IDLE],
+    ["dragging: cancel", dragging(), { type: SortEventType.DragEnd }, SORT_IDLE],
+    ["dragging: its message is gone", dragging(), sync(["a", "c"]), SORT_IDLE],
+    ["dragging: an edit begins", dragging(), sync(ids, true), SORT_IDLE],
+    ["dragging: another message came", dragging(), sync([...ids, "d"]), dragging()],
+    ["saving: success", saving, { type: SortEventType.Saved }, SORT_IDLE],
+    ["saving: refusal", saving, { type: SortEventType.Refused }, SORT_IDLE],
+  ])("%s", (_name, state, event, next) => {
+    expect(sortTransition(state, event)).toEqual(next);
+  });
+
+  test.each<[string, SortState, SortEvent]>([
+    ["idle: drop", SORT_IDLE, drop("a")],
+    ["idle: over", SORT_IDLE, over("a")],
+    ["idle: a late success", SORT_IDLE, { type: SortEventType.Saved }],
+    ["idle: a late refusal", SORT_IDLE, { type: SortEventType.Refused }],
+    ["dragging: a start", dragging(), { type: SortEventType.DragStart, requestId: "a" }],
+    ["dragging: a late success", dragging(), { type: SortEventType.Saved }],
+    ["saving: a second start", saving, start],
+    ["saving: a drop", saving, drop("a")],
+    ["saving: a sync", saving, sync(["a"], true)],
+  ])("%s is ignored", (_name, state, event) => {
+    expect(sortTransition(state, event)).toBe(state);
+  });
+
+  test.each<[string, SortState, boolean, number, boolean]>([
+    ["two idle messages", SORT_IDLE, false, 2, true],
+    ["a drag", dragging(), false, 3, true],
+    ["one message", SORT_IDLE, false, 1, false],
+    ["an edit", SORT_IDLE, true, 3, false],
+    ["a move being saved", saving, false, 3, false],
+  ])("sorting is on with %s: %p", (_name, state, editing, count, on) => {
+    expect(sortableOf(state, { editing, count })).toBe(on);
+  });
+
+  test.each<[string, string, string | null, readonly string[] | null]>([
+    ["up", "c", "b", ["a", "c", "b"]],
+    ["down", "a", "c", ["b", "a", "c"]],
+    ["to the end", "a", null, ["b", "c", "a"]],
+    ["the same place", "b", "c", null],
+    ["an unknown message", "x", null, null],
+  ])("reorder %s", (_name, id, before, next) => {
+    expect(reorder(ids, id, before)).toEqual(next);
+  });
+
+  test.each([
+    ["queue_locked", false, "being edited"],
+    ["request_not_queued", false, "not waiting any more"],
+    ["something_else", true, "server: something_else"],
+  ])("a refused move (%s) is told: broken %p", (code, broken, text) => {
+    const failure = moveFailure(new AgentError({ code, message: `server: ${code}`, status: 409 }));
+    expect(failure.broken).toBe(broken);
+    expect(failure.text).toContain(text);
   });
 });

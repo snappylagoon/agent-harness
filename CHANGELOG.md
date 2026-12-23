@@ -7,6 +7,10 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added **reorder of the queued messages**: the method `turns.queue.move` (`POST /api/v1/harness/sessions/{session_id}/queue/{request_id}/move`, scope `turns:run`; `{ session_id, request_id, before_request_id | null }` answers `{ moved }`; `queue_locked` and `request_not_queued`), the host method `moveQueued`, the repository method `requests.resequence` and the `turn_queue.changed` change `moved`. The queued messages trade their existing `seq` values; no schema change. The chat queue card sorts its **Queued** group by drag and drop or Alt+ArrowUp and Alt+ArrowDown on a new **Move message** handle (app).
+
+- Added **Ctrl/Cmd+Enter steers a running turn** (app): in the chat composer the key now calls `turns.steer` (`mode: inject`, `whenIdle: next_turn`) while a turn runs, like the Steer button on a queued row; Enter still queues, and when idle both keys send. If the server cannot steer, it queues or sends the message as before and a short notice says so. `ComposerSlotContext.send` takes an optional fourth argument `SendDelivery` (`queue` or `steer`). The running placeholder now reads "Enter to queue, Ctrl+Enter to steer". The demo backend answers `turns.steer`.
+
 - Added the wire error **`lease_timeout`** (HTTP 503, protocol): a request that waited 15 s for the database connection, because another unit held it, now answers `503 lease_timeout` with the waiter and the holder in the message, instead of `500 internal_error` and a log line "api: unhandled LeaseTimeoutError". A client may retry.
 
 - Fixed **the facts job holding the database connection while the model runs** (host): `runFactsJob` now reads in one short unit, calls the model with no unit held and stores the runs in a second one (`extractFactsApart`), so a slow extraction no longer ends in `LeaseTimeoutError ... held by "host.facts"` for every other caller.

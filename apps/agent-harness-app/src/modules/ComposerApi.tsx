@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
-import type { ComposerSlotContext, ContextReference } from "../slots/Slots";
+import type { ComposerSlotContext, ContextReference, SendDelivery } from "../slots/Slots";
 import { fileKey, IDLE_SEND, SendKind, SendStep } from "../features/chat/SendSteps";
 import type { SendStore } from "../features/chat/SendSteps";
 import { NO_EDIT, reduceEdit } from "../features/chat/ComposerState";
@@ -65,7 +65,7 @@ export function updateBox(key: string, change: (box: BoxState) => BoxState): voi
   writeBox(key, change(readBox(key)));
 }
 
-export async function sendBox(key: string, text: string, files: readonly File[], send: ComposerSlotContext["send"], references?: readonly ContextReference[]): Promise<void> {
+export async function sendBox(key: string, text: string, files: readonly File[], send: ComposerSlotContext["send"], references?: readonly ContextReference[], delivery?: SendDelivery): Promise<void> {
   const entry = entryFor(key);
   if ([SendKind.Creating, SendKind.Attaching, SendKind.Starting].some((kind) => kind === entry.send.current.kind)) throw new Error("This draft already has a send in flight.");
   const captured = entry.box;
@@ -78,7 +78,7 @@ export async function sendBox(key: string, text: string, files: readonly File[],
   const removed = remaining === "" ? captured.draft : "";
   writeBox(key, { draft: remaining, files: captured.files.filter((file) => !sent.includes(file)) });
   try {
-    await send(text, sent, references);
+    await send(text, sent, references, delivery);
   } catch (error) {
     if (boxes.get(key) === entry) updateBox(key, (current) => ({
       draft: current.draft === "" ? removed : removed === "" ? current.draft : `${removed}\n\n${current.draft}`,

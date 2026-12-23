@@ -82,6 +82,7 @@ import { ComposerStop } from "./StopButton";
 import { usePicker } from "./usePicker";
 import { CatalogueStatus, PillKind, promptLinkToken, referencesForSend, skillLinkToken } from "../editor/ReferenceTokens";
 import type { ReferenceCatalogue } from "../editor/ReferenceTokens";
+import { SendDelivery } from "../../slots/Slots";
 import type { ComposerSlotContext } from "../../slots/Slots";
 import { queueTiming, useQueue } from "./useQueue";
 
@@ -434,7 +435,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     }
   };
 
-  const submit = async (override?: string, keepDraft = false): Promise<void> => {
+  const submit = async (override?: string, keepDraft = false, delivery: SendDelivery = SendDelivery.Queue): Promise<void> => {
     if (readOnly || (editing === null && blocked !== undefined)) {
       return;
     }
@@ -500,7 +501,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     try {
       if (folderPaths.waits(text)) await folderPaths.link(text, false);
       const references = messageReferences(text);
-      await sendBox(boxId, text, chips.map((chip) => chip.file), onSend, references.length === 0 ? undefined : references);
+      await sendBox(boxId, text, chips.map((chip) => chip.file), onSend, references.length === 0 ? undefined : references, running && delivery === SendDelivery.Steer ? SendDelivery.Steer : undefined);
       if (activeBox.current === boxId) dispatch({ type: PendingEventType.Answered });
     } catch {
       const failed = boxSendStore(boxId).current;
@@ -590,6 +591,12 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
 
   const onBoxKey = (event: KeyboardEvent<HTMLElement>): boolean => {
     if (picker.onKeyDown(event)) {
+      return true;
+    }
+    const steerKey = event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
+    if (steerKey && running && editing === null && !readOnly && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      void submit(undefined, false, SendDelivery.Steer);
       return true;
     }
     if (event.key === "Escape" && editing !== null) {

@@ -332,7 +332,7 @@ export const messages: Messages = {
     "Qüüëëüüëë mëëssáágëë"
   ],
   "app.composer.queueHint": [
-    "ËËntëër tôô qüüëëüüëë bëëhïïnd thëë rüünnïïng tüürn"
+    "ËËntëër tôô qüüëëüüëë, Ctrl+ËËntëër tôô stëëëër"
   ],
   "app.composer.queueTip": [
     "Qüüëëüüëë (ËËntëër)"

@@ -162,6 +162,33 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       changed(params.sessionId);
       return { request: view(waiting) };
     },
+    "turns.queue.move": (params) => {
+      const waiting = queuedOf(params.sessionId, params.requestId);
+      if (waiting.request.kind !== "message") {
+        throw fail("request_not_queued", `request ${waiting.request.id} is not a queued message`);
+      }
+      if (leaseOf(params.sessionId) !== null) {
+        throw fail("queue_locked", "a message is being edited: save or cancel the edit first");
+      }
+      const all = queues.get(params.sessionId) ?? [];
+      const slots = listOf(params.sessionId).filter((one) => one.request.kind === "message");
+      const rest = slots.filter((one) => one !== waiting);
+      const at = params.beforeRequestId === null ? rest.length : rest.findIndex((one) => one.request.id === params.beforeRequestId);
+      if (at < 0) {
+        throw fail("request_not_queued", `request ${params.beforeRequestId} is not a queued message`);
+      }
+      const order = [...rest.slice(0, at), waiting, ...rest.slice(at)];
+      if (order.every((one, index) => one === slots[index])) {
+        return { moved: false };
+      }
+      const seats = slots.map((one) => one.request.seq);
+      order.forEach((one, index) => {
+        one.request.seq = seats[index]!;
+      });
+      queues.set(params.sessionId, [...all].sort((a, b) => a.request.seq - b.request.seq));
+      changed(params.sessionId);
+      return { moved: true };
+    },
     "turns.queue.edit.begin": (params) => {
       const waiting = queuedOf(params.sessionId, params.requestId);
       if (waiting.request.kind !== "message") {

@@ -340,7 +340,7 @@
     "comment": "Composer action accessible name."
   },
   "app.composer.queueHint": {
-    "message": "Enter to queue behind the running turn",
+    "message": "Enter to queue, Ctrl+Enter to steer",
     "comment": "Running turn placeholder."
   },
   "app.composer.queueTip": {

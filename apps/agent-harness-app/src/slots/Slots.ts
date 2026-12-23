@@ -9,6 +9,10 @@ import { APP_CONTRACT, SLOT_CARDINALITY, UiSlot as ContractSlot } from "./Mirror
 
 export type ContextReference = NonNullable<MethodParams<"turns.start">["references"]>[number];
 
+/** How a message reaches a running turn: `queue` waits for the next turn, `steer` goes into the running turn. */
+export const SendDelivery = { Queue: "queue", Steer: "steer" } as const;
+export type SendDelivery = (typeof SendDelivery)[keyof typeof SendDelivery];
+
 export const UiSlot = ContractSlot;
 export type UiSlot = (typeof UiSlot)[keyof typeof UiSlot];
 
@@ -37,7 +41,7 @@ export type PaletteSlotContext = SlotFacts & { readonly run: (act: () => void) =
 export type ComposerSlotContext = SlotFacts & {
   readonly sessionId?: string;
   readonly running: boolean;
-  readonly send: (text: string, files: readonly File[], references?: readonly ContextReference[]) => Promise<void>;
+  readonly send: (text: string, files: readonly File[], references?: readonly ContextReference[], delivery?: SendDelivery) => Promise<void>;
   readonly stop?: () => void;
 };
 

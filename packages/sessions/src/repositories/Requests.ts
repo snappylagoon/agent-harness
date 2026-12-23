@@ -11,6 +11,8 @@ export interface ISessionRequestRepository {
 
   saveWhileQueued(request: SessionRequest): Promise<boolean>;
 
+  resequence(moved: SessionRequest, seats: readonly { readonly id: string; readonly seq: number }[]): Promise<void>;
+
   locked(requestId: string): Promise<SessionRequest | null>;
 
   nextSeq(sessionId: string): Promise<number>;

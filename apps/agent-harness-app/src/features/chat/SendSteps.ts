@@ -26,6 +26,23 @@ export function startRequest({ sessionId, message, references, timelineId, setti
   return { sessionId, message, expandMentions: true, ...(references === undefined || references.length === 0 ? {} : { references: [...references] }), ...(timelineId === undefined || timelineId === null ? {} : { timelineId }), ...(settings === undefined ? {} : { settings }) };
 }
 
+type SteerParams = MethodParams<"turns.steer">;
+type SteerResult = MethodResult<"turns.steer">;
+const STEERED: SteerResult["request"]["kind"] = "steer";
+
+/** The request of a steer: said to the running turn before its next model call; if no turn can take it, the server sends or queues it as a normal message. */
+export function steerRequest(input: StartInput): SteerParams {
+  return { ...startRequest(input), mode: "inject", whenIdle: "next_turn" };
+}
+
+/** The server did not steer: it queued the message or started a turn with it. Says so; null when it steered. */
+export function steerFallbackNotice(result: SteerResult): string | null {
+  if (result.request.kind === STEERED) return null;
+  return result.queued
+    ? "The running turn cannot take a message now. Your message is queued."
+    : "No turn was running. Your message was sent as a new turn.";
+}
+
 const unknownOutcome = (error: unknown): boolean => error instanceof AgentError && (error.code === WireErrorCode.RequestTimeout || (error.status !== null ? error.status >= 500 || error.status === 408 : [CLIENT_ERROR_CODES.network, CLIENT_ERROR_CODES.aborted, CLIENT_ERROR_CODES.badResponse].some((code) => code === error.code)));
 
 

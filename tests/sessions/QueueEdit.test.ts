@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { OwnerOnly } from "@agent-harness/sessions/Access";
+import type { Session } from "@agent-harness/sessions/records/index";
 import { requestEditedAt, requestPromotedAt, SessionRequestDisposition, SessionRequestKind, SessionRequestState } from "@agent-harness/sessions/records/index";
 import type { QueueEvent } from "@agent-harness/sessions/Events";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
@@ -8,6 +10,7 @@ import {
   beginQueueEdit,
   cancelQueueEdit,
   commitQueueEdit,
+  moveQueued,
   promoteRequest,
   releaseExpiredLeases,
 } from "@agent-harness/sessions/services/SessionQueueEdit";
@@ -283,5 +286,85 @@ describe("the drain is held while a lease lives", () => {
     await w.endTurn();
     const turn = (await w.uow.turns.current(w.session.id))!;
     expect(JSON.stringify(turn.request)).toContain("uno");
+  });
+});
+
+describe("move: one queued message goes before another, or last", () => {
+  const order = async (w: World) => (await w.uow.requests.queued(w.session.id)).map((r) => w.ids.indexOf(r.id));
+  const placed: readonly (readonly [string, number, number | null, readonly number[]])[] = [
+    ["the last before the first", 2, 0, [2, 0, 1]],
+    ["the first before the last", 0, 2, [1, 0, 2]],
+    ["the first to the end", 0, null, [1, 2, 0]],
+    ["the last to the end (no change)", 2, null, [0, 1, 2]],
+    ["a message before itself (no change)", 1, 1, [0, 1, 2]],
+  ];
+  test.each(placed)("%s", async (_name, which, before, expected) => {
+    const w = await busy();
+    const seats = (await w.uow.requests.queued(w.session.id)).map((r) => r.seq);
+    await moveQueued(w.env, { ...w.of, requestId: w.ids[which]!, beforeRequestId: before === null ? null : w.ids[before]! });
+    expect(await order(w)).toEqual([...expected]);
+    expect((await w.uow.requests.queued(w.session.id)).map((r) => r.seq)).toEqual(seats);
+  });
+
+  const refused: readonly (readonly [string, string, (w: World) => Promise<unknown>])[] = [
+    ["an unknown request", "request_not_found", (w) => moveQueued(w.env, { ...w.of, requestId: "nope", beforeRequestId: null })],
+    [
+      "a request that left the queue",
+      "request_not_queued",
+      async (w) => {
+        await withdrawRequest(w.env, { ...w.of, requestId: w.ids[0]! });
+        return await moveQueued(w.env, { ...w.of, requestId: w.ids[0]!, beforeRequestId: null });
+      },
+    ],
+    [
+      "a target that left the queue",
+      "request_not_queued",
+      async (w) => {
+        await withdrawRequest(w.env, { ...w.of, requestId: w.ids[1]! });
+        return await moveQueued(w.env, { ...w.of, requestId: w.ids[0]!, beforeRequestId: w.ids[1]! });
+      },
+    ],
+    [
+      "a queue being edited",
+      "queue_locked",
+      async (w) => {
+        await beginQueueEdit(w.env, { ...w.of, requestId: w.ids[1]! });
+        return await moveQueued(w.env, { ...w.of, requestId: w.ids[0]!, beforeRequestId: null });
+      },
+    ],
+  ];
+  test.each(refused)("%s is refused: %s", async (_name, code, run) => {
+    const w = await busy();
+    await expect(run(w)).rejects.toMatchObject({ code });
+  });
+
+  type Caller = Parameters<OwnerOnly["canView"]>[0];
+  const shared = (admin: boolean) =>
+    new (class extends OwnerOnly {
+      override canView(caller: Caller, session: Session) {
+        return caller.id === "bob" || super.canView(caller, session);
+      }
+      override canRun(caller: Caller, session: Session) {
+        return caller.id === "bob" || super.canRun(caller, session);
+      }
+      override canAdmin(caller: Caller, session: Session) {
+        return caller.id === "ann" || (admin && caller.id === "bob");
+      }
+    })();
+  const rights: readonly (readonly [string, boolean, boolean, boolean])[] = [
+    ["bob moves his own message", false, true, true],
+    ["bob moves ann's message without admin", false, false, false],
+    ["bob moves ann's message as admin", true, false, true],
+  ];
+  test.each(rights)("%s", async (_name, admin, own, allowed) => {
+    const w = await busy();
+    const env = { ...w.env, access: shared(admin) };
+    const bobs = (await sendMessage(env, { caller: bob, sessionId: w.session.id, message: "bob's" })).request.id;
+    const run = moveQueued(env, { caller: bob, sessionId: w.session.id, requestId: own ? bobs : w.ids[0]!, beforeRequestId: own ? w.ids[0]! : null });
+    if (allowed) {
+      await expect(run).resolves.toEqual({ moved: true });
+    } else {
+      await expect(run).rejects.toMatchObject({ code: "request_not_found" });
+    }
   });
 });

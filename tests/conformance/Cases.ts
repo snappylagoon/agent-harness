@@ -108,6 +108,7 @@ export const CASES: readonly Case[] = [
   { method: "turns.queue.list", params: sid },
   { method: "turns.queue.withdraw", params: (w) => ({ ...sid(w), requestId: FAKE }), error: "request_not_found" },
   { method: "turns.queue.promote", params: (w) => ({ ...sid(w), requestId: FAKE }), error: "request_not_found" },
+  { method: "turns.queue.move", params: (w) => ({ ...sid(w), requestId: FAKE, beforeRequestId: null }), error: "request_not_found" },
   { method: "turns.queue.edit.begin", params: (w) => ({ ...sid(w), requestId: FAKE }), error: "request_not_found" },
   { method: "turns.queue.edit.commit", params: (w) => ({ ...sid(w), requestId: FAKE, leaseId: FAKE, message: "Changed" }), error: "request_not_found" },
   { method: "turns.queue.edit.cancel", params: (w) => ({ ...sid(w), requestId: FAKE, leaseId: FAKE }), error: "request_not_found" },

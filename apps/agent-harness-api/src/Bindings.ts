@@ -360,6 +360,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     const out = await c.host.promoteRequest({ caller: who(c), sessionId: p.sessionId, requestId: p.requestId });
     return { request: queueItemView(out.request, null, who(c).id) };
   },
+  "turns.queue.move": (c, p) => c.host.moveQueued({ caller: who(c), sessionId: p.sessionId, requestId: p.requestId, beforeRequestId: p.beforeRequestId }),
   "turns.queue.edit.begin": async (c, p) => {
     const out = await c.host.beginQueueEdit({ caller: who(c), sessionId: p.sessionId, requestId: p.requestId, leaseId: p.leaseId });
     const lease = { requestId: out.request.id, holder: who(c).id, expiresAt: out.expiresAt };

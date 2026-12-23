@@ -233,7 +233,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     ...(model === undefined ? {} : { agent: { model } }),
     ...(operationModels === undefined ? {} : { operationModels }),
     following: true,
-    loops: { turns: {} },
+    loops: { turns: {}, timers: {} },
     ...(extras.modules === undefined ? {} : { modules: extras.modules }),
     ...(extras.extractors === undefined ? {} : { extractors: extras.extractors }),
     ...(launch ? { auth: { launch: { tokenEnv: LAUNCH_TOKEN_ENV, tenant: tenant ?? "default" } } } : {}),

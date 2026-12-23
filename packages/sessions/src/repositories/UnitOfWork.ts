@@ -25,6 +25,7 @@ import type { IToolGroupRepository } from "./ToolGroups";
 import type { IPluginDataRepository, IPluginTableRepository, PluginTableSpec } from "./PluginData";
 import type { IPluginVectorRepository } from "./PluginVectors";
 import type { IPluginReactionRepository } from "./PluginReactions";
+import type { ITimerRepository } from "./Timers";
 import type { IDocumentVersionRepository } from "./DocumentVersions";
 import type { ISessionAgentRepository } from "./SessionAgents";
 import type { ISessionViewRepository } from "./SessionViews";
@@ -68,6 +69,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   pluginTable(spec: PluginTableSpec): IPluginTableRepository;
   readonly pluginVectors: IPluginVectorRepository;
   readonly pluginReactions: IPluginReactionRepository;
+  readonly timers: ITimerRepository;
   readonly lineage: ILineageRepository;
   readonly browserProfiles: IBrowserProfileRepository;
   readonly computerProfiles: IComputerProfileRepository;

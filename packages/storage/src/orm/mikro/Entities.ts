@@ -31,6 +31,7 @@ import { LINEAGE_ENTITIES, LINEAGE_ENTITY_OF_RECORD } from "./EntitiesLineage";
 import { TOOL_GROUPS_ENTITIES, TOOL_GROUPS_ENTITY_OF_RECORD } from "./EntitiesToolGroups";
 import { PLUGIN_DATA_ENTITIES, PLUGIN_DATA_ENTITY_OF_RECORD } from "./EntitiesPluginData";
 import { PLUGIN_GRANTS_ENTITIES } from "./EntitiesPluginGrants";
+import { TIMERS_ENTITIES, TIMERS_ENTITY_OF_RECORD } from "./EntitiesTimers";
 
 export * from "./EntitiesAgents";
 export * from "./EntitiesAsks";
@@ -53,14 +54,16 @@ export * from "./EntitiesSessionFolders";
 export * from "./EntitiesRecords";
 export * from "./EntitiesSearch";
 export * from "./EntitiesSecrets";
+export * from "./EntitiesTimers";
 export * from "./EntitiesToolGroups";
 export * from "./EntitiesVersions";
 export * from "./EntitiesViews";
 
-export const ENTITIES: readonly EntitySchema<any>[] = [SelfEditJobEntity, ...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...SESSION_FOLDERS_ENTITIES, ...ISSUES_ENTITIES, ...LABELS_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES, ...AUTOMATION_ENTITIES, ...TOOL_GROUPS_ENTITIES, ...LINEAGE_ENTITIES, ...BROWSER_PROFILES_ENTITIES, ...COMPUTER_PROFILES_ENTITIES, ...PLUGIN_DATA_ENTITIES, ...PLUGIN_GRANTS_ENTITIES];
+export const ENTITIES: readonly EntitySchema<any>[] = [SelfEditJobEntity, ...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...SESSION_FOLDERS_ENTITIES, ...ISSUES_ENTITIES, ...LABELS_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES, ...AUTOMATION_ENTITIES, ...TOOL_GROUPS_ENTITIES, ...LINEAGE_ENTITIES, ...BROWSER_PROFILES_ENTITIES, ...COMPUTER_PROFILES_ENTITIES, ...PLUGIN_DATA_ENTITIES, ...PLUGIN_GRANTS_ENTITIES, ...TIMERS_ENTITIES];
 
 export const ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   ...AUTOMATION_ENTITY_OF_RECORD,
+  ...TIMERS_ENTITY_OF_RECORD,
   SelfEditJobRecord: { entity: SelfEditJobEntity, fields: ["jobId", "tenant", "sessionId", "callerId", "requestId", "revision", "job"] },
   ...CORE_ENTITY_OF_RECORD,
   ...RECORDS_ENTITY_OF_RECORD,

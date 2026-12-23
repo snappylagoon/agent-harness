@@ -1,6 +1,7 @@
 # Stress test design: spam the real app with sessions and sub-agents
 
 Status: design only. Nothing was built, started, stopped or edited. Read from `C:/Users/U005345/orca/agent-harness` at `dev` 637aede61.
+Built 2026-12-23: S3 and S3b (`packages/plugin-providers/src/Stress.ts`, `StressScript.ts`, `tests/plugins/StressProvider.test.ts`, `StressScript.test.ts`; limits through the plugin option `limits` or `AGENT_HARNESS_STRESS_LIMITS`, see docs/PLUGINS.md). Profiles (S2) are not part of it.
 
 Goal: many concurrent sessions and sub-agents on the real host (real SQLite, real git worktrees, real UI), a mock model, mock users, run isolated from the user's running app, with budgets and a breaking-point search.
 

@@ -124,6 +124,22 @@ export function maxModelStreams(): number {
   return streamLimit;
 }
 
+let delegateLimit = DEFAULT_MAX_RUNNING_DELEGATES;
+
+export function setDefaultRunningDelegates(limit: number | undefined): void {
+  delegateLimit = limit !== undefined && Number.isInteger(limit) && limit >= 1 ? limit : DEFAULT_MAX_RUNNING_DELEGATES;
+}
+
+export function defaultRunningDelegates(): number {
+  return delegateLimit;
+}
+
+/** One call for a stress-test plugin; pass undefined values (or call with none) to restore the defaults. */
+export function raiseHostLimits(limits: { readonly modelStreams?: number; readonly runningDelegates?: number } = {}): void {
+  setMaxModelStreams(limits.modelStreams);
+  setDefaultRunningDelegates(limits.runningDelegates);
+}
+
 export function logDelegateWait(fields: { readonly chat: string; readonly delegate: string; readonly waitedMs: number; readonly running: number; readonly waiting: number; readonly limit: number }): void {
   hostLog(fields.waitedMs > 0 ? HostLogLevel.Warn : HostLogLevel.Info, HostLogKind.JobStart, { what: "delegate_slot", ...fields });
 }

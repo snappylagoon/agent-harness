@@ -108,7 +108,7 @@ Design: [stress test design](investigations/2026-12-23-stress-test-design.md). S
 | x0 | Isolation safety: refuse a non-parallel app of the same checkout; stop by process tree and data-dir needle only (built: `--stop` stops only the instance; `--check` and `--dry-run` assert the isolation; the `x0` branch, not yet merged) | A |
 | x1 | Host-log reader (`scripts/stress/HostLogTail.ts`, built); fix `PerfProbe` field names (`driftMs`, `waitedMs`, `waitMs`; built, its lag summary was empty) | B |
 | x2 | Stress door (driver token file) and the `stress-mock` and `stress-mock-wide` profiles | A |
-| x3 | `stress` mock provider: latency, deltas, thinking, tool calls, sub-agents, questions, approvals, faults (429, 500, `ValidationException`, stream cut, hang); wide limits for the 4-stream and 3-delegate caps | A |
+| x3 (built 2026-12-23: `plugin-providers/Stress.ts`, `StressScript.ts`, docs/PLUGINS.md) | `stress` mock provider: latency, deltas, thinking, tool calls, sub-agents, questions, approvals, faults (429, 500, `ValidationException`, stream cut, hang); wide limits for the 4-stream and 3-delegate caps | A |
 | x4 | Breadth runner and the personas `typist`, `spammer`, `fanout`, `answerer` | C |
 | x5 | Personas `reader`, `tabber`, `gitter`, `churner`; repo fixtures; long-transcript seeder | C |
 | x6 | Scenarios R1 to R12 (1 to 128 sessions, soak), budgets, breaking-point search, report; `docs/STRESS.md` | D |

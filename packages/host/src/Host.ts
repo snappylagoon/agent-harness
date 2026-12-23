@@ -25,7 +25,7 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 import { HookDispatcher, operationsWithModelDefaults } from "@agent-harness/agent";
 import type { OperationsSettings } from "@agent-harness/agent";
 import type { AiAgentConfigInput } from "@agent-harness/agent";
-import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
+import { defaultRunningDelegates } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { SessionHookActions } from "./SessionHookActions";
 import { AsyncLock } from "@agent-harness/core/Async";
@@ -1184,7 +1184,7 @@ export function registryAgentSource(
         const lead = catalogLeadOf(bound);
         const delegateScope = { sessionId: session.id, projectId: project === null ? null : project.projectId, leadId: lead.id };
         const optionsOf = lead.delegates.length === 0 ? (): IDelegateOptions => ({}) : delegateOptions === undefined ? (): IDelegateOptions => ({}) : await delegateOptions(delegateScope, lead.delegates);
-        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, optionsOf)];
+        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? defaultRunningDelegates(), optionsOf)];
       }
       const readChildren = reading !== undefined && (options.binding?.agentId === DEFAULT_PROJECT_AGENT || canonicalAgentId(session.agentRef) === DEFAULT_PROJECT_AGENT || (delegates?.length ?? 0) > 0)
         ? async () => await reading((uow) => runningChildren(uow, session.id)) as Awaited<ReturnType<typeof runningChildren>>

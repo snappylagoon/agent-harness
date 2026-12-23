@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added **preview from attachment pills** (app): pressing an image or file pill in the text of a sent or queued message opens the attachment viewer.
+
 - Fixed **attachments of queued messages** (app): the queue card draws attachment tokens as pills with the file previews, and editing a queued message shows its attachments in the composer.
 
 - Fixed the **feather of the working trace** (app): the steps list leaves room for the rows under it, and the "Working" header fades what is below it only while steps are under it, so a list at its top has no top feather.

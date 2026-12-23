@@ -34,7 +34,7 @@ test("persisted message references hydrate @file, @folder and !prompt chips and 
     t(" "),
     chip("file", "/work/Host.ts", "Host.ts", "@/work/Host.ts"),
     t(" "),
-    { type: "attachment", attachmentKind: "File", number: 1, name: "report.pdf", label: "report.pdf", raw: "[File #1]" },
+    { type: "attachment", attachmentKind: "File", number: 1, name: "report.pdf", label: "report.pdf", raw: "[File #1]", fileId: "f1" },
   ]);
 
   expect(
@@ -51,8 +51,8 @@ test("persisted message references hydrate @file, @folder and !prompt chips and 
     t(" "),
     chip("file", "/work/Host.ts", "Host.ts", "[Host.ts](file:/work/Host.ts)"),
     t(" "),
-    { type: "attachment", attachmentKind: "Image", number: 1, name: "shot.png", label: "Image #1", raw: "[Image](orca-image:f1)" },
+    { type: "attachment", attachmentKind: "Image", number: 1, name: "shot.png", label: "Image #1", raw: "[Image](orca-image:f1)", fileId: "f1" },
     t(" "),
-    { type: "attachment", attachmentKind: "File", number: 2, name: "spec.pdf", label: "spec.pdf", raw: "[spec.pdf](attachment:f2)" },
+    { type: "attachment", attachmentKind: "File", number: 2, name: "spec.pdf", label: "spec.pdf", raw: "[spec.pdf](attachment:f2)", fileId: "f2" },
   ]);
 });

@@ -8,6 +8,7 @@ import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { MessageAttachmentCard } from "@agent-harness/app/features/attachments/MessageAttachmentCard";
+import { UserText } from "@agent-harness/app/features/chat/UserMessageBubble";
 import { VIEW_LIMIT_BYTES } from "@agent-harness/app/features/attachments/AttachmentViewer";
 
 releaseDom();
@@ -286,4 +287,19 @@ test("the edit override still replaces the first user bubble and keeps its foote
   expect(ui.container.textContent).not.toContain("original");
   expect(ui.container.textContent).toContain("Message actions");
   await demo.client.close();
+});
+
+test("an attachment pill in the message text opens its file in the viewer", async () => {
+  const demo = createDemoBackend();
+  const { session } = await demo.client.sessions.create({ title: "Pill fixture" });
+  const image = await demo.client.files.attach({ sessionId: session.id, name: "pill.png" }, new Uint8Array([137, 80, 78, 71]), { contentType: "image/png" });
+  const attachments = [{ fileId: image.id, name: image.name, mediaType: image.mediaType }];
+  try {
+    const ui = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><UserText text="see [Image #1]" attachments={attachments} /></QueryClientProvider></ClientProvider>);
+    fireEvent.click(ui.getByRole("button", { name: "Preview Image #1" }));
+    await waitFor(() => expect(ui.baseElement.querySelector('[role=dialog] img[alt="pill.png"]')).not.toBeNull());
+    ui.unmount();
+  } finally {
+    await demo.client.close();
+  }
 });

@@ -20,6 +20,26 @@ export type AttachmentPresentation = "row" | "card";
 
 const rasterOf = (mediaType: string): boolean => /^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(mediaType.split(";", 1)[0]!.trim().toLowerCase());
 
+/** The viewer of a stored file for a caller that has no card; it reads the file only once it is mounted. */
+export function AttachmentFileViewer({ attachment, onClose }: { readonly attachment: MessageAttachment; readonly onClose: () => void }) {
+  const client = useClient();
+  const { fileId } = attachment;
+  const file = useQuery({ queryKey: keys.files.get(fileId), queryFn: ({ signal }) => client.files.get({ fileId }, { signal }) });
+  if (file.isPending) return null;
+  const mediaType = file.data?.mediaType ?? attachment.mediaType;
+  return (
+    <AttachmentViewer
+      attachment={attachment}
+      mediaType={mediaType}
+      kind={viewKindOf(mediaType, rasterOf(mediaType))}
+      imageUrl={null}
+      bytes={file.data?.bytes ?? null}
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+    />
+  );
+}
+
 export function MessageAttachmentCard({ attachment, presentation = "card" }: { readonly attachment: MessageAttachment; readonly presentation?: AttachmentPresentation }) {
   const client = useClient();
   const { fileId, name } = attachment;

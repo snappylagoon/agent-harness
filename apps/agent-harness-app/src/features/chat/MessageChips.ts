@@ -15,6 +15,8 @@ export type MessageSegment =
       readonly name: string | null;
       readonly label: string;
       readonly raw: string;
+      /** The stored file the token points at; null when the message does not carry it. */
+      readonly fileId: string | null;
     };
 
 export function mergeMessageReferences(base: KnownReferences, references?: readonly MessageReference[]): KnownReferences {
@@ -67,17 +69,18 @@ export function splitMessageText(
       hits.push({
         from,
         to,
-        segment: { type: SegmentType.Attachment, attachmentKind: parsed.kind, number, name, label, raw },
+        segment: { type: SegmentType.Attachment, attachmentKind: parsed.kind, number, name, label, raw, fileId: item?.fileId ?? null },
       });
       continue;
     }
     if (parsed.number < 1 || (attachments.length > 0 && parsed.number > attachments.length)) continue;
-    const name = attachments[parsed.number - 1]?.name ?? null;
+    const item = attachments[parsed.number - 1];
+    const name = item?.name ?? null;
     const label = parsed.kind === AttachmentTokenKind.File && name !== null && name !== "" ? name : `${parsed.kind} #${parsed.number}`;
     hits.push({
       from,
       to,
-      segment: { type: SegmentType.Attachment, attachmentKind: parsed.kind, number: parsed.number, name, label, raw },
+      segment: { type: SegmentType.Attachment, attachmentKind: parsed.kind, number: parsed.number, name, label, raw, fileId: item?.fileId ?? null },
     });
   }
   hits.sort((a, b) => a.from - b.from);

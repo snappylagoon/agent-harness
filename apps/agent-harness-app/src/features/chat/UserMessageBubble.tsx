@@ -34,7 +34,7 @@ export function UserText({
         ) : segment.type === SegmentType.Chip ? (
           <ReferenceChip key={index} kind={segment.kind} id={segment.id} label={segment.label} />
         ) : (
-          <AttachmentReferenceChip key={index} attachmentKind={segment.attachmentKind} number={segment.number} name={segment.name} label={segment.label} />
+          <AttachmentReferenceChip key={index} attachmentKind={segment.attachmentKind} number={segment.number} name={segment.name} label={segment.label} attachment={attachments?.find((item) => item.fileId === segment.fileId)} />
         ),
       )}
     </span>

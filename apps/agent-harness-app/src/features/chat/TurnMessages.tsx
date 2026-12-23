@@ -359,7 +359,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                 <TraceTitle>{line.title}</TraceTitle>
               </TraceLine>
             </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent className="whitespace-pre-wrap text-sm text-muted-foreground">{text}</TraceCollapsibleContent>
+            <TraceCollapsibleContent className="text-sm text-muted-foreground"><Markdown streaming={live}>{text}</Markdown></TraceCollapsibleContent>
           </TraceCollapsible>
         </Trace>
         <Slot slot={UiSlot.TurnPartReasoning} ctx={turn} />

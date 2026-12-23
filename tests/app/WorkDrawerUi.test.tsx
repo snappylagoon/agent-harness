@@ -102,6 +102,14 @@ describe("a turn that works", () => {
     expect(shown.getByRole("region", { name: "Work steps" })).toBeDefined();
   });
 
+  test("an opened thought is drawn as Markdown", () => {
+    const { container, getByRole, getByText } = draw(working({ parts: [{ kind: "reasoning", text: "**Checking** the `journal`" }], tools: {} }));
+    fireEvent.click(drawer(container)!);
+    fireEvent.click(getByRole("button", { name: "Thought" }));
+    expect(getByText("Checking").tagName).toBe("STRONG");
+    expect(getByText("journal").tagName).toBe("CODE");
+  });
+
   test("the spinner is the last item inside the expanded working drawer", () => {
     const { container } = draw(working());
     const trigger = drawer(container)!;

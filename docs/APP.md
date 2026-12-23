@@ -555,6 +555,8 @@ A turn shows its steps under one row of time and folds them when it ends. `feed/
 | canceled | Interrupted after 12s |
 | failed, timed out, out of budget | Failed after 12s |
 
+An opened **Thought** or **Thinking** trace draws the reasoning text as Markdown, with the same renderer as the answer (`features/markdown/Markdown.tsx`), in the muted trace style.
+
 `describeActiveTurnLabel` picks what follows a running row and what the spinner row says, by priority: a stop in flight (`cancelling` of the stored turn), **Stopping**; a model retry, the reason of `retrying` (**Rate limited**); the live activity (**Thinking**, **Running rg -n foo**); the agent awaited (**Waiting for Codex…**); else **Working…**. The spinner row never shows the activity, because the row above it does.
 
 What folds into the drawer and what stays out, by part of the turn, in order:

@@ -2,7 +2,11 @@ import { ArrowRightIcon, GripVerticalIcon, PencilIcon, Trash2Icon } from "lucide
 import type { DragEvent, KeyboardEvent } from "react";
 
 import { Button } from "@/components/ui/button";
+import { MessageAttachmentCard } from "../attachments/MessageAttachmentCard";
+import { attachmentsOf, referencesOf } from "../attachments/MessageAttachments";
+import type { Dict } from "../../lib/Json";
 import { Tip } from "../sidebar/Tip";
+import { UserText } from "./UserMessageBubble";
 import { SortKind, actionsOf } from "./QueueMachines";
 import { textOfEntry } from "./useQueue";
 import type { QueueItem, UseQueue } from "./useQueue";
@@ -20,6 +24,8 @@ type Place = { readonly index: number; readonly items: readonly QueueItem[] };
 
 function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steerable: boolean; queue: UseQueue; onEdit: (requestId: string) => void; place: Place }) {
   const id = item.entry.id;
+  const content = item.entry.content as unknown as Dict;
+  const attachments = attachmentsOf(content);
   const off = actionsOf(item.ui) === "disabled";
   const sortable = steerable && place.items.length >= 2;
   const dragging = queue.sort.kind === SortKind.Dragging;
@@ -93,7 +99,16 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
             </Button>
           </Tip>
         ) : null}
-        <p className="line-clamp-2 min-w-0 flex-1 whitespace-pre-wrap break-words text-sm">{textOfEntry(item.entry)}</p>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <p className="line-clamp-2 whitespace-pre-wrap break-words text-sm">
+            <UserText text={textOfEntry(item.entry)} references={referencesOf(content)} attachments={attachments} />
+          </p>
+          {attachments.length === 0 ? null : (
+            <div role="group" aria-label="Attachments" className="flex flex-wrap items-end gap-2">
+              {attachments.map((attachment, at) => <MessageAttachmentCard key={`${attachment.fileId}:${at}`} attachment={attachment} presentation="row" />)}
+            </div>
+          )}
+        </div>
         <div className="flex shrink-0 items-center gap-0.5">
           {steerable ? (
             <>

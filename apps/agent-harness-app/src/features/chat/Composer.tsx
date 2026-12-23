@@ -73,6 +73,9 @@ import { PlusEventType } from "./PlusMenuState";
 import type { PlusEvent } from "./PlusMenuState";
 import { leaseLost } from "./QueueMachines";
 import { QueueMenu } from "./QueueMenu";
+import { MessageAttachmentCard } from "../attachments/MessageAttachmentCard";
+import { attachmentsOf } from "../attachments/MessageAttachments";
+import type { Dict } from "../../lib/Json";
 import { openSubAgentMenu } from "../subagents";
 import { LineKind, decideLine } from "./RunCommand";
 import type { Started } from "./RunCommand";
@@ -184,6 +187,8 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
   const phase = phaseOf(running, (edit.kind === EditKind.Editing || blocked === undefined) && draft.trim() !== "", pending, edit, blocked === undefined && chips.length > 0);
   const controls = controlsOf(phase, running);
   const editing = edit.kind === EditKind.Editing ? edit : null;
+  const editedEntry = editing === null ? undefined : queue.queued.find((item) => item.entry.id === editing.requestId)?.entry;
+  const editedAttachments = editedEntry === undefined ? [] : attachmentsOf(editedEntry.content as unknown as Dict);
 
   const endEdit = (end: Exclude<EditEventType, typeof EditEventType.Begin | typeof EditEventType.Request | typeof EditEventType.Refused>): void => {
     if (editing === null) {
@@ -193,7 +198,9 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     if (currentEdit.kind !== EditKind.Editing || currentEdit.leaseId !== editing.leaseId) return;
     if (activeBox.current === boxId) sendBanner({ type: BannerEventType.Cleared });
     const current = readBox(boxId);
-    writeBox(boxId, { draft: textAfterEnd(end, current.draft, editing.stash.text), files: [...editing.stash.files, ...current.files] });
+    // A lost lease leaves the edited text in the normal draft, which does not hold the queued message's files.
+    const edited = end === EditEventType.Lost ? editedAttachments.reduce((text, one) => removeAttachmentById(text, one.fileId), current.draft) : current.draft;
+    writeBox(boxId, { draft: textAfterEnd(end, edited, editing.stash.text), files: [...editing.stash.files, ...current.files] });
     dispatchEdit({ type: end });
   };
 
@@ -326,7 +333,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
       notifyInfo(`This build cannot read a file from its path (${unreadable.join(", ")}). Drop the file on the message box instead.`);
     }
     const staged = files.map(stageFile);
-    const tokens = codemirror ? attachmentTokensFor(readBox(boxId).files.length, staged) : [];
+    const tokens = codemirror && editing === null ? attachmentTokensFor(readBox(boxId).files.length, staged) : [];
     setChips((current) => [...current, ...staged.map((file) => ({ id: fileKey(file), file }))]);
     const placed = placeTokens(box.current, readBox(boxId).draft, tokens);
     if (placed !== null) setDraft(placed);
@@ -553,7 +560,14 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
           : { status: CatalogueStatus.Ready, ...known },
     [skillList.isError, skillNames, known],
   );
-  const attachmentList = useMemo(() => hostBox.files.map((file) => ({ id: fileKey(file), name: file.name, mediaType: file.type })), [hostBox.files]);
+  const editedKey = JSON.stringify(editedAttachments);
+  const attachmentList = useMemo(
+    () => [
+      ...(JSON.parse(editedKey) as typeof editedAttachments).map((one) => ({ id: one.fileId, name: one.name, mediaType: one.mediaType })),
+      ...hostBox.files.map((file) => ({ id: fileKey(file), name: file.name, mediaType: file.type })),
+    ],
+    [editedKey, hostBox.files],
+  );
 
   const placeholder = readOnly ? READ_ONLY_NOTE : editing !== null ? engine.t("app.composer.editHint") : running ? engine.t("app.composer.queueHint") : engine.t("app.composer.sendHint");
 
@@ -708,6 +722,13 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
         }}
       >
         <InterimPill text={dictation.view.interim} />
+        {editedAttachments.length === 0 ? null : (
+          <InputGroupAddon align="block-start">
+            <div role="group" aria-label="Queued message attachments" className="flex flex-wrap items-end gap-2 pt-2.5">
+              {editedAttachments.map((attachment, at) => <MessageAttachmentCard key={`${attachment.fileId}:${at}`} attachment={attachment} presentation="row" />)}
+            </div>
+          </InputGroupAddon>
+        )}
         {chips.length === 0 ? null : (
           <InputGroupAddon align="block-start">
             <AttachmentGroup aria-label={engine.t("app.composer.files")} className="items-center pr-2 pt-2.5">
@@ -744,7 +765,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
               readOnly={readOnly}
               label={engine.t("app.composer.message")}
               autoFocus={!!autoFocus}
-              attachments={chips.length}
+              attachments={attachmentList.length}
               attachmentList={attachmentList}
               references={catalogue}
               aria={picker.boxProps}

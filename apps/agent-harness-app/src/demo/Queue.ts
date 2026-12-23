@@ -41,7 +41,7 @@ export type QueueHooks = {
 };
 
 export type DemoQueue = {
-  add(session: DemoSession, text: string, timelineId: string, settings: unknown, command?: DemoCommandLine): { readonly request: Request; readonly depth: number };
+  add(session: DemoSession, text: string, timelineId: string, settings: unknown, command?: DemoCommandLine, files?: readonly unknown[]): { readonly request: Request; readonly depth: number };
   drain(sessionId: string, endedTurn?: DemoTurn): void;
   readonly script: Script;
 };
@@ -225,7 +225,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       }
       waiting.text = String(params.message);
       delete waiting.command;
-      waiting.request.content = { role: "user", content: [{ kind: "text", text: waiting.text }] };
+      waiting.request.content = { role: "user", content: [{ kind: "text", text: waiting.text }, ...waiting.request.content.content.filter((part) => (part.kind as string) === "file")] };
       waiting.editedAt = context.now();
       leases.delete(params.sessionId);
       changed(params.sessionId);
@@ -246,7 +246,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
   };
 
   return {
-    add(session, text, timelineId, settings, command) {
+    add(session, text, timelineId, settings, command, files = []) {
       const waiting = queues.get(session.id) ?? [];
       if (listOf(session.id).length >= QUEUE_MAX_DEPTH) {
         throw fail("queue_full", `the queue holds ${QUEUE_MAX_DEPTH} messages`);
@@ -256,7 +256,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
         id: context.nextId("req"),
         sessionId: session.id,
         seq,
-        content: { role: "user", content: userContent(text, command) },
+        content: { role: "user", content: [...userContent(text, command), ...(files as Request["content"]["content"])] },
         authorId: "demo-user",
         authorKind: "user",
         kind: "message",

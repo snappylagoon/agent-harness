@@ -745,6 +745,9 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     return content.map((part) => (part.kind === "text" ? (part.text ?? "") : "")).join("");
   };
 
+  const fileParts = (message: unknown): readonly unknown[] =>
+    typeof message === "string" ? [] : ((message as { content?: { kind?: string }[] }).content ?? []).filter((part) => part.kind === "file");
+
   const commandOf = (params: unknown): DemoCommandLine | undefined => (params as { commandLine?: DemoCommandLine }).commandLine;
 
   const regenerate = (sessionId: string, turnId: string, text: string | null, onTimeline: string | undefined, settings?: unknown, named?: { readonly timelineId?: string | undefined; readonly externalRef?: string | undefined }) => {
@@ -1156,7 +1159,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const text = baseWithPrompts + withSkills + extraSkills;
       const running = [...turns.values()].find((candidate) => candidate.sessionId === session.id && !candidate.ended);
       if (running !== undefined) {
-        const added = queue.add(session, text, params.timelineId ?? session.activeTimelineId, params.settings, commandOf(params));
+        const added = queue.add(session, text, params.timelineId ?? session.activeTimelineId, params.settings, commandOf(params), fileParts(params.message));
         touch(session);
         return { ...startResult(running, text, commandOf(params)), ignoredReferences, request: added.request, turn: null, queued: true, waitingOn: { turnId: running.id, state: running.state, since: running.createdAt, queueDepth: added.depth } };
       }

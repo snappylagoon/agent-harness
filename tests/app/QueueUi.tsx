@@ -190,6 +190,33 @@ export function queueTests(): void {
       expect((await waitingTexts(ui))[0]!.text).toBe("edited text");
     });
 
+    test("a queued attachment is a pill with a preview in the card and the box; Save and the draft keep their files", async () => {
+      const ui = await chat(true);
+      const file = await ui.client.files.attach({ sessionId: ui.sessionId, name: "notes.txt" }, "lions", { contentType: "text/plain" });
+      await ui.client.turns.start({ sessionId: ui.sessionId, message: { role: "user", content: [
+        { kind: "text", text: `see [notes.txt](attachment:${file.id})` },
+        { kind: "file", mediaType: "text/plain", name: "notes.txt", source: { kind: "stored_file", fileId: file.id, sha256: file.sha256 } },
+      ] } });
+      const button = await waitFor(() => ui.form.getByRole("button", { name: "Queued messages (1)" }));
+      const menu = await openMenu({ button });
+      const row = await waitFor(() => within(menu).getByRole("button", { name: "Edit message" }).closest("[data-slot=queue-item]") as HTMLElement);
+      expect(row.querySelector("[data-slot=attachment-chip]")).not.toBeNull();
+      expect(row.textContent).not.toContain("](attachment:");
+      within(row).getByRole("group", { name: "Attachments" });
+      type(ui.box, "my draft");
+      paste(ui.box, "", [new File(["mine"], "mine.png", { type: "image/png" })]);
+      const draft = ui.box.value;
+      fireEvent.click(within(row).getByRole("button", { name: "Edit message" }));
+      await waitFor(() => ui.form.getByRole("group", { name: "Queued message attachments" }));
+      fireEvent.click(ui.form.getByRole("button", { name: "Save edit" }));
+      await waitFor(() => expect(ui.box.value).toBe(draft));
+      expect(readBox(ui.sessionId).files.map((one) => one.name)).toEqual(["mine.png"]);
+      await waitFor(() => expect(ui.box.closest("form")!.querySelector("[data-slot=attachment-thumbnail][data-file=\"mine.png\"]")).not.toBeNull());
+      expect(ui.form.queryByRole("group", { name: "Queued message attachments" })).toBeNull();
+      const [saved] = (await ui.client.turns.queue.list({ sessionId: ui.sessionId })).items;
+      expect(saved!.content.content.map((part) => part.kind)).toEqual(["text", "file"]);
+    });
+
     test("the message goes in the box, the buttons become Save and Cancel, and the old draft is kept", async () => {
       const ui = await queued("first", "second");
       type(ui.box, "my draft");

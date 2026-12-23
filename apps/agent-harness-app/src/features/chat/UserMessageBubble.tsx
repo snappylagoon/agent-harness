@@ -11,7 +11,7 @@ import { useKnownReferences } from "./useKnownReferences";
 
 const EMPTY_KNOWN: KnownReferences = { skills: new Set(), prompts: new Set(), paths: new Set(), folders: new Set() };
 
-function UserText({
+export function UserText({
   text,
   references,
   attachments,

@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { FileTextIcon, SparklesIcon } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FileTextIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
@@ -10,6 +10,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { inspect } from "../inspect/Inspect";
+import { SkillIcon } from "../kinds/KindIcons";
+import { Markdown } from "../markdown/Markdown";
 import { useFadeScroll } from "../../lib/useFadeScroll";
 import { resolveViewer } from "../viewer/Registry";
 import { SuspendedCodeViewer } from "../viewer/LazyCodeViewer";
@@ -49,7 +51,7 @@ export function ProjectContextCard({ summary, onOpen }: { readonly summary: Proj
         <ul ref={fade.ref} onScroll={fade.onScroll} style={fade.style} {...fade.attributes} aria-label="Skills" className="flex max-h-40 flex-col overflow-y-auto">
           {summary.skills.map((skill) => (
             <li key={skill}>
-              <ContextRow icon={<SparklesIcon className="size-3.5" />} name={skill} onOpen={() => onOpen({ kind: ProjectContextKind.Skill, name: skill })} />
+              <ContextRow icon={<SkillIcon className="size-3.5" />} name={skill} onOpen={() => onOpen({ kind: ProjectContextKind.Skill, name: skill })} />
             </li>
           ))}
         </ul>
@@ -78,12 +80,20 @@ function ProjectContextViewer({ projectId, item }: { readonly projectId: string;
   if (file.data === undefined) {
     return <div role="status" aria-busy="true" aria-label="Loading the file" className="h-[70vh]" />;
   }
+  /** A skill of the project that is not mounted is drawn as Markdown, its front matter as a YAML block. */
+  const skillText = item.kind === ProjectContextKind.Skill ? file.data.content.replace(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/, "```yaml\n$1\n```\n") : null;
   return (
     <>
       {file.data.truncated ? <p className="text-xs text-muted-foreground">Truncated: only the start of the file is shown.</p> : null}
-      <div className="h-[70vh] min-h-0 overflow-hidden rounded-md border">
-        <SuspendedCodeViewer path={file.data.path} content={file.data.content} language={resolveViewer(file.data.path).language} wrap />
-      </div>
+      {skillText === null ? (
+        <div className="h-[70vh] min-h-0 overflow-hidden rounded-md border">
+          <SuspendedCodeViewer path={file.data.path} content={file.data.content} language={resolveViewer(file.data.path).language} wrap />
+        </div>
+      ) : (
+        <div role="document" aria-label="The instructions" className="h-[70vh] min-h-0 overflow-auto rounded-md border p-3 text-sm">
+          <Markdown>{skillText}</Markdown>
+        </div>
+      )}
     </>
   );
 }
@@ -91,8 +101,18 @@ function ProjectContextViewer({ projectId, item }: { readonly projectId: string;
 export function NewSessionProjectContextNotice({ projectId }: { readonly projectId: string | null }) {
   const client = useClient();
   const [opened, setOpened] = useState<ProjectContextRef | null>(null);
-  /** A skill opens in the shared skill viewer (the inspect dialog); a context file opens its text. */
-  const open = (ref: ProjectContextRef): void => (ref.kind === ProjectContextKind.Skill ? inspect({ kind: "skill", name: ref.name }) : setOpened(ref));
+  const queries = useQueryClient();
+  /** A mounted skill opens in the shared skill viewer; a context file, or a skill only the project's folders hold, opens its text. */
+  const open = async (ref: ProjectContextRef): Promise<void> => {
+    if (ref.kind === ProjectContextKind.Skill) {
+      const mounted = await queries.ensureQueryData({ queryKey: keys.commands.skills, queryFn: async () => (await client.skills.list({})).items }).catch(() => []);
+      if (mounted.some((skill) => skill.name === ref.name)) {
+        inspect({ kind: "skill", name: ref.name });
+        return;
+      }
+    }
+    setOpened(ref);
+  };
   const project = useQuery({
     queryKey: keys.projects.get(projectId ?? ""),
     queryFn: () => client.projects.get({ projectId: projectId! }),
@@ -104,7 +124,7 @@ export function NewSessionProjectContextNotice({ projectId }: { readonly project
   }
   return (
     <>
-      <ProjectContextCard summary={project.data.projectContext} onOpen={open} />
+      <ProjectContextCard summary={project.data.projectContext} onOpen={(ref) => void open(ref)} />
       <Dialog open={opened !== null} onOpenChange={(open) => { if (!open) setOpened(null); }}>
         {opened === null ? null : (
           <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-3xl" aria-describedby={undefined}>

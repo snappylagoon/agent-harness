@@ -160,7 +160,7 @@ export class MemoryWorld extends FullLoopWorld {
     const operations = (memory["operations"] ?? {}) as Record<string, Record<string, unknown>>;
     const judged =
       this.resolver === null ? memory : { ...memory, operations: { ...operations, resolve: { ...operations["resolve"], executors: [{ endpoint: "chat", model: this.resolver }] } } };
-    return { memory: judged, ...(summaries ? { summaries: { operations: { turn: { enabled: true } } } } : {}) };
+    return { memory: judged, ...(summaries ? { summaries: { operations: { turn: { enabled: true, options: { timing: "in_turn" } } } } } : {}) };
   }
 
   sessionOf(name: string): IScenarioSession {

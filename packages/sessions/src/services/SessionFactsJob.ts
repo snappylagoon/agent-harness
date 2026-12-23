@@ -1,4 +1,5 @@
 import type { AiAgent, AiAgentContext } from "@agent-harness/agent";
+import { MEMORY_TIMING } from "@agent-harness/core";
 import type { JournalPolicy } from "../JournalPolicy";
 import { SessionState } from "../records";
 import type { Session } from "../records";
@@ -6,8 +7,8 @@ import { SessionJournal } from "../SessionJournal";
 import { offeringPricesOf } from "../Usage";
 import type { OperationUnit } from "./SessionOperationRuns";
 import { operationHistoryOf } from "../OperationRuns";
-import { extractFactsApart, type SideCallHistory } from "./SessionSideCalls";
-import type { SessionEnv } from "./Support";
+import { needsAutomaticTitle, runAfterTurnApart, type SideCallHistory } from "./SessionSideCalls";
+import { sessionEmbeddingOf, type SessionEnv } from "./Support";
 
 /**
  * Facts after the turn (`operations.memory.options.timing: after_turn`, the default).
@@ -138,14 +139,27 @@ export type FactsJobInput = {
   readonly timelineId: string;
   readonly agent: AiAgent;
   readonly agentContext: AiAgentContext;
-  /** The journal policy of the turn: only its memory fields are used. */
+  /** The journal policy of the turn: its post-turn side-call fields are used. */
   readonly policy: JournalPolicy;
   readonly jobs?: FactsJobs;
 };
 
+/** Build the policy for post-turn operations (`after_turn` timing, or everything on a non-graph harness). */
+export function afterTurnPolicyOf(policy: JournalPolicy, timelineId: string, hasGraph = true): JournalPolicy {
+  const memory = policy.memory && (!hasGraph || policy.memoryTiming === MEMORY_TIMING.AfterTurn);
+  const turnSummary = policy.turnSummary && (!hasGraph || policy.turnSummaryTiming === MEMORY_TIMING.AfterTurn);
+  const title = !hasGraph && policy.title;
+  return { ...policy, title, summary: false, memory, turnSummary, timelineId };
+}
+
+export function hasAfterTurnWork(policy: JournalPolicy, hasGraph = true): boolean {
+  const after = afterTurnPolicyOf(policy, policy.timelineId ?? "", hasGraph);
+  return after.memory || after.turnSummary || after.title;
+}
+
 /**
  * Called when a turn is saved as `final_answer`: marks the job pending, then hands it to the host. It never waits and never throws.
- * Where the environment has no `startFacts`, nothing starts (and the facts of the turn are not extracted).
+ * Where the environment has no `startFacts`, nothing starts.
  */
 export function startFactsAfterTurn(env: SessionEnv, input: FactsJobInput): void {
   try {
@@ -170,8 +184,9 @@ async function alive(env: SessionEnv, input: FactsJobInput): Promise<Session | n
 }
 
 /**
- * Extracts the facts of one finished turn, in a unit of its own. The turn is never touched.
- * Facts are written only while the job is `running`, the session is active and the turn is on its timeline.
+ * Runs the post-turn operations (`memory.extract`, `summaries.turn`, and any non-graph `title.generate`) of one finished turn,
+ * in parallel with no database unit held during the model calls. The turn row itself is never touched.
+ * Results are written only while the job is `running`, the session is active and the turn is on its timeline.
  * It never throws: a failure is logged, the state becomes `failed`, and the final state is returned.
  */
 export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput): Promise<FactsJobState> {
@@ -186,25 +201,44 @@ export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput): 
     // Three steps, and no unit is held while the model runs (a unit holds the one database connection; a slow call
     // starved every other caller: `LeaseTimeoutError ... held by "host.facts"`). Same shape as `runSessionOperationApart`.
     //   1. gather: a short unit reads the session and the turn.
-    //   2. call:   the model runs with no unit; earlier runs are read through a short unit each; the runs it ends with are kept in memory.
-    //   3. store:  a second short unit stores the kept runs, only while the job still runs and the turn is still there.
+    //   2. call:   the model runs in parallel with no unit; earlier runs are read through a short unit each; the runs are buffered.
+    //   3. store:  a second short unit stores the buffered runs, only while the job still runs and the turn is still there.
+    const postPolicy = afterTurnPolicyOf(input.policy, input.timelineId, input.agent.harness.capabilities.graph);
     const gathered = await inUnit(async (env) => {
       const session = await alive(env, input);
       const turn = await env.uow.turns.get(turnId);
-      return session === null || turn === null ? null : { env, session, turn };
+      if (session === null || turn === null) {
+        return null;
+      }
+      const needsTitle = postPolicy.title && (await needsAutomaticTitle(env, session));
+      return { env, session, turn, needsTitle };
     });
     if (gathered === null) {
       jobs.dispatch(sessionId, turnId, FactsJobEventKind.Abandon);
       return FactsJobState.Abandoned;
     }
-    const memoryOnly: JournalPolicy = { ...input.policy, title: false, summary: false, turnSummary: false, memory: true, timelineId: input.timelineId };
     const history: SideCallHistory = { recent: async (query) => await inUnit(async (env) => await operationHistoryOf(env.uow).recent(query)) };
-    const made = await extractFactsApart(gathered.env, input.agent, input.agentContext, gathered.session, input.timelineId, turnId, history, memoryOnly.memoryKinds);
+    const made = await runAfterTurnApart(
+      gathered.env,
+      input.agent,
+      input.agentContext,
+      gathered.session,
+      input.timelineId,
+      turnId,
+      history,
+      postPolicy,
+      gathered.needsTitle,
+    );
     const failed = await inUnit(async (env) => {
       if (state() !== FactsJobState.Running || (await alive(env, input)) === null) {
         return made.failed;
       }
-      const journal = new SessionJournal(env.uow, gathered.session, gathered.turn, memoryOnly, { screen: env.screen, offering: offeringPricesOf(env.client), hooks: env.hooks });
+      const journal = new SessionJournal(env.uow, gathered.session, gathered.turn, postPolicy, {
+        embeddingModel: sessionEmbeddingOf(env)?.model ?? null,
+        screen: env.screen,
+        offering: offeringPricesOf(env.client),
+        hooks: env.hooks,
+      });
       for (const { run, attempts } of made.runs) {
         await journal.recordRun(run, attempts, env.clock.now());
       }
@@ -216,7 +250,7 @@ export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput): 
   } catch (error) {
     const settled = jobs.dispatch(sessionId, turnId, FactsJobEventKind.Threw);
     last = settled === FactsJobState.Idle ? FactsJobState.Abandoned : settled;
-    console.warn(`session ${sessionId}: the facts of turn ${turnId} could not be extracted: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`session ${sessionId}: the post-turn operations of turn ${turnId} failed: ${error instanceof Error ? error.message : String(error)}`);
   }
   return last;
 }

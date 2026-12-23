@@ -19,7 +19,7 @@ import { decideAction, type ComputerDeciderConfig } from "./computer/Decider";
 import { AiAgentConfigSchema, AiSkillSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
-import { ensureProjectOrchestrator, runCheckpointJob, runFactsJob } from "@agent-harness/sessions/services";
+import { ensureProjectOrchestrator, runCheckpointJob, runFactsJob, runTitleJob } from "@agent-harness/sessions/services";
 import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/services";
 
 import { HookDispatcher, operationsWithModelDefaults } from "@agent-harness/agent";
@@ -1736,6 +1736,7 @@ class Host implements IHost {
       onTurnPending: (turnId) => this.runDetached(turnId),
       startCheckpoint: (input) => this.startCheckpoint(input),
       startFacts: (input) => this.startFacts(input),
+      startTitle: (input) => this.startTitle(input),
       commands: commandGate(this),
       hooks: this.hooks,
       workspaceProbe: workspaceProbe((id, uow) => this.sessionGitFolders(id, uow)),
@@ -1749,24 +1750,39 @@ class Host implements IHost {
     };
   }
 
-  /** Starts a checkpoint job apart from the caller: later (after the unit that closed the turn has ended), with no unit held while the model runs. It never throws. */
-  private startCheckpoint(input: { readonly caller: AiCaller; readonly sessionId: string }): void {
-    setTimeout(() => {
-      if (!hostAllows(this.phase, "work")) {
-        return;
-      }
-      void runCheckpointJob((work) => this.withEnv(work, {}, "host.checkpoint"), input);
-    }, 0);
+  private trackBackgroundJob(work: () => Promise<unknown>): void {
+    const running = this.flowUnit.exit(
+      () =>
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            if (!hostAllows(this.phase, "detach")) {
+              resolve();
+              return;
+            }
+            void work().then(
+              () => resolve(),
+              () => resolve(),
+            );
+          }, 0);
+        }),
+    );
+    this.detached.add(running);
+    void running.finally(() => this.detached.delete(running));
   }
 
-  /** Starts the facts job of a saved turn apart from the caller: later, in a unit of its own. It never throws. */
+  /** Starts a checkpoint job apart from the caller: later (after the unit that closed the turn has ended), with no unit held while the model runs. It never throws. */
+  private startCheckpoint(input: { readonly caller: AiCaller; readonly sessionId: string }): void {
+    this.trackBackgroundJob(() => runCheckpointJob((work) => this.withEnv(work, {}, "host.checkpoint"), input));
+  }
+
+  /** Starts the post-turn operations job of a saved turn apart from the caller: later, in units of its own, with no unit held while the model runs. It never throws. */
   private startFacts(input: Parameters<NonNullable<SessionEnv["startFacts"]>>[0]): void {
-    setTimeout(() => {
-      if (!hostAllows(this.phase, "work")) {
-        return;
-      }
-      void runFactsJob((work) => this.withEnv(work, {}, "host.facts"), input);
-    }, 0);
+    this.trackBackgroundJob(() => runFactsJob((work) => this.withEnv(work, {}, "host.facts"), input));
+  }
+
+  /** Starts the automatic session title job apart from the turn, in parallel with model generation and holding no unit while the model runs. It never throws. */
+  private startTitle(input: Parameters<NonNullable<SessionEnv["startTitle"]>>[0]): void {
+    this.trackBackgroundJob(() => runTitleJob((work) => this.withEnv(work, {}, "host.title"), input));
   }
 
   async env(overrides: Partial<SessionEnv> = {}): Promise<SessionEnv> {

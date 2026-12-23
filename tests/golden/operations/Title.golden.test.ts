@@ -43,7 +43,8 @@ type Case = { readonly name: string; readonly run: (golden: GoldenHost) => Promi
 
 async function autoTitle(golden: GoldenHost): Promise<string> {
   const sessionId = await oneTurn(golden, true);
-  const [run] = await settleRuns(golden, sessionId, TITLE);
+  // FirstTitle records a 0-attempt provisional first-sentence run inside the turn; the parallel title job stores the model run next.
+  const [run] = await settleRuns(golden, sessionId, TITLE, { min: 2 });
   expect(run?.status).toBe(OperationRunStatus.Ok);
   expect(run?.decidedBy).toBe(OperationDecidedBy.Executor);
   expect(run?.attempts.length).toBeGreaterThanOrEqual(1);
@@ -57,7 +58,7 @@ async function autoTitle(golden: GoldenHost): Promise<string> {
 
 async function personRename(golden: GoldenHost): Promise<string> {
   const sessionId = await oneTurn(golden, true);
-  const [first] = await settleRuns(golden, sessionId, TITLE);
+  const [first] = await settleRuns(golden, sessionId, TITLE, { min: 2 });
   await verify(golden, [sessionId], manifest);
   const { run, result } = await golden.host.runSessionOperation({ caller: golden.caller, sessionId, operation: TITLE, input: { title: OWN_TITLE } });
   expect(result).toBeDefined();

@@ -16,7 +16,8 @@ import { SessionApprover } from "../Answers";
 import { isBuiltAgent } from "../Agents";
 import { holdTurnUnit } from "../TurnUnits";
 import { needsAutomaticTitle, recordTitleFromInput, runAfterTurn } from "./SessionSideCalls";
-import { startFactsAfterTurn } from "./SessionFactsJob";
+import { afterTurnPolicyOf, hasAfterTurnWork, startFactsAfterTurn } from "./SessionFactsJob";
+import { startTitleAlongsideTurn } from "./SessionTitleJob";
 import { fittedTurns } from "../Context";
 import { SessionRefused } from "../Errors";
 import { graphKind } from "../graphs/Kinds";
@@ -385,8 +386,23 @@ export async function* executeClaimed(
       }
       const input = await workflow?.prepare(run.signal, () => run.cancel("the workflow was stopped"));
       const submitted = recordedInput ?? request.message;
+      const submittedMessage = typeof submitted === "string" ? aiMessageFromText(AiRole.USER, submitted) : submitted;
+      const instructions = input == null ? request.instructions : [made.defaults.instructions, request.instructions, input.instructions].filter(Boolean).join("\n\n");
+      if (title && effective.operations?.title?.enabled !== false) {
+        startTitleAlongsideTurn(env, {
+          sessionId,
+          turnId,
+          timelineId: timeline.id,
+          agent: made,
+          message: submittedMessage,
+          main: model,
+          operations: effective.operations,
+          caller: request.caller,
+          systemPrompt: instructions ?? made.defaults.instructions ?? null,
+        });
+      }
       const message = input?.note === undefined ? submitted : aiMessageWithTurnNote(
-        typeof submitted === "string" ? aiMessageFromText(AiRole.USER, submitted) : submitted,
+        submittedMessage,
         history,
         input.note,
       );
@@ -394,7 +410,7 @@ export async function* executeClaimed(
         context,
         caller: request.caller,
         conversationId: sessionId.replaceAll("-", ""),
-        instructions: input == null ? request.instructions : [made.defaults.instructions, request.instructions, input.instructions].filter(Boolean).join("\n\n"),
+        instructions,
         stream: request.stream,
         metadata: request.metadata,
         settings: effective,
@@ -467,11 +483,17 @@ export async function* executeClaimed(
   await workflow?.finish(done);
   await finishTrace(env, spanId, tracer);
   endFeed(env, turnId, closed.state);
-  if (!agent.harness.capabilities.graph) {
-    await runAfterTurn(env, agent, done.context, session, journalPolicy, journal, turnId);
-  } else if (journalPolicy.memory && journalPolicy.memoryTiming === MEMORY_TIMING.AfterTurn && closed.state === SessionTurnState.FinalAnswer && done.context !== null) {
-    // The graph has no FactExtraction node for after_turn: the host extracts the facts apart, once the turn is final. The turn does not wait.
-    startFactsAfterTurn(env, { sessionId, turnId, timelineId: timeline.id, agent, agentContext: done.context, policy: journalPolicy });
+  const hasGraph = agent.harness.capabilities.graph;
+  if (closed.state === SessionTurnState.FinalAnswer && done.context !== null && hasAfterTurnWork(journalPolicy, hasGraph)) {
+    if (env.startFacts !== undefined) {
+      // Once the turn is saved as final_answer, memory extraction, turn summarization and any remaining post-turn side calls run apart in parallel; the turn does not wait.
+      const policy = !hasGraph && env.startTitle !== undefined ? { ...journalPolicy, title: false } : journalPolicy;
+      if (hasAfterTurnWork(policy, hasGraph)) {
+        startFactsAfterTurn(env, { sessionId, turnId, timelineId: timeline.id, agent, agentContext: done.context, policy });
+      }
+    } else if (!hasGraph) {
+      await runAfterTurn(env, agent, done.context, session, afterTurnPolicyOf(journalPolicy, timeline.id, false), journal, turnId);
+    }
   }
   await endEdges(env, turnId);
   yield { kind: "turn_result", turn: closed, response: done, nextTurn } satisfies TurnResult;

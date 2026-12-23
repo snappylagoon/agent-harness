@@ -238,3 +238,85 @@ describe("timing in_turn", () => {
     expect(await w.facts()).toEqual(["Ann deploys on Fridays"]);
   });
 });
+
+describe("turn summaries and facts together after the turn", () => {
+  class ParallelPostTurnModel extends ScriptedGenerator {
+    inFlight = 0;
+    peakInFlight = 0;
+    openDuringCalls: number[] = [];
+    readOpen: () => number = () => 0;
+
+    override async generate(request: ChatRequest) {
+      this.requests.push(request);
+      this.calls += 1;
+      const body = JSON.stringify(request);
+      const isFacts = body.includes("statements worth keeping");
+      const isTurnSummary = body.includes("record of one turn of a conversation");
+      if (!isFacts && !isTurnSummary) {
+        return answer("done");
+      }
+      this.inFlight += 1;
+      this.peakInFlight = Math.max(this.peakInFlight, this.inFlight);
+      this.openDuringCalls.push(this.readOpen());
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      this.inFlight -= 1;
+      if (isFacts) {
+        const id = /\[([^\]\s]+)\] user:/.exec(body.replaceAll("\\n", "\n"))?.[1] ?? "";
+        return FACTS(id);
+      }
+      return answer(JSON.stringify({ summary: "Ann noted that deploys happen on Fridays." }));
+    }
+
+    override async *stream(request: ChatRequest) {
+      yield await this.generate(request);
+    }
+  }
+
+  test("turn finishes as final_answer before turn summary or memory extraction run, then both run in parallel with 0 units open", async () => {
+    const made = fresh();
+    const config = {
+      operations: {
+        memory: { enabled: true },
+        summaries: { operations: { turn: { enabled: true } } },
+      },
+    };
+    await made.uow.sessionTypes.add(newSessionType({ code: "chat", name: "Chat" }));
+    await made.uow.sessionTypes.addSettings(
+      newSessionTypeSettings({ sessionType: "chat", version: 1, config: config as never, runtime: { graph: "chat", harness: null } }),
+    );
+    const seeded = await seedSession(made.uow, { ownerId: "ann", tenant: "acme" });
+    await made.uow.commit();
+    const model = new ParallelPostTurnModel();
+    const starts: FactsJobInput[] = [];
+    const agents = new StaticAgentSource(
+      (_session, sessionConfig, commit) =>
+        new AiAgent("agent", { model: "test:m", client: model, commit, clock: made.clock, graph: graphKind("chat")?.graphFor?.(sessionConfig) ?? null }),
+    );
+    const env = createSessionEnv({ uow: made.uow, clock: made.clock, agents, heartbeatSeconds: 0, startFacts: (input) => starts.push(input) });
+    const out = await generate(env, { caller: ann, sessionId: seeded.session.id, message: "I deploy on Fridays" });
+
+    expect(out.turn.state).toBe(SessionTurnState.FinalAnswer);
+    expect(starts).toHaveLength(1);
+    expect(await made.uow.memories.ofSession(seeded.session.id)).toEqual([]);
+    expect(await made.uow.summaries.turnSummary(out.turn.id, seeded.timeline.id)).toBeNull();
+
+    const jobs = new FactsJobs();
+    jobs.dispatch(seeded.session.id, out.turn.id, TurnSaved);
+    let open = 0;
+    model.readOpen = () => open;
+    const counted = async <T>(work: (env: SessionEnv) => Promise<T>): Promise<T> => {
+      open += 1;
+      try {
+        return await work(env);
+      } finally {
+        open -= 1;
+      }
+    };
+
+    expect(await runFactsJob(counted, { ...starts[0]!, jobs })).toBe(Stored);
+    expect(model.peakInFlight).toBe(2);
+    expect(model.openDuringCalls).toEqual([0, 0]);
+    expect((await made.uow.memories.ofSession(seeded.session.id)).map((fact) => fact.statement)).toEqual(["Ann deploys on Fridays"]);
+    expect((await made.uow.summaries.turnSummary(out.turn.id, seeded.timeline.id))?.content).toBe("Ann noted that deploys happen on Fridays.");
+  });
+});

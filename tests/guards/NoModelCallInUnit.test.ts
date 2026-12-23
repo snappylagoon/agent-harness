@@ -10,7 +10,7 @@ import { sourceFiles } from "./SourceScan";
  * it was split into gather, call and store). A background job gathers in one short unit, calls the model with no unit
  * held and stores in a second one (`runSessionOperationApart`, `runCheckpointJob`, `runFactsJob`).
  */
-const MODEL_CALL = /\b(?:runOperation|runAfterTurn|runSessionOperation|extractFactsApart)\(|\.compact\(/;
+const MODEL_CALL = /\b(?:runOperation|runAfterTurn|runAfterTurnApart|runSessionOperation|extractFactsApart|generateTitleApart)\(|\.compact\(/;
 
 /** The text of the call that starts at the `(` at `open`, up to its matching `)`. */
 export function callText(code: string, open: number): string {

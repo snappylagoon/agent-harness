@@ -257,19 +257,30 @@ test.each(["invalid response", "unsaved result"])("automatic titles retry after 
   const sessionId = await newSession(host);
   const scope = { caller: ann, sessionId };
   await host.updateSessionSettings({ ...scope, config: { operations: { title: { enabled: true } } } });
+  const settleTitleRuns = async (min: number) => {
+    for (let i = 0; i < 100; i += 1) {
+      const { items } = await host.listOperationRuns({ ...scope, operation: TITLE_OP });
+      if (items.length >= min) return items;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return (await host.listOperationRuns({ ...scope, operation: TITLE_OP })).items;
+  };
   const first = await host.generate({ ...scope, message: "Plan the Lisbon trip." });
+  await settleTitleRuns(2);
   const attempted = model.operationRequests("title").length;
   expect(attempted).toBeGreaterThan(0);
   expect((await host.getSession(scope)).session.title).toBe("Plan the Lisbon trip");
   canSave = true;
   model.title = TITLE;
   const second = await host.generate({ ...scope, message: "Book the hotel." });
+  await settleTitleRuns(3);
   const afterSuccess = model.operationRequests("title").length;
   expect(afterSuccess).toBeGreaterThan(attempted);
   const named = (await host.getSession(scope)).session;
   expect(named.title).toBe("Lisbon Trip");
   model.title = '{"title":"Hotel Booking"}';
   await host.generate({ ...scope, message: "Check flights." });
+  await new Promise((resolve) => setTimeout(resolve, 25));
   expect(model.operationRequests("title")).toHaveLength(afterSuccess);
   const { items } = await host.listOperationRuns({ ...scope, operation: TITLE_OP });
   expect(new Set(items.map((run) => run.turnId))).toEqual(new Set([first.turn.id, second.turn.id]));

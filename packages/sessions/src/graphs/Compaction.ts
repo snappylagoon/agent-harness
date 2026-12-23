@@ -109,11 +109,13 @@ export function recalling(graph: AiGraph, config: SessionConfig): AiGraph {
 
 export function operationGraph(config: SessionConfig): AiGraph | null {
   const facts = operationSettings(config.operations, OPERATIONS["memory.extract"].id);
-  const summarises = operationSettings(config.operations, OPERATIONS["summaries.turn"].id).enabled;
+  const turnSummary = operationSettings(config.operations, OPERATIONS["summaries.turn"].id);
+  const factsInTurn = facts.enabled && memoryTimingOf(facts.options) === MEMORY_TIMING.InTurn;
+  const turnSummaryInTurn = turnSummary.enabled && memoryTimingOf(turnSummary.options) === MEMORY_TIMING.InTurn;
   const recalls = memoryRecall(config).enabled;
-  if (!facts.enabled && !recalls && !summarises) {
+  if (!factsInTurn && !recalls && !turnSummaryInTurn) {
     return compactedGraph(config);
   }
-  const graph = afterTheAnswer(defaultGraph(), { facts: facts.enabled && memoryTimingOf(facts.options) === MEMORY_TIMING.InTurn, kinds: facts.options.kinds, turnSummary: summarises });
+  const graph = afterTheAnswer(defaultGraph(), { facts: factsInTurn, kinds: facts.options.kinds, turnSummary: turnSummaryInTurn });
   return recalling(compacted(graph, config), config).named("agent-kit.operation");
 }

@@ -94,7 +94,11 @@ export const SessionSummaryOptionsSchema = sparseObject({
   every_tokens: z.number().int().min(1).describe("Store a background checkpoint summary once the uncovered turns hold about this many tokens. Blank: not by token count.").optional(),
 }).readonly();
 
-export const TurnSummaryOptionsSchema = sparseObject({}).readonly();
+export const TurnSummaryOptionsSchema = sparseObject({
+  timing: MemoryTimingSchema.optional(),
+}).readonly();
+
+export const CommitSummaryOptionsSchema = sparseObject({}).readonly();
 
 export const CatalogueOptionsSchema = sparseObject({
   recent: z.number().int().min(0).optional(),

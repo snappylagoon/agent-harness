@@ -16,6 +16,7 @@ import {
   SessionSummaryOptionsSchema,
   TitleOptionsSchema,
   TurnSummaryOptionsSchema,
+  CommitSummaryOptionsSchema,
 } from "./Options";
 import type { OperationSettings } from "./Settings";
 
@@ -182,7 +183,7 @@ const ENTRIES = [
     defaults: STABLE,
     enabled: true,
     inherits: true,
-    options: TurnSummaryOptionsSchema,
+    options: CommitSummaryOptionsSchema,
     optionDefaults: {},
   }),
   entry({

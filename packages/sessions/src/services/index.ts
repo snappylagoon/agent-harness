@@ -16,6 +16,7 @@ export * from "./SessionReads";
 export * from "./SessionSummaries";
 export * from "./SessionCheckpoints";
 export * from "./SessionFactsJob";
+export * from "./SessionTitleJob";
 export * from "./SessionUsage";
 export * from "./SessionContext";
 export * from "./SessionInspect";

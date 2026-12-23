@@ -186,6 +186,7 @@ export {
   SessionSummaryOptionsSchema,
   TitleOptionsSchema,
   TurnSummaryOptionsSchema,
+  CommitSummaryOptionsSchema,
 } from "./operations/Options";
 export type { ApplyCheckpoints, HistoryStrategy, MemoryVisibility, RecallSources } from "./operations/Options";
 export { DEFAULT_DELEGATION_REVIEW, DelegationReviewMode } from "./DelegationReview";

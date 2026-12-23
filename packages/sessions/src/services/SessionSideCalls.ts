@@ -2,8 +2,12 @@
 import { hiddenIds, knownFacts } from "@agent-harness/agent/records/Messages";
 import { givenStatements } from "@agent-harness/agent/records/Recall";
 import {
+  aiAgentConfigOverriddenBy,
+  AiAgentConfigSchema,
+  operationSettings,
   runOperation,
   standaloneOperationContext,
+  SYSTEM_PROMPT_CHARS,
   type OperationContext,
   type OperationOutcome,
   type AiAgent,
@@ -12,8 +16,8 @@ import {
 } from "@agent-harness/agent";
 import type { ExtractInput, TitleInput, TurnSummaryInput } from "@agent-harness/agent/operations/Chat";
 import { aiAgentContextSentMessages } from "@agent-harness/agent/records/Context";
-import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS } from "@agent-harness/core";
-import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
+import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS, shown } from "@agent-harness/core";
+import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationSkipReason, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
 import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
 import { operationHistoryOf } from "../OperationRuns";
@@ -181,12 +185,13 @@ export async function runAfterTurn(
 export type BufferedRun = { readonly run: OperationRun; readonly attempts: readonly OperationAttempt[] };
 
 /**
- * The fact extraction of `runAfterTurn`, made with NO unit held: the model call can take many seconds, and a unit holds
- * the one database connection (`LeaseTimeoutError` for every other caller after 15 s).
- * Earlier runs are read through `history` (a short unit per read). The runs it ends with are returned, not stored:
+ * The post-turn side calls (`memory.extract`, `summaries.turn`, and an automatic `title.generate` when asked for),
+ * made in parallel with NO unit held: a model call can take many seconds, and a unit holds the one database connection
+ * (`LeaseTimeoutError` for every other caller after 15 s).
+ * Earlier runs are read through `history` (a short unit per read). The runs they end with are returned, not stored:
  * the caller stores them in a second unit.
  */
-export async function extractFactsApart(
+export async function runAfterTurnApart(
   env: SessionEnv,
   agent: AiAgent,
   agentContext: AiAgentContext,
@@ -194,7 +199,8 @@ export async function extractFactsApart(
   timelineId: string,
   turnId: string,
   history: SideCallHistory,
-  memoryKinds: readonly string[] | null,
+  policy: Pick<JournalPolicy, "title" | "memory" | "memoryKinds" | "turnSummary">,
+  needsTitle = false,
 ): Promise<{ readonly runs: readonly BufferedRun[]; readonly failed: boolean }> {
   const runs: BufferedRun[] = [];
   const scope: SideCallScope = {
@@ -214,9 +220,102 @@ export async function extractFactsApart(
       }
     },
   };
-  const known = [...knownFacts(agentContext.messages), ...givenStatements(agentContext.turn.messages)];
-  const input: ExtractInput = { messages: aiAgentContextSentMessages(agentContext), known, extra: memoryKinds === null ? {} : { kinds: memoryKinds } };
-  const failed = await attempt("fact extraction", () => runOperation<ExtractInput, unknown>(AFTERWARDS.facts, input, sideCallContext(env, scope)));
+  const context = sideCallContext(env, scope);
+  const sent = aiAgentContextSentMessages(agentContext);
+  const work: Promise<boolean>[] = [];
+  if (policy.title && needsTitle && agentContext.settings.operations?.title?.enabled !== false) {
+    work.push(attempt("title", () => runOperation<TitleInput, unknown>(AFTERWARDS.title, { messages: sent, about: "" }, context)));
+  }
+  if (policy.memory) {
+    const known = [...knownFacts(agentContext.messages), ...givenStatements(agentContext.turn.messages)];
+    const input: ExtractInput = { messages: sent, known, extra: policy.memoryKinds === null ? {} : { kinds: policy.memoryKinds } };
+    work.push(attempt("fact extraction", () => runOperation<ExtractInput, unknown>(AFTERWARDS.facts, input, context)));
+  }
+  if (policy.turnSummary) {
+    const hidden = hiddenIds(agentContext.messages);
+    const own = agentContext.turn.messages.filter((message) => message.role.sent && !(message.id !== null && hidden.has(message.id)));
+    const def = { id: AFTERWARDS.turnSummary.id, skip: (given: TurnSummaryInput) => (given.messages.length === 0 ? OperationSkipReason.NotNeeded : null) };
+    work.push(attempt("turn summary", () => runOperation<TurnSummaryInput, unknown>(def, { messages: own }, context)));
+  }
+  const outcomes = await Promise.all(work);
+  return { runs, failed: outcomes.some(Boolean) };
+}
+
+export async function extractFactsApart(
+  env: SessionEnv,
+  agent: AiAgent,
+  agentContext: AiAgentContext,
+  session: Session,
+  timelineId: string,
+  turnId: string,
+  history: SideCallHistory,
+  memoryKinds: readonly string[] | null,
+): Promise<{ readonly runs: readonly BufferedRun[]; readonly failed: boolean }> {
+  return await runAfterTurnApart(env, agent, agentContext, session, timelineId, turnId, history, {
+    title: false,
+    memory: true,
+    memoryKinds,
+    turnSummary: false,
+  });
+}
+
+export function titleAboutText(guidance: string | null | undefined, systemPrompt: string | null | undefined): string {
+  const parts: string[] = [];
+  const trimmed = (guidance ?? "").trim();
+  if (trimmed !== "") {
+    parts.push(`Where the conversation takes place: ${trimmed}`);
+  }
+  const system = (systemPrompt ?? "").trim();
+  if (system !== "") {
+    parts.push(`The assistant's instructions (the start of its system prompt):\n${shown(system, SYSTEM_PROMPT_CHARS)}`);
+  }
+  return parts.join("\n\n");
+}
+
+/**
+ * Generates an automatic session title in parallel with the turn, with NO unit held.
+ * Earlier runs are read through `history` (a short unit per read), and the resulting run is buffered for the caller to store.
+ */
+export async function generateTitleApart(
+  env: SessionEnv,
+  agent: AiAgent,
+  session: Session,
+  timelineId: string,
+  turnId: string,
+  message: AiMessage,
+  options: {
+    readonly main: string;
+    readonly operations: OperationsSettings | undefined;
+    readonly caller: AiCaller | null;
+    readonly systemPrompt?: string | null;
+    readonly history: SideCallHistory;
+  },
+): Promise<{ readonly runs: readonly BufferedRun[]; readonly failed: boolean }> {
+  const runs: BufferedRun[] = [];
+  const merged =
+    options.operations === undefined
+      ? agent.settings.operations
+      : aiAgentConfigOverriddenBy(agent.settings, AiAgentConfigSchema.parse({ operations: options.operations })).operations;
+  const guidance = String(operationSettings(merged, OPERATIONS["title.generate"].id).options.guidance ?? "");
+  const about = titleAboutText(guidance, options.systemPrompt);
+  const scope: SideCallScope = {
+    session,
+    timelineId,
+    turnId,
+    trigger: OperationTrigger.Alongside,
+    node: OPERATIONS["title.generate"].id,
+    operations: merged,
+    main: options.main,
+    caller: options.caller,
+    client: agent.generator,
+    history: options.history,
+    emit: async (event) => {
+      if (event.kind !== OperationEventKind.Started) {
+        runs.push({ run: event.run, attempts: event.attempts as readonly OperationAttempt[] });
+      }
+    },
+  };
+  const failed = await attempt("title", () => runOperation<TitleInput, unknown>(AFTERWARDS.title, { messages: [message], about }, sideCallContext(env, scope)));
   return { runs, failed };
 }
 

@@ -254,6 +254,7 @@ export { ModelSwitchReason } from "./hooks/events/PreModelSwitch";
 export { HookExpansionKind } from "./hooks/events/UserPromptExpansion";
 export { CompactionKind } from "./default/nodes/Summarize";
 export type { CompactionOutcome } from "./default/nodes/Summarize";
+export { FirstTitle, SYSTEM_PROMPT_CHARS } from "./default/nodes/Title";
 export { aiAgentConfigOverriddenBy } from "./records/AgentConfig";
 export { aiContextSettingsLifted } from "./records/Settings";
 export { HOOK_DEFAULT_TENANT } from "./hooks/Payload";

@@ -2,7 +2,7 @@ import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { AiToolCallState } from "@agent-harness/agent/tools/Call";
 import type { AiCaller } from "@agent-harness/core/Caller";
-import { OperationAttemptStatus, OperationDecidedBy, OperationEventKind, OperationRunStatus, operationEventKindOf } from "@agent-harness/core/operations/Run";
+import { OperationAttemptStatus, OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, operationEventKindOf } from "@agent-harness/core/operations/Run";
 import { FIRST_SENTENCE } from "@agent-harness/core/operations/Title";
 
 import type { IHost } from "@agent-harness/host";
@@ -31,6 +31,7 @@ export type JournalRun = {
   readonly inputDigest: string;
   readonly provisional?: boolean;
   readonly person?: boolean;
+  readonly detached?: boolean;
   readonly attempts: readonly JournalAttempt[];
 };
 export type JournalLedgerRow = { readonly purpose: string; readonly messageId: string };
@@ -365,7 +366,7 @@ function checkRuns(ctx: Context, session: JournalSession): void {
       }
     }
     const event = events.get(run.id);
-    if (run.person === true) {
+    if (run.person === true || (run.detached === true && event === undefined)) {
       continue;
     }
     if (event === undefined) {
@@ -505,6 +506,7 @@ async function readSession(options: ReadOptions, sessionId: string): Promise<Jou
         inputDigest: run.inputDigest,
         person: run.decidedBy === OperationDecidedBy.Person,
         provisional: (run.result as { address?: unknown } | null)?.address === FIRST_SENTENCE,
+        detached: run.trigger === OperationTrigger.Afterwards || run.trigger === OperationTrigger.Alongside || run.trigger === OperationTrigger.Background,
         attempts: run.attempts.map((attempt) => ({ n: attempt.n, status: attempt.status, errorType: attempt.errorType })),
       });
     }
@@ -541,7 +543,7 @@ function unpairedRuns(session: JournalSession): string[] {
   }
   const modelRuns = session.runs.filter((run) => run.person !== true);
   return [
-    ...modelRuns.filter((run) => !eventRuns.has(run.id)).map((run) => `run ${run.id} (${run.operation}) has no event`),
+    ...modelRuns.filter((run) => run.detached !== true && !eventRuns.has(run.id)).map((run) => `run ${run.id} (${run.operation}) has no event`),
     ...[...eventRuns].filter((id) => !modelRuns.some((run) => run.id === id)).map((id) => `event of run ${id} has no stored run`),
   ];
 }

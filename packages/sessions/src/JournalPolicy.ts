@@ -10,6 +10,7 @@ export type JournalPolicy = {
   readonly title: boolean;
   readonly summary: boolean;
   readonly turnSummary: boolean;
+  readonly turnSummaryTiming: MemoryTiming;
   readonly memory: boolean;
   readonly memoryTiming: MemoryTiming;
   readonly memoryKinds: readonly string[] | null;
@@ -24,6 +25,7 @@ export function newJournalPolicy(init: Partial<JournalPolicy> = {}): JournalPoli
     title: false,
     summary: false,
     turnSummary: false,
+    turnSummaryTiming: MEMORY_TIMING.AfterTurn,
     memory: false,
     memoryTiming: MEMORY_TIMING.AfterTurn,
     memoryKinds: null,
@@ -37,6 +39,7 @@ export function newJournalPolicy(init: Partial<JournalPolicy> = {}): JournalPoli
 export function journalPolicyOf(kind: SessionGraphKind | null, config: SessionConfig, timelineId: string, projectTitle = false, child = false): JournalPolicy {
   const projects: ReadonlySet<string> = kind !== null ? new Set(kind.projects) : new Set();
   const extract = operationSettings(config.operations, OPERATIONS["memory.extract"].id);
+  const turnSummary = operationSettings(config.operations, OPERATIONS["summaries.turn"].id);
   const operations = projectTitle
     ? { ...config.operations, title: { ...config.operations?.title, enabled: config.operations?.title?.enabled ?? true } }
     : config.operations;
@@ -45,7 +48,8 @@ export function journalPolicyOf(kind: SessionGraphKind | null, config: SessionCo
     title: (projects.has("title") || projectTitle) && operationSettings(operations, OPERATIONS["title.generate"].id).enabled,
     // A child session (sub-agent or council member) has no graph kind, but its history is still summarised: keep the separator.
     summary: projects.has("summary") || (child && kind === null),
-    turnSummary: projects.has("turnSummary") && operationSettings(config.operations, OPERATIONS["summaries.turn"].id).enabled,
+    turnSummary: projects.has("turnSummary") && turnSummary.enabled,
+    turnSummaryTiming: memoryTimingOf(turnSummary.options),
     memory: projects.has("memory") && extract.enabled,
     memoryTiming: memoryTimingOf(extract.options),
     memoryKinds: memoryKindList(config),

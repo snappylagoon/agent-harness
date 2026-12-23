@@ -3,6 +3,7 @@ import { emitSessionEnd } from "../Hooks";
 import { SessionMoveKind, SessionState, SubAgentLifeEvent, subAgentLifeOf, subAgentLifeStep } from "../records";
 import { cancelSessionCheckpoint } from "./SessionCheckpoints";
 import { cancelFactsJobsOf } from "./SessionFactsJob";
+import { cancelTitleJobsOf } from "./SessionTitleJob";
 import { SUBAGENT_SESSION_TYPE, withState } from "./SessionSubAgents";
 import type { SessionEnv } from "./Support";
 
@@ -34,6 +35,7 @@ export async function archiveExpiredSubAgents(env: SessionEnv, input: ArchiveExp
       emitSessionEnd(env, session, { reason: "closed", fromState: SessionState.Active, toState: SessionState.Closed });
       cancelSessionCheckpoint(session);
       cancelFactsJobsOf(session.id);
+      cancelTitleJobsOf(session.id);
       archived.push(session.id);
     }
   }

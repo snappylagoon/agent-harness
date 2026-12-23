@@ -97,6 +97,25 @@ describe("StreamAssembler", () => {
     expect(result.message.content[0]).toMatchObject({ input: {} });
   });
 
+  test.each([
+    ["max_tokens cut off before any arguments", "max_tokens", "output_truncated", false],
+    ["end_turn with no arguments stays an empty object", "end_turn", null, null],
+  ] as const)("empty tool arguments: %s", (_name, stopReason, code, retryable) => {
+    const result = assemble([toolStart(0), stop(0), end(stopReason), usageFrame]);
+    if (code === null) {
+      expect(isAiCallError(result)).toBe(false);
+      expect((result as AiTurn).message.content[0]).toMatchObject({ kind: "tool_use", input: {} });
+      return;
+    }
+    expect(errorOf(result)).toMatchObject({ kind: "request", code, retryable });
+  });
+
+  test("a complete tool call under max_tokens keeps its parsed input", () => {
+    const result = assemble([toolStart(0), toolInput(0, '{"command":"ls"}'), stop(0), end("max_tokens"), usageFrame]);
+    expect(isAiCallError(result)).toBe(false);
+    expect((result as AiTurn).message.content[0]).toMatchObject({ kind: "tool_use", input: { command: "ls" } });
+  });
+
   test("a stream without message_stop, or without its usage frame, is a retryable transport error", () => {
     const noStop = errorOf(assemble([text(0, "x"), stop(0)]));
     expect(noStop).toMatchObject({ kind: "transport", code: "incomplete_stream", retryable: true });

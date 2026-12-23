@@ -152,6 +152,12 @@ export class Generate extends AiNode {
       log.error(
         `model call failed on ${request.settings.modelId} at step ${pass}: kind=${result.kind} code=${result.code} retryable=${result.retryable}: ${result.message}; request ${JSON.stringify(requestShape(request))}`,
       );
+      if (result.code === AiErrorCode.OutputTruncated) {
+        const cap = request.settings.kind === "text" ? request.settings.maxOutputTokens : undefined;
+        console.warn(
+          `tool call cut off by maxOutputTokens=${cap} on ${request.settings.modelId} at step ${pass}: stop_reason=${AiStopReason.MaxTokens}: ${result.message}`,
+        );
+      }
       return AiNodeOutput.failed(result, [...stored, recorded]);
     }
 

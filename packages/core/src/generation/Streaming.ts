@@ -328,6 +328,9 @@ export class StreamAssembler {
       }
       return this.fail(AiErrorCode.IncompleteToolUse, `tool_use ${repr(block.toolUseId)} at index ${index} never closed`);
     }
+    if (!joined.trim() && this.stopReason === AiStopReason.MaxTokens) {
+      return this.truncated(block);
+    }
     let parsed: unknown;
     try {
       parsed = joined.trim() ? JSON.parse(joined) : {};

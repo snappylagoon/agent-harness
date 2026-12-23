@@ -31,7 +31,7 @@ describe("supported_parameters follow what the converter really passes", () => {
     ["claude-sonnet-4-5", ["temperature", "top_p", "top_k", "reasoning", "tools", "structured_outputs"], ["seed", "logprobs", "frequency_penalty", "min_p"]],
     ["claude-opus-4-8", ["reasoning", "reasoning_effort", "tools"], ["temperature", "top_p", "top_k"]],
     ["claude-3-5-sonnet-20241022", ["tools", "temperature"], ["reasoning", "include_reasoning"]],
-    ["claude-future", ["tools", "response_format"], ["temperature", "reasoning"]],
+    ["claude-future", ["tools", "response_format", "reasoning"], ["temperature"]],
   ])("%s", (id, has, lacks) => {
     has.forEach((name) => expect(supported(id).has(name)).toBe(true));
     lacks.forEach((name) => expect(supported(id).has(name)).toBe(false));

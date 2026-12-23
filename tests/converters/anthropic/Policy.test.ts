@@ -59,7 +59,6 @@ describe("a field that would change the answer is refused whatever require_param
     ["an effort the generation lacks", { reasoning: { effort: "xhigh" as const } }, OLD],
     ["a token budget on an effort-only generation", { reasoning: { max_tokens: 2000 } }, ADAPTIVE],
     ["a budget below the minimum", { reasoning: { max_tokens: 100 } }, OLD],
-    ["reasoning on a model whose generation is unknown", { reasoning: { effort: "high" as const } }, "claude-unknown"],
     ["an assistant prefill on a generation without it", { messages: [{ role: "user" as const, content: "hi" }, { role: "assistant" as const, content: "Sure" }] }, ADAPTIVE],
     ["no messages", { messages: [] }, OLD],
   ])("%s", (_name, patch, model) => {

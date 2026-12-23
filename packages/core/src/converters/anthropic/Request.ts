@@ -417,6 +417,21 @@ function plainEffort(report: ConversionReport, effort: string | null | undefined
   return known ?? refuse("reasoning.effort", `${effort} is not an effort`);
 }
 
+function budgetThinking(budget: number | undefined, effort: AiReasoningEffort | undefined, omitted: boolean, maxTokens: number, report: ConversionReport): ThinkingPlan {
+  const tokens = budget ?? BUDGETS[effort ?? AiReasoningEffort.Medium] ?? BUDGETS[AiReasoningEffort.High] ?? MIN_BUDGET;
+  if (tokens < MIN_BUDGET) {
+    refuse("reasoning.max_tokens", `a thinking budget is at least ${MIN_BUDGET} tokens`);
+  }
+  const fitted = fittedBudget(tokens, maxTokens);
+  if (fitted !== tokens) {
+    report.adjusted.push({ field: "reasoning.max_tokens", from: tokens, to: fitted, reason: `a thinking budget must leave room under max_tokens=${maxTokens}` });
+  }
+  if (fitted === null) {
+    return { on: false };
+  }
+  return { thinking: { type: "enabled", budget_tokens: fitted, ...(omitted ? { display: "omitted" } : {}) }, on: true };
+}
+
 function planThinking(req: ChatRequest, profile: ClaudeProfile | null, maxTokens: number, report: ConversionReport): ThinkingPlan {
   const reasoning: Reasoning = req.reasoning ?? {};
   const effort = plainEffort(report, reasoning.effort ?? req.reasoning_effort);
@@ -424,10 +439,9 @@ function planThinking(req: ChatRequest, profile: ClaudeProfile | null, maxTokens
   const off = reasoning.enabled === false || effort === AiReasoningEffort.Off;
   const asked = !off && (effort !== undefined || budget !== undefined || reasoning.enabled === true);
   if (profile === null) {
-    if (asked) {
-      refuse("reasoning", "cannot tell which Claude generation this model id is, so how it thinks is unknown");
-    }
-    return { on: false };
+    // A model behind an Anthropic-compatible gateway (for example Gemini) that is not a Claude id: it is only asked to think
+    // when the caller asked, and then in the budget form every such gateway reads. It cannot tell us how it thinks by default.
+    return asked ? budgetThinking(budget, effort, reasoning.exclude === true, maxTokens, report) : { on: false };
   }
   const thinksByDefault = profile.generation === ClaudeGeneration.Always;
   if (off) {
@@ -453,18 +467,7 @@ function planThinking(req: ChatRequest, profile: ClaudeProfile | null, maxTokens
   const omitted = reasoning.exclude === true;
   const budgetForm = profile.generation === ClaudeGeneration.Budget || (profile.generation === ClaudeGeneration.Hybrid && budget !== undefined);
   if (budgetForm) {
-    const tokens = budget ?? BUDGETS[effort ?? AiReasoningEffort.Medium] ?? BUDGETS[AiReasoningEffort.High] ?? MIN_BUDGET;
-    if (tokens < MIN_BUDGET) {
-      refuse("reasoning.max_tokens", `a thinking budget is at least ${MIN_BUDGET} tokens`);
-    }
-    const fitted = fittedBudget(tokens, maxTokens);
-    if (fitted !== tokens) {
-      report.adjusted.push({ field: "reasoning.max_tokens", from: tokens, to: fitted, reason: `a thinking budget must leave room under max_tokens=${maxTokens}` });
-    }
-    if (fitted === null) {
-      return { on: false };
-    }
-    return { thinking: { type: "enabled", budget_tokens: fitted, ...(omitted ? { display: "omitted" } : {}) }, on: true };
+    return budgetThinking(budget, effort, omitted, maxTokens, report);
   }
   return {
     thinking: { type: "adaptive", display: omitted ? "omitted" : "summarized" },

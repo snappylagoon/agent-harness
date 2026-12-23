@@ -368,11 +368,14 @@ export {
   DEFAULT_MAX_MODEL_STREAMS,
   DEFAULT_MAX_RUNNING_DELEGATES,
   MAX_PENDING_DELEGATES,
+  defaultRunningDelegates,
   delegateSlotsOf,
   logDelegateDone,
   logDelegateWait,
   maxModelStreams,
   modelStreamSlots,
+  raiseHostLimits,
+  setDefaultRunningDelegates,
   setMaxModelStreams,
 } from "./Slots";
 export { AiCliHost } from "./harness/cli/Host";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AiSlots, delegateSlotsOf, setMaxModelStreams, maxModelStreams, DEFAULT_MAX_MODEL_STREAMS } from "@agent-harness/agent/Slots";
+import { AiSlots, delegateSlotsOf, setMaxModelStreams, maxModelStreams, DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_DELEGATES, setDefaultRunningDelegates, defaultRunningDelegates, raiseHostLimits } from "@agent-harness/agent/Slots";
 
 const tick = async (): Promise<void> => await new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -73,5 +73,18 @@ describe("AiSlots transitions", () => {
     setMaxModelStreams(given);
     expect(maxModelStreams()).toBe(expected);
     setMaxModelStreams(undefined);
+  });
+
+  test.each([[undefined, DEFAULT_MAX_RUNNING_DELEGATES], [0, DEFAULT_MAX_RUNNING_DELEGATES], [-2, DEFAULT_MAX_RUNNING_DELEGATES], [2.5, DEFAULT_MAX_RUNNING_DELEGATES], [1, 1], [50, 50]])("the default delegate limit %p is %p", (given, expected) => {
+    setDefaultRunningDelegates(given);
+    expect(defaultRunningDelegates()).toBe(expected);
+    setDefaultRunningDelegates(undefined);
+  });
+
+  test("raiseHostLimits raises both process defaults and a call with none restores them", () => {
+    raiseHostLimits({ modelStreams: 64, runningDelegates: 32 });
+    expect([maxModelStreams(), defaultRunningDelegates()]).toEqual([64, 32]);
+    raiseHostLimits();
+    expect([maxModelStreams(), defaultRunningDelegates()]).toEqual([DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_DELEGATES]);
   });
 });

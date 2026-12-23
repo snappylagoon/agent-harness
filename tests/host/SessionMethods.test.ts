@@ -85,6 +85,19 @@ describe("host session methods", () => {
     expect(await code(host.updateSession({ caller: bob, sessionId: session.id, title: "x" }))).toBe("session_not_found");
   });
 
+  test("viewing a session marks its notices seen", async () => {
+    const host = await open();
+    await host.listNotifications({ caller: ann });
+    const { session } = await answered(host);
+    const unseen = async () => (await host.listNotifications({ caller: ann })).items.filter((item) => item.sessionId === session.id).length;
+    for (let waited = 0; waited < 3000 && (await unseen()) === 0; waited += 100) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(await unseen()).toBe(1);
+    await host.markSessionSeen({ caller: ann, sessionId: session.id });
+    expect(await unseen()).toBe(0);
+  });
+
   test("timelines, transcript, summaries and children read through the view check", async () => {
     const host = await open();
     const { session } = await answered(host);

@@ -143,6 +143,7 @@ export async function startNotificationService(host: Pick<OpsHost, "withEnv" | "
   const service = new NotificationService({
     bus: bus as Bus & { consumer: ConsumerFactory }, repository, presence, preferences: repositoryPreferences(repository, legacy),
     recipients: notificationRecipients(host),
+    isSubagent: (sessionId) => host.withReadEnv(async env => (await env.uow.sessions.get(sessionId))?.parentSessionId != null),
     onDecision: ({ decision, ...fields }) => hostLog(HostLogLevel.Info, HostLogKind.Notice, { decision, ...fields }),
     tenant: async (sessionId) => sessionId === null ? null : host.withEnv(async env => (await env.uow.sessions.get(sessionId))?.tenant ?? null),
   });
@@ -224,6 +225,14 @@ export async function markSeenOf(host: OpsHost, service: NotificationService, in
   const mine = new Set((await visibleTo(host, input.caller, await service.inbox.list(person, { includeSeen: input.ids !== null }))).map((row) => row.id));
   const ids = (input.ids ?? [...mine]).filter((id) => mine.has(id));
   return ids.length === 0 ? 0 : (await service.markSeen(person, ids)).length;
+}
+
+/** Viewing a session reads its notices, so an old unread one does not hold back the next. */
+export async function markSessionNoticesSeenOf(service: NotificationService, person: string, sessionId: string): Promise<void> {
+  const ids = (await service.inbox.list(person)).filter((row) => row.sessionId === sessionId).map((row) => row.id);
+  if (ids.length > 0) {
+    await service.markSeen(person, ids);
+  }
 }
 
 export async function dismissOf(host: OpsHost, service: NotificationService, input: DismissNotificationsInput): Promise<number> {

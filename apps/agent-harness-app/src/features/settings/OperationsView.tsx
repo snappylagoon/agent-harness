@@ -20,13 +20,12 @@ export const VIEW_LABEL: Readonly<Record<SessionsView, string>> = {
   [SessionsView.Summaries]: "Summaries",
   [SessionsView.Compaction]: "Compaction",
   [SessionsView.Catalogue]: "Catalogue",
-  [SessionsView.Hooks]: "Hooks",
   [SessionsView.Archived]: "Archived",
 };
 export const OPERATIONS_PATH = "operations";
 
 export function SessionsViewToggle({ address, view, operator }: { address: string; view: SessionsView; operator: boolean }) {
-  const views = operator ? SESSIONS_VIEWS : [SessionsView.Hooks];
+  const views = operator ? SESSIONS_VIEWS : [];
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scroller.current?.querySelector<HTMLElement>("[aria-pressed=true]")?.scrollIntoView?.({ inline: "nearest", block: "nearest" });

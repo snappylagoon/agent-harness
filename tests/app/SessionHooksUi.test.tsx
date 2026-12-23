@@ -13,11 +13,8 @@ afterEach(cleanup);
 
 test("the Session hooks page saves the approval sound separately from the question sound", async () => {
   const demo = createDemoBackend({ validate: true });
-  window.location.hash = "#/settings?tab=types";
+  window.location.hash = "#/settings?tab=hooks";
   const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
-  await view.findByRole("button", { name: "General", exact: true });
-  fireEvent.click(view.getByRole("button", { name: "Hooks", exact: true }));
-  await waitFor(() => expect(window.location.hash).toBe("#/settings?tab=types&view=hooks"));
   const approval = await view.findByRole("combobox", { name: "Sound for Session requests approval" });
   await choosePopupOption(approval, "Bell");
   await waitFor(async () => {
@@ -27,12 +24,11 @@ test("the Session hooks page saves the approval sound separately from the questi
   });
 });
 
-test("the legacy Hooks link works for a non-operator and shows their personal preferences", async () => {
+test("the old Session hooks link works for a non-operator and shows their personal preferences", async () => {
   const demo = createDemoBackend({ validate: true, operator: false });
   window.location.hash = "#/settings?tab=session-hooks";
   const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
   await view.findByRole("combobox", { name: "Sound for Session requests approval" });
-  expect(view.queryByRole("button", { name: "Title", exact: true })).toBeNull();
 });
 
 test("an imported clip is selected for both preview and notifications", async () => {
@@ -47,7 +43,7 @@ test("an imported clip is selected for both preview and notifications", async ()
     },
   });
   try {
-    window.location.hash = "#/settings?tab=types&view=hooks";
+    window.location.hash = "#/settings?tab=hooks";
     const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
     fireEvent.click(await view.findByRole("button", { name: "Browse for a sound for Session requests approval" }));
     await waitFor(() => expect(view.getByRole("combobox", { name: "Sound for Session requests approval" }).querySelector("[data-slot=select-value]")?.textContent).toBe("my sound.wav"));
@@ -71,7 +67,7 @@ test("an imported clip is selected for both preview and notifications", async ()
 
 test("play sounds while focused can be toggled globally or per hook", async () => {
   const demo = createDemoBackend({ validate: true });
-  window.location.hash = "#/settings?tab=types&view=hooks";
+  window.location.hash = "#/settings?tab=hooks";
   const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
   const globalSwitch = await view.findByRole("switch", { name: "Play sounds while focused" });
   fireEvent.click(globalSwitch);

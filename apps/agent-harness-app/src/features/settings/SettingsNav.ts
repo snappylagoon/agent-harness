@@ -1,5 +1,3 @@
-import { LEGACY_HOOKS_TAB } from "../operations/View";
-
 export type SettingsOption = {
   readonly id: string;
   readonly label: string;
@@ -16,8 +14,9 @@ export const BACK_PATH = "/sessions";
 
 export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "host", label: "Host", about: "The engine this app talks to, what it is made of, and where a setting comes from.", group: "General", operator: false },
-  { id: "types", label: "Sessions", about: "Session types, operations, archived sessions, and hook notifications, sounds and scripts.", group: "General", operator: false },
+  { id: "types", label: "Sessions", about: "Session types, operations and archived sessions.", group: "General", operator: false },
   { id: "projects", label: "Projects", about: "Projects: a folder of its own and one or many repos, with the branch and remotes git finds in each.", group: "General", operator: true },
+  { id: "hooks", label: "Hooks", about: "Desktop notifications, hook sounds and scripts for session, turn and sub-agent events.", group: "General", operator: false },
   { id: "models", label: "Models", about: "The models, the providers that serve them and the provider models between the two: add one, change one, test a connection. Your changes are kept in your own file; the shipped rows stay as they are.", group: "AI", operator: true },
   { id: "prompts", label: "Prompts", about: "Your own reusable prompts: write one, import one, or export one. Reference them as !name pills in the composer.", group: "AI", operator: true },
   { id: "tools", label: "Tools", about: "The tools the model can call.", group: "AI", operator: true },
@@ -69,7 +68,7 @@ export function selectedOption(tab: string | null, operator: boolean, plugged: r
   if (tab.includes("/")) {
     return plugged.includes(tab) ? tab : "host";
   }
-  const wanted = tab === LEGACY_HOOKS_TAB ? "types" : tab === "plugins" || tab === "extensions" ? "core-plugins" : tab;
+  const wanted = tab === "session-hooks" ? "hooks" : tab === "plugins" || tab === "extensions" ? "core-plugins" : tab;
   const known = offered(operator, tabs).some((group) => group.options.some((option) => option.id === wanted));
   return known ? wanted : "host";
 }

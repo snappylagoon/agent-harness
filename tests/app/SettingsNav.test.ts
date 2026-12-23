@@ -13,7 +13,7 @@ describe("the options", () => {
   test("an operator is offered every option, group by group", () => {
     expect(offered(true).map((group) => group.title)).toEqual(["General", "AI", "Plugins", "Data", "This app"]);
     expect(offered(true).map((group) => group.options.map((option) => option.id))).toEqual([
-      ["host", "types", "projects"],
+      ["host", "types", "projects", "hooks"],
       ["models", "prompts", "tools", "skills", "mcp", "agents", "council"],
       ["core-plugins", "community-plugins"],
       ["folders", "labels", "files", "webhooks"],
@@ -22,7 +22,7 @@ describe("the options", () => {
   });
 
   test("another caller is offered the non-operator settings and empty groups are dropped", () => {
-    expect(ids(false)).toEqual(["host", "types", "council", "labels", "harnesses", "voice", "computer", "experimental"]);
+    expect(ids(false)).toEqual(["host", "types", "hooks", "council", "labels", "harnesses", "voice", "computer", "experimental"]);
     expect(offered(false).map((group) => group.title)).toEqual(["General", "AI", "Data", "This app"]);
   });
 
@@ -57,7 +57,7 @@ describe("the option an address means", () => {
     ["the community page has its own address", "community-plugins", true, [], "community-plugins", null],
     ["the old Plugins tab opens Core Plugins", "plugins", true, [], "core-plugins", null],
     ["the old Plugins tab for a caller who is not offered plugins", "plugins", false, [], "host", null],
-    ["the old Session hooks tab opens Sessions", "session-hooks", false, [], "types", null],
+    ["the old Session hooks tab opens Hooks", "session-hooks", false, [], "hooks", null],
     ["a tab the registry does not hold (only Host and Folders are in the table)", "models", true, [], "host", ["host", "folders"]],
     ["a plugin's tab that is there", "acme/panel", true, ["acme/panel"], "acme/panel", null],
     ["a plugin's tab that is gone", "acme/panel", true, [], "host", null],
@@ -98,7 +98,7 @@ describe("the settings search", () => {
     ["blanks only keep every option", "   ", ids(true)],
     ["a label or a description, ignoring case", "MCP", ["mcp", "agents"]],
     ["a word of the description", "webhooks", ["webhooks"]],
-    ["searching for hook sounds finds Sessions", "hook sounds", ["types"]],
+    ["searching for hook sounds finds Hooks", "hook sounds", ["hooks"]],
     ["every word must be found", "models providers", ["models"]],
     ["a group title keeps its options", "plugins", ["core-plugins", "community-plugins"]],
     ["nothing matches", "zzzz", []],

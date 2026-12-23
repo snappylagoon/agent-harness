@@ -13,6 +13,7 @@ import { EmbeddingsTab } from "./EmbeddingsTab";
 import { ExtensionsTab, PluginPageKind } from "./ExtensionsTab";
 import { FoldersSections } from "./FoldersTab";
 import { Experimental, FilesAndEmbedding, Host, SessionTypes } from "./HostTabs";
+import { SessionHooksTab } from "./SessionHooksTab";
 import { HarnessesTab } from "./HarnessesTab";
 import { LabelsTab } from "./LabelsTab";
 import { McpServers } from "./McpServers";
@@ -51,6 +52,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   folders: () => <FoldersSections />,
   labels: () => <LabelsTab />,
   projects: () => <ProjectsTab />,
+  hooks: (ctx) => <SessionHooksTab operator={ctx.operator} />,
   webhooks: () => <WebhooksTab />,
   files: (ctx) => (ctx.report === null ? null : <FilesAndEmbedding report={ctx.report} />),
   harnesses: () => <HarnessesTab />,

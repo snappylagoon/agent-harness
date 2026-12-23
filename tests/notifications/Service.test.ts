@@ -9,9 +9,9 @@ describe("the decision of the notification service", () => {
   const second = (service: { presence: { set: (person: string, report: { clientId: string; visible: boolean; focusedSessionId: string | null }) => void } }) => service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: null });
   const cases: { name: string; expected: NoticeDecision; run: (s: ReturnType<typeof setup>) => Promise<void> }[] = [
     { name: "a new finished turn is delivered", expected: NoticeDecision.Delivered, run: async ({ service }) => { second(service); await service.handleEvent(ended("completed", "s1")); } },
-    { name: "a focused session is skipped", expected: NoticeDecision.SkippedFocused, run: async ({ service }) => { service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: "s1" }); await service.handleEvent(ended("completed", "s1")); } },
-    { name: "a second finished turn inside the window is skipped", expected: NoticeDecision.SkippedCoalesced, run: async ({ service }) => { await service.handleEvent(ended("completed", "s1")); await service.handleEvent(ended("completed", "s2")); } },
-    { name: "an unseen repeat is skipped", expected: NoticeDecision.SkippedUnseenDuplicate, run: async ({ service }) => { await service.handleEvent(waiting("approval", "a1")); await service.handleEvent(waiting("approval", "a1")); } },
+    { name: "a focused session is skipped where its sound is not wanted while focused", expected: NoticeDecision.SkippedFocused, run: async ({ service }) => { await service.setPreferences({ [NotificationKind.TurnFinished]: { [SOUND_WHEN_FOCUSED_CHANNEL]: false } }); service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: "s1" }); await service.handleEvent(ended("completed", "s1")); } },
+    { name: "a second finished turn inside the window is skipped with the sound off", expected: NoticeDecision.SkippedCoalesced, run: async ({ service }) => { await service.setPreferences({ [NotificationKind.TurnFinished]: { [HookSound.Default]: false } }); await service.handleEvent(ended("completed", "s1")); await service.handleEvent(ended("completed", "s2")); } },
+    { name: "an unseen repeat is skipped with the sound off", expected: NoticeDecision.SkippedUnseenDuplicate, run: async ({ service }) => { await service.setPreferences({ [NotificationKind.ApprovalNeeded]: { [HookSound.Default]: false } }); await service.handleEvent(waiting("approval", "a1")); await service.handleEvent(waiting("approval", "a1")); } },
   ];
   test.each(cases)("$name", async ({ expected, run }) => {
     const seen: NoticeDecisionRecord[] = [];
@@ -142,6 +142,26 @@ describe("the notification service", () => {
     expect(repository.rows.size).toBe(0);
     await service.handleEvent(waiting("approval", "a2", "s2"));
     expect(repository.rows.size).toBe(1);
+  });
+
+  test.each([
+    ["an unread notice of the session", "s1", 10_000],
+    ["another session finishing just before", "s2", 1000],
+  ])("a finished turn is still heard despite %s, with no second entry or toast", async (_name, earlier, gap) => {
+    const { bus, repository, service, clock } = setup();
+    service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: null });
+    await service.handleEvent(ended("final_answer", earlier));
+    clock.ms += gap;
+    await service.handleEvent(ended("final_answer", "s1"));
+    expect(repository.rows.size).toBe(1);
+    expect((await published(bus))[1]?.data).toMatchObject({ os_client_id: null, sound: HookSound.Default, sound_client_id: "w1" });
+  });
+
+  test("a sub-agent's finished turn makes no turn-finished sound", async () => {
+    const { bus, service } = setup({ isSubagent: async () => true });
+    service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: null });
+    await service.handleEvent(ended("final_answer", "s1"));
+    expect((await published(bus))[0]?.data).not.toHaveProperty("sound");
   });
 
   test("sound_when_focused plays sound on the focused client while still suppressing inbox, webhook and OS toast", async () => {
@@ -303,10 +323,10 @@ describe("the notification service", () => {
     });
 
     test("another person looking at the session does not suppress this one", async () => {
-      const { bus, service } = setup({ recipients: ctx });
+      const { repository, service } = setup({ recipients: ctx });
       service.presence.set("alice", { clientId: "wa", visible: true, focusedSessionId: "s1" });
       await service.handleEvent(waiting("approval", "a1"));
-      expect((await published(bus)).map((event) => event.data["recipient_id"])).toEqual(["bob"]);
+      expect([...[...repository.recipients.values()][0]!.keys()]).toEqual(["bob"]);
     });
   });
 });

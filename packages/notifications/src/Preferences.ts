@@ -17,6 +17,8 @@ const CHANNELS = [...Object.values(ChannelId), ...HOOK_SOUND_CHANNELS, SOUND_WHE
 const lifecycle = new Set<NotificationKind>(SESSION_LIFECYCLE_NOTICES);
 const hooks = new Set<NotificationKind>(SESSION_HOOK_NOTICES);
 
+const heardWhileFocused = new Set<NotificationKind>([NotificationKind.TurnFinished, NotificationKind.TurnFailed, NotificationKind.QuestionWaiting, NotificationKind.ApprovalNeeded]);
+
 export function defaultPreferences(): NotificationPreferences {
   return Object.fromEntries(KINDS.map((kind) => [kind, {
     [ChannelId.Inbox]: !lifecycle.has(kind),
@@ -26,7 +28,7 @@ export function defaultPreferences(): NotificationPreferences {
     [HookSound.Chime]: false,
     [HookSound.Bell]: false,
     [HookSound.Custom]: false,
-    [SOUND_WHEN_FOCUSED_CHANNEL]: false,
+    [SOUND_WHEN_FOCUSED_CHANNEL]: heardWhileFocused.has(kind),
   }])) as NotificationPreferences;
 }
 

@@ -472,7 +472,7 @@ import type { ChangeGap, ChangesOptions, DomainChange } from "./methods/Changes"
 import { eventsView, readEventsOf } from "./methods/Events";
 import { logClientEvents } from "./methods/ClientLog";
 import type { ClientLogInput } from "./methods/ClientLog";
-import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditFor, dismissOf, filePreferences, listNotificationsOf, markSeenOf, mergePreferences, startNotificationService, watchPresenceFor } from "./methods/Notifications";
+import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditFor, dismissOf, filePreferences, listNotificationsOf, markSeenOf, markSessionNoticesSeenOf, mergePreferences, startNotificationService, watchPresenceFor } from "./methods/Notifications";
 import type { AnswerSelfEditInput, DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, PresenceInput, PresenceWatchItem, WatchPresenceInput } from "./methods/Notifications";
 import { Presence } from "@agent-harness/notifications";
 import type { NotificationPreferences, NotificationService, PreferencesStore } from "@agent-harness/notifications";
@@ -2931,8 +2931,10 @@ class Host implements IHost {
     return listDelegateSessionsOf(this.methods(), input);
   }
 
-  markSessionSeen(input: MarkSeenInput): Promise<MarkSeenOutput> {
-    return markSessionSeenOf(this.methods(), input);
+  async markSessionSeen(input: MarkSeenInput): Promise<MarkSeenOutput> {
+    const seen = await markSessionSeenOf(this.methods(), input);
+    await markSessionNoticesSeenOf(await this.notifications(), input.caller.id, seen.sessionId);
+    return seen;
   }
 
   async listSessionAttention(input: ListAttentionInput): Promise<readonly AttentionItem[]> {

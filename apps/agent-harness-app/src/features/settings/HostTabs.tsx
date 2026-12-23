@@ -34,7 +34,6 @@ import { SessionsHeader, searchable } from "./SessionsHeader";
 import { TypeHistory, TypeSettingsEditor } from "./TypeSettingsEditor";
 import { SessionsView, viewFromAddress } from "../operations/View";
 import { ArchivedSessionsTab } from "./ArchivedSessionsTab";
-import { SessionHooksTab } from "./SessionHooksTab";
 import { messageOf } from "../../lib/Errors";
 import { show } from "../../lib/Json";
 import { useHashPath } from "../../router/Router";
@@ -314,15 +313,21 @@ export function SessionTypes({ operator }: { operator: boolean }) {
   const [yaml, setYaml] = useState(false);
   const types = useSessionTypeList();
   const selected = code ?? types.data?.[0]?.code ?? null;
-  const view = operator ? viewFromAddress(address) : SessionsView.Hooks;
+  const view = viewFromAddress(address);
   const searching = query.trim() !== "" && searchable(view) && !yaml;
   const header = <SessionsHeader address={address} view={view} operator={operator} query={query} onQuery={setQuery} yaml={yaml} onYaml={setYaml} typePicker={<TypeBar selected={selected} onSelect={setCode} />} />;
-  if (view === SessionsView.Hooks || view === SessionsView.Archived) {
+  if (!operator) {
+    return (
+      <div className="flex flex-col gap-4" aria-label="Sessions" role="region">
+        <NewSessionModelCategory />
+      </div>
+    );
+  }
+  if (view === SessionsView.Archived) {
     return (
       <div className="flex flex-col gap-4" aria-label="Sessions" role="region">
         {header}
-        {!operator ? <NewSessionModelCategory /> : null}
-        {view === SessionsView.Hooks ? <SessionHooksTab operator={operator} /> : <ArchivedSessionsTab />}
+        <ArchivedSessionsTab />
       </div>
     );
   }

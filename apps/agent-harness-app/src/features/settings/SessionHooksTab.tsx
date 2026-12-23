@@ -147,7 +147,7 @@ export function SessionHooksTab({ operator }: { operator: boolean }) {
   const saving = save.isPending || saveAll.isPending;
   const playWhenFocusedAll = preferences.data !== undefined && SESSION_HOOK_NOTICES.every((kind) => playsSoundWhenFocused(preferences.data.preferences[kind]));
   return (
-    <SettingsCategory title="Session hooks" description="Choose which events show a desktop notification or play a sound. Alerts wait until the session is out of focus unless Play when focused is enabled.">
+    <SettingsCategory title="Session hooks" description="Choose which events show a desktop notification or play a sound. Desktop notifications wait until the session is out of focus. Sounds also play while you view it where When focused is on.">
       {operator && scripts.data?.available ? <p className="px-1 text-sm text-muted-foreground">Scripts run on this host and receive event IDs and status as JSON on standard input.</p> : null}
       {operator && (scripts.isError || scripts.data?.available === false) ? <p className="px-1 text-sm text-muted-foreground">Script settings are unavailable on this host.</p> : null}
       {preferences.isPending ? <p role="status">Loading session hooks…</p> : null}

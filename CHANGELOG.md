@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed **hook sounds** follow only their own settings: an unread or merged notice no longer silences them, **When focused** is on by default for finished and failed turns, questions and approvals, a sub-agent's finished turn makes no finished-turn sound, and viewing a session marks its notices read. **Hooks** moved to **Settings > Hooks** (`?tab=hooks`; `?tab=session-hooks` still opens it).
+
 - Added **preview from attachment pills** (app): pressing an image or file pill in the text of a sent or queued message opens the attachment viewer.
 
 - Fixed **attachments of queued messages** (app): the queue card draws attachment tokens as pills with the file previews, and editing a queued message shows its attachments in the composer.

@@ -23,9 +23,9 @@ describe("the header that stays at the top of the Sessions settings", () => {
     expect(SETTINGS_VIEWS).toEqual(SESSIONS_VIEWS.filter((view) => SETTINGS_VIEWS.includes(view)));
   });
 
-  test("lists a tab per operation after General, then Hooks and Archived", () => {
+  test("lists a tab per operation after General, then Archived", () => {
     const html = header(SessionsView.General);
-    const order = ["General", "Title", "Decisions", "Memory", "Summaries", "Compaction", "Catalogue", "Hooks", "Archived"].map((label) => html.indexOf(`aria-label="${label}"`));
+    const order = ["General", "Title", "Decisions", "Memory", "Summaries", "Compaction", "Catalogue", "Archived"].map((label) => html.indexOf(`aria-label="${label}"`));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
@@ -38,7 +38,6 @@ describe("the header that stays at the top of the Sessions settings", () => {
     [SessionsView.Title, true],
     [SessionsView.Decisions, true],
     [SessionsView.Catalogue, true],
-    [SessionsView.Hooks, false],
     [SessionsView.Archived, false],
   ])("the search box, the type picker and the YAML switch on %s: %s", (view, shown) => {
     expect(searchable(view)).toBe(shown);

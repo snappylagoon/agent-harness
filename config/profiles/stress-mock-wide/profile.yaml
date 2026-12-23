@@ -1,0 +1,3 @@
+# Profile "stress-mock-wide": for the stress test only. No network, no cost: the mock model `stress` answers from scripts. The wide variant raises the model-stream and running-delegate caps to 64.
+# docs/MODELS.md, "Stress profiles".
+default_model: stress:mock

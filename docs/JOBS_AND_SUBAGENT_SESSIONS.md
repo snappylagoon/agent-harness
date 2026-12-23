@@ -260,7 +260,7 @@ Sub-agents run in the host process. Two limits keep them from starving the API (
 
 | Limit | Default | Over the limit |
 |---|---|---|
-| Delegates running per chat (`limits.maxRunningDelegates`) | 3 | the child session exists, its turn is `pending`; it starts when a place frees, first in, first out |
+| Delegates running per chat (`limits.maxRunningDelegates`) | 3 (a process default; only a stress-test plugin raises it with `setDefaultRunningDelegates`) | the child session exists, its turn is `pending`; it starts when a place frees, first in, first out |
 | Model streams open in the host | 4 | the model call waits for a place |
 
 A slot is `pending`, then `held`, then `released`. A stop while `pending` ends the wait and holds nothing; a second release does nothing. More than 20 waiting delegates in one chat: the call is refused with `delegate_cap_reached`. The waits and the running counts are lines of the host log (`job_start`, `job_end`).

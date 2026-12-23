@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ToolView } from "../../feed/Reducer";
+import { PermissionChoice, permissionModeOf } from "./PermissionMode";
 import { asArray, asDict, asString } from "../../lib/Json";
 import { QUESTION_TOOL } from "./ComposerContextMenuAsk";
 
@@ -14,7 +16,31 @@ export function TurnPartToolApproval({ tool }: { readonly tool: ToolView }): Rea
   if (tool.status === "denied") {
     return <p className={NOTE} data-ask-summary="approval">{tool.reason === null ? "Denied." : `Denied: ${tool.reason}`}</p>;
   }
-  return tool.decidedBy === null ? null : <p className={NOTE} data-ask-summary="approval">{`Approved by ${tool.decidedBy}.`}</p>;
+  return null;
+}
+
+/** Who let the call run, shown as the icon of the matching permission mode. */
+const choiceOfDecider = (by: string): PermissionChoice => {
+  if (by === "mode:bypass_permissions") return PermissionChoice.FullAccess;
+  // Rules, hooks, policies and the model check are prefixed or "policy"; anything else is a person.
+  return by === "policy" || by.includes(":") ? PermissionChoice.AutoDecide : PermissionChoice.Ask;
+};
+
+export function ToolApprovalIcon({ tool }: { readonly tool: ToolView }): ReactNode {
+  if (tool.name === QUESTION_TOOL || tool.status === "awaiting_approval" || tool.status === "denied" || tool.decidedBy === null) {
+    return null;
+  }
+  const choice = choiceOfDecider(tool.decidedBy);
+  const Icon = permissionModeOf(choice).icon;
+  const label = `Approved by ${tool.decidedBy}.`;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span role="img" aria-label={label} data-ask-summary="approval" data-permission-mode={choice} className="flex shrink-0 items-center" />}>
+        <Icon className="size-3.5" />
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
 }
 
 type Answered = { readonly question: string; readonly line: string };

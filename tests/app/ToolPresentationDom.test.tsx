@@ -122,3 +122,28 @@ test("a finished tool row keeps the tool name, not the input, even when it asked
   const view = render(<ToolTrace tool={presentationTool({ name: "file_read", input: { path: "src/app.ts" }, output: "x", status: "succeeded" })} />);
   expect(view.container.querySelector('[data-slot="trace-title"]')!.textContent).toBe("Ran file_read");
 });
+
+test.each([
+  ["mode:bypass_permissions", "full_access", "file_read"],
+  ["policy:full_folder", "auto_decide", "file_read"],
+  ["auto:classifier", "auto_decide", "file_read"],
+  ["demo-user", "ask", "file_read"],
+  ["mode:bypass_permissions", "full_access", "agent_message"],
+] as const)("an approved tool (%s, %s) puts the permission icon at the end of the label, before the chevron, and omits the trailing line", (decidedBy, mode, name) => {
+  const view = render(<ToolTrace tool={presentationTool({ name, input: {}, output: "x", status: "succeeded", decidedBy })} />);
+  fireEvent.click(view.getByRole("button"));
+  const trigger = view.container.querySelector('[data-slot="trace-collapsible-trigger"]')!;
+  const line = trigger.querySelector('[data-slot="trace-line"]')!;
+  const badge = line.querySelector('[data-ask-summary="approval"]')!;
+  expect(badge.getAttribute("data-permission-mode")).toBe(mode);
+  expect(badge.getAttribute("aria-label")).toBe(`Approved by ${decidedBy}.`);
+  expect(badge.previousElementSibling?.getAttribute("data-slot")).toBe("trace-title");
+  if (name === "agent_message") {
+    expect(badge.nextElementSibling?.getAttribute("data-slot")).toBe("trace-icon");
+  } else {
+    expect(line.lastElementChild).toBe(badge);
+    expect(trigger.lastElementChild?.getAttribute("data-slot")).toBe("trace-icon");
+  }
+  expect(view.container.querySelector('[data-slot="trace-collapsible-content"] [data-ask-summary="approval"]')).toBeNull();
+});
+

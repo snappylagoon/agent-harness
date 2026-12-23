@@ -44,7 +44,7 @@ import { openedTerminal } from "../terminal/OpenedTerminal";
 import { TerminalCard } from "../terminal/TerminalCard";
 import { workOf } from "../../feed/TurnWork";
 import { WorkLayout } from "./WorkDrawer";
-import { TurnPartToolApproval, TurnPartToolQuestion } from "./TurnPartToolAsks";
+import { ToolApprovalIcon, TurnPartToolApproval, TurnPartToolQuestion } from "./TurnPartToolAsks";
 import { MessageAttachmentCard } from "../attachments/MessageAttachmentCard";
 import type { MessageAttachment } from "../attachments/MessageAttachments";
 
@@ -172,6 +172,7 @@ export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure, recip
           <TraceLine status={agentCall && failed ? undefined : line.status} title={starting ? base : undefined}>
             <TraceIcon data-tool-icon={iconKind}><Icon /></TraceIcon>
             <TraceTitle>{title}</TraceTitle>
+            <ToolApprovalIcon tool={tool} />
             {agentCall ? <TraceChevron /> : null}
           </TraceLine>
         </TraceCollapsibleTrigger>

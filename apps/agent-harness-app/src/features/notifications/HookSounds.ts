@@ -5,13 +5,13 @@ import { native } from "../../native/Native";
 
 let audio: AudioContext | undefined;
 
-const questionAndApproval = new URL("../../assets/hook-sounds/question-and-approval.mp3", import.meta.url);
+const questionAndApproval = new URL("../../assets/hook-sounds/subagent-finished.mp3", import.meta.url);
 const bundledSounds: Record<DefaultSoundNotice, URL> = {
   [NotificationKind.QuestionWaiting]: questionAndApproval,
   [NotificationKind.ApprovalNeeded]: questionAndApproval,
   [NotificationKind.TurnFinished]: new URL("../../assets/hook-sounds/turn-finished.mp3", import.meta.url),
   [NotificationKind.TurnFailed]: new URL("../../assets/hook-sounds/turn-failed.mp3", import.meta.url),
-  [NotificationKind.SubagentFinished]: new URL("../../assets/hook-sounds/subagent-finished.mp3", import.meta.url),
+  [NotificationKind.SubagentFinished]: new URL("../../assets/hook-sounds/question-and-approval.mp3", import.meta.url),
 };
 
 export async function unlockHookSounds(): Promise<void> {

@@ -39,12 +39,12 @@ impl Notice {
     fn default_audio(self) -> Option<&'static [u8]> {
         Some(match self {
             Self::QuestionWaiting | Self::ApprovalNeeded => {
-                include_bytes!("../../src/assets/hook-sounds/question-and-approval.mp3")
+                include_bytes!("../../src/assets/hook-sounds/subagent-finished.mp3")
             }
             Self::TurnFinished => include_bytes!("../../src/assets/hook-sounds/turn-finished.mp3"),
             Self::TurnFailed => include_bytes!("../../src/assets/hook-sounds/turn-failed.mp3"),
             Self::SubagentFinished => {
-                include_bytes!("../../src/assets/hook-sounds/subagent-finished.mp3")
+                include_bytes!("../../src/assets/hook-sounds/question-and-approval.mp3")
             }
             _ => return None,
         })

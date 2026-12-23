@@ -21,7 +21,7 @@ export const PANE_ICON: Readonly<Record<PaneKind, LucideIcon>> = {
 export const COUNCIL_ICON: LucideIcon = UsersIcon;
 
 export const ROLE_ICON: Readonly<Record<AgentRole, LucideIcon>> = {
-  [AgentRole.Assistant]: RobotArmIcon,
+  [AgentRole.Assistant]: BotIcon,
   [AgentRole.Builder]: HammerIcon,
   [AgentRole.Explorer]: CompassIcon,
   [AgentRole.Reviewer]: ScanSearchIcon,

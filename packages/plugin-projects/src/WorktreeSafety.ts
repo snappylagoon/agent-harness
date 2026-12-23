@@ -3,8 +3,8 @@ import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix, win32 } from "node:path";
 
-import { runGit } from "./Git";
-import type { GitRunner } from "./Git";
+import { runGitAsync } from "./GitAsync";
+import type { GitRunnerLike } from "./GitAsync";
 import { sanitizeBranchName } from "./Worktrees";
 
 export const ProtectedPathReason = {
@@ -54,7 +54,7 @@ export const AT_RISK_LIMIT = 200;
 const DEFAULT_DEADLINE_MS = 8000;
 
 export type AtRiskOptions = {
-  readonly git?: GitRunner;
+  readonly git?: GitRunnerLike;
   readonly deadlineMs?: number;
   readonly now?: () => number;
   readonly skipDirs?: readonly string[];
@@ -66,12 +66,12 @@ function hashOf(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-export function atRiskFiles(worktreePath: string, mainCheckoutPath: string, options: AtRiskOptions = {}): AtRiskResult {
-  const git = options.git ?? runGit;
+export async function atRiskFiles(worktreePath: string, mainCheckoutPath: string, options: AtRiskOptions = {}): Promise<AtRiskResult> {
+  const git = options.git ?? runGitAsync;
   const now = options.now ?? (() => Date.now());
   const skip = new Set(options.skipDirs ?? ["node_modules", "dist", "target"]);
   const stopAt = now() + (options.deadlineMs ?? DEFAULT_DEADLINE_MS);
-  const listed = git(["-c", "core.quotepath=false", "ls-files", "--others", "--ignored", "--exclude-standard"], worktreePath);
+  const listed = await git(["-c", "core.quotepath=false", "ls-files", "--others", "--ignored", "--exclude-standard"], worktreePath);
   const names = listed.split("\n").map((line) => line.trim()).filter((line) => line !== "").sort();
   const files: string[] = [];
   for (const name of names) {
@@ -104,13 +104,13 @@ function sameCopy(mine: string, size: number, theirs: string): boolean {
   }
 }
 
-export function preserveDetachedHead(repoPath: string, worktreePath: string, name: string, git: GitRunner = runGit): string | null {
-  if (git(["rev-parse", "--abbrev-ref", "HEAD"], worktreePath) !== "HEAD") return null;
-  const commit = git(["rev-parse", "HEAD"], worktreePath);
+export async function preserveDetachedHead(repoPath: string, worktreePath: string, name: string, git: GitRunnerLike = runGitAsync): Promise<string | null> {
+  if ((await git(["rev-parse", "--abbrev-ref", "HEAD"], worktreePath)) !== "HEAD") return null;
+  const commit = await git(["rev-parse", "HEAD"], worktreePath);
   const base = `preserved/${sanitizeBranchName(name)}`;
-  const taken = new Set(git(["branch", "--list", "--format=%(refname:short)", `${base}*`], repoPath).split("\n").map((l) => l.trim()));
+  const taken = new Set((await git(["branch", "--list", "--format=%(refname:short)", `${base}*`], repoPath)).split("\n").map((l) => l.trim()));
   let branch = base;
   for (let n = 2; taken.has(branch); n += 1) branch = `${base}-${n}`;
-  git(["branch", branch, commit], repoPath);
+  await git(["branch", branch, commit], repoPath);
   return branch;
 }

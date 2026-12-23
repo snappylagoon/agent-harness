@@ -2,7 +2,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { AiErrorCode, PROJECTS_ENV } from "@agent-harness/core";
 import type { AiCaller, ProjectRole } from "@agent-harness/core";
-import { runGitAsync, type GitRunner } from "@agent-harness/plugin-projects";
+import { Coalescer } from "@agent-harness/core/Coalesce";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { liveRedactor, scrubPatterns } from "@agent-harness/plugin-secrets";
 import type { ProjectContextKind } from "@agent-harness/protocol/ProjectContextKind";
@@ -43,12 +43,8 @@ function approvalsOf(host: ProjectsHost): ISetupApprovalStore {
   return store;
 }
 
-function syncGitOf(host: ProjectsHost): GitRunner | undefined {
-  return host.projectsGit === runGitAsync ? undefined : (host.projectsGit as GitRunner);
-}
-
 async function run<T>(host: ProjectsHost, work: (service: ProjectService) => Promise<T>): Promise<T> {
-  return await host.withEnv((env) => work(new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: syncGitOf(host) })));
+  return await host.withEnv((env) => work(new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit })));
 }
 
 export type CallerInput = { readonly caller: AiCaller };
@@ -160,25 +156,51 @@ async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorks
 }
 
 function workspaceServiceOf(host: ProjectsHost, env: { readonly uow: ISessionUnitOfWork; readonly hooks: ProjectWorkspaceServiceOptions["hooks"] }): ProjectWorkspaceService {
-  const git = syncGitOf(host);
+  const git = host.projectsGit;
   const access = liveAccess(host.kernel.root);
   const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: git });
   const publish: TaskFolderPublish = (kind, data) => publishHostEvent(host, TASK_FOLDER_EVENT[kind], data.project_id, { ...data });
-  return new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, approvals: approvalsOf(host), publish, scanner: worktreeWatchOf(host).scanner, ...(git === undefined ? {} : { runGit: git }) });
+  return new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, approvals: approvalsOf(host), publish, scanner: worktreeWatchOf(host).scanner, runGit: git });
+}
+
+/** Concurrent identical list and status reads share one load; a result is kept this long. */
+export const WORKSPACE_READ_TTL_MS = 3_000;
+
+type ReadCaches = { readonly list: Coalescer<WorkspaceState[]>; readonly status: Coalescer<WorkspaceStatusView[]> };
+const readCaches = new WeakMap<object, ReadCaches>();
+function readCachesOf(host: object): ReadCaches {
+  let caches = readCaches.get(host);
+  if (caches === undefined) {
+    caches = { list: new Coalescer(WORKSPACE_READ_TTL_MS), status: new Coalescer(WORKSPACE_READ_TTL_MS) };
+    readCaches.set(host, caches);
+  }
+  return caches;
+}
+const readKey = (caller: AiCaller, projectId: string, rest = ""): string => `${projectId}\u0000${caller.id}\u0000${rest}`;
+function forgetReads(host: object, projectId: string): void {
+  const caches = readCaches.get(host);
+  caches?.list.invalidate(`${projectId}\u0000`);
+  caches?.status.invalidate(`${projectId}\u0000`);
 }
 
 export async function hostCreateProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated> {
   const { caller, projectId, ...rest } = input;
   const created = await runWorkspaces(host, (service) => service.create(caller, projectId, rest));
+  forgetReads(host, projectId);
   statusServiceOf(host).created(projectId, created);
   return created;
 }
 
 export async function hostProjectWorkspaceStatus(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name?: string | undefined; readonly refresh?: boolean | undefined }): Promise<WorkspaceStatusView[]> {
-  return await statusServiceOf(host).status(input);
+  if (input.refresh === true) return await statusServiceOf(host).status(input);
+  return await readCachesOf(host).status.get(readKey(input.caller, input.projectId, input.name ?? ""), async () => await statusServiceOf(host).status(input));
 }
 
 export async function hostListProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
+  return await readCachesOf(host).list.get(readKey(input.caller, input.projectId), async () => await loadProjectWorkspaces(host, input));
+}
+
+async function loadProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
   const { service, plan } = await host.withEnv(async (env) => {
     const one = workspaceServiceOf(host, env);
     return { service: one, plan: await one.listPlan(input.caller, input.projectId) };
@@ -208,6 +230,7 @@ export async function hostListWorkspaceLineage(host: ProjectsHost, input: Caller
 export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<WorkspaceRemoved> {
   const removed = await runWorkspaces(host, (service) => service.remove(input.caller, input.projectId, input.name, { force: input.force }));
   statusServiceOf(host).removed(input.projectId, input.name);
+  forgetReads(host, input.projectId);
   return removed;
 }
 
@@ -216,7 +239,9 @@ export async function hostApproveProjectWorkspaceSetup(host: ProjectsHost, input
 }
 
 export async function hostRecreateProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated> {
-  return await runWorkspaces(host, (service) => service.recreate(input.caller, input.projectId, input.name));
+  const made = await runWorkspaces(host, (service) => service.recreate(input.caller, input.projectId, input.name));
+  forgetReads(host, input.projectId);
+  return made;
 }
 
 export async function hostUnbindSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<SessionProjectView> {

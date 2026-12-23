@@ -6,7 +6,7 @@ import { AiErrorCode, LineageKind, LineageOrigin, sessionIdOfConversation } from
 import type { AiCaller } from "@agent-harness/core";
 import { AiToolAccess, AiToolErrorKind, aiToolError } from "@agent-harness/agent";
 import type { AiToolError, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { OWNER_ONLY } from "./Access";
 import type { IAccessPolicy } from "./Access";
 import { SessionNotFound, SessionRefused } from "./Errors";
@@ -42,7 +42,7 @@ export type WorktreeToolsInit = {
   readonly tenant?: string | (() => string);
   readonly policy?: IAccessPolicy;
   readonly projectsBase: string | (() => string);
-  readonly runGit?: GitRunner;
+  readonly runGit?: GitRunnerLike;
   readonly scrub?: (text: string) => string;
   readonly timeoutSeconds?: number;
 };

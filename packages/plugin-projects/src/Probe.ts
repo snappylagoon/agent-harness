@@ -1,14 +1,9 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 
-import { GitError, GitErrorCode, normalizePath, runGit as defaultRunGit } from "./Git";
-import type { GitRunner } from "./Git";
+import { GitError, GitErrorCode, normalizePath } from "./Git";
+import { runGitAsync } from "./GitAsync";
 import type { GitRunnerLike } from "./GitAsync";
-
-export interface IProbeOptions {
-  readonly timeoutMs?: number;
-  readonly runGit?: GitRunner;
-}
 
 export type ProbeResult =
   | { readonly kind: "repo"; readonly root: string; readonly branch: string | null; readonly defaultBranch: string | null; readonly linkedWorktree: boolean; readonly mainCheckout: string | null }
@@ -50,37 +45,8 @@ function failureResult(error: unknown, path: string): ProbeResult {
   return { kind: "indeterminate", marker: markerAbove(path), why: missing ? IndeterminateWhy.NotFound : IndeterminateWhy.TimedOut };
 }
 
-export function probeGit(path: string, options: IProbeOptions = {}): ProbeResult {
-  const run = options.runGit ?? defaultRunGit;
-  const git = (args: readonly string[]): string => run(args, path, { timeoutMs: options.timeoutMs ?? 5_000 });
-  const attempt = (args: readonly string[]): string | null => {
-    try {
-      return git(args);
-    } catch {
-      return null;
-    }
-  };
-  try {
-    const [inside, bare] = git(["rev-parse", "--is-inside-work-tree", "--is-bare-repository"]).split(/\r?\n/);
-    if (inside !== "true") return { kind: "not-repo", bare: bare === "true" };
-    const [root = "", common = "", gitDir = ""] = git(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--git-dir"]).split(/\r?\n/);
-    const born = attempt(["rev-parse", "--verify", "-q", "HEAD"]) !== null;
-    const branch = born ? attempt(["symbolic-ref", "--short", "-q", "HEAD"]) || null : null;
-    const originHead = attempt(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]);
-    let defaultBranch = originHead ? originHead.replace(/^origin\//, "") : null;
-    if (defaultBranch === null) {
-      const configured = attempt(["config", "--get", "init.defaultBranch"]);
-      const candidates = [...(configured ? [configured] : []), "main", "master"];
-      defaultBranch = candidates.find((name) => attempt(["rev-parse", "--verify", "-q", `refs/heads/${name}`]) !== null) ?? null;
-    }
-    return repoResult(common, gitDir, root, branch, defaultBranch);
-  } catch (error) {
-    return failureResult(error, path);
-  }
-}
-
 export async function probeGitAsync(path: string, options: IProbeAsyncOptions = {}): Promise<ProbeResult> {
-  const run: GitRunnerLike = options.runGit ?? defaultRunGit;
+  const run: GitRunnerLike = options.runGit ?? runGitAsync;
   const git = async (args: readonly string[]): Promise<string> => await run(args, path, { timeoutMs: options.timeoutMs ?? 5_000 });
   const attempt = async (args: readonly string[]): Promise<string | null> => {
     try {

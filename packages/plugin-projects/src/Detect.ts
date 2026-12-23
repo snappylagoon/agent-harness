@@ -5,26 +5,26 @@ import { ProjectRepoKind } from "@agent-harness/core";
 
 import { existsSync } from "node:fs";
 
-import { runGit as defaultRunGit } from "./Git";
-import type { GitRunner } from "./Git";
-import { probeGit } from "./Probe";
+import { runGitAsync } from "./GitAsync";
+import type { GitRunnerLike } from "./GitAsync";
+import { probeGitAsync } from "./Probe";
 import { parseRemoteUrl, readRemotes } from "./Remotes";
 
 export interface IProjectTypesOptions {
-  readonly runGit?: GitRunner;
+  readonly runGit?: GitRunnerLike;
 }
 
 const CODING_PRIORITY = 10;
 const FOLDER_PRIORITY = 1000;
 
-export function codingType(runGit: GitRunner = defaultRunGit): IProjectTypeEntry {
+export function codingType(runGit: GitRunnerLike = runGitAsync): IProjectTypeEntry {
   return {
     priority: CODING_PRIORITY,
-    detect(path) {
-      const probe = probeGit(path, { runGit });
+    async detect(path) {
+      const probe = await probeGitAsync(path, { runGit });
       if (probe.kind === "error") throw new Error(probe.message);
       if (probe.kind !== "repo") return null;
-      const remotes = readRemotes(probe.root, runGit).map((remote) => {
+      const remotes = (await readRemotes(probe.root, runGit)).map((remote) => {
         const parsed = remote.parsed ?? parseRemoteUrl(remote.url);
         return { name: remote.name, url: remote.url, host: parsed?.host ?? null, owner: parsed?.owner ?? null, repo: parsed?.repo ?? null, forge: parsed?.forge ?? null };
       });

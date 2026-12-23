@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { GitError, normalizePath } from "@agent-harness/plugin-projects/Git";
-import { branchOfHead, probeOrMarker, readMarker, remotesOfConfig } from "@agent-harness/plugin-projects/Marker";
+import { branchOfHead, probeOrMarkerAsync, readMarker, remotesOfConfig } from "@agent-harness/plugin-projects/Marker";
 
 
 let base = "";
@@ -37,7 +37,7 @@ beforeAll(() => {
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 
 describe("readMarker", () => {
-  test("a plain repo: branch, default branch and remotes (origin first, forge by host)", () => {
+  test("a plain repo: branch, default branch and remotes (origin first, forge by host)", async () => {
     const repo = readMarker(at("repo"))!;
     expect([repo.branch, repo.defaultBranch, repo.linkedWorktree, repo.mainCheckout]).toEqual(["feat/x", "main", false, null]);
     expect(repo.remotes.map((r) => [r.name, r.parsed?.host, r.parsed?.owner, r.parsed?.repo, r.parsed?.forge ?? null])).toEqual([
@@ -46,11 +46,11 @@ describe("readMarker", () => {
     ]);
   });
 
-  test("a detached HEAD has no branch", () => {
+  test("a detached HEAD has no branch", async () => {
     expect(readMarker(at("detached"))).toMatchObject({ branch: null, defaultBranch: null, remotes: [] });
   });
 
-  test("a linked worktree follows gitdir and commondir to the main checkout and its config", () => {
+  test("a linked worktree follows gitdir and commondir to the main checkout and its config", async () => {
     const side = readMarker(at("side"))!;
     expect(side.branch).toBe("side");
     expect(side.linkedWorktree).toBe(true);
@@ -58,11 +58,11 @@ describe("readMarker", () => {
     expect(side.remotes.map((r) => [r.name, r.parsed?.forge])).toEqual([["origin", "gitlab"]]);
   });
 
-  test.each([["corrupt"], ["empty"]])("a %s config gives no remotes and the repo is still read", (name) => {
+  test.each([["corrupt"], ["empty"]])("a %s config gives no remotes and the repo is still read", async (name) => {
     expect(readMarker(at(name))).toMatchObject({ branch: "main", remotes: [] });
   });
 
-  test.each([["hollow"], ["dangling"], ["garbage"], ["missing"]])("%s is not a repo", (name) => {
+  test.each([["hollow"], ["dangling"], ["garbage"], ["missing"]])("%s is not a repo", async (name) => {
     expect(readMarker(at(name))).toBeNull();
   });
 });
@@ -74,7 +74,7 @@ describe("the text readers", () => {
     ["ref: refs/tags/v1", null],
     ["0123456789abcdef0123456789abcdef01234567", null],
     ["", null],
-  ])("HEAD %j is branch %j", (head, branch) => {
+  ])("HEAD %j is branch %j", async (head, branch) => {
     expect(branchOfHead(head)).toBe(branch);
   });
 
@@ -84,14 +84,14 @@ describe("the text readers", () => {
     ["a remote without a url", '[remote "o"]\nfetch = x\n', []],
     ["a second url of the same remote is ignored", '[remote "o"]\nurl = https://github.com/a/b\nurl = https://gitlab.com/a/b\n', [["o", "github"]]],
     ["a url outside a remote section", '[core]\nurl = https://github.com/a/b\n', []],
-  ])("%s", (_name, config, expected) => {
+  ])("%s", async (_name, config, expected) => {
     const remotes = remotesOfConfig(config);
     expect(remotes.map((r) => [r.name, r.parsed?.forge])).toEqual(expected as never);
     expect(remotes.every((r) => !r.url.includes("tok@"))).toBe(true);
   });
 });
 
-describe("probeOrMarker with a git that cannot answer", () => {
+describe("probeOrMarkerAsync with a git that cannot answer", () => {
   const failing = (message: string, timedOut = false) => () => {
     throw new GitError(message, [], timedOut);
   };
@@ -100,20 +100,20 @@ describe("probeOrMarker with a git that cannot answer", () => {
     ["git is not on PATH", failing("spawn git ENOENT")],
     ["a timeout", failing("timed out", true)],
     ["dubious ownership", failing("fatal: detected dubious ownership in repository")],
-  ])("%s: the repo is read from the files, with a warning", (_name, runGit) => {
-    const found = probeOrMarker(at("repo"), { runGit });
+  ])("%s: the repo is read from the files, with a warning", async (_name, runGit) => {
+    const found = await probeOrMarkerAsync(at("repo"), { runGit });
     expect(found.via).toBe("marker");
     expect(found.probe).toMatchObject({ kind: "repo", branch: "feat/x" });
     expect(found.warning).toContain("git could not be run");
   });
 
-  test("a subfolder of the repo finds the .git above", () => {
+  test("a subfolder of the repo finds the .git above", async () => {
     mkdirSync(at("repo/src/deep"), { recursive: true });
-    expect(probeOrMarker(at("repo/src/deep"), { runGit: failing("spawn git ENOENT") }).probe).toMatchObject({ kind: "repo", root: resolve(at("repo")) });
+    expect((await probeOrMarkerAsync(at("repo/src/deep"), { runGit: failing("spawn git ENOENT") })).probe).toMatchObject({ kind: "repo", root: resolve(at("repo")) });
   });
 
-  test("not-repo is final, and a folder with no readable .git stays as the probe said", () => {
-    expect(probeOrMarker(at("repo"), { runGit: failing("fatal: not a git repository") })).toMatchObject({ via: "git", probe: { kind: "not-repo" } });
-    expect(probeOrMarker(at("hollow"), { runGit: failing("timed out", true) })).toMatchObject({ via: "git", warning: null, probe: { kind: "indeterminate" } });
+  test("not-repo is final, and a folder with no readable .git stays as the probe said", async () => {
+    expect(await probeOrMarkerAsync(at("repo"), { runGit: failing("fatal: not a git repository") })).toMatchObject({ via: "git", probe: { kind: "not-repo" } });
+    expect(await probeOrMarkerAsync(at("hollow"), { runGit: failing("timed out", true) })).toMatchObject({ via: "git", warning: null, probe: { kind: "indeterminate" } });
   });
 });

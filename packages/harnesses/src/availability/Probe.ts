@@ -1,4 +1,5 @@
 import { resolveExecutable } from "./Executable";
+import { syncCall } from "@agent-harness/core/SyncCalls";
 export { resolveExecutable } from "./Executable";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core";
 import { antigravityRuntime } from "../acp/AntigravityRuntime";
@@ -50,7 +51,7 @@ export function minimalEnv(parent: Record<string, string | undefined>, path?: st
 function killTree(proc: { readonly pid: number; kill(): void }): void {
   if (process.platform === "win32") {
     try {
-      Bun.spawnSync(["taskkill", "/T", "/F", "/PID", String(proc.pid)], { windowsHide: true, stdout: "ignore", stderr: "ignore" });
+      syncCall("taskkill", () => Bun.spawnSync(["taskkill", "/T", "/F", "/PID", String(proc.pid)], { windowsHide: true, stdout: "ignore", stderr: "ignore", timeout: 5_000 }));
       return;
     } catch {
     }

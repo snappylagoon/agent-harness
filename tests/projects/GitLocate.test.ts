@@ -9,7 +9,7 @@ import {
   GitError,
   GitErrorCode,
   locateGit,
-  probeOrMarker,
+  probeOrMarkerAsync,
   resetGitBackoff,
   runGit,
   scanWorktrees,
@@ -35,7 +35,7 @@ describe("locateGit", () => {
     ["other platform, usual folder", { env: {}, platform: "linux", which: none, exists: (p) => p === "/usr/local/bin/git" }, "/usr/local/bin/git"],
     ["other platform, nothing", { env: {}, platform: "linux", which: none, exists: () => false }, null],
   ];
-  test.each(cases)("%s", (_name, options, expected) => {
+  test.each(cases)("%s", async (_name, options, expected) => {
     expect(locateGit(options)).toBe(expected);
   });
 });
@@ -45,7 +45,7 @@ describe("a git that is not there", () => {
   mkdirSync(join(dir, "r", ".git"), { recursive: true });
   writeFileSync(join(dir, "r", ".git", "HEAD"), "ref: refs/heads/main\n");
 
-  test("runGit throws a typed git_not_found error, not a timeout", () => {
+  test("runGit throws a typed git_not_found error, not a timeout", async () => {
     setGitResolver(() => null);
     try {
       runGit(["status"], dir);
@@ -60,8 +60,8 @@ describe("a git that is not there", () => {
     ["not found", new GitError("git: not found", [], false, GitErrorCode.NotFound), GIT_NOT_FOUND_TEXT],
     ["timed out", new GitError("git: timed out", [], true), GIT_TIMED_OUT_TEXT],
   ];
-  test.each(wording)("the marker warning says %s apart", (_name, error, text) => {
-    const found = probeOrMarker(join(dir, "r"), { runGit: () => { throw error; } });
+  test.each(wording)("the marker warning says %s apart", async (_name, error, text) => {
+    const found = await probeOrMarkerAsync(join(dir, "r"), { runGit: () => { throw error; } });
     expect(found.warning).toBe(`git could not be run: ${text}`);
   });
 

@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { restoreFromCheckpoint } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { sessionTurnStateTerminal } from "@agent-harness/sessions";
 import { SessionConflict, SessionNotFound } from "@agent-harness/sessions/services";
 
@@ -60,17 +60,17 @@ export type TurnRestoreInput = {
   readonly turnId: string;
   readonly after: boolean;
   readonly repos: readonly string[];
-  readonly run?: GitRunner | undefined;
+  readonly run?: GitRunnerLike | undefined;
 };
 
 const STATUS: Record<string, SnapshotStatus> = { added: "added", modified: "modified", deleted: "deleted" };
 
 const conflict = (message: string, conflicts: readonly string[]): SessionConflict => new SessionConflict(AiErrorCode.TurnChangesConflict, message, { conflicts, overlap: [] });
 
-function plansOf(input: TurnRestoreInput): { readonly repo: string; readonly from: string; readonly to: string }[] {
+async function plansOf(input: TurnRestoreInput): Promise<{ readonly repo: string; readonly from: string; readonly to: string }[]> {
   const plans: { repo: string; from: string; to: string }[] = [];
   for (const repo of input.repos) {
-    const pairs = endedPairs(repo, input.sessionId, input.run === undefined ? {} : { run: input.run });
+    const pairs = await endedPairs(repo, input.sessionId, input.run === undefined ? {} : { run: input.run });
     const first = pairs.findIndex((pair) => pair.turnId === input.turnId);
     if (first >= 0) {
       const last = input.after ? pairs[pairs.length - 1]! : pairs[first]!;
@@ -95,14 +95,14 @@ export async function restoreTurns(host: TurnRestoreHost, input: TurnRestoreInpu
     state = restoreNext(state, RestoreEvent.LaterRunning);
     throw conflict("a turn after this one is still running: undo when it has ended", []);
   }
-  const plans = plansOf(input);
+  const plans = await plansOf(input);
   if (plans.length === 0) {
     throw new SessionNotFound("turn_not_found", `no changes recorded for turn ${input.turnId}`);
   }
   const options = (plan: { repo: string; from: string; to: string }) => ({ ...plan, ...(input.run === undefined ? {} : { run: input.run }) });
   const found: string[] = [];
   for (const plan of plans) {
-    const checked = restoreFromCheckpoint({ ...options(plan), dryRun: true });
+    const checked = await restoreFromCheckpoint({ ...options(plan), dryRun: true });
     if ("conflicts" in checked) {
       found.push(...checked.conflicts.map((path) => repoLabelledPath(input.repos, plan.repo, path)));
     }
@@ -113,7 +113,7 @@ export async function restoreTurns(host: TurnRestoreHost, input: TurnRestoreInpu
   }
   const undone: SnapshotChange[] = [];
   for (const plan of plans) {
-    const done = restoreFromCheckpoint(options(plan));
+    const done = await restoreFromCheckpoint(options(plan));
     if ("conflicts" in done) {
       state = restoreNext(state, RestoreEvent.Conflicts);
       throw conflict(`${done.conflicts.length} file(s) changed in ${basename(plan.repo)} while the undo ran`, done.conflicts.map((path) => repoLabelledPath(input.repos, plan.repo, path)));

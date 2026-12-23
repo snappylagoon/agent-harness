@@ -1954,7 +1954,7 @@ class Host implements IHost {
     }
     await this.snapshots?.settled(input.sessionId);
     await this.snapshots?.remove(input.sessionId);
-    removeTurnCheckpoints(tracked.repos, input.sessionId);
+    await removeTurnCheckpoints(tracked.repos, input.sessionId);
     await this.withEnv((env) => releaseFileBlobs(env, output.fileBlobs));
     return output;
   }

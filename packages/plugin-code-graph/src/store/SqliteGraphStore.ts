@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { syncCall } from "@agent-harness/core/SyncCalls";
 import {
   existsSync,
   mkdirSync,
@@ -103,12 +104,12 @@ export function gitCheckoutIdentity(rootPath: string): GitCheckoutIdentity {
   const fallbackHash = sha256Hex(normalizeIdentityKey(realRoot)).slice(0, 16);
 
   try {
-    const res = spawnSync("git", ["rev-parse", "--show-toplevel", "--git-common-dir", "HEAD"], {
+    const res = syncCall("git rev-parse (graph identity)", () => spawnSync("git", ["rev-parse", "--show-toplevel", "--git-common-dir", "HEAD"], {
       cwd: realRoot,
       encoding: "utf8",
       windowsHide: true,
       timeout: 5000,
-    });
+    }));
 
     if (res.status === 0 && typeof res.stdout === "string") {
       const lines = res.stdout

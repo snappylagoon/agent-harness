@@ -92,31 +92,31 @@ describe("parseWorktreeList", () => {
 });
 
 describe("worktrees on a real repository", () => {
-  test("addWorktree creates once and a second call changes nothing", () => {
+  test("addWorktree creates once and a second call changes nothing", async () => {
     const repo = gitRepo();
     const dest = join(scratch(), "w1");
-    expect(addWorktree(repo, dest, "task-1").created).toBe(true);
-    expect(addWorktree(repo, dest, "task-1").created).toBe(false);
-    expect(worktreesByBranch(listWorktrees(repo))["task-1"]).toBeDefined();
-    expect(normalizePath(listWorktrees(repo).find((e) => e.branch === "task-1")?.path ?? "")).toBe(normalizePath(dest));
+    expect((await addWorktree(repo, dest, "task-1")).created).toBe(true);
+    expect((await addWorktree(repo, dest, "task-1")).created).toBe(false);
+    expect(worktreesByBranch(await listWorktrees(repo))["task-1"]).toBeDefined();
+    expect(normalizePath((await listWorktrees(repo)).find((e) => e.branch === "task-1")?.path ?? "")).toBe(normalizePath(dest));
   });
 
-  test("an existing branch is checked out, not recreated", () => {
+  test("an existing branch is checked out, not recreated", async () => {
     const repo = gitRepo();
     runGit(["branch", "old"], repo);
-    expect(addWorktree(repo, join(scratch(), "w2"), "old").created).toBe(true);
+    expect((await addWorktree(repo, join(scratch(), "w2"), "old")).created).toBe(true);
   });
 
-  test("status: clean, dirty and unmerged", () => {
+  test("status: clean, dirty and unmerged", async () => {
     const repo = gitRepo();
     const dest = join(scratch(), "w3");
-    addWorktree(repo, dest, "task-3");
-    expect(worktreeStatus(dest, "main")).toEqual({ branch: "task-3", dirty: false, unmerged: false });
+    await addWorktree(repo, dest, "task-3");
+    expect(await worktreeStatus(dest, "main")).toEqual({ branch: "task-3", dirty: false, unmerged: false });
     writeFileSync(join(dest, "a.txt"), "x");
-    expect(worktreeStatus(dest, "main").dirty).toBe(true);
+    expect((await worktreeStatus(dest, "main")).dirty).toBe(true);
     runGit(["add", "."], dest);
     runGit(["commit", "-q", "-m", "work"], dest);
-    expect(worktreeStatus(dest, "main")).toEqual({ branch: "task-3", dirty: false, unmerged: true });
+    expect(await worktreeStatus(dest, "main")).toEqual({ branch: "task-3", dirty: false, unmerged: true });
   });
 });
 
@@ -131,17 +131,17 @@ describe("removeWorktree", () => {
     return { calls, git };
   };
 
-  test("a folder that is gone succeeds: no remove, prune runs", () => {
+  test("a folder that is gone succeeds: no remove, prune runs", async () => {
     const { calls, git } = recorder(() => false);
-    removeWorktree("repo", join(scratch(), "gone"), true, git);
+    await removeWorktree("repo", join(scratch(), "gone"), true, git);
     expect(calls).toEqual(["worktree prune"]);
   });
 
-  test("a failed remove is rethrown: no prune", () => {
+  test("a failed remove is rethrown: no prune", async () => {
     const dest = join(scratch(), "here");
     mkdirSync(dest);
     const { calls, git } = recorder((args) => args[0] === "worktree" && args[1] === "remove");
-    expect(() => removeWorktree("repo", dest, true, git)).toThrow("git failed");
+    await expect(removeWorktree("repo", dest, true, git)).rejects.toThrow("git failed");
     expect(calls).toEqual(["worktree remove"]);
   });
 
@@ -157,20 +157,20 @@ describe("removeWorktree", () => {
         if (args[1] === "remove" && left-- > 0) throw new Error(message);
         return "";
       };
-      const run = () => removeWorktree("repo", dest, true, git, { platform, sleep: (ms) => void waits.push(ms) });
+      const run = async () => await removeWorktree("repo", dest, true, git, { platform, sleep: (ms) => void waits.push(ms) });
       return { calls, waits, run };
     };
 
-    test("is retried on Windows and succeeds on attempt 2", () => {
+    test("is retried on Windows and succeeds on attempt 2", async () => {
       const { calls, waits, run } = locked("error: Permission denied", 1, "win32");
-      run();
+      await run();
       expect(calls.filter((c) => c === "worktree remove")).toHaveLength(2);
       expect(waits).toEqual([200]);
     });
 
-    test("gives up after 3 attempts and rethrows: no prune", () => {
+    test("gives up after 3 attempts and rethrows: no prune", async () => {
       const { calls, waits, run } = locked("unable to delete 'x': Directory not empty", 9, "win32");
-      expect(run).toThrow("Directory not empty");
+      await expect(run()).rejects.toThrow("Directory not empty");
       expect(calls).toEqual(["worktree remove", "worktree remove", "worktree remove"]);
       expect(waits).toEqual([200, 400]);
     });
@@ -178,9 +178,9 @@ describe("removeWorktree", () => {
     test.each([
       ["a message that is not a lock", "git failed", "win32"],
       ["a lock message on linux", "Permission denied", "linux"],
-    ] as const)("%s is not retried", (_label, message, platform) => {
+    ] as const)("%s is not retried", async (_label, message, platform) => {
       const { calls, waits, run } = locked(message, 9, platform);
-      expect(run).toThrow(message);
+      await expect(run()).rejects.toThrow(message);
       expect(calls.filter((c) => c === "worktree remove")).toHaveLength(1);
       expect(waits).toEqual([]);
     });

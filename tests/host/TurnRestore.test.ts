@@ -65,11 +65,11 @@ function repo(name = "repo"): string {
 const put = (dir: string, path: string, text: string): void => writeFileSync(join(dir, path), text);
 const read = (dir: string, path: string): string | null => (existsSync(join(dir, path)) ? readFileSync(join(dir, path), "utf8") : null);
 
-function turn(repos: readonly string[], edit: () => void): string {
+async function turn(repos: readonly string[], edit: () => void): Promise<string> {
   const id = `r${(seq += 1)}`;
-  checkpointTurnStart(repos, sessionId, id);
+  await checkpointTurnStart(repos, sessionId, id);
   edit();
-  checkpointTurnEnd(repos, sessionId, id);
+  await checkpointTurnEnd(repos, sessionId, id);
   return id;
 }
 
@@ -103,31 +103,31 @@ describe("the states of an undo", () => {
 
 describe("the refusals", () => {
   test("a session with no task folder gets task_folder_required with empty details", async () => {
-    await expect(turnChangesUndo(hostOf([]), { ...call, turnId: "t1" })).rejects.toMatchObject({ code: AiErrorCode.TaskFolderRequired, detail: {} });
+    (await expect(turnChangesUndo(hostOf([]), { ...call, turnId: "t1" }))).rejects.toMatchObject({ code: AiErrorCode.TaskFolderRequired, detail: {} });
   });
 
   test("a turn still running refuses and nothing is written", async () => {
     const dir = repo();
-    const id = turn([dir], () => put(dir, "a.txt", "a1\n"));
-    await expect(turnChangesUndo(hostOf([dir], true), { ...call, turnId: id })).rejects.toMatchObject({ code: AiErrorCode.TurnChangesConflict, detail: { conflicts: [], overlap: [] } });
+    const id = await turn([dir], () => put(dir, "a.txt", "a1\n"));
+    (await expect(turnChangesUndo(hostOf([dir], true), { ...call, turnId: id }))).rejects.toMatchObject({ code: AiErrorCode.TurnChangesConflict, detail: { conflicts: [], overlap: [] } });
     expect(read(dir, "a.txt")).toBe("a1\n");
   });
 
   test("an unknown turn is turn_not_found", async () => {
     const dir = repo();
-    turn([dir], () => put(dir, "a.txt", "a1\n"));
-    await expect(turnChangesUndo(hostOf([dir]), { ...call, turnId: "nope" })).rejects.toMatchObject({ code: "turn_not_found" });
+    await turn([dir], () => put(dir, "a.txt", "a1\n"));
+    (await expect(turnChangesUndo(hostOf([dir]), { ...call, turnId: "nope" }))).rejects.toMatchObject({ code: "turn_not_found" });
   });
 
   test("a file changed in one repo since refuses and nothing is written in any repo", async () => {
     const front = repo("front");
     const back = repo("back");
-    const id = turn([front, back], () => {
+    const id = await turn([front, back], () => {
       put(front, "a.txt", "f1\n");
       put(back, "a.txt", "b1\n");
     });
     put(back, "a.txt", "mine\n");
-    await expect(turnChangesUndo(hostOf([front, back]), { ...call, turnId: id })).rejects.toMatchObject({
+    (await expect(turnChangesUndo(hostOf([front, back]), { ...call, turnId: id }))).rejects.toMatchObject({
       code: AiErrorCode.TurnChangesConflict,
       detail: { conflicts: ["back/a.txt"], overlap: [] },
     });
@@ -142,7 +142,7 @@ describe("the restore", () => {
     put(back, "gone.txt", "was here\n");
     runGit(["add", "."], back);
     runGit(["commit", "-q", "-m", "gone"], back);
-    const id = turn([front, back], () => {
+    const id = await turn([front, back], () => {
       put(front, "a.txt", "f1\n");
       put(front, "new.txt", "n\n");
       rmSync(join(back, "gone.txt"));
@@ -156,9 +156,9 @@ describe("the restore", () => {
 
   test("'after' puts back the turn and the later ones; without it the first turn alone is refused", async () => {
     const dir = repo();
-    const one = turn([dir], () => put(dir, "a.txt", "a1\n"));
-    turn([dir], () => put(dir, "a.txt", "a2\n"));
-    await expect(turnChangesUndo(hostOf([dir]), { ...call, turnId: one })).rejects.toMatchObject({ code: AiErrorCode.TurnChangesConflict });
+    const one = await turn([dir], () => put(dir, "a.txt", "a1\n"));
+    await turn([dir], () => put(dir, "a.txt", "a2\n"));
+    (await expect(turnChangesUndo(hostOf([dir]), { ...call, turnId: one }))).rejects.toMatchObject({ code: AiErrorCode.TurnChangesConflict });
     await turnChangesUndo(hostOf([dir]), { ...call, turnId: one, after: true });
     expect(read(dir, "a.txt")).toBe("a0\n");
   });

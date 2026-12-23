@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { HostLogKind, HostLogThresholdMs, configureHostLog, flushHostLog, resetHostLogForTests } from "@agent-harness/core/HostLog";
+import { resetSyncCallsForTests, syncCall } from "@agent-harness/core/SyncCalls";
 import { RequestTracker } from "@agent-harness/api/Requests";
 import { installCrashHandlers, startVitals } from "@agent-harness/api/Vitals";
 
@@ -11,6 +12,7 @@ import { installCrashHandlers, startVitals } from "@agent-harness/api/Vitals";
 const dirs: string[] = [];
 afterEach(() => {
   resetHostLogForTests();
+  resetSyncCallsForTests();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -75,4 +77,19 @@ test("an unhandled rejection is logged with its stack; an exception also exits n
   expect(crashes.map((row) => row.source)).toEqual(["unhandledRejection", "uncaughtException"]);
   expect(crashes[0]!.error.stack).toContain("boom-rejection");
   expect(exits).toEqual([1]);
+});
+
+test("loop_lag names the slow sync call that blocked the loop", async () => {
+  start();
+  const stop = startVitals({ requests: new RequestTracker(), tickMs: 20, memoryMs: 60_000 });
+  await Bun.sleep(30);
+  syncCall("git status", () => {
+    const until = performance.now() + 300;
+    while (performance.now() < until) {
+    }
+  });
+  await Bun.sleep(50);
+  stop();
+  const lag = logged().find((row) => row.kind === HostLogKind.LoopLag) as { syncRecent?: { label: string; ms: number }[] } | undefined;
+  expect(lag?.syncRecent?.[0]?.label).toBe("git status");
 });

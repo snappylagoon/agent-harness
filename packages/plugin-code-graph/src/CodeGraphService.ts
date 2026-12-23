@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, parse as parsePath, resolve } from "node:path";
+import { syncCall } from "@agent-harness/core/SyncCalls";
 
 import { allocateExploreBudget, tierExploreBudget } from "./Budget";
 import { scanDynamicBoundaries } from "./DynamicBoundaries";
@@ -69,12 +70,12 @@ function parseGitDiffHunks(rootPath: string, scope: DiffScope): ReadonlyMap<stri
         ? ["diff", "HEAD~1..HEAD", "--unified=0", "--no-color"]
         : ["diff", "--unified=0", "--no-color"];
 
-  const res = spawnSync("git", args, {
+  const res = syncCall("git diff", () => spawnSync("git", args, {
     cwd: rootPath,
     encoding: "utf8",
     windowsHide: true,
     timeout: 5000,
-  });
+  }));
   if (res.status !== 0 || typeof res.stdout !== "string") return new Map();
 
   const byFile = new Map<string, Array<readonly [number, number]>>();

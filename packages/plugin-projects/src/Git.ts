@@ -1,6 +1,8 @@
 import { existsSync, realpathSync } from "node:fs";
 import { posix, win32 } from "node:path";
 
+import { syncCall } from "@agent-harness/core/SyncCalls";
+
 export const GitErrorCode = { Failed: "git_failed", NotFound: "git_not_found" } as const;
 export type GitErrorCode = (typeof GitErrorCode)[keyof typeof GitErrorCode];
 
@@ -22,6 +24,8 @@ export interface IGitOptions {
   readonly timeoutMs?: number;
   readonly environment?: Readonly<Record<string, string>>;
   readonly raw?: boolean;
+  /** The call only reads: the child gets GIT_OPTIONAL_LOCKS=0, so it never takes the index lock for a status refresh. */
+  readonly readOnly?: boolean;
 }
 
 export interface IGitLocateOptions {
@@ -42,7 +46,7 @@ function registryFolders(env: Readonly<Record<string, string | undefined>>): str
   const out: string[] = [];
   for (const key of ["HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "HKCU\\Environment"]) {
     try {
-      const done = Bun.spawnSync([reg, "query", key, "/v", "Path"], { stdout: "pipe", stderr: "pipe", timeout: 5_000, windowsHide: true });
+      const done = syncCall("reg query", () => Bun.spawnSync([reg, "query", key, "/v", "Path"], { stdout: "pipe", stderr: "pipe", timeout: 5_000, windowsHide: true }));
       const value = /^\s*Path\s+REG_\w+\s+(.*)$/im.exec(done.stdout.toString())?.[1]?.trim();
       if (done.exitCode !== 0 || value === undefined) continue;
       const expanded = value.replace(/%([^%]+)%/g, (whole, name: string) => envOf(env, name) ?? whole);
@@ -100,6 +104,7 @@ export function gitChildEnvironment(options: IGitOptions | undefined, exe: strin
   const env: Record<string, string | undefined> =
     options?.environment !== undefined ? { ...options.environment, GIT_TERMINAL_PROMPT: "0" } : { ...process.env, GIT_TERMINAL_PROMPT: "0" };
   if (options?.environment === undefined) for (const name of INHERITED_GIT_VARIABLES) delete env[name];
+  if (options?.readOnly === true) env["GIT_OPTIONAL_LOCKS"] = "0";
   const dir = exe.includes("/") || exe.includes("\\") ? exe.replace(/[\\/][^\\/]*$/, "") : "";
   if (dir !== "") {
     const key = Object.keys(env).find((k) => k.toLowerCase() === "path") ?? "PATH";
@@ -112,7 +117,12 @@ export function gitChildEnvironment(options: IGitOptions | undefined, exe: strin
 
 export type GitRunner = (args: readonly string[], cwd?: string, options?: IGitOptions) => string;
 
-export const runGit: GitRunner = (args, cwd, options) => {
+/** Default timeout of the blocking runner. The event loop stops for this long, so it is short; use runGitAsync on a hot path. */
+export const GIT_SYNC_TIMEOUT_MS = 20_000;
+
+export const runGit: GitRunner = (args, cwd, options) => syncCall(`git ${args[0] ?? ""}`, () => runGitBlocking(args, cwd, options));
+
+const runGitBlocking: GitRunner = (args, cwd, options) => {
   const exe = resolver();
   const notFound = (why: string): GitError => new GitError(`git ${args[0] ?? ""} failed: git not found (${why})`, [...args], false, GitErrorCode.NotFound);
   if (exe === null) throw notFound("it is not on PATH or in the usual folders");
@@ -121,7 +131,7 @@ export const runGit: GitRunner = (args, cwd, options) => {
       stdout: "pipe",
       stderr: "pipe",
       env: gitChildEnvironment(options, exe),
-      timeout: options?.timeoutMs ?? 120_000,
+      timeout: options?.timeoutMs ?? GIT_SYNC_TIMEOUT_MS,
       maxBuffer: GIT_OUTPUT_LIMIT_BYTES,
       windowsHide: true,
     });
@@ -145,7 +155,24 @@ export const runGit: GitRunner = (args, cwd, options) => {
 };
 
 export type PreparedGitInvocation = { readonly args: readonly string[]; readonly cwd: string | undefined; readonly options: IGitOptions };
-export function prepareTrustedWorktreeGit(args: readonly string[], cwd?: string, runner: GitRunner = runGit): PreparedGitInvocation {
+
+/** How long a passed trusted-config check is reused for one repository folder. */
+export const TRUSTED_CONFIG_TTL_MS = 30_000;
+const trustedChecks = new Map<string, { readonly at: number; readonly runner: GitRunner }>();
+const trustedKey = (cwd: string | undefined): string => (cwd === undefined ? "" : normalizePath(cwd));
+
+/** Forget the passed check of one repository folder, or of all folders. Call it after a write to git config. */
+export function invalidateTrustedConfig(cwd?: string): void {
+  if (cwd === undefined) trustedChecks.clear();
+  else trustedChecks.delete(trustedKey(cwd));
+}
+
+const isConfigWrite = (args: readonly string[]): boolean => {
+  const at = args.indexOf("config");
+  return at >= 0 && !args.slice(at + 1).some((arg) => /^--(get|get-all|get-regexp|list)$|^-l$/.test(arg));
+};
+
+export function prepareTrustedWorktreeGit(args: readonly string[], cwd?: string, runner: GitRunner = runGit, now: () => number = Date.now): PreparedGitInvocation {
   const nullFile = process.platform === "win32" ? "NUL" : "/dev/null";
   const environment: Record<string, string> = {
     GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_SYSTEM: nullFile, GIT_CONFIG_GLOBAL: nullFile, GIT_ATTR_NOSYSTEM: "1",
@@ -156,10 +183,16 @@ export function prepareTrustedWorktreeGit(args: readonly string[], cwd?: string,
   }
   const config = ["-c", `core.hooksPath=${nullFile}`, "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", `core.attributesFile=${nullFile}`, "-c", "init.templateDir="];
   const options = Object.freeze({ timeoutMs: 20_000, environment: Object.freeze(environment) });
+  const key = trustedKey(cwd);
+  const checked = trustedChecks.get(key);
+  const fresh = checked !== undefined && checked.runner === runner && now() - checked.at < TRUSTED_CONFIG_TTL_MS;
   try {
-    const names = runner([...config, "config", "--includes", "--name-only", "--list"], cwd, options);
-    if (names.split(/\r?\n/).some((name) => /^filter\./i.test(name))) {
-      throw new Error("external_filter");
+    if (!fresh) {
+      const names = runner([...config, "config", "--includes", "--name-only", "--list"], cwd, options);
+      if (names.split(/\r?\n/).some((name) => /^filter\./i.test(name))) {
+        throw new Error("external_filter");
+      }
+      trustedChecks.set(key, { at: now(), runner });
     }
     return Object.freeze({ args: Object.freeze([...config, ...args]), cwd, options });
   } catch {
@@ -171,6 +204,7 @@ export function trustedWorktreeGit(runner: GitRunner = runGit): GitRunner {
     const invocation = prepareTrustedWorktreeGit(args, cwd, runner);
     try { return runner(invocation.args, invocation.cwd, invocation.options); }
     catch { throw new Error(`Trusted preparation Git ${args[0] ?? "operation"} refused configuration or failed`); }
+    finally { if (isConfigWrite(args)) invalidateTrustedConfig(cwd); }
   };
 }
 

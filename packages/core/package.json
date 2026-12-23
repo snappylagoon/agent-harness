@@ -25,6 +25,8 @@
     "./Workers": "./src/Workers.ts",
     "./HostLog": "./src/HostLog.ts",
     "./ProcessTree": "./src/ProcessTree.ts",
+    "./SyncCalls": "./src/SyncCalls.ts",
+    "./Coalesce": "./src/Coalesce.ts",
     "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",
     "./*": {
       "repo": "./src/*.ts"

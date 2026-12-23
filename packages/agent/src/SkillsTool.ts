@@ -6,7 +6,7 @@ import { aiSkillInvoke } from "./skills/Invoke";
 import type { AiSkill } from "./skills/Skill";
 import { AiToolAccess } from "./tools/Contract";
 import { LocalRuntime } from "./tools/Local";
-import { CATALOG_TOOLS, SKILL_TURN_TOOLS } from "@agent-harness/core";
+import { CATALOG_TOOLS, SKILL_TURN_TOOLS, yamlScalar } from "@agent-harness/core";
 import { skillToolsFor } from "./Catalog";
 import { SkillsTaken, listSkillsText, resourceCounts, skillFileText } from "./SkillResources";
 import { SKILLS_TOOL } from "./tools/BuiltinNames";
@@ -46,10 +46,6 @@ export function visibleSkills<T extends Pick<AiSkill, "hiddenWhenToolsLoaded">>(
   return skills.filter((skill) => !skillHidden(skill, loaded));
 }
 
-function escapeXml(text: string): string {
-  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
-
 export const SKILL_LISTING_LIMITS = { descriptionChars: 1536, totalChars: 8000 } as const;
 
 const fitted = (text: string, room: number): string => (text.length <= room ? text : `${text.slice(0, Math.max(0, room - 1)).trimEnd()}…`);
@@ -64,26 +60,28 @@ export function availableSkills(skills: readonly AiSkill[]): string {
   let used = 0;
   let omitted = 0;
   for (const s of skillsByName(skills)) {
-    const full = s.whenToUse === null ? s.description : `${s.description} ${s.whenToUse}`.trim();
-    const name = escapeXml(s.name);
+    const description = skillSummary(s);
     const counts = Object.entries(resourceCounts(s)).map(([kind, n]) => `${n} ${kind}`).join(", ");
-    const resources = counts === "" ? "" : `<resources>${counts}</resources>`;
-    const withText = `<skill><name>${name}</name><description>${escapeXml(fitted(full, SKILL_LISTING_LIMITS.descriptionChars))}</description>${resources}</skill>`;
-    const bare = `<skill><name>${name}</name></skill>`;
-    const line = used + withText.length <= SKILL_LISTING_LIMITS.totalChars ? withText : bare;
-    if (used + line.length > SKILL_LISTING_LIMITS.totalChars * 2) {
+    const bare = `  - name: ${yamlScalar(s.name)}`;
+    const withText = [
+      bare,
+      ...(description === "" ? [] : [`    description: ${yamlScalar(description)}`]),
+      ...(counts === "" ? [] : [`    resources: ${yamlScalar(counts)}`]),
+    ].join("\n");
+    const entry = used + withText.length <= SKILL_LISTING_LIMITS.totalChars ? withText : bare;
+    if (used + entry.length > SKILL_LISTING_LIMITS.totalChars * 2) {
       omitted += 1;
       continue;
     }
-    lines.push(line);
-    used += line.length;
+    lines.push(entry);
+    used += entry.length;
   }
-  if (omitted > 0) {
-    lines.push(`<more>${omitted} more skills are not listed; call the \`${SKILLS_TOOL}\` tool with a name to load one.</more>`);
-  }
-  const listed = lines.join("\n");
+  const header = lines.length === 0 ? "available_skills: []" : `available_skills:\n${lines.join("\n")}`;
+  const more = omitted > 0
+    ? `\nmore: ${yamlScalar(`${omitted} more skills are not listed; call the \`${SKILLS_TOOL}\` tool with a name to load one.`)}`
+    : "";
   return (
-    `<available_skills>\n${listed}\n</available_skills>\n` +
+    `${header}${more}\n\n` +
     `Before following a skill, call the \`${SKILLS_TOOL}\` tool with its name to load its full instructions. A skill that is not listed is found with \`${SKILLS_TOOL}\` op \`list\`.`
   );
 }

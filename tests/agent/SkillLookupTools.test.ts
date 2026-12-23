@@ -100,9 +100,9 @@ describe("the skills tool and its listing", () => {
     expect(out).toContain(`call \`skills\` with op \`file\``);
   });
 
-  test("the listing is sorted by name and carries the resource count", () => {
+  test("the listing is sorted by name and carries the resource count as YAML", () => {
     const text = availableSkills([pdf, docx]);
-    expect(text.indexOf("<name>docx</name>")).toBeLessThan(text.indexOf("<name>pdf</name>"));
-    expect(text).toContain("<resources>2 reference, 1 asset, 1 script</resources>");
+    expect(text.indexOf("- name: docx")).toBeLessThan(text.indexOf("- name: pdf"));
+    expect(text).toContain('resources: "2 reference, 1 asset, 1 script"');
   });
 });

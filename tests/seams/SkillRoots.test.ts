@@ -122,24 +122,32 @@ describe("two skills of one name", () => {
 });
 
 describe("the on-demand listing", () => {
-  test("a short list is as it was: a name and a description", () => {
-    expect(availableSkills([aSkill("a")])).toContain("<skill><name>a</name><description>a skill</description></skill>");
+  test("a short list is YAML: a name and a description", () => {
+    const text = availableSkills([aSkill("a")]);
+    expect(text).toContain("available_skills:\n  - name: a\n    description: a skill");
+    expect(Bun.YAML.parse(text.split("\n\n")[0]!)).toEqual({
+      available_skills: [{ name: "a", description: "a skill" }],
+    });
   });
 
-  test("a description is cut, and when_to_use is part of it", () => {
+  test("a description is cut, empty descriptions are omitted, and when_to_use is part of it", () => {
     const long = aSkill("long", { description: "d".repeat(SKILL_LISTING_LIMITS.descriptionChars * 2) });
-    const text = availableSkills([long, aSkill("when", { whenToUse: "on a release" })]);
-    expect(text).toContain("…</description>");
+    const empty = aSkill("empty", { description: "" });
+    const text = availableSkills([long, empty, aSkill("when", { whenToUse: "on a release" })]);
+    const parsed = Bun.YAML.parse(text.split("\n\n")[0]!) as { available_skills: Array<{ name: string; description?: string }> };
+    expect(parsed.available_skills.find((s) => s.name === "empty")).toEqual({ name: "empty" });
+    expect(parsed.available_skills.find((s) => s.name === "long")?.description?.endsWith("…")).toBe(true);
     expect(text).not.toContain("d".repeat(SKILL_LISTING_LIMITS.descriptionChars + 1));
     expect(text).toContain("when skill on a release");
   });
 
   test("past the total the next skills are names only, and past twice the total the rest are counted", () => {
-    const many = Array.from({ length: 400 }, (_, i) => aSkill(`skill-${String(i).padStart(3, "0")}`, { description: "x".repeat(300) }));
+    const many = Array.from({ length: 1000 }, (_, i) => aSkill(`skill-${String(i).padStart(3, "0")}`, { description: "x".repeat(300) }));
     const text = availableSkills(many);
-    expect(text).toContain("<skill><name>skill-000</name><description>");
-    expect(text).toMatch(/<skill><name>skill-\d+<\/name><\/skill>/);
-    expect(text).toMatch(/<more>\d+ more skills are not listed/);
+    const parsed = Bun.YAML.parse(text.split("\n\n")[0]!) as { available_skills: Array<{ name: string; description?: string }>; more?: string };
+    expect(parsed.available_skills[0]).toEqual({ name: "skill-000", description: "x".repeat(300) });
+    expect(parsed.available_skills.some((s) => s.description === undefined)).toBe(true);
+    expect(parsed.more).toMatch(/^\d+ more skills are not listed/);
     expect(text.length).toBeLessThan(SKILL_LISTING_LIMITS.totalChars * 2 + 1500);
   });
 });

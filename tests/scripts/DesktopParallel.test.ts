@@ -4,7 +4,9 @@ import { join } from "node:path";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
-import { PORT_FIRST, PORT_LAST, instanceEnv, instancePaths, parseFlags, pickPort, resourceCopies, tauriConfigOverride, validateSlug } from "../../scripts/DesktopParallel";
+import { DEFAULT_DEV_PORT } from "../../apps/agent-harness-app/DevPort";
+import { PORT_FIRST, PORT_LAST, assertIsolated, findForeignApp, instanceEnv, mainWorktreeOf, instancePaths, parseFlags, pickPort, resourceCopies, tauriConfigOverride, validateSlug } from "../../scripts/DesktopParallel";
+import type { Running } from "../../scripts/StopStaleDesktop";
 import { digestHostLog, parseProbeFlags, percentile, runLoad, summarize } from "../../scripts/PerfProbe";
 
 const app = join(import.meta.dir, "..", "..", "apps", `${HARNESS_NAME}-app`);
@@ -71,6 +73,7 @@ describe("instanceEnv", () => {
 
 describe("parseFlags", () => {
   test("reads the flags", () => expect(parseFlags(["--name", "a", "--stop", "--dry-run", "--dev-port", "14300"])).toMatchObject({ name: "a", stop: true, dryRun: true, devPort: 14300 }));
+  test("reads --check", () => expect(parseFlags(["--name", "a", "--check"])).toMatchObject({ check: true, dryRun: false }));
   test.each([[["--clone-data"]], [["--dev-port", "99999"]], [["--name"]]])("rejects %p", (argv) => expect(() => parseFlags(argv)).toThrow());
 });
 
@@ -106,4 +109,25 @@ describe("PerfProbe numbers", () => {
     expect(parseProbeFlags(["--name", "a", "--n", "5"])).toMatchObject({ name: "a", n: 5, concurrency: 12 });
     expect(() => parseProbeFlags(["--name", "a", "--n", "0"])).toThrow("--n");
   });
+});
+
+describe("assertIsolated", () => {
+  const paths = instancePaths("stress", env);
+  const good = { dataDir: paths.dataDir, originalDataDir: paths.originalDataDir, port: 14300, defaultPort: DEFAULT_DEV_PORT, root: "C:\\Work\\wt-stress", mainRoot: "C:\\Work\\main" };
+  test("accepts a distinct instance", () => expect(() => assertIsolated(good)).not.toThrow());
+  test.each([
+    ["the data folder", { dataDir: paths.originalDataDir.toUpperCase() }, "data folder"],
+    ["the port", { port: DEFAULT_DEV_PORT }, "port"],
+    ["the checkout", { root: "c:/work/MAIN/" }, "main checkout"],
+  ])("refuses the default %s", (_what, change, message) => expect(() => assertIsolated({ ...good, ...change })).toThrow(message));
+  test("the main checkout is the first worktree of git", () => expect(mainWorktreeOf("worktree C:/Work/main\nHEAD abc\n\nworktree C:/Work/wt\nHEAD def\n")).toBe("C:/Work/main"));
+});
+
+describe("findForeignApp", () => {
+  const root = "C:\\Work\\wt";
+  const exe = (id: number, parentId: number, command: string | null = null): Running => ({ id, name: "agent-harness-app.exe", path: `${root}\\apps\\agent-harness-app\\src-tauri\\target\\debug\\agent-harness-app.exe`, command, parentId });
+  const record = { pid: 100, dataDir: "C:\\Roaming\\com.agentharness.desktop-stress" };
+  test("finds the default app of the checkout", () => expect(findForeignApp([exe(7, 1)], root, [record])?.id).toBe(7));
+  test("ignores an app below a parallel record", () => expect(findForeignApp([{ id: 100, name: "bun.exe", path: null, command: null, parentId: 1 }, exe(7, 100)], root, [record])).toBeUndefined());
+  test("ignores an app that names the data folder of a record", () => expect(findForeignApp([exe(7, 1, `app --data C:\\Roaming\\com.agentharness.desktop-stress`)], root, [record])).toBeUndefined());
 });

@@ -1,0 +1,3 @@
+# Profile "stress-mock": for the stress test only. No network, no cost: the mock model `stress` answers from scripts.
+# docs/MODELS.md, "Stress profiles".
+default_model: stress:mock

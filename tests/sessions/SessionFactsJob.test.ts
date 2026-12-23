@@ -169,6 +169,26 @@ describe("facts after the turn", () => {
     expect(after.durationMs).toBe(before.durationMs);
   });
 
+  test("no unit is open while the model runs: a slow call must not hold the database connection", async () => {
+    const w = await world();
+    const out = await w.say();
+    w.jobs.dispatch(w.session.id, out.turn.id, TurnSaved);
+    let open = 0;
+    const counted = async <T>(work: (env: SessionEnv) => Promise<T>): Promise<T> => {
+      open += 1;
+      try {
+        return await work(w.env);
+      } finally {
+        open -= 1;
+      }
+    };
+    const openDuringModel: number[] = [];
+    w.model.onExtraction = () => void openDuringModel.push(open);
+    expect(await runFactsJob(counted, { ...w.starts[0]!, jobs: w.jobs })).toBe(Stored);
+    expect(openDuringModel).toEqual([0]);
+    expect(await w.facts()).toEqual(["Ann deploys on Fridays"]);
+  });
+
   test("the operation run rows keep the turn id and the afterwards trigger", async () => {
     const w = await world();
     const out = await w.say();

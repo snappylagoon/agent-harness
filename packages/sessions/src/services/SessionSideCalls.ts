@@ -23,6 +23,9 @@ import type { JournalPolicy } from "../JournalPolicy";
 import type { Session } from "../records/Session";
 import type { SessionEnv } from "./Support";
 
+/** Where an operation reads its earlier runs. */
+export type SideCallHistory = NonNullable<OperationContext["history"]>;
+
 export type SideCallScope = {
   readonly session: Pick<Session, "id" | "tenant">;
   readonly timelineId: string;
@@ -35,6 +38,8 @@ export type SideCallScope = {
   readonly client?: IAiGenerator | null;
   readonly emit: OperationContext["emit"];
   readonly signal?: AbortSignal;
+  /** Where the operation reads its earlier runs. Absent: the unit of `env`. A job that holds no unit while the model runs passes its own. */
+  readonly history?: SideCallHistory;
 };
 
 export function sideCallContext(env: SessionEnv, scope: SideCallScope): OperationContext {
@@ -51,7 +56,7 @@ export function sideCallContext(env: SessionEnv, scope: SideCallScope): Operatio
     caller: scope.caller,
     redact: env.screen ?? null,
     prompts: env.prompts ?? null,
-    history: operationHistoryOf(env.uow),
+    history: scope.history ?? operationHistoryOf(env.uow),
     ...(scope.signal === undefined ? {} : { signal: scope.signal }),
     report: scope.emit,
     now: () => env.clock.now(),
@@ -170,6 +175,49 @@ export async function runAfterTurn(
     failed = (await attempt("turn summary", () => runOperation<TurnSummaryInput, unknown>(AFTERWARDS.turnSummary, { messages: own }, context))) || failed;
   }
   return failed;
+}
+
+/** A run the model call ended with, kept to be stored later in a unit of its own. */
+export type BufferedRun = { readonly run: OperationRun; readonly attempts: readonly OperationAttempt[] };
+
+/**
+ * The fact extraction of `runAfterTurn`, made with NO unit held: the model call can take many seconds, and a unit holds
+ * the one database connection (`LeaseTimeoutError` for every other caller after 15 s).
+ * Earlier runs are read through `history` (a short unit per read). The runs it ends with are returned, not stored:
+ * the caller stores them in a second unit.
+ */
+export async function extractFactsApart(
+  env: SessionEnv,
+  agent: AiAgent,
+  agentContext: AiAgentContext,
+  session: Session,
+  timelineId: string,
+  turnId: string,
+  history: SideCallHistory,
+  memoryKinds: readonly string[] | null,
+): Promise<{ readonly runs: readonly BufferedRun[]; readonly failed: boolean }> {
+  const runs: BufferedRun[] = [];
+  const scope: SideCallScope = {
+    session,
+    timelineId,
+    turnId,
+    trigger: OperationTrigger.Afterwards,
+    node: "session.after_turn",
+    operations: agentContext.settings.operations,
+    main: agentContext.settings.modelId,
+    caller: agentContext.turn.caller,
+    client: agent.generator,
+    history,
+    emit: async (event) => {
+      if (event.kind !== OperationEventKind.Started) {
+        runs.push({ run: event.run, attempts: event.attempts as readonly OperationAttempt[] });
+      }
+    },
+  };
+  const known = [...knownFacts(agentContext.messages), ...givenStatements(agentContext.turn.messages)];
+  const input: ExtractInput = { messages: aiAgentContextSentMessages(agentContext), known, extra: memoryKinds === null ? {} : { kinds: memoryKinds } };
+  const failed = await attempt("fact extraction", () => runOperation<ExtractInput, unknown>(AFTERWARDS.facts, input, sideCallContext(env, scope)));
+  return { runs, failed };
 }
 
 export async function needsAutomaticTitle(env: SessionEnv, session: Session): Promise<boolean> {

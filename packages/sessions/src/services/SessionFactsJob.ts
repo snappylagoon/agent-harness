@@ -5,7 +5,8 @@ import type { Session } from "../records";
 import { SessionJournal } from "../SessionJournal";
 import { offeringPricesOf } from "../Usage";
 import type { OperationUnit } from "./SessionOperationRuns";
-import { runAfterTurn } from "./SessionSideCalls";
+import { operationHistoryOf } from "../OperationRuns";
+import { extractFactsApart, type SideCallHistory } from "./SessionSideCalls";
 import type { SessionEnv } from "./Support";
 
 /**
@@ -182,24 +183,32 @@ export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput): 
     if (jobs.dispatch(sessionId, turnId, FactsJobEventKind.Taken) !== FactsJobState.Running) {
       return FactsJobState.Abandoned;
     }
-    const failed = await inUnit(async (env) => {
+    // Three steps, and no unit is held while the model runs (a unit holds the one database connection; a slow call
+    // starved every other caller: `LeaseTimeoutError ... held by "host.facts"`). Same shape as `runSessionOperationApart`.
+    //   1. gather: a short unit reads the session and the turn.
+    //   2. call:   the model runs with no unit; earlier runs are read through a short unit each; the runs it ends with are kept in memory.
+    //   3. store:  a second short unit stores the kept runs, only while the job still runs and the turn is still there.
+    const gathered = await inUnit(async (env) => {
       const session = await alive(env, input);
       const turn = await env.uow.turns.get(turnId);
-      if (session === null || turn === null) {
-        jobs.dispatch(sessionId, turnId, FactsJobEventKind.Abandon);
-        return false;
+      return session === null || turn === null ? null : { env, session, turn };
+    });
+    if (gathered === null) {
+      jobs.dispatch(sessionId, turnId, FactsJobEventKind.Abandon);
+      return FactsJobState.Abandoned;
+    }
+    const memoryOnly: JournalPolicy = { ...input.policy, title: false, summary: false, turnSummary: false, memory: true, timelineId: input.timelineId };
+    const history: SideCallHistory = { recent: async (query) => await inUnit(async (env) => await operationHistoryOf(env.uow).recent(query)) };
+    const made = await extractFactsApart(gathered.env, input.agent, input.agentContext, gathered.session, input.timelineId, turnId, history, memoryOnly.memoryKinds);
+    const failed = await inUnit(async (env) => {
+      if (state() !== FactsJobState.Running || (await alive(env, input)) === null) {
+        return made.failed;
       }
-      const journal = new SessionJournal(env.uow, session, turn, input.policy, { screen: env.screen, offering: offeringPricesOf(env.client), hooks: env.hooks });
-      // A run row and the facts it projects are stored only while the job still runs and the turn is still there.
-      const guarded = {
-        recordRun: async (...args: Parameters<SessionJournal["recordRun"]>) => {
-          if (state() === FactsJobState.Running && (await alive(env, input)) !== null) {
-            await journal.recordRun(...args);
-          }
-        },
-      } as unknown as SessionJournal;
-      const memoryOnly: JournalPolicy = { ...input.policy, title: false, summary: false, turnSummary: false, memory: true, timelineId: input.timelineId };
-      return await runAfterTurn(env, input.agent, input.agentContext, session, memoryOnly, guarded, turnId);
+      const journal = new SessionJournal(env.uow, gathered.session, gathered.turn, memoryOnly, { screen: env.screen, offering: offeringPricesOf(env.client), hooks: env.hooks });
+      for (const { run, attempts } of made.runs) {
+        await journal.recordRun(run, attempts, env.clock.now());
+      }
+      return made.failed;
     });
     // A stale event (the job was abandoned meanwhile) leaves no entry: the job is abandoned.
     const settled = jobs.dispatch(sessionId, turnId, failed ? FactsJobEventKind.Threw : FactsJobEventKind.Returned);

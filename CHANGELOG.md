@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Fixed **the facts job holding the database connection while the model runs** (host): `runFactsJob` now reads in one short unit, calls the model with no unit held and stores the runs in a second one (`extractFactsApart`), so a slow extraction no longer ends in `LeaseTimeoutError ... held by "host.facts"` for every other caller.
+
 - Added **recovery for a refused request that replays reasoning** and **the outline of a refused request** (engine): when a provider refuses a request itself (HTTP 400) and its history sends reasoning blocks back, the call is sent once more without those blocks and with reasoning off (`model.retrying` with `reason: "reasoning_replay_refused"`); the rest of that turn leaves them out. `model.failed` and that `model.retrying` carry `shape`, counts and sizes of the refused request without its content. See docs/AGENT_LOOP.md section 7.
 
 - Fixed two chat scroll issues (app): the scrolling step list inside an open "Working / Worked for" drawer now feathers its top and bottom edges like the chat panel (`WorkSteps` uses `useFadeScroll`), and the jump to the end after a send now keeps going for up to 10 frames while rows below change height, so it no longer stops short.

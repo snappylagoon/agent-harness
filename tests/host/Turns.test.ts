@@ -289,6 +289,35 @@ describe("turns: asks and answers", () => {
     expect(ran).toEqual(["note:hi"]);
   });
 
+  describe("a turn that holds the question tool", () => {
+    const asking = () => new ScriptedGenerator(toolCall("ask_user_question", { input: { title: "Pick one", description: "", questions: [{ id: "q1", title: "Which?", options: [{ id: "a", title: "A" }] }] } }), answer("Thanks."));
+
+    const holding = async () => {
+      const host = await open(asking());
+      const { sessionId, turnId } = await started(host, "ask me");
+      await until(async () => (await stateOf(host, sessionId, turnId)) === "awaiting_approval", "the turn holds the question");
+      return { host, sessionId, turnId };
+    };
+
+    test("it is listed as a question with the ask id of the question, not as an approval of the tool", async () => {
+      const { host, turnId } = await holding();
+      expect((await host.listWaiting({ caller: ann })).items).toMatchObject([{ turnId, kind: "question", askId: "ask:tu-1", title: "Pick one" }]);
+    });
+
+    test("an approval sent for it is refused, because it matches no ask, and the turn keeps waiting", async () => {
+      const { host, sessionId, turnId } = await holding();
+      await expect(host.answerTurn({ caller: ann, sessionId, turnId, askId: "approve:tu-1", approved: true })).rejects.toMatchObject({ code: "invalid_answer" });
+      expect(await stateOf(host, sessionId, turnId)).toBe("awaiting_approval");
+    });
+
+    test("its own answer reaches it and the turn goes on", async () => {
+      const { host, sessionId, turnId } = await holding();
+      const given = await host.answerTurn({ caller: ann, sessionId, turnId, askId: "ask:tu-1", replies: [{ questionId: "q1", chosen: ["a"] }] });
+      expect(given.held).toBe(true);
+      await until(async () => (await stateOf(host, sessionId, turnId)) === "final_answer", "the question is answered");
+    });
+  });
+
   test("a declined ask carries no approval: refused invalid_answer before anything is written", async () => {
     const host = await open(new ScriptedGenerator(answer("x")));
     const { session } = await host.createSession({ caller: ann });

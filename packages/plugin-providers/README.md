@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `provider-anthropic`, `provider-bedrock`, `provider-fake`, `provider-google`, `provider-local`, `provider-ollama`, `provider-openai`: inject `providers` (some also `models`); no declared capability.
+- `provider-anthropic`, `provider-bedrock`, `provider-fake`, `provider-google`, `provider-local`, `provider-ollama`, `provider-openai`, `provider-stress`: inject `providers` (some also `models`); no declared capability.
 
 ## Layout
 

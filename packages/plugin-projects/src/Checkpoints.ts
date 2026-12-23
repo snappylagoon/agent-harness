@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { runGit, type GitRunner } from "./Git";
+import { runGitAsync, type GitRunnerLike } from "./GitAsync";
 
 export const CHECKPOINT_REF_PREFIX = "refs/agha/checkpoints";
 
@@ -36,7 +36,7 @@ export interface ICheckpointDiff {
 
 interface IBase {
   readonly repo: string;
-  readonly run?: GitRunner;
+  readonly run?: GitRunnerLike;
 }
 
 export function encodeRefPart(id: string): string {
@@ -55,10 +55,10 @@ export function checkpointRef(sessionId: string, n: number): string {
 
 const sessionPrefix = (sessionId: string): string => `${CHECKPOINT_REF_PREFIX}/${encodeRefPart(sessionId)}/`;
 
-export function listCheckpoints(options: IBase & { readonly sessionId: string }): ICheckpoint[] {
-  const run = options.run ?? runGit;
+export async function listCheckpoints(options: IBase & { readonly sessionId: string }): Promise<ICheckpoint[]> {
+  const run = options.run ?? runGitAsync;
   const prefix = sessionPrefix(options.sessionId);
-  const out = run(["for-each-ref", "--format=%(refname)%09%(objectname)%09%(contents:subject)", prefix], options.repo);
+  const out = await run(["for-each-ref", "--format=%(refname)%09%(objectname)%09%(contents:subject)", prefix], options.repo);
   const subjectStart = `${COMMIT_SUBJECT} ${encodeRefPart(options.sessionId)} `;
   const found: ICheckpoint[] = [];
   for (const line of out.split(/\r?\n/)) {
@@ -71,36 +71,39 @@ export function listCheckpoints(options: IBase & { readonly sessionId: string })
   return found.sort((a, b) => a.n - b.n);
 }
 
-export function takeCheckpoint(options: IBase & { readonly sessionId: string; readonly turnId: string }): ITakenCheckpoint {
-  const run = options.run ?? runGit;
+/** `git add -A` walks the whole work tree, so it gets a longer limit than the other calls. */
+export const CHECKPOINT_ADD_TIMEOUT_MS = 60_000;
+
+export async function takeCheckpoint(options: IBase & { readonly sessionId: string; readonly turnId: string }): Promise<ITakenCheckpoint> {
+  const run = options.run ?? runGitAsync;
   const { repo, sessionId, turnId } = options;
   const session = encodeRefPart(sessionId);
   const turn = encodeRefPart(turnId);
-  const existing = listCheckpoints({ repo, sessionId, run });
+  const existing = await listCheckpoints({ repo, sessionId, run });
   const same = existing.find((entry) => entry.turnId === turnId);
   if (same !== undefined) return { ...same, created: false };
 
-  const common = resolve(repo, run(["rev-parse", "--git-common-dir"], repo));
+  const common = resolve(repo, await run(["rev-parse", "--git-common-dir"], repo));
   const indexFile = join(common, `agha-checkpoint-${randomBytes(6).toString("hex")}.index`);
   const environment = { ...process.env, GIT_INDEX_FILE: indexFile } as Record<string, string>;
-  const inTemp = (args: readonly string[]): string => run(args, repo, { environment });
+  const inTemp = async (args: readonly string[], timeoutMs?: number): Promise<string> => await run(args, repo, { environment, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
   try {
     let head: string | null = null;
     try {
-      head = run(["rev-parse", "--verify", "-q", "HEAD^{commit}"], repo);
+      head = await run(["rev-parse", "--verify", "-q", "HEAD^{commit}"], repo);
     } catch {
       head = null;
     }
-    if (head !== null) inTemp(["read-tree", "HEAD"]);
-    inTemp(["add", "-A"]);
-    const tree = inTemp(["write-tree"]);
-    const commit = run(
+    if (head !== null) await inTemp(["read-tree", "HEAD"]);
+    await inTemp(["add", "-A"], CHECKPOINT_ADD_TIMEOUT_MS);
+    const tree = await inTemp(["write-tree"]);
+    const commit = await run(
       [...COMMIT_CONFIG, "commit-tree", tree, ...(head === null ? [] : ["-p", head]), "-m", `${COMMIT_SUBJECT} ${session} ${turn}`],
       repo,
     );
     const n = (existing.at(-1)?.n ?? 0) + 1;
     const ref = checkpointRef(sessionId, n);
-    run(["update-ref", ref, commit, ""], repo);
+    await run(["update-ref", ref, commit, ""], repo);
     return { n, turnId, ref, commit, created: true };
   } finally {
     rmSync(indexFile, { force: true });
@@ -110,26 +113,41 @@ export function takeCheckpoint(options: IBase & { readonly sessionId: string; re
 
 const STATUS: Record<string, CheckpointFileStatus> = { A: "added", M: "modified", D: "deleted" };
 
-export function checkpointDiff(options: IBase & { readonly from: string; readonly to: string; readonly path?: string }): ICheckpointDiff {
-  const run = options.run ?? runGit;
-  const range = [options.from, options.to, "--", ...(options.path === undefined ? [] : [options.path])];
-  const base = ["-c", "core.quotePath=false", "diff", "--no-renames", "--no-color", "--no-ext-diff"];
+const DIFF_BASE = ["-c", "core.quotePath=false", "diff", "--no-renames", "--no-color", "--no-ext-diff"];
+
+type DiffRange = IBase & { readonly from: string; readonly to: string; readonly path?: string };
+const rangeOf = (options: DiffRange): string[] => [options.from, options.to, "--", ...(options.path === undefined ? [] : [options.path])];
+
+/** The changed files with their counts, without the patch text: a list of turns needs no more. */
+export async function checkpointStat(options: DiffRange): Promise<readonly ICheckpointFile[]> {
+  const run = options.run ?? runGitAsync;
+  const range = rangeOf(options);
+  const [named, counted] = await Promise.all([
+    run([...DIFF_BASE, "--name-status", "-z", ...range], options.repo),
+    run([...DIFF_BASE, "--numstat", "-z", ...range], options.repo),
+  ]);
   const statuses = new Map<string, CheckpointFileStatus>();
-  const names = run([...base, "--name-status", "-z", ...range], options.repo).split("\0").filter((part) => part !== "");
+  const names = named.split("\0").filter((part) => part !== "");
   for (let i = 0; i + 1 < names.length; i += 2) statuses.set(names[i + 1] ?? "", STATUS[names[i] ?? ""] ?? "other");
   const files: ICheckpointFile[] = [];
-  for (const entry of run([...base, "--numstat", "-z", ...range], options.repo).split("\0")) {
+  for (const entry of counted.split("\0")) {
     const [added = "", removed = "", ...rest] = entry.split("\t");
     const path = rest.join("\t");
     if (path === "") continue;
     files.push({ path, status: statuses.get(path) ?? "other", added: Number(added) || 0, removed: Number(removed) || 0 });
   }
-  return { files, patch: run([...base, ...range], options.repo) };
+  return files;
 }
 
-export function removeCheckpoints(options: IBase & { readonly sessionId: string }): number {
-  const run = options.run ?? runGit;
-  const all = listCheckpoints(options);
-  for (const entry of all) run(["update-ref", "-d", entry.ref], options.repo);
+export async function checkpointDiff(options: DiffRange): Promise<ICheckpointDiff> {
+  const run = options.run ?? runGitAsync;
+  const [files, patch] = await Promise.all([checkpointStat(options), run([...DIFF_BASE, ...rangeOf(options)], options.repo)]);
+  return { files, patch };
+}
+
+export async function removeCheckpoints(options: IBase & { readonly sessionId: string }): Promise<number> {
+  const run = options.run ?? runGitAsync;
+  const all = await listCheckpoints(options);
+  for (const entry of all) await run(["update-ref", "-d", entry.ref], options.repo);
   return all.length;
 }

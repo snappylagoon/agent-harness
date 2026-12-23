@@ -59,7 +59,7 @@ export async function turnChangesList(host: TurnChangesHost, input: TurnChangesI
     return opened;
   }
   if ("repos" in opened) {
-    return { turns: turnChangesFromRefs(opened.repos, input.sessionId) };
+    return { turns: await turnChangesFromRefs(opened.repos, input.sessionId) };
   }
   const out: TurnChange[] = [];
   for (const turn of opened.turns.filter((one) => one.ended)) {
@@ -86,7 +86,7 @@ export async function turnChangesDiff(host: TurnChangesHost, input: TurnChangesD
     return opened;
   }
   if ("repos" in opened) {
-    const files = turnDiffFromRefs(opened.repos, input.sessionId, input.turnId, input.path);
+    const files = await turnDiffFromRefs(opened.repos, input.sessionId, input.turnId, input.path);
     if (files === null) {
       throw new SessionNotFound("turn_not_found", `no changes recorded for turn ${input.turnId}`);
     }
@@ -120,10 +120,10 @@ async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots | nul
   const { repos, mode } = await trackedRepos(host, sessionId);
   if (repos.length > 0) {
     if (event.type === EventType.TurnStarted) {
-      checkpointTurnStart(repos, sessionId, turnId, {}, mode);
+      await checkpointTurnStart(repos, sessionId, turnId, {}, mode);
       return;
     }
-    const files = checkpointTurnEnd(repos, sessionId, turnId);
+    const files = await checkpointTurnEnd(repos, sessionId, turnId);
     if (files !== null) {
       await publishHostEvent(host, EventType.TurnChangesRecorded, sessionId, { session_id: sessionId, turn_id: turnId, files });
     }

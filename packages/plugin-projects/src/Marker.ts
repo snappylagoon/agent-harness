@@ -1,8 +1,8 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 
-import { IndeterminateWhy, markerAbove, probeGit, probeGitAsync } from "./Probe";
-import type { IProbeAsyncOptions, IProbeOptions, ProbeResult } from "./Probe";
+import { IndeterminateWhy, markerAbove, probeGitAsync } from "./Probe";
+import type { IProbeAsyncOptions, ProbeResult } from "./Probe";
 import { remoteOf } from "./Remotes";
 import type { IRemote } from "./Remotes";
 
@@ -111,10 +111,6 @@ function withMarker(probe: ProbeResult, path: string): MarkerProbe {
   const warning = `${GIT_COULD_NOT_RUN}: ${probe.kind === "error" ? probe.message : probe.why === IndeterminateWhy.NotFound ? GIT_NOT_FOUND_TEXT : GIT_TIMED_OUT_TEXT}`;
   const repo: ProbeResult = { kind: "repo", root: found.root, branch: found.branch, defaultBranch: found.defaultBranch, linkedWorktree: found.linkedWorktree, mainCheckout: found.mainCheckout };
   return { probe: repo, via: "marker", warning, remotes: found.remotes };
-}
-
-export function probeOrMarker(path: string, options: IProbeOptions = {}): MarkerProbe {
-  return withMarker(probeGit(path, options), path);
 }
 
 export async function probeOrMarkerAsync(path: string, options: IProbeAsyncOptions = {}): Promise<MarkerProbe> {

@@ -109,9 +109,12 @@ export function writeJson(path: string, value: unknown): void {
 
 export type GitRunner = (args: readonly string[], cwd?: string) => string;
 
+/** Clone and pull can take minutes; the shared blocking default is short, so this caller names its own limit. */
+export const MARKETPLACE_GIT_TIMEOUT_MS = 120_000;
+
 export const runGit: GitRunner = (args, cwd) => {
   try {
-    return sharedGit(args, cwd);
+    return sharedGit(args, cwd, { timeoutMs: MARKETPLACE_GIT_TIMEOUT_MS });
   } catch (error) {
     if (error instanceof GitError) throw new MarketplaceError(MarketplaceErrorCode.GitFailed, error.message, { args: [...args] });
     throw error;

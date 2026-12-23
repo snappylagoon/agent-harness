@@ -1,7 +1,7 @@
 import { ForgeId } from "@agent-harness/core";
 
-import { runGit as defaultRunGit } from "./Git";
-import type { GitRunner } from "./Git";
+import { runGitAsync } from "./GitAsync";
+import type { GitRunnerLike } from "./GitAsync";
 
 export interface IParsedRemote {
   readonly protocol: "ssh" | "https" | "http" | "git";
@@ -64,10 +64,10 @@ export function remoteOf(name: string, url: string): IRemote {
 
 const withoutCredential = (url: string): string => url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/i, "$1");
 
-export function readRemotes(root: string, run: GitRunner = defaultRunGit): IRemote[] {
+export async function readRemotes(root: string, run: GitRunnerLike = runGitAsync): Promise<IRemote[]> {
   let text: string;
   try {
-    text = run(["config", "--get-regexp", "^remote\\..*\\.url$"], root);
+    text = await run(["config", "--get-regexp", "^remote\\..*\\.url$"], root);
   } catch {
     return [];
   }

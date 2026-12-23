@@ -1,5 +1,5 @@
 import { runGitAsync, type GitRunnerLike } from "./GitAsync";
-import { BaseMissingError, resolveRefAsync } from "./WorktreeBase";
+import { BaseMissingError, resolveRef } from "./WorktreeBase";
 
 export const BRANCH_DIFF_MAX_FILES = 500;
 export const BRANCH_DIFF_MAX_BYTES = 1024 * 1024;
@@ -90,7 +90,7 @@ export async function resolveBranchBase(options: IBranchOptions & { readonly bas
   const recorded = options.base ?? (branch === null || branch === "" ? null : await tryGit(run, ["config", "--get", `branch.${branch}.base`], repo));
   const targets = [recorded, options.defaultBranch ?? null].filter((ref): ref is string => ref !== null && ref !== "");
   for (const ref of targets) {
-    const commit = await resolveRefAsync(repo, ref, run);
+    const commit = await resolveRef(repo, ref, run);
     if (commit !== null) return { ref, commit };
   }
   throw new BaseMissingError(targets[0] ?? "HEAD");

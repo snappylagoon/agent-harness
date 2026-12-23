@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { syncCall } from "@agent-harness/core/SyncCalls";
 
 export const SERVER_VERSION = "0.1.0";
 
@@ -16,7 +17,7 @@ export function formatBuildId(sha: string | undefined, dirty: boolean): string {
 export function gitBuildId(cwd: string): string {
   const git = (...args: string[]): string | undefined => {
     try {
-      const r = spawnSync("git", args, { cwd, encoding: "utf8", timeout: 10_000, windowsHide: true });
+      const r = syncCall("git (version)", () => spawnSync("git", args, { cwd, encoding: "utf8", timeout: 10_000, windowsHide: true }));
       return r.status === 0 ? r.stdout : undefined;
     } catch {
       return undefined;

@@ -1,5 +1,6 @@
 /// <reference path="./SecretFilesAssets.d.ts" />
 import { spawn, spawnSync } from "node:child_process";
+import { syncCall } from "@agent-harness/core/SyncCalls";
 import { selfEditWindowsTools } from "./Windows";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -45,7 +46,7 @@ export function observeSelfEditOperation(intent: SelfEditOperationIntent, direct
       return { state: "stopped", evidence: "completion" };
     }
     const tools = selfEditWindowsTools(directory);
-    const query = spawnSync(tools.executable, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(nativeScript, "utf16le").toString("base64")], { env: tools.environment, windowsHide: true, timeout: 20_000, encoding: "utf8", maxBuffer: 64 * 1024, input: `${JSON.stringify({ mode: "query", jobName: intent.jobName, ownerProcessId: intent.owner.processId, ownerCreationTime: intent.owner.creationTime })}\n` });
+    const query = syncCall("native process", () => spawnSync(tools.executable, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(nativeScript, "utf16le").toString("base64")], { env: tools.environment, windowsHide: true, timeout: 20_000, encoding: "utf8", maxBuffer: 64 * 1024, input: `${JSON.stringify({ mode: "query", jobName: intent.jobName, ownerProcessId: intent.owner.processId, ownerCreationTime: intent.owner.creationTime })}\n` }));
     if (query.status !== 0 || query.error) return unconfirmed;
     const observation = JSON.parse(query.stdout) as { owner: string; activeProcesses: number };
     return observation.owner === "exited" && (observation.activeProcesses === 0 || observation.activeProcesses === -1) ? { state: "stopped", evidence: "exited_owner_empty_job" } : unconfirmed;

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { syncCall } from "@agent-harness/core/SyncCalls";
 
 export type UserEnvSource = Readonly<Record<string, string | undefined>>;
 
@@ -44,7 +45,7 @@ export function parseRegistryQuery(text: string): Record<string, string> {
 
 function queryRegistry(key: string, systemRoot: string): Record<string, string> {
   try {
-    const done = spawnSync(join(systemRoot, "System32", "reg.exe"), ["query", key], { windowsHide: true, encoding: "utf8", timeout: 5_000, env: { SystemRoot: systemRoot } });
+    const done = syncCall("reg query", () => spawnSync(join(systemRoot, "System32", "reg.exe"), ["query", key], { windowsHide: true, encoding: "utf8", timeout: 5_000, env: { SystemRoot: systemRoot } }));
     return done.status === 0 && typeof done.stdout === "string" ? parseRegistryQuery(done.stdout) : {};
   } catch {
     return {};

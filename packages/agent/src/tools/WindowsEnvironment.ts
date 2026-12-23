@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { syncCall } from "@agent-harness/core/SyncCalls";
 
 
 export type Environment = Readonly<Record<string, string | undefined>>;
@@ -40,7 +41,7 @@ export function expandVariables(value: string, known: Environment): string {
 
 function readKey(key: string, system32: string, systemRoot: string): Record<string, string> {
   try {
-    const result = spawnSync(join(system32, "reg.exe"), ["query", key], { windowsHide: true, encoding: "utf8", timeout: 5_000, env: { SystemRoot: systemRoot } });
+    const result = syncCall("reg query", () => spawnSync(join(system32, "reg.exe"), ["query", key], { windowsHide: true, encoding: "utf8", timeout: 5_000, env: { SystemRoot: systemRoot } }));
     return result.status === 0 && typeof result.stdout === "string" ? parseRegQuery(result.stdout) : {};
   } catch {
     return {};

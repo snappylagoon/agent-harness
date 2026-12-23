@@ -5,6 +5,7 @@ import { holdsSecrets, SEARCH_SKIPPED } from "@agent-harness/agent";
 import { EdgeKind, EdgeProvenance, SymbolKind } from "../Names";
 import type { CheckoutFileRow, RgResidualHit, SymbolEdgeRow, SymbolNodeRow } from "../Types";
 import type { IGraphQueryReader } from "./Rwr";
+import { syncCall } from "@agent-harness/core/SyncCalls";
 
 export interface SpineHop {
   readonly from: SymbolNodeRow;
@@ -406,13 +407,13 @@ export function runRgResidualCheck(options: {
   }
   rgArgs.push("-e", escaped, ".");
 
-  const res = spawnSync("rg", rgArgs, {
+  const res = syncCall("rg residual", () => spawnSync("rg", rgArgs, {
     cwd: rootPath,
     encoding: "utf8",
     windowsHide: true,
     timeout: 4000,
     maxBuffer: 4 * 1024 * 1024,
-  });
+  }));
 
   if (res.error || (res.status !== 0 && res.status !== 1)) {
     return scanResidualFallback(rootPath, wordRegex, skippedDirs, knownFilesAndLines, maxHits);

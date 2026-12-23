@@ -1,8 +1,8 @@
 
 import { basename } from "node:path";
 
-import { checkpointDiff, listCheckpoints, parsePatch, removeCheckpoints, takeCheckpoint } from "@agent-harness/plugin-projects";
-import type { GitRunner, ICheckpoint, ICheckpointFile } from "@agent-harness/plugin-projects";
+import { checkpointDiff, checkpointStat, listCheckpoints, parsePatch, removeCheckpoints, takeCheckpoint } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike, ICheckpoint, ICheckpointFile } from "@agent-harness/plugin-projects";
 
 import { baseSnapshotId } from "../Snapshots";
 import type { SnapshotFileDiff, SnapshotFileStat, SnapshotStatus } from "../Snapshots";
@@ -15,7 +15,7 @@ export type TrackedRepos = { readonly mode: RepoMode; readonly repos: readonly s
 
 export type TurnCheckpointHost = { taskFolderRepos?(sessionId: string): Promise<readonly string[]>; trackedRepos?(sessionId: string): Promise<TrackedRepos> };
 
-export type TurnCheckpointOptions = { readonly run?: GitRunner | undefined };
+export type TurnCheckpointOptions = { readonly run?: GitRunnerLike | undefined };
 
 const BASE_SUFFIX = ".base";
 const isBase = (turnId: string): boolean => turnId.endsWith(BASE_SUFFIX);
@@ -35,10 +35,10 @@ export async function trackedRepos(host: TurnCheckpointHost, sessionId: string):
 const warnCheckpoint = (what: string, repo: string, error: unknown): void => console.warn(`turn checkpoint ${what} failed in ${repo}: ${error instanceof Error ? error.message : String(error)}`);
 
 /** Deletes the hidden checkpoint refs of a session, so they do not pile up in the repo after it is deleted. */
-export function removeTurnCheckpoints(repos: readonly string[], sessionId: string, options: TurnCheckpointOptions = {}): void {
+export async function removeTurnCheckpoints(repos: readonly string[], sessionId: string, options: TurnCheckpointOptions = {}): Promise<void> {
   for (const repo of repos) {
     try {
-      removeCheckpoints({ ...gitOf(repo, options), sessionId });
+      await removeCheckpoints({ ...gitOf(repo, options), sessionId });
     } catch (error) {
       warnCheckpoint("cleanup", repo, error);
     }
@@ -48,11 +48,11 @@ export function removeTurnCheckpoints(repos: readonly string[], sessionId: strin
 export const gitOf = (repo: string, options: TurnCheckpointOptions) => ({ repo, ...(options.run === undefined ? {} : { run: options.run }) });
 
 /** In place, a base is taken at each turn start, so what the person changed between turns is not credited to the turn. In a worktree only the first turn needs one. */
-export function checkpointTurnStart(repos: readonly string[], sessionId: string, turnId: string, options: TurnCheckpointOptions = {}, mode: RepoMode = RepoMode.Worktree): void {
+export async function checkpointTurnStart(repos: readonly string[], sessionId: string, turnId: string, options: TurnCheckpointOptions = {}, mode: RepoMode = RepoMode.Worktree): Promise<void> {
   for (const repo of repos) {
     try {
-      if (mode === RepoMode.InPlace || listCheckpoints({ ...gitOf(repo, options), sessionId }).length === 0) {
-        takeCheckpoint({ ...gitOf(repo, options), sessionId, turnId: baseSnapshotId(turnId) });
+      if (mode === RepoMode.InPlace || (await listCheckpoints({ ...gitOf(repo, options), sessionId })).length === 0) {
+        await takeCheckpoint({ ...gitOf(repo, options), sessionId, turnId: baseSnapshotId(turnId) });
       }
     } catch (error) {
       warnCheckpoint("base", repo, error);
@@ -60,11 +60,11 @@ export function checkpointTurnStart(repos: readonly string[], sessionId: string,
   }
 }
 
-export function checkpointTurnEnd(repos: readonly string[], sessionId: string, turnId: string, options: TurnCheckpointOptions = {}): number | null {
+export async function checkpointTurnEnd(repos: readonly string[], sessionId: string, turnId: string, options: TurnCheckpointOptions = {}): Promise<number | null> {
   let taken = false;
   for (const repo of repos) {
     try {
-      takeCheckpoint({ ...gitOf(repo, options), sessionId, turnId });
+      await takeCheckpoint({ ...gitOf(repo, options), sessionId, turnId });
       taken = true;
     } catch (error) {
       warnCheckpoint("end", repo, error);
@@ -73,7 +73,7 @@ export function checkpointTurnEnd(repos: readonly string[], sessionId: string, t
   if (!taken) {
     return null;
   }
-  return turnChangesFromRefs(repos, sessionId, options).find((turn) => turn.turnId === turnId)?.files.length ?? 0;
+  return (await turnChangesFromRefs(repos, sessionId, options)).find((turn) => turn.turnId === turnId)?.files.length ?? 0;
 }
 
 const STATUS: Record<string, SnapshotStatus> = { added: "added", modified: "modified", deleted: "deleted" };
@@ -87,8 +87,8 @@ const statOf = (repos: readonly string[], repo: string, file: ICheckpointFile): 
   removed: file.removed,
 });
 
-export function endedPairs(repo: string, sessionId: string, options: TurnCheckpointOptions): { readonly turnId: string; readonly from: ICheckpoint; readonly to: ICheckpoint }[] {
-  const all = listCheckpoints({ ...gitOf(repo, options), sessionId });
+export async function endedPairs(repo: string, sessionId: string, options: TurnCheckpointOptions): Promise<{ readonly turnId: string; readonly from: ICheckpoint; readonly to: ICheckpoint }[]> {
+  const all = await listCheckpoints({ ...gitOf(repo, options), sessionId });
   const out: { turnId: string; from: ICheckpoint; to: ICheckpoint }[] = [];
   all.forEach((to, i) => {
     const from = all[i - 1];
@@ -101,14 +101,13 @@ export function endedPairs(repo: string, sessionId: string, options: TurnCheckpo
 
 export type TurnFilesFromRefs = { readonly turnId: string; readonly files: readonly SnapshotFileStat[]; readonly added: number; readonly removed: number };
 
-export function turnChangesFromRefs(repos: readonly string[], sessionId: string, options: TurnCheckpointOptions = {}): TurnFilesFromRefs[] {
+export async function turnChangesFromRefs(repos: readonly string[], sessionId: string, options: TurnCheckpointOptions = {}): Promise<TurnFilesFromRefs[]> {
   const byTurn = new Map<string, SnapshotFileStat[]>();
   for (const repo of repos) {
     try {
-      for (const pair of endedPairs(repo, sessionId, options)) {
-        const diff = checkpointDiff({ ...gitOf(repo, options), from: pair.from.ref, to: pair.to.ref });
-        byTurn.set(pair.turnId, [...(byTurn.get(pair.turnId) ?? []), ...diff.files.map((file) => statOf(repos, repo, file))]);
-      }
+      const pairs = await endedPairs(repo, sessionId, options);
+      const stats = await Promise.all(pairs.map(async (pair) => await checkpointStat({ ...gitOf(repo, options), from: pair.from.ref, to: pair.to.ref })));
+      pairs.forEach((pair, i) => byTurn.set(pair.turnId, [...(byTurn.get(pair.turnId) ?? []), ...stats[i]!.map((file) => statOf(repos, repo, file))]));
     } catch {
     }
   }
@@ -116,11 +115,11 @@ export function turnChangesFromRefs(repos: readonly string[], sessionId: string,
   return [...byTurn].map(([turnId, files]) => ({ turnId, files, added: sum(files, "added"), removed: sum(files, "removed") }));
 }
 
-export function turnDiffFromRefs(repos: readonly string[], sessionId: string, turnId: string, path: string | undefined, options: TurnCheckpointOptions = {}): SnapshotFileDiff[] | null {
+export async function turnDiffFromRefs(repos: readonly string[], sessionId: string, turnId: string, path: string | undefined, options: TurnCheckpointOptions = {}): Promise<SnapshotFileDiff[] | null> {
   let found = false;
   const files: SnapshotFileDiff[] = [];
   for (const repo of repos) {
-    const pair = endedPairs(repo, sessionId, options).find((one) => one.turnId === turnId);
+    const pair = (await endedPairs(repo, sessionId, options)).find((one) => one.turnId === turnId);
     if (pair === undefined) {
       continue;
     }
@@ -133,7 +132,7 @@ export function turnDiffFromRefs(repos: readonly string[], sessionId: string, tu
       }
       inRepo = path.slice(prefix.length);
     }
-    const diff = checkpointDiff({ ...gitOf(repo, options), from: pair.from.ref, to: pair.to.ref, ...(inRepo === undefined ? {} : { path: inRepo }) });
+    const diff = await checkpointDiff({ ...gitOf(repo, options), from: pair.from.ref, to: pair.to.ref, ...(inRepo === undefined ? {} : { path: inRepo }) });
     const sections = parsePatch(diff.patch);
     diff.files.forEach((file, i) => files.push({ ...statOf(repos, repo, file), binary: sections[i]?.binary ?? false, hunks: sections[i]?.hunks ?? [] }));
   }

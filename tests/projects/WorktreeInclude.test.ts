@@ -67,18 +67,18 @@ describe("parseWorktreeInclude", () => {
 });
 
 describe("copyWorktreeInclude", () => {
-  test("copies a ignored file and a directory", () => {
+  test("copies a ignored file and a directory", async () => {
     const { repo, dest } = repoWith(".env\ncache/", { ".env": "A=1", "cache/x/y.txt": "y" });
-    const result = copyWorktreeInclude(repo, dest, runGit);
+    const result = await copyWorktreeInclude(repo, dest, runGit);
     expect(result.warnings).toEqual([]);
     expect(readFileSync(join(dest, ".env"), "utf8")).toBe("A=1");
     expect(readFileSync(join(dest, "cache", "x", "y.txt"), "utf8")).toBe("y");
   });
 
-  test("no include file gives an empty result", () => {
+  test("no include file gives an empty result", async () => {
     const { repo, dest } = repoWith("", {});
     rmSync(join(repo, WORKTREE_INCLUDE_FILE));
-    expect(copyWorktreeInclude(repo, dest, runGit)).toEqual({ copied: [], warnings: [] });
+    expect(await copyWorktreeInclude(repo, dest, runGit)).toEqual({ copied: [], warnings: [] });
   });
 
   const skipped: readonly [string, string, Record<string, string>, string][] = [
@@ -87,23 +87,23 @@ describe("copyWorktreeInclude", () => {
     ["glob", "*.env", { ".env": "A" }, "refused"],
     ["outside", "../x", {}, "refused"],
   ];
-  test.each(skipped)("%s is skipped with a warning", (_name, include, files, text) => {
+  test.each(skipped)("%s is skipped with a warning", async (_name, include, files, text) => {
     const { repo, dest } = repoWith(include, files);
-    const result = copyWorktreeInclude(repo, dest, runGit);
+    const result = await copyWorktreeInclude(repo, dest, runGit);
     expect(result.copied).toEqual([]);
     expect(result.warnings.join("\n")).toContain(text);
   });
 
-  test("does not overwrite an existing destination file", () => {
+  test("does not overwrite an existing destination file", async () => {
     const { repo, dest } = repoWith(".env", { ".env": "new" });
     writeFileSync(join(dest, ".env"), "old");
-    copyWorktreeInclude(repo, dest, runGit);
+    await copyWorktreeInclude(repo, dest, runGit);
     expect(readFileSync(join(dest, ".env"), "utf8")).toBe("old");
   });
 
-  test("a file over the size cap copies nothing", () => {
+  test("a file over the size cap copies nothing", async () => {
     const { repo, dest } = repoWith(".env\n" + "#".repeat(WORKTREE_INCLUDE_MAX_BYTES), { ".env": "A" });
-    const result = copyWorktreeInclude(repo, dest, runGit);
+    const result = await copyWorktreeInclude(repo, dest, runGit);
     expect(result.copied).toEqual([]);
     expect(result.warnings).toHaveLength(1);
     expect(existsSync(join(dest, ".env"))).toBe(false);
@@ -113,9 +113,9 @@ describe("copyWorktreeInclude", () => {
     ["files", { maxFiles: 2 }],
     ["bytes", { maxBytes: 2 }],
   ];
-  test.each(budgets)("the %s budget stops the copy with one warning", (_name, options) => {
+  test.each(budgets)("the %s budget stops the copy with one warning", async (_name, options) => {
     const { repo, dest } = repoWith("big/", { "big/a": "1", "big/b": "1", "big/c": "1" });
-    const result = copyWorktreeInclude(repo, dest, runGit, options);
+    const result = await copyWorktreeInclude(repo, dest, runGit, options);
     expect(result.copied).toHaveLength(2);
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings[0]).toContain("copy budget reached after 2 files");
@@ -123,9 +123,9 @@ describe("copyWorktreeInclude", () => {
 });
 
 describe("linkSharedDirectories", () => {
-  test("links an ignored directory to its source", () => {
+  test("links an ignored directory to its source", async () => {
     const { repo, dest } = repoWith("", { "node_modules/p/i.js": "x" });
-    const result = linkSharedDirectories(repo, dest, ["node_modules"], runGit);
+    const result = await linkSharedDirectories(repo, dest, ["node_modules"], runGit);
     expect(result).toEqual({ linked: ["node_modules"], warnings: [] });
     const link = join(dest, "node_modules");
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
@@ -140,27 +140,27 @@ describe("linkSharedDirectories", () => {
     ["missing", "cache", "does not exist"],
     ["not ignored", "src", "not gitignored"],
   ];
-  test.each(refused)("%s gives a warning", (_name, dir, text) => {
+  test.each(refused)("%s gives a warning", async (_name, dir, text) => {
     const { repo, dest } = repoWith("", { "src/a.ts": "a" });
-    const result = linkSharedDirectories(repo, dest, [dir], runGit);
+    const result = await linkSharedDirectories(repo, dest, [dir], runGit);
     expect(result.linked).toEqual([]);
     expect(result.warnings.join("\n")).toContain(text);
   });
 
-  test("an existing destination is skipped", () => {
+  test("an existing destination is skipped", async () => {
     const { repo, dest } = repoWith("", { "node_modules/a": "a" });
     mkdirSync(join(dest, "node_modules"));
-    const result = linkSharedDirectories(repo, dest, ["node_modules"], runGit);
+    const result = await linkSharedDirectories(repo, dest, ["node_modules"], runGit);
     expect(result.linked).toEqual([]);
     expect(result.warnings[0]).toContain("already exists");
   });
 
-  test("a failing link is a warning, not a throw", () => {
+  test("a failing link is a warning, not a throw", async () => {
     const { repo, dest } = repoWith("", { "cache/a/b": "b" });
     writeFileSync(join(dest, "cache"), "file");
     rmSync(join(dest, "cache"));
     writeFileSync(join(dest, "blocker"), "file");
-    const result = linkSharedDirectories(repo, join(dest, "blocker"), ["cache"], runGit);
+    const result = await linkSharedDirectories(repo, join(dest, "blocker"), ["cache"], runGit);
     expect(result.linked).toEqual([]);
     expect(result.warnings).toHaveLength(1);
   });

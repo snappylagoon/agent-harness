@@ -42,18 +42,18 @@ describe("forgeOf", () => {
 });
 
 describe("readRemotes", () => {
-  test("origin comes first and a credential is dropped from the url", () => {
+  test("origin comes first and a credential is dropped from the url", async () => {
     const run = () => "remote.upstream.url git@github.com:up/app.git\nremote.origin.url https://u:p@github.com/acme/app.git";
-    const remotes = readRemotes("/x", run);
+    const remotes = await readRemotes("/x", run);
     expect(remotes.map((remote) => remote.name)).toEqual(["origin", "upstream"]);
     expect(remotes[0]?.url).toBe("https://github.com/acme/app.git");
     expect(remotes[0]?.parsed?.owner).toBe("acme");
   });
 
-  test("a repo without remotes gives an empty list", () => {
+  test("a repo without remotes gives an empty list", async () => {
     const run = () => {
       throw new GitError("git config failed: exit 1", []);
     };
-    expect(readRemotes("/x", run)).toEqual([]);
+    expect(await readRemotes("/x", run)).toEqual([]);
   });
 });

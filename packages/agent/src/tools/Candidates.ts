@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -68,9 +67,16 @@ const json = (value: unknown): string => JSON.stringify(value, null, 2);
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const slashed = (path: string): string => path.replaceAll("\\", "/");
 
-function git(cwd: string, ...args: string[]): string | null {
-  const run = spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true });
-  return run.status === 0 ? run.stdout.trim() : null;
+const GIT_TIMEOUT_MS = 15_000;
+
+async function git(cwd: string, ...args: string[]): Promise<string | null> {
+  try {
+    const proc = Bun.spawn(["git", ...args], { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore", windowsHide: true, timeout: GIT_TIMEOUT_MS });
+    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+    return code === 0 ? out.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 function newToken(): string {
@@ -183,13 +189,13 @@ export class CandidateRegistry {
     return this.options.healthTimeoutMs ?? HEALTH_TIMEOUT_MS;
   }
 
-  private liveRoot(): string | null {
-    const root = this.options.liveRoot ?? git(process.cwd(), "rev-parse", "--show-toplevel");
+  private async liveRoot(): Promise<string | null> {
+    const root = this.options.liveRoot ?? (await git(process.cwd(), "rev-parse", "--show-toplevel"));
     return root === null ? null : resolveReal(root);
   }
 
   async start(conversationId: string | null, shell: ShellSpec, worktree: string): Promise<Record<string, unknown>> {
-    const root = git(worktree, "rev-parse", "--show-toplevel");
+    const root = await git(worktree, "rev-parse", "--show-toplevel");
     if (root === null || resolveReal(root) !== resolveReal(worktree)) {
       throw new AiToolFailure(AiToolErrorKind.Input, "not_a_worktree", `'${worktree}' is not the root of a git work tree`);
     }
@@ -199,10 +205,10 @@ export class CandidateRegistry {
     if (this.options.launcher === undefined && !existsSync(join(worktree, "node_modules"))) {
       throw new AiToolFailure(AiToolErrorKind.Input, "no_dependencies", `'${worktree}' has no node_modules: run "bun install --frozen-lockfile" there first (a new worktree has none)`);
     }
-    if (this.liveRoot() === resolveReal(worktree)) {
+    if ((await this.liveRoot()) === resolveReal(worktree)) {
       throw new AiToolFailure(AiToolErrorKind.Denied, "live_install", `'${worktree}' is the checkout this program runs from: a candidate is made from a task checkout`);
     }
-    const sha = git(worktree, "rev-parse", "HEAD");
+    const sha = await git(worktree, "rev-parse", "HEAD");
     if (sha === null) {
       throw new AiToolFailure(AiToolErrorKind.Input, "no_commit", `'${worktree}' has no commit to build the candidate from`);
     }

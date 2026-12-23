@@ -2,7 +2,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { listWorktrees, normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { listWorktreesSync, normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import type { GitRunner } from "@agent-harness/plugin-projects";
 export { trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import { SelfEditExecutionMode, SelfEditPhase, SelfEditParentPolicyState } from "@agent-harness/core";
@@ -155,7 +155,7 @@ export class SelfEditPreparationAdapter {
     this.ignored(baseCheckout);
     const repoIdentity = realpathSync(this.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], baseCheckout));
     supportedAdministrativePaths(request, repoIdentity);
-    const matches = listWorktrees(baseCheckout, this.git).filter((entry) => entry.branch === request.baseRef.slice("refs/heads/".length));
+    const matches = listWorktreesSync(baseCheckout, this.git).filter((entry) => entry.branch === request.baseRef.slice("refs/heads/".length));
     if (matches.length !== 1 || !samePath(matches[0]!.path, baseCheckout)) throw new Error("Ambiguous branch checkout");
     const capturedBaseSha = this.git(["rev-parse", "--verify", "HEAD^{commit}"], baseCheckout);
     if (this.git(["rev-parse", "--verify", `${request.baseRef}^{commit}`], baseCheckout) !== capturedBaseSha) throw new Error("Base changed during capture");
@@ -193,7 +193,7 @@ export class SelfEditPreparationAdapter {
       }
       await this.secrets.restrictDirectory(reservationPath);
       check();
-      const existing = listWorktrees(capture.baseCheckout, this.git).find((entry) => samePath(entry.path, rootPath));
+      const existing = listWorktreesSync(capture.baseCheckout, this.git).find((entry) => samePath(entry.path, rootPath));
       if (existing === undefined && this.branchExists(capture.baseCheckout, receipt.branch)) {
         if (this.git(["rev-parse", `refs/heads/${receipt.branch}`], capture.baseCheckout) !== capture.capturedBaseSha) throw new Error("Partial branch changed");
       }
@@ -260,7 +260,7 @@ export class SelfEditPreparationAdapter {
         noLinks(root);
         if (!samePath(realpathSync(this.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], root)), capture.repoIdentity)) throw new Error("Recovery repository identity changed");
       }
-      const worktrees = listWorktrees(capture.baseCheckout, this.git), matches = worktrees.filter(entry => samePath(entry.path, receipt.rootPath));
+      const worktrees = listWorktreesSync(capture.baseCheckout, this.git), matches = worktrees.filter(entry => samePath(entry.path, receipt.rootPath));
       if (matches.length !== 1 || matches[0]!.branch !== receipt.branch || worktrees.filter(entry => entry.branch === receipt.branch).length !== 1 || this.git(["rev-parse", "HEAD"], receipt.rootPath) !== candidate.candidateSha) throw new Error("Recovery candidate identity changed");
       if (this.git(["symbolic-ref", "HEAD"], capture.baseCheckout) !== capture.baseRef) throw new Error("Recovery base ref changed");
       this.cleanBase(receipt.rootPath, `refs/heads/${receipt.branch}`); this.ignored(receipt.rootPath);

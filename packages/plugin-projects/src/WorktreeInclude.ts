@@ -1,7 +1,7 @@
 import { constants, copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 
-import type { GitRunner } from "./Git";
+import type { GitRunnerLike } from "./GitAsync";
 
 export const WORKTREE_INCLUDE_FILE = ".worktreeinclude";
 export const WORKTREE_INCLUDE_MAX_BYTES = 256 * 1024;
@@ -69,9 +69,9 @@ export function parseWorktreeInclude(text: string): IParsedInclude {
   return { entries, warnings };
 }
 
-function isIgnored(repoRoot: string, entry: string, git: GitRunner): boolean {
+async function isIgnored(repoRoot: string, entry: string, git: GitRunnerLike): Promise<boolean> {
   try {
-    git(["check-ignore", "-q", "--", entry], repoRoot);
+    await git(["check-ignore", "-q", "--", entry], repoRoot);
     return true;
   } catch {
     return false;
@@ -84,13 +84,13 @@ function insideRepo(repoRoot: string, abs: string): boolean {
   return real === root || real.startsWith(root.endsWith(sep) ? root : root + sep);
 }
 
-function checkEntry(repoRoot: string, entry: string, git: GitRunner): string | undefined {
+async function checkEntry(repoRoot: string, entry: string, git: GitRunnerLike): Promise<string | undefined> {
   const abs = resolve(repoRoot, entry);
   if (!lstatOrNull(abs)) return `${entry}: does not exist`;
   const info = lstatSync(abs);
   if (info.isSymbolicLink()) return `${entry}: is a symlink, refused`;
   if (!insideRepo(repoRoot, abs)) return `${entry}: resolves outside the repository, refused`;
-  if (!isIgnored(repoRoot, entry, git)) return `${entry}: is not gitignored, skipped`;
+  if (!(await isIgnored(repoRoot, entry, git))) return `${entry}: is not gitignored, skipped`;
   return undefined;
 }
 
@@ -136,7 +136,7 @@ function copyTree(src: string, dst: string, budget: IBudget, copied: string[], r
   copied.push(rel);
 }
 
-export function copyWorktreeInclude(repoRoot: string, dest: string, git: GitRunner, options: ICopyOptions = {}): ICopyResult {
+export async function copyWorktreeInclude(repoRoot: string, dest: string, git: GitRunnerLike, options: ICopyOptions = {}): Promise<ICopyResult> {
   const copied: string[] = [];
   const warnings: string[] = [];
   try {
@@ -157,7 +157,7 @@ export function copyWorktreeInclude(repoRoot: string, dest: string, git: GitRunn
     };
     for (const entry of parsed.entries) {
       try {
-        const skip = checkEntry(repoRoot, entry, git);
+        const skip = await checkEntry(repoRoot, entry, git);
         if (skip) {
           warnings.push(skip);
           continue;
@@ -177,7 +177,7 @@ export function copyWorktreeInclude(repoRoot: string, dest: string, git: GitRunn
   return { copied, warnings };
 }
 
-export function linkSharedDirectories(repoRoot: string, dest: string, dirs: readonly string[], git: GitRunner, options: { readonly platform?: NodeJS.Platform } = {}): ILinkResult {
+export async function linkSharedDirectories(repoRoot: string, dest: string, dirs: readonly string[], git: GitRunnerLike, options: { readonly platform?: NodeJS.Platform } = {}): Promise<ILinkResult> {
   const linked: string[] = [];
   const warnings: string[] = [];
   const platform = options.platform ?? process.platform;
@@ -202,7 +202,7 @@ export function linkSharedDirectories(repoRoot: string, dest: string, dirs: read
         warnings.push(`${dir}: resolves outside the repository, refused`);
         continue;
       }
-      if (!isIgnored(repoRoot, dir, git)) {
+      if (!(await isIgnored(repoRoot, dir, git))) {
         warnings.push(`${dir}: is not gitignored, skipped`);
         continue;
       }

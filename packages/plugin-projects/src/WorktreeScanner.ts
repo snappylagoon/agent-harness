@@ -1,5 +1,5 @@
 import { normalizePath } from "./Git";
-import type { GitRunner } from "./Git";
+import type { GitRunnerLike } from "./GitAsync";
 import { scanWorktrees, worktreeFingerprint } from "./WorktreeScan";
 import type { IScanOptions, IWorktreeScan } from "./WorktreeScan";
 import { IDLE_SCAN, lastGood, reduceScan, ScanEventKind, ScanPhase } from "./WorktreeScanState";
@@ -13,7 +13,7 @@ export interface IScanOutcome {
 }
 
 export interface IWorktreeScannerOptions {
-  readonly git?: GitRunner;
+  readonly git?: GitRunnerLike;
   readonly ttlMs?: number;
   readonly now?: () => number;
   readonly scan?: (start: string, options: IScanOptions) => Promise<IWorktreeScan>;
@@ -28,7 +28,7 @@ interface Slot {
 const messageOf = (error: unknown): string => ((error instanceof Error ? error.message : String(error)).split(/\r?\n/)[0] ?? "").trim().slice(0, 200);
 
 export class WorktreeScanner {
-  private readonly git: GitRunner | undefined;
+  private readonly git: GitRunnerLike | undefined;
   private readonly ttlMs: number;
   private readonly now: () => number;
   private readonly scanFn: (start: string, options: IScanOptions) => Promise<IWorktreeScan>;

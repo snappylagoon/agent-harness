@@ -36,7 +36,7 @@ export type GhRunner = (exe: string, args: readonly string[], options: IGhRunOpt
 export interface IGhCliOptions {
   readonly run?: GhRunner;
   readonly git?: GitRunnerLike;
-  readonly remotes?: (repo: string) => readonly IRemote[];
+  readonly remotes?: (repo: string) => readonly IRemote[] | Promise<readonly IRemote[]>;
   readonly env?: () => Record<string, string>;
   readonly exists?: (path: string) => boolean;
   readonly platform?: NodeJS.Platform;
@@ -127,7 +127,7 @@ const NO_COUNTS: IPrCounts = { passing: 0, failing: 0, pending: 0, unresolvedThr
 export class GhCliForgeAdapter implements ForgeAdapter {
   private readonly run: GhRunner;
   private readonly git: GitRunnerLike;
-  private readonly remotes: (repo: string) => readonly IRemote[];
+  private readonly remotes: (repo: string) => readonly IRemote[] | Promise<readonly IRemote[]>;
   private readonly env: () => Record<string, string>;
   private readonly exists: (path: string) => boolean;
   private readonly platform: NodeJS.Platform;
@@ -143,7 +143,7 @@ export class GhCliForgeAdapter implements ForgeAdapter {
 
   async currentPr(repo: string): Promise<PrCurrent> {
     try {
-      const ctx = this.context(repo);
+      const ctx = await this.context(repo);
       const branch = await this.branchOf(repo);
       const text = await this.gh(ctx, ["pr", "view", branch, ...this.target(ctx), "--json", PR_FIELDS], GH_READ_TIMEOUT_MS, NO_PR);
       if (text === null) return { status: "none", branch, defaultBranch: await this.defaultBranch(ctx), remote: ctx.remote.name };
@@ -158,19 +158,19 @@ export class GhCliForgeAdapter implements ForgeAdapter {
   }
 
   async listChecks(repo: string, number: number): Promise<readonly IPrCheck[]> {
-    const ctx = this.context(repo);
+    const ctx = await this.context(repo);
     const text = await this.gh(ctx, ["pr", "checks", String(number), ...this.target(ctx), "--json", CHECK_FIELDS], GH_READ_TIMEOUT_MS, NO_CHECKS, true);
     return text === null ? [] : parseChecks(text);
   }
 
   async listComments(repo: string, number: number): Promise<readonly IPrThread[]> {
-    const ctx = this.context(repo);
+    const ctx = await this.context(repo);
     const text = await this.gh(ctx, this.graphql(ctx, COMMENTS_QUERY, { owner: ctx.remote.parsed?.owner ?? "", name: ctx.remote.parsed?.repo ?? "" }, { number: String(number) }), GH_READ_TIMEOUT_MS);
     return parseThreads(text ?? "");
   }
 
   async createPr(repo: string, input: ICreatePr): Promise<IPr> {
-    const ctx = this.context(repo);
+    const ctx = await this.context(repo);
     const branch = await this.branchOf(repo);
     await this.pushIfNeeded(ctx, branch);
     const args = ["pr", "create", ...this.target(ctx), "--head", branch, "--title", input.title, "--body", input.body];
@@ -183,19 +183,19 @@ export class GhCliForgeAdapter implements ForgeAdapter {
   }
 
   async updateBranch(repo: string, number: number): Promise<void> {
-    const ctx = this.context(repo);
+    const ctx = await this.context(repo);
     await this.gh(ctx, ["pr", "update-branch", String(number), ...this.target(ctx)], GH_WRITE_TIMEOUT_MS);
   }
 
   async mergePr(repo: string, input: IMergePr): Promise<void> {
-    const ctx = this.context(repo);
+    const ctx = await this.context(repo);
     const args = ["pr", "merge", String(input.number), `--${input.method}`, ...this.target(ctx)];
     if (input.deleteBranch === true) args.push("--delete-branch");
     await this.gh(ctx, args, GH_WRITE_TIMEOUT_MS);
   }
 
   async postComment(repo: string, input: IPostComment): Promise<void> {
-    const ctx = this.context(repo);
+    const ctx = await this.context(repo);
     if (input.replyToThreadId !== undefined) {
       await this.gh(ctx, this.graphql(ctx, REPLY_MUTATION, {}, {}, { id: input.replyToThreadId, body: input.body }), GH_WRITE_TIMEOUT_MS);
       return;
@@ -204,12 +204,12 @@ export class GhCliForgeAdapter implements ForgeAdapter {
   }
 
   async resolveThread(repo: string, threadId: string, resolved: boolean): Promise<void> {
-    const ctx = this.context(repo);
+    const ctx = await this.context(repo);
     await this.gh(ctx, this.graphql(ctx, resolved ? RESOLVE_MUTATION : UNRESOLVE_MUTATION, {}, {}, { id: threadId }), GH_WRITE_TIMEOUT_MS);
   }
 
-  private context(repo: string): IContext {
-    const remote = this.remotes(repo)[0];
+  private async context(repo: string): Promise<IContext> {
+    const remote = (await this.remotes(repo))[0];
     if (remote === undefined) throw new ForgeError(ForgeErrorCode.NoRemote, "this repository has no remote");
     const parsed = remote.parsed;
     if (parsed === null || parsed.forge !== ForgeId.Github) throw new ForgeError(ForgeErrorCode.UnsupportedForge, `${parsed?.host ?? remote.url} is not a GitHub host`);

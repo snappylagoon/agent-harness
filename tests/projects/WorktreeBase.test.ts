@@ -47,79 +47,79 @@ describe("resolveBase", () => {
     ["head when default is null", undefined, null, "HEAD", "head"],
     ["head when default does not resolve", undefined, "gone", "HEAD", "head"],
   ];
-  test.each(cases)("%s", (_name, explicit, defaultBranch, ref, source) => {
+  test.each(cases)("%s", async (_name, explicit, defaultBranch, ref, source) => {
     const repo = repoWithDev();
-    const base = resolveBase(repo, runGit, explicit, defaultBranch);
+    const base = await resolveBase(repo, runGit, explicit, defaultBranch);
     expect(base.ref).toBe(ref);
     expect(base.source).toBe(source);
     expect(base.commit).toBe(head(repo, ref === "HEAD" ? "main" : ref));
   });
 
-  test("an explicit base that is gone throws and does not fall back", () => {
+  test("an explicit base that is gone throws and does not fall back", async () => {
     const repo = gitRepo();
-    expect(() => resolveBase(repo, runGit, "nope", "main")).toThrow(BaseMissingError);
+    await expect(resolveBase(repo, runGit, "nope", "main")).rejects.toThrow(BaseMissingError);
     try {
-      resolveBase(repo, runGit, "nope", "main");
+      await resolveBase(repo, runGit, "nope", "main");
     } catch (error) {
       expect((error as BaseMissingError).ref).toBe("nope");
       expect((error as Error).message).toContain("nope");
     }
   });
 
-  test("an empty repo has no base", () => {
-    expect(() => resolveBase(emptyRepo(), runGit, undefined, "main")).toThrow(BaseMissingError);
+  test("an empty repo has no base", async () => {
+    await expect(resolveBase(emptyRepo(), runGit, undefined, "main")).rejects.toThrow(BaseMissingError);
   });
 
-  test("a tag named like a short commit id cannot hijack the full id", () => {
+  test("a tag named like a short commit id cannot hijack the full id", async () => {
     const repo = gitRepo();
     const first = head(repo);
     runGit(["commit", "-q", "--allow-empty", "-m", "second"], repo);
     runGit(["tag", first.slice(0, 7)], repo);
     const second = head(repo);
-    expect(resolveBase(repo, runGit, first).commit).toBe(first);
-    expect(resolveBase(repo, runGit, first.slice(0, 7)).commit).toBe(second);
+    expect((await resolveBase(repo, runGit, first)).commit).toBe(first);
+    expect((await resolveBase(repo, runGit, first.slice(0, 7))).commit).toBe(second);
   });
 });
 
 describe("addWorktree base", () => {
-  test("a new branch starts at the pinned commit and records the base once", () => {
+  test("a new branch starts at the pinned commit and records the base once", async () => {
     const repo = repoWithDev();
     const dest = join(scratch(), "w");
-    const added = addWorktree(repo, dest, "task-1", "dev", runGit, { defaultBranch: "main" });
+    const added = await addWorktree(repo, dest, "task-1", "dev", runGit, { defaultBranch: "main" });
     expect(added.base).toEqual({ ref: "dev", commit: head(repo, "dev"), source: "explicit" });
     expect(head(dest)).toBe(head(repo, "dev"));
     expect(configBase(repo, "task-1")).toBe("dev");
   });
 
-  test("the default branch is the start when no base is given", () => {
+  test("the default branch is the start when no base is given", async () => {
     const repo = repoWithDev();
-    const added = addWorktree(repo, join(scratch(), "w"), "task-2", undefined, runGit, { defaultBranch: "dev" });
+    const added = await addWorktree(repo, join(scratch(), "w"), "task-2", undefined, runGit, { defaultBranch: "dev" });
     expect(added.base?.source).toBe("default");
     expect(configBase(repo, "task-2")).toBe("dev");
   });
 
-  test("an existing branch is checked out untouched and no base is written", () => {
+  test("an existing branch is checked out untouched and no base is written", async () => {
     const repo = repoWithDev();
     const dest = join(scratch(), "w");
-    const added = addWorktree(repo, dest, "dev", "main", runGit);
+    const added = await addWorktree(repo, dest, "dev", "main", runGit);
     expect(added.base).toBeNull();
     expect(head(dest)).toBe(head(repo, "dev"));
     expect(() => configBase(repo, "dev")).toThrow();
   });
 
-  test("a second call at the same dest changes nothing", () => {
+  test("a second call at the same dest changes nothing", async () => {
     const repo = gitRepo();
     const dest = join(scratch(), "w");
-    addWorktree(repo, dest, "task-3");
+    await addWorktree(repo, dest, "task-3");
     runGit(["config", "branch.task-3.base", "custom"], repo);
-    const again = addWorktree(repo, dest, "task-3");
+    const again = await addWorktree(repo, dest, "task-3");
     expect(again).toEqual({ path: dest, branch: "task-3", created: false, base: null });
     expect(configBase(repo, "task-3")).toBe("custom");
   });
 
-  test("a missing base creates no worktree and no branch", () => {
+  test("a missing base creates no worktree and no branch", async () => {
     const repo = gitRepo();
-    expect(() => addWorktree(repo, join(scratch(), "w"), "task-4", "nope")).toThrow(BaseMissingError);
+    await expect(addWorktree(repo, join(scratch(), "w"), "task-4", "nope")).rejects.toThrow(BaseMissingError);
     expect(runGit(["branch", "--list", "task-4"], repo)).toBe("");
   });
 });

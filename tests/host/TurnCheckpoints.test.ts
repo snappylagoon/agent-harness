@@ -61,10 +61,10 @@ function repo(name = "repo"): string {
 const put = (dir: string, path: string, text: string): void => writeFileSync(join(dir, path), text);
 const next = (): string => `t${(seq += 1)}`;
 
-function turn(repos: readonly string[], id: string, edit: () => void): number | null {
-  checkpointTurnStart(repos, sessionId, id);
+async function turn(repos: readonly string[], id: string, edit: () => void): Promise<number | null> {
+  await checkpointTurnStart(repos, sessionId, id);
   edit();
-  return checkpointTurnEnd(repos, sessionId, id);
+  return await checkpointTurnEnd(repos, sessionId, id);
 }
 
 /** `inPlace`: no task folder, the repos are linked ones the agent edits where they are. */
@@ -82,38 +82,38 @@ describe("checkpoints of a task folder", () => {
     expect(await taskFolderRepos({}, "s")).toEqual([]);
   });
 
-  test("the first turn takes a base, then each turn one checkpoint", () => {
+  test("the first turn takes a base, then each turn one checkpoint", async () => {
     const dir = repo();
     const id = next();
-    expect(turn([dir], id, () => put(dir, "a.txt", "a1\n"))).toBe(1);
-    expect(listCheckpoints({ repo: dir, sessionId }).map((one) => one.turnId)).toEqual([baseSnapshotId(id), id]);
+    expect(await turn([dir], id, () => put(dir, "a.txt", "a1\n"))).toBe(1);
+    expect((await listCheckpoints({ repo: dir, sessionId })).map((one) => one.turnId)).toEqual([baseSnapshotId(id), id]);
     const id2 = next();
-    turn([dir], id2, () => put(dir, "b.txt", "b\n"));
-    expect(listCheckpoints({ repo: dir, sessionId }).map((one) => one.turnId)).toEqual([baseSnapshotId(id), id, id2]);
+    await turn([dir], id2, () => put(dir, "b.txt", "b\n"));
+    expect((await listCheckpoints({ repo: dir, sessionId })).map((one) => one.turnId)).toEqual([baseSnapshotId(id), id, id2]);
   });
 
-  test("a turn replayed twice makes one checkpoint", () => {
+  test("a turn replayed twice makes one checkpoint", async () => {
     const dir = repo();
     const id = next();
-    turn([dir], id, () => put(dir, "a.txt", "a1\n"));
-    checkpointTurnStart([dir], sessionId, id);
-    checkpointTurnEnd([dir], sessionId, id);
-    expect(listCheckpoints({ repo: dir, sessionId })).toHaveLength(2);
+    await turn([dir], id, () => put(dir, "a.txt", "a1\n"));
+    await checkpointTurnStart([dir], sessionId, id);
+    await checkpointTurnEnd([dir], sessionId, id);
+    expect(await listCheckpoints({ repo: dir, sessionId })).toHaveLength(2);
   });
 
-  test("removing the checkpoints of a session leaves no ref behind", () => {
+  test("removing the checkpoints of a session leaves no ref behind", async () => {
     const dir = repo();
-    turn([dir], next(), () => put(dir, "a.txt", "a1\n"));
-    removeTurnCheckpoints([dir, "/no/such/folder"], sessionId);
-    expect(listCheckpoints({ repo: dir, sessionId })).toEqual([]);
+    await turn([dir], next(), () => put(dir, "a.txt", "a1\n"));
+    await removeTurnCheckpoints([dir, "/no/such/folder"], sessionId);
+    expect(await listCheckpoints({ repo: dir, sessionId })).toEqual([]);
   });
 
-  test("a failing repo never throws", () => {
-    expect(() => checkpointTurnStart(["/no/such/folder"], sessionId, next())).not.toThrow();
-    expect(checkpointTurnEnd(["/no/such/folder"], sessionId, next())).toBeNull();
+  test("a failing repo never throws", async () => {
+    await expect(checkpointTurnStart(["/no/such/folder"], sessionId, next())).resolves.toBeUndefined();
+    expect(await checkpointTurnEnd(["/no/such/folder"], sessionId, next())).toBeNull();
   });
 
-  test("a branch switch in a turn shows in the next turn's diff", () => {
+  test("a branch switch in a turn shows in the next turn's diff", async () => {
     const dir = repo();
     runGit(["checkout", "-q", "-b", "other"], dir);
     put(dir, "other.txt", "o\n");
@@ -122,18 +122,18 @@ describe("checkpoints of a task folder", () => {
     runGit(["checkout", "-q", "main"], dir);
     const one = next();
     const two = next();
-    turn([dir], one, () => put(dir, "a.txt", "a1\n"));
-    turn([dir], two, () => runGit(["checkout", "-q", "other"], dir));
-    const turns = turnChangesFromRefs([dir], sessionId);
+    await turn([dir], one, () => put(dir, "a.txt", "a1\n"));
+    await turn([dir], two, () => runGit(["checkout", "-q", "other"], dir));
+    const turns = await turnChangesFromRefs([dir], sessionId);
     expect(turns.map((one) => one.turnId)).toEqual([one, two]);
     expect(turns[1]?.files.map((file) => [file.path, file.status])).toContainEqual(["other.txt", "added"]);
   });
 
-  test("with two repos the paths start with the repo name", () => {
+  test("with two repos the paths start with the repo name", async () => {
     const a = repo("front");
     const b = repo("back");
-    turn([a, b], next(), () => put(b, "a.txt", "b1\n"));
-    const [only] = turnChangesFromRefs([a, b], sessionId);
+    await turn([a, b], next(), () => put(b, "a.txt", "b1\n"));
+    const [only] = await turnChangesFromRefs([a, b], sessionId);
     expect(only?.files.map((file) => file.path)).toEqual(["back/a.txt"]);
   });
 });
@@ -147,7 +147,7 @@ describe("the methods", () => {
   test("list and diff come from the refs, with no snapshot store", async () => {
     const dir = repo();
     const mine = hostOf([dir]);
-    turn([dir], "m1", () => put(dir, "a.txt", "a1\n"));
+    await turn([dir], "m1", () => put(dir, "a.txt", "a1\n"));
     expect(await turnChangesList(mine, call)).toEqual({
       turns: [{ turnId: "m1", files: [{ path: "a.txt", status: "modified", added: 1, removed: 1 }], added: 1, removed: 1 }],
     });
@@ -160,7 +160,7 @@ describe("the methods", () => {
 
   test("an unknown turn is not found", async () => {
     const dir = repo();
-    await expect(turnChangesDiff(hostOf([dir]), { ...call, turnId: "nope" })).rejects.toThrow("no changes recorded");
+    (await expect(turnChangesDiff(hostOf([dir]), { ...call, turnId: "nope" }))).rejects.toThrow("no changes recorded");
   });
 
   test("a session with no task folder reads the snapshots", async () => {
@@ -182,12 +182,12 @@ describe("the methods", () => {
     const id = next();
     const send = (type: string): Promise<void> => bus.publish({ type, source: "test", subject: sessionId, data: { session_id: sessionId, turn_id: id } });
     await send(EventType.TurnStarted);
-    for (let i = 0; i < 100 && listCheckpoints({ repo: dir, sessionId }).length === 0; i += 1) {
+    for (let i = 0; i < 100 && (await listCheckpoints({ repo: dir, sessionId })).length === 0; i += 1) {
       await Bun.sleep(50);
     }
     put(dir, "a.txt", "a1\n");
     await send(EventType.TurnEnded);
-    for (let i = 0; i < 100 && !listCheckpoints({ repo: dir, sessionId }).some((one) => one.turnId === id); i += 1) {
+    for (let i = 0; i < 100 && !(await listCheckpoints({ repo: dir, sessionId })).some((one) => one.turnId === id); i += 1) {
       await Bun.sleep(50);
     }
     const list = (await turnChangesList(mine, call)) as unknown as { turns: { turnId: string }[] };
@@ -201,12 +201,12 @@ describe("the methods", () => {
       const bus = await host.bus();
       const send = (type: string): Promise<void> => bus.publish({ type, source: "test", subject: sessionId, data: { session_id: sessionId, turn_id: id } });
       await send(EventType.TurnStarted);
-      for (let i = 0; i < 100 && !listCheckpoints({ repo: dir, sessionId }).some((one) => one.turnId === baseSnapshotId(id)); i += 1) {
+      for (let i = 0; i < 100 && !(await listCheckpoints({ repo: dir, sessionId })).some((one) => one.turnId === baseSnapshotId(id)); i += 1) {
         await Bun.sleep(50);
       }
       edit();
       await send(EventType.TurnEnded);
-      for (let i = 0; i < 100 && !listCheckpoints({ repo: dir, sessionId }).some((one) => one.turnId === id); i += 1) {
+      for (let i = 0; i < 100 && !(await listCheckpoints({ repo: dir, sessionId })).some((one) => one.turnId === id); i += 1) {
         await Bun.sleep(50);
       }
       void mine;
@@ -229,8 +229,8 @@ describe("the methods", () => {
     test("it is view-only: undo is refused with task_folder_required", async () => {
       const dir = repo();
       const mine = hostOf([dir], undefined, dir, true);
-      turn([dir], "ip1", () => put(dir, "a.txt", "a1\n"));
-      await expect(turnChangesUndo(mine, { ...call, turnId: "ip1" })).rejects.toMatchObject({ code: "task_folder_required" });
+      await turn([dir], "ip1", () => put(dir, "a.txt", "a1\n"));
+      (await expect(turnChangesUndo(mine, { ...call, turnId: "ip1" }))).rejects.toMatchObject({ code: "task_folder_required" });
       expect(Bun.file(join(dir, "a.txt")).size).toBe(3);
     }, 20000);
   });

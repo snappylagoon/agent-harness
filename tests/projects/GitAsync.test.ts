@@ -1,11 +1,19 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GitError, runGit, runGitAsync, setGitConcurrency, setGitResolver } from "@agent-harness/plugin-projects";
+import { GitError, isReadOnlyGit, runGit, runGitAsync, setGitConcurrency, setGitResolver } from "@agent-harness/plugin-projects";
 
 const roots: string[] = [];
-afterEach(() => { setGitResolver(null); setGitConcurrency(3); for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true }); });
+afterEach(async () => {
+  setGitResolver(null);
+  setGitConcurrency(3);
+  for (const r of roots.splice(0)) {
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      try { rmSync(r, { recursive: true, force: true }); break; } catch (error) { if (attempt === 29) throw error; await Bun.sleep(100); }
+    }
+  }
+});
 function repo(): string {
   const root = mkdtempSync(join(tmpdir(), "git-async-")); roots.push(root);
   const dir = join(root, "r"); mkdirSync(dir);
@@ -64,6 +72,82 @@ test("the limiter runs at most N children at once", async () => {
   const dir = repo();
   setGitConcurrency(1);
   const order: number[] = [];
-  await Promise.all([1, 2, 3].map(async (n) => { await runGitAsync(["status"], dir); order.push(n); }));
+  await Promise.all([1, 2, 3].map(async (n) => { await runGitAsync(["status", `--branch=${n}`.replace("=", "")], dir).catch(() => undefined); order.push(n); }));
   expect(order).toEqual([1, 2, 3]);
+});
+
+/** A fake git that logs "<args> <GIT_OPTIONAL_LOCKS>" per spawn, then sleeps for the given time and prints "ok". */
+function fakeGit(dir: string, sleepMs: number): { readonly log: string; readonly spawns: () => string[] } {
+  const log = join(dir, "..", "spawns.log");
+  const script = join(dir, "..", "fake.ts");
+  writeFileSync(script, `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + " locks=" + (process.env.GIT_OPTIONAL_LOCKS ?? "") + "\\n"); setTimeout(() => { process.stdout.write("ok"); }, ${sleepMs});`);
+  const win = process.platform === "win32";
+  const wrapper = join(dir, "..", win ? "fake.cmd" : "fake.sh");
+  writeFileSync(wrapper, win ? `@"${process.execPath}" "${script}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
+  writeFileSync(log, "");
+  setGitResolver(() => wrapper);
+  return { log, spawns: () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "") };
+}
+
+test("identical read-only calls in flight share one child", async () => {
+  const fake = fakeGit(repo(), 300);
+  const results = await Promise.all([1, 2, 3].map(async () => await runGitAsync(["status", "--porcelain"], process.cwd())));
+  expect(results).toEqual(["ok", "ok", "ok"]);
+  expect(fake.spawns()).toHaveLength(1);
+});
+
+test("the same write is never shared", async () => {
+  const fake = fakeGit(repo(), 200);
+  await Promise.all([1, 2].map(async () => await runGitAsync(["add", "-A"], process.cwd())));
+  expect(fake.spawns()).toHaveLength(2);
+});
+
+test("a read-only call runs with optional locks off, a write does not", async () => {
+  const fake = fakeGit(repo(), 10);
+  await runGitAsync(["status"], process.cwd());
+  await runGitAsync(["commit", "-m", "x"], process.cwd());
+  expect(fake.spawns().map((line) => line.endsWith("locks=0"))).toEqual([true, false]);
+});
+
+test.each([
+  [["status", "--porcelain"], true],
+  [["-c", "core.quotepath=false", "diff", "--numstat"], true],
+  [["config", "--get", "user.name"], true],
+  [["worktree", "list", "--porcelain"], true],
+  [["branch", "--list", "x"], true],
+  [["config", "user.name", "x"], false],
+  [["worktree", "add", "p"], false],
+  [["branch", "x"], false],
+  [["add", "-A"], false],
+  [["checkout", "main"], false],
+] as const)("%j is read-only: %p", (args, expected) => {
+  expect(isReadOnlyGit(args)).toBe(expected);
+});
+
+test("a timed-out caller gets its error at once while the slot stays held until the child exits", async () => {
+  const dir = repo();
+  const fake = fakeGit(dir, 1_500);
+  setGitConcurrency(1);
+  const started = performance.now();
+  const first = await runGitAsync(["add", "a"], process.cwd(), { timeoutMs: 200 }).catch((e: unknown) => e);
+  expect((first as GitError).timedOut).toBe(true);
+  expect(performance.now() - started).toBeLessThan(1_200);
+  const second = runGitAsync(["add", "b"], process.cwd(), { timeoutMs: 5_000 });
+  await Bun.sleep(300);
+  expect(fake.spawns().filter((line) => line.includes(" add b "))).toHaveLength(0);
+  expect(await second).toBe("ok");
+  expect(fake.spawns().filter((line) => line.includes(" add b "))).toHaveLength(1);
+});
+
+test("a call aborted while queued leaves the queue without running", async () => {
+  const fake = fakeGit(repo(), 400);
+  setGitConcurrency(1);
+  const holder = runGitAsync(["add", "a"], process.cwd());
+  const controller = new AbortController();
+  const queued = runGitAsync(["add", "b"], process.cwd(), { signal: controller.signal });
+  controller.abort();
+  expect(((await queued.catch((e: unknown) => e)) as GitError).message).toContain("aborted");
+  await holder;
+  await Bun.sleep(300);
+  expect(fake.spawns().filter((line) => line.includes(" add b "))).toHaveLength(0);
 });

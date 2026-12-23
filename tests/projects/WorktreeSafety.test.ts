@@ -52,7 +52,7 @@ function repo(): { main: string; tree: string } {
 }
 
 describe("atRiskFiles", () => {
-  test("lists ignored files without an identical copy, skips symlinks and skip dirs", () => {
+  test("lists ignored files without an identical copy, skips symlinks and skip dirs", async () => {
     const { main, tree } = repo();
     writeFileSync(join(tree, "only.env"), "secret");
     writeFileSync(join(tree, "same.env"), "same");
@@ -67,40 +67,40 @@ describe("atRiskFiles", () => {
       symlinkSync(join(tree, "only.env"), join(tree, "link.env"));
     } catch {
     }
-    expect(atRiskFiles(tree, main)).toEqual({ files: ["diff.env", "only.env"], complete: true });
+    expect(await atRiskFiles(tree, main)).toEqual({ files: ["diff.env", "only.env"], complete: true });
   });
 
-  test("stops at the deadline of the injected clock", () => {
+  test("stops at the deadline of the injected clock", async () => {
     const { main, tree } = repo();
     writeFileSync(join(tree, "a.env"), "a");
     writeFileSync(join(tree, "b.env"), "b");
     let tick = 0;
     const now = (): number => (tick += 5000);
-    const result = atRiskFiles(tree, main, { now, deadlineMs: 8000 });
+    const result = await atRiskFiles(tree, main, { now, deadlineMs: 8000 });
     expect(result.complete).toBe(false);
     expect(result.files.length).toBeLessThan(2);
   });
 
-  test("caps the list at 200", () => {
+  test("caps the list at 200", async () => {
     const { main, tree } = repo();
     for (let n = 0; n < 205; n += 1) writeFileSync(join(tree, `f${String(n).padStart(3, "0")}.log`), "x");
-    expect(atRiskFiles(tree, main).files).toHaveLength(200);
+    expect((await atRiskFiles(tree, main)).files).toHaveLength(200);
   });
 });
 
 describe("preserveDetachedHead", () => {
-  test("keeps a detached commit on preserved/<name>, with a suffix on a clash", () => {
+  test("keeps a detached commit on preserved/<name>, with a suffix on a clash", async () => {
     const { main, tree } = repo();
     runGit(["checkout", "-q", "--detach"], tree);
     const commit = runGit(["rev-parse", "HEAD"], tree);
-    expect(preserveDetachedHead(main, tree, "my task")).toBe("preserved/my-task");
-    expect(preserveDetachedHead(main, tree, "my task")).toBe("preserved/my-task-2");
-    expect(preserveDetachedHead(main, tree, "my task")).toBe("preserved/my-task-3");
+    expect(await preserveDetachedHead(main, tree, "my task")).toBe("preserved/my-task");
+    expect(await preserveDetachedHead(main, tree, "my task")).toBe("preserved/my-task-2");
+    expect(await preserveDetachedHead(main, tree, "my task")).toBe("preserved/my-task-3");
     expect(runGit(["rev-parse", "preserved/my-task-2"], main)).toBe(commit);
   });
 
-  test("returns null when HEAD is on a branch", () => {
+  test("returns null when HEAD is on a branch", async () => {
     const { main, tree } = repo();
-    expect(preserveDetachedHead(main, tree, "t")).toBeNull();
+    expect(await preserveDetachedHead(main, tree, "t")).toBeNull();
   });
 });

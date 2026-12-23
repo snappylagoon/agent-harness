@@ -25,13 +25,13 @@ function repo(): string {
   return dir;
 }
 
-function turn(dir: string): { from: string; to: string } {
-  const from = takeCheckpoint({ repo: dir, sessionId: "s", turnId: "t.base" }).ref;
+async function turn(dir: string): Promise<{ from: string; to: string }> {
+  const from = (await takeCheckpoint({ repo: dir, sessionId: "s", turnId: "t.base" })).ref;
   writeFileSync(join(dir, "a.txt"), "changed\n");
   rmSync(join(dir, "gone.txt"));
   mkdirSync(join(dir, "sub"));
   writeFileSync(join(dir, "sub", "new.txt"), "new\n");
-  const to = takeCheckpoint({ repo: dir, sessionId: "s", turnId: "t" }).ref;
+  const to = (await takeCheckpoint({ repo: dir, sessionId: "s", turnId: "t" })).ref;
   return { from, to };
 }
 
@@ -42,11 +42,11 @@ const state = (dir: string): string[] => [
 ];
 
 describe("restoreFromCheckpoint", () => {
-  test("puts modified, deleted and added files back", () => {
+  test("puts modified, deleted and added files back", async () => {
     const dir = repo();
-    const { from, to } = turn(dir);
+    const { from, to } = await turn(dir);
     const before = state(dir);
-    const out = restoreFromCheckpoint({ repo: dir, from, to });
+    const out = await restoreFromCheckpoint({ repo: dir, from, to });
     expect(out).toEqual({
       restored: [
         { path: "a.txt", status: "modified" },
@@ -63,24 +63,24 @@ describe("restoreFromCheckpoint", () => {
   test.each([
     ["modified", (dir: string) => writeFileSync(join(dir, "a.txt"), "later\n")],
     ["deleted", (dir: string) => rmSync(join(dir, "sub", "new.txt"))],
-  ])("refuses and writes nothing when a file changed after the last checkpoint (%s)", (_name, edit) => {
+  ])("refuses and writes nothing when a file changed after the last checkpoint (%s)", async (_name, edit) => {
     const dir = repo();
-    const { from, to } = turn(dir);
+    const { from, to } = await turn(dir);
     edit(dir);
     const files = runGit(["status", "--porcelain"], dir);
     const before = state(dir);
-    const out = restoreFromCheckpoint({ repo: dir, from, to });
+    const out = await restoreFromCheckpoint({ repo: dir, from, to });
     expect("conflicts" in out && out.conflicts.length).toBeGreaterThan(0);
     expect(runGit(["status", "--porcelain"], dir)).toBe(files);
     expect(existsSync(join(dir, "gone.txt"))).toBe(false);
     expect(state(dir)).toEqual(before);
   });
 
-  test("a file changed after the last checkpoint but outside the range does not block", () => {
+  test("a file changed after the last checkpoint but outside the range does not block", async () => {
     const dir = repo();
-    const { from, to } = turn(dir);
+    const { from, to } = await turn(dir);
     writeFileSync(join(dir, "other.txt"), "x\n");
-    const out = restoreFromCheckpoint({ repo: dir, from, to });
+    const out = await restoreFromCheckpoint({ repo: dir, from, to });
     expect("restored" in out).toBe(true);
     expect(existsSync(join(dir, "other.txt"))).toBe(true);
   });

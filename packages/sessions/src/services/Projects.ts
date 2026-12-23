@@ -5,8 +5,8 @@ import { basename, join, relative, resolve, isAbsolute } from "node:path";
 import { WorkspaceFolderRefused, samePlace, validWorkspaceFolder } from "@agent-harness/agent";
 import { AiErrorCode, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource, ProjectRole, systemClock } from "@agent-harness/core";
 import type { AiCaller, Clock } from "@agent-harness/core";
-import { dedupeKeys, parseCloneUrl, probeOrMarker, readRemotes, redactUrl, runGit, sameRepo } from "@agent-harness/plugin-projects";
-import type { GitRunner, GitRunnerLike } from "@agent-harness/plugin-projects";
+import { dedupeKeys, parseCloneUrl, probeOrMarkerAsync, readRemotes, redactUrl, runGitAsync, sameRepo } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 
 import { ProjectAction, projectAllowed, withProjectPeople } from "../Access";
 import type { IAccessPolicy } from "../Access";
@@ -60,24 +60,13 @@ export function kindOfRepos(repos: readonly Pick<ProjectRepo, "kind">[]): Projec
   return repos.some((repo) => repo.kind === ProjectRepoKind.Git) ? ProjectKind.Coding : ProjectKind.Folder;
 }
 
-function syncRunner(run: GitRunnerLike): GitRunner {
-  return (args, cwd, options) => {
-    const out = run(args, cwd, options);
-    if (typeof out !== "string") {
-      void Promise.resolve(out).catch(() => undefined);
-      throw new Error("this project operation needs a sync git runner");
-    }
-    return out;
-  };
-}
-
 export class ProjectService {
   private readonly clock: Clock;
-  private readonly git: GitRunner;
+  private readonly git: GitRunnerLike;
 
   constructor(private readonly options: ProjectServiceOptions) {
     this.clock = options.clock ?? systemClock;
-    this.git = syncRunner(options.runGit ?? runGit);
+    this.git = options.runGit ?? runGitAsync;
   }
 
   private get projects() {
@@ -98,7 +87,7 @@ export class ProjectService {
     }
     const rootPath = join(this.options.base, slug);
     const project = newProject({ tenant, name, slug, rootPath, ownerId: caller.id, createdAt: this.clock.now(), updatedAt: this.clock.now() });
-    const checked = (input.repos ?? []).map((path) => this.inspect(path));
+    const checked = await Promise.all((input.repos ?? []).map(async (path) => await this.inspect(path)));
     for (const [index, one] of checked.entries()) {
       if (checked.slice(0, index).some((other) => sameRepo(other.keys, one.keys))) {
         throw new SessionConflict(AiErrorCode.ProjectRepoDuplicate, `'${one.path}' is in the list twice`);
@@ -158,7 +147,7 @@ export class ProjectService {
       if (repo.detected?.probe !== ProjectRepoProbe.Marker || this.reprobed.has(repo.id)) continue;
       this.reprobed.add(repo.id);
       try {
-        const one = this.inspect(repo.path);
+        const one = await this.inspect(repo.path);
         if (one.detected === null || one.detected.probe === ProjectRepoProbe.Marker) continue;
         const next: ProjectRepo = { ...repo, kind: one.kind, detected: one.detected };
         await this.projects.updateRepo(next);
@@ -235,10 +224,10 @@ export class ProjectService {
     }
     const repos = await this.projects.listRepos(project.id);
     const given = input.name?.trim() || undefined;
-    const cloned = input.url === undefined ? null : this.clone(project, input.url, given, repos);
-    let one: ReturnType<ProjectService["inspect"]>;
+    const cloned = input.url === undefined ? null : await this.clone(project, input.url, given, repos);
+    let one: Awaited<ReturnType<ProjectService["inspect"]>>;
     try {
-      one = this.inspect(cloned?.dest ?? (input.path as string));
+      one = await this.inspect(cloned?.dest ?? (input.path as string));
       await this.refuseDuplicate(one, repos);
     } catch (error) {
       if (cloned !== null) {
@@ -260,7 +249,7 @@ export class ProjectService {
       throw new SessionNotFound(AiErrorCode.ProjectRepoNotFound, `no repo '${repoId}' in project '${project.slug}'`);
     }
     const deletable = repo.source === ProjectRepoSource.Cloned && this.insideRepos(project, repo.path);
-    if (deletable && options.force !== true && this.dirty(repo.path)) {
+    if (deletable && options.force !== true && (await this.dirty(repo.path))) {
       throw new SessionConflict(AiErrorCode.ProjectRepoDirty, `the clone '${repo.name}' has uncommitted files: remove it with force`);
     }
     await this.projects.removeRepo(project.id, repo.id);
@@ -277,7 +266,7 @@ export class ProjectService {
     if (found === undefined) {
       throw new SessionNotFound(AiErrorCode.ProjectRepoNotFound, `no repo '${repoId}' in project '${project.slug}'`);
     }
-    const one = this.inspect(found.path);
+    const one = await this.inspect(found.path);
     const repo: ProjectRepo = { ...found, kind: one.kind, detected: one.detected };
     await this.projects.updateRepo(repo);
     await this.touch(project, repos.map((other) => (other.id === repo.id ? repo : other)));
@@ -323,26 +312,26 @@ export class ProjectService {
     return inside !== "" && !inside.startsWith("..") && !isAbsolute(inside);
   }
 
-  private dirty(path: string): boolean {
+  private async dirty(path: string): Promise<boolean> {
     if (!existsSync(path)) {
       return false;
     }
     try {
-      return this.git(["status", "--porcelain"], path) !== "";
+      return (await this.git(["status", "--porcelain"], path)) !== "";
     } catch {
       return true;
     }
   }
 
-  private async refuseDuplicate(one: ReturnType<ProjectService["inspect"]>, repos: readonly ProjectRepo[]): Promise<void> {
+  private async refuseDuplicate(one: Awaited<ReturnType<ProjectService["inspect"]>>, repos: readonly ProjectRepo[]): Promise<void> {
     for (const existing of repos) {
-      if (sameRepo(one.keys, dedupeKeys(existing.path, probeOrMarker(existing.path, { runGit: this.git }).probe))) {
+      if (sameRepo(one.keys, dedupeKeys(existing.path, (await probeOrMarkerAsync(existing.path, { runGit: this.git })).probe))) {
         throw new SessionConflict(AiErrorCode.ProjectRepoDuplicate, `'${one.path}' is already in the project as '${existing.name}'`);
       }
     }
   }
 
-  private clone(project: Project, url: string, given: string | undefined, repos: readonly ProjectRepo[]): { dest: string; name: string } {
+  private async clone(project: Project, url: string, given: string | undefined, repos: readonly ProjectRepo[]): Promise<{ dest: string; name: string }> {
     const parsed = parseCloneUrl(url.trim());
     if (parsed === null) {
       throw new SessionRefused(AiErrorCode.ProjectUrlInvalid, `'${redactUrl(url)}' is not a url to clone (https, ssh, or user@host:path)`);
@@ -362,7 +351,7 @@ export class ProjectService {
     }
     mkdirSync(join(project.rootPath, "repos"), { recursive: true });
     try {
-      this.git(["clone", "--", parsed.url, dest], undefined, { timeoutMs: CLONE_TIMEOUT_MS });
+      await this.git(["clone", "--", parsed.url, dest], undefined, { timeoutMs: CLONE_TIMEOUT_MS });
     } catch (error) {
       rmSync(dest, { recursive: true, force: true });
       const message = error instanceof Error ? error.message : String(error);
@@ -383,7 +372,7 @@ export class ProjectService {
     return project;
   }
 
-  private inspect(path: string) {
+  private async inspect(path: string) {
     let real: string;
     try {
       real = validWorkspaceFolder(path);
@@ -393,7 +382,7 @@ export class ProjectService {
       }
       throw error;
     }
-    const found = probeOrMarker(real, { runGit: this.git });
+    const found = await probeOrMarkerAsync(real, { runGit: this.git });
     const probe = found.probe;
     if (probe.kind === "error") {
       throw new SessionRefused(AiErrorCode.ProjectPathInvalid, `git refused '${real}': ${probe.message}`);
@@ -402,7 +391,7 @@ export class ProjectService {
     if (probe.kind !== "repo") {
       return { path: real, kind: ProjectRepoKind.Folder, detected: null as ProjectRepoDetected | null, keys };
     }
-    const remotes = (found.remotes ?? readRemotes(probe.root, this.git)).map((remote) => ({
+    const remotes = (found.remotes ?? (await readRemotes(probe.root, this.git))).map((remote) => ({
       name: remote.name,
       url: remote.url,
       host: remote.parsed?.host ?? null,
@@ -417,7 +406,7 @@ export class ProjectService {
     return { path: real, kind: ProjectRepoKind.Git, detected, keys };
   }
 
-  private repoOf(project: Project, one: ReturnType<ProjectService["inspect"]>, name: string | undefined, taken: readonly ProjectRepo[], position: number, source: ProjectRepoSource = ProjectRepoSource.Linked): ProjectRepo {
+  private repoOf(project: Project, one: Awaited<ReturnType<ProjectService["inspect"]>>, name: string | undefined, taken: readonly ProjectRepo[], position: number, source: ProjectRepoSource = ProjectRepoSource.Linked): ProjectRepo {
     const used = new Set(taken.map((repo) => repo.name));
     let chosen = name ?? (basename(one.path) || "repo");
     if (name !== undefined && used.has(name)) {

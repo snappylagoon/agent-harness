@@ -33,7 +33,7 @@ function fixture(overrides: Partial<SelfEditPreparationPorts> = {}) {
     resolveWorkspace: async () => ({ repoName: "repo", repoPath: base, workspacesRoot: workspaces }),
     createWorkspace: async (_project, input, git) => {
       const path = join(workspaces, input.name), dest = join(path, "repo");
-      const result = addWorktree(base, dest, input.branch!, input.base, git);
+      const result = await addWorktree(base, dest, input.branch!, input.base, git);
       return { name: input.name, path, repos: [{ name: "repo", kind: "git", path: dest, branch: input.branch!, mode: "worktree", created: result.created, base: null, warnings: [], setup: { state: "none", command: null, hash: null } }] };
     }, ...overrides,
   };
@@ -72,7 +72,7 @@ test("Windows administrative path budget refuses before reservation or Git mutat
   const before = runGit(["show-ref"], f.base), worktrees = runGit(["worktree", "list", "--porcelain"], f.base);
   const refusal = "Self-edit Windows administrative path exceeds the supported 240-character budget";
   expect(() => f.adapter.capture(capture)).toThrow(refusal);
-  await expect(f.adapter.prepare(capture)).rejects.toThrow(refusal);
+  (await expect(f.adapter.prepare(capture))).rejects.toThrow(refusal);
   expect(created).toBe(0);
   expect(existsSync(join(workspacesRoot, "selfedit-fixture1"))).toBe(false);
   expect(runGit(["show-ref"], f.base)).toBe(before);
@@ -87,7 +87,7 @@ test("Windows administrative path budget refuses before reservation or Git mutat
   }
 }, 20_000);
 
-test.each(["dirty", "in_progress", "detached", "wrong_ref", "tracked_env", "unignored_env", "junction"])("capture refuses %s before effects", (kind) => {
+test.each(["dirty", "in_progress", "detached", "wrong_ref", "tracked_env", "unignored_env", "junction"])("capture refuses %s before effects", async (kind) => {
   const f = fixture(); let request = f.request;
   switch (kind) {
     case "dirty": writeFileSync(join(f.base, "dirt"), "x"); break;
@@ -105,7 +105,7 @@ test.each(["dirty", "in_progress", "detached", "wrong_ref", "tracked_env", "unig
 test("reconciles workspace creation and private partial copy after interrupted result", async () => {
   const f = fixture(); const capture = f.adapter.capture(f.request);
   const failing = new SelfEditPreparationAdapter({ ...f.ports, secrets: { ...trustedSecretFiles, copy(_src, dest) { writeFileSync(`${dest}.partial`, "synthetic partial"); throw new Error("injected interruption"); } } });
-  await expect(failing.prepare(capture)).rejects.toThrow("injected interruption");
+  (await expect(failing.prepare(capture))).rejects.toThrow("injected interruption");
   const receipt = await f.adapter.prepare(capture);
   expect(readFileSync(receipt.env.destinationPath)).toEqual(f.bytes);
   expect(existsSync(`${receipt.env.destinationPath}.partial`)).toBe(false);
@@ -116,14 +116,14 @@ test.each(["branch_created", "acl_setup"])("reconciles interrupted %s before wor
   const failing = new SelfEditPreparationAdapter({ ...f.ports, ...(kind === "acl_setup"
     ? { secrets: { ...trustedSecretFiles, restrictDirectory() { throw new Error("injected ACL failure"); } } }
     : { createWorkspace: async (_project, input, git) => { git(["branch", input.branch!, input.base!], f.base); throw new Error("injected branch interruption"); } }) });
-  await expect(failing.prepare(capture)).rejects.toThrow(kind === "acl_setup" ? "injected ACL" : "Workspace creation failed");
+  (await expect(failing.prepare(capture))).rejects.toThrow(kind === "acl_setup" ? "injected ACL" : "Workspace creation failed");
   expect((await f.adapter.prepare(capture)).capturedBaseSha).toBe(capture.capturedBaseSha);
 }, 180_000);
 
 test("copy completed before receipt interruption reconciles exact bytes", async () => {
   const f = fixture(); const capture = f.adapter.capture(f.request);
   const failing = new SelfEditPreparationAdapter({ ...f.ports, secrets: { ...trustedSecretFiles, async copy(src, dest) { await trustedSecretFiles.copy(src, dest); throw new Error("lost result"); } } });
-  await expect(failing.prepare(capture)).rejects.toThrow("lost result");
+  (await expect(failing.prepare(capture))).rejects.toThrow("lost result");
   const receipt = await f.adapter.prepare(capture);
   expect(readFileSync(receipt.env.destinationPath)).toEqual(f.bytes);
 }, 180_000);
@@ -131,7 +131,7 @@ test("copy completed before receipt interruption reconciles exact bytes", async 
 test("failed preparation can clean up using only its durable capture", async () => {
   const f = fixture(); const capture = f.adapter.capture(f.request);
   const failing = new SelfEditPreparationAdapter({ ...f.ports, secrets: { ...trustedSecretFiles, async copy(src, dest) { await trustedSecretFiles.copy(src, dest); throw new Error("lost result"); } } });
-  await expect(failing.prepare(capture)).rejects.toThrow("lost result");
+  (await expect(failing.prepare(capture))).rejects.toThrow("lost result");
   await f.adapter.cleanup(capture);
   expect(existsSync(join(f.request.workspacesRoot, "selfedit-fixture1", "repo", ".env"))).toBe(false);
   expect(readFileSync(f.request.envSource)).toEqual(f.bytes);
@@ -145,14 +145,14 @@ test("receipt and Git failures never echo untrusted diagnostic content", async (
   expect(JSON.stringify(capture)).not.toContain(canary);
   await f.adapter.prepare(capture);
   writeFileSync(join(f.request.workspacesRoot, "selfedit-fixture1", "owner.json"), canary);
-  await expect(f.adapter.prepare(capture)).rejects.toThrow("Invalid preparation receipt");
+  (await expect(f.adapter.prepare(capture))).rejects.toThrow("Invalid preparation receipt");
 }, 180_000);
 
 test("cancellation after copying removes only the owned secret", async () => {
   const controller = new AbortController();
   const f = fixture({ secrets: { ...trustedSecretFiles, async copy(src, dest) { await trustedSecretFiles.copy(src, dest); controller.abort(); } } });
   const capture = f.adapter.capture(f.request);
-  await expect(f.adapter.prepare(capture, controller.signal)).rejects.toThrow("cancelled");
+  (await expect(f.adapter.prepare(capture, controller.signal))).rejects.toThrow("cancelled");
   expect(existsSync(join(f.root, "workspaces", "selfedit-fixture1", "repo", ".env"))).toBe(false);
   expect(readFileSync(f.request.envSource)).toEqual(f.bytes);
 }, 180_000);
@@ -192,13 +192,13 @@ test.each(["unowned_branch", "unowned_directory", "changed_candidate", "reparse_
       symlinkSync(f.base, receipt.env.destinationPath, process.platform === "win32" ? "junction" : "dir");
     }
   }
-  await expect(f.adapter.prepare(capture)).rejects.toThrow();
+  (await expect(f.adapter.prepare(capture))).rejects.toThrow();
 }, 180_000);
 
 test.each(["repository", "workspace_root", "repo_name"])("authorized %s mismatch refuses before reservation", async (kind) => {
   const f = fixture(), other = fixture(); const capture = f.adapter.capture(f.request);
   const adapter = new SelfEditPreparationAdapter({ ...f.ports, resolveWorkspace: async () => ({ repoName: kind === "repo_name" ? "other" : "repo", repoPath: kind === "repository" ? other.base : f.base, workspacesRoot: kind === "workspace_root" ? other.request.workspacesRoot : f.request.workspacesRoot }) });
-  await expect(adapter.prepare(capture)).rejects.toThrow("target differs");
+  (await expect(adapter.prepare(capture))).rejects.toThrow("target differs");
   expect(existsSync(join(f.request.workspacesRoot, "selfedit-fixture1"))).toBe(false);
 }, 120_000);
 
@@ -206,7 +206,7 @@ test("native helper refuses a source ancestor reparse without leaking bytes", as
   const f = fixture(); const capture = f.adapter.capture(f.request); const receipt = await f.adapter.prepare(capture);
   await f.adapter.cleanup(capture, receipt);
   const linked = join(f.root, "source-link"); symlinkSync(f.base, linked, process.platform === "win32" ? "junction" : "dir");
-  await expect(trustedSecretFiles.copy(join(linked, ".env"), receipt.env.destinationPath)).rejects.toThrow();
+  (await expect(trustedSecretFiles.copy(join(linked, ".env"), receipt.env.destinationPath))).rejects.toThrow();
   expect(existsSync(receipt.env.destinationPath)).toBe(false);
 }, 180_000);
 

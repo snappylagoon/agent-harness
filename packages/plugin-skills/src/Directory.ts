@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { syncCall } from "@agent-harness/core/SyncCalls";
 
 import { aiSkillInvoke, skillArgumentWords } from "@agent-harness/agent";
 import type { SkillShell } from "@agent-harness/agent";
@@ -407,7 +408,7 @@ export function skillShell(dynamic: IDynamicContext): SkillShell {
     if (words.length === 0) {
       throw new Error("the command is empty");
     }
-    const done = Bun.spawnSync(words, { cwd, stdout: "pipe", stderr: "pipe", timeout: limits.timeoutMs, windowsHide: true });
+    const done = syncCall("skill command", () => Bun.spawnSync(words, { cwd, stdout: "pipe", stderr: "pipe", timeout: limits.timeoutMs, windowsHide: true }));
     if (done.exitCode !== 0) {
       const why = done.exitCode === null ? `it did not end in ${limits.timeoutMs} ms` : `it exited with ${done.exitCode}: ${done.stderr.toString().trim().slice(0, 200)}`;
       throw new Error(`"${command}": ${why}`);

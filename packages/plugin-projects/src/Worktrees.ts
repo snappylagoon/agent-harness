@@ -1,8 +1,9 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-import { normalizePath, runGit } from "./Git";
+import { normalizePath } from "./Git";
 import type { GitRunner } from "./Git";
+import { runGitAsync } from "./GitAsync";
 import type { GitRunnerLike } from "./GitAsync";
 import { recordedBase, resolveBase } from "./WorktreeBase";
 import type { IWorktreeBase } from "./WorktreeBase";
@@ -15,13 +16,11 @@ export const REMOVE_LOCK_ERROR = /Permission denied|being used by another proces
 
 const REMOVE_BACKOFF_MS = 200;
 
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
+const sleepAsync = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 export type RemoveWorktreeOptions = {
   readonly platform?: NodeJS.Platform;
-  readonly sleep?: (ms: number) => void;
+  readonly sleep?: (ms: number) => void | Promise<void>;
   readonly attempts?: number;
 };
 
@@ -90,13 +89,18 @@ export function worktreesByBranch(entries: readonly IWorktreeEntry[]): Record<st
   return map;
 }
 
-export function listWorktrees(repoPath: string, git: GitRunner = runGit): IWorktreeEntry[] {
+/** Blocking variant for the self-edit preparation, whose trusted runner is synchronous. */
+export function listWorktreesSync(repoPath: string, git: GitRunner): IWorktreeEntry[] {
   return parseWorktreeList(git(["worktree", "list", "--porcelain"], repoPath));
 }
 
-function branchExists(repoPath: string, branch: string, git: GitRunner): boolean {
+export async function listWorktrees(repoPath: string, git: GitRunnerLike = runGitAsync): Promise<IWorktreeEntry[]> {
+  return parseWorktreeList(await git(["worktree", "list", "--porcelain"], repoPath));
+}
+
+async function branchExists(repoPath: string, branch: string, git: GitRunnerLike): Promise<boolean> {
   try {
-    git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], repoPath);
+    await git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], repoPath);
     return true;
   } catch {
     return false;
@@ -114,26 +118,26 @@ export interface IAddWorktreeOptions {
   readonly defaultBranch?: string | null;
 }
 
-export function addWorktree(
+export async function addWorktree(
   repoPath: string,
   dest: string,
   branch: string,
   base?: string,
-  git: GitRunner = runGit,
+  git: GitRunnerLike = runGitAsync,
   options: IAddWorktreeOptions = {},
-): IAddedWorktree {
+): Promise<IAddedWorktree> {
   const wanted = normalizePath(dest);
-  const present = listWorktrees(repoPath, git).find((entry) => normalizePath(entry.path) === wanted && !entry.prunable);
+  const present = (await listWorktrees(repoPath, git)).find((entry) => normalizePath(entry.path) === wanted && !entry.prunable);
   if (present !== undefined && present.branch === branch) {
     return { path: dest, branch, created: false, base: null };
   }
-  if (branchExists(repoPath, branch, git)) {
-    git(["worktree", "add", dest, branch], repoPath);
+  if (await branchExists(repoPath, branch, git)) {
+    await git(["worktree", "add", dest, branch], repoPath);
     return { path: dest, branch, created: true, base: null };
   }
-  const start = resolveBase(repoPath, git, base, options.defaultBranch);
-  git(["worktree", "add", "-b", branch, dest, start.commit], repoPath);
-  git(["config", `branch.${branch}.base`, recordedBase(start)], repoPath);
+  const start = await resolveBase(repoPath, git, base, options.defaultBranch);
+  await git(["worktree", "add", "-b", branch, dest, start.commit], repoPath);
+  await git(["config", `branch.${branch}.base`, recordedBase(start)], repoPath);
   return { path: dest, branch, created: true, base: start };
 }
 
@@ -143,34 +147,16 @@ export interface IWorktreeStatus {
   readonly unmerged: boolean;
 }
 
-function resolves(path: string, ref: string, git: GitRunner): boolean {
-  try {
-    git(["rev-parse", "--verify", "--quiet", ref], path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function worktreeStatus(path: string, defaultBranch?: string | null, git: GitRunner = runGit): IWorktreeStatus {
-  const name = git(["rev-parse", "--abbrev-ref", "HEAD"], path);
-  const branch = name === "HEAD" ? null : name;
-  const dirty = git(["status", "--porcelain"], path) !== "";
-  const exclude = defaultBranch !== undefined && defaultBranch !== null && defaultBranch !== branch && resolves(path, defaultBranch, git) ? [defaultBranch] : [];
-  const count = git(worktreeCountArgs(branch, exclude), path);
-  return { branch, dirty, unmerged: Number(count) > 0 };
-}
-
 function worktreeCountArgs(branch: string | null, exclude: readonly string[]): readonly string[] {
   return ["rev-list", "--count", branch ?? "HEAD", "--not", ...exclude, "--remotes"];
 }
 
-export async function worktreeStatusAsync(path: string, defaultBranch: string | null, git: GitRunnerLike): Promise<IWorktreeStatus> {
+export async function worktreeStatus(path: string, defaultBranch: string | null | undefined, git: GitRunnerLike = runGitAsync): Promise<IWorktreeStatus> {
   const name = await git(["rev-parse", "--abbrev-ref", "HEAD"], path);
   const branch = name === "HEAD" ? null : name;
   const dirty = (await git(["status", "--porcelain"], path)) !== "";
   const exclude: string[] = [];
-  if (defaultBranch !== null && defaultBranch !== branch) {
+  if (defaultBranch !== undefined && defaultBranch !== null && defaultBranch !== branch) {
     try {
       await git(["rev-parse", "--verify", "--quiet", defaultBranch], path);
       exclude.push(defaultBranch);
@@ -180,23 +166,23 @@ export async function worktreeStatusAsync(path: string, defaultBranch: string | 
   return { branch, dirty, unmerged: Number(count) > 0 };
 }
 
-export function removeWorktree(repoPath: string, dest: string, force: boolean, git: GitRunner = runGit, options: RemoveWorktreeOptions = {}): void {
+export async function removeWorktree(repoPath: string, dest: string, force: boolean, git: GitRunnerLike = runGitAsync, options: RemoveWorktreeOptions = {}): Promise<void> {
   const windows = (options.platform ?? process.platform) === "win32";
-  const sleep = options.sleep ?? sleepSync;
+  const sleep = options.sleep ?? sleepAsync;
   const attempts = options.attempts ?? REMOVE_LOCK_ATTEMPTS;
   if (existsSync(dest)) {
     for (let attempt = 1; ; attempt++) {
       try {
-        git(["worktree", "remove", ...(force ? ["--force"] : []), dest], repoPath);
+        await git(["worktree", "remove", ...(force ? ["--force"] : []), dest], repoPath);
         break;
       } catch (error) {
         const locked = windows && REMOVE_LOCK_ERROR.test(error instanceof Error ? error.message : String(error));
         if (!locked || attempt >= attempts) throw error;
-        sleep(REMOVE_BACKOFF_MS * 2 ** (attempt - 1));
+        await sleep(REMOVE_BACKOFF_MS * 2 ** (attempt - 1));
       }
     }
   }
-  git(["worktree", "prune"], repoPath);
+  await git(["worktree", "prune"], repoPath);
 }
 
 export type LinkMode = "linked" | "marker";

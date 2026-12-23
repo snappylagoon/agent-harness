@@ -1171,6 +1171,16 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       }
       return { ...startResult(turn, text, commandOf(params)), ignoredReferences };
     },
+    "turns.steer": (params, request) => {
+      const running = [...turns.values()].find((candidate) => candidate.sessionId === params.sessionId && !candidate.ended);
+      const out = (raw["turns.start"] as (params: unknown, request: unknown) => { request: { kind: string; disposition: string } })(params, request);
+      // The same fall back as the server: no running turn, or one that takes no steer, is a normal send.
+      if (running !== undefined && !/no.?steer/i.test(running.userText)) {
+        out.request.kind = "steer";
+        out.request.disposition = "inject";
+      }
+      return out;
+    },
     "turns.list": (params) => {
       const session = sessionOf(params.sessionId);
       const timelineId = params.timelineId ?? session.activeTimelineId;

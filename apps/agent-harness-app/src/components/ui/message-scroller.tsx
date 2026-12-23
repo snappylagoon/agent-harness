@@ -58,7 +58,7 @@ function MessageScrollerViewport({
       onScroll={fade.onScroll}
       style={fade.style}
       className={cn(
-        "size-full min-h-0 min-w-0 outline-none scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-pending-scroll:invisible",
+        "size-full min-h-0 min-w-0 outline-none scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-pending-scroll:invisible data-[settling=true]:invisible",
         className
       )}
       {...props}
@@ -82,14 +82,19 @@ function MessageScrollerContent({
 function MessageScrollerItem({
   className,
   scrollAnchor = false,
+  measured = false,
   ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Item>) {
+}: React.ComponentProps<typeof MessageScrollerPrimitive.Item> & {
+  /** Draw it at its real height now: no `content-visibility` guess (the newest turns, so the end of the chat does not move). */
+  measured?: boolean
+}) {
   return (
     <MessageScrollerPrimitive.Item
       data-slot="message-scroller-item"
       scrollAnchor={scrollAnchor}
       className={cn(
-        "min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto] has-[[data-slot=work-drawer][data-open=true]]:[content-visibility:visible]",
+        "min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] has-[[data-slot=work-drawer][data-open=true]]:[content-visibility:visible]",
+        measured ? "[content-visibility:visible]" : "[content-visibility:auto]",
         className
       )}
       {...props}

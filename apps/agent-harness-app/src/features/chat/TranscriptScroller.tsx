@@ -5,6 +5,7 @@ import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, Messag
 import { Button } from "@/components/ui/button";
 import { TranscriptJumpProvider } from "./TranscriptJump";
 import { boxTakesWheel } from "../../lib/Clamp";
+import { useOpenSettle } from "./useOpenSettle";
 import { END_EDGE, FOLLOWING, FollowEventType, FollowKind, followingOf, reduceFollow } from "./ScrollFollow";
 import type { FollowEvent, FollowState } from "./ScrollFollow";
 
@@ -17,6 +18,8 @@ type Props = {
   readonly children: ReactNode;
   readonly overlay?: ReactNode;
   readonly handle?: Ref<TranscriptScrollerHandle>;
+  /** Opt in to the open gate: false while the transcript loads, true once its turns are in. The chat is hidden until its end holds still. */
+  readonly ready?: boolean;
 };
 
 export type TranscriptScrollerHandle = {
@@ -83,11 +86,12 @@ function ours(viewport: HTMLElement, top: number, pending: Pending): boolean {
   return top <= pending.settledTop + 1 || Math.abs(top - edge) <= 1;
 }
 
-export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children, overlay, handle }: Props) {
+export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children, overlay, handle, ready }: Props) {
   const [state, dispatch] = useReducer(reduceFollow, FOLLOWING);
   const [jump, setJump] = useState<ScrollJump | null>(null);
   const previousTop = useRef(0);
   const viewport = useRef<HTMLDivElement | null>(null);
+  const settle = useOpenSettle(viewport, ready);
   const phase = useRef<FollowState>(state);
   const reveal = useRef<Pending | null>(null);
   const token = useRef(0);
@@ -158,17 +162,19 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   }, [finish]);
 
   const onWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
+    settle.input();
     const box = event.target instanceof Element ? event.target.closest("[data-scrolling]") : null;
     if (box !== null && event.currentTarget.contains(box) && boxTakesWheel({ deltaY: event.deltaY, scrollTop: box.scrollTop, clientHeight: box.clientHeight, scrollHeight: box.scrollHeight })) return;
     const scrollable = scrollableOf(event.currentTarget);
     if (event.deltaY < 0 && scrollable) cancelByInput();
     send({ type: FollowEventType.Wheel, deltaY: event.deltaY, scrollable });
-  }, [cancelByInput, send]);
+  }, [cancelByInput, send, settle.input]);
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
+    settle.input();
     const pending = phase.current.kind === FollowKind.RevealRequired;
     if (pending && (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "Home") && scrollableOf(event.currentTarget)) cancelByInput();
     send({ type: FollowEventType.Key, key: event.key, scrollable: scrollableOf(event.currentTarget) });
-  }, [cancelByInput, send]);
+  }, [cancelByInput, send, settle.input]);
   const onScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     const top = event.currentTarget.scrollTop;
     const before = previousTop.current;
@@ -189,10 +195,11 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     finish(current.token);
   }, [cancelByInput, finish, send]);
   const onPointerDownCapture = useCallback(() => {
+    settle.input();
     const current = reveal.current;
     if (current !== null && (current.messageId !== null || current.target === null)) { cancelByInput(); return; }
     if (phase.current.kind === FollowKind.ScrollingToEnd) send({ type: FollowEventType.JumpedAway });
-  }, [cancelByInput, send]);
+  }, [cancelByInput, send, settle.input]);
   const onPress = useCallback((direction: JumpDirection) => {
     cancelByInput();
     send({ type: direction === JumpDirection.End ? FollowEventType.ScrollToEndPressed : FollowEventType.JumpedAway });
@@ -254,9 +261,9 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
       <MessageScrollerProvider autoScroll={followingOf(state) && reveal.current === null} defaultScrollPosition="end">
         <TranscriptJumpProvider viewport={viewport} dispatch={dispatch}>
           <MessageScroller className={className}>
-            <MessageScrollerViewport ref={viewport} aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll} onClickCapture={onClickCapture}
+            <MessageScrollerViewport ref={viewport} data-settling={settle.hidden ? "true" : undefined} aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll} onClickCapture={onClickCapture}
               onPointerDownCapture={onPointerDownCapture}
-              onTouchMove={() => { cancelByInput(); send({ type: FollowEventType.JumpedAway }); }}>
+              onTouchMove={() => { settle.input(); cancelByInput(); send({ type: FollowEventType.JumpedAway }); }}>
               {children}
             </MessageScrollerViewport>
             <ScrollControls jump={jump} phase={state.kind} viewport={viewport} onEndSettled={onEndSettled} onPress={onPress} endStyle={buttonStyle} />

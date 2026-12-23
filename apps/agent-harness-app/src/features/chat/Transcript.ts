@@ -11,6 +11,8 @@ type StoredTurn = Transcript["items"][number];
 export const TRANSCRIPT_PAGE = 200;
 export const TRANSCRIPT_WINDOW = 30;
 export const TRANSCRIPT_STEP = 50;
+/** The newest turns are drawn at their real height at once; older ones may be skipped by the browser until they come near (`content-visibility`). */
+export const MEASURED_TURNS = 8;
 
 const settled = (item: StoredTurn): boolean => isTerminal(stageOf(item.turn.state));
 

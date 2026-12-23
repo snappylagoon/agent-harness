@@ -31,3 +31,5 @@ void hydratePluginState().then(() =>
     </ErrorBoundary>,
   ),
 );
+// Load the code editor while the app is idle, so the first chat that opens draws its code blocks once (CodeFence.tsx).
+setTimeout(() => void import("./features/markdown/CodeFence").then((module) => module.preloadCodeEditor()), 1500);

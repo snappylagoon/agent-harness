@@ -32,6 +32,7 @@ import { Tip } from "./Tip";
 import { useSessionCheckouts } from "../workspaces/ProjectCheckouts";
 import type { Checkout } from "../workspaces/ProjectCheckouts";
 import { SessionRowDetails, SessionRowTitle } from "./SessionRow";
+import { usePrefetchTranscript } from "../chat/usePrefetchTranscript";
 import { showGitHistory } from "../surfaces/RightSidebarState";
 
 
@@ -62,12 +63,14 @@ function SessionItem({ row, current, tier, approval = false, showTier = false, c
   row: SessionRow; current: boolean; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
 }) {
   const drag = useRowDrag(row.id);
+  const prefetch = usePrefetchTranscript();
+  const warm = (): void => { if (!current) prefetch(row.id); };
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
   const indicator = approval ? (subAgentWorking ? RowIndicator.Working : RowIndicator.None) : rowIndicatorOf(tier?.tier, current, subAgentWorking);
   return (
     <div className="group/session-row min-w-0 pb-1 text-muted-foreground">
       <Tip label={sessionTitle(row)} side="right">
-        <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
+        <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} onPointerEnter={warm} onFocus={warm} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
           <SessionRowTitle row={row} approval={approval} indicator={indicator} />
         </Link>
       </Tip>

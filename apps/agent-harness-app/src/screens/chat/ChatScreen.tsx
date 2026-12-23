@@ -23,7 +23,8 @@ import { isTerminal } from "../../feed/TurnStage";
 import { viewOfLive } from "../../feed/TurnView";
 import type { TurnView } from "../../feed/TurnView";
 import { actionsOff, modeOf, mutationOf } from "./ChatMode";
-import { TRANSCRIPT_WINDOW, hiddenTurns, readTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
+import { useCodeEditorReady } from "../../features/markdown/CodeFence";
+import { MEASURED_TURNS, TRANSCRIPT_WINDOW, hiddenTurns, readTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
 import { useOlderTurns } from "../../features/chat/useOlderTurns";
 import type { Transcript } from "../../features/chat/Transcript";
 import { Overlay, OverlayEventType, reduceOverlay } from "./Overlay";
@@ -33,7 +34,7 @@ import { useAnswer } from "../../features/approvals/Approvals";
 import { contextWindowOfSession } from "../../features/chat/ContextWindow";
 import { StableComposerSlot } from "../../features/surfaces/StableComposerSlot";
 import { boxKey, boxSendStore } from "../../modules/ComposerApi";
-import { runSend, startRequest } from "../../features/chat/SendSteps";
+import { runSend, startRequest, steerFallbackNotice, steerRequest } from "../../features/chat/SendSteps";
 import type { AskAnswer } from "../../features/chat/ComposerContextMenu";
 import { AskKind, openAskOf } from "../../features/chat/ComposerContextMenuAsk";
 import type { OpenAsk } from "../../features/chat/ComposerContextMenuAsk";
@@ -68,20 +69,22 @@ import { SessionPicker } from "../../features/sessions/SessionPicker";
 import { useFlag } from "../../features/settings/Flags";
 import { clearTurnAsk, useTurnAsk } from "../../features/board/OpenAtTurn";
 import { messageOf } from "../../lib/Errors";
-import { notifyError } from "../../lib/Toast";
+import { notifyError, notifyInfo } from "../../lib/Toast";
 import { probeRender } from "../../lib/RenderProbe";
 import { navigate, pathFor } from "../../router/Router";
 import { Tip, TooltipGroup } from "../../features/sidebar/Tip";
 import { Slot } from "../../slots/Slot";
-import { UiSlot } from "../../slots/Slots";
+import { SendDelivery, UiSlot } from "../../slots/Slots";
 import type { ContextReference } from "../../slots/Slots";
 import { SESSION_ROUTE } from "../sessions/paths";
 import { TRACE_ROUTE } from "../traces/paths";
 
 const WATCH_BATCH_MS = 250;
+/** The most a chat that is opening waits for the code editor to load (`useCodeEditorReady`). */
+const CODE_EDITOR_WAIT_MS = 400;
 
 
-type Outgoing = { readonly text: string; readonly files: readonly File[]; readonly references?: readonly ContextReference[] | undefined };
+type Outgoing = { readonly text: string; readonly files: readonly File[]; readonly references?: readonly ContextReference[] | undefined; readonly delivery?: SendDelivery | undefined };
 type SendScope = { readonly sessionId: string; readonly timelineId: string | null };
 type PendingScroll = { readonly scope: SendScope; readonly target: SentTarget };
 
@@ -238,19 +241,22 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     setPendingScrolls((current) => [...current, { scope, target }]);
   };
   const send = useMutation({
-    mutationFn: async ({ text, files, references }: Outgoing) => {
+    mutationFn: async ({ text, files, references, delivery }: Outgoing) => {
       const result: { value: Awaited<ReturnType<typeof client.turns.start>> | null } = { value: null };
       await runSend(boxSendStore(boxKey(sessionId)), {
         create: async () => sessionId,
         attach: (id, file, signal) => client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type, signal }),
         start: async (id, message, idempotencyKey, signal) => {
-          result.value = await client.turns.start(startRequest({ sessionId: id, message, references, timelineId: activeTimeline, settings }), { idempotencyKey, signal });
+          const input = { sessionId: id, message, references, timelineId: activeTimeline, settings };
+          result.value = delivery === SendDelivery.Steer ? await client.turns.steer(steerRequest(input), { idempotencyKey, signal }) : await client.turns.start(startRequest(input), { idempotencyKey, signal });
         },
       }, files, text);
       if (result.value === null) throw new Error("This session already has a send in flight.");
       return { started: result.value, scope: sendScope };
     },
-    onSuccess: ({ started, scope }, { text }) => {
+    onSuccess: ({ started, scope }, { text, delivery }) => {
+      const notice = delivery === SendDelivery.Steer ? steerFallbackNotice(started) : null;
+      if (notice !== null) notifyInfo(notice);
       scrollAfterSend(scope, started.turn?.id ?? null, started.request.content.id);
       settle(started, text);
     },
@@ -453,6 +459,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   useMarkSeen(sessionId, running);
   const archived = session.data !== undefined && isArchived(session.data.session);
   const transcriptState = loadState(transcript);
+  const editorReady = useCodeEditorReady(CODE_EDITOR_WAIT_MS);
   const mutation = mutationOf({ send: send.isPending, regenerate: false, answer: answer.isPending, cancel: cancel.isPending, branch: branch.isPending });
   const mode = modeOf({ transcript: transcriptState, hasTurns: views.length > 0, archived, running, mutation });
   const busy = actionsOff(mode);
@@ -529,7 +536,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       <div className="flex min-h-0 flex-1">
         { }
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller handle={scroller} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} onReveal={revealTurn} />}>
+        <TranscriptScroller handle={scroller} ready={isLoaded(transcriptState) && editorReady} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />
@@ -548,7 +555,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                   const councilRun = councilActivity?.find(({ kind }) => kind === "started")?.run;
                   return (
                   <Fragment key={slotKey(view.turnId)}>
-                  <MessageScrollerItem messageId={slotKey(view.turnId)}>
+                  <MessageScrollerItem messageId={slotKey(view.turnId)} measured={index >= views.length - MEASURED_TURNS}>
                     <TurnCard
                       view={view}
                       sessionId={sessionId}

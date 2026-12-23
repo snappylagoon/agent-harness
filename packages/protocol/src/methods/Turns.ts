@@ -143,6 +143,23 @@ export const turns = methodsOf([
     idempotent: true,
   }),
   defineMethod({
+    method: "turns.queue.move",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/sessions/{session_id}/queue/{request_id}/move`, status: 200 },
+    summary: "Move one queued message before another, or to the end (refused while a message is being edited)",
+    params: z.strictObject({
+      session_id: sessionId,
+      request_id: Id,
+      before_request_id: Id.nullable().meta({ description: "The queued message it goes in front of; null puts it last" }),
+    }),
+    result: z.object({ moved: z.boolean() }),
+    errors: ["request_not_found", "request_not_queued", "queue_locked"],
+    scope: Scope.TurnsRun,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
     method: "turns.queue.edit.begin",
     transport: "rest",
     rest: { verb: "POST", route: `${HARNESS_PREFIX}/sessions/{session_id}/queue/{request_id}/edit`, status: 200 },

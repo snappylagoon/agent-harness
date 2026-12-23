@@ -2,16 +2,13 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { digestHostLog as digestFull, percentile, type Stats } from "./stress/HostLogTail";
 import { instancePaths, validateSlug, type RunRecord } from "./DesktopParallel";
 
 const STEP_LIMIT_MS = 30_000;
 
 
-export function percentile(values: readonly number[], p: number): number {
-  if (values.length === 0) return Number.NaN;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))]!;
-}
+export { percentile };
 
 export type Summary = { readonly count: number; readonly errors: number; readonly p50: number; readonly p95: number; readonly max: number };
 
@@ -19,40 +16,12 @@ export function summarize(latenciesMs: readonly number[], errors = 0): Summary {
   return { count: latenciesMs.length, errors, p50: percentile(latenciesMs, 50), p95: percentile(latenciesMs, 95), max: latenciesMs.length === 0 ? Number.NaN : Math.max(...latenciesMs) };
 }
 
-export type HostLogDigest = { readonly lines: number; readonly loopLag: Summary; readonly slowRequests: Summary; readonly byKind: Readonly<Record<string, number>> };
-
-const MS_FIELDS = ["lag_ms", "ms", "max_ms", "duration_ms", "elapsed_ms", "lagMs"] as const;
-const msOf = (line: Record<string, unknown>): number | undefined => {
-  for (const field of MS_FIELDS) {
-    const value = line[field];
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-  }
-  return undefined;
-};
+export type HostLogDigest = { readonly lines: number; readonly loopLag: Summary; readonly slowRequests: Summary; readonly leaseWait: Summary; readonly gitQueue: Summary; readonly byKind: Readonly<Record<string, number>> };
 
 export function digestHostLog(text: string, sinceMs: number): HostLogDigest {
-  const lag: number[] = [];
-  const slow: number[] = [];
-  const byKind: Record<string, number> = {};
-  let lines = 0;
-  for (const raw of text.split("\n")) {
-    if (raw.trim() === "") continue;
-    let line: Record<string, unknown>;
-    try {
-      line = JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-    const at = typeof line.t === "string" ? Date.parse(line.t) : Number.NaN;
-    if (!(at >= sinceMs)) continue;
-    lines++;
-    const kind = typeof line.kind === "string" ? line.kind : "?";
-    byKind[kind] = (byKind[kind] ?? 0) + 1;
-    const ms = msOf(line);
-    if (ms !== undefined && kind === "loop_lag") lag.push(ms);
-    if (ms !== undefined && kind === "slow_request") slow.push(ms);
-  }
-  return { lines, loopLag: summarize(lag), slowRequests: summarize(slow), byKind };
+  const full = digestFull(text, { sinceMs });
+  const asSummary = (s: Stats): Summary => ({ count: s.count, errors: 0, p50: s.p50, p95: s.p95, max: s.max });
+  return { lines: full.lines, loopLag: asSummary(full.loopLag), slowRequests: asSummary(full.slowRequest), leaseWait: asSummary(full.leaseWait), gitQueue: asSummary(full.gitQueue), byKind: full.byKind };
 }
 
 export function parseProbeFlags(argv: readonly string[]): { name: string; n: number; concurrency: number; rounds: number; port?: number; token?: string; json: boolean } {
@@ -160,6 +129,8 @@ async function main(): Promise<number> {
     digest = digestHostLog(readFileSync(hostLog, "utf8"), startedAt);
     console.log(line("host.log loop_lag (during probe)", digest.loopLag));
     console.log(line("host.log slow_request (during probe)", digest.slowRequests));
+    console.log(line("host.log lease_wait waitedMs", digest.leaseWait));
+    console.log(line("host.log git_queue waitMs", digest.gitQueue));
     console.log(`host.log lines during probe: ${digest.lines} ${JSON.stringify(digest.byKind)}`);
   } else {
     console.log(`host.log: not written by this build (${hostLog}); event-loop lag unavailable`);

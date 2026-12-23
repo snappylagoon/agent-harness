@@ -5,7 +5,7 @@ import { ACTIVE_MANAGED_DIRECTORY } from "../apps/agent-harness-app/scripts/Mana
 
 const ROOT = resolve(import.meta.dir, "..");
 
-export type Running = { readonly id: number; readonly name: string; readonly path: string | null; readonly command: string | null };
+export type Running = { readonly id: number; readonly name: string; readonly path: string | null; readonly command: string | null; readonly parentId?: number };
 
 const norm = (path: string): string => path.replaceAll("/", "\\").toLowerCase();
 
@@ -43,7 +43,7 @@ export function staleOf(running: readonly Running[], root: string, self: number 
 }
 
 export function listRunning(): Running[] {
-  const script = "Get-CimInstance Win32_Process | Select-Object @{n='id';e={[int]$_.ProcessId}},@{n='name';e={$_.Name}},@{n='path';e={$_.ExecutablePath}},@{n='command';e={$_.CommandLine}} | ConvertTo-Json -Compress";
+  const script = "Get-CimInstance Win32_Process | Select-Object @{n='id';e={[int]$_.ProcessId}},@{n='name';e={$_.Name}},@{n='path';e={$_.ExecutablePath}},@{n='command';e={$_.CommandLine}},@{n='parentId';e={[int]$_.ParentProcessId}} | ConvertTo-Json -Compress";
   const out = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 5000 });
   if (out.status !== 0 || out.stdout.trim() === "") {
     throw new Error(`could not list the running processes: ${out.stderr.trim() || `exit ${out.status}`}`);
@@ -150,6 +150,72 @@ export function stopStaleDesktop(root: string = ROOT, ports?: DesktopStopPorts):
     if (Date.now() >= deadline) break;
   }
   const remaining = staleOf(native.list(), root);
+  const pending = new Set(remaining.map((one) => one.id));
+  return {
+    stopped: [...attempted.values()].filter((one) => !pending.has(one.id)),
+    failed: remaining.map((one) => ({ process: one, why: reasons.get(one.id) ?? "process remained after bounded shutdown" })),
+  };
+}
+
+/** The pid `rootPid` and every process below it, built from the parent pids. */
+export function descendantsOf(running: readonly Running[], rootPid: number): Running[] {
+  const seen = new Set<number>([rootPid]);
+  const queue = [rootPid];
+  while (queue.length > 0) {
+    const parent = queue.shift();
+    for (const one of running) {
+      if (one.parentId === parent && !seen.has(one.id)) {
+        seen.add(one.id);
+        queue.push(one.id);
+      }
+    }
+  }
+  return running.filter((one) => seen.has(one.id));
+}
+
+const slashed = (text: string): string => text.toLowerCase().replaceAll("\\", "/");
+
+/** True when the command line names the data folder as a whole path (`-a` does not match `-ab`). */
+export function namesDataDir(command: string | null, dataDir: string): boolean {
+  if (command === null) return false;
+  const text = slashed(command);
+  const needle = slashed(dataDir).replace(/\/+$/, "");
+  for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
+    if (!/[a-z0-9._-]/.test(text[at + needle.length] ?? "")) return true;
+  }
+  return false;
+}
+
+/** Only what belongs to one parallel instance: its process tree and the processes that name its data folder. */
+export function instanceProcessesOf(running: readonly Running[], rootPid: number, dataDir: string, self: number = process.pid): Running[] {
+  const tree = new Set(descendantsOf(running, rootPid).map((one) => one.id));
+  return running.filter((one) => one.id !== self && (tree.has(one.id) || namesDataDir(one.command, dataDir)));
+}
+
+const killTree: DesktopStopPorts = { list: listRunning, stop(one, timeoutMs) {
+  const killed = spawnSync("taskkill.exe", ["/PID", String(one.id), "/T", "/F"], { encoding: "utf8", timeout: timeoutMs });
+  return killed.status === 0 ? null : (killed.stderr || killed.stdout || "stop timed out").trim();
+} };
+
+export function stopInstanceProcesses(record: { readonly pid: number; readonly dataDir: string }, ports?: DesktopStopPorts): { stopped: Running[]; failed: { process: Running; why: string }[] } {
+  if (process.platform !== "win32" && ports === undefined) return { stopped: [], failed: [] };
+  const native = ports ?? killTree;
+  const select = (): Running[] => instanceProcessesOf(native.list(), record.pid, record.dataDir);
+  const attempted = new Map<number, Running>();
+  const reasons = new Map<number, string>();
+  const deadline = Date.now() + 20000;
+  for (let pass = 0; pass < 3; pass++) {
+    const remaining = select();
+    if (remaining.length === 0) break;
+    for (const one of remaining) {
+      if (Date.now() >= deadline) break;
+      attempted.set(one.id, one);
+      const why = native.stop(one, Math.max(1, Math.min(5000, deadline - Date.now())));
+      if (why !== null) reasons.set(one.id, why);
+    }
+    if (Date.now() >= deadline) break;
+  }
+  const remaining = select();
   const pending = new Set(remaining.map((one) => one.id));
   return {
     stopped: [...attempted.values()].filter((one) => !pending.has(one.id)),

@@ -12,6 +12,7 @@ import aghaOrchestrator from "./agha-orchestrator/SKILL.md" with { type: "text" 
 import aghaShellFiles from "./agha-shell-files/SKILL.md" with { type: "text" };
 import aghaUiPlugin from "./agha-ui-plugin/SKILL.md" with { type: "text" };
 import aghaWorktrees from "./agha-worktrees/SKILL.md" with { type: "text" };
+import aghaSettings from "./agha-settings/SKILL.md" with { type: "text" };
 import computerUse from "./computer-use/SKILL.md" with { type: "text" };
 import browserRequests from "./browser-requests/SKILL.md" with { type: "text" };
 
@@ -44,4 +45,4 @@ import reviewGlossary from "./agha-code-review/references/glossary.md" with { ty
 import reviewWorkflow from "./agha-code-review/references/workflow.md" with { type: "text" };
 import gatedReview from "./agha-code-review/references/gated-review.md" with { type: "text" };
 
-export { aghaAddMcp, aghaAddTool, aghaAddSkill, aghaEditModels, aghaEditPrompts, aghaEditCore, aghaEditUi, agha, aghaOrchestrator, aghaShellFiles, aghaUiPlugin, aghaWorktrees, computerUse, browserRequests, uiRefComposer, uiRefModule, uiRefNavItem, uiRefPane, uiRefPanel, uiRefSettingsTab, uiRefVerification, uiTplManifest, uiTplComposerPackage, uiTplComposerIndex, uiTplComposerManifest, uiTplModulePackage, uiTplModuleIndex, uiTplModuleManifest, shellRefLinux, shellRefMacos, shellRefMobile, shellRefWindows, researchIndex, researchGlossary, researchWorkflow, reviewIndex, reviewGlossary, reviewWorkflow, gatedReview };
+export { aghaAddMcp, aghaAddTool, aghaAddSkill, aghaEditModels, aghaEditPrompts, aghaEditCore, aghaEditUi, agha, aghaOrchestrator, aghaShellFiles, aghaUiPlugin, aghaWorktrees, aghaSettings, computerUse, browserRequests, uiRefComposer, uiRefModule, uiRefNavItem, uiRefPane, uiRefPanel, uiRefSettingsTab, uiRefVerification, uiTplManifest, uiTplComposerPackage, uiTplComposerIndex, uiTplComposerManifest, uiTplModulePackage, uiTplModuleIndex, uiTplModuleManifest, shellRefLinux, shellRefMacos, shellRefMobile, shellRefWindows, researchIndex, researchGlossary, researchWorkflow, reviewIndex, reviewGlossary, reviewWorkflow, gatedReview };

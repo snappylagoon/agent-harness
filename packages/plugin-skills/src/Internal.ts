@@ -3,7 +3,7 @@ import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 
 import { readSkillText, registerSkill } from "./Directory";
 
-import { aghaAddMcp, aghaAddTool, aghaAddSkill, aghaEditModels, aghaEditPrompts, aghaEditCore, aghaEditUi, agha, aghaOrchestrator, aghaShellFiles, aghaUiPlugin, aghaWorktrees, computerUse, browserRequests, uiRefComposer, uiRefModule, uiRefNavItem, uiRefPane, uiRefPanel, uiRefSettingsTab, uiRefVerification, uiTplManifest, uiTplComposerPackage, uiTplComposerIndex, uiTplComposerManifest, uiTplModulePackage, uiTplModuleIndex, uiTplModuleManifest, shellRefLinux, shellRefMacos, shellRefMobile, shellRefWindows, researchIndex, researchGlossary, researchWorkflow, reviewIndex, reviewGlossary, reviewWorkflow, gatedReview } from "../../../config/skills/Texts";
+import { aghaAddMcp, aghaAddTool, aghaAddSkill, aghaEditModels, aghaEditPrompts, aghaEditCore, aghaEditUi, agha, aghaOrchestrator, aghaShellFiles, aghaUiPlugin, aghaWorktrees, aghaSettings, computerUse, browserRequests, uiRefComposer, uiRefModule, uiRefNavItem, uiRefPane, uiRefPanel, uiRefSettingsTab, uiRefVerification, uiTplManifest, uiTplComposerPackage, uiTplComposerIndex, uiTplComposerManifest, uiTplModulePackage, uiTplModuleIndex, uiTplModuleManifest, shellRefLinux, shellRefMacos, shellRefMobile, shellRefWindows, researchIndex, researchGlossary, researchWorkflow, reviewIndex, reviewGlossary, reviewWorkflow, gatedReview } from "../../../config/skills/Texts";
 
 export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   agha,
@@ -20,6 +20,7 @@ export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   "agha-shell-files": aghaShellFiles,
   "agha-ui-plugin": aghaUiPlugin,
   "agha-worktrees": aghaWorktrees,
+  "agha-settings": aghaSettings,
   "browser-requests": browserRequests,
   "computer-use": computerUse,
 };

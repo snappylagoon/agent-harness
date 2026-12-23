@@ -6,6 +6,7 @@ import type { IHost } from "@agent-harness/host";
 
 import { admitHostTenant, authenticate, bearerToken, scopeAllows } from "./Auth";
 import { createDispatcher } from "./Dispatcher";
+import { registerSettingsTools } from "./SettingsTools";
 import type { Dispatcher, DispatcherOptions } from "./Dispatcher";
 import { ApiError } from "./Errors";
 import { handleHook, isHookPath } from "./Hooks";
@@ -84,6 +85,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   const tickets = createStreamTickets();
   const requests = options.requests ?? new RequestTracker();
   const sockets = createWebSocketHandlers({ host, dispatch, options: { ...DEFAULT_WS_OPTIONS, ...options.ws }, closing, requests });
+  const removeSettingsTools = await registerSettingsTools(host, dispatch);
   let stopping: Promise<void> | null = null;
   let finished!: () => void;
   const closed = new Promise<void>((resolve) => (finished = resolve));
@@ -185,6 +187,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       await options.browserController?.prepareStop();
       await options.browserController?.closeInputs();
       sockets.goodbye();
+      removeSettingsTools();
       const drain = Date.now() + (options.drainSeconds ?? 10) * 1000;
       while (requests.count > 0 && Date.now() < drain) {
         await new Promise((resolve) => setTimeout(resolve, 20));

@@ -14,6 +14,7 @@
     "./Requests": "./src/Requests.ts",
     "./Vitals": "./src/Vitals.ts",
     "./Issues": "./src/Issues.ts",
+    "./SettingsTools": "./src/SettingsTools.ts",
     "./ConsumerPlugins": "./src/ConsumerPlugins.ts",
     "./DesktopProfile": "./src/DesktopProfile.ts"
   },

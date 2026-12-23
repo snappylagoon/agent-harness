@@ -7,6 +7,7 @@ export type DemoContext = {
   bindSession?: (sessionId: string, project: string | undefined, workspace: string | undefined) => void;
   inheritSessionBinding?: (sessionId: string, parentId: string) => void;
   sessionsOfProject?: (projectId: string) => ReadonlySet<string>;
+  copyBinding?: (fromSessionId: string, toSessionId: string) => void;
   isProjectBound?: (sessionId: string) => boolean;
   taskFolderOf?: (sessionId: string) => { name: string; repos: { name: string; path: string; branch: string | null }[] | null } | undefined;
   gitReposOf?: (sessionId: string) => { name: string; path: string; branch: string | null; workspace: string | null }[];

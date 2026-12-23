@@ -40,6 +40,14 @@ export async function bindProjectToSession(env: SessionEnv, session: Session, pr
   await env.uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: workspace ?? null }));
 }
 
+/** A session made from another lives where its source does: same project and task folder, if the caller may view that project. */
+export async function copySessionProject(env: SessionEnv, from: Session, to: Session, caller: AiCaller): Promise<void> {
+  const { project, workspace } = await getSessionProject(env, { caller, sessionId: from.id });
+  if (project !== null) {
+    await bindProjectToSession(env, to, project, workspace ?? undefined);
+  }
+}
+
 export type GetSessionProjectInput = { readonly caller: AiCaller; readonly sessionId: string };
 export type GetSessionProjectOutput = { readonly project: Project | null; readonly workspace: string | null };
 

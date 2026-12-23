@@ -14,6 +14,7 @@ import {
 } from "../records";
 import { endsOfTurn, writeTurnEdges } from "../TurnEdges";
 import { FileCopies } from "./SessionFileBranch";
+import { copySessionProject } from "./SessionProjectBinding";
 import { copySessionSettings } from "./SessionSettings";
 import { type SessionEnv, loadSession, sessionEmbeddingOf, timelineOf } from "./Support";
 
@@ -124,6 +125,7 @@ export async function branchFromMessage(env: SessionEnv, input: BranchFromMessag
     teamRef: source.teamRef,
   });
   await uow.sessions.add(branch);
+  await copySessionProject(env, source, branch, input.caller);
   await copySessionSettings(env, source.id, branch.id, input.caller);
   const root = newSessionTimeline({ sessionId: branch.id, branchReason: BranchReason.Root, createdBy: input.caller.id });
   await uow.timelines.add(root);

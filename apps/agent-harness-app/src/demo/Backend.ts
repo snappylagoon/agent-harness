@@ -1128,6 +1128,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const stamp = now();
       const copy: DemoSession = { ...source, id, title: `Branch of ${source.title ?? "a session"}`, timelines: [timelineId], activeTimelineId: timelineId, forkedFromSessionId: source.id, forkedFromTurnId: turn.id, createdAt: stamp, updatedAt: stamp, activity: (counter += 1) };
       sessions.set(id, copy);
+      context.copyBinding?.(source.id, id);
       const earlier = timelineTurns(source.id, turn.timelineId).filter((candidate) => candidate.depth <= turn.depth);
       for (const original of earlier) {
         const copied: DemoTurn = { ...original, id: `${original.id}-b${id}`, sessionId: id, timelineId, userMessageId: `${original.id}-b${id}-m1`, answerMessageId: original.answerMessageId === null ? null : `${original.id}-b${id}-m3`, feed: [], waiters: [], decision: null, copied: true, ...(original.id === turn.id ? { branchedFrom: { sessionId: source.id, timelineId: turn.timelineId, messageId: params.messageId } } : {}) };

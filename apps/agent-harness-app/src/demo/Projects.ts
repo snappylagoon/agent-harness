@@ -220,6 +220,12 @@ export function createProjects(context: DemoContext): DemoProjects {
     }
     bindings.set(sessionId, { projectId, workspace: workspace ?? null });
   };
+  context.copyBinding = (fromSessionId, toSessionId) => {
+    const binding = bindings.get(fromSessionId);
+    if (binding !== undefined) {
+      bindings.set(toSessionId, { ...binding });
+    }
+  };
   context.sessionsOfProject = (projectId) => new Set([...bindings].filter(([, binding]) => binding.projectId === projectId).map(([sessionId]) => sessionId));
   context.isProjectBound = (sessionId) => bindings.has(sessionId);
   context.taskFolderOf = (sessionId) => {

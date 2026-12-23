@@ -126,6 +126,12 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `jobs ls <session-id>` | List the background tool calls (jobs) of a session, newest first |
 | `jobs show <job-id>` | One job: tool, state, times, delivery, output and error |
 | `jobs cancel <job-id>` | Cancel a running job (says so when it had ended already) |
+| `timer create <session-id>` | Set a timer that wakes a session with a message, a tool list and an access level |
+| `timer ls <session-id>` | List the timers of a session, oldest first |
+| `timer show <timer-id>` | One timer: schedule, state, times, tools, access and error |
+| `timer pause <timer-id>` | Pause an active timer |
+| `timer resume <timer-id>` | Resume a paused timer (from now; it does not catch up) |
+| `timer cancel <timer-id>` | Cancel a timer for good |
 | `issues create <title>` | Make an issue on a project's board; with --session it is also on that chat's board |
 | `issues get <issue>` | One issue with its labels and links (the turns that made, worked on and reviewed it) |
 | `issues list` | A board: the issues of a project, or only those of one chat |

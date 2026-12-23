@@ -6,6 +6,7 @@ import { AGENT_COMMANDS } from "./commands/Agents";
 import { FOLDER_COMMANDS } from "./commands/Folders";
 import { HISTORY_COMMANDS } from "./commands/History";
 import { JOB_COMMANDS } from "./commands/Jobs";
+import { TIMER_COMMANDS } from "./commands/Timers";
 import { ISSUE_COMMANDS } from "./commands/Issues";
 import { SELF_EDIT_COMMANDS } from "./commands/SelfEdit";
 import { PROJECT_COMMANDS } from "./commands/Projects";
@@ -61,6 +62,7 @@ export const COMMANDS: readonly Command[] = [
   ...FOLDER_COMMANDS,
   ...HISTORY_COMMANDS,
   ...JOB_COMMANDS,
+  ...TIMER_COMMANDS,
   ...ISSUE_COMMANDS,
   ...SELF_EDIT_COMMANDS,
   ...PROJECT_COMMANDS,

@@ -42,7 +42,7 @@ describe("createTimer", () => {
   test("refuses the timer past the limit of the session; a canceled one frees a place", async () => {
     const w = await world();
     const first = await w.create({ maxPerSession: 1 });
-    await expect(w.create({ maxPerSession: 1 })).rejects.toMatchObject({ code: "timer_limit" });
+    await expect(w.create({ maxPerSession: 1 })).rejects.toMatchObject({ code: "limit_reached" });
     await cancelTimer(w.env, { caller: ann, timerId: first.timer.id });
     await w.env.uow.commit();
     await expect(w.create({ maxPerSession: 1 })).resolves.toBeDefined();

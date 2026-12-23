@@ -22,7 +22,13 @@ type SettledEventLogStep<T> = { kind: "waiting"; settled: Promise<void> } | { ki
 
 export const DEFAULT_LEASE_TIMEOUT_MS = 15_000;
 
-export type LeaseHolder = { readonly label: string; readonly since: number };
+/** One hold of the lease. `sqlMs` is the wall time spent inside statements during the hold; the rest of the hold is time awaiting other work. */
+export type LeaseHolder = { readonly label: string; readonly since: number; sqlMs: number };
+
+const holdSplit = (held: LeaseHolder, heldMs: number): { sqlMs: number; awaitMs: number } => {
+  const sqlMs = Math.min(held.sqlMs, heldMs);
+  return { sqlMs: Math.round(sqlMs), awaitMs: Math.round(heldMs - sqlMs) };
+};
 
 export class LeaseTimeoutError extends Error {
   readonly code = "lease_timeout";
@@ -86,7 +92,8 @@ export class ConnectionTransactions {
     signal?.throwIfAborted();
     const ended = deferred();
     const requested = performance.now();
-    const blockedBy = this.holder?.label ?? null;
+    const blocker = this.holder;
+    const blockedBy = blocker?.label ?? null;
     this.waiting += 1;
     let gaveUp = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -98,7 +105,7 @@ export class ConnectionTransactions {
           timer = setTimeout(() => {
             gaveUp = true;
             const error = this.timeout(label, performance.now() - requested);
-            hostLog(HostLogLevel.Error, HostLogKind.LeaseWait, { label, outcome: "timeout", waitedMs: Math.round(error.waitedMs), holder: error.holder, heldMs: error.heldMs === null ? null : Math.round(error.heldMs) });
+            hostLog(HostLogLevel.Error, HostLogKind.LeaseWait, { label, outcome: "timeout", waitedMs: Math.round(error.waitedMs), holder: error.holder, heldMs: error.heldMs === null ? null : Math.round(error.heldMs), holderHeldMs: error.heldMs === null ? null : Math.round(error.heldMs) });
             reject(error);
           }, this.timeoutMs);
         }
@@ -110,19 +117,19 @@ export class ConnectionTransactions {
           const granted = performance.now();
           const waitedMs = granted - requested;
           if (waitedMs >= HostLogThresholdMs.LeaseWait) {
-            hostLog(HostLogLevel.Warn, HostLogKind.LeaseWait, { label, outcome: "granted", waitedMs: Math.round(waitedMs), holder: blockedBy });
+            hostLog(HostLogLevel.Warn, HostLogKind.LeaseWait, { label, outcome: "granted", waitedMs: Math.round(waitedMs), holder: blockedBy, holderHeldMs: blocker === null ? null : Math.round(granted - blocker.since) });
           }
-          const held: LeaseHolder = { label, since: granted };
+          const held: LeaseHolder = { label, since: granted, sqlMs: 0 };
           this.holder = held;
           const watchdog = setTimeout(() => {
-            hostLog(HostLogLevel.Warn, HostLogKind.LeaseHeld, { label, phase: "still_held", heldMs: Math.round(performance.now() - granted), waiters: this.waiting });
+            hostLog(HostLogLevel.Warn, HostLogKind.LeaseHeld, { label, phase: "still_held", heldMs: Math.round(performance.now() - granted), ...holdSplit(held, performance.now() - granted), waiters: this.waiting });
           }, this.heldWarnMs);
           (watchdog as { unref?: () => void }).unref?.();
           ended.promise.then(() => {
             clearTimeout(watchdog);
             const heldMs = performance.now() - granted;
             if (heldMs >= this.heldWarnMs) {
-              hostLog(HostLogLevel.Warn,HostLogKind.LeaseHeld, { label, phase: "released", heldMs: Math.round(heldMs) });
+              hostLog(HostLogLevel.Warn,HostLogKind.LeaseHeld, { label, phase: "released", heldMs: Math.round(heldMs), ...holdSplit(held, heldMs) });
             }
           });
           if (timer !== undefined) clearTimeout(timer);
@@ -211,7 +218,13 @@ export class MikroUnit {
       try {
         const em = this.mode === "autocommit" ? this.manager : await this.begun();
         this.statements += 1;
-        return await work(em);
+        const held = this.connectionTransactions?.current ?? null;
+        const started = performance.now();
+        try {
+          return await work(em);
+        } finally {
+          if (held !== null) held.sqlMs += performance.now() - started;
+        }
       } catch (error) {
         if (isBusy(error)) {
           hostLog(HostLogLevel.Warn, HostLogKind.SqlBusy, { phase: "statement", label: this.label, outcome: "abandoned" });

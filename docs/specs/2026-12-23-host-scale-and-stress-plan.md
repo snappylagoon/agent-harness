@@ -1,0 +1,136 @@
+# Host freezes with many sessions, and a stress test for them: plan
+
+Status: Plan. Phase A (steps h0 and h1: the diagnostic and the async git work) is built and merged into `dev` (`f355effc1`). Phases B to F are not built. Decisions taken with the owner on 2026-12-23: the app runs from the main checkout (`dev`); the stress run may share the PC with it; the stress profile and harness are tracked in the repo.
+
+## Context
+
+The desktop app shows "Retry / Open chats" and the user cannot delete a queued message when 7 or 8 sessions run (4 of them sub-agents).
+
+That screen is not a React crash. It is the navigation failure screen (`apps/agent-harness-app/src/layout/Shell.tsx:69`). `features/navigation/Controller.ts` shows it when a workspace lookup times out after 15 s. The real cause is that the **host process stops answering**.
+
+Evidence (host log `%APPDATA%/com.agentharness.desktop/logs/host.log{,.1}`, 2026-12-17 to 2026-12-23):
+
+- `loop_lag` up to 123 s. 7,171 of 9,595 records have no request attached.
+- `git_queue`: 65 calls queued, waits up to 26 s. A `GET .../workspaces` took 123 s.
+- `lease_wait` on the single write lease: 6,569 waits, p50 1.1 s, p90 4.5 s, p99 14.8 s. `host.withEnv` is 61% of them.
+- Heap grew about 600 MB per hour to 9 GB with nothing in flight (host pid 30540, 2026-12-22). Lag frequency rises with heap size (about 21 per hour under 150 MB; 355 to 450 per hour above 1 GB). At 8 GB the host pauses 5 s about every 15 s.
+- SQLite is not slow: a write costs 0.3 ms raw. The same units take 400 to 1,900 ms in the log because the lease is held across many event-loop turns. The loop is the bottleneck, so the freeze and the database wait are one problem.
+
+Investigations behind this plan (all read from source and logs; none proves the leak cause):
+
+- [Blocking work and leaks in the host](investigations/2026-12-23-host-blocking-work.md)
+- [Database speed](investigations/2026-12-23-database-speed.md)
+- [Stress test design](investigations/2026-12-23-stress-test-design.md)
+- References: [DeepSeek Harness](investigations/2026-12-23-reference-deepseek-harness-sessions.md), [t3code](investigations/2026-12-23-reference-t3code-sessions.md), [Orca](investigations/2026-12-23-reference-orca-sessions.md)
+
+## Techniques taken from the three references
+
+All three run SQLite or the stream path so that one slow client or one slow call cannot stall the rest.
+
+| Technique | Source | Step |
+|---|---|---|
+| One admission scheduler for git children: tiers, aging, slot freed on child exit | Orca | c3 |
+| `GIT_OPTIONAL_LOCKS=0`, read timeouts, fsmonitor off for background git, one shared in-flight read per key | Orca, t3code | h1 (built), c3 |
+| Shared git status per directory with a reference count and backoff; poll only what is visible, pause when hidden | t3code, Orca | c2 |
+| SQLite writer and readers in worker threads; bounded thread loads with gap markers | t3code | b9 |
+| Group commit with a flush on risky points (turn end, ask, approval) | DeepSeek, t3code | b4 |
+| Per-client bounded stream buffer; on overflow fail and resync from a sequence number | t3code, DeepSeek | s3 |
+| Coalesce deltas (50 ms) at the source; UI publishes once per animation frame | t3code, DeepSeek | s3 |
+| Slot pool for sub-agents that rejects at the limit; a launch semaphore for root sessions | DeepSeek, Orca | s1 |
+| Release an idle provider process after 2 minutes, pinned while work is pending | t3code | s2 |
+| Main-loop stall watchdog on its own thread | Orca | s4 |
+| A ratchet against new blocking calls; performance tests that count operations, not time | Orca | h1 (built), x6 |
+
+Not copied: the event-sourcing stack, Effect-TS, the terminal daemon and Rust host, `synchronous=FULL` for high-rate transcripts, and a single process with synchronous SQLite on the main thread (DeepSeek).
+
+## Phase A: built
+
+| Step | Work | State |
+|---|---|---|
+| h0 | `loop_lag` lines carry `syncRunning` and `syncRecent` (`packages/core/src/SyncCalls.ts`, `apps/agent-harness-api/src/Vitals.ts`) | Built |
+| h1 | Git work through the async runner (worktrees, remotes, probe, clone, checkpoints, turn changes); sync default timeout 20 s; shared in-flight read-only calls; `GIT_OPTIONAL_LOCKS=0`; slot held until child exit; trusted-config cache 30 s; `workspaces list/status` share one load for 3 s; `turn_changes.list` reads names and counts; ratchet guard `NoNewSyncSpawn` | Built |
+
+Left sync on purpose (each has a timeout and a `syncCall` label): the marketplace install and clone chain (up to 120 s), the code graph spawns, `reg query`, PowerShell probes, `taskkill`.
+
+## Phase B: the write lease and the database
+
+Goal: a UI click never waits behind agent writes.
+
+| Step | Work | Size |
+|---|---|---|
+| b1 | Lease logs split SQL time from await time; log the holder and its label | S |
+| b2 | `host.facts` as one unit with one commit (holds 8.9 s median today) | S |
+| b3 | Move read-only methods to `withReadEnv` (`sessions.attention`, `approvals.waiting`, `sessions.context.measure`, `turns.queue.list`, workspace list); today 252 call sites take the write lease and 31 read | M |
+| b4 | Group commit for the journal (about 230 lease acquisitions per turn) and the bus append; flush at once at turn end, ask and approval | M |
+| b5 | Replace `session_applied_events` (91,000 rows) by a `last_applied_seq` column; drop about 7 MB of redundant indexes | M |
+| b6 | Page hot transcript reads in raw SQL (7,021 rows: 56 ms raw, 490 to 650 ms through the ORM) | M |
+| b7 | `mmap_size`, periodic `PRAGMA optimize` and `wal_checkpoint` | S |
+| b8 | Find the holder of the 86 `sql_busy` stalls of about 1.2 s (cheap test in the investigation) | S |
+| b9 | SQL in a worker thread: one writer and a pool of readers in WAL. Only if lag stays high after b1 to b8. Events stay in the same database (the bus must commit with its cause) | L |
+
+## Phase C: load the host creates for itself
+
+| Step | Work | Size |
+|---|---|---|
+| c1 | Idle write churn: `Serve.ts:236` polls every second with a write transaction; `Host.ts:1826` wakes the embedding loop after every write. Measure the rate, then back off or make it event-driven | S |
+| c2 | Watchers: the 2 s sync poll per tracked repo and the refresh of every task folder on any `.git` write become one shared status per directory with backoff | M |
+| c3 | Git admission scheduler (tiers, aging, interactive reserve slots) in place of the flat concurrency limit | M |
+| c4 | Cut `workspaces.list` calls (1,321 in 6 days) and `project.worktrees_changed` events (1,507) | S |
+| c5 | Marketplace install and clone chain async | L |
+| c6 | Code graph indexing and spawns off the main thread | L |
+
+## Phase D: the memory leak
+
+Not proven. Candidates: `MemoryTurnFeed` (up to 10,000 deep-copied events per turn, kept for 256 turns), the trace writer (re-parses every line; leaks a buffer and a timer if a turn ends without `close()`), the unbounded `hostEvents` buffer, `AbortSignal.any` made on every bus read.
+
+| Step | Work | Size |
+|---|---|---|
+| l1 | Add `heapStats()` and counters to the 30 s `memory` line (feed channels and buffered lines, trace writer bytes, git queue depth, bus subscribers); take one heap snapshot when the heap passes 1.5 GB | S |
+| l2 | Fix the retainers l1 names; cap each buffer | M |
+
+## Phase E: session load and the user's view
+
+| Step | Work | Size |
+|---|---|---|
+| s1 | Cap sub-agents per tree (reject at the limit) and add a launch semaphore for root sessions; today nothing caps root sessions | M |
+| s2 | Release idle provider processes after a short time, pinned while work is pending | M |
+| s3 | Bounded per-client stream buffer with resync; coalesce deltas; one UI publish per frame | M |
+| s4 | Stall watchdog on its own thread that logs when the main loop is late by more than 2 s | S |
+| s5 | The navigation failure screen: say "the host is busy", retry by itself, and do not give up at 15 s while the host is alive | S |
+| s6 | Supervised automatic host restart with a crash-loop guard (DeepSeek needs a manual restart; t3code restarts with backoff) | M |
+
+## Phase F: stress test and isolated app
+
+Design: [stress test design](investigations/2026-12-23-stress-test-design.md). Steps x0 to x10 are its S0 to S10, in the same order.
+
+| Step | Work | Lane |
+|---|---|---|
+| x0 | Isolation safety: refuse a non-parallel app of the same checkout; stop by process tree and data-dir needle only. `--stop` today kills every app process of the checkout | A |
+| x1 | Host-log reader; fix `PerfProbe` field names (`driftMs`, `waitedMs`, `waitMs`; its lag summary is empty today) | B |
+| x2 | Stress door (driver token file) and the `stress-mock` and `stress-mock-wide` profiles | A |
+| x3 | `stress` mock provider: latency, deltas, thinking, tool calls, sub-agents, questions, approvals, faults (429, 500, `ValidationException`, stream cut, hang); wide limits for the 4-stream and 3-delegate caps | A |
+| x4 | Breadth runner and the personas `typist`, `spammer`, `fanout`, `answerer` | C |
+| x5 | Personas `reader`, `tabber`, `gitter`, `churner`; repo fixtures; long-transcript seeder | C |
+| x6 | Scenarios R1 to R12 (1 to 128 sessions, soak), budgets, breaking-point search, report; `docs/STRESS.md` | D |
+| x7 | Browser UI probes (error boundary, navigation failure screen, long tasks) | E |
+| x8 | `stress:app`: full desktop in its own worktree through `app:desktop:parallel`, with `--nice` | F |
+| x9 | One offline golden smoke step (about 3 minutes); ramps and soak stay on demand | D |
+| x10 | First baseline, tune budgets, report in `docs/specs/reports/` | serial |
+
+Rules for the run: use a dedicated worktree (for example `agent-harness-worktrees/stress`); never run `--stop` from the main checkout; the stress profile is never the user's profile. The first managed build in that worktree takes many minutes.
+
+## Order
+
+1. l1, b1, s4 (measure first; small).
+2. b3, b2 (the stuck Delete and the lease).
+3. x0 to x3, then x4 to x6 (a stress run gives a baseline before the bigger changes).
+4. Run the baseline (x10). Rank the rest by what breaks first.
+5. c1 to c4, s1, s3, s5, then l2, b4 to b8, s2, s6.
+6. b9, c5 and c6 only if the baseline still shows lag.
+
+## Open
+
+- The leak cause (phase D).
+- What holds SQLite's write lock outside the lease (b8).
+- Whether the 123 s freezes were the sync git `timeout` or laptop sleep; the `syncRunning` field from h0 will show it at the next freeze.
+- The `PublicSurface` guard fails on `dev` (`apps/agent-harness-api/src/SettingsTools.ts`) with or without this work.

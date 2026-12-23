@@ -3,7 +3,9 @@ import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmS
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
-import { clearStaleRegistration, listRunning, staleOf, stopStaleDesktop } from "./StopStaleDesktop";
+import { DEFAULT_DEV_PORT } from "../apps/agent-harness-app/DevPort";
+import { clearStaleRegistration, descendantsOf, listRunning, namesDataDir, staleOf, stopInstanceProcesses } from "./StopStaleDesktop";
+import type { Running } from "./StopStaleDesktop";
 
 const ROOT = resolve(import.meta.dir, "..");
 const APP = join(ROOT, "apps", "agent-harness-app");
@@ -57,7 +59,7 @@ export function tauriConfigOverride(slug: string, port: number, base: BaseConfig
   };
 }
 
-export type Flags = { readonly name?: string; readonly stop: boolean; readonly dryRun: boolean; readonly noWait: boolean; readonly modelProfile?: string; readonly awsProfile?: string; readonly devPort?: number; readonly cargoTarget?: string };
+export type Flags = { readonly name?: string; readonly stop: boolean; readonly dryRun: boolean; readonly check: boolean; readonly noWait: boolean; readonly modelProfile?: string; readonly awsProfile?: string; readonly devPort?: number; readonly cargoTarget?: string };
 
 export function parseFlags(argv: readonly string[]): Flags {
   const value = (name: string): string | undefined => {
@@ -67,11 +69,11 @@ export function parseFlags(argv: readonly string[]): Flags {
     if (next === undefined || next.startsWith("--")) throw new Error(`${name} needs a value`);
     return next;
   };
-  const known = new Set(["--name", "--stop", "--dry-run", "--no-wait", "--model-profile", "--aws-profile", "--dev-port", "--cargo-target"]);
+  const known = new Set(["--name", "--stop", "--dry-run", "--check", "--no-wait", "--model-profile", "--aws-profile", "--dev-port", "--cargo-target"]);
   for (const arg of argv) if (arg.startsWith("--") && !known.has(arg)) throw new Error(`unknown flag ${arg} (there is no flag that copies the original data folder)`);
   const port = value("--dev-port");
   if (port !== undefined && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)) throw new Error(`--dev-port must be 1 to 65535, got "${port}"`);
-  return { name: value("--name"), stop: argv.includes("--stop"), dryRun: argv.includes("--dry-run"), noWait: argv.includes("--no-wait"), modelProfile: value("--model-profile"), awsProfile: value("--aws-profile"), devPort: port === undefined ? undefined : Number(port), cargoTarget: value("--cargo-target") };
+  return { name: value("--name"), stop: argv.includes("--stop"), dryRun: argv.includes("--dry-run"), check: argv.includes("--check"), noWait: argv.includes("--no-wait"), modelProfile: value("--model-profile"), awsProfile: value("--aws-profile"), devPort: port === undefined ? undefined : Number(port), cargoTarget: value("--cargo-target") };
 }
 
 export function instanceEnv(base: Readonly<Record<string, string | undefined>>, flags: Flags, paths: InstancePaths, port: number): Record<string, string | undefined> {
@@ -96,6 +98,36 @@ export function resourceCopies(root: string): { from: string; to: string }[] {
     { from: join(root, "config", "model_providers.yaml"), to: join(res, "model_providers.yaml") },
     { from: join(root, "config", "system_prompt.md"), to: join(res, "system_prompt.md") },
   ];
+}
+
+export type IsolationFacts = { readonly dataDir: string; readonly originalDataDir: string; readonly port: number; readonly defaultPort: number; readonly root: string; readonly mainRoot: string };
+
+const sameFolder = (a: string, b: string): boolean => resolve(a).toLowerCase() === resolve(b).toLowerCase();
+
+/** The instance must differ from the default app in data folder, port and checkout. */
+export function assertIsolated(facts: IsolationFacts): void {
+  if (sameFolder(facts.dataDir, facts.originalDataDir)) throw new Error(`the data folder of the instance is the default one: ${facts.dataDir}`);
+  if (facts.port === facts.defaultPort) throw new Error(`the port ${facts.port} is the port of the default app`);
+  if (sameFolder(facts.root, facts.mainRoot)) throw new Error(`this is the main checkout (${facts.root}): use a dedicated worktree`);
+}
+
+/** The first entry of git worktree list is the main checkout. */
+export function mainWorktreeOf(porcelain: string): string {
+  const line = porcelain.split(/\r?\n/).find((one) => one.startsWith("worktree "));
+  if (line === undefined) throw new Error("could not find the main checkout in git worktree list");
+  return line.slice("worktree ".length).trim();
+}
+
+function mainWorktree(): string {
+  const out = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: ROOT, encoding: "utf8", timeout: 10_000 });
+  if (out.status !== 0) throw new Error(`could not run git worktree list: ${(out.stderr || "").trim() || `exit ${out.status}`}`);
+  return mainWorktreeOf(out.stdout);
+}
+
+/** An app of this checkout that no parallel instance owns: the default app, or another way of starting it. */
+export function findForeignApp(running: readonly Running[], root: string, records: readonly { readonly pid: number; readonly dataDir: string }[]): Running | undefined {
+  const owned = new Set(records.flatMap((record) => descendantsOf(running, record.pid).map((one) => one.id)));
+  return staleOf(running, root).find((one) => one.name.toLowerCase() === "agent-harness-app.exe" && !owned.has(one.id) && !records.some((record) => namesDataDir(one.command, record.dataDir)));
 }
 
 export type RunRecord = { slug: string; pid: number; root: string; vitePort: number; dataDir: string; stateDir: string; logFile: string; hostLog: string; startedAt: string };
@@ -124,7 +156,7 @@ const alive = (pid: number): boolean => {
 
 const stateRoot = (env: Readonly<Record<string, string | undefined>>): string => join(env.LOCALAPPDATA ?? "", "agent-harness-parallel");
 
-function otherRuns(env: Readonly<Record<string, string | undefined>>, slug: string): RunRecord[] {
+function otherRuns(env: Readonly<Record<string, string | undefined>>, slug: string | null): RunRecord[] {
   const root = stateRoot(env);
   if (!existsSync(root)) return [];
   return readdirSync(root).filter((name) => name !== slug && existsSync(join(root, name, "run.json"))).flatMap((name) => {
@@ -181,6 +213,7 @@ function plan(slug: string, flags: Flags, paths: InstancePaths, port: number, en
     `environment     ${SHOWN_ENV.filter((name) => env[name] !== undefined).map((name) => `${name}=${env[name]}`).join("  ")}`,
     `steps           1 copy missing resource files  2 bun scripts/EnsureWorkspace.ts + ClearViteCache.ts  3 bun run --cwd apps/agent-harness-app sidecar  4 registration check of the data folder above  5 ${tauri.join(" ")} (detached, in ${APP})`,
     `tauri config    ${JSON.stringify(config)}`,
+    "isolation       ok (data folder, port and checkout differ from the default app; no non-parallel app of this checkout runs)",
     `stop            bun scripts/DesktopParallel.ts --name ${slug} --stop`,
   ];
 }
@@ -190,6 +223,17 @@ async function start(flags: Flags): Promise<number> {
   const paths = instancePaths(slug, process.env);
   const others = otherRuns(process.env, slug);
   const taken = new Set(others.map((one) => one.vitePort));
+  const foreign = findForeignApp(listRunning(), ROOT, otherRuns(process.env, null));
+  if (foreign !== undefined) {
+    console.error("this checkout runs a non-parallel app; use another worktree");
+    return 1;
+  }
+  if (flags.check) {
+    const port = flags.devPort ?? (await pickPort(PORT_FIRST, PORT_LAST, isFree, taken, Math.floor(Math.random() * (PORT_LAST - PORT_FIRST))));
+    assertIsolated({ dataDir: paths.dataDir, originalDataDir: paths.originalDataDir, port, defaultPort: DEFAULT_DEV_PORT, root: ROOT, mainRoot: mainWorktree() });
+    console.log("isolation: ok");
+    return 0;
+  }
   const mine = existsSync(paths.runFile) ? (JSON.parse(readFileSync(paths.runFile, "utf8")) as RunRecord) : undefined;
   if (mine !== undefined && alive(mine.pid)) {
     console.error(`instance "${slug}" is running (pid ${mine.pid}, port ${mine.vitePort}): stop it first with --stop`);
@@ -202,6 +246,7 @@ async function start(flags: Flags): Promise<number> {
   }
   const port = flags.devPort ?? (await pickPort(PORT_FIRST, PORT_LAST, isFree, taken, Math.floor(Math.random() * (PORT_LAST - PORT_FIRST))));
   if (flags.devPort !== undefined && (taken.has(port) || !(await isFree(port)))) throw new Error(`port ${port} is not free`);
+  assertIsolated({ dataDir: paths.dataDir, originalDataDir: paths.originalDataDir, port, defaultPort: DEFAULT_DEV_PORT, root: ROOT, mainRoot: mainWorktree() });
   const env = instanceEnv(process.env, flags, paths, port);
   const { tauriDevOverlay } = (await import(join(APP, "DevPort"))) as { tauriDevOverlay: Parameters<typeof tauriConfigOverride>[3] };
   const base = JSON.parse(readFileSync(join(APP, "src-tauri", "tauri.conf.json"), "utf8")) as BaseConfig;
@@ -264,9 +309,8 @@ function stop(flags: Flags): number {
   }
   const record = JSON.parse(readFileSync(paths.runFile, "utf8")) as RunRecord;
   say(`stopping "${slug}" (pid ${record.pid}, process tree)`);
-  if (alive(record.pid)) spawnSync("taskkill.exe", ["/PID", String(record.pid), "/T", "/F"], { timeout: 20_000 });
-  const { stopped, failed } = stopStaleDesktop(record.root);
-  if (stopped.length > 0) say(`also stopped: ${stopped.map((one) => `${one.name} (${one.id})`).join(", ")}`);
+  const { stopped, failed } = stopInstanceProcesses(record);
+  if (stopped.length > 0) say(`stopped: ${stopped.map((one) => `${one.name} (${one.id})`).join(", ")}`);
   for (const one of failed) console.error(`could not stop ${one.process.name} (${one.process.id}): ${one.why}`);
   rmSync(paths.runFile, { force: true });
   say("stopped; the data folder is kept");

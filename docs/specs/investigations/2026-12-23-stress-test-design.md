@@ -42,6 +42,7 @@ Goal: many concurrent sessions and sub-agents on the real host (real SQLite, rea
 Rules for the design:
 
 - Always run the stress instance from a dedicated worktree, for example `C:/Users/U005345/orca/agent-harness-worktrees/stress` (the creating-worktrees skill rule: `<parent>/<project>-worktrees/<slug>`). It then has its own `src-tauri/target` (own `managed/<hash>` bundle, own locked exe) and its kill scope cannot reach the user's processes.
+- Built (step x0): `stopInstanceProcesses` and `instanceProcessesOf` in `scripts/StopStaleDesktop.ts` (pid tree through `parentId` plus a data-dir needle with a trailing boundary); `assertIsolated`, `findForeignApp` and the `--check` flag in `scripts/DesktopParallel.ts`; `stop()` no longer calls `stopStaleDesktop`. Tests use fake process lists.
 - Smallest code change S0 (about 25 lines, `scripts/DesktopParallel.ts`): in `start()` and `stop()`, before doing anything, call `listRunning()` + `staleOf(..., ROOT)`. If an `agent-harness-app.exe` of this root is running and its pid is not the pid in a `run.json` of any parallel record, refuse with `this checkout runs a non-parallel app; use another worktree`. In `stop()`, kill only the pids that are descendants of `record.pid` plus processes whose command line contains the instance data dir (the same needle `PerfProbe.discoverPort` already uses), and drop the `stopStaleDesktop(record.root)` call for stress instances. Add a test to `tests/scripts/DesktopParallel.test.ts`.
 - Add a dry-run assertion in the stress runner: print the instance data dir, state dir, vite port, identifier and worktree path, and refuse if any equals `%APPDATA%\com.agentharness.desktop`, port 1420, or the main checkout path.
 
@@ -269,7 +270,7 @@ Sizes: S under 0.5 day, M 0.5 to 1.5 days, L 2 to 4 days. One person; a swarm ca
 
 | Step | Work | Files | Size | Depends on | Swarm lane |
 |---|---|---|---|---|---|
-| S0 | Isolation safety: refuse a non-parallel app of the same checkout; targeted kill by pid tree and data-dir needle; test | `scripts/DesktopParallel.ts`, `scripts/StopStaleDesktop.ts` (export a pid-scoped stop), `tests/scripts/DesktopParallel.test.ts` | S | none | A |
+| S0 | Isolation safety (built in step x0): refuse a non-parallel app of the same checkout; targeted kill by pid tree and data-dir needle; test | `scripts/DesktopParallel.ts`, `scripts/StopStaleDesktop.ts` (export a pid-scoped stop), `tests/scripts/DesktopParallel.test.ts` | S | none | A |
 | S1 | Host-log reader: tailer with rotation, digest by kind with the right field names; fix `PerfProbe` field list; unit tests on sample lines | `scripts/stress/HostLogTail.ts`, `scripts/PerfProbe.ts`, `tests/scripts/` | S | none | A |
 | S2 | Stress door: profile plugin that mints the driver token and writes `<data>/stress/driver.json`; `stress-mock` and `stress-mock-wide` profiles | `config/profiles/stress-mock*/`, `packages/plugin-providers/src/StressDoor.ts`, `apps/agent-harness-api/src/Modules.ts` | M | none | B |
 | S3 | Mock provider and script engine, faults, deltas, thinking, abort-safe timers, stats file; table tests per fault and per script | `packages/plugin-providers/src/Stress.ts`, `StressScript.ts`, `tests/plugins/StressProvider.test.ts` | L | none | B |

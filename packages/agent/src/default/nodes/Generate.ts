@@ -10,7 +10,7 @@ import { withCachePoint } from "../../engine/Caching";
 import { callModel } from "../../engine/ModelCall";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
-import { recoverable, recovered, recoveredWithoutReasoning, refusedReasoningReplay, withoutRefusedReasoning } from "../../engine/Recovery";
+import { recoverable, recovered, recoveredWithoutReasoning, refusedReasoningReplay, withoutRefusedReasoning, withoutSignedReasoning } from "../../engine/Recovery";
 import { aiGraphStepNow, aiGraphStepPrice, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
 import { AiContextBuildingEvent, AiContextBuiltEvent, AiModelPurpose, AiSkillToolsCheckedEvent } from "../../events/Kinds";
@@ -115,6 +115,7 @@ export class Generate extends AiNode {
       return AiNodeOutput.failed(request, [...stored, recorded]);
     }
     request = await withCachePoint(request, step);
+    request = await withoutSignedReasoning(step, request);
     request = await withoutRefusedReasoning(step, request);
     this.announce(context, step, pass);
     await emitEvent(step, AiContextBuiltEvent, {

@@ -340,6 +340,29 @@ describe("a request the provider refuses while it replays reasoning", () => {
   });
 });
 
+describe("signed reasoning is not sent back to a model that always thinks", () => {
+  const signedHistory = (origin: string | null): AiMessage[] => [
+    user("m-1", "Go."),
+    AiMessageSchema.parse({ id: "a-1", role: AiRole.ASSISTANT, content: [{ kind: "reasoning", text: "thinking it over", signature: SIGNED, origin }, { kind: "text", text: "Done." }] }),
+    user("m-2", "Go on."),
+  ];
+
+  test.each([
+    ["Anthropic blocks to a model that cannot stop thinking", CannotStopThinking, "anthropic", false],
+    ["Anthropic blocks to a model that can stop thinking", Reasoner, "anthropic", true],
+    ["another provider's blocks to a model that cannot stop thinking", CannotStopThinking, "google", true],
+    ["blocks of no origin to a model that cannot stop thinking", CannotStopThinking, null, true],
+  ])("%s", async (_name, Generator, origin, sent) => {
+    const generator = new Generator(answer("ok"));
+
+    const { result } = await runDefault(okRuntime(), generator, {}, false, { context: thinkingContext(signedHistory(origin)) });
+
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(generator.calls).toBe(1);
+    expect(generator.requests.map(mentionsSignature)).toEqual([sent]);
+  });
+});
+
 describe("refusedReasoningReplay", () => {
   const withReasoning = ModelInputSchema.parse({ messages: history(true), settings: THINKING });
   const without = ModelInputSchema.parse({ messages: history(false), settings: THINKING });

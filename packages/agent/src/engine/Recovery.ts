@@ -71,6 +71,38 @@ export function withoutReasoning(request: ModelInput, capabilities: AiModelCapab
   }
 }
 
+/** The origin Anthropic's signed reasoning blocks carry (`REASONING_FORMATS` in core). */
+const SIGNED_ORIGIN = "anthropic";
+
+/**
+ * A model that always thinks decides by itself, step by step, and takes a history of message contents only. Anthropic's signed blocks are
+ * tied to the exact request that made them (system text, tool set, earlier messages): a tool the turn loads on the way makes every block
+ * stale and the provider refuses the whole request. So they are not sent back to such a model. A model that can stop thinking keeps its
+ * blocks (one that thinks on a budget wants them back), and so do blocks of another origin (a Gemini thought signature is required).
+ */
+export async function withoutSignedReasoning(step: AiGraphStep, request: ModelInput): Promise<ModelInput> {
+  const signed = (part: { readonly kind: string; readonly origin?: string | null }): boolean => part.kind === "reasoning" && part.origin === SIGNED_ORIGIN;
+  if (!request.messages.some((message) => message.content.some(signed))) {
+    return request;
+  }
+  const capabilities = await capabilitiesOf(step, request.settings.modelId);
+  if (capabilities === null || !capabilities.input.reasoning.mandatory) {
+    return request;
+  }
+  const messages = request.messages
+    .map((message) => ({ ...message, content: message.content.filter((part) => !signed(part)) }))
+    .filter((message) => message.content.length > 0);
+  if (messages.length === 0) {
+    return request;
+  }
+  try {
+    return ModelInputSchema.parse({ ...request, messages });
+  } catch (failure) {
+    log.exception(`could not rebuild the request to ${request.settings.modelId} without its signed reasoning blocks`, failure);
+    return request;
+  }
+}
+
 /** Once a turn has had its reasoning blocks refused, its next requests leave them out from the start. */
 export async function withoutRefusedReasoning(step: AiGraphStep, request: ModelInput): Promise<ModelInput> {
   if (!replayRefused.has(step.deferred) || !replaysReasoning(request)) {

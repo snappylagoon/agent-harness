@@ -18,10 +18,10 @@ export type GitBranchTarget =
   | { readonly kind: typeof GitBranchTargetKind.Project; readonly projectId: string; readonly workspace: string | null };
 
 export type GitBranches = {
-  readonly list: GitBranchList | undefined;
+  readonly list?: GitBranchList;
   readonly state: GitBranchState;
   readonly pending: boolean;
-  readonly readError: Error | null;
+  readonly readError?: Error;
   dispatch(event: GitBranchEvent): void;
   pick(repo: string, branch: string): void;
 };
@@ -95,5 +95,5 @@ export function useGitBranches(target: GitBranchTarget | null, running: boolean)
       },
     );
   };
-  return { list: query.data, state, pending: query.isPending, readError: query.error, dispatch, pick };
+  return { list: query.data, state, pending: query.isPending, readError: query.error ?? undefined, dispatch, pick };
 }

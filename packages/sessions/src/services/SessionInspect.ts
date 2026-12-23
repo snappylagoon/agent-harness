@@ -11,10 +11,20 @@ import type { SessionEnv } from "./Support";
 export const InspectCallOutcome = { Ok: "ok", Error: "error", NoResult: "no_result" } as const;
 export type InspectCallOutcome = (typeof InspectCallOutcome)[keyof typeof InspectCallOutcome];
 
-export type InspectCall = {
-  readonly toolName: string;
+/** When a call or turn ran; each end is null when not recorded. */
+export type InspectSpan = {
   readonly startedAt: Date | null;
   readonly endedAt: Date | null;
+};
+
+/** Independent per-turn facts, null when not known. */
+export type InspectTurnFacts = {
+  readonly model: string | null;
+  readonly costUsd: string | null;
+};
+
+export type InspectCall = InspectSpan & {
+  readonly toolName: string;
   readonly outcome: InspectCallOutcome;
   readonly argumentBytes: number;
 };
@@ -37,15 +47,11 @@ export type InspectStep = {
   readonly calls: readonly InspectCall[];
 };
 
-export type InspectTurn = {
+export type InspectTurn = InspectSpan & InspectTurnFacts & {
   readonly id: string;
   readonly state: string;
-  readonly model: string | null;
-  readonly startedAt: Date | null;
-  readonly endedAt: Date | null;
   readonly durationMs: number;
   readonly tokens: number;
-  readonly costUsd: string | null;
   readonly steps: readonly InspectStep[];
 };
 

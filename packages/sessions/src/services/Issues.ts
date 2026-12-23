@@ -56,16 +56,20 @@ export type CreateIssueInput = {
   readonly actor?: IssueActor;
 };
 
-export type UpdateIssueInput = {
+/** Patch fields where `null` clears the value and `undefined` leaves it. */
+export type IssueClearable = {
+  readonly assignee?: IssueActor | null;
+  readonly milestoneId?: string | null;
+};
+
+export type UpdateIssueInput = IssueClearable & {
   readonly title?: string;
   readonly body?: string;
   readonly state?: IssueState;
   readonly closeReason?: IssueCloseReason;
-  readonly assignee?: IssueActor | null;
   readonly labels?: readonly string[];
   readonly position?: number;
   readonly expectedUpdatedAt?: Date;
-  readonly milestoneId?: string | null;
   readonly actor?: IssueActor;
   readonly reviewRun?: boolean;
 };

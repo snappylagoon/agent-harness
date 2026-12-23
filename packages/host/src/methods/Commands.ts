@@ -721,18 +721,22 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
 export const PluginListStatus = { Mounted: "mounted", Failed: "failed", Disabled: "disabled", Loading: "loading" } as const;
 export type PluginListStatus = (typeof PluginListStatus)[keyof typeof PluginListStatus];
 
-export type PluginListed = {
+/** Where a plugin comes from: independent metadata, each part null when unknown. */
+export type PluginProvenance = {
+  readonly author: string | null;
+  readonly repo: string | null;
+  readonly version: string | null;
+};
+
+export type PluginListed = PluginProvenance & {
   readonly id: string;
   readonly module: string;
   readonly title: string;
   readonly description: string;
   readonly category: PluginCategory;
-  readonly author: string | null;
-  readonly repo: string | null;
   readonly experimental: boolean;
   readonly kind: PluginKind;
   readonly registries: readonly string[];
-  readonly version: string | null;
   readonly status: PluginListStatus;
   readonly origin: PluginOrigin;
   readonly enabled: boolean;

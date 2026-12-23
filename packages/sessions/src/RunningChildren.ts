@@ -20,8 +20,10 @@ export type ChildLine = {
   readonly agent: string;
   readonly state: AgentSessionState;
   readonly startedAt: Date | null;
-  readonly jobId: string | null;
+  readonly jobId?: string;
 };
+
+const jobIdOf = (id: string | undefined): { readonly jobId?: string } => (id === undefined ? {} : { jobId: id });
 
 export async function listRunningChildren(uow: ISessionUnitOfWork, parentId: string): Promise<readonly ChildLine[]> {
   const jobs = await uow.jobs.listBySession(parentId);
@@ -35,7 +37,7 @@ export async function listRunningChildren(uow: ISessionUnitOfWork, parentId: str
       agent: child.agentRef,
       state: agentSessionStateOf({ currentTurn: turn, lastTurn: null, job: null }),
       startedAt: turn.startedAt ?? child.createdAt,
-      jobId: jobs.find((job) => job.childSessionId === child.id)?.id ?? null,
+      ...jobIdOf(jobs.find((job) => job.childSessionId === child.id)?.id),
     });
   }
   return lines;
@@ -53,6 +55,6 @@ export function agoText(from: Date | null, now: Date): string {
 
 export function childListText(lines: readonly ChildLine[], now: Date): string {
   if (lines.length === 0) return "Sub-agents (0): none is running.";
-  const rows = lines.map((line) => `  ${line.sessionId}  ·  ${line.agent}  ·  ${line.state}  ·  ${agoText(line.startedAt, now)}${line.jobId === null ? "" : `  ·  job ${line.jobId}`}`);
+  const rows = lines.map((line) => `  ${line.sessionId}  ·  ${line.agent}  ·  ${line.state}  ·  ${agoText(line.startedAt, now)}${line.jobId === undefined ? "" : `  ·  job ${line.jobId}`}`);
   return [`Sub-agents (${lines.length}):`, ...rows].join("\n");
 }

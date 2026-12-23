@@ -35,7 +35,7 @@ export function compactionLabel(part: CompactionPart, modelName: (address: strin
     case PartStatus.Failed:
       return "Context compaction did not finish";
     case PartStatus.Done:
-      return part.separator === null ? "Context compacted" : separatorLabel(part.separator, modelName);
+      return part.separator === undefined ? "Context compacted" : separatorLabel(part.separator, modelName);
   }
 }
 

@@ -92,7 +92,7 @@
     "apps/agent-harness-api/src/Rest.ts": 1,
     "apps/agent-harness-app/src/demo/Backend.ts": 3,
     "apps/agent-harness-app/src/demo/Queue.ts": 1,
-    "apps/agent-harness-app/src/feed/Reducer.ts": 2,
+    "apps/agent-harness-app/src/feed/Reducer.ts": 1,
     "apps/agent-harness-app/src/feed/TurnView.ts": 1,
     "apps/agent-harness-client-sdk/src/AgentError.ts": 1,
     "apps/agent-harness-client-sdk/src/Client.ts": 1,
@@ -146,7 +146,7 @@
   "pluginJson": {},
   "pluginRelativeEscape": {
     "packages/plugin-agents/src/Directory.ts": 1,
-    "packages/plugin-skills/src/Internal.ts": 29
+    "packages/plugin-skills/src/Internal.ts": 1
   },
   "pluginDeepImport": {
     "plugin-agent->agent": 10,

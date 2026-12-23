@@ -60,7 +60,7 @@ const twoGroups = (): TurnView => {
   const second = { ...first, callId: "c2", toolUseId: "u2" };
   const parts: TurnView["parts"] = [
     { kind: "tool", callId: "c1" },
-    { kind: "compaction", node: null, status: PartStatus.Done, separator: null },
+    { kind: "compaction", node: null, status: PartStatus.Done },
     { kind: "tool", callId: "c2" },
     { kind: "text", text: "Done." },
   ];

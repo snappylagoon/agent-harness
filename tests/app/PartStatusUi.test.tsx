@@ -32,7 +32,7 @@ const parts: Part[] = [
   { kind: "skill", status: PartStatus.Failed, load: { skills: [], unresolved: ["gone"], tools: [] }, checks: [] },
   { kind: "report", status: PartStatus.Failed, results: [lost] },
   { kind: "compaction", node: null, status: PartStatus.Failed, error: { code: "timeout", message: "" } },
-  { kind: "compaction", node: null, status: PartStatus.Done, separator: null },
+  { kind: "compaction", node: null, status: PartStatus.Done },
   { kind: "text", text: "last" },
 ];
 

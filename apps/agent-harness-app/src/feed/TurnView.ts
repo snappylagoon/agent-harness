@@ -122,10 +122,10 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
       status,
       output: result?.output ?? (Object.keys(error).length > 0 ? asString(error["message"], JSON.stringify(error)) : null),
       isError: result?.isError ?? (status === "failed" || status === "denied"),
-      askId: status === "awaiting_approval" ? `${asString(call["name"]) === QUESTION_TOOL ? "ask" : "approve"}:${stored.toolUseId}` : null,
-      access: null,
-      decidedBy: asString(call["decidedBy"]) || null,
-      reason: null,
+      askId: status === "awaiting_approval" ? `${asString(call["name"]) === QUESTION_TOOL ? "ask" : "approve"}:${stored.toolUseId}` : undefined,
+      access: undefined,
+      decidedBy: asString(call["decidedBy"]) || undefined,
+      reason: undefined,
     });
   }
   const tools: Record<string, ToolView> = {};
@@ -254,10 +254,10 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
           status: "pending",
           output: null,
           isError: false,
-          askId: null,
-          access: null,
-          decidedBy: null,
-          reason: null,
+          askId: undefined,
+          access: undefined,
+          decidedBy: undefined,
+          reason: undefined,
         };
         tools[tool.callId] = tool;
         parts.push({ kind: "tool", callId: tool.callId });

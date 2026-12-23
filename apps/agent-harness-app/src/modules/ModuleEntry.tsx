@@ -47,8 +47,8 @@ export type ModulePaneApi = {
   readonly id: string;
   readonly kind?: string;
   readonly sessionId?: string;
-  readonly projectId?: string | null;
-  readonly activeSessionId?: string | null;
+  readonly projectId?: string;
+  readonly activeSessionId?: string;
   readonly terminalId?: string;
   readonly url?: string;
   setUrl(url: string): void;
@@ -91,8 +91,8 @@ export function paneApiFor(plugin: string, entryId: string, pane: PaneContextVal
     id: pane.paneId ?? "",
     ...(pane.ref === null ? {} : { kind: pane.ref.kind }),
     ...(pane.sessionId === null ? {} : { sessionId: pane.sessionId }),
-    ...(pane.projectId === undefined ? {} : { projectId: pane.projectId }),
-    ...(pane.activeSessionId === undefined ? {} : { activeSessionId: pane.activeSessionId }),
+    ...(pane.projectId == null ? {} : { projectId: pane.projectId }),
+    ...(pane.activeSessionId == null ? {} : { activeSessionId: pane.activeSessionId }),
     ...(pane.ref?.terminalId == null ? {} : { terminalId: pane.ref.terminalId }),
     ...(pane.ref?.url == null ? {} : { url: pane.ref.url }),
     setUrl: guarded(plugin, (url: string) => (pane.ref?.kind === PaneKind.Browser ? pane.actions?.setUrl(String(url).slice(0, PANE_URL_MAX_CHARS)) : undefined)) as ModulePaneApi["setUrl"],

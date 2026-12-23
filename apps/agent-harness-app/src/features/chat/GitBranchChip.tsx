@@ -49,8 +49,8 @@ function GitBranchPicker({ target, running }: { target: GitBranchTarget | null; 
           <CommandInput ref={search} placeholder={SEARCH_BRANCHES_TEXT} aria-label={SEARCH_BRANCHES_TEXT} value={state.phase === GitBranchPhase.Closed ? "" : state.query} onValueChange={(query) => dispatch({ kind: GitBranchEventKind.QueryChanged, query })} />
           <CommandList scrollbar>
             {pending ? <p role="status" className="px-3 py-2 text-xs text-muted-foreground">Loading Git branches</p> : null}
-            {readError !== null && view === null ? <p role="alert" className="px-3 py-2 text-xs text-destructive">{messageOf(readError)}</p> : null}
-            {!pending && readError === null && (view === null || view.empty) ? <CommandEmpty>{NO_BRANCHES_TEXT}</CommandEmpty> : null}
+            {readError !== undefined && view === null ? <p role="alert" className="px-3 py-2 text-xs text-destructive">{messageOf(readError)}</p> : null}
+            {!pending && readError === undefined && (view === null || view.empty) ? <CommandEmpty>{NO_BRANCHES_TEXT}</CommandEmpty> : null}
             {view?.repos.map((repo) =>
               repo.rows.length === 0 ? null : (
                 <CommandGroup key={repo.path} {...(view.grouped ? { heading: repo.name } : {})}>

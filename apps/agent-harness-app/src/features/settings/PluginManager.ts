@@ -38,19 +38,19 @@ export type CommunityPlugin = {
   readonly description: string;
   readonly category: PluginCategory;
   readonly trust: Exclude<PluginTrust, "bundled">;
-  readonly author: string | null;
-  readonly repo: string | null;
-  readonly version: string | null;
+  readonly author?: string;
+  readonly repo?: string;
+  readonly version?: string;
   readonly experimental: boolean;
   readonly capabilities: readonly PluginCapabilityRow[];
   readonly status: SystemPlugin["status"] | UserPlugin["status"];
   readonly enabled: boolean;
   readonly hasSettings: boolean;
-  readonly name: string | null;
+  readonly name?: string;
   readonly entries: UserPlugin["entries"];
-  readonly lastError: string | null;
+  readonly lastError?: string;
   readonly refusals: UserPlugin["refusals"];
-  readonly origin: PluginOrigin | null;
+  readonly origin?: PluginOrigin;
 };
 
 export type ManagedPlugin = CorePlugin | CommunityPlugin;
@@ -88,19 +88,19 @@ const toCommunity = (row: SystemPlugin | undefined, ui: UserPlugin | undefined, 
     description: row?.description ?? "",
     category: row?.category ?? "other",
     trust,
-    author: row?.author ?? null,
-    repo: row?.repo ?? null,
-    version: row?.version ?? ui?.version ?? null,
+    author: row?.author ?? undefined,
+    repo: row?.repo ?? undefined,
+    version: row?.version ?? ui?.version ?? undefined,
     experimental: row?.experimental ?? false,
     capabilities: row?.capabilities ?? [],
     status: row?.status ?? (ui as UserPlugin).status,
     enabled: row === undefined ? isUserPluginOn(ui as UserPlugin) : row.enabled,
     hasSettings: settingsIds.has(id),
-    name: ui?.name ?? null,
+    name: ui?.name ?? undefined,
     entries: ui?.entries ?? [],
-    lastError: ui?.lastError ?? null,
+    lastError: ui?.lastError ?? undefined,
     refusals: ui?.refusals ?? [],
-    origin: ui?.origin ?? null,
+    origin: ui?.origin ?? undefined,
   };
 };
 

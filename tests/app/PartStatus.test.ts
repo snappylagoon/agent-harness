@@ -23,8 +23,8 @@ describe("the status of each kind of event part", () => {
     ["a report that did not", { kind: "report", status: PartStatus.Failed, results: [] }, {}, PartStatus.Failed],
     ["a skill load", { kind: "skill", status: PartStatus.Done, load: null, checks: [] }, {}, PartStatus.Done],
     ["a compaction that runs", { kind: "compaction", node: null, status: PartStatus.Running }, {}, PartStatus.Running],
-    ["a compaction that is done", { kind: "compaction", node: null, status: PartStatus.Done, separator: null }, {}, PartStatus.Done],
-    ["a compaction that failed", { kind: "compaction", node: null, status: PartStatus.Failed, error: null }, {}, PartStatus.Failed],
+    ["a compaction that is done", { kind: "compaction", node: null, status: PartStatus.Done }, {}, PartStatus.Done],
+    ["a compaction that failed", { kind: "compaction", node: null, status: PartStatus.Failed }, {}, PartStatus.Failed],
     ["text, which is no event", { kind: "text", text: "x" }, {}, null],
     ["reasoning, which is no event", { kind: "reasoning", text: "x" }, {}, null],
   ] as const)("%s", (_name, part, tools, expected) => {

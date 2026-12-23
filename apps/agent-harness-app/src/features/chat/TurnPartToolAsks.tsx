@@ -27,7 +27,7 @@ const choiceOfDecider = (by: string): PermissionChoice => {
 };
 
 export function ToolApprovalIcon({ tool }: { readonly tool: ToolView }): ReactNode {
-  if (tool.name === QUESTION_TOOL || tool.status === "awaiting_approval" || tool.status === "denied" || tool.decidedBy === null) {
+  if (tool.name === QUESTION_TOOL || tool.status === "awaiting_approval" || tool.status === "denied" || tool.decidedBy === undefined) {
     return null;
   }
   const choice = choiceOfDecider(tool.decidedBy);

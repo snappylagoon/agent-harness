@@ -69,6 +69,6 @@ describe("the live feed keeps the separators it knows", () => {
     let state = emptyLiveTurn("hi", "t1");
     state = reduceFeed(state, { e: { seq: 1, kind: "operation.started", operation: "summaries.session", node: "compaction", runId: "run_1", trigger: "turn" } });
     state = reduceFeed(state, { e: { seq: 2, kind: "operation.failed", run: { operation: "summaries.session" } } });
-    expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "failed", error: null }]);
+    expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "failed" }]);
   });
 });

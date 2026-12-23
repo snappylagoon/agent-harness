@@ -24,7 +24,7 @@ describe("childListText", () => {
     const text = childListText(
       [
         { sessionId: "s1", agent: "general-purpose", state: AgentSessionState.Working, startedAt: at(26 * 60), jobId: "j_1" },
-        { sessionId: "s2", agent: "reviewer", state: AgentSessionState.Working, startedAt: at(13 * 60), jobId: null },
+        { sessionId: "s2", agent: "reviewer", state: AgentSessionState.Working, startedAt: at(13 * 60) },
       ],
       now,
     );

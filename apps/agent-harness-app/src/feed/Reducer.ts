@@ -24,10 +24,10 @@ export type ToolView = {
   readonly status: ToolStatus;
   readonly output: string | null;
   readonly isError: boolean;
-  readonly askId: string | null;
-  readonly access: string | null;
-  readonly decidedBy: string | null;
-  readonly reason: string | null;
+  readonly askId?: string;
+  readonly access?: string;
+  readonly decidedBy?: string;
+  readonly reason?: string;
   /** Set when `output` is only the start of the result (a lean read): the size of the whole output in bytes. */
   readonly outputBytes?: number;
 };
@@ -50,8 +50,8 @@ export type CompactionError = { readonly code: string; readonly message: string 
 /** One compaction line, by status: each status holds only its own data. */
 export type CompactionPart =
   | { readonly kind: "compaction"; readonly node: string | null; readonly status: typeof PartStatus.Running }
-  | { readonly kind: "compaction"; readonly node: string | null; readonly status: typeof PartStatus.Done; readonly separator: CompactedSeparator | null }
-  | { readonly kind: "compaction"; readonly node: string | null; readonly status: typeof PartStatus.Failed; readonly error: CompactionError | null };
+  | { readonly kind: "compaction"; readonly node: string | null; readonly status: typeof PartStatus.Done; readonly separator?: CompactedSeparator }
+  | { readonly kind: "compaction"; readonly node: string | null; readonly status: typeof PartStatus.Failed; readonly error?: CompactionError };
 
 type CompactedSeparator = Extract<TurnSeparator, { readonly kind: "compacted" }>;
 
@@ -72,8 +72,8 @@ const compactionAt = (parts: readonly Part[], wanted: (part: CompactionPart) => 
   parts.findLastIndex((part) => part.kind === "compaction" && wanted(part));
 
 const running = (node: string | null): CompactionPart => ({ kind: "compaction", node, status: PartStatus.Running });
-const done = (node: string | null, separator: CompactedSeparator | null): CompactionPart => ({ kind: "compaction", node, status: PartStatus.Done, separator });
-const failed = (node: string | null, error: CompactionError | null = null): CompactionPart => ({ kind: "compaction", node, status: PartStatus.Failed, error });
+const done = (node: string | null, separator?: CompactedSeparator): CompactionPart => ({ kind: "compaction", node, status: PartStatus.Done, separator });
+const failed = (node: string | null, error?: CompactionError): CompactionPart => ({ kind: "compaction", node, status: PartStatus.Failed, error });
 
 /** The compaction part at `at`, turned into `next(part)`. */
 function turnCompaction(parts: readonly Part[], at: number, next: (part: CompactionPart) => CompactionPart): readonly Part[] {
@@ -243,10 +243,10 @@ const toolFromCall = (call: Dict, previous: ToolView | undefined, fallback: Tool
     status,
     output: result?.output ?? (Object.keys(error).length > 0 ? asString(error["message"], JSON.stringify(error)) : (previous?.output ?? null)),
     isError: result?.isError ?? (status === "failed" || status === "denied" ? true : (previous?.isError ?? false)),
-    askId: previous?.askId ?? null,
-    access: previous?.access ?? null,
-    decidedBy: asString(call["decidedBy"], previous?.decidedBy ?? "") || null,
-    reason: previous?.reason ?? null,
+    askId: previous?.askId,
+    access: previous?.access,
+    decidedBy: asString(call["decidedBy"], previous?.decidedBy ?? "") || undefined,
+    reason: previous?.reason,
   };
 };
 
@@ -408,13 +408,13 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     case FeedKind.toolApprovalRequested:
       return withTool({ ...state, state: TurnStage.AwaitingApproval }, asDict(event["call"]), "awaiting_approval", {
         status: "awaiting_approval",
-        askId: typeof event["askId"] === "string" ? event["askId"] : null,
-        access: typeof event["access"] === "string" ? event["access"] : null,
+        askId: typeof event["askId"] === "string" ? event["askId"] : undefined,
+        access: typeof event["access"] === "string" ? event["access"] : undefined,
       });
     case FeedKind.askRequested:
       return withTool({ ...state, state: TurnStage.AwaitingInput }, asDict(event["call"]), "awaiting_approval", {
         status: "awaiting_approval",
-        askId: asString(asDict(event["ask"])["id"]) || null,
+        askId: asString(asDict(event["ask"])["id"]) || undefined,
       });
     case FeedKind.askAnswered:
       return withTool({ ...state, state: TurnStage.Running }, asDict(event["call"]), "running", { status: "running" });
@@ -424,7 +424,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     case FeedKind.toolApprovalAccepted:
       return withTool({ ...state, state: TurnStage.Running }, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.toolApprovalDenied:
-      return withTool(state, asDict(event["call"]), "denied", { status: "denied", reason: asString(event["reason"]) || null });
+      return withTool(state, asDict(event["call"]), "denied", { status: "denied", reason: asString(event["reason"]) || undefined });
     case FeedKind.toolStarted:
       return withTool(state, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.toolResult:
@@ -442,13 +442,13 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       if (asString(asDict(event["run"])["operation"]) !== COMPACTION_OPERATION) return state;
       const at = compactionAt(state.parts, (part) => part.status === PartStatus.Running);
       if (at < 0) return state;
-      return { ...state, parts: turnCompaction(state.parts, at, (part) => (kind === FeedKind.operationCompleted ? done(part.node, null) : failed(part.node))) };
+      return { ...state, parts: turnCompaction(state.parts, at, (part) => (kind === FeedKind.operationCompleted ? done(part.node) : failed(part.node))) };
     }
     case FeedKind.turnSeparator: {
       const separator = asDict(event["separator"]);
       if (separator["kind"] === "compacted" && separator["placement"] !== "after") {
         const placed = separator as unknown as CompactedSeparator;
-        const at = compactionAt(state.parts, (part) => part.status === PartStatus.Running || (part.status === PartStatus.Done && part.separator === null));
+        const at = compactionAt(state.parts, (part) => part.status === PartStatus.Running || (part.status === PartStatus.Done && part.separator === undefined));
         return {
           ...state,
           parts: at < 0 ? [...state.parts, done(null, placed)] : turnCompaction(state.parts, at, (part) => done(part.node, placed)),

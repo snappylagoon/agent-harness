@@ -46,7 +46,7 @@ type Removed = ({ readonly kind: "ui"; readonly version: number } | ({ readonly 
 
 const statusVariant = (status: string): "secondary" | "destructive" | "outline" => (status === "failed" ? "destructive" : status === "active" || status === "mounted" ? "secondary" : "outline");
 
-const isUiPlugin = (plugin: CommunityPlugin): boolean => plugin.origin !== null;
+const isUiPlugin = (plugin: CommunityPlugin): boolean => plugin.origin !== undefined;
 
 function Capability({ plugin, row }: { plugin: CommunityPlugin; row: PluginCapabilityRow }) {
   const client = useClient();
@@ -110,7 +110,7 @@ function CommunityRow({ plugin, settingsTab, onShow, onHistory, onRemove }: { pl
             <TargetLabels catalogue targetId={plugin.id} name={plugin.title} />
             <Badge variant="outline">{TRUST_WORDS[plugin.trust]}</Badge>
             {plugin.experimental ? <Badge variant="outline">Experimental</Badge> : null}
-            {plugin.version === null ? null : <span className="text-xs text-muted-foreground">v{plugin.version}</span>}
+            {plugin.version === undefined ? null : <span className="text-xs text-muted-foreground">v{plugin.version}</span>}
             <Badge variant={statusVariant(plugin.status)}>{plugin.status}</Badge>
           </span>
         }
@@ -118,14 +118,14 @@ function CommunityRow({ plugin, settingsTab, onShow, onHistory, onRemove }: { pl
           <>
             {plugin.description === "" ? null : <span className="block">{plugin.description}</span>}
             <span className="block">
-              {plugin.author === null ? null : <>By {plugin.author}. </>}
-              {plugin.repo === null ? null : (
+              {plugin.author === undefined ? null : <>By {plugin.author}. </>}
+              {plugin.repo === undefined ? null : (
                 <a href={plugin.repo} target="_blank" rel="noreferrer" className="underline">
                   Source
                 </a>
               )}
             </span>
-            {plugin.lastError === null ? null : <span className="block text-destructive">Last error: {plugin.lastError}</span>}
+            {plugin.lastError === undefined ? null : <span className="block text-destructive">Last error: {plugin.lastError}</span>}
             {plugin.refusals.map((refusal) => (
               <span key={refusal.path} className="block text-destructive">
                 {refusal.path}: {refusal.message}

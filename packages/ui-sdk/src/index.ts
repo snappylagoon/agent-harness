@@ -48,8 +48,8 @@ export type UiPaneApi = {
   readonly id: string;
   readonly kind?: string;
   readonly sessionId?: string;
-  readonly projectId?: string | null;
-  readonly activeSessionId?: string | null;
+  readonly projectId?: string;
+  readonly activeSessionId?: string;
   readonly terminalId?: string;
   readonly url?: string;
   setUrl(url: string): void;

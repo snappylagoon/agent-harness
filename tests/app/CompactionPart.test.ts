@@ -83,8 +83,8 @@ describe("a stored turn puts the compaction where the summary message sits", () 
 describe("the words of a compaction row", () => {
   test.each([
     [{ kind: "compaction", node: null, status: PartStatus.Running }, "Compacting context"],
-    [{ kind: "compaction", node: null, status: PartStatus.Failed, error: null }, "Context compaction did not finish"],
-    [{ kind: "compaction", node: null, status: PartStatus.Done, separator: null }, "Context compacted"],
+    [{ kind: "compaction", node: null, status: PartStatus.Failed }, "Context compaction did not finish"],
+    [{ kind: "compaction", node: null, status: PartStatus.Done }, "Context compacted"],
   ])("%o reads %s", (part, text) => {
     expect(compactionLabel(part, (address) => address)).toBe(text);
   });

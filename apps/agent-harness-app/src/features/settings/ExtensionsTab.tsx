@@ -57,14 +57,14 @@ function detailOf(plugin: ManagedPlugin): { title: string; fields: DetailField[]
       ],
     };
   }
-  const errors = [...(plugin.lastError === null ? [] : [{ label: "Last error", text: plugin.lastError }]), ...(plugin.refusals.length === 0 ? [] : [{ label: "Refusals", text: plugin.refusals.map((refusal) => `${refusal.path}: ${refusal.message}`).join("\n") }])];
+  const errors = [...(plugin.lastError === undefined ? [] : [{ label: "Last error", text: plugin.lastError }]), ...(plugin.refusals.length === 0 ? [] : [{ label: "Refusals", text: plugin.refusals.map((refusal) => `${refusal.path}: ${refusal.message}`).join("\n") }])];
   const asks = plugin.capabilities.length === 0 ? [] : [{ label: "What it asks for", text: plugin.capabilities.map((row) => `${capabilityWords(row.capability)} (${capabilityStateWords(row.state)})`).join("\n") }];
   return {
     title: plugin.title,
     fields: [
       ...common,
       { label: "Trust", value: TRUST_WORDS[plugin.trust] },
-      { label: "Version", value: plugin.version === null ? "Unknown" : `v${plugin.version}` },
+      { label: "Version", value: plugin.version === undefined ? "Unknown" : `v${plugin.version}` },
       { label: "Entries", value: plugin.entries.map((entry) => entry.id).join(", ") || "None", mono: true, wide: true },
     ],
     blocks: [...asks, ...errors],

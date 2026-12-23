@@ -26,3 +26,5 @@ examples/.live-*
 /scripts/local/
 # machine-local extensions (docs/LOCAL_EXTENSIONS.md): the whole local/ folder, with its own git repo, stays on that machine
 /local/
+# a tool that writes to "nul" as if it were the null device makes a real file with that name on Windows; git add then fails on it ("short read while indexing nul") and so does the turn checkpoint
+/nul

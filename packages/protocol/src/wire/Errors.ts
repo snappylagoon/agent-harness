@@ -89,7 +89,7 @@ const OVERRIDES: readonly (readonly [number, readonly string[]])[] = [
   [429, ["queue_full", "plugin_data_quota", "limit_reached", "terminal_limit_reached", "speech_backpressure"]],
   [501, ["files_not_configured", "trace_not_configured", "marketplace_not_configured", "mcp_not_configured", "workspace_folders_not_configured", "agents_not_configured", "prompts_not_configured", "user_prompts_not_configured", "system_prompt_not_configured", "models_not_configured", "kind_not_implemented"]],
   [502, ["marketplace_release_failed", "mcp_connect_failed", "speech_engine_failed", "speech_download_failed", "embedding_probe_failed"]],
-  [503, ["no_agent_source", "versions_not_configured", "version_record_failed", "terminals_not_configured", "speech_not_available"]],
+  [503, ["no_agent_source", "versions_not_configured", "version_record_failed", "terminals_not_configured", "speech_not_available", "lease_timeout"]],
 ];
 
 const PROTOCOL: readonly (readonly [number, string])[] = [

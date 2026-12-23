@@ -1,4 +1,5 @@
 import { newId } from "@agent-harness/core";
+import { CounterName, registerCounter } from "@agent-harness/core/Counters";
 
 import {
   afterCommitOf,
@@ -75,6 +76,7 @@ export class StoredBus implements Bus {
   private readonly consumers = new Set<ConsumerHandle>();
   private version = 0;
   private subscribers = 0;
+  private readonly stopCounter: () => void;
   private lastHead: number | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private polling = false;
@@ -95,6 +97,7 @@ export class StoredBus implements Bus {
     this.pollMs = Math.max(1, options.pollMs ?? DEFAULT_POLL_MS);
     this.pollEveryMs = this.pollMs;
     this.holeWaitMs = Math.max(0, options.holeWaitMs ?? HOLE_WAIT_MS);
+    this.stopCounter = registerCounter(CounterName.BusSubscribers, () => this.subscribers);
   }
 
   static async open(openUnit: (mode: LogMode) => Promise<EventUnit>, options: StoredBusOptions = {}): Promise<StoredBus> {
@@ -251,6 +254,7 @@ export class StoredBus implements Bus {
 
   async close(): Promise<void> {
     this.closed = true;
+    this.stopCounter();
     this.closing.abort();
     this.cancelTrim?.();
     this.cancelTrim = null;

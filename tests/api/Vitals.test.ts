@@ -4,15 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { HostLogKind, HostLogThresholdMs, configureHostLog, flushHostLog, resetHostLogForTests } from "@agent-harness/core/HostLog";
+import { CounterName, registerCounter, resetCountersForTests } from "@agent-harness/core/Counters";
 import { resetSyncCallsForTests, syncCall } from "@agent-harness/core/SyncCalls";
 import { RequestTracker } from "@agent-harness/api/Requests";
-import { installCrashHandlers, startVitals } from "@agent-harness/api/Vitals";
+import { installCrashHandlers, resetHeapSnapshotForTests, startVitals } from "@agent-harness/api/Vitals";
 
 
 const dirs: string[] = [];
 afterEach(() => {
   resetHostLogForTests();
   resetSyncCallsForTests();
+  resetCountersForTests();
+  resetHeapSnapshotForTests();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -92,4 +95,41 @@ test("loop_lag names the slow sync call that blocked the loop", async () => {
   stop();
   const lag = logged().find((row) => row.kind === HostLogKind.LoopLag) as { syncRecent?: { label: string; ms: number }[] } | undefined;
   expect(lag?.syncRecent?.[0]?.label).toBe("git status");
+});
+
+test("the memory sample carries the heap stats and every registered owner counter", async () => {
+  start();
+  registerCounter(CounterName.FeedChannels, () => 7);
+  const stop = startVitals({ requests: new RequestTracker(), memoryMs: 20 });
+  await Bun.sleep(80);
+  stop();
+  const sample = logged().find((row) => row.kind === HostLogKind.Memory);
+  expect(sample?.["heapSize"]).toBeGreaterThan(0);
+  expect(sample?.["objectCount"]).toBeGreaterThan(0);
+  expect(sample?.["extraMemorySize"]).toBeGreaterThanOrEqual(0);
+  expect(sample?.[CounterName.FeedChannels]).toBe(7);
+});
+
+test("one heap snapshot is written when the heap passes the threshold, however many samples follow", async () => {
+  start();
+  const paths: string[] = [];
+  const stop = startVitals({ requests: new RequestTracker(), memoryMs: 20, heapSnapshotMb: 0.001, writeSnapshot: (path) => paths.push(path) });
+  await Bun.sleep(120);
+  stop();
+  expect(paths).toHaveLength(1);
+  expect(paths[0]).toContain(dirs[0]!);
+  const notices = logged().filter((row) => row.kind === HostLogKind.Notice);
+  expect(notices).toHaveLength(1);
+});
+
+test("no heap snapshot is written when the threshold is unset", async () => {
+  start();
+  const paths: string[] = [];
+  const saved = process.env["AGENT_HARNESS_HEAP_SNAPSHOT_MB"];
+  delete process.env["AGENT_HARNESS_HEAP_SNAPSHOT_MB"];
+  const stop = startVitals({ requests: new RequestTracker(), memoryMs: 20, writeSnapshot: (path) => paths.push(path) });
+  await Bun.sleep(80);
+  stop();
+  if (saved !== undefined) process.env["AGENT_HARNESS_HEAP_SNAPSHOT_MB"] = saved;
+  expect(paths).toEqual([]);
 });

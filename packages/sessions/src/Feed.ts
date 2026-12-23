@@ -1,4 +1,5 @@
 
+import { CounterName, registerCounter } from "@agent-harness/core/Counters";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
@@ -171,11 +172,25 @@ export class MemoryTurnFeed implements ITurnFeed {
   private readonly keep: number;
   private readonly channels = new Map<string, Channel>();
   private readonly finished = new Set<string>();
+  private readonly unregister: (() => void)[] = [];
 
   constructor(options: MemoryTurnFeedOptions = {}) {
     this.max = options.maxEvents ?? 10_000;
     this.readerCap = options.readerEvents ?? 1_000;
     this.keep = options.keepFinished ?? 256;
+    this.unregister.push(
+      registerCounter(CounterName.FeedChannels, () => this.channels.size),
+      registerCounter(CounterName.FeedBufferedLines, () => {
+        let lines = 0;
+        for (const channel of this.channels.values()) lines += channel.buffer.length;
+        return lines;
+      }),
+    );
+  }
+
+  /** Stops reporting this feed on the memory line. */
+  dispose(): void {
+    for (const off of this.unregister.splice(0)) off();
   }
 
   private channel(turnId: string): Channel {

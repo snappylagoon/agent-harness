@@ -1,4 +1,5 @@
 import { Semaphore } from "@agent-harness/core/Async";
+import { CounterName, registerCounter } from "@agent-harness/core/Counters";
 import { HostLogKind, HostLogLevel, HostLogThresholdMs, hostLog, hostLogSpan } from "@agent-harness/core/HostLog";
 import { killProcessTree } from "@agent-harness/core/ProcessTree";
 
@@ -32,6 +33,8 @@ const snapshotLimiter = new Semaphore(1);
 export function setGitLaneConcurrency(limit: number): void {
   snapshotLimiter.setLimit(limit);
 }
+
+registerCounter(CounterName.GitQueueDepth, () => limiter.queued + snapshotLimiter.queued);
 
 async function drain(stream: ReadableStream<Uint8Array> | undefined, limit: number, onOverflow: () => void): Promise<string> {
   if (stream === undefined) return "";

@@ -1,7 +1,7 @@
 {
   "name": "@agent-harness/plugin-providers",
   "version": "0.1.0",
-  "description": "Model providers (Bedrock, Ollama, OpenAI-compatible, OpenRouter, Anthropic, Google, Fake) and model resolution",
+  "description": "Model providers (Bedrock, Ollama, OpenAI-compatible, OpenRouter, Anthropic, Google, Fake, Stress) and model resolution",
   "type": "module",
   "private": true,
   "exports": {
@@ -14,6 +14,7 @@
     "./Ollama": "./src/Ollama.ts",
     "./Openai": "./src/Openai.ts",
     "./Openrouter": "./src/Openrouter.ts",
+    "./Stress": "./src/Stress.ts",
     "./*": {
       "repo": "./src/*.ts"
     }
@@ -22,6 +23,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@agent-harness/agent": "workspace:*",
     "@agent-harness/core": "workspace:*",
     "@agent-harness/kernel": "workspace:*",
     "@agent-harness/plugin-models": "workspace:*",

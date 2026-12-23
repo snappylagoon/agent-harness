@@ -39,6 +39,7 @@ import type {
   PluginTableSpec,
   IPluginVectorRepository,
   IPluginReactionRepository,
+  ITimerRepository,
 } from "@agent-harness/sessions";
 import type { ISessionJobRepository } from "@agent-harness/sessions/repositories/Jobs";
 import type { ISessionMemoryRepository } from "@agent-harness/sessions/repositories/Memories";
@@ -98,6 +99,7 @@ import { MikroPluginGrantsRepository } from "./repositories/PluginGrants";
 import { MikroPluginVectorRepository } from "./repositories/PluginVectors";
 import { MikroPluginVectorsPgvector } from "./repositories/PluginVectorsPgvector";
 import { MikroPluginReactionRepository } from "./repositories/PluginReactions";
+import { MikroTimerRepository } from "./repositories/Timers";
 import { MikroSessionQueueLeaseRepository } from "./repositories/QueueLeases";
 import { MikroTurnActionRepository } from "./repositories/TurnActions";
 import { MikroSessionSettingsRepository } from "./repositories/SessionSettings";
@@ -196,6 +198,10 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
 
   get pluginVectors(): IPluginVectorRepository {
     return this.repository("pluginVectors", this.indexes.pgvector === undefined ? new MikroPluginVectorRepository(this.unit) : new MikroPluginVectorsPgvector(this.unit, this.indexes.pgvector.approximate));
+  }
+
+  get timers(): ITimerRepository {
+    return this.repository("timers", new MikroTimerRepository(this.unit));
   }
 
   get pluginReactions(): IPluginReactionRepository {

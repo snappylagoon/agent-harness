@@ -50,6 +50,7 @@ export type { IComputerProfileRepository } from "./repositories/ComputerProfiles
 export type { IToolGroupRepository } from "./repositories/ToolGroups";
 export type { IPluginDataRepository, IPluginTableRepository, PluginDataCollectionKey, PluginDataKey, PluginDataPage, PluginDataQuery, PluginTableSpec, PluginWriteMeta } from "./repositories/PluginData";
 export type { IPluginReactionRepository } from "./repositories/PluginReactions";
+export type { ITimerRepository } from "./repositories/Timers";
 export { DEFAULT_FILE_MAX_BYTES, FileStoreError } from "./files/FileStore";
 export type { IFileStore } from "./files/FileStore";
 export { blobKey } from "./files/Layout";

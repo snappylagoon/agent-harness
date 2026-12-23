@@ -17,15 +17,27 @@ export type AuthInit = {
 export class Auth implements IAuth {
   private readonly failures: FailureCounter;
 
+  private readonly chain: IAuthenticator[];
+
   constructor(
-    private readonly chain: readonly IAuthenticator[],
+    chain: readonly IAuthenticator[],
     private readonly init: AuthInit,
   ) {
+    this.chain = [...chain];
     this.failures = new FailureCounter(init.clock, init.lockout);
   }
 
   authenticators(): readonly string[] {
     return this.chain.map((authenticator) => authenticator.name);
+  }
+
+  /** Appends an authenticator after the ones that exist. The first one that recognises a credential still decides. Returns the remover. */
+  addAuthenticator(authenticator: IAuthenticator): () => void {
+    this.chain.push(authenticator);
+    return () => {
+      const at = this.chain.indexOf(authenticator);
+      if (at >= 0) this.chain.splice(at, 1);
+    };
   }
 
   private audit(event: Parameters<AuthAuditSink>[0]): void {

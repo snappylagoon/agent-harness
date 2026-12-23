@@ -30,7 +30,7 @@ import type { HookInput } from "@agent-harness/agent";
 import { SessionHookActions } from "./SessionHookActions";
 import { AsyncLock } from "@agent-harness/core/Async";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
-import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort, type ComputerActionReceipt, type ComputerTargetReason, type ComputerControllerRequest } from "@agent-harness/core";
+import { type Timer, AiCallerKind, AiCallerSchema, AiErrorCode, DEFAULT_TIMER_OPTIONS, HostLoop, PluginReactionActionKind, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort, type ComputerActionReceipt, type ComputerTargetReason, type ComputerControllerRequest } from "@agent-harness/core";
 import { SEAM_KEYS, SAFE_MODE_ENV, Service, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
 import type { Context, IDelegateOptions, IDictationPort, IDictationUtterance, IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
@@ -392,6 +392,8 @@ import {
 import type { FileExtractors } from "@agent-harness/sessions/files/Extractor";
 import { recoverStaleTurns } from "@agent-harness/sessions/services/SessionRecovery";
 import { localWorkerGone } from "./LocalWorkers";
+import { type CreateTimerInput, type CreateTimerOutput, type ListTimersInput, fireDueTimers } from "@agent-harness/sessions/services";
+import * as timerMethods from "./methods/Timers";
 import { DEFAULT_SUBAGENT_TTL_SECONDS } from "@agent-harness/sessions";
 import { archiveExpiredSubAgents } from "@agent-harness/sessions/services";
 import { agentBindingHistory, bindAgent, getAgentBinding, unbindAgent } from "./methods/SessionAgents";
@@ -482,7 +484,7 @@ import type { CreateInboundHookInput, CreateInboundHookOutput, InboundHookWire, 
 import type { CreateWebhookInput, CreateWebhookOutput, UpdateWebhookInput, WebhookDeliveriesInput, WebhookDeliveriesOutput, WebhookSubscriptionWire, WebhookDeliveryWire } from "./methods/Webhooks";
 import * as pluginReactionMethods from "./methods/PluginReactions";
 import type { CreatePluginReactionInput, CreatePluginReactionOutput, PluginReactionDeliveriesInput, PluginReactionDeliveryWire, PluginReactionWire, UpdatePluginReactionInput } from "./methods/PluginReactions";
-import { createPluginReactionActions } from "./PluginReactionActions";
+import { createPluginReactionActions, reactionCaller, wakeMetadata } from "./PluginReactionActions";
 import { ReactionDispatcher } from "@agent-harness/plugin-data";
 import { PLUGIN_DATA_EVENT_PREFIX } from "@agent-harness/event-bus";
 import { InboundWebhooks, WebhookService, guardedFetch } from "@agent-harness/webhooks";
@@ -519,6 +521,8 @@ export type HostLoops = {
   readonly recovery?: false | { readonly everySeconds?: number; readonly idleSeconds?: number; readonly subAgentTtlSeconds?: number; readonly workerGone?: (workerId: string) => boolean | Promise<boolean> };
   readonly files?: false | { readonly everySeconds?: number; readonly batch?: number };
   readonly turns?: false | { readonly everySeconds?: number; readonly perTick?: number };
+  /** The timers loop: starts a wake for each timer that is due ([TIMERS.md](../../../docs/TIMERS.md)). Off unless given, like `turns`. */
+  readonly timers?: false | { readonly everySeconds?: number; readonly perTick?: number; readonly graceSeconds?: number; readonly maxFailures?: number };
 };
 
 export type HostOptions = {
@@ -953,6 +957,13 @@ export interface IHost {
   listPendingApprovals(input: ListPendingApprovalsInput): Promise<readonly PendingApproval[]>;
   answerApproval(input: AnswerApprovalInput): Promise<AnswerApprovalOutput>;
   listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput>;
+  /** Timers ([TIMERS.md](../../../docs/TIMERS.md)): a stored schedule that wakes a session with the variables of an `agent_wake`. */
+  createTimer(input: CreateTimerInput): Promise<CreateTimerOutput>;
+  listTimers(input: ListTimersInput): Promise<readonly Timer[]>;
+  getTimer(input: timerMethods.TimerRef): Promise<Timer>;
+  pauseTimer(input: timerMethods.TimerRef): Promise<Timer>;
+  resumeTimer(input: timerMethods.TimerRef): Promise<Timer>;
+  cancelTimer(input: timerMethods.TimerRef): Promise<Timer>;
   listApprovalInbox(input: ListApprovalInboxInput): Promise<ApprovalInboxPage>;
   claimApproval(input: ClaimApprovalInput): Promise<ClaimApprovalOutput>;
   releaseApproval(input: ReleaseApprovalInput): Promise<{ readonly released: boolean }>;
@@ -2159,6 +2170,29 @@ class Host implements IHost {
           }),
       });
       this.running.push(HostLoop.Turns);
+    }
+    if (loops.timers !== undefined && loops.timers !== false) {
+      const given = loops.timers;
+      const timers = { graceSeconds: given.graceSeconds ?? DEFAULT_TIMER_OPTIONS.graceSeconds, maxFailures: given.maxFailures ?? DEFAULT_TIMER_OPTIONS.maxFailures };
+      this.runner.start({
+        name: HostLoop.Timers,
+        everySeconds: given.everySeconds ?? 15,
+        tick: () =>
+          fireDueTimers((work) => this.withEnv(work), {
+            limit: given.perTick ?? 50,
+            timers,
+            wake: async ({ timer, message, idempotencyKey }) => {
+              await turns.startTurnTrusted(this.turnHost, {
+                caller: reactionCaller({ createdBy: timer.createdBy }),
+                sessionId: timer.sessionId,
+                message,
+                idempotencyKey,
+                metadata: wakeMetadata({ kind: PluginReactionActionKind.AgentWake, session_id: timer.sessionId, template: timer.template, tools: timer.tools, access: timer.access }),
+              });
+            },
+          }),
+      });
+      this.running.push(HostLoop.Timers);
     }
     await this.webhooks().catch((error: unknown) => console.warn("webhooks did not start", error));
     await this.pluginReactions().catch((error: unknown) => console.warn("plugin reactions did not start", error));
@@ -3517,6 +3551,13 @@ class Host implements IHost {
   async answerApproval(input: AnswerApprovalInput): Promise<AnswerApprovalOutput> {
     return await approvals.answerAsk(this.turnHost, input);
   }
+
+  createTimer(input: CreateTimerInput): Promise<CreateTimerOutput> { return timerMethods.create(this.turnHost, input); }
+  listTimers(input: ListTimersInput): Promise<readonly Timer[]> { return timerMethods.list(this.turnHost, input); }
+  getTimer(input: timerMethods.TimerRef): Promise<Timer> { return timerMethods.get(this.turnHost, input); }
+  pauseTimer(input: timerMethods.TimerRef): Promise<Timer> { return timerMethods.pause(this.turnHost, input); }
+  resumeTimer(input: timerMethods.TimerRef): Promise<Timer> { return timerMethods.resume(this.turnHost, input); }
+  cancelTimer(input: timerMethods.TimerRef): Promise<Timer> { return timerMethods.cancel(this.turnHost, input); }
 
   async listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput> {
     return await approvals.waiting(this.turnHost, input);

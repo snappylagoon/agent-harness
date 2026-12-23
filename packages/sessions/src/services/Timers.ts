@@ -1,5 +1,4 @@
-import { type AiCaller, type PluginReactionAccess, type Timer, type TimerOptions, type TimerSchedule, TimerEventKind, TimerState, DEFAULT_TIMER_OPTIONS, nextDue, scheduleProblem, stepTimer, wakeKey } from "@agent-harness/core";
-import { newId } from "@agent-harness/core/Ids";
+import { type AiCaller, newId, type PluginReactionAccess, type Timer, type TimerOptions, type TimerSchedule, TimerEventKind, TimerState, DEFAULT_TIMER_OPTIONS, nextDue, scheduleProblem, stepTimer, wakeKey } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { SessionNotFound, SessionRefused } from "../Errors";
 import { type SessionEnv, loadSession } from "./Support";
@@ -103,6 +102,9 @@ export type TimerWake = {
   readonly idempotencyKey: string;
 };
 
+/** Runs `work` in one unit and commits it (the host's `withEnv`). The pass never holds a unit while it starts a turn. */
+export type TimerRunner = <T>(work: (env: SessionEnv) => Promise<T>) => Promise<T>;
+
 export type FireDueOptions = {
   readonly limit?: number;
   readonly timers?: TimerOptions;
@@ -117,40 +119,40 @@ export function timerMessage(timer: Timer, dueAt: Date, firedAt: Date): string {
 }
 
 /**
- * One pass of the timers loop. The wake goes first and carries the key of the firing, so a crash between the wake and the write, or a second host, cannot start
- * it twice; the write that follows moves the timer on only if no one else did.
+ * One pass of the timers loop, in three kinds of step: read the due timers (one unit), start each wake (no unit open), write each timer's new state (one unit
+ * each). The wake goes before the write and carries the key of the firing, so a crash between the two, or a second host, cannot start it twice; the write moves the
+ * timer on only if no one else did.
  */
-export async function fireDueTimers(env: SessionEnv, options: FireDueOptions): Promise<FireDueOutput> {
+export async function fireDueTimers(run: TimerRunner, options: FireDueOptions): Promise<FireDueOutput> {
   const settings = options.timers ?? DEFAULT_TIMER_OPTIONS;
-  const now = env.clock.now();
+  const { now, due } = await run(async (env) => {
+    const at = env.clock.now();
+    return { now: at, due: await env.uow.timers.due(at, options.limit ?? 50) };
+  });
   const fired: string[] = [];
   const refused: string[] = [];
   const closed: string[] = [];
-  for (const timer of await env.uow.timers.due(now, options.limit ?? 50)) {
+  for (const timer of due) {
     const expected = { state: timer.state, nextDueAt: timer.nextDueAt };
     const step = stepTimer(timer, { kind: TimerEventKind.Due, now }, settings);
     if (step.wake === null) {
-      if (step.timer !== timer && (await env.uow.timers.move(step.timer, expected))) {
+      if (step.timer !== timer && (await run((env) => env.uow.timers.move(step.timer, expected)))) {
         closed.push(timer.id);
       }
-      await env.uow.commit();
       continue;
     }
     try {
       await options.wake({ timer, dueAt: step.wake.dueAt, message: timerMessage(timer, step.wake.dueAt, now), idempotencyKey: wakeKey(timer, step.wake.dueAt) });
     } catch (error) {
       const failed = stepTimer(timer, { kind: TimerEventKind.Refused, now, error: error instanceof Error ? error.message : String(error) }, settings).timer;
-      await env.uow.rollback();
-      await env.uow.timers.move(failed, expected);
-      await env.uow.commit();
+      await run((env) => env.uow.timers.move(failed, expected));
       refused.push(timer.id);
       continue;
     }
     const delivered = stepTimer(step.timer, { kind: TimerEventKind.Delivered, now }, settings).timer;
-    if (await env.uow.timers.move(delivered, expected)) {
+    if (await run((env) => env.uow.timers.move(delivered, expected))) {
       fired.push(timer.id);
     }
-    await env.uow.commit();
   }
   return { fired, refused, closed };
 }

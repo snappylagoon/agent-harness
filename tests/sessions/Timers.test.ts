@@ -13,7 +13,7 @@ async function world() {
   const made = await freshEnv(new ScriptedGenerator(answer("x")));
   const wakes: TimerWake[] = [];
   const pass = async (refuse: string | null = null) =>
-    fireDueTimers(made.env, { wake: async (wake) => { if (refuse !== null) throw new Error(refuse); wakes.push(wake); } });
+    fireDueTimers(async (work) => { const out = await work(made.env); await made.env.uow.commit(); return out; }, { wake: async (wake) => { if (refuse !== null) throw new Error(refuse); wakes.push(wake); } });
   const create = async (over: Partial<Parameters<typeof createTimer>[1]> = {}) =>
     createTimer(made.env, { caller: ann, sessionId: made.session.id, name: "check", schedule: EVERY_10_MIN, template: "Check the build.", tools: ["bash"], access: "read", ...over });
   return { ...made, wakes, pass, create };

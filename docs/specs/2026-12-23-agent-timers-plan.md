@@ -1,6 +1,6 @@
 # Agent timers: plan
 
-Status: Plan, being built on `feature/agent-timers` (steps t0 to t6). Built steps are marked in the table at the end.
+Status: Partly built on `feature/agent-timers`: steps t0 to t4 are built (how it works: [TIMERS.md](../TIMERS.md)); t5 (protocol, REST, CLI, agent tool), bus events and t6 are not.
 
 ## Context
 
@@ -69,10 +69,10 @@ Invariants: a timer fires at most once for one `due_at` (the idempotency key is 
 ## Where it lives
 
 - **Record and pure schedule logic**: `packages/core/src/timers/` (`Timer` record, `TimerSchedule`, `nextDue(schedule, after, zone)`, the cron parser, the state reducer). No I/O.
-- **Storage**: entity `AgentTimer`, table `agent_timers` (`id`, `tenant`, `session_id`, `name`, `schedule` json, `template`, `tools` json, `access`, `state`, `next_due_at`, `last_fired_at`, `fire_count`, `failures`, `error`, `created_by`, `created_at`, `updated_at`), index on `(state, next_due_at)`; repository `timers` on the unit of work; `SCHEMA_VERSION` +1.
+- **Storage**: entity `AgentTimer`, table `agent_timers` (`id`, `tenant`, `session_id`, `name`, `schedule` json, `template`, `tools` json, `access`, `state`, `next_due_at`, `last_fired_at`, `fire_count`, `failures`, `error`, `created_by`, `created_at`, `updated_at`), index on `(state, next_due_at)`; repository `timers` on the unit of work; no `SCHEMA_VERSION` change (a new table is created at open).
 - **Service**: `packages/sessions/src/services/Timers.ts` (`createTimer`, `listTimers`, `getTimer`, `pauseTimer`, `resumeTimer`, `cancelTimer`, `fireDueTimers`).
-- **Loop**: `HostLoop.Timers`, every `timers.everySeconds` (default 15), started by `Host.start`; `fireDueTimers` claims due rows in one transaction (`state` and `next_due_at` move before the wake starts, with the key above), then starts each wake through `startTurnTrusted` with `wakeMetadata`.
-- **Events**: `timer.created`, `timer.fired`, `timer.updated` (state change), `timer.deleted` in the transactional bus path (`EventType`), so the app can refresh its list.
+- **Loop**: `HostLoop.Timers`, every `loops.timers.everySeconds` (default 15), started by `Host.start` when `loops.timers` is given (the API program gives it). `fireDueTimers` reads the due rows, starts each wake through `startTurnTrusted` with `wakeMetadata` and the key above with no unit open, then writes the new state with a compare-and-set on `state` and `next_due_at`; a refused wake keeps the time and is retried at the next tick.
+- **Events** (not built; they touch the event registries, so they come with t5): `timer.created`, `timer.fired`, `timer.updated` (state change), `timer.deleted` in the transactional bus path (`EventType`), so the app can refresh its list.
 - **Host methods** and the protocol: `timers.create`, `timers.list`, `timers.get`, `timers.pause`, `timers.resume`, `timers.cancel` (REST under `/api/v1/timers`, scope `timers:write` and `timers:read`).
 - **Agent tool**: `timer` (actions `create`, `list`, `cancel`) so an agent can set its own timer; the `tools` it grants must be a subset of the tools the calling agent has; `session_id` defaults to the caller's session; creating one asks the person (a write tool).
 - **CLI**: `agha timer create|list|pause|resume|cancel`.
@@ -82,13 +82,13 @@ Invariants: a timer fires at most once for one `due_at` (the idempotency key is 
 
 | Step | Slice | Test |
 |---|---|---|
-| t0 | this spec, in the index | `bun run docs:check` |
-| t1 | core: `Timer` record, schedule, `nextDue` (at, every, cron with a zone), state reducer | table tests: schedule next-due rows, every transition row, stale events |
-| t2 | storage: entity, repository, schema version, unit of work | repository round trip; claim of due rows is exclusive |
-| t3 | service: create, list, get, pause, resume, cancel, `fireDueTimers`, limits, idempotency | service tests with the manual clock: one firing per `due_at`, missed firings, retry, `failed` |
-| t4 | host: `HostLoop.Timers`, the trusted wake, config `timers.*`, events | host test: a due timer starts one turn with the tool list and access of the timer |
+| t0 (built) | this spec, in the index | `bun run docs:check` |
+| t1 (built) | core: `Timer` record, schedule, `nextDue` (at, every, cron with a zone), state reducer | table tests: schedule next-due rows, every transition row, stale events |
+| t2 (built) | storage: entity, repository, schema version, unit of work | repository round trip; claim of due rows is exclusive |
+| t3 (built) | service: create, list, get, pause, resume, cancel, `fireDueTimers`, limits, idempotency | service tests with the manual clock: one firing per `due_at`, missed firings, retry, `failed` |
+| t4 (built) | host: `HostLoop.Timers`, the trusted wake, config `timers.*`, events | host test: a due timer starts one turn with the tool list and access of the timer |
 | t5 | protocol, REST, CLI, the `timer` agent tool | contract and route tests |
-| t6 | docs page `docs/TIMERS.md`, index rows, changelog | `bun run docs:check` |
+| t6 (page and index built; changelog not) | docs page `docs/TIMERS.md`, index rows, changelog | `bun run docs:check` |
 
 ## Out of scope
 

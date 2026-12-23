@@ -19,7 +19,7 @@ Rules: a kind is a row of `HostLogKind`, never a string at the call site; thresh
 | `host_start` | info | The server listens | `version`, `dataDir`, `port` |
 | `host_stop` | info | The server has stopped (`stop()` or `POST /api/v1/harness/shutdown`) | `version` |
 | `crash` | error | `unhandledRejection` or `uncaughtException` (the log is flushed; after an exception the process exits with code 1) | `source`, `error` with its stack |
-| `loop_lag` | warn | The event loop was late by more than `HostLogThresholdMs.LoopLag` (checked every 100 ms) | `driftMs`, `inFlight`, `ops` (the oldest in-flight requests: `op`, `ms`) |
+| `loop_lag` | warn | The event loop was late by more than `HostLogThresholdMs.LoopLag` (checked every 100 ms) | `driftMs`, `inFlight`, `ops` (the oldest in-flight requests: `op`, `ms`), `syncRunning` (a blocking call still running: `label`, `runningMs`), `syncRecent` (blocking calls of 100 ms or more that ended inside the lag: `label`, `ms`). A blocking call is wrapped in `syncCall(label, run)` (`packages/core/src/SyncCalls.ts`) |
 | `memory` | info | Every 30 s | `rssMb`, `heapUsedMb`, `inFlight` |
 | `slow_request` | warn | A REST call (by its logical method, for example `sessions.list`), a model API route (`METHOD /path`) or a WebSocket call (`ws <method>`) took `HostLogThresholdMs.SlowRequest` or more | `op`, `ms`, `status`, `requestId` |
 | `git_call` | warn | A git call took `HostLogThresholdMs.SlowGit` or more | `op`, `lane`, `cwd`, `ms` |

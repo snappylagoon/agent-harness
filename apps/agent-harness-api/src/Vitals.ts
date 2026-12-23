@@ -1,4 +1,5 @@
 import { HostLogKind, HostLogLevel, HostLogThresholdMs, flushHostLog, hostLog } from "@agent-harness/core/HostLog";
+import { recentSlowSyncCalls, runningSyncCall } from "@agent-harness/core/SyncCalls";
 import type { RequestTracker } from "./Requests";
 
 export const VITALS_TICK_MS = 100;
@@ -19,7 +20,15 @@ export function startVitals(options: VitalsOptions): () => void {
     const drift = now - expected;
     expected = now + tick;
     if (drift > HostLogThresholdMs.LoopLag) {
-      hostLog(HostLogLevel.Warn, HostLogKind.LoopLag, { driftMs: Math.round(drift), inFlight: options.requests.count, ops: options.requests.oldest() });
+      const running = runningSyncCall();
+      const recent = recentSlowSyncCalls(drift + tick);
+      hostLog(HostLogLevel.Warn, HostLogKind.LoopLag, {
+        driftMs: Math.round(drift),
+        inFlight: options.requests.count,
+        ops: options.requests.oldest(),
+        ...(running === undefined ? {} : { syncRunning: running }),
+        ...(recent.length === 0 ? {} : { syncRecent: recent.map((row) => ({ label: row.label, ms: row.ms })) }),
+      });
     }
   }, tick);
   const sample = (): void => {

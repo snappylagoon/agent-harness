@@ -26663,6 +26663,32 @@
                       }
                     ]
                   },
+                  "preferred_response": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "score": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "flagged": {
+                    "type": "boolean"
+                  },
                   "surface": {
                     "type": "string",
                     "minLength": 1,
@@ -26841,32 +26867,6 @@
               "minLength": 1
             }
           },
-                  "preferred_response": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 20000
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "score": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 100
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "flagged": {
-                    "type": "boolean"
-                  },
           {
             "name": "surface",
             "in": "query",
@@ -27515,6 +27515,32 @@
                       }
                     ]
                   },
+                  "preferred_response": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "score": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "flagged": {
+                    "type": "boolean"
+                  },
                   "surface": {
                     "type": "string",
                     "minLength": 1,
@@ -27693,32 +27719,6 @@
               "minLength": 1
             }
           },
-                  "preferred_response": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 20000
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "score": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 100
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "flagged": {
-                    "type": "boolean"
-                  },
           {
             "name": "surface",
             "in": "query",
@@ -89468,6 +89468,7 @@
           "kind_not_implemented",
           "label_conflict",
           "label_not_found",
+          "lease_timeout",
           "limit_reached",
           "malformed_address",
           "marketplace_already",
@@ -89646,7 +89647,6 @@
           "turn_not_found",
           "turn_not_on_timeline",
           "turn_not_pending",
-          "lease_timeout",
           "turn_not_terminal",
           "turn_not_waiting",
           "turn_running",
@@ -93926,6 +93926,27 @@
               "null"
             ]
           },
+          "preferred_response": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flagged": {
+            "type": "boolean"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -94104,27 +94125,6 @@
             "type": "string"
           },
           "description": {
-          "preferred_response": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "score": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 100
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "flagged": {
-            "type": "boolean"
-          },
             "type": "string"
           },
           "created_at": {
@@ -100588,10 +100588,21 @@
               "turn",
               "model_request",
               "model_response",
+              "model_retry",
+              "model_failure",
+              "cache_miss",
               "tool_call",
               "tool_result",
+              "tool_repair",
               "approval",
               "escalated_approval",
+              "ask",
+              "permission",
+              "hook",
+              "graph_route",
+              "budget_check",
+              "suspension",
+              "control",
               "job",
               "summary",
               "memory_recalled",
@@ -100766,9 +100777,6 @@
           "error": {
             "anyOf": [
               {},
-              "model_retry",
-              "model_failure",
-              "cache_miss",
               {
                 "type": "null"
               }

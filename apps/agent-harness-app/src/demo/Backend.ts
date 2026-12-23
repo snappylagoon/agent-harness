@@ -1196,7 +1196,6 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       if (!turn.ended) {
         throw fail("turn_not_terminal", "The turn has not ended");
       }
-      const entry: Rating = { turnId: params.turnId, messageId: params.messageId ?? null, rating: params.rating, comment: params.comment ?? null };
       const key = ratingKey(params.turnId, params.messageId);
       const prev = ratings.get(key);
       const entry: Rating = {

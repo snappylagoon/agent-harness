@@ -91,6 +91,7 @@ describe("council isolation run", () => {
     expect(reports[0]).toMatchObject({ changed_files: ["src/a.ts"] });
     expect(reports[1]).toMatchObject({ warning: "Shared workspace" });
     expect(reports[1]).not.toHaveProperty("changed_files");
+    for (let i = 0; i < 100 && released.length === 0; i++) await Bun.sleep(10);
     expect(released).toHaveLength(1);
   });
 
@@ -108,6 +109,6 @@ describe("council isolation run", () => {
     expect(await turn).toBeNull();
     await runner.cancel("origin", id);
     expect(released).toEqual([id]);
-    expect((runs.rows.get(id)!.data["state"] as { phase: string }).phase).toBe(RunPhase.Canceled);
+    expect((runs.rows.get(id)!.data as { phase: string }).phase).toBe(RunPhase.Canceled);
   });
 });

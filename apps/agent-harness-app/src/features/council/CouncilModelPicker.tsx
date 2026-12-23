@@ -1,6 +1,6 @@
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
-import { AiReasoningEffortSchema, localReasoningChoice } from "@agent-harness/core/ModelSelection";
+import { aiReasoningEffortOf, localReasoningChoice } from "@agent-harness/core/ModelSelection";
 import { MemberKind, type Member } from "@agent-harness/plugin-council/Ui";
 
 import { HarnessSection } from "../chat/HarnessSelector";
@@ -16,7 +16,7 @@ import { useHarnessStatus } from "../settings/UseHarnessStatus";
 function supportedEffort(entry: ModelEntry | undefined, effort: Member["reasoning"]) {
   const local = localReasoningChoice(effort ?? "");
   if (effort !== undefined && entry?.efforts.includes(effort)) return effort;
-  return entry?.efforts.includes(local) ? AiReasoningEffortSchema.safeParse(local).data : undefined;
+  return entry?.efforts.includes(local) ? aiReasoningEffortOf(local) : undefined;
 }
 
 export function CouncilModelPicker({ member, onChange, disabled, chatModel, defaultLabel }: {
@@ -43,7 +43,7 @@ export function CouncilModelPicker({ member, onChange, disabled, chatModel, defa
   };
   const entries = modelsFor(harness);
   const defaultAddress = defaultFor(harness);
-  const inheritedEffort = member.model ? "" : AiReasoningEffortSchema.safeParse(agent?.["reasoning"]).data ?? "";
+  const inheritedEffort = member.model ? "" : aiReasoningEffortOf(agent?.["reasoning"]) ?? "";
   const apply = (id: typeof harness, model: string, reasoning?: Member["reasoning"]) => {
     onChange(member.kind === MemberKind.Agent
       ? { ...member, harness: id, model: model || undefined, reasoning }
@@ -60,8 +60,8 @@ export function CouncilModelPicker({ member, onChange, disabled, chatModel, defa
     reasoning={{
       value: member.reasoning ?? inheritedEffort,
       onChange: (level) => {
-        const parsed = AiReasoningEffortSchema.safeParse(level);
-        if (parsed.success) apply(harness, member.model ?? "", parsed.data);
+        const parsed = aiReasoningEffortOf(level);
+        if (parsed !== undefined) apply(harness, member.model ?? "", parsed);
       },
       ...(member.reasoning === undefined ? {} : { onReset: () => apply(harness, member.model ?? "") }),
     }}

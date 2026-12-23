@@ -15,11 +15,11 @@ import {
   AiErrorCode,
   type ChatRequest,
   type ChatResult,
+  AiCallErrorKind,
+  aiCallError,
 } from "@agent-harness/core";
 import type { ChatStreamItem } from "@agent-harness/core/Execution";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError } from "@agent-harness/core/generation/Result";
-import { AiFileMedium } from "@agent-harness/core/Media";
+import { AiFileMedium } from "@agent-harness/core/BrowserInput";
 import { AiProviderModelSchema, AiProviderSchema, modelSettingsOf } from "@agent-harness/core/models/Catalogue";
 import { multimodalInEmbeddingOut, multimodalInTextOut, textInEmbeddingOut } from "@agent-harness/core/models/Capabilities";
 import { modelAddress, modelEntry } from "@agent-harness/plugin-models/Entry";

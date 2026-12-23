@@ -1,6 +1,6 @@
 import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
 import { newId } from "@agent-harness/core/BrowserInput";
-import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
+import { aiReasoningEffortOf } from "@agent-harness/core/ModelSelection";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, CouncilCollection, DEFAULT_PRESET, MemberKind, builtInPreset, presetSchema } from "@agent-harness/plugin-council/Ui";
@@ -90,11 +90,11 @@ function PresetEditor({ id, initial, saved, onSaved, selector }: {
         <p>Chair model</p>
         <ModelPicker ariaLabel="Council chair model" variant="popover" entries={offerings} value={draft.chair} emptyLabel="Choose a model" disabled={save.isPending}
           onChange={(chair) => {
-            if (chair !== "" && chair !== draft.chair) setDraft({ ...draft, chair, chairReasoning: AiReasoningEffortSchema.safeParse(carryEffort(offerings.find((model) => model.address === chair), draft.chairReasoning ?? "")).data });
+            if (chair !== "" && chair !== draft.chair) setDraft({ ...draft, chair, chairReasoning: aiReasoningEffortOf(carryEffort(offerings.find((model) => model.address === chair), draft.chairReasoning ?? "")) });
           }}
           reasoning={{
             value: draft.chairReasoning ?? "",
-            onChange: (choice) => setDraft({ ...draft, chairReasoning: AiReasoningEffortSchema.safeParse(choice).data }),
+            onChange: (choice) => setDraft({ ...draft, chairReasoning: aiReasoningEffortOf(choice) }),
             ...(draft.chairReasoning === undefined ? {} : { onReset: () => setDraft({ ...draft, chairReasoning: undefined }) }),
           }} />
       </div>

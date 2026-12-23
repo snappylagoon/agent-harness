@@ -3,10 +3,14 @@ import { BuiltinTool, SKILLS_TOOL } from "@agent-harness/agent/tools/BuiltinName
 import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
 import { ISSUE_READ } from "@agent-harness/core/Issues";
-import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
+import { AI_REASONING_EFFORTS, aiReasoningEffortOf } from "@agent-harness/core/ModelSelection";
+import type { AiReasoningEffort } from "@agent-harness/core/ModelSelection";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { DEFAULT_PROJECT_AGENT, canonicalAgentId } from "@agent-harness/protocol/wire";
 import { PERSONALITY_SEEDS, type PersonalitySnapshot } from "./Personalities";
+
+// The efforts the engine knows, as a schema made here: the model-selection entry stays free of zod for the browser.
+const AiReasoningEffortSchema = z.custom<AiReasoningEffort>((value) => aiReasoningEffortOf(value) !== undefined, { message: `Expected one of: ${AI_REASONING_EFFORTS.join(", ")}` });
 
 export const COUNCIL_ID = "council";
 export const COUNCIL_REPLY_COMMAND = "council:reply";

@@ -11,7 +11,7 @@ import type { PluginNativeHalf } from "./NativeHalf";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
 import type { ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@agent-harness/plugin-commands";
 import { aiSkillInvoke, skillSummary } from "@agent-harness/agent";
-import { aiSkillRender } from "@agent-harness/agent/skills/Skill";
+import { aiSkillRender } from "@agent-harness/agent/skills";
 import type { AiSkill } from "@agent-harness/agent";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { countBroken, resolveSkillReferences } from "@agent-harness/plugin-skills";

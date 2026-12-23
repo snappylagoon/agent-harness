@@ -22,6 +22,8 @@ interface ActiveRun {
   readonly controller: AbortController;
   transitions: Promise<unknown>;
   readonly ended: Deferred<StoredRun>;
+  /** Settles when the whole turn, the chair included, is over: the port is released after it. */
+  readonly turnDone: Deferred<void>;
   wrapUp: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -107,6 +109,7 @@ export class CouncilRunner {
     } finally {
       signal.removeEventListener("abort", stop);
       this.active.delete(active.run.id);
+      active.turnDone.resolve();
     }
   }
 
@@ -150,7 +153,7 @@ export class CouncilRunner {
       };
       const scope = sessionScope(input.sessionId);
       const row = await this.runs.create({ ...run }, { scope, id: run.id });
-      const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve(), ended: deferred<StoredRun>(), wrapUp: undefined };
+      const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve(), ended: deferred<StoredRun>(), turnDone: deferred<void>(), wrapUp: undefined };
       this.launch(port, active, release, () => this.fanOut(port, active));
       return active;
     } catch (error) {
@@ -190,7 +193,7 @@ export class CouncilRunner {
         active.ended.reject(error);
       });
     });
-    void active.ended.promise.then(() => undefined, () => undefined).then(() => port.release?.({ runId: active.run.id })).catch(() => undefined).finally(() => {
+    void active.ended.promise.then(() => undefined, () => undefined).then(() => active.turnDone.promise).then(() => port.release?.({ runId: active.run.id })).catch(() => undefined).finally(() => {
       clearTimeout(active.wrapUp);
       release();
     });
@@ -287,7 +290,7 @@ export class CouncilRunner {
       try {
         const reply = await withAbort(signal, () => port.invoke({
           runId: run.id, origin: brief.origin, member, signal, prompt,
-          readOnly: memberReadOnly(member, preset.readOnly),
+          readOnly: memberReadOnly(member, preset.readOnly), isolation: memberIsolation(member, preset.isolation),
           wrapUpSeconds: run.wrapUpSeconds,
           callId: `${run.id}:member:${index}`,
           onSession: (childSessionId) => { sessionIds[index] = childSessionId; created[index]!.resolve(); },

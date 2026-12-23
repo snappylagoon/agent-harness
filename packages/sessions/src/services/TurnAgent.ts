@@ -1,11 +1,15 @@
 
-import type { HookRunScope } from "@agent-harness/agent";
-import type { AiAgent } from "@agent-harness/agent/Agent";
-import type { AiAgentConfig } from "@agent-harness/agent/records/AgentConfig";
-import { type AiResolution, AiResolutionSchema, AiSuspensionSchema } from "@agent-harness/agent/records/Suspension";
-import type { AiAgentResponse } from "@agent-harness/agent/Response";
-import type { AiAgentRun } from "@agent-harness/agent/Run";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import {
+  type HookRunScope,
+  type AiAgent,
+  type AiAgentConfig,
+  type AiResolution,
+  AiResolutionSchema,
+  AiSuspensionSchema,
+  type AiAgentResponse,
+  type AiAgentRun,
+} from "@agent-harness/agent";
+import type { AiMessage } from "@agent-harness/core";
 import { type BuiltAgent, isBuiltAgent } from "../Agents";
 import { type MemoryAccessSpec, MemoryAccessSpecSchema } from "../MemoryQuery";
 import type { SessionTurn } from "../records";

@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./skills": "./src/skills/index.ts",
     "./tools/BuiltinNames": "./src/tools/BuiltinNames.ts",
     "./ToolAuthorization": "./src/ToolAuthorization.ts",
     "./Permissions": "./src/Permissions.ts",

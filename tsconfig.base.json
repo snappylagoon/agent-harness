@@ -82,6 +82,21 @@
       "@agent-harness/plugin-clock/*": [
         "./packages/plugin-clock/src/*"
       ],
+      "@agent-harness/plugin-capability-sample/*": [
+        "./packages/plugin-capability-sample/src/*"
+      ],
+      "@agent-harness/plugin-code-graph/*": [
+        "./packages/plugin-code-graph/src/*"
+      ],
+      "@agent-harness/plugin-computer-use-dictation/*": [
+        "./packages/plugin-computer-use-dictation/src/*"
+      ],
+      "@agent-harness/plugin-council/*": [
+        "./packages/plugin-council/src/*"
+      ],
+      "@agent-harness/plugin-dictation/*": [
+        "./packages/plugin-dictation/src/*"
+      ],
       "@agent-harness/plugin-commands/*": [
         "./packages/plugin-commands/src/*"
       ],

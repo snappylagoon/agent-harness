@@ -38,7 +38,7 @@ export function parseProbedCapabilities(value: unknown): ProbedCapabilities | un
   return { reasoning: verdictOf(row["reasoning"]), tools: verdictOf(row["tools"]), image: verdictOf(row["image"]) };
 }
 
-const PROBED_EFFORTS = ["low", "medium", "high"] as const;
+const PROBED_EFFORTS = ["off", "low", "medium", "high"] as const;
 
 export interface DiscoveredModelCache {
   read(providerId: string): readonly DiscoveredAnthropicModel[];
@@ -81,10 +81,15 @@ export function parseAnthropicModels(payload: unknown): DiscoveredAnthropicModel
   return models;
 }
 
+/** A model's own parameter set replaces the provider's defaults when settings are resolved, so it starts from them and adds reasoning. */
+function withReasoning(provider: AiProvider, base: AiProviderModel): Set<AiParameter> {
+  return new Set([...(base.settings.input.parameters ?? provider.modelDefaults.input.parameters ?? []), AiParameter.Reasoning]);
+}
+
 function toProviderModel(provider: AiProvider, row: DiscoveredAnthropicModel): AiProviderModel {
   const base = listedModel(provider, row.id, row.displayName, row.maxInputTokens, row.maxOutputTokens);
   if (row.capabilities !== undefined) {
-    return withProbed(base, row.capabilities);
+    return withProbed(provider, base, row.capabilities);
   }
   const profile = anthropicProfile(row.id);
   if (profile === null || profile.generation === ClaudeGeneration.Retired) {
@@ -96,7 +101,7 @@ function toProviderModel(provider: AiProvider, row: DiscoveredAnthropicModel): A
       ...base.settings,
       input: {
         ...base.settings.input,
-        parameters: new Set([...(base.settings.input.parameters ?? []), AiParameter.Reasoning]),
+        parameters: withReasoning(provider, base),
         reasoning: {
           mandatory: profile.generation === ClaudeGeneration.Always,
           supportedEfforts: new Set(profile.reasoningEfforts),
@@ -107,7 +112,7 @@ function toProviderModel(provider: AiProvider, row: DiscoveredAnthropicModel): A
   };
 }
 
-function withProbed(base: AiProviderModel, probed: ProbedCapabilities): AiProviderModel {
+function withProbed(provider: AiProvider, base: AiProviderModel, probed: ProbedCapabilities): AiProviderModel {
   if (probed.reasoning !== ProbeVerdict.Supported) {
     return base;
   }
@@ -117,7 +122,7 @@ function withProbed(base: AiProviderModel, probed: ProbedCapabilities): AiProvid
       ...base.settings,
       input: {
         ...base.settings.input,
-        parameters: new Set([...(base.settings.input.parameters ?? []), AiParameter.Reasoning]),
+        parameters: withReasoning(provider, base),
         reasoning: { mandatory: false, supportedEfforts: new Set(PROBED_EFFORTS), supportsMaxTokens: true },
       },
     },

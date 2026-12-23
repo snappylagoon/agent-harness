@@ -271,7 +271,7 @@ describe("the Anthropic auth scheme", () => {
     const binding = AnthropicBinding.fromProvider(provider, { fetch: live.fetch, clock: new ManualClock(), resolveSecret: async () => "sk-test", modelsCache });
     const found = await binding.discover(provider);
     const efforts = (id: string) => found.find((m) => m.id === id)!.settings.input?.reasoning?.supportedEfforts;
-    expect([...(efforts("claude-custom-0043") ?? [])]).toEqual(["low", "medium", "high"]);
+    expect([...(efforts("claude-custom-0043") ?? [])]).toEqual(["off", "low", "medium", "high"]);
     expect(efforts("claude-custom-0002")).toBeUndefined();
     expect(efforts("claude-custom-0005")).toBeUndefined();
     expect(efforts("claude-custom-0099")).toBeUndefined();

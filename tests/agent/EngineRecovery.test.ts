@@ -292,16 +292,29 @@ describe("a request the provider refuses while it replays reasoning", () => {
     expect(failed[0]?.shape).toMatchObject({ messages: 3, roles: { user: 2, assistant: 1 }, reasoning: [], settings: { reasoning: "medium", maxOutputTokens: 100 } });
   });
 
-  test("is not sent again when the model cannot stop thinking: it fails once, with the outline of the request", async () => {
-    const generator = new CannotStopThinking(refusedRequest(), answer("never"));
+  test("is sent again without the blocks and with its reasoning kept when the model cannot stop thinking", async () => {
+    const generator = new CannotStopThinking(refusedRequest(), answer("ok"));
+
+    const { result, events } = await runDefault(okRuntime(), generator, {}, false, { context: thinkingContext(history(true)) });
+
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(generator.requests.map(mentionsSignature)).toEqual([true, false]);
+    const retrying = eventsOf(events, "model.retrying");
+    expect(retrying).toHaveLength(1);
+    expect([retrying[0]?.reason, retrying[0]?.reasoning]).toEqual([REASONING_REPLAY_REFUSED, "medium"]);
+    expect(eventsOf(events, "model.failed")).toEqual([]);
+  });
+
+  test("fails once, with the outline of the request, when the blocks are not the only thing it sends", async () => {
+    const generator = new CannotStopThinking(refusedRequest(), refusedRequest());
 
     const { result, events } = await runDefault(okRuntime(), generator, {}, false, { context: thinkingContext(history(true)) });
 
     expect(result.status).toBe(AiTurnOutcome.Failed);
-    expect(generator.calls).toBe(1);
+    expect(generator.calls).toBe(2);
     const failed = eventsOf(events, "model.failed");
     expect(failed).toHaveLength(1);
-    expect(failed[0]?.shape?.reasoning).toHaveLength(1);
+    expect(failed[0]?.shape?.reasoning).toHaveLength(0);
   });
 
   test("leaves the blocks out of the rest of that turn", async () => {
@@ -313,6 +326,17 @@ describe("a request the provider refuses while it replays reasoning", () => {
 
     expect(replaysReasoning(next)).toBe(false);
     expect(next.settings).toMatchObject({ reasoning: "off" });
+  });
+
+  test("keeps the reasoning setting of a model that cannot stop thinking, and still leaves the blocks out", async () => {
+    const generator = new CannotStopThinking(refusedRequest(), answer("ok"));
+    const { step } = await runDefault(okRuntime(), generator, {}, false, { context: thinkingContext(history(true)) });
+    const request = ModelInputSchema.parse({ messages: history(true), settings: THINKING });
+
+    const next = await withoutRefusedReasoning(step, request);
+
+    expect(replaysReasoning(next)).toBe(false);
+    expect(next.settings).toMatchObject({ reasoning: "medium" });
   });
 });
 

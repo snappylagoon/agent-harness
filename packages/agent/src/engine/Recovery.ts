@@ -47,15 +47,14 @@ export function refusedReasoningReplay(error: AiCallError, request: ModelInput):
 }
 
 /**
- * The same request with no reasoning block in its history and reasoning off, or null when that is not possible: a model that cannot
- * think with reasoning off needs its blocks, so it is left alone. Messages that held only reasoning are dropped.
+ * The same request with no reasoning block in its history, or null when no message is left. A model that can think with reasoning off is
+ * asked not to think, since a model that thinks on a budget wants its blocks back. A model that always thinks (it decides by itself per
+ * step) keeps its reasoning setting: a history with no blocks is valid for it. Messages that held only reasoning are dropped.
  */
 export function withoutReasoning(request: ModelInput, capabilities: AiModelCapabilities | null): ModelInput | null {
   const settings = request.settings;
   const thinks = settings.kind === "text" && settings.reasoning !== undefined && settings.reasoning !== E.Off;
-  if (thinks && (capabilities === null || !capabilities.input.reasoning.supportedEfforts.has(E.Off))) {
-    return null;
-  }
+  const canStopThinking = capabilities !== null && capabilities.input.reasoning.supportedEfforts.has(E.Off);
   const messages = request.messages
     .map((message) => ({ ...message, content: message.content.filter((part) => part.kind !== "reasoning") }))
     .filter((message) => message.content.length > 0);
@@ -63,7 +62,7 @@ export function withoutReasoning(request: ModelInput, capabilities: AiModelCapab
     return null;
   }
   const quiet: AiResolvedTextSettings | typeof settings =
-    settings.kind === "text" && thinks ? { ...settings, reasoning: E.Off, reasoningBudgetTokens: undefined } : settings;
+    settings.kind === "text" && thinks && canStopThinking ? { ...settings, reasoning: E.Off, reasoningBudgetTokens: undefined } : settings;
   try {
     return ModelInputSchema.parse({ ...request, messages, settings: quiet });
   } catch (failure) {
@@ -93,8 +92,10 @@ export async function recoveredWithoutReasoning(
     return failed(step, request, error, pass, node);
   }
   const dropped = requestShape(request).blocks["reasoning"] ?? 0;
+  const retried = { reasoning: retry.settings.kind === "text" ? (retry.settings.reasoning ?? null) : null };
   console.warn(
-    `${request.settings.modelId} refused the request (${error.code}: ${error.message}); sending it again without ${dropped} replayed reasoning blocks and with reasoning off`,
+    `${request.settings.modelId} refused the request (${error.code}: ${error.message}); sending it again without ${dropped} replayed reasoning blocks` +
+      (retried.reasoning === null || retried.reasoning === E.Off ? " and with reasoning off" : " and with its reasoning setting kept"),
   );
   await emitEvent(step, AiModelRetryingEvent, {
     step: pass,
@@ -104,7 +105,7 @@ export async function recoveredWithoutReasoning(
     delayS: 0,
     error,
     reason: REASONING_REPLAY_REFUSED,
-    reasoning: E.Off,
+    reasoning: retried.reasoning,
     shape: requestShape(request),
   });
   const result = await callModel(step, retry, { pass, purpose: AiModelPurpose.Turn, node, retryWithout: null });

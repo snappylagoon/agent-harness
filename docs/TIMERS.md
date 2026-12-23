@@ -39,4 +39,6 @@ The loop is off unless `loops.timers` is given (like `loops.turns`): `{ everySec
 
 Host methods: `createTimer`, `listTimers` (of one session), `getTimer`, `pauseTimer`, `resumeTimer`, `cancelTimer`.
 
-Not built yet: protocol and REST routes, the CLI, the `timer` agent tool, bus events (`timer.*`). See the steps in the plan.
+Also built: the protocol methods and REST routes (`timers.create`, `list`, `get`, `pause`, `resume`, `cancel`; see [PROTOCOL_CATALOGUE](specs/PROTOCOL_CATALOGUE.md) 4.11a) and the CLI (`agha timer create|ls|show|pause|resume|cancel`).
+
+Not built yet: the `timer` agent tool and the bus events (`timer.*`). See the steps in the plan.

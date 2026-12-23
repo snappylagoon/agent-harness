@@ -1,6 +1,6 @@
 # Agent timers: plan
 
-Status: Partly built on `feature/agent-timers`: steps t0 to t4 are built (how it works: [TIMERS.md](../TIMERS.md)); t5 (protocol, REST, CLI, agent tool), bus events and t6 are not.
+Status: Partly built on `feature/agent-timers`: steps t0 to t4 are built (how it works: [TIMERS.md](../TIMERS.md)); t5 is built except the `timer` agent tool (protocol, REST and CLI are done); bus events and t6 are not.
 
 ## Context
 

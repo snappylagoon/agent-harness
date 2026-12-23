@@ -281,7 +281,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     queries.setQueryData(keys.sessions.thread(sessionId, request.timelineId), seeded);
     regen.send({ type: RegenEventKind.Requested, request });
     setTimelineId(request.timelineId);
-    const base = { sessionId, turnId, newTimelineId: request.timelineId, externalRef: request.externalRef, ...(settings === undefined ? {} : { settings }) };
+    const base = { sessionId, turnId, timelineId: current.timeline.id, newTimelineId: request.timelineId, externalRef: request.externalRef, ...(settings === undefined ? {} : { settings }) };
     const call = (async () => {
       if (!(await (councilFlush.current?.() ?? true))) throw new Error("Save the Council members before regenerating.");
       return text === null ? await client.sessions.regenerate(base) : await client.sessions.editAndRegenerate({ ...base, message: text });
@@ -346,13 +346,16 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         },
         () => void refresh(),
         refreshContext,
+        transcript.data?.items[transcript.data.items.length - 1]?.turn.originTimelineId ?? null,
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last?.turnId, last?.state, follower.turnId]);
 
   // A turn streaming into another timeline is not part of the one shown: it appears when that timeline is shown.
-  const liveHere = follower.timelineId === null || activeTimeline === null || follower.timelineId === activeTimeline;
+  const shownTimeline = transcript.data?.timeline.id ?? activeTimeline;
+  const liveHere = follower.timelineId === null || shownTimeline === null || follower.timelineId === shownTimeline;
+  const liveElsewhere = follower.live === null || liveHere ? null : follower.timelineId;
   const liveId = follower.live === null || !liveHere ? null : follower.turnId;
   const liveUserText = follower.live?.userText ?? "";
   const merged: TurnView[] = useMemo(() => {
@@ -585,6 +588,14 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                   );
                 })}
                 {manuallyCompacting ? <CompactingDivider /> : null}
+                {liveElsewhere === null ? null : (
+                  <div role="status" className="flex flex-wrap items-center justify-center gap-1 text-xs text-muted-foreground">
+                    A reply is still running in another version.
+                    <Button type="button" variant="link" size="xs" onClick={() => showTimeline(liveElsewhere)}>
+                      Show it
+                    </Button>
+                  </div>
+                )}
                 {testMessagesSession === sessionId ? <Suspense fallback={<p role="status">Loading test messages?</p>}><TestChatMessages onClose={() => setTestMessagesSession(null)} /></Suspense> : null}
                 <Slot slot={UiSlot.ChatThreadAfter} ctx={slotContext} />
               </MessageScrollerContent>

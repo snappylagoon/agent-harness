@@ -5,7 +5,8 @@ import { Message } from "@/components/ui/message";
 import { useRowReveal } from "../sidebar/RowReveal";
 
 
-export const REVEAL_FADE = "flex items-center gap-1 opacity-0 transition-opacity duration-150 ease-out data-[reveal=true]:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:opacity-100";
+/** Hides a row's actions at rest where there is a mouse. The version cycle (`data-versions`) is never hidden. */
+export const REVEAL_FADE = "flex items-center gap-1 [&>*]:transition-opacity [&>*]:duration-150 [&>*]:ease-out motion-reduce:[&>*]:transition-none [@media(hover:hover)_and_(pointer:fine)]:[&:not([data-reveal=true])>:not([data-versions])]:opacity-0";
 
 const MenuContext = createContext<(open: boolean) => void>(() => undefined);
 const RevealContext = createContext(false);

@@ -26221,8 +26221,41 @@
                     ]
                   },
                   "comment": {
-                    "type": "string",
-                    "maxLength": 2000
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "preferred_response": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "score": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "flagged": {
+                    "type": "boolean"
                   },
                   "surface": {
                     "type": "string",
@@ -26630,6 +26663,32 @@
               "minLength": 1
             }
           },
+                  "preferred_response": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "score": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "flagged": {
+                    "type": "boolean"
+                  },
           {
             "name": "surface",
             "in": "query",
@@ -27009,8 +27068,41 @@
                     ]
                   },
                   "comment": {
-                    "type": "string",
-                    "maxLength": 2000
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "preferred_response": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "score": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "flagged": {
+                    "type": "boolean"
                   },
                   "surface": {
                     "type": "string",
@@ -27423,6 +27515,32 @@
               "minLength": 1
             }
           },
+                  "preferred_response": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "score": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "flagged": {
+                    "type": "boolean"
+                  },
           {
             "name": "surface",
             "in": "query",
@@ -93807,6 +93925,27 @@
             "type": "string"
           },
           "description": {
+          "preferred_response": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flagged": {
+            "type": "boolean"
+          },
             "type": "string"
           },
           "created_at": {
@@ -100448,6 +100587,9 @@
           "error": {
             "anyOf": [
               {},
+              "model_retry",
+              "model_failure",
+              "cache_miss",
               {
                 "type": "null"
               }

@@ -928,7 +928,7 @@ export function screenTests(): void {
     });
 
     describe("traces (screen 9)", () => {
-      test("a turn opens its trace from the chat: spans, who served each step, cost, lines", async () => {
+      test("a turn opens its trace from the chat: tree spans, detail metrics, review, timeline and lines", async () => {
         const connection = demoConnection();
         const { session } = await connection.client.sessions.create({});
         await say(connection.client, session.id, "use the tool please");
@@ -936,14 +936,25 @@ export function screenTests(): void {
         fireEvent.click((await waitFor(() => ui.view.getAllByRole("button", { name: "Message options" })))[1]!);
         fireEvent.click(await waitFor(() => ui.view.getByText("Open trace")));
 
+        const steps = await waitFor(() => ui.view.getByRole("region", { name: "Steps" }));
+        await waitFor(() => within(steps).getByText("lookup"));
+        const detail = ui.view.getByRole("region", { name: "Span detail" });
+        await waitFor(() => within(detail).getByText("$0.0004"));
+        expect(ui.view.getByText(/final_answer, cost \$0.0004/)).toBeTruthy();
+
+        fireEvent.click(within(steps).getByText("lookup"));
+        await waitFor(() => expect(detail.textContent).toContain("Served by plugin-tools@demo"));
+
+        fireEvent.click(within(detail).getByRole("button", { name: "Positive" }));
+        await waitFor(() => expect(ui.view.getByLabelText("Review score").textContent).toContain("Positive"));
+
+        fireEvent.click(ui.view.getByRole("tab", { name: "Timeline" }));
+        await waitFor(() => ui.view.getByRole("region", { name: "Timeline" }));
+
+        fireEvent.click(ui.view.getByRole("tab", { name: "Trace lines" }));
         await waitFor(() => ui.view.getByRole("region", { name: "Spans" }));
         await waitFor(() => ui.view.getByText(/Attempt 1: \d+ events/));
-        const steps = ui.view.getByRole("region", { name: "Steps" });
-        await waitFor(() => within(steps).getByText("Tool call: lookup"));
-        expect(steps.textContent).toContain("served by plugin-tools@demo");
-        expect(steps.textContent).toContain("$0.0004");
         expect(within(ui.view.getByRole("region", { name: "Trace lines" })).getByText("model.generated")).toBeTruthy();
-        expect(ui.view.getByText(/final_answer, cost \$0.0004/)).toBeTruthy();
       });
 
       test("text from a model and a tool in a trace is shown as text", async () => {
@@ -951,10 +962,12 @@ export function screenTests(): void {
         const { session } = await connection.client.sessions.create({});
         const turnId = await say(connection.client, session.id, `use the tool ${HOSTILE}`);
         const ui = open(`#/traces/${session.id}/${turnId}`, connection);
-        await waitFor(() => within(ui.view.getByRole("region", { name: "Steps" })).getByText("Model response"));
-        await waitFor(() => within(ui.view.getByRole("region", { name: "Trace lines" })).getByText("turn.persisted"));
-        expectInert(ui.view.container);
-        expect(ui.view.getByRole("region", { name: "Steps" }).textContent).toContain("<script>window.pwned=1</script>");
+        const steps = await waitFor(() => ui.view.getByRole("region", { name: "Steps" }));
+        const modelRow = await waitFor(() => within(steps).getByText("fast"));
+        fireEvent.click(modelRow);
+        const detail = ui.view.getByRole("region", { name: "Span detail" });
+        await waitFor(() => expect(detail.textContent).toContain("<script>window.pwned=1</script>"));
+        expectInert(detail);
       });
 
       test("a turn that does not exist is an error, not a blank page", async () => {

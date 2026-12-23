@@ -311,6 +311,8 @@ export const AiModelGeneratedEvent = defineEvent(K.ModelGenerated, {
   node: nullableString,
   generation: AiTurnSchema,
   address: nullableString,
+  firstTokenMs: z.number().int().min(0).nullable().default(null),
+  slotWaitMs: z.number().int().min(0).nullable().default(null),
 });
 
 export const AiModelRetryingEvent = defineEvent(K.ModelRetrying, {

@@ -288,7 +288,7 @@ steps.step("feedback on a message that is not there is refused, and on one that 
   const reader = await (await secondOf(store)).unitOfWork();
   const read = await reader.feedback.messageFeedback(store.turn!.id, "m-1", "ann");
   await reader.commit();
-  expect(Object.keys(read ?? {}).sort()).toEqual(["comment", "createdAt", "messageId", "rating", "reviewedBy", "surface", "trust", "turnId", "updatedAt"]);
+  expect(Object.keys(read ?? {}).sort()).toEqual(["comment", "createdAt", "flagged", "messageId", "preferredResponse", "rating", "reviewedBy", "score", "surface", "trust", "turnId", "updatedAt"]);
 });
 
 steps.step("a repair of a call that is not there is refused, and of one that is there it is kept and reads back", async (world: World) => {

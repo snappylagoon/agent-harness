@@ -68,6 +68,11 @@ describe("session records", () => {
     expect(feedback.updatedAt).toBe(at);
     expect(sessionFeedbackRate(feedback, SessionRating.Bad, null, same, at)).toBe(true);
     expect(feedback.comment).toBeNull();
+    expect(sessionFeedbackRate(feedback, SessionRating.Bad, null, same, at, { preferredResponse: "better", score: 85, flagged: true })).toBe(true);
+    expect(feedback.preferredResponse).toBe("better");
+    expect(feedback.score).toBe(85);
+    expect(feedback.flagged).toBe(true);
+    expect(sessionFeedbackRate(feedback, SessionRating.Bad, null, same, at, { preferredResponse: "better", score: 85, flagged: true })).toBe(false);
   });
 
   test("an attribution refuses a missing trust and an empty surface", () => {

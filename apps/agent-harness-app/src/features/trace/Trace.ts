@@ -29,7 +29,37 @@ export function flatten<T>(forest: readonly TreeNode<T>[], depth = 0): { node: T
 }
 
 export function nodesOfTurn(nodes: readonly TraceNode[], turnId: string): TraceNode[] {
-  return nodes.filter((node) => node.turnId === turnId || (node.turnId === null && node.kind === "session" && nodes.some((other) => other.turnId === turnId && other.parentId === node.id)));
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const kept = new Set<string>();
+  const addWithAncestors = (node: TraceNode): void => {
+    let current: TraceNode | undefined = node;
+    while (current !== undefined && !kept.has(current.id)) {
+      kept.add(current.id);
+      current = current.parentId === null ? undefined : byId.get(current.parentId);
+    }
+  };
+  for (const node of nodes) {
+    if (node.turnId === turnId) {
+      addWithAncestors(node);
+    }
+  }
+  let grown = true;
+  while (grown) {
+    grown = false;
+    for (const node of nodes) {
+      if (!kept.has(node.id) && node.parentId !== null && kept.has(node.parentId) && node.kind !== "turn") {
+        kept.add(node.id);
+        grown = true;
+      } else if (!kept.has(node.id) && node.parentId !== null && kept.has(node.parentId) && node.kind === "turn") {
+        const parent = byId.get(node.parentId);
+        if (parent !== undefined && parent.turnId !== turnId && parent.kind === "session" && parent.parentId !== null) {
+          kept.add(node.id);
+          grown = true;
+        }
+      }
+    }
+  }
+  return nodes.filter((node) => kept.has(node.id));
 }
 
 export function costOf(node: TraceNode): string | null {

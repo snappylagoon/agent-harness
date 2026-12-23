@@ -37,7 +37,7 @@ import { ThinkingSplitter } from "./Thinking";
 
 type ChatRequest = Parameters<IAiGenerator["generate"]>[0];
 
-type Announced = { messageId: string | null };
+type Announced = { messageId: string | null; requestedAt: number | null; firstTokenMs: number | null; slotWaitMs: number | null };
 
 export async function callModel(
   step: AiGraphStep,
@@ -54,10 +54,11 @@ export async function callModel(
   const retryWithout = options.retryWithout ?? null;
   const compose = (context: ModelInput) => roughContextComponents(context, options.systemParts ?? []);
   const sent = options.systemParts !== undefined && options.systemParts.length > 0 ? options.systemParts : null;
-  const announced: Announced = { messageId: null };
+  const announced: Announced = { messageId: null, requestedAt: null, firstTokenMs: null, slotWaitMs: null };
 
   const started = async (call: AiCallStarted): Promise<void> => {
     announced.messageId = call.messageId;
+    announced.requestedAt = Date.now();
     await emitEvent(step, AiModelRequestedEvent, {
       step: pass,
       purpose,
@@ -88,6 +89,7 @@ export async function callModel(
       pending.onStarted(started);
       pending.onRetry(retrying);
     } else {
+      announced.requestedAt = Date.now();
       await emitEvent(step, AiModelRequestedEvent, {
         step: pass,
         purpose,
@@ -113,6 +115,11 @@ export async function callModel(
     } else {
       current.set("agent_kit.tokens.input", made.usage.inputTokens);
       current.set("agent_kit.tokens.output", made.usage.outputTokens);
+      current.set("agent_kit.tokens.cache_read", made.usage.cacheReadTokens);
+      current.set("agent_kit.tokens.cache_write", made.usage.cacheWriteTokens);
+      current.set("agent_kit.tokens.reasoning", made.usage.reasoningTokens);
+      current.set("agent_kit.first_token_ms", announced.firstTokenMs);
+      current.set("agent_kit.slot_wait_ms", announced.slotWaitMs);
     }
     return made;
   });
@@ -129,6 +136,8 @@ export async function callModel(
     node,
     generation: result,
     address: request.settings.modelId,
+    firstTokenMs: announced.firstTokenMs,
+    slotWaitMs: announced.slotWaitMs,
   });
   return result;
 }
@@ -181,6 +190,7 @@ async function makeCall(
     if (slot === null) {
       return aiCallError({ kind: AiCallErrorKind.Canceled, code: AiErrorCode.Canceled, message: step.cancellation.requested ?? "canceled", retryable: false });
     }
+    announced.slotWaitMs = Math.max(0, Math.round(slot.waitedMs));
     logStreamWait(slot.waitedMs, modelStreamSlots.running, modelStreamSlots.waiting);
     const options = { caller: aiMessagesAnswering(input.messages) };
     if (step.stream) {
@@ -218,6 +228,12 @@ async function drain(
         break;
       }
       const event = next.value;
+      if (announced.firstTokenMs === null && !isAiCallError(event)) {
+        const base = announced.requestedAt;
+        if (base !== null) {
+          announced.firstTokenMs = Math.max(0, Date.now() - base);
+        }
+      }
       if (isAiTurn(event) || isAiCallError(event)) {
         terminal = event;
       } else if (splitter !== null && event.kind === "text") {

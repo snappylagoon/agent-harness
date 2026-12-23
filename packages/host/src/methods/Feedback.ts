@@ -38,11 +38,17 @@ export type HostRateFeedbackInput = Target & {
   readonly attribution: HostFeedbackAttribution;
   readonly rating: SessionRating;
   readonly comment?: string | null;
+  readonly preferredResponse?: string | null;
+  readonly score?: number | null;
+  readonly flagged?: boolean;
 };
 export type HostEditFeedbackInput = Target & {
   readonly attribution: HostFeedbackAttribution;
   readonly rating?: SessionRating | null;
   readonly comment?: string | null;
+  readonly preferredResponse?: string | null;
+  readonly score?: number | null;
+  readonly flagged?: boolean;
 };
 export type HostRemoveFeedbackInput = Target & { readonly attribution: HostFeedbackAttribution };
 

@@ -1,7 +1,7 @@
 import type { IProvenanceRecord } from "@agent-harness/kernel";
 
-import { type AiCaller, OPERATIONS, cacheHitRate, aiMessageExtensions } from "@agent-harness/core";
-import { SessionEventKind, describeSeparator, type TurnSeparator, type Session, type SessionTurn } from "@agent-harness/sessions";
+import { type AiCaller, OPERATIONS, cacheHitRate, aiMessageExtensions, sumUsd } from "@agent-harness/core";
+import { SessionEventKind, describeSeparator, type SessionMessageContext, type SessionMessageUsage, type TurnSeparator, type Session, type SessionTurn } from "@agent-harness/sessions";
 import { streamTurnTrace, loadSession, type SessionEnv } from "@agent-harness/sessions/services";
 import { AiAgentEventKind, AiContextCompactedExtension, AiMemoryRecalledExtension } from "@agent-harness/agent";
 
@@ -10,10 +10,21 @@ export const TraceKind = {
   Turn: "turn",
   ModelRequest: "model_request",
   ModelResponse: "model_response",
+  ModelRetry: "model_retry",
+  ModelFailure: "model_failure",
+  CacheMiss: "cache_miss",
   ToolCall: "tool_call",
   ToolResult: "tool_result",
+  ToolRepair: "tool_repair",
   Approval: "approval",
   EscalatedApproval: "escalated_approval",
+  Ask: "ask",
+  Permission: "permission",
+  Hook: "hook",
+  GraphRoute: "graph_route",
+  BudgetCheck: "budget_check",
+  Suspension: "suspension",
+  Control: "control",
   Job: "job",
   Operation: "operation",
   OperationAttempt: "operation_attempt",
@@ -136,6 +147,15 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
   const stored = (await source.env.uow.messages.ofTurns([turn.id])).map((row) => row.message);
   const recalledOf = stored.flatMap((message) => aiMessageExtensions(message, AiMemoryRecalledExtension));
   const written = (await source.env.uow.memories.ofSession(session.id)).filter((fact) => fact.sourceTurnId === turn.id);
+  const usageRows = await source.env.uow.usage.callsOfTurns([turn.id]);
+  const contextRows = await source.env.uow.usage.contextsOfTurns([turn.id]);
+  const usageByMessage = new Map<string, SessionMessageUsage>(usageRows.map((row) => [row.messageId, row]));
+  const usageByStep = new Map<string, SessionMessageUsage>(usageRows.map((row) => [`${row.purpose}:${row.step}`, row]));
+  const contextByMessage = new Map<string, SessionMessageContext>(contextRows.map((row) => [row.messageId, row]));
+  const hooks = new Map<string, { index: number; at: string }>();
+  const asks = new Map<string, { index: number; at: string }>();
+  const permissions = new Map<string, { index: number; at: string }>();
+  const suspensions: { index: number; at: string; step: number }[] = [];
 
   let harness: ITraceProvenance[] = [];
   for await (const line of streamTurnTrace(source.env, { caller: source.caller, sessionId: session.id, turnId: turn.id, includeDeltas: false })) {
@@ -158,9 +178,13 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
         data: {
           step: e["step"],
           purpose: e["purpose"],
+          node: e["node"] ?? null,
           address: e["address"],
+          providerId: e["providerId"] ?? null,
+          wireId: e["wireId"] ?? null,
           messages: (e["context"]?.messages ?? []).length,
           tools: (e["context"]?.tools ?? []).map((tool: Json) => tool["name"]),
+          composition: e["composition"] ?? null,
         },
         provenance: provenanceFor(records, ref, ["model", "provider"]),
       });
@@ -169,32 +193,124 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
       const usage = e["generation"]?.usage ?? {};
       usageIn += Number(usage.inputTokens ?? 0);
       usageOut += Number(usage.outputTokens ?? 0);
-      const asked = (e["generation"]?.message?.content ?? []).filter((part: Json) => part["kind"] === "tool_use").map((part: Json) => part["name"]);
+      const content = (e["generation"]?.message?.content ?? []) as Json[];
+      const asked = content.filter((part) => part["kind"] === "tool_use").map((part) => part["name"]);
+      const text = content.filter((part) => part["kind"] === "text").map((part) => String(part["text"] ?? "")).join("");
+      const reasoning = content.filter((part) => part["kind"] === "reasoning" || part["kind"] === "thinking").map((part) => String(part["text"] ?? "")).join("");
+      const generationMessageId = e["generation"]?.message?.id ?? null;
+      const recorded = (generationMessageId === null ? undefined : usageByMessage.get(String(generationMessageId))) ?? usageByStep.get(`${String(e["purpose"] ?? "turn")}:${Number(e["step"])}`);
+      const context = recorded === undefined ? undefined : contextByMessage.get(recorded.messageId);
       lastResponse = `model_response:${ref}`;
+      if (generationMessageId !== null && generationMessageId !== undefined) {
+        responseOfMessage.set(String(generationMessageId), lastResponse);
+      }
       steps.push({
         ...base,
         id: lastResponse,
         kind: TraceKind.ModelResponse,
         parentId: request?.id ?? turnNode,
         at,
-        ...(request === undefined ? {} : { durationMs: span(request.at, at) }),
+        ...(request === undefined ? {} : { endedAt: at, durationMs: span(request.at, at) }),
         title: `model response: ${asked.length > 0 ? `asks for ${asked.join(", ")}` : "final answer"}`,
         data: {
+          step: e["step"],
+          purpose: e["purpose"],
+          node: e["node"] ?? null,
           stopReason: e["generation"]?.stopReason,
           usage: cacheUsage(usage),
+          costUsd: recorded?.costUsd ?? null,
+          provider: recorded?.provider ?? null,
+          model: recorded?.model ?? null,
+          promptDigest: context?.promptDigest ?? null,
+          firstTokenMs: e["firstTokenMs"] ?? null,
+          slotWaitMs: e["slotWaitMs"] ?? null,
           requestedTools: asked,
           address: e["address"],
+          ...(text === "" ? {} : { text }),
+          ...(reasoning === "" ? {} : { reasoning }),
+          ...(generationMessageId === null ? {} : { messageId: generationMessageId }),
+        },
+        provenance: [],
+      });
+    } else if (kind === AiAgentEventKind.ModelRetrying) {
+      const request = [...requests].reverse().find((one) => one.step === Number(e["step"]));
+      steps.push({
+        ...base,
+        id: `model_retry:${ref}`,
+        kind: TraceKind.ModelRetry,
+        parentId: request?.id ?? turnNode,
+        at,
+        durationMs: Math.max(0, Math.round(Number(e["delayS"] ?? 0) * 1000)),
+        title: `model retry #${e["attempt"]}: ${e["reason"] ?? e["error"]?.message ?? e["error"]?.code ?? "retrying"}`,
+        data: {
+          step: e["step"],
+          purpose: e["purpose"],
+          node: e["node"] ?? null,
+          attempt: e["attempt"],
+          delayS: e["delayS"],
+          reason: e["reason"] ?? null,
+          error: e["error"],
+          shape: e["shape"] ?? null,
+        },
+        provenance: [],
+      });
+    } else if (kind === AiAgentEventKind.ModelFailed) {
+      const request = [...requests].reverse().find((one) => one.step === Number(e["step"]));
+      steps.push({
+        ...base,
+        id: `model_failure:${ref}`,
+        kind: TraceKind.ModelFailure,
+        parentId: request?.id ?? turnNode,
+        at,
+        ...(request === undefined ? {} : { endedAt: at, durationMs: span(request.at, at) }),
+        title: `model failed: ${e["error"]?.message ?? e["error"]?.code ?? "failed"}`,
+        data: {
+          step: e["step"],
+          purpose: e["purpose"],
+          node: e["node"] ?? null,
+          state: "failed",
+          error: e["error"],
+          shape: e["shape"] ?? null,
+        },
+        provenance: [],
+      });
+    } else if (kind === AiAgentEventKind.ModelCacheMissSuspected) {
+      const request = [...requests].reverse().find((one) => one.step === Number(e["step"]));
+      steps.push({
+        ...base,
+        id: `cache_miss:${ref}`,
+        kind: TraceKind.CacheMiss,
+        parentId: request?.id ?? turnNode,
+        at,
+        title: `cache miss suspected on ${e["model"]}: ${e["cacheWriteTokens"]} tokens written`,
+        data: {
+          step: e["step"],
+          node: e["node"] ?? null,
+          model: e["model"],
+          inputTokens: e["inputTokens"],
+          cacheWriteTokens: e["cacheWriteTokens"],
         },
         provenance: [],
       });
     } else if (kind === AiAgentEventKind.MessageAppended) {
       const message = e["message"] as Json;
       if (e["producedBy"] === "model" && message["id"] !== undefined && message["id"] !== null && lastResponse !== null) {
-        responseOfMessage.set(String(message["id"]), lastResponse);
+        const messageId = String(message["id"]);
+        responseOfMessage.set(messageId, lastResponse);
         const held = steps.findIndex((node) => node.id === lastResponse);
         if (held >= 0) {
           const node = steps[held] as ITraceNode;
-          steps[held] = { ...node, data: { ...node.data, messageId: message["id"] } };
+          const recorded = usageByMessage.get(messageId);
+          const context = contextByMessage.get(messageId);
+          steps[held] = {
+            ...node,
+            data: {
+              ...node.data,
+              messageId,
+              costUsd: node.data["costUsd"] ?? recorded?.costUsd ?? null,
+              promptDigest: node.data["promptDigest"] ?? context?.promptDigest ?? null,
+            },
+          };
         }
       }
       const compactions = stored.filter((one) => one.id === message["id"]).flatMap((one) => aiMessageExtensions(one, AiContextCompactedExtension));
@@ -351,20 +467,50 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
       const call = e["call"] as Json;
       started.set(String(call["callId"]), at);
       steps.push(callNode(call, at, provenanceFor(records, ref, ["tool", "skill", "own"])));
+    } else if (kind === AiAgentEventKind.ToolRepairRequested) {
+      steps.push({
+        ...base,
+        id: `tool_repair:${ref}`,
+        kind: TraceKind.ToolRepair,
+        parentId: responseOfMessage.get(String(e["requestMessageId"])) ?? turnNode,
+        at,
+        title: `tool repair #${e["attempt"]} requested for ${(e["calls"] ?? []).map((call: Json) => call["name"]).join(", ")}`,
+        data: { attempt: e["attempt"], calls: (e["calls"] ?? []).map((call: Json) => call["name"]), requestMessageId: e["requestMessageId"] },
+        provenance: [],
+      });
+    } else if (kind === AiAgentEventKind.ToolRepaired) {
+      const call = e["call"] as Json;
+      steps.push({
+        ...base,
+        id: `tool_repair:${ref}`,
+        kind: TraceKind.ToolRepair,
+        parentId: `tool_call:${turn.id}:${call["callId"]}`,
+        at,
+        title: `tool repaired ${call["name"]}: ${(e["repaired"] ?? []).join(", ")}`,
+        data: { tool: call["name"], repaired: e["repaired"] ?? [], hidden: e["hidden"] ?? false },
+        provenance: [],
+      });
     } else if (kind === AiAgentEventKind.ToolResult) {
       const call = e["call"] as Json;
-      const begun = started.get(String(call["callId"]));
+      const callId = String(call["callId"]);
+      const begun = started.get(callId);
       const output = call["result"]?.output ?? call["error"]?.message ?? "";
       if (begun === undefined) {
         steps.push(callNode(call, at, []));
+      } else {
+        const idx = steps.findIndex((node) => node.id === `tool_call:${turn.id}:${callId}`);
+        if (idx >= 0) {
+          const existing = steps[idx] as ITraceNode;
+          steps[idx] = { ...existing, endedAt: at, durationMs: span(begun, at), data: { ...existing.data, state: call["state"] } };
+        }
       }
       steps.push({
         ...base,
-        id: `tool_result:${turn.id}:${call["callId"]}`,
+        id: `tool_result:${turn.id}:${callId}`,
         kind: TraceKind.ToolResult,
-        parentId: `tool_call:${turn.id}:${call["callId"]}`,
+        parentId: `tool_call:${turn.id}:${callId}`,
         at,
-        ...(begun === undefined ? {} : { durationMs: span(begun, at) }),
+        ...(begun === undefined ? {} : { endedAt: at, durationMs: span(begun, at) }),
         title: `tool result ${call["state"]}: ${textOf(output, 100)}`,
         data: {
           state: call["state"],
@@ -372,6 +518,210 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
           isError: call["result"]?.isError ?? call["state"] !== "succeeded",
           error: call["error"] ?? null,
           resultMessageId: call["resultMessageId"],
+        },
+        provenance: [],
+      });
+    } else if (kind === AiAgentEventKind.AskRequested) {
+      const ask = e["ask"] as Json;
+      const call = e["call"] as Json | null;
+      const id = `ask:${turn.id}:${ask["id"]}`;
+      asks.set(String(ask["id"]), { index: steps.length, at });
+      steps.push({
+        ...base,
+        id,
+        kind: TraceKind.Ask,
+        parentId: call === null ? turnNode : `tool_call:${turn.id}:${call["callId"]}`,
+        at,
+        title: `question asked: ${ask["title"] ?? ask["id"]}`,
+        data: { askId: ask["id"], title: ask["title"] ?? null, questions: (ask["questions"] ?? []).length, decision: "pending" },
+        provenance: [],
+      });
+    } else if (kind === AiAgentEventKind.AskAnswered || kind === AiAgentEventKind.AskDeclined || kind === AiAgentEventKind.AskExpired) {
+      const ask = e["ask"] as Json;
+      const decision = kind === AiAgentEventKind.AskAnswered ? "answered" : kind === AiAgentEventKind.AskDeclined ? "declined" : "expired";
+      const open = asks.get(String(ask["id"]));
+      if (open !== undefined) {
+        const node = steps[open.index] as ITraceNode;
+        steps[open.index] = {
+          ...node,
+          endedAt: at,
+          durationMs: span(open.at, at),
+          title: `question ${decision}: ${ask["title"] ?? ask["id"]}`,
+          data: { ...node.data, decision, ...(decision === "expired" ? { state: "failed" } : {}), answer: e["answer"] ?? null },
+        };
+      } else {
+        const call = e["call"] as Json | null;
+        steps.push({
+          ...base,
+          id: `ask:${turn.id}:${ask["id"]}:${ref}`,
+          kind: TraceKind.Ask,
+          parentId: call === null ? turnNode : `tool_call:${turn.id}:${call["callId"]}`,
+          at,
+          title: `question ${decision}: ${ask["title"] ?? ask["id"]}`,
+          data: { askId: ask["id"], title: ask["title"] ?? null, decision, answer: e["answer"] ?? null },
+          provenance: [],
+        });
+      }
+    } else if (kind === AiAgentEventKind.PermissionRequested) {
+      const ask = e["ask"] as Json;
+      const call = e["call"] as Json | null;
+      const id = `permission:${turn.id}:${ask["id"]}`;
+      permissions.set(String(ask["id"]), { index: steps.length, at });
+      steps.push({
+        ...base,
+        id,
+        kind: TraceKind.Permission,
+        parentId: call === null ? turnNode : `tool_call:${turn.id}:${call["callId"]}`,
+        at,
+        title: `permission requested: ${ask["tool"] ?? ask["id"]}`,
+        data: { askId: ask["id"], tool: ask["tool"] ?? null, decision: "pending" },
+        provenance: [],
+      });
+    } else if (kind === AiAgentEventKind.PermissionApproved || kind === AiAgentEventKind.PermissionDenied) {
+      const ask = e["ask"] as Json;
+      const decision = kind === AiAgentEventKind.PermissionApproved ? "approved" : "denied";
+      const open = permissions.get(String(ask["id"]));
+      const decided = { decision, decidedBy: e["decidedBy"], ...(e["duration"] === undefined ? {} : { duration: e["duration"] }), ...(e["reason"] === undefined ? {} : { reason: e["reason"], state: "denied" }) };
+      if (open !== undefined) {
+        const node = steps[open.index] as ITraceNode;
+        steps[open.index] = {
+          ...node,
+          endedAt: at,
+          durationMs: span(open.at, at),
+          title: `permission ${decision} by ${e["decidedBy"]}`,
+          data: { ...node.data, ...decided },
+        };
+      } else {
+        const call = e["call"] as Json | null;
+        steps.push({
+          ...base,
+          id: `permission:${turn.id}:${ask["id"]}:${ref}`,
+          kind: TraceKind.Permission,
+          parentId: call === null ? turnNode : `tool_call:${turn.id}:${call["callId"]}`,
+          at,
+          title: `permission ${decision} by ${e["decidedBy"]}`,
+          data: { askId: ask["id"], ...decided },
+          provenance: [],
+        });
+      }
+    } else if (kind === AiAgentEventKind.HookStarted) {
+      const key = `${e["hookId"]}:${e["hookEvent"]}`;
+      hooks.set(key, { index: steps.length, at });
+      steps.push({
+        ...base,
+        id: `hook:${ref}`,
+        kind: TraceKind.Hook,
+        parentId: turnNode,
+        at,
+        title: `hook ${e["hookId"]} (${e["hookEvent"]})`,
+        data: { hookId: e["hookId"], hookEvent: e["hookEvent"], hookKind: e["hookKind"], status: "running" },
+        provenance: [],
+      });
+    } else if (kind === AiAgentEventKind.HookCompleted || kind === AiAgentEventKind.HookFailed) {
+      const key = `${e["hookId"]}:${e["hookEvent"]}`;
+      const open = hooks.get(key);
+      hooks.delete(key);
+      const failed = kind === AiAgentEventKind.HookFailed;
+      const elapsed = Number(e["elapsedMs"] ?? 0);
+      const details = failed
+        ? { status: "failed", state: "failed", error: e["error"], timedOut: e["timedOut"] ?? false, blocked: e["blocked"] ?? false }
+        : { status: "completed", decision: e["decision"] ?? null };
+      if (open !== undefined) {
+        const node = steps[open.index] as ITraceNode;
+        steps[open.index] = {
+          ...node,
+          endedAt: at,
+          durationMs: elapsed > 0 ? elapsed : span(open.at, at),
+          title: `hook ${e["hookId"]} (${e["hookEvent"]}): ${failed ? `failed — ${e["error"]}` : (e["decision"] ?? "ok")}`,
+          data: { ...node.data, ...details },
+        };
+      } else {
+        steps.push({
+          ...base,
+          id: `hook:${ref}`,
+          kind: TraceKind.Hook,
+          parentId: turnNode,
+          at,
+          endedAt: at,
+          durationMs: elapsed,
+          title: `hook ${e["hookId"]} (${e["hookEvent"]}): ${failed ? `failed — ${e["error"]}` : (e["decision"] ?? "ok")}`,
+          data: { hookId: e["hookId"], hookEvent: e["hookEvent"], hookKind: e["hookKind"], ...details },
+          provenance: [],
+        });
+      }
+    } else if (kind === AiAgentEventKind.GraphRouted) {
+      steps.push({
+        ...base,
+        id: `graph_route:${ref}`,
+        kind: TraceKind.GraphRoute,
+        parentId: turnNode,
+        at,
+        title: `routed ${e["fromNode"]} -> ${e["toNode"] ?? e["ends"] ?? "end"} (${e["label"]})`,
+        data: { step: e["step"], fromNode: e["fromNode"], toNode: e["toNode"] ?? null, edge: e["edge"], label: e["label"], ends: e["ends"] ?? null, by: e["by"] },
+        provenance: [],
+      });
+    } else if (kind === AiAgentEventKind.GraphBudgetChecked) {
+      if (e["spent"] !== null && e["spent"] !== undefined) {
+        steps.push({
+          ...base,
+          id: `budget_check:${ref}`,
+          kind: TraceKind.BudgetCheck,
+          parentId: turnNode,
+          at,
+          title: `budget limit reached: ${e["spent"]}`,
+          data: { step: e["step"], spent: e["spent"], remaining: e["remaining"] },
+          provenance: [],
+        });
+      }
+    } else if (kind === AiAgentEventKind.TurnSuspended) {
+      suspensions.push({ index: steps.length, at, step: Number(e["step"]) });
+      steps.push({
+        ...base,
+        id: `suspension:${ref}`,
+        kind: TraceKind.Suspension,
+        parentId: turnNode,
+        at,
+        title: `turn suspended at ${e["node"]}`,
+        data: { node: e["node"], step: e["step"], waiting: e["waiting"] ?? [] },
+        provenance: [],
+      });
+    } else if (kind === AiAgentEventKind.TurnResumed) {
+      const open = suspensions.pop();
+      const waited = Number(e["waitedMs"] ?? 0);
+      if (open !== undefined) {
+        const node = steps[open.index] as ITraceNode;
+        steps[open.index] = {
+          ...node,
+          endedAt: at,
+          durationMs: waited > 0 ? waited : span(open.at, at),
+          title: `turn suspended at ${node.data["node"]} and resumed`,
+          data: { ...node.data, waitedMs: waited, resolved: e["resolved"] ?? [] },
+        };
+      } else {
+        steps.push({
+          ...base,
+          id: `suspension:${ref}`,
+          kind: TraceKind.Suspension,
+          parentId: turnNode,
+          at,
+          durationMs: waited,
+          title: `turn resumed at ${e["node"]}`,
+          data: { node: e["node"], step: e["step"], waitedMs: waited, resolved: e["resolved"] ?? [] },
+          provenance: [],
+        });
+      }
+    } else if (kind === AiAgentEventKind.ControlApplied || kind === AiAgentEventKind.ControlRejected) {
+      const rejected = kind === AiAgentEventKind.ControlRejected;
+      steps.push({
+        ...base,
+        id: `control:${ref}`,
+        kind: TraceKind.Control,
+        parentId: turnNode,
+        at,
+        title: rejected ? `control ${e["command"]} rejected: ${e["reason"]}` : `control ${e["command"]} applied at ${e["atBoundary"]}`,
+        data: {
+          command: e["command"],
+          ...(rejected ? { state: "failed", reason: e["reason"] } : { commandId: e["commandId"], atBoundary: e["atBoundary"], by: e["by"] ?? null }),
         },
         provenance: [],
       });
@@ -391,7 +741,13 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
       state: turn.state,
       steps: turn.stepsCount,
       toolCalls: turn.toolCallsCount,
-      usage: { inputTokens: turn.inputTokens, outputTokens: turn.outputTokens },
+      usage: {
+        inputTokens: turn.inputTokens,
+        outputTokens: turn.outputTokens,
+        cacheReadTokens: turn.cacheReadTokens,
+        cacheWriteTokens: turn.cacheWriteTokens,
+      },
+      costUsd: turn.costUsd,
       eventUsage: { inputTokens: usageIn, outputTokens: usageOut },
       worker: turn.claimedBy,
       model: turn.model,
@@ -413,24 +769,44 @@ export async function buildSessionTrace(source: ITraceSource, sessionId: string)
   const walk = async (session: Session, parentId: string | null): Promise<void> => {
     out.sessions.push({ id: session.id, parentSessionId: session.parentSessionId, agentRef: session.agentRef, sessionType: session.sessionType });
     const sessionNode = `session:${session.id}`;
+    const turns = session.activeTimelineId === null ? [] : await uow.turns.onTimeline(session.activeTimelineId);
+    const totalIn = turns.reduce((sum, turn) => sum + turn.inputTokens, 0);
+    const totalOut = turns.reduce((sum, turn) => sum + turn.outputTokens, 0);
+    const totalRead = turns.reduce((sum, turn) => sum + turn.cacheReadTokens, 0);
+    const totalWrite = turns.reduce((sum, turn) => sum + turn.cacheWriteTokens, 0);
+    const totalDuration = turns.reduce((sum, turn) => sum + turn.durationMs, 0);
+    const pricedCosts = turns.map((turn) => turn.costUsd).filter((cost): cost is string => cost !== null);
+    const sessionCost = turns.length > 0 && pricedCosts.length === turns.length ? sumUsd(pricedCosts) : null;
+    const endedDates = turns.map((turn) => turn.endedAt).filter((value): value is Date => value !== null);
+    const latestEnd = endedDates.length === 0 ? undefined : iso(new Date(Math.max(...endedDates.map((date) => date.getTime()))));
     out.add({
       id: sessionNode,
       kind: TraceKind.Session,
       parentId,
       sessionId: session.id,
       at: iso(session.createdAt),
+      ...(latestEnd === undefined ? {} : { endedAt: latestEnd }),
+      ...(turns.length === 0 ? {} : { durationMs: totalDuration }),
       title: `session ${session.sessionType} "${session.agentRef}"`,
       data: {
+        title: session.title,
         agentRef: session.agentRef,
         sessionType: session.sessionType,
         ownerId: session.ownerId,
         parentSessionId: session.parentSessionId,
         parentTurnId: session.parentTurnId,
         parentCallId: session.parentCallId,
+        labels: session.labels,
+        usage: {
+          inputTokens: totalIn,
+          outputTokens: totalOut,
+          cacheReadTokens: totalRead,
+          cacheWriteTokens: totalWrite,
+        },
+        costUsd: sessionCost,
       },
       provenance: [],
     });
-    const turns = session.activeTimelineId === null ? [] : await uow.turns.onTimeline(session.activeTimelineId);
     for (const turn of turns) {
       await addTurn(source, out, session, turn, sessionNode);
     }
@@ -539,6 +915,7 @@ function cacheUsage(usage: Json): Json {
     outputTokens: Number(usage.outputTokens ?? 0),
     cacheReadTokens: Number(usage.cacheReadTokens ?? 0),
     cacheWriteTokens: Number(usage.cacheWriteTokens ?? 0),
+    reasoningTokens: Number(usage.reasoningTokens ?? 0),
   };
   return { ...counts, cacheHitRate: cacheHitRate(counts) };
 }

@@ -150,6 +150,13 @@ const feedbackOf = (c: CallContext, p: Params) => ({
   attribution: { surface: p.surface as string },
 });
 
+const feedbackReviewOf = (p: Params) => ({
+  ...(p.comment === undefined ? {} : { comment: p.comment as string | null }),
+  ...(p.preferredResponse === undefined ? {} : { preferredResponse: p.preferredResponse as string | null }),
+  ...(p.score === undefined ? {} : { score: p.score as number | null }),
+  ...(p.flagged === undefined ? {} : { flagged: p.flagged as boolean }),
+});
+
 async function primedLines(source: AsyncGenerator<unknown, void, undefined>): Promise<Lines> {
   const first = await source.next();
   return new Lines(
@@ -494,8 +501,8 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "turns.cancel": (c, p) => c.host.cancelTurn({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, reason: p.reason, clearQueue: p.clearQueue }),
   "turns.answer": (c, p) => c.host.answerTurn({ ...p, caller: who(c) } as never),
   "turns.feedback.get": (c, p) => c.host.getFeedback({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, messageId: p.messageId }),
-  "turns.feedback.rate": (c, p) => c.host.rateFeedback({ ...feedbackOf(c, p), rating: p.rating, comment: p.comment }, SessionFeedbackTrust.Verified),
-  "turns.feedback.edit": (c, p) => c.host.editFeedback({ ...feedbackOf(c, p), rating: p.rating, comment: p.comment }, SessionFeedbackTrust.Verified),
+  "turns.feedback.rate": (c, p) => c.host.rateFeedback({ ...feedbackOf(c, p), rating: p.rating, ...feedbackReviewOf(p) }, SessionFeedbackTrust.Verified),
+  "turns.feedback.edit": (c, p) => c.host.editFeedback({ ...feedbackOf(c, p), rating: p.rating, ...feedbackReviewOf(p) }, SessionFeedbackTrust.Verified),
   "turns.feedback.remove": (c, p) => c.host.removeFeedback(feedbackOf(c, p), SessionFeedbackTrust.Verified),
 
   "approvals.list": async (c, p) => pageOf(await c.host.listPendingApprovals({ caller: who(c), sessionId: p.sessionId })),

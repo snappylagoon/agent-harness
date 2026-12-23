@@ -9,5 +9,7 @@ export const tracesRoute: RouteDef = {
   path: TRACE_ROUTE,
   title: "Trace",
   parent: "sessions",
+  fullBleed: true,
   element: ({ sessionId, turnId }) => <TraceScreen key={`${sessionId}/${turnId}`} sessionId={sessionId ?? ""} turnId={turnId ?? ""} />,
 };
+

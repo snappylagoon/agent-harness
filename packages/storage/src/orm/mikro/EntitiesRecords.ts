@@ -129,11 +129,19 @@ const rating = (): Record<string, Record<string, unknown>> => ({
   trust: text("trust"),
   surface: text("surface"),
   comment: nullableText("comment"),
+  preferredResponse: nullableText("preferred_response"),
+  score: integer("score", { nullable: true }),
+  flagged: { ...flag("flagged"), default: false },
   createdAt: epoch("created_at"),
   updatedAt: epoch("updated_at"),
 });
 
-const ratingCheck = (name: string): Record<string, unknown> => ({ checks: [{ name, expression: "rating in (1, 2, 3)" }] });
+const ratingCheck = (name: string): Record<string, unknown> => ({
+  checks: [
+    { name, expression: "rating in (1, 2, 3)" },
+    { name: `${name}_score`, expression: "score is null or (score >= 0 and score <= 100)" },
+  ],
+});
 
 export const SessionTurnFeedbackEntity: EntitySchema<any> = table(
   "SessionTurnFeedback",
@@ -281,7 +289,7 @@ export const RECORDS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = 
   },
   SessionTurnFeedback: {
     entity: SessionTurnFeedbackEntity,
-    fields: ["turnId", "reviewedBy", "rating", "trust", "surface", "comment", "createdAt", "updatedAt"],
+    fields: ["turnId", "reviewedBy", "rating", "trust", "surface", "comment", "preferredResponse", "score", "flagged", "createdAt", "updatedAt"],
   },
   SessionMessageContext: {
     entity: SessionMessageContextEntity,
@@ -293,6 +301,6 @@ export const RECORDS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = 
   },
   SessionMessageFeedback: {
     entity: SessionMessageFeedbackEntity,
-    fields: ["turnId", "messageId", "reviewedBy", "rating", "trust", "surface", "comment", "createdAt", "updatedAt"],
+    fields: ["turnId", "messageId", "reviewedBy", "rating", "trust", "surface", "comment", "preferredResponse", "score", "flagged", "createdAt", "updatedAt"],
   },
 };

@@ -27,6 +27,7 @@ export type Tally = Readonly<Record<SessionRating, number>>;
 export type AttributionRule = (attribution: SessionFeedbackAttribution, existing: SessionFeedback | null) => void;
 
 const MAX_COMMENT = 2000;
+const MAX_PREFERRED_RESPONSE = 20_000;
 
 function tallyOf(counts: ReadonlyMap<SessionRating, number>): Tally {
   return {
@@ -39,6 +40,15 @@ function tallyOf(counts: ReadonlyMap<SessionRating, number>): Tally {
 function checkComment(comment: string | null | undefined): void {
   if (comment !== null && comment !== undefined && comment.length > MAX_COMMENT) {
     throw new SessionRefused("invalid_input", `a comment is at most ${MAX_COMMENT} characters`);
+  }
+}
+
+function checkReview(review: { readonly preferredResponse?: string | null; readonly score?: number | null }): void {
+  if (review.preferredResponse !== null && review.preferredResponse !== undefined && review.preferredResponse.length > MAX_PREFERRED_RESPONSE) {
+    throw new SessionRefused("invalid_input", `a preferred response is at most ${MAX_PREFERRED_RESPONSE} characters`);
+  }
+  if (review.score !== null && review.score !== undefined && (!Number.isInteger(review.score) || review.score < 0 || review.score > 100)) {
+    throw new SessionRefused("invalid_input", "score must be an integer between 0 and 100");
   }
 }
 
@@ -102,7 +112,13 @@ async function requireCollecting(env: SessionEnv, session: Session): Promise<voi
 }
 
 
-export type RateTurnInput = {
+export type FeedbackReviewInput = {
+  readonly preferredResponse?: string | null;
+  readonly score?: number | null;
+  readonly flagged?: boolean;
+};
+
+export type RateTurnInput = FeedbackReviewInput & {
   readonly caller: AiCaller;
   readonly attribution: SessionFeedbackAttribution;
   readonly sessionId: string;
@@ -119,6 +135,7 @@ export type RateTurnOutput = {
 
 export async function rateTurn(env: SessionEnv, input: RateTurnInput): Promise<RateTurnOutput> {
   checkComment(input.comment);
+  checkReview(input);
   const turn = await rateableTurn(env, input.sessionId, input.turnId, input.caller);
   const repository = env.uow.feedback;
   const now = env.clock.now();
@@ -133,13 +150,16 @@ export async function rateTurn(env: SessionEnv, input: RateTurnInput): Promise<R
       trust: input.attribution.trust,
       surface: input.attribution.surface,
       comment: input.comment ?? null,
+      preferredResponse: input.preferredResponse ?? null,
+      score: input.score ?? null,
+      flagged: input.flagged ?? false,
       createdAt: now,
       updatedAt: now,
     };
     await repository.add(feedback);
     changed = true;
   } else {
-    changed = sessionFeedbackRate(feedback, input.rating, input.comment ?? null, input.attribution, now);
+    changed = sessionFeedbackRate(feedback, input.rating, input.comment !== undefined ? input.comment : feedback.comment, input.attribution, now, input);
     if (changed) {
       await repository.save(feedback);
     }
@@ -148,7 +168,7 @@ export async function rateTurn(env: SessionEnv, input: RateTurnInput): Promise<R
 }
 
 
-export type RateMessageInput = {
+export type RateMessageInput = FeedbackReviewInput & {
   readonly caller: AiCaller;
   readonly attribution: SessionFeedbackAttribution;
   readonly sessionId: string;
@@ -178,6 +198,7 @@ async function rateableMessage(env: SessionEnv, turn: SessionTurn, messageId: st
 export async function rateMessage(env: SessionEnv, input: RateMessageInput): Promise<RateMessageOutput> {
   checkMessageId(input.messageId);
   checkComment(input.comment);
+  checkReview(input);
   const turn = await rateableTurn(env, input.sessionId, input.turnId, input.caller);
   const messageId = await rateableMessage(env, turn, input.messageId);
   const repository = env.uow.feedback;
@@ -194,13 +215,16 @@ export async function rateMessage(env: SessionEnv, input: RateMessageInput): Pro
       trust: input.attribution.trust,
       surface: input.attribution.surface,
       comment: input.comment ?? null,
+      preferredResponse: input.preferredResponse ?? null,
+      score: input.score ?? null,
+      flagged: input.flagged ?? false,
       createdAt: now,
       updatedAt: now,
     };
     await repository.add(feedback);
     changed = true;
   } else {
-    changed = sessionFeedbackRate(feedback, input.rating, input.comment ?? null, input.attribution, now);
+    changed = sessionFeedbackRate(feedback, input.rating, input.comment !== undefined ? input.comment : feedback.comment, input.attribution, now, input);
     if (changed) {
       await repository.save(feedback);
     }
@@ -209,7 +233,7 @@ export async function rateMessage(env: SessionEnv, input: RateMessageInput): Pro
 }
 
 
-export type EditTurnFeedbackInput = {
+export type EditTurnFeedbackInput = FeedbackReviewInput & {
   readonly caller: AiCaller;
   readonly attribution: SessionFeedbackAttribution;
   readonly sessionId: string;
@@ -232,11 +256,13 @@ function edited(feedback: SessionFeedback, input: EditTurnFeedbackInput, at: Dat
     input.comment !== undefined ? input.comment : feedback.comment,
     input.attribution,
     at,
+    input,
   );
 }
 
 export async function editTurnFeedback(env: SessionEnv, input: EditTurnFeedbackInput): Promise<EditTurnFeedbackOutput> {
   checkComment(input.comment);
+  checkReview(input);
   const [, turn] = await ownTurn(env, input.sessionId, input.turnId, input.caller);
   const repository = env.uow.feedback;
   const feedback = await repository.turnFeedback(turn.id, input.caller.id);
@@ -256,6 +282,7 @@ export async function editMessageFeedback(
 ): Promise<EditMessageFeedbackOutput> {
   checkMessageId(input.messageId);
   checkComment(input.comment);
+  checkReview(input);
   const [, turn] = await ownTurn(env, input.sessionId, input.turnId, input.caller);
   const repository = env.uow.feedback;
   const feedback = await repository.messageFeedback(turn.id, input.messageId, input.caller.id);

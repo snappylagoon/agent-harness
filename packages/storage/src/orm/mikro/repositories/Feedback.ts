@@ -38,6 +38,9 @@ export class MikroSessionFeedbackRepository implements ISessionFeedbackRepositor
     const now = this.unit.now();
     feedback.createdAt ??= now;
     feedback.updatedAt ??= now;
+    feedback.preferredResponse ??= null;
+    feedback.score ??= null;
+    feedback.flagged ??= false;
     await this.unit.insert(isMessageFeedback(feedback) ? SessionMessageFeedbackEntity : SessionTurnFeedbackEntity, feedback);
   }
 

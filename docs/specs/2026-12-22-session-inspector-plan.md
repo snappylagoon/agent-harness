@@ -1,6 +1,6 @@
 # Session inspector: see what a session sent and did, in the right sidebar
 
-Status: Plan. Not built. Built by a swarm (steps i1 to i5).
+Status: Built (`packages/sessions/src/services/SessionInspect.ts`, `apps/agent-harness-app/src/features/inspect/InspectPanel.tsx`; full-screen Trace Explorer in `apps/agent-harness-app/src/screens/traces/TraceScreen.tsx`).
 
 ## Why
 

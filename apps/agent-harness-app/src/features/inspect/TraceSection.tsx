@@ -1,8 +1,11 @@
+import { ArrowUpRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
 import { formatTokens, formatUsdShort } from "../../lib/Format";
+import { Link, pathFor } from "../../router/Router";
+import { TRACE_ROUTE } from "../../screens/traces/paths";
 import { DetailDialog } from "./DetailDialog";
 import type { InspectResult } from "./InspectPanel";
 import { TraceMarker, traceRows } from "./TraceLayout";
@@ -50,11 +53,20 @@ function StepRow({ row, onRaw }: { readonly row: TraceRow; readonly onRaw: () =>
   );
 }
 
-function Header({ turn }: { readonly turn: TraceTurn }) {
+function Header({ sessionId, turn }: { readonly sessionId: string; readonly turn: TraceTurn }) {
   return (
-    <p className="truncate border-b px-3 py-2 text-xs text-muted-foreground tabular-nums" aria-label="Turn totals">
-      {turn.state} · {seconds(turn.durationMs)} · {formatTokens(turn.tokens)} tokens · {formatUsdShort(turn.costUsd)}
-    </p>
+    <div className="flex items-center justify-between gap-2 border-b px-3 py-2 text-xs text-muted-foreground tabular-nums">
+      <p className="min-w-0 truncate" aria-label="Turn totals">
+        {turn.state} · {seconds(turn.durationMs)} · {formatTokens(turn.tokens)} tokens · {formatUsdShort(turn.costUsd)}
+      </p>
+      <Link
+        to={pathFor(TRACE_ROUTE, { sessionId, turnId: turn.id })}
+        className="inline-flex shrink-0 items-center gap-0.5 font-medium text-foreground underline-offset-4 hover:underline"
+      >
+        <span>Open trace</span>
+        <ArrowUpRightIcon aria-hidden className="size-3" />
+      </Link>
+    </div>
   );
 }
 
@@ -67,7 +79,7 @@ export function TraceSection({ sessionId, inspect, turnId }: { readonly sessionI
     <div data-testid="inspect-trace" data-session={sessionId} data-turn={turnId ?? ""} className="flex min-h-0 flex-1 flex-col overflow-auto">
       {turn === undefined ? <p className="p-3 text-sm text-muted-foreground">No turn to show.</p> : (
         <>
-          <Header turn={turn} />
+          <Header sessionId={sessionId} turn={turn} />
           {rows.length === 0 ? <p className="p-3 text-sm text-muted-foreground">This turn made no model call.</p> : (
             <ol aria-label="Steps of the turn">
               {rows.map((row) => <StepRow key={row.step} row={row} onRaw={() => setRaw(row)} />)}

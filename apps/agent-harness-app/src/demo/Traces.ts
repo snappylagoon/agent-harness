@@ -36,6 +36,7 @@ export function createTraces(context: DemoContext): Script {
     const base = { sessionId: turn.sessionId, turnId: turn.id };
     const at = turn.createdAt;
     const ended = turn.endedAt;
+    const durationMs = ended === null ? null : Math.max(200, Date.parse(ended) - Date.parse(at));
     const turnNode: Node = {
       ...base,
       id: `turn:${turn.id}`,
@@ -43,28 +44,64 @@ export function createTraces(context: DemoContext): Script {
       parentId,
       at,
       endedAt: ended,
-      durationMs: ended === null ? null : Math.max(0, Date.parse(ended) - Date.parse(at)),
+      durationMs,
       title: `Turn ${turn.depth}`,
-      data: { state: turn.state, inputTokens: turn.ended ? 120 : 0, outputTokens: turn.ended ? 40 : 0, costUsd: turn.ended ? "0.0004" : null },
+      data: {
+        state: turn.state,
+        steps: turn.ended ? (turn.tool === null ? 1 : 2) : 0,
+        toolCalls: turn.tool === null ? 0 : 1,
+        inputTokens: turn.ended ? 120 : 0,
+        outputTokens: turn.ended ? 40 : 0,
+        usage: { inputTokens: turn.ended ? 120 : 0, outputTokens: turn.ended ? 40 : 0, cacheReadTokens: turn.ended ? 48 : 0, cacheWriteTokens: turn.ended ? 24 : 0 },
+        costUsd: turn.ended ? "0.0004" : null,
+        model: "demo:fast",
+      },
       provenance: served("harness", "harnesses", "agent-harness", "plugin-harnesses"),
     };
     const out: Node[] = [turnNode];
     turn.separators.forEach((separator, index) => {
       out.push({ ...base, id: `separator:${turn.id}:${index}`, kind: "separator", parentId: turnNode.id, at, endedAt: null, durationMs: null, title: demoSeparatorTitle(separator), data: { ...separator }, provenance: [] });
     });
-    out.push({ ...base, id: `model:${turn.id}:request`, kind: "model_request", parentId: turnNode.id, at, endedAt: at, durationMs: 0, title: "Model request", data: { address: "demo:fast", messages: turn.tool === null ? 1 : 2 }, provenance: served("provider", "providers", "demo", "plugin-providers") });
+    const reqId = `model:${turn.id}:request`;
+    out.push({ ...base, id: reqId, kind: "model_request", parentId: turnNode.id, at, endedAt: at, durationMs: 0, title: "Model request", data: { step: 1, purpose: "turn", address: "demo:fast", messages: turn.tool === null ? 1 : 2, tools: turn.tool === null ? [] : [turn.tool.name] }, provenance: served("provider", "providers", "demo", "plugin-providers") });
     if (turn.tool !== null) {
       const call = turn.tool;
-      out.push({ ...base, id: `call:${call.callId}`, kind: "tool_call", parentId: turnNode.id, at, endedAt: ended, durationMs: null, title: `Tool call: ${call.name}`, data: { name: call.name, input: call.input, state: call.state }, provenance: served("tool", "tools", call.name, "plugin-tools") });
+      const callDuration = durationMs === null ? null : Math.max(40, Math.round(durationMs * 0.35));
+      out.push({ ...base, id: `call:${call.callId}`, kind: "tool_call", parentId: turnNode.id, at, endedAt: ended, durationMs: callDuration, title: `Tool call: ${call.name}`, data: { tool: call.name, name: call.name, input: call.input, state: call.state, callId: call.callId, toolUseId: call.toolUseId }, provenance: served("tool", "tools", call.name, "plugin-tools") });
       if (call.name === "write_note") {
-        out.push({ ...base, id: `approval:${call.callId}`, kind: "approval", parentId: `call:${call.callId}`, at, endedAt: ended, durationMs: null, title: `Approval for ${call.name}`, data: { askId: `approve:${call.toolUseId}`, approved: call.state !== "denied" }, provenance: served("approval", "approvals", "person", "plugin-tools") });
+        out.push({ ...base, id: `approval:${call.callId}`, kind: "approval", parentId: `call:${call.callId}`, at, endedAt: ended, durationMs: 15, title: `Approval for ${call.name}`, data: { tool: call.name, askId: `approve:${call.toolUseId}`, approved: call.state !== "denied", decision: call.state === "denied" ? "denied" : "approved" }, provenance: served("approval", "approvals", "person", "plugin-tools") });
       }
       if (call.output !== null) {
-        out.push({ ...base, id: `result:${call.callId}`, kind: "tool_result", parentId: `call:${call.callId}`, at, endedAt: ended, durationMs: null, title: `Result of ${call.name}`, data: { output: call.output }, provenance: served("tool", "tools", call.name, "plugin-tools") });
+        out.push({ ...base, id: `result:${call.callId}`, kind: "tool_result", parentId: `call:${call.callId}`, at, endedAt: ended, durationMs: callDuration, title: `Result of ${call.name}`, data: { state: call.state, output: call.output, isError: call.state === "failed" || call.state === "denied" }, provenance: served("tool", "tools", call.name, "plugin-tools") });
       }
     }
     if (turn.ended) {
-      out.push({ ...base, id: `model:${turn.id}:response`, kind: "model_response", parentId: turnNode.id, at: ended ?? at, endedAt: ended, durationMs: 0, title: "Model response", data: { address: "demo:fast", text: turn.answerText, inputTokens: 120, outputTokens: 40, costUsd: "0.0004" }, provenance: served("provider", "providers", "demo", "plugin-providers") });
+      const modelDuration = durationMs === null ? 120 : Math.max(60, Math.round(durationMs * 0.6));
+      out.push({
+        ...base,
+        id: `model:${turn.id}:response`,
+        kind: "model_response",
+        parentId: reqId,
+        at: ended ?? at,
+        endedAt: ended,
+        durationMs: modelDuration,
+        title: "Model response",
+        data: {
+          step: 1,
+          purpose: "turn",
+          address: "demo:fast",
+          stopReason: "end_turn",
+          text: turn.answerText,
+          firstTokenMs: 32,
+          slotWaitMs: 0,
+          inputTokens: 120,
+          outputTokens: 40,
+          usage: { inputTokens: 120, outputTokens: 40, cacheReadTokens: 48, cacheWriteTokens: 24, reasoningTokens: 12, cacheHitRate: 48 / 192 },
+          costUsd: "0.0004",
+          ...(turn.answerMessageId === null ? {} : { messageId: turn.answerMessageId }),
+        },
+        provenance: served("provider", "providers", "demo", "plugin-providers"),
+      });
     }
     return out;
   };
@@ -95,6 +132,13 @@ export function createTraces(context: DemoContext): Script {
       };
       visit(root.id);
       const nodes: Node[] = family.flatMap((session) => {
+        const turns = context.timelineTurns(session.id, session.activeTimelineId);
+        const endedTurns = turns.filter((turn) => turn.ended);
+        const totalIn = endedTurns.length * 120;
+        const totalOut = endedTurns.length * 40;
+        const totalRead = endedTurns.length * 48;
+        const totalWrite = endedTurns.length * 24;
+        const totalDuration = endedTurns.reduce((sum, turn) => sum + (turn.endedAt === null ? 0 : Math.max(200, Date.parse(turn.endedAt) - Date.parse(turn.createdAt))), 0);
         const sessionNode: Node = {
           id: `session:${session.id}`,
           kind: "session",
@@ -102,13 +146,18 @@ export function createTraces(context: DemoContext): Script {
           sessionId: session.id,
           turnId: null,
           at: session.createdAt,
-          endedAt: null,
-          durationMs: null,
+          endedAt: endedTurns.length === 0 ? null : (endedTurns[endedTurns.length - 1]?.endedAt ?? null),
+          durationMs: endedTurns.length === 0 ? null : totalDuration,
           title: session.title ?? "Untitled session",
-          data: { agentRef: session.agentRef },
+          data: {
+            title: session.title,
+            agentRef: session.agentRef,
+            labels: session.labels,
+            usage: { inputTokens: totalIn, outputTokens: totalOut, cacheReadTokens: totalRead, cacheWriteTokens: totalWrite },
+            costUsd: endedTurns.length === 0 ? null : (endedTurns.length * 0.0004).toFixed(4),
+          },
           provenance: served("agent", "agents", session.agentRef, "plugin-agent"),
         };
-        const turns = context.timelineTurns(session.id, session.activeTimelineId);
         return [sessionNode, ...turns.flatMap((turn) => nodesOfTurn(turn, sessionNode.id))];
       });
       return { sessionId: root.id, nodes, sessions: family.map((session) => ({ id: session.id, parentSessionId: session.parentSessionId, agentRef: session.agentRef, sessionType: "chat" })), problems: [] };

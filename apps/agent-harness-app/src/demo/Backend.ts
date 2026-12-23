@@ -782,7 +782,15 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const userMessageOf = (text: string) => ({ id: null, role: "user" as const, content: [{ kind: "text" as const, text }] });
 
-  type Rating = { turnId: string; messageId: string | null; rating: 1 | 2 | 3; comment: string | null };
+  type Rating = {
+    turnId: string;
+    messageId: string | null;
+    rating: 1 | 2 | 3;
+    comment: string | null;
+    preferredResponse: string | null;
+    score: number | null;
+    flagged: boolean;
+  };
   const ratings = new Map<string, Rating>();
   const ratingKey = (turnId: string, messageId: string | undefined): string => `${turnId}|${messageId ?? ""}`;
   const feedbackView = (entry: Rating) => ({
@@ -793,6 +801,9 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     trust: "verified",
     surface: "web",
     comment: entry.comment,
+    preferredResponse: entry.preferredResponse,
+    score: entry.score,
+    flagged: entry.flagged,
     createdAt: now(),
     updatedAt: now(),
   });
@@ -1177,7 +1188,22 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       }
       const entry: Rating = { turnId: params.turnId, messageId: params.messageId ?? null, rating: params.rating, comment: params.comment ?? null };
       const key = ratingKey(params.turnId, params.messageId);
-      const changed = ratings.get(key)?.rating !== params.rating;
+      const prev = ratings.get(key);
+      const entry: Rating = {
+        turnId: params.turnId,
+        messageId: params.messageId ?? null,
+        rating: params.rating,
+        comment: params.comment === undefined ? (prev?.comment ?? null) : params.comment,
+        preferredResponse: params.preferredResponse === undefined ? (prev?.preferredResponse ?? null) : params.preferredResponse,
+        score: params.score === undefined ? (prev?.score ?? null) : params.score,
+        flagged: params.flagged === undefined ? (prev?.flagged ?? false) : params.flagged,
+      };
+      const changed = prev === undefined
+        || prev.rating !== entry.rating
+        || prev.comment !== entry.comment
+        || prev.preferredResponse !== entry.preferredResponse
+        || prev.score !== entry.score
+        || prev.flagged !== entry.flagged;
       ratings.set(key, entry);
       return { feedback: feedbackView(entry), changed, tally: tally() };
     },
@@ -1187,7 +1213,14 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       if (current === undefined) {
         throw fail("feedback_not_found", "There is no rating to edit");
       }
-      const entry: Rating = { ...current, rating: params.rating ?? current.rating, comment: params.comment === undefined ? current.comment : params.comment };
+      const entry: Rating = {
+        ...current,
+        rating: params.rating ?? current.rating,
+        comment: params.comment === undefined ? current.comment : params.comment,
+        preferredResponse: params.preferredResponse === undefined ? current.preferredResponse : params.preferredResponse,
+        score: params.score === undefined ? current.score : params.score,
+        flagged: params.flagged === undefined ? current.flagged : params.flagged,
+      };
       ratings.set(key, entry);
       return { feedback: feedbackView(entry), changed: true, tally: tally() };
     },

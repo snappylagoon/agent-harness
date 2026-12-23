@@ -68,8 +68,10 @@ export const HistorySource = z.enum(["turn_edges", "turn_summaries", "file_units
 export const ReadScope = z.enum(["turn_edges", "turn_summaries", "turn_full", "file_units"]);
 export const TimelineScope = z.enum(["active", "all"]);
 export const TraceNodeKind = z.enum([
-  "session", "turn", "model_request", "model_response", "tool_call", "tool_result", "approval", "escalated_approval", "job", "summary",
-  "memory_recalled", "memory_extracted", "operation", "operation_attempt", "separator", "skill",
+  "session", "turn", "model_request", "model_response", "model_retry", "model_failure", "cache_miss",
+  "tool_call", "tool_result", "tool_repair", "approval", "escalated_approval", "ask", "permission",
+  "hook", "graph_route", "budget_check", "suspension", "control",
+  "job", "summary", "memory_recalled", "memory_extracted", "operation", "operation_attempt", "separator", "skill",
 ]);
 export const CauseCategory = z.enum(CAUSE_CATEGORIES);
 export const CauseCode = z.enum(CAUSE_CODES);
@@ -659,6 +661,9 @@ export const Feedback = z.object({
   trust: FeedbackTrust,
   surface: str,
   comment: nstr,
+  preferred_response: nstr.optional(),
+  score: z.number().int().min(0).max(100).nullable().optional(),
+  flagged: z.boolean().optional(),
   created_at: nts,
   updated_at: nts,
 });

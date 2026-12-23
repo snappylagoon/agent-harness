@@ -1,8 +1,10 @@
+import { AiAgentEventKind } from "@agent-harness/agent";
 import { AiErrorCode, sumUsd } from "@agent-harness/core";
 import type { AiCaller, AiMessage } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { SessionNotFound } from "../Errors";
 import type { SessionContextComponent, SessionMessage, SessionMessageContext, SessionMessageUsage, SessionPromptSnapshot, SessionTurn } from "../records";
+import { readTrace } from "../Trace";
 import { loadSession, timelineOf } from "./Support";
 import type { SessionEnv } from "./Support";
 
@@ -87,22 +89,84 @@ export type InspectSessionOutput = {
 
 const byTime = (a: SessionMessageUsage, b: SessionMessageUsage): number => a.at.getTime() - b.at.getTime() || a.step - b.step;
 
+type ToolTiming = { readonly startedAt?: Date; readonly endedAt?: Date; readonly outcome?: InspectCallOutcome };
+
+function asDate(value: unknown): Date | undefined {
+  if (value instanceof Date) return value;
+  if (typeof value === "string" || typeof value === "number") {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+  }
+  return undefined;
+}
+
+async function timingsOfTurn(env: SessionEnv, turnId: string): Promise<Map<string, ToolTiming>> {
+  const timings = new Map<string, ToolTiming>();
+  if (env.trace === null) return timings;
+  let spans;
+  try {
+    spans = await env.uow.traces.ofTurn(turnId);
+  } catch {
+    return timings;
+  }
+  for (const span of spans) {
+    try {
+      for await (const line of readTrace(env.trace.store, span.blobRef, { includeDeltas: false })) {
+        const event = line.e as Record<string, unknown>;
+        const kind = event["kind"];
+        const call = event["call"] as Record<string, unknown> | undefined;
+        const toolUseId = typeof call?.["toolUseId"] === "string" ? call["toolUseId"] : null;
+        if (toolUseId === null) continue;
+        const at = asDate(event["at"]);
+        if (kind === AiAgentEventKind.ToolStarted) {
+          const prev = timings.get(toolUseId);
+          const startedAt = at ?? prev?.startedAt;
+          timings.set(toolUseId, {
+            ...(startedAt === undefined ? {} : { startedAt }),
+            ...(prev?.endedAt === undefined ? {} : { endedAt: prev.endedAt }),
+            ...(prev?.outcome === undefined ? {} : { outcome: prev.outcome }),
+          });
+        } else if (kind === AiAgentEventKind.ToolResult) {
+          const prev = timings.get(toolUseId);
+          const result = call?.["result"] as Record<string, unknown> | null | undefined;
+          const isError = result?.["isError"] === true || call?.["state"] !== "succeeded";
+          const outcome = isError ? InspectCallOutcome.Error : InspectCallOutcome.Ok;
+          timings.set(toolUseId, {
+            ...(prev?.startedAt === undefined ? {} : { startedAt: prev.startedAt }),
+            ...(at === undefined ? {} : { endedAt: at }),
+            outcome,
+          });
+        }
+      }
+    } catch {
+      continue;
+    }
+  }
+  return timings;
+}
+
 /**
  * The calls of one step, read from the stored messages: the `tool_use` parts of the step's assistant message,
- * each matched to its `tool_result` by id. Times are the message times (null when the row has none).
+ * each matched to its `tool_result` by id. Exact times come from the turn's event trace when present, falling back to message times.
  */
-function callsOfStep(message: AiMessage | undefined, startedAt: Date | null, results: ReadonlyMap<string, { readonly isError: boolean; readonly at: Date | null }>): InspectCall[] {
+function callsOfStep(
+  message: AiMessage | undefined,
+  startedAt: Date | null,
+  results: ReadonlyMap<string, { readonly isError: boolean; readonly at: Date | null }>,
+  timings: ReadonlyMap<string, ToolTiming>,
+): InspectCall[] {
   const calls: InspectCall[] = [];
   for (const part of message?.content ?? []) {
     if (part.kind !== "tool_use") {
       continue;
     }
     const result = results.get(part.toolUseId);
+    const timed = timings.get(part.toolUseId);
     calls.push({
       toolName: part.name,
-      startedAt,
-      endedAt: result?.at ?? null,
-      outcome: result === undefined ? InspectCallOutcome.NoResult : result.isError ? InspectCallOutcome.Error : InspectCallOutcome.Ok,
+      startedAt: timed?.startedAt ?? startedAt,
+      endedAt: timed?.endedAt ?? result?.at ?? null,
+      outcome: timed?.outcome ?? (result === undefined ? InspectCallOutcome.NoResult : result.isError ? InspectCallOutcome.Error : InspectCallOutcome.Ok),
       argumentBytes: Buffer.byteLength(JSON.stringify(part.input)),
     });
   }
@@ -180,9 +244,11 @@ export async function inspectSession(env: SessionEnv, input: InspectSessionInput
   for (const row of messages) {
     messagesOf.set(row.turnId, [...(messagesOf.get(row.turnId) ?? []), row]);
   }
+  const timingsByTurn = new Map<string, Map<string, ToolTiming>>(await Promise.all(turns.map(async (turn) => [turn.id, await timingsOfTurn(env, turn.id)] as const)));
   const inspected: InspectTurn[] = turns.map((turn) => {
     const rows = messagesOf.get(turn.id) ?? [];
     const results = resultsOf(rows);
+    const timings = timingsByTurn.get(turn.id) ?? new Map<string, ToolTiming>();
     const byId = new Map(rows.map((row) => [row.id, row]));
     const steps = calls
       .filter((usage) => usage.turnId === turn.id)
@@ -205,7 +271,7 @@ export async function inspectSession(env: SessionEnv, input: InspectSessionInput
           costUsd: usage.costUsd,
           components: context?.components ?? [],
           promptDigest: context?.promptDigest ?? null,
-          calls: callsOfStep(stored?.message, stored?.createdAt ?? null, results),
+          calls: callsOfStep(stored?.message, stored?.createdAt ?? null, results, timings),
         };
       });
     return {

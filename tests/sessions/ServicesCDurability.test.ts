@@ -6,6 +6,7 @@ import { answerTurn } from "@agent-harness/sessions/services/SessionAnswers";
 import { requestCancel } from "@agent-harness/sessions/services/SessionCancel";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { recoverStaleTurns, timeOutTurn } from "@agent-harness/sessions/services/SessionRecovery";
+import { sendMessage } from "@agent-harness/sessions/services/SessionQueue";
 import { executeTurn, startTurn } from "@agent-harness/sessions/services/SessionTurns";
 import { newTurnRequest, turnRequestStored } from "@agent-harness/sessions/services/TurnRunner";
 import { runtimeWithRuns } from "../agent/harnessSupport";
@@ -116,6 +117,34 @@ describe("recovery: a turn whose process is gone", () => {
     const results = stored.flatMap((row) => row.message.content).filter((part) => part.kind === "tool_result");
     expect(results).toHaveLength(1);
     expect(await env.uow.turns.inFlight(env.session.id)).toBe(false);
+  });
+
+  test.each([
+    ["a worker that is gone", (id: string) => id === "dead-worker", true],
+    ["a worker that is not known to be gone", () => false, false],
+  ])("a turn that beat a moment ago, held by %s", async (_name, workerGone, closes) => {
+    const env = await freshEnv(new ScriptedGenerator(answer("x")));
+    const turn = await crashedTurn(env, { lastEventAt: START });
+    await env.uow.turns.markCancel(turn.id, START, "stop");
+    await env.uow.commit();
+
+    const swept = await recoverStaleTurns(env.env, { idleForSeconds: 300, workerGone });
+
+    expect(swept.recovered).toEqual(closes ? [turn.id] : []);
+    expect((await env.uow.turns.get(turn.id))!.state).toBe(closes ? SessionTurnState.Canceled : SessionTurnState.Running);
+  });
+
+  test("a message queued behind a turn of a gone worker becomes the next turn once the sweep closes it", async () => {
+    const env = await freshEnv(new ScriptedGenerator(answer("x")));
+    const turn = await crashedTurn(env, { lastEventAt: START });
+    const queued = await sendMessage(env.env, { caller: ann, sessionId: env.session.id, message: "after that" });
+    await env.uow.commit();
+    expect(queued.turn).toBeNull();
+
+    await recoverStaleTurns(env.env, { idleForSeconds: 300, workerGone: (id) => id === "dead-worker" });
+
+    expect((await env.uow.turns.get(turn.id))!.state).toBe(SessionTurnState.Failed);
+    expect((await env.uow.turns.current(env.session.id))).toMatchObject({ state: SessionTurnState.Pending });
   });
 
   test("a turn that beat recently is left alone", async () => {

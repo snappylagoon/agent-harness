@@ -120,9 +120,17 @@ export async function recoverStaleTurns(
   const recovered: string[] = [];
   let closedCalls = 0;
   const gone = new Set<string>();
-  for (const turn of await env.uow.turns.stale(new Date(now.getTime() - idleForSeconds * 1000), {
-    limit: input.limit ?? 100,
-  })) {
+  const quietBefore = new Date(now.getTime() - idleForSeconds * 1000);
+  const workerGone = input.workerGone ?? null;
+  // A turn is abandoned when it has been quiet for `idleForSeconds`, or at once when the worker that holds it is known to be gone: a stop
+  // asked for it only sets a mark that the worker's own poll reads, and a dead worker never reads it.
+  const candidates = await env.uow.turns.stale(workerGone === null ? quietBefore : new Date(now.getTime() + 1), { limit: input.limit ?? 100 });
+  for (const turn of candidates) {
+    const lastSign = turn.lastEventAt ?? turn.startedAt;
+    const quiet = lastSign === null || lastSign < quietBefore;
+    if (!quiet && !(workerGone !== null && turn.claimedBy !== null && turn.claimedBy !== INLINE && (await workerGone(turn.claimedBy)))) {
+      continue;
+    }
     const seenAt = turn.lastEventAt;
     const calls = await closeOpenCalls(env, turn);
     let cause;

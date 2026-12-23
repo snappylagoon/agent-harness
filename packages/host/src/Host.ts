@@ -391,6 +391,7 @@ import {
 } from "@agent-harness/sessions/services";
 import type { FileExtractors } from "@agent-harness/sessions/files/Extractor";
 import { recoverStaleTurns } from "@agent-harness/sessions/services/SessionRecovery";
+import { localWorkerGone } from "./LocalWorkers";
 import { DEFAULT_SUBAGENT_TTL_SECONDS } from "@agent-harness/sessions";
 import { archiveExpiredSubAgents } from "@agent-harness/sessions/services";
 import { agentBindingHistory, bindAgent, getAgentBinding, unbindAgent } from "./methods/SessionAgents";
@@ -2103,7 +2104,11 @@ class Host implements IHost {
     if (loops.recovery !== false) {
       const given = loops.recovery?.workerGone ?? null;
       const subAgentTtl = loops.recovery?.subAgentTtlSeconds ?? DEFAULT_SUBAGENT_TTL_SECONDS;
-      const workerGone = previous === undefined ? given : async (workerId: string) => workerId === previous || (given !== null && (await given(workerId)));
+      const local = localWorkerGone(this.worker);
+      const workerGone = async (workerId: string): Promise<boolean> => workerId === previous || local(workerId) || (given !== null && (await given(workerId)));
+      await this.withEnv((env) => recoverStaleTurns(env, { idleForSeconds: idle, workerGone })).catch((error: unknown) =>
+        console.warn("the recovery sweep at start failed", error),
+      );
       this.runner.start({
         name: HostLoop.Recovery,
         everySeconds: loops.recovery?.everySeconds ?? 60,

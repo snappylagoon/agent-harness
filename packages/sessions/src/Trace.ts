@@ -2,6 +2,7 @@ import { appendFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } fro
 import { dirname, join, relative, sep } from "node:path";
 
 import { withTimeout } from "@agent-harness/core/Async";
+import { CounterName, registerCounter } from "@agent-harness/core/Counters";
 import { lineClass } from "./Events";
 import type { TraceEvent } from "./Events";
 import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
@@ -191,6 +192,14 @@ function seqOf(line: string): number {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+const openWriters = new Set<TraceWriter>();
+registerCounter(CounterName.TraceOpenWriters, () => openWriters.size);
+registerCounter(CounterName.TraceBufferedBytes, () => {
+  let bytes = 0;
+  for (const writer of openWriters) bytes += writer.bufferedBytes;
+  return bytes;
+});
+
 export class TraceWriter {
   private readonly store: ITraceStore;
   private readonly prefix: string;
@@ -231,6 +240,7 @@ export class TraceWriter {
     this.maxBuffer = options.maxBufferBytes ?? 8 * 1024 * 1024;
     this.putTimeout = options.putTimeout ?? 10.0;
     this.redact = options.redact ?? null;
+    openWriters.add(this);
   }
 
   readonly sink = async (event: TraceEvent): Promise<void> => {
@@ -393,6 +403,7 @@ export class TraceWriter {
   }
 
   async close(): Promise<TraceStats> {
+    openWriters.delete(this);
     if (!this.closed) {
       this.closed = true;
       if (this.ticker !== null) {

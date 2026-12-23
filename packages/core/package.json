@@ -26,6 +26,7 @@
     "./HostLog": "./src/HostLog.ts",
     "./ProcessTree": "./src/ProcessTree.ts",
     "./SyncCalls": "./src/SyncCalls.ts",
+    "./Counters": "./src/Counters.ts",
     "./Coalesce": "./src/Coalesce.ts",
     "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",
     "./*": {

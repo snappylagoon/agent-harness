@@ -58,7 +58,7 @@ Goal: a UI click never waits behind agent writes.
 
 | Step | Work | Size |
 |---|---|---|
-| b1 | Lease logs split SQL time from await time; log the holder and its label | S |
+| b1 | Lease logs split SQL time from await time; log the holder and its label (built on `step/m0`) | S |
 | b2 | `host.facts` as one unit with one commit (holds 8.9 s median today) | S |
 | b3 | Move read-only methods to `withReadEnv` (`sessions.attention`, `approvals.waiting`, `sessions.context.measure`, `turns.queue.list`, workspace list); today 252 call sites take the write lease and 31 read | M |
 | b4 | Group commit for the journal (about 230 lease acquisitions per turn) and the bus append; flush at once at turn end, ask and approval | M |
@@ -85,7 +85,7 @@ Not proven. Candidates: `MemoryTurnFeed` (up to 10,000 deep-copied events per tu
 
 | Step | Work | Size |
 |---|---|---|
-| l1 | Add `heapStats()` and counters to the 30 s `memory` line (feed channels and buffered lines, trace writer bytes, git queue depth, bus subscribers); take one heap snapshot when the heap passes 1.5 GB | S |
+| l1 | Add `heapStats()` and counters to the 30 s `memory` line (feed channels and buffered lines, trace writer bytes, git queue depth, bus subscribers); take one heap snapshot when the heap passes 1.5 GB (built on `step/m0`: owner counters, `AGENT_HARNESS_HEAP_SNAPSHOT_MB`, see docs/LOGGING.md; no counter for open sessions, the host does not track them) | S |
 | l2 | Fix the retainers l1 names; cap each buffer | M |
 
 ## Phase E: session load and the user's view
@@ -95,7 +95,7 @@ Not proven. Candidates: `MemoryTurnFeed` (up to 10,000 deep-copied events per tu
 | s1 | Cap sub-agents per tree (reject at the limit) and add a launch semaphore for root sessions; today nothing caps root sessions | M |
 | s2 | Release idle provider processes after a short time, pinned while work is pending | M |
 | s3 | Bounded per-client stream buffer with resync; coalesce deltas; one UI publish per frame | M |
-| s4 | Stall watchdog on its own thread that logs when the main loop is late by more than 2 s | S |
+| s4 | Stall watchdog on its own thread that logs when the main loop is late by more than 2 s (built on `step/m0`) | S |
 | s5 | The navigation failure screen: say "the host is busy", retry by itself, and do not give up at 15 s while the host is alive | S |
 | s6 | Supervised automatic host restart with a crash-loop guard (DeepSeek needs a manual restart; t3code restarts with backoff) | M |
 

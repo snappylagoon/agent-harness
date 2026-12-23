@@ -14,8 +14,8 @@ describe("timers", () => {
     const { uow } = fresh();
     await uow.timers.add(timer("a", { schedule: { kind: "cron", expression: "0 9 * * *", timezone: "Europe/Lisbon" }, tools: ["bash", "file_read"] }));
     await uow.commit();
-    expect(await uow.timers.get("t1", "a")).toEqual(timer("a", { schedule: { kind: "cron", expression: "0 9 * * *", timezone: "Europe/Lisbon" }, tools: ["bash", "file_read"] }));
-    expect(await uow.timers.get("t2", "a")).toBeNull();
+    expect(await uow.timers.get("a")).toEqual(timer("a", { schedule: { kind: "cron", expression: "0 9 * * *", timezone: "Europe/Lisbon" }, tools: ["bash", "file_read"] }));
+    expect(await uow.timers.get("nope")).toBeNull();
   });
 
   test("due holds the active timers whose time has come, oldest first", async () => {
@@ -37,7 +37,7 @@ describe("timers", () => {
     const expected = { state: before.state, nextDueAt: before.nextDueAt };
     expect(await uow.timers.move({ ...before, nextDueAt: at("2026-12-23T10:10:00Z"), fireCount: 1 }, expected)).toBe(true);
     expect(await uow.timers.move({ ...before, nextDueAt: at("2026-12-23T10:10:00Z"), fireCount: 1 }, expected)).toBe(false);
-    expect((await uow.timers.get("t1", "a"))?.fireCount).toBe(1);
+    expect((await uow.timers.get("a"))?.fireCount).toBe(1);
   });
 
   test.each([

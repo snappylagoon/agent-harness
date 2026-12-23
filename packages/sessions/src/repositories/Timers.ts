@@ -3,7 +3,7 @@ import type { Timer, TimerState } from "@agent-harness/core";
 export interface ITimerRepository {
   add(timer: Timer): Promise<void>;
 
-  get(tenant: string, id: string): Promise<Timer | null>;
+  get(id: string): Promise<Timer | null>;
 
   list(tenant: string, filter?: { readonly sessionId?: string; readonly state?: TimerState }): Promise<readonly Timer[]>;
 

@@ -11,8 +11,8 @@ export class MikroTimerRepository implements ITimerRepository {
     await this.unit.insert(AgentTimerEntity, timer);
   }
 
-  async get(tenant: string, id: string): Promise<Timer | null> {
-    return await this.unit.one<Timer>(AgentTimerEntity, { tenant, id });
+  async get(id: string): Promise<Timer | null> {
+    return await this.unit.one<Timer>(AgentTimerEntity, { id });
   }
 
   async list(tenant: string, filter: { readonly sessionId?: string; readonly state?: TimerState } = {}): Promise<readonly Timer[]> {

@@ -26,6 +26,7 @@ export * from "./SessionTeams";
 export * from "./SessionAnswers";
 export * from "./SessionBranching";
 export * from "./SessionCancel";
+export * from "./Timers";
 export * from "./SessionEdit";
 export * from "./SessionFeed";
 export * from "./SessionFeedback";
